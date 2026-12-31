@@ -12,7 +12,6 @@
 
 use super::{Read, Sheet};
 use crate::exact::num::Rat;
-use crate::exact::poly::to_poly;
 use crate::views::set_of_sets::{matching, name_of, outside, split};
 
 const HEAD: &str = "@bigcup(";
@@ -22,7 +21,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let marks = outside(line, |c| "=≠⊆⊂⊊⊇⊃⊋⊈⊄".contains(c));
-    let named = line.split_once('=').is_some_and(|(l, _)| name_of(l).is_some());
+    let named = line.split_once('=').is_some_and(|(l, _)| name_of(l).is_some() && !matches!(l.trim(), "ℤ" | "ℝ" | "ℚ"));
     if marks.is_empty() || named {
         return Ok(None);
     }
@@ -40,10 +39,28 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         from = at + new.len();
         changed = true;
     }
+    // ℝ=… は ℝ の定義の行と読まれるので、入れ替える
+    if let Some(r) = out.strip_prefix("ℝ=").filter(|_| changed).map(str::trim).map(String::from) {
+        out = if r == "ℝ" { "ℝ⊆ℝ".into() } else { format!("{r}=ℝ") };
+    }
     if changed {
         notes.push("区間が等しい間でくり返すので、1 つ分の長さと間を比べて、番号の無い集合にしました".into());
     }
     Ok(changed.then_some(out))
+}
+
+/// 番号の範囲 `n∈ℤ`・`n∈ℕ`・`0<=n<=∞` の、初めの番号（ℤ なら Some(None)）
+pub(super) fn first(n: &str, cond: &str) -> Option<Option<i64>> {
+    let t = cond.replace(' ', "");
+    if let Some(r) = t.strip_prefix(n) {
+        return match r.strip_prefix('∈')? {
+            "ℤ" => Some(None),
+            "ℕ" => Some(Some(1)),
+            _ => None,
+        };
+    }
+    let k = t.strip_suffix("<=∞").or_else(|| t.strip_suffix("<∞"))?.strip_suffix(n)?.strip_suffix("<=")?;
+    k.parse().ok().map(Some)
 }
 
 /// 位置 `open`（頭の後ろ）からの ⋃ の、終わりの位置と、番号の無い集合の文
@@ -51,22 +68,24 @@ fn union(line: &str, open: usize, sheet: &Sheet) -> Option<(usize, String)> {
     let close = open - 1 + matching(&line[open - 1..])?;
     let (n, cond) = line[open..close].split_once(';')?;
     let n = n.trim();
-    let whole = match cond.trim().strip_prefix(n)?.trim_start().strip_prefix('∈')?.trim() {
-        "ℤ" => true,
-        "ℕ" => false,
-        _ => return None,
-    };
+    // 初めの番号（ℤ なら無い）
+    let start = first(n, cond)?;
     if sheet.params.contains_key(n) {
         return None;
     }
     let lead = line[close + 1..].len() - line[close + 1..].trim_start().len();
-    let start = close + 1 + lead;
-    let body = &line[start..];
+    let from = close + 1 + lead;
+    let body = &line[from..];
     let end = crate::views::set_of_sets::round(body)?;
     let [a, b] = split(&body[1..end], |c| c == ',')[..] else { return None };
+    let circle = a.contains("pi") || b.contains("pi");
     let ends = |t: &str| {
-        let p = to_poly(&crate::exact::convert_source_with(t, sheet.params, 20_000).0.ok()?.term, n)?;
-        (p.deg() <= 1).then(|| (p.coefficient(1), p.coefficient(0)))
+        // π の倍数の端は、π を文字にして、その係数で
+        let e = crate::parser::parse(t).ok()?.rewrite(&|x| matches!(x, crate::parser::Expr::Const(crate::parser::Constant::Pi)).then(|| crate::parser::Expr::Var("π′".into())));
+        let p = crate::judge::polynomial_of(&e, &[name_of(n)?, "π′".into()])?;
+        let times = u32::from(circle);
+        let c = |k: u32| p.t.iter().find(|(e, _)| e[0] == k).map_or(Rat::ZERO, |x| x.1.clone());
+        (p.deg_in(0) <= 1 && p.t.keys().all(|e| e[1] == times)).then(|| (c(1), c(0)))
     };
     // スライダーの入った端は、値で形が変わるので直さない
     if [a, b].into_iter().filter_map(crate::generic::Scan::new).flat_map(|s| s.names()).any(|v| v != n) {
@@ -86,21 +105,22 @@ fn union(line: &str, open: usize, sheet: &Sheet) -> Option<(usize, String)> {
         let (p, d) = (q.numerator().to_string(), q.denominator().to_string());
         if d == "1" { format!("({p})") } else { format!("(({p})/{d})") }
     };
-    let stop = start + end + 1;
+    let stop = from + end + 1;
     // 開いた端がちょうど並ぶと、並ぶ点だけが抜ける
     let gaps = long == step && low_open && high_open;
+    let unit = if circle { "pi*" } else { "" };
     let lattice = || {
         let turns = lo.clone() / step.clone();
-        if *step.denominator() == dashu::integer::UBig::ONE && *turns.denominator() == dashu::integer::UBig::ONE {
+        if !circle && *step.denominator() == dashu::integer::UBig::ONE && *turns.denominator() == dashu::integer::UBig::ONE {
             if step == Rat::ONE { "ℤ".to_string() } else { format!("{}ℤ", step.numerator()) }
         } else {
-            format!("⦃{}*k+{}∣k∈ℤ⦄", x(&step), x(&lo))
+            format!("⦃{unit}({}*k+{})∣k∈ℤ⦄", x(&step), x(&lo))
         }
     };
-    if !whole {
-        // ℕ は、並ぶ点だけが抜ける形（ほかは、番号を消す道がある）
-        let first = lo.clone() + s.clone();
-        return (gaps && s > Rat::ZERO).then(|| (stop, format!("({},∞)∖{}", x(&first), lattice())));
+    if let Some(k) = start {
+        // 並ぶ点だけが抜ける形（ほかは、番号を消す道がある）
+        let first = lo.clone() + s.clone() * Rat::from(k);
+        return (gaps && s > Rat::ZERO).then(|| (stop, format!("({unit}{},∞)∖{}", x(&first), lattice())));
     }
     if gaps {
         return Some((stop, format!("ℝ∖{}", lattice())));
@@ -108,7 +128,7 @@ fn union(line: &str, open: usize, sheet: &Sheet) -> Option<(usize, String)> {
     if long >= step {
         return Some((stop, "ℝ".into()));
     }
-    let rest = format!("mod(x-{},{})", x(&lo), x(&step));
+    let rest = format!("mod({}-{},{})", if circle { "x/pi" } else { "x" }, x(&lo), x(&step));
     let low = if low_open { format!("0<{rest}∧") } else { String::new() };
     Some((stop, format!("⦃x∣{low}{rest}{}{}⦄", if high_open { "<" } else { "<=" }, x(&long))))
 }

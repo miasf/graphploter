@@ -14,7 +14,7 @@ pub(super) enum T {
     Sign(char),
 }
 
-const WORDS: [&str; 18] = ["@interior", "@forall", "@exists", "@unique", "@supof", "@infof", "@maxof", "@minof", "@cl", "@ext", "@sup", "@inf", "conj", "{cl}", "{int}", "{id}", "max", "min"];
+const WORDS: [&str; 20] = ["@interior", "@forall", "@exists", "@unique", "@supof", "@infof", "@maxof", "@minof", "@cl", "@ext", "@sup", "@inf", "@max", "@min", "conj", "{cl}", "{int}", "{id}", "max", "min"];
 /// 写像の性質の言葉
 const SAID: [(&str, &str); 6] = [("は単射", "単射"), ("が単射", "単射"), ("は全射", "全射"), ("が全射", "全射"), ("は全単射", "全単射"), ("が全単射", "全単射")];
 const GREEK: [&str; 14] = ["alpha", "beta", "gamma", "delta", "theta", "lambda", "sigma", "varphi", "phi", "psi", "rho", "tau", "pi", "chi"];
@@ -95,7 +95,7 @@ pub(super) fn tokens(text: &str) -> Option<Vec<T>> {
             rest = rest[2..].trim_start();
             continue;
         }
-        if !"()∪∩∖△∅∈∉⊆⊂⊇⊃⊊⊋⊈⊄=≠<>≤≥+-*/∧∨¬⇒⇐⇔,∂∘ℝ∁".contains(c) {
+        if !"()∪∩∖△∅∈∉⊆⊂⊇⊃⊊⊋⊈⊄=≠<>≤≥+-*/∧∨¬⇒⇐⇔,∂∘ℝ∁[]∞".contains(c) {
             return None;
         }
         out.push(T::Sign(c));
@@ -127,23 +127,6 @@ impl F {
             F::Same(a, b) => a.holds(mask) == b.holds(mask),
         }
     }
-
-    /// 「（どれも成り立つ文の）かつ ⇒ かつ」の形か。仮定を満たす例を 1 つの連結な空間で作れる
-    pub fn plain(&self) -> bool {
-        fn all(f: &F) -> bool {
-            match f {
-                F::Atom(_) => true,
-                F::And(a, b) => all(a) && all(b),
-                _ => false,
-            }
-        }
-        match self {
-            F::Then(a, b) => all(a) && (all(b) || b.plain()),
-            F::Same(a, b) => all(a) && all(b),
-            F::And(a, b) => a.plain() && b.plain(),
-            f => all(f),
-        }
-    }
 }
 
 /// 文の読み手。原子の読み方は `atom`（読めなければ None。位置は読み手が戻す）
@@ -164,12 +147,6 @@ impl<A: PartialEq> Reader<A> {
 
     pub fn sign(&mut self, c: char) -> bool {
         let yes = self.peek() == Some(&T::Sign(c));
-        self.at += usize::from(yes);
-        yes
-    }
-
-    pub fn word(&mut self, w: &str) -> bool {
-        let yes = matches!(self.peek(), Some(T::Word(x)) if *x == w);
         self.at += usize::from(yes);
         yes
     }

@@ -599,6 +599,12 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
                 return Ok(Check::exact(holds, at));
             }
         }
+        // 4 成分以上は格子で調べられないので、「どの点も」の文だけで
+        if crate::logic::arity(x, &crate::expand::set_def).is_ok_and(|n| n > 3) {
+            if let Some(t) = super::covered::everywhere(x, y, params) {
+                return Ok(Check::exact(t, None));
+            }
+        }
         let mut c = subset(x, y, params)?;
         if in_view && !c.holds {
             // 解は見えている範囲だけを並べたので、範囲の外の点は反例でない

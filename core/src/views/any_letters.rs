@@ -61,12 +61,17 @@ fn word(line: &str) -> Option<(String, maps::Word)> {
 pub fn row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
     let any = |w: &[&str]| w.iter().any(|w| s.contains(w));
-    if !s.contains(|c: char| c.is_ascii_uppercase() || c == '∅') {
+    // 大文字の名前か ∅（決めていない関数だけの文は、上限の文のときだけ）
+    if !s.contains(|c: char| c.is_ascii_uppercase() || c == '∅') && !any(&["@sup(", "@inf(", "@max(", "@min("]) {
         return Ok(Shaped::No);
+    }
+    // べき集合の等式の「ならば」は、集合の集合の行と読む道より先に、区画の判定へ
+    if s.contains("{cal_P}") && any(&["⇒", "⇔"]) {
+        return super::unnamed_sets::row(row);
     }
     let topology = any(&["conj(", "@cl", "{cl}", "{int}", "@interior", "@ext", "∂", "°"]);
     let predicates = any(&["@forall", "@exists", "@unique"]) && any(&["⇒", "⇔", "¬", "∧", "∨"]);
-    let bounds = any(&["@supof", "@infof", "@maxof", "@minof"]);
+    let bounds = any(&["@supof", "@infof", "@maxof", "@minof", "@sup(", "@inf(", "@max(", "@min(", "max", "min"]);
     let relations = any(&["∘", "^(-1)"]);
     let maps = s.contains('(') && any(&["=", "⊆", "⊂", "⊇", "⊃", "≠"]);
     if !(topology || predicates || bounds || relations || maps) {

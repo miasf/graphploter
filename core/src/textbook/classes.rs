@@ -179,8 +179,9 @@ pub(super) fn as_sets(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
     let marks = crate::views::set_of_sets::outside(line, |c| "=≠⊆⊂⊇⊃".contains(c));
     let [(at, mark)] = marks[..] else { return Ok(None) };
     let sides = [line[..at].trim(), line[at + mark.len_utf8()..].trim()];
+    let span = |t: &str| crate::views::set_of_sets::round(t).is_some_and(|e| e + 1 == t.len() && split(&t[1..e], |c| c == ',').len() == 2);
     let joined = |t: &str| !crate::views::set_of_sets::outside(t, |c| "∪∩∖△".contains(c)).is_empty() || t.starts_with("@bigcup(") || t.starts_with("@bigcap(");
-    if !sides.iter().any(|t| is_set(t) || joined(t)) {
+    if !sides.iter().any(|t| is_set(t) || joined(t) || span(t)) {
         return Ok(None);
     }
     // 整数の条件（割り切れる・合同）なら、整数の集合
@@ -203,7 +204,11 @@ pub(super) fn as_sets(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
     if from == 0 {
         return Ok(None);
     }
-    out.push_str(&line[from..]);
+    let rest = line[from..].trim();
+    match rest.strip_prefix(mark).map(str::trim).filter(|t| span(t)) {
+        Some(t) => out.push_str(&format!("{mark}⦃q∣q∈({t})⦄")),
+        None => out.push_str(&line[from..]),
+    }
     notes.push(format!("[ ] は、関係 {} の同値類（{} の全体）と読みました", crate::relation::sign_text(&sign), if whole { "条件に合う整数" } else { "条件に合う数" }));
     Ok(Some(out))
 }

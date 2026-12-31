@@ -25,14 +25,23 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         depends(&t, names);
         return Ok(Some(t));
     }
-    if sign == '=' {
-        if let Some((t, names, note)) = inverse(l, r, sheet).or_else(|| identity(l, r, sheet)).or_else(|| identity(r, l, sheet)) {
-            notes.push(note);
-            depends(&t, names);
-            return Ok(Some(t));
-        }
+    if let Some((t, names, note)) = functions(line, sheet) {
+        notes.push(note);
+        depends(&t, names);
+        return Ok(Some(t));
     }
     Ok(None)
+}
+
+/// 逆写像・恒等写像の等式の、直した文・使った関数・注（[`super::laws`] も、関数の名前の等式と読む前に聞く）
+pub(super) fn functions(line: &str, sheet: &Sheet) -> Option<(String, Vec<String>, String)> {
+    if !line.contains("^(-1)") && !line.contains("{id}") {
+        return None;
+    }
+    let marks = outside(line, |c| "=≠⊆⊂⊇⊃∧∨⇒⇔∈<>".contains(c));
+    let [(at, '=')] = marks[..] else { return None };
+    let (l, r) = (line[..at].trim(), line[at + 1..].trim());
+    inverse(l, r, sheet).or_else(|| identity(l, r, sheet)).or_else(|| identity(r, l, sheet))
 }
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@
 //! 正確な値になる形:
 //!
 //! - 1 次式 $\lvert kz+c\rvert$: 中心までの距離に半径を足し引きする
-//! - $G(\omega t)$（$\omega=1,-1,i,-i$）の係数が、共通の $i^m$ を除いてどれも 0 以上: $\lvert G(z)\rvert\le\sum\lvert a_n\rvert r^n=\lvert G(\omega r)\rvert$ なので、その値が最大。
+//! - $G(\omega t)$（$\lvert\omega\rvert=1$）の係数が、共通の向きを除いてどれも 0 以上: $\lvert G(z)\rvert\le\sum\lvert a_n\rvert r^n=\lvert G(\omega r)\rvert$ なので、その値が最大。
 //!   $e^z$ は $\omega=1$、$\sin z$・$\cos z$ は $\omega=i$（$\sinh r$・$\cosh r$）。$\min\lvert e^u\rvert=\frac1{\max\lvert e^{-u}\rvert}$
 //! - $\omega r$ のどれかで $G=0$ なら、$\min\lvert G\rvert=0$
 //!
@@ -70,11 +70,13 @@ fn one(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Opti
     if !uses(cond, name) || !uses(body, name) || ["x", "y"].iter().any(|n| uses(cond, n) || uses(body, n)) {
         return None;
     }
-    // z を裸で比べた条件 0≤z≤1 は実数。|z| だけの式は、実数の半径を動かしても同じ
+    // z を裸で比べた条件 0≤z≤1 は実数
     let hidden = |t: &str| t.replace(&format!("abs({var})"), "1");
     let bare = |t: &str| crate::generic::Scan::new(t).is_none_or(|s| s.uses(name).any(|k| s.around(k).is_empty()));
     let closed = ["abs(", "Re", "Im", "arg("].iter().any(|w| body.contains(w));
-    if !(cond.contains("abs(") || said.is_some()) || bare(cond) || !closed || !uses(&hidden(body), name) {
+    // 中身も条件も |z| だけなら、実数の半径を動かしても同じ
+    let round = !uses(&hidden(body), name) && !uses(&hidden(cond), name);
+    if !(cond.contains("abs(") || said.is_some()) || bare(cond) || !closed || round {
         return None;
     }
     let after = close + 1 + stop;
@@ -159,6 +161,29 @@ fn linear(e: &Expr, z: &str) -> Option<(Expr, Expr)> {
     }
 }
 
+/// $kz^n+c$（$n\ge2$）の n と、$kz+c$
+fn power(g: &Expr, z: &str) -> Option<(f64, Expr)> {
+    let degree = std::cell::Cell::new(0.0);
+    let bare = std::cell::Cell::new(0);
+    let inner = g.rewrite(&|e| match e {
+        Expr::Bin(BinOp::Pow, a, n) if matches!(&**a, Expr::Var(v) if v == z) => {
+            let Expr::Num(n) = **n else { return None };
+            if degree.get() != 0.0 && degree.get() != n {
+                bare.set(bare.get() + 1);
+            }
+            degree.set(n);
+            Some((**a).clone())
+        }
+        Expr::Var(v) if v == z => {
+            bare.set(bare.get() + 1);
+            None
+        }
+        _ => None,
+    });
+    let n = degree.get();
+    (n >= 2.0 && n.fract() == 0.0 && bare.get() == 0 && linear(&inner, z).is_some()).then_some((n, inner))
+}
+
 /// 数だけの式の値
 fn value(e: &Expr) -> Option<Complex64> {
     at(e, None)
@@ -209,6 +234,7 @@ fn at(e: &Expr, z: Option<Complex64>) -> Option<Complex64> {
 fn text(e: &Expr) -> Option<String> {
     Some(match e {
         Expr::Num(v) => format!("({v})"),
+        Expr::Var(n) => format!("({})", crate::views::written(n)),
         Expr::Const(Constant::I) => "(i)".into(),
         Expr::Const(Constant::E) => "(e)".into(),
         Expr::Const(Constant::Pi) => "(pi)".into(),
@@ -242,18 +268,25 @@ fn text(e: &Expr) -> Option<String> {
     })
 }
 
-/// 円の上の値が $i^m\times$（0 以上の係数の級数）になる式の、m と、$r$ での級数の値（式と小数）
+/// 円の上の値が、決まった向き×（0 以上の係数の級数）になる式の、向きと、$r$ での級数の値（式と小数）
 struct Aligned {
-    turn: u8,
+    /// 1 周を [`TURN`] に分けた向き
+    turn: u16,
     sum: Expr,
     size: f64,
     /// 文字を含むか
     moving: bool,
 }
 
+/// 向きの単位（$z^2$・$z^3$・$z^4$ の向きをそろえる点も選べるように）
+const TURN: u16 = 48;
+const BACK: u16 = TURN / 2;
+const UP: u16 = TURN / 4;
+const DOWN: u16 = 3 * TURN / 4;
+
 struct Way<'a> {
     disc: &'a Disc,
-    omega: u8,
+    omega: u16,
 }
 
 impl Way<'_> {
@@ -268,26 +301,26 @@ impl Way<'_> {
             return Some(Aligned { turn: a.turn, sum: bin(BinOp::Add, a.sum, b.sum), size: a.size + b.size, moving: a.moving || b.moving });
         }
         // 反対向きの数どうしは、引いた数
-        if a.moving || b.moving || (a.turn + 2) % 4 != b.turn || (a.size - b.size).abs() < 1e-9 {
+        if a.moving || b.moving || (a.turn + BACK) % TURN != b.turn || (a.size - b.size).abs() < 1e-9 {
             return None;
         }
         let (big, small) = if a.size > b.size { (a, b) } else { (b, a) };
         Some(Aligned { turn: big.turn, size: big.size - small.size, sum: bin(BinOp::Sub, big.sum, small.sum), moving: false })
     }
 
-    fn turned(a: Aligned, by: u8) -> Aligned {
-        Aligned { turn: (a.turn + by) % 4, ..a }
+    fn turned(a: Aligned, by: u16) -> Aligned {
+        Aligned { turn: (a.turn + by) % TURN, ..a }
     }
 
     /// 和の、数の項と文字の項
-    fn parts(&self, e: &Expr, sign: u8) -> Option<(Aligned, Aligned)> {
+    fn parts(&self, e: &Expr, sign: u16) -> Option<(Aligned, Aligned)> {
         let zero = || Aligned { turn: 0, sum: Expr::Num(0.0), size: 0.0, moving: false };
         match e {
             Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
-                let ((c, m), (d, n)) = (self.parts(a, sign)?, self.parts(b, if *op == BinOp::Add { sign } else { sign + 2 })?);
+                let ((c, m), (d, n)) = (self.parts(a, sign)?, self.parts(b, if *op == BinOp::Add { sign } else { sign + BACK })?);
                 Some((Self::join(c, d)?, Self::join(m, n)?))
             }
-            Expr::Neg(a) => self.parts(a, sign + 2),
+            Expr::Neg(a) => self.parts(a, sign + BACK),
             // z = 中心 + ωt
             Expr::Var(_) => {
                 let c = self.read(&self.disc.center).unwrap_or_else(zero);
@@ -296,35 +329,58 @@ impl Way<'_> {
             }
             e => {
                 let a = Self::turned(self.read(e)?, sign);
-                Some(if a.moving { (zero(), a) } else { (a, zero()) })
+                if !a.moving {
+                    return Some((a, zero()));
+                }
+                // 係数の向きがそろっているので、定数項（半径 0 の値）と残りに分けてよい
+                let still = Disc { center: self.disc.center.clone(), radius: Expr::Num(0.0), rim: self.disc.rim };
+                let c = Self::turned(Way { disc: &still, omega: self.omega }.read(e)?, sign);
+                if c.size == 0.0 {
+                    return Some((zero(), a));
+                }
+                (c.turn == a.turn).then(|| {
+                    let rest = Aligned { turn: a.turn, sum: bin(BinOp::Sub, a.sum, c.sum.clone()), size: a.size - c.size, moving: true };
+                    (Aligned { moving: false, ..c }, rest)
+                })
             }
         }
     }
 
     fn read(&self, e: &Expr) -> Option<Aligned> {
-        let still = |turn: u8, e: &Expr, size: f64| Aligned { turn, sum: e.clone(), size, moving: false };
+        let still = |turn: u16, e: &Expr, size: f64| Aligned { turn, sum: e.clone(), size, moving: false };
         Some(match e {
-            Expr::Num(v) if *v < 0.0 => still(2, &Expr::Num(-v), -v),
+            Expr::Num(v) if *v < 0.0 => still(BACK, &Expr::Num(-v), -v),
             Expr::Num(v) => still(0, e, *v),
-            Expr::Const(Constant::I) => still(1, &Expr::Num(1.0), 1.0),
+            Expr::Const(Constant::I) => still(UP, &Expr::Num(1.0), 1.0),
             Expr::Const(_) => still(0, e, value(e)?.re),
-            Expr::Var(_) | Expr::Neg(_) | Expr::Bin(BinOp::Add | BinOp::Sub, ..) => {
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+                let turn = if *op == BinOp::Add { 0 } else { BACK };
+                let plain = self.read(a).zip(self.read(b)).and_then(|(a, b)| Self::join(a, Self::turned(b, turn)));
+                match plain {
+                    Some(a) => a,
+                    None => {
+                        let (c, m) = self.parts(e, 0)?;
+                        Self::join(c, m)?
+                    }
+                }
+            }
+            Expr::Var(_) | Expr::Neg(_) => {
                 let (c, m) = self.parts(e, 0)?;
                 Self::join(c, m)?
             }
             Expr::Bin(BinOp::Mul, a, b) => {
                 let (a, b) = (self.read(a)?, self.read(b)?);
-                Aligned { turn: (a.turn + b.turn) % 4, sum: bin(BinOp::Mul, a.sum, b.sum), size: a.size * b.size, moving: a.moving || b.moving }
+                Aligned { turn: (a.turn + b.turn) % TURN, sum: bin(BinOp::Mul, a.sum, b.sum), size: a.size * b.size, moving: a.moving || b.moving }
             }
             Expr::Bin(BinOp::Div, a, b) => {
                 let a = self.read(a)?;
                 // 1/(c − u) は等比級数
                 let (c, m) = self.parts(b, 0)?;
-                if m.size > 0.0 && ((c.turn + 2) % 4 != m.turn || c.size <= m.size * (1.0 + 1e-9)) || c.size == 0.0 {
+                if m.size > 0.0 && ((c.turn + BACK) % TURN != m.turn || c.size <= m.size * (1.0 + 1e-9)) || c.size == 0.0 {
                     return None;
                 }
                 let below = if m.size > 0.0 { bin(BinOp::Sub, c.sum, m.sum) } else { c.sum };
-                Aligned { turn: (a.turn + 4 - c.turn) % 4, sum: bin(BinOp::Div, a.sum, below), size: a.size / (c.size - m.size), moving: a.moving || m.moving }
+                Aligned { turn: (a.turn + TURN - c.turn) % TURN, sum: bin(BinOp::Div, a.sum, below), size: a.size / (c.size - m.size), moving: a.moving || m.moving }
             }
             Expr::Bin(BinOp::Pow, a, n) if matches!(**a, Expr::Const(Constant::E)) => return self.exp(n),
             Expr::Bin(BinOp::Pow, a, n) => {
@@ -333,20 +389,20 @@ impl Way<'_> {
                     return None;
                 }
                 let a = self.read(a)?;
-                Aligned { turn: ((u32::from(a.turn) * k as u32) % 4) as u8, sum: bin(BinOp::Pow, a.sum, Expr::Num(k)), size: a.size.powi(k as i32), moving: a.moving }
+                Aligned { turn: ((u32::from(a.turn) * k as u32) % u32::from(TURN)) as u16, sum: bin(BinOp::Pow, a.sum, Expr::Num(k)), size: a.size.powi(k as i32), moving: a.moving }
             }
             Expr::Call(Func::Exp, v) => return self.exp(v.first()?),
             Expr::Call(f, v) if v.len() == 1 => {
                 let a = self.read(&v[0])?;
                 let (turn, g) = match (f, a.turn) {
-                    (Func::Sin, 1 | 3) | (Func::Sinh, 0 | 2) => (a.turn, Func::Sinh),
-                    (Func::Cos, 1 | 3) | (Func::Cosh, 0 | 2) => (0, Func::Cosh),
-                    (Func::Tan, 0 | 2) if a.size < 1.57 => (a.turn, Func::Tan),
+                    (Func::Sin, UP | DOWN) | (Func::Sinh, 0 | BACK) => (a.turn, Func::Sinh),
+                    (Func::Cos, UP | DOWN) | (Func::Cosh, 0 | BACK) => (0, Func::Cosh),
+                    (Func::Tan, 0 | BACK) if a.size < 1.57 => (a.turn, Func::Tan),
                     (Func::Sqrt, 0) if !a.moving => (0, Func::Sqrt),
                     // 動かない数の sin 1 など
                     _ if !a.moving => {
                         let v = value(e).filter(|v| v.im == 0.0 && v.re != 0.0)?;
-                        return Some(if v.re > 0.0 { still(0, e, v.re) } else { still(2, &Expr::Neg(Box::new(e.clone())), -v.re) });
+                        return Some(if v.re > 0.0 { still(0, e, v.re) } else { still(BACK, &Expr::Neg(Box::new(e.clone())), -v.re) });
                     }
                     _ => return None,
                 };
@@ -361,7 +417,7 @@ impl Way<'_> {
     fn exp(&self, u: &Expr) -> Option<Aligned> {
         let (c, m) = self.parts(u, 0)?;
         // 数の項は実数、文字の項は係数が 0 以上
-        if m.size > 0.0 && m.turn != 0 || c.size > 0.0 && c.turn % 2 == 1 {
+        if m.size > 0.0 && m.turn != 0 || c.size > 0.0 && c.turn % BACK != 0 {
             return None;
         }
         let up = match (c.size > 0.0, m.size > 0.0, c.turn) {
@@ -380,36 +436,71 @@ impl Way<'_> {
 /// 正確な値の文と、そのわけ
 fn exact(body: &str, cond: &str, z: &str, up: bool, bound: bool, sheet: &Sheet) -> Option<(String, &'static str)> {
     let disc = disc(cond, z, bound, sheet)?;
-    let Expr::Call(f, v) = parse(body, sheet)? else { return None };
+    let whole = parse(body, sheet)?;
+    // |G|² は |G| と同じ点で最大
+    if let Expr::Bin(BinOp::Pow, a, n) = &whole {
+        if matches!((&**a, &**n), (Expr::Call(Func::Abs, _), Expr::Num(k)) if *k > 0.0) {
+            let (v, why) = value_of(a, z, &disc, up)?;
+            return Some((format!("({v}^({}))", text(n)?), why));
+        }
+    }
+    value_of(&whole, z, &disc, up)
+}
+
+fn value_of(body: &Expr, z: &str, disc: &Disc, up: bool) -> Option<(String, &'static str)> {
+    let Expr::Call(f, v) = body else { return None };
     let [g] = v.as_slice() else { return None };
     if g.uses_var("x") || !matches!(f, Func::Abs | Func::Re | Func::Im) {
         return None;
     }
     let turn = Expr::Const(Constant::I);
-    let way = |omega: u8| Way { disc: &disc, omega };
+    let way = |omega: u16| Way { disc, omega };
+    // kz^n + c は、0 が中心の円の上では、半径 r^n の円を動く 1 次式
+    if let (Func::Abs, Some((n, inner))) = (f, power(g, z)) {
+        if value(&disc.center)?.norm() == 0.0 {
+            let wide = Disc { center: Expr::Num(0.0), radius: bin(BinOp::Pow, disc.radius.clone(), Expr::Num(n)), rim: disc.rim };
+            return value_of(&Expr::Call(Func::Abs, vec![inner]), z, &wide, up);
+        }
+    }
     // |kz + c|: 点 −c/k までの距離
     if let (Func::Abs, Some((k, c))) = (f, linear(g, z)) {
         let size = |e: Expr| Expr::Call(Func::Abs, vec![e]);
         let far = size(bin(BinOp::Add, bin(BinOp::Mul, k.clone(), disc.center.clone()), c));
         let near = bin(BinOp::Mul, size(k), disc.radius.clone());
-        let (d, r) = (value(&far)?.re, value(&near)?.re);
         let e = if up {
             bin(BinOp::Add, far, near)
-        } else if (d - r).abs() < 1e-9 {
-            return None;
-        } else if d > r {
-            bin(BinOp::Sub, far, near)
-        } else if disc.rim {
-            bin(BinOp::Sub, near, far)
         } else {
-            Expr::Num(0.0)
+            let (d, r) = (value(&far)?.re, value(&near)?.re);
+            // 境目の近くは、差の大きさのまま（ちょうど同じなら 0）
+            if (d - r).abs() < 1e-9 {
+                size(bin(BinOp::Sub, far, near))
+            } else if d > r {
+                bin(BinOp::Sub, far, near)
+            } else if disc.rim {
+                bin(BinOp::Sub, near, far)
+            } else {
+                Expr::Num(0.0)
+            }
         };
         return Some((text(&e)?, "円の中心からの距離に、半径を足し引きした値です"));
     }
     const SERIES: &str = "中身の級数の、係数の絶対値の和が上限で、その値をとる点があります";
-    let sum = |g: &Expr, wanted: Option<u8>| (0..4).find_map(|w| way(w).read(g).filter(|a| a.moving && wanted.is_none_or(|t| t == a.turn)));
+    let sum = |g: &Expr, wanted: Option<u16>| (0..TURN).find_map(|w| way(w).read(g).filter(|a| a.moving && wanted.is_none_or(|t| t == a.turn)));
+    // 数を割った |c/G| は、|G| の最小（最大）から
+    let ratio = || -> Option<(String, &'static str)> {
+        let Expr::Bin(BinOp::Div, c, d) = g else { return None };
+        if c.uses_var(z) || !d.uses_var(z) {
+            return None;
+        }
+        let (v, _) = value_of(&Expr::Call(Func::Abs, vec![(**d).clone()]), z, disc, !up)?;
+        // 0 で割らないか
+        let near = value(&crate::parser::parse(&v).ok()?)?.re;
+        let above = text(&Expr::Call(Func::Abs, vec![(**c).clone()]))?;
+        (near > 1e-9).then(|| (format!("({above}/{v})"), "分母の絶対値の最小・最大から求めました"))
+    };
     match (f, up) {
-        (Func::Abs, true) => Some((text(&sum(g, None)?.sum)?, SERIES)),
+        (Func::Abs, true) => sum(g, None).and_then(|a| Some((text(&a.sum)?, SERIES))).or_else(ratio),
+        (Func::Abs, false) if matches!(g, Expr::Bin(BinOp::Div, c, _) if !c.uses_var(z)) => ratio(),
         (Func::Abs, false) => {
             // |e^u| の最小
             let power = match g {
@@ -418,22 +509,22 @@ fn exact(body: &str, cond: &str, z: &str, up: bool, bound: bool, sheet: &Sheet) 
                 _ => None,
             };
             if let Some(u) = power {
-                let a = (0..4).find_map(|w| way(w).exp(&Expr::Neg(Box::new(u.clone()))))?;
+                let a = (0..TURN).find_map(|w| way(w).exp(&Expr::Neg(Box::new(u.clone()))))?;
                 return Some((text(&bin(BinOp::Div, Expr::Num(1.0), a.sum))?, "1/|e^u| = |e^(−u)| の最大から求めました"));
             }
-            // 円の上の 4 つの点のどれかで 0
+            // 円を等分した点のどれかで 0
             let (c, r) = (value(&disc.center)?, value(&disc.radius)?);
-            let k = (0..4).find(|k| at(g, Some(c + r * Complex64::i().powi(*k))).is_some_and(|v| v.norm() < 1e-12))?;
-            let point = bin(BinOp::Add, disc.center.clone(), bin(BinOp::Mul, disc.radius.clone(), bin(BinOp::Pow, turn, Expr::Num(f64::from(k)))));
+            let k = (0..i32::from(TURN)).find(|k| at(g, Some(c + r * Complex64::from_polar(1.0, std::f64::consts::TAU * f64::from(*k) / f64::from(TURN)))).is_some_and(|v| v.norm() < 1e-12))?;
+            let point = bin(BinOp::Add, disc.center.clone(), bin(BinOp::Mul, disc.radius.clone(), bin(BinOp::Pow, Expr::Const(Constant::E), bin(BinOp::Div, bin(BinOp::Mul, bin(BinOp::Mul, Expr::Num(f64::from(k)), Expr::Const(Constant::Pi)), turn), Expr::Num(f64::from(TURN / 2))))));
             let there = Expr::Call(Func::Abs, vec![g.substitute(&|n| (n == z).then(|| point.clone()))]);
             Some((text(&there)?, "0 になる点があります"))
         }
         (Func::Re, up) => {
-            let a = sum(g, Some(if up { 0 } else { 2 }))?;
+            let a = sum(g, Some(if up { 0 } else { BACK }))?;
             Some((text(&if up { a.sum } else { Expr::Neg(Box::new(a.sum)) })?, SERIES))
         }
         (_, up) => {
-            let a = sum(g, Some(if up { 1 } else { 3 }))?;
+            let a = sum(g, Some(if up { UP } else { DOWN }))?;
             Some((text(&if up { a.sum } else { Expr::Neg(Box::new(a.sum)) })?, SERIES))
         }
     }

@@ -15,6 +15,8 @@ enum S {
     Minus(Box<S>, Box<S>),
     Sum(Box<S>, Box<S>),
     Times(i64, Box<S>),
+    /// 同じ点での関数の値の和 $f(x)+g(x)$
+    Both(Box<S>, Box<S>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,14 +35,80 @@ enum Atom {
     /// 左 ≤ 右
     Below(V, V),
     Within(S, S),
+    /// 空集合か（空でなければ、端がある）
+    Empty(S),
 }
 
 struct Page<'a> {
     known: &'a dyn Fn(&str) -> bool,
     sets: Vec<String>,
+    /// 関数の上限 $\sup_{x\in I}f(x)$ の頭（動く文字と範囲の字句）。どれも同じ範囲
+    head: Option<Vec<T>>,
 }
 
 impl Page<'_> {
+    /// `(x∈I)` の字句
+    fn range(&mut self, r: &mut Reader<Atom>) -> Option<String> {
+        let from = r.at;
+        let T::Name(x) = r.t.get(from + 1)?.clone() else { return None };
+        let mut depth = 0;
+        loop {
+            match r.peek()? {
+                T::Sign('(') => depth += 1,
+                T::Sign(')') => depth -= 1,
+                _ => {}
+            }
+            r.at += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+        let head = r.t[from..r.at].to_vec();
+        if !matches!(head.get(2), Some(T::Sign('∈' | ','))) || self.head.get_or_insert_with(|| head.clone()) != &head {
+            return None;
+        }
+        Some(x)
+    }
+
+    /// 点 x での値の 1 次式
+    fn point(&mut self, r: &mut Reader<Atom>, x: &str) -> Option<S> {
+        let mut a = self.at(r, x)?;
+        while let Some(T::Sign(c @ ('+' | '-'))) = r.peek().cloned() {
+            r.at += 1;
+            let b = Box::new(self.at(r, x)?);
+            a = S::Both(Box::new(a), if c == '-' { Box::new(S::Times(-1, b)) } else { b });
+        }
+        Some(a)
+    }
+
+    fn at(&mut self, r: &mut Reader<Atom>, x: &str) -> Option<S> {
+        if r.sign('-') {
+            return Some(S::Times(-1, Box::new(self.at(r, x)?)));
+        }
+        if let Some(k) = whole(r) {
+            return Some(S::Times(k, Box::new(self.at(r, x)?)));
+        }
+        if r.sign('(') {
+            let a = self.point(r, x)?;
+            return r.sign(')').then_some(a);
+        }
+        let T::Name(f) = r.peek()?.clone() else { return None };
+        r.at += 1;
+        let called = r.sign('(') && r.peek() == Some(&T::Name(x.into()));
+        r.at += 1;
+        if !called || !r.sign(')') || !f.starts_with(|c: char| c.is_ascii_lowercase()) || (self.known)(&f) {
+            return None;
+        }
+        Some(self.named(f))
+    }
+
+    fn named(&mut self, n: String) -> S {
+        S::Name(self.sets.iter().position(|s| *s == n).unwrap_or_else(|| {
+            self.sets.push(n);
+            self.sets.len() - 1
+        }))
+    }
+
     fn set(&mut self, r: &mut Reader<Atom>) -> Option<S> {
         let mut a = self.meet(r)?;
         let mut first = None;
@@ -67,7 +135,9 @@ impl Page<'_> {
     fn meet(&mut self, r: &mut Reader<Atom>) -> Option<S> {
         let mut a = self.one(r)?;
         while r.sign('∩') {
-            a = S::Meet(Box::new(a), Box::new(self.one(r)?));
+            let b = self.one(r)?;
+            // A∩A は A
+            a = if a == b { a } else { S::Meet(Box::new(a), Box::new(b)) };
         }
         Some(a)
     }
@@ -88,10 +158,7 @@ impl Page<'_> {
             return None;
         }
         r.at += 1;
-        Some(S::Name(self.sets.iter().position(|s| *s == n).unwrap_or_else(|| {
-            self.sets.push(n);
-            self.sets.len() - 1
-        })))
+        Some(self.named(n))
     }
 
     fn value(&mut self, r: &mut Reader<Atom>) -> Option<V> {
@@ -124,10 +191,22 @@ impl Page<'_> {
         }
         let T::Word(w) = r.peek()?.clone() else { return None };
         r.at += 1;
+        if matches!(w, "@sup" | "@inf" | "@max" | "@min") {
+            let x = self.range(r)?;
+            return Some(V::End(matches!(w, "@sup" | "@max"), self.at(r, &x)?));
+        }
         r.sign('(').then_some(())?;
         let out = match w {
             "@supof" | "@infof" | "@maxof" | "@minof" => V::End(matches!(w, "@supof" | "@maxof"), self.set(r)?),
             "max" | "min" => {
+                // max(A∪B) は、集合の最大
+                let from = r.at;
+                if let Some(s) = self.set(r) {
+                    if r.sign(')') {
+                        return Some(V::End(w == "max", s));
+                    }
+                }
+                r.at = from;
                 let mut v = vec![self.value(r)?];
                 while r.sign(',') {
                     v.push(self.value(r)?);
@@ -150,8 +229,13 @@ impl Page<'_> {
         }
         r.at = from;
         let a = self.set(r)?;
-        let Some(T::Sign(c @ ('⊆' | '⊂' | '⊇' | '⊃'))) = r.peek().cloned() else { return None };
+        let Some(T::Sign(c @ ('⊆' | '⊂' | '⊇' | '⊃' | '=' | '≠'))) = r.peek().cloned() else { return None };
         r.at += 1;
+        if matches!(c, '=' | '≠') {
+            r.sign('∅').then_some(())?;
+            let f = r.put(Atom::Empty(a));
+            return Some(if c == '=' { f } else { F::Not(Box::new(f)) });
+        }
         let b = self.set(r)?;
         Some(r.put(if matches!(c, '⊆' | '⊂') { Atom::Within(a, b) } else { Atom::Within(b, a) }))
     }
@@ -264,7 +348,7 @@ impl Ends {
                 self.collect(b);
             }
             S::Times(_, a) => self.collect(a),
-            S::Meet(a, b) | S::Minus(a, b) => {
+            S::Meet(a, b) | S::Minus(a, b) | S::Both(a, b) => {
                 self.collect(a);
                 self.collect(b);
                 if !self.extra.iter().any(|e| e.0 == *s) {
@@ -279,7 +363,7 @@ impl Ends {
     fn end(&self, s: &S, up: bool) -> Vec<(Vec<Row>, Line)> {
         match s {
             S::Name(k) => vec![(Vec::new(), self.letter(2 * k + usize::from(up)))],
-            S::Meet(..) | S::Minus(..) => {
+            S::Meet(..) | S::Minus(..) | S::Both(..) => {
                 let k = self.extra.iter().find(|e| e.0 == *s).map_or(0, |e| e.1);
                 vec![(Vec::new(), self.letter(k + usize::from(up)))]
             }
@@ -355,6 +439,7 @@ fn proved(f: &F, atoms: &[Atom], sets: usize) -> bool {
                 ends.collect(x);
                 ends.collect(y);
             }
+            Atom::Empty(x) => ends.collect(x),
         }
     }
     let n = ends.letters;
@@ -374,21 +459,42 @@ fn proved(f: &F, atoms: &[Atom], sets: usize) -> bool {
         }
         out
     };
-    let mut base: Vec<Row> = (0..n / 2).map(|k| Row { line: minus(&ends.letter(2 * k), &ends.letter(2 * k + 1)), strict: false }).collect();
-    let mut cases: Vec<Vec<Row>> = vec![Vec::new()];
+    let base: Vec<Row> = (0..n / 2).map(|k| Row { line: minus(&ends.letter(2 * k), &ends.letter(2 * k + 1)), strict: false }).collect();
     let cross = |cases: Vec<Vec<Row>>, more: Vec<Vec<Row>>| -> Vec<Vec<Row>> { cases.iter().flat_map(|c| more.iter().map(|m| [c.clone(), m.clone()].concat()).collect::<Vec<_>>()).collect() };
-    for (s, _) in &ends.extra {
+    // 式ごとの端の不等式。空集合の端の不等式は使わない
+    let given = |skip: &dyn Fn(&S) -> bool| {
+    let mut cases: Vec<Vec<Row>> = vec![Vec::new()];
+    for (s, _) in ends.extra.iter().filter(|e| !skip(&e.0)) {
         if let S::Meet(a, b) = s {
             cases = cross(cases, inside(s, a));
             cases = cross(cases, inside(s, b));
         } else if let S::Minus(a, _) = s {
             cases = cross(cases, inside(s, a));
+        } else if let S::Both(a, b) = s {
+            // h = f + g: inf f + inf g ≤ inf h ≤ inf f + sup g・sup f + inf g ≤ sup h ≤ sup f + sup g（f と g を入れ替えたものも）
+            let sum = |p: bool, q: bool| -> Vec<(Vec<Row>, Line)> { sum(&ends.end(a, p), &ends.end(b, q)) };
+            let whole = |up: bool| ends.end(s, up);
+            for (small, large) in [(sum(false, false), whole(false)), (whole(false), sum(false, true)), (whole(false), sum(true, false)), (sum(true, false), whole(true)), (sum(false, true), whole(true)), (whole(true), sum(true, true))] {
+                let mut more = Vec::new();
+                for (wa, p) in &small {
+                    for (wb, q) in &large {
+                        more.push([wa.clone(), wb.clone(), vec![Row { line: minus(p, q), strict: false }]].concat());
+                    }
+                }
+                cases = cross(cases, more);
+            }
         }
     }
-    base.dedup_by(|a, b| a == b);
+    cases
+    };
     // 文が破れる、原子の真偽の組のどれにも、端の値が無ければ真
     (0..1u32 << atoms.len()).filter(|m| !f.holds(*m)).all(|mask| {
-        let mut own = cases.clone();
+        let empty = |s: &S| atoms.iter().enumerate().any(|(k, a)| mask >> k & 1 == 1 && matches!(a, Atom::Empty(x) if x == s));
+        // 空と仮定した ∩ の端は、値が無い
+        if atoms.iter().enumerate().any(|(k, a)| mask >> k & 1 == 1 && matches!(a, Atom::Empty(S::Name(_)))) {
+            return true;
+        }
+        let mut own = given(&empty);
         for (k, a) in atoms.iter().enumerate() {
             let yes = mask >> k & 1 == 1;
             match a {
@@ -404,12 +510,13 @@ fn proved(f: &F, atoms: &[Atom], sets: usize) -> bool {
                 }
                 // 含まれないことからは、端について何も言えない
                 Atom::Within(x, y) if yes => own = cross(own, inside(x, y)),
-                Atom::Within(..) => {}
+                Atom::Within(..) | Atom::Empty(_) => {}
             }
             if own.len() > 3000 {
                 return false;
             }
         }
+        let base: Vec<Row> = base.iter().enumerate().filter(|(k, _)| !ends.extra.iter().any(|e| e.1 == 2 * k && empty(&e.0))).map(|(_, r)| r.clone()).collect();
         own.into_iter().all(|rows| feasible([base.clone(), rows].concat(), n) == Some(false))
     })
 }
@@ -428,6 +535,7 @@ fn example(f: &F, atoms: &[Atom], sets: &[String]) -> Option<String> {
                 set(a, own).iter().flat_map(|x| b.iter().map(|y| x + y).collect::<Vec<_>>()).collect()
             }
             S::Times(c, a) => set(a, own).iter().map(|x| c * x).collect(),
+            S::Both(..) => Few::new(),
         }
     }
     /// 空の集合の端があれば None
@@ -464,6 +572,7 @@ fn example(f: &F, atoms: &[Atom], sets: &[String]) -> Option<String> {
             let yes = match a {
                 Atom::Below(x, y) => value(x, &own)? <= value(y, &own)?,
                 Atom::Within(x, y) => set(x, &own).is_subset(&set(y, &own)),
+                Atom::Empty(x) => set(x, &own).is_empty(),
             };
             Some(m | u32::from(yes) << k)
         });
@@ -475,21 +584,74 @@ fn example(f: &F, atoms: &[Atom], sets: &[String]) -> Option<String> {
     None
 }
 
+/// 2 点・3 点の上の関数の反例
+fn values(f: &F, atoms: &[Atom], names: &[String]) -> Option<String> {
+    fn at(s: &S, own: &[Vec<i64>]) -> Option<Vec<i64>> {
+        Some(match s {
+            S::Name(k) => own[*k].clone(),
+            S::Both(a, b) => at(a, own)?.iter().zip(at(b, own)?).map(|(x, y)| x + y).collect(),
+            S::Times(c, a) => at(a, own)?.iter().map(|x| c * x).collect(),
+            _ => return None,
+        })
+    }
+    fn value(v: &V, own: &[Vec<i64>]) -> Option<i64> {
+        Some(match v {
+            V::Num(c) => *c,
+            V::End(up, s) => {
+                let v = at(s, own)?.into_iter();
+                if *up { v.max()? } else { v.min()? }
+            }
+            V::Add(a, b) => value(a, own)? + value(b, own)?,
+            V::Times(c, a) => c * value(a, own)?,
+            V::Best(most, v) => {
+                let v = v.iter().map(|v| value(v, own)).collect::<Option<Vec<_>>>()?.into_iter();
+                if *most { v.max()? } else { v.min()? }
+            }
+        })
+    }
+    for points in 1..=3u32 {
+        let each = 3usize.pow(points);
+        let count = each.checked_pow(names.len() as u32).filter(|c| *c <= 20_000)?;
+        for code in 0..count {
+            let mut c = code;
+            let own: Vec<Vec<i64>> = names.iter().map(|_| (0..points).map(|_| {
+                let v = (c % 3) as i64;
+                c /= 3;
+                [0, 1, -1][v as usize]
+            }).collect()).collect();
+            let mask = atoms.iter().enumerate().try_fold(0u32, |m, (k, a)| {
+                let Atom::Below(x, y) = a else { return None };
+                Some(m | u32::from(value(x, &own)? <= value(y, &own)?) << k)
+            })?;
+            if !f.holds(mask) {
+                let list = |v: &Vec<i64>| v.iter().map(|x| x.to_string().replace('-', "−")).collect::<Vec<_>>().join(", ");
+                return Some(format!("{} つに分けた範囲の上で、値が順に {}", points, names.iter().zip(&own).map(|(n, v)| format!("{}: {}", shown(n), list(v))).collect::<Vec<_>>().join("、")));
+            }
+        }
+    }
+    None
+}
+
 /// 行の答え。集合の文字の上限・下限の文でなければ None
 pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool) -> Option<Found> {
-    if !t.iter().any(|t| matches!(t, T::Word("@supof" | "@infof" | "@maxof" | "@minof"))) {
+    if !t.iter().any(|t| matches!(t, T::Word("@supof" | "@infof" | "@maxof" | "@minof" | "@sup" | "@inf" | "@max" | "@min" | "max" | "min"))) {
         return None;
     }
     let largest = t.iter().any(|t| matches!(t, T::Word("@maxof" | "@minof")));
-    let mut page = Page { known, sets: Vec::new() };
+    let mut page = Page { known, sets: Vec::new(), head: None };
     let mut r = Reader::new(t.to_vec());
     let f = r.whole(&mut |r| page.atom(r))?;
     if page.sets.is_empty() || r.atoms.len() > 8 {
         return None;
     }
+    // 関数と集合の混ざった文は読まない
+    let functions = page.head.is_some();
+    if functions && page.sets.iter().any(|n| n.starts_with(|c: char| c.is_ascii_uppercase())) {
+        return None;
+    }
     let names = page.sets.iter().map(|n| shown(n)).collect::<Vec<_>>().join(", ");
     let mut notes = Vec::new();
-    let truth = if let Some(e) = example(&f, &r.atoms, &page.sets) {
+    let truth = if let Some(e) = if functions { values(&f, &r.atoms, &page.sets) } else { example(&f, &r.atoms, &page.sets) } {
         notes.push(format!("反例: {e}"));
         Some(false)
     } else if proved(&f, &r.atoms, page.sets.len()) {
@@ -499,6 +661,6 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool) -> Option<Found> {
         notes.push("∪・∩・和・整数倍だけの集合の上限・下限を、1 次式と max・min で比べる文を調べられます".into());
         None
     };
-    notes.push(if largest { format!("{names} は、最大・最小のある、空でない集合と読みました") } else { format!("{names} は、空でなく有界な、数の集合と読みました（両端が決まる集合だけ。∩ なども空でないとき）") });
-    Some(Found { truth, every: format!("どの集合 {names} でも"), notes })
+    notes.push(if functions { format!("{names} は、その範囲で有界な、どの関数でもよい文字と読みました") } else if largest { format!("{names} は、最大・最小のある、空でない集合と読みました") } else { format!("{names} は、空でなく有界な、数の集合と読みました（両端が決まる集合だけ。∩ なども空でないとき）") });
+    Some(Found { truth, every: format!("どの{} {names} でも", if functions { "関数" } else { "集合" }), notes })
 }

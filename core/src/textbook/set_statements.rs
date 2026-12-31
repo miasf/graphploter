@@ -24,7 +24,7 @@ const SETS: &str = "∪∩∖△⊆⊂⊊⊇⊃⊋⊈⊄";
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let mut text = line.trim().to_string();
     let mut changed = false;
-    let steps: [fn(&str, &Sheet) -> Option<String>; 7] = [|l, _| singles(l), extremes, counts, relations, images, |l, _| families(l), |l, _| closures(l)];
+    let steps: [fn(&str, &Sheet) -> Option<String>; 9] = [|l, _| singles(l), powers, extremes, endless, counts, relations, images, |l, _| families(l), |l, _| closures(l)];
     for step in steps {
         if let Some(t) = step(&text, sheet) {
             text = t;
@@ -150,15 +150,58 @@ fn images(line: &str, sheet: &Sheet) -> Option<String> {
     Some(if l { format!("{left}∪{left}{sign}{other}") } else { format!("{other}{sign}{right}") })
 }
 
+/// $\mathcal P(A)=\mathcal P(B)\Rightarrow A=B$ の $A=B$ は、値を決める式と読まれるので、両向きの包含に
+fn powers(line: &str, sheet: &Sheet) -> Option<String> {
+    if !line.contains("{cal_P}") || !line.contains(['⇒', '⇔']) {
+        return None;
+    }
+    let c: Vec<char> = line.chars().collect();
+    let (mut out, mut k, mut changed) = (String::new(), 0, false);
+    while k < c.len() {
+        let apart = |j: Option<&char>| j.is_none_or(|c| !c.is_alphanumeric() && !"_{}^".contains(*c));
+        let name = |j: usize| c.get(j).filter(|c| c.is_ascii_uppercase() && row(&c.to_string(), sheet).is_none());
+        if let (Some(a), Some('='), Some(b), true, true) = (name(k), c.get(k + 1), name(k + 2), apart(k.checked_sub(1).and_then(|j| c.get(j))), apart(c.get(k + 3))) {
+            out.push_str(&format!("({a}⊆{b}∧{b}⊆{a})"));
+            (k, changed) = (k + 3, true);
+        } else {
+            out.push(c[k]);
+            k += 1;
+        }
+    }
+    changed.then_some(out)
+}
+
+/// $\sup S=\infty$ は「どの $M$ よりも大きい元がある」
+fn endless(line: &str, sheet: &Sheet) -> Option<String> {
+    let marks = outside(line, |c| "=≠⊆⊂⊇⊃<>≤≥∈∉∧∨⇒⇔,".contains(c));
+    let [(k, '=')] = marks.as_slice() else { return None };
+    let (left, right) = (line[..*k].trim(), line[k + 1..].trim());
+    let up = match right {
+        "∞" | "+∞" => true,
+        "-∞" => false,
+        _ => return None,
+    };
+    let mut free = ["M", "K", "N", "L"].into_iter().filter(|n| !sheet.params.contains_key(*n) && row(n, sheet).is_none() && !crate::generic::uses(line, n));
+    let m = free.next()?;
+    let s = ["s", "t", "u", "v"].into_iter().find(|n| !sheet.params.contains_key(*n) && row(n, sheet).is_none() && !crate::generic::uses(line, n))?;
+    let sign = if up { ">" } else { "<" };
+    let head = if up { "@supof(" } else { "@infof(" };
+    let inner = left.strip_prefix(head)?;
+    let end = matching(&left[head.len() - 1..])? + head.len() - 1;
+    (end + 1 == left.len()).then_some(())?;
+    let own = inner[..inner.len() - 1].trim();
+    own.starts_with('⦃').then(|| format!("@forall({m}) @exists({s}∈{own}) {s}{sign}{m}"))
+}
+
 /// 閉包・内部・境界と、書いた区間・数の集合の等号。左に区間や ℤ を書いた等式は、式を左に
 fn closures(line: &str) -> Option<String> {
     let marks = outside(line, |c| "=≠⊆⊂⊇⊃<>≤≥∈∉∧∨⇒⇔,".contains(c));
     let [(k, '=')] = marks.as_slice() else { return None };
     let (left, right) = (line[..*k].trim(), line[k + 1..].trim());
     let closed = |t: &str| ["@cl(", "@cl (", "@interior", "@ext", "∂"].iter().any(|h| t.starts_with(h));
-    // ℤ = ℝ∖A は、ℤ の定義ではない（ℕ は 0 を入れるかを決める行かもしれないので、そのまま）
+    // ℤ = ℝ∖… は、ℤ の定義ではない（直に書いた集合 ℤ={…} は、記号の定義のまま）
     if matches!(left, "ℤ" | "ℝ" | "ℚ") {
-        return (left != right && name_of(right).is_none()).then(|| format!("{right}={left}"));
+        return (right.starts_with("ℝ∖") || right.starts_with("@big")).then(|| format!("{right}={left}"));
     }
     let span = |t: &str| interval(t).is_some() || braces::as_set(t).is_some();
     if closed(right) && !closed(left) && (span(left) || left.starts_with('⦃')) {

@@ -59,6 +59,7 @@ mod multiples;
 mod open_cells;
 mod curves;
 mod power_sums;
+mod quadratic_balls;
 mod near;
 mod sandwich;
 mod sequences;
@@ -815,6 +816,32 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     as_written(f, params)
 }
 
+/// 対数の中に、指数関数があるか
+fn logs_of_powers(e: &Expr) -> bool {
+    let hit = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        if let Expr::Call(crate::functions::Func::Ln, v) = x {
+            v.iter().for_each(|a| {
+                a.rewrite(&|y| {
+                    hit.set(hit.get() || matches!(y, Expr::Call(crate::functions::Func::Exp, _)) || matches!(y, Expr::Bin(BinOp::Pow, b, _) if matches!(**b, Expr::Const(_))));
+                    None
+                });
+            });
+        }
+        None
+    });
+    hit.get()
+}
+
+/// $\exists N\in\mathbb N\ \forall n\ge N\ P(n)$ の、小さい N の例（指数の入った文は、N を文字のまま決める道が無い）
+fn from_some_point(f: &Formula, params: &Params) -> Option<(String, i64)> {
+    let Formula::Quant { exists: true, var, range, body } = f else { return None };
+    if !matches!(range.as_deref(), Some(SetE::Numbers('ℕ' | 'ℤ'))) || !matches!(&**body, Formula::Quant { exists: false, .. }) {
+        return None;
+    }
+    [1, 2, 3, 4, 5, 6, 8, 12, 20, 50].into_iter().find(|k| matches!(decide(&fill(body, var, &Expr::Num(*k as f64)), params), Some((Answer::Known(true, _), _)))).map(|k| (var.clone(), k))
+}
+
 /// 文 1 つを、同じ真偽のもっと簡単な文に。直す所が無ければ None
 type Simpler = fn(&Formula, &Params) -> Option<Formula>;
 
@@ -1033,6 +1060,12 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
             return Some((Answer::Known(r.truth, r.shown), reached()));
         }
     }
+    // 指数の対数の入った 1 文字の等式 ln(e^x)/ln 2 = x は、代数の道が長いので、簡単な点の反例を先に
+    if transcendental && matches!(f, Formula::Quant { exists: false, body, .. } if matches!(&**body, Formula::Chain(c) if c.rels == [Rel::Eq] && c.exprs.iter().any(|e| crate::expand::expand(e, params).is_ok_and(|e| logs_of_powers(&e))))) {
+        if let Some(at) = crate::expand::isolated(|| triangles::missed(f, params)) {
+            return Some((Answer::Known(false, at), reached()));
+        }
+    }
     // 並べた整数だけを動く文の中の Σ・Π は、値を入れて展開してから（検算 qa9）
     let linear = || {
         let known = crate::expand::isolated(|| presburger::decide(f, params))?;
@@ -1155,9 +1188,19 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     .or_else(|| crate::expand::isolated(|| tails::decide(f, params)))
                     // 極限の定義の文は、極限の正確な値で
                     .or_else(|| limit_forms::decide(f, params))
-                    // 反例の見つからなかった、べきの和・曲線の上の不等式
+                    // 十分先の番号で成り立つ文は、小さい初めの番号を入れて
+                    .or_else(|| {
+                        let (var, k) = crate::expand::isolated(|| from_some_point(f, params))?;
+                        Some(Answer::Known(true, vec![(var, format!("= {k}"))]))
+                    })
+                    // 反例の見つからなかった、べきの和・曲線の上の不等式と、楕円体の上の 2 次形式
                     .or_else(|| {
                         let t = crate::expand::isolated(|| power_sums::decide(f, params).or_else(|| curves::decide(f, params)))?;
+                        Some(Answer::Known(t, Vec::new()))
+                    })
+                    .or_else(|| {
+                        let t = crate::expand::isolated(|| quadratic_balls::decide(f, params))?;
+                        crate::expand::add_note(quadratic_balls::WHY);
                         Some(Answer::Known(t, Vec::new()))
                     })
                     // 条件で書いた関係 (x,y)∈R は、条件に開いてから

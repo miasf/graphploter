@@ -199,16 +199,6 @@ impl Page {
     }
 }
 
-fn uses(a: &S, n: usize, page: &Page) -> bool {
-    match a {
-        S::Name(k) => *k == n,
-        S::Empty | S::Room => false,
-        S::Not(a) | S::Bar(a) => uses(a, n, page),
-        S::Meet(a, b) => uses(a, n, page) || uses(b, n, page),
-        S::Inner(k) => uses(&page.inner[*k], n, page),
-    }
-}
-
 /// 括弧の外に `c` があるか
 fn outer(t: &[T], c: char) -> bool {
     let mut depth = 0;
@@ -268,8 +258,19 @@ fn fits(a: &Atom, point: u32, sets: usize) -> bool {
     }
 }
 
-/// どの位相空間でも成り立つか。文字・内部が多すぎれば None
-fn always(f: &F, atoms: &[Atom], page: &Page) -> Option<bool> {
+/// 成り立つ空間の広さ
+#[derive(Clone, Copy, PartialEq)]
+enum Holds {
+    /// どの位相空間でも
+    Everywhere,
+    /// どの連結な空間でも（連結でなければ、成り立たないことがある）
+    Connected,
+    /// 連結な空間でも成り立たないことがある
+    No,
+}
+
+/// どの位相空間で成り立つか。文字・内部が多すぎれば None
+fn always(f: &F, atoms: &[Atom], page: &Page) -> Option<Holds> {
     let (n, b) = (page.sets.len(), page.inner.len());
     if n + b > 14 || atoms.len() > 6 {
         return None;
@@ -277,6 +278,7 @@ fn always(f: &F, atoms: &[Atom], page: &Page) -> Option<bool> {
     // int S ⊆ S だけは、型 1 つで決まる
     let first: Vec<u32> = (0..1u32 << (n + b)).filter(|p| page.inner.iter().enumerate().all(|(k, s)| p >> (n + k) & 1 == 0 || at(s, *p, n))).collect();
     let inside: Vec<Vec<bool>> = page.inner.iter().map(|s| (0..1u32 << (n + b)).map(|p| at(s, p, n)).collect()).collect();
+    let mut apart = false;
     for mask in (0..1u32 << atoms.len()).filter(|m| !f.holds(*m)) {
         // mask の文がどの点でも成り立つ、いちばん大きい型の集まり
         let mut live: Vec<u32> = first.iter().copied().filter(|p| atoms.iter().enumerate().all(|(k, a)| mask >> k & 1 == 0 || fits(a, *p, n))).collect();
@@ -300,12 +302,32 @@ fn always(f: &F, atoms: &[Atom], page: &Page) -> Option<bool> {
                 break;
             }
         }
-        let broken = |a: &Atom| live.iter().any(|p| !fits(a, *p, n));
-        if !live.is_empty() && atoms.iter().enumerate().all(|(k, a)| mask >> k & 1 == 1 || broken(a)) {
-            return Some(false);
+        let breaks = |own: &[u32]| !own.is_empty() && atoms.iter().enumerate().all(|(k, a)| mask >> k & 1 == 1 || own.iter().any(|p| !fits(a, *p, n)));
+        if !breaks(&live) {
+            continue;
+        }
+        apart = true;
+        // つながった部分だけでも破れるか（内部の組が含まれる 2 点は、つながっている）
+        let mut left = live.clone();
+        while let Some(p) = left.pop() {
+            let mut part = vec![p];
+            let mut k = 0;
+            while k < part.len() {
+                let i = part[k] >> n;
+                let near = |q: &u32| {
+                    let j = q >> n;
+                    i & j == i || i & j == j
+                };
+                part.extend(left.iter().copied().filter(|q| near(q)));
+                left.retain(|q| !near(q));
+                k += 1;
+            }
+            if breaks(&part) {
+                return Some(Holds::No);
+            }
         }
     }
-    Some(true)
+    Some(if apart { Holds::Connected } else { Holds::Everywhere })
 }
 
 // ---------------------------------------------------------------------------
@@ -454,11 +476,9 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool, room: &dyn Fn(&str) 
     if !(page.marked || page.bar) || page.sets.is_empty() {
         return None;
     }
-    // B = ∂A は、B を決める行
-    if let (F::Atom(_), [Atom::Same(S::Name(k), y)]) = (&f, &r.atoms[..]) {
-        if !uses(y, *k, &page) {
-            return None;
-        }
+    // B = ∂A は B を決める行で、A = ∂A∪D は自分を使う定義の誤り
+    if matches!((&f, &r.atoms[..]), (F::Atom(_), [Atom::Same(S::Name(_), _)])) {
+        return None;
     }
     let settled = |closed: bool| {
         let mut p = Page { sets: page.sets.clone(), ..Page::default() };
@@ -473,10 +493,12 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool, room: &dyn Fn(&str) 
     };
     let (p, atoms) = settled(true);
     let truth = always(&f, &atoms, &p);
+    // 全体を ℝ と書いた文だけが、連結な空間の話
+    let line = t.contains(&T::Sign('ℝ'));
     let mut notes = Vec::new();
     if page.bar && !page.marked && !page.complement {
         let (q, bare) = settled(false);
-        if truth != Some(true) || always(&f, &bare, &q) != Some(false) {
+        if truth != Some(Holds::Everywhere) || always(&f, &bare, &q) == Some(Holds::Everywhere) {
             return None;
         }
         notes.push("上線は閉包と読みました（補集合と読むと成り立ちません。補集合は Aᶜ と書けます）".to_string());
@@ -485,23 +507,27 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool, room: &dyn Fn(&str) 
     }
     let names = page.sets.iter().map(|n| shown(n)).collect::<Vec<_>>().join(", ");
     let shown_truth = match truth {
-        Some(true) => {
+        Some(Holds::Everywhere) => {
             notes.push(format!("{names} は、どの集合でもよい文字と読みました。点ごとに、どの集合とどの内部に入るかの全部の場合を調べたので、ℝ だけでなく、どの位相空間でも成り立ちます（証明）"));
             Some(true)
         }
-        Some(false) => match example(&f, &atoms, &p) {
+        Some(Holds::Connected) if line => {
+            notes.push(format!("{names} は、どの集合でもよい文字と読みました。ℝ が連結なことを使って確かめました（証明）"));
+            Some(true)
+        }
+        Some(Holds::Connected) => {
+            notes.push("連結な空間（ℝ など）では成り立ちますが、連結でない空間では成り立たないことがあります。全体を ℝ と書けば答えられます".into());
+            None
+        }
+        Some(Holds::No) => match example(&f, &atoms, &p) {
             Some(e) => {
                 notes.push(format!("反例（ℝ の部分集合）: {e}"));
                 notes.push(format!("{names} は、どの集合でもよい文字と読みました"));
                 Some(false)
             }
-            None if f.plain() => {
+            None => {
                 notes.push(format!("{names} は、どの集合でもよい文字と読みました。成り立たない位相空間があります（短い書き方の反例は見つかりませんでした）"));
                 Some(false)
-            }
-            None => {
-                notes.push("成り立たない位相空間はありますが、ℝ の部分集合の反例は見つかりませんでした。空間が連結かどうかなどで変わる文かもしれません".into());
-                None
             }
         },
         None => {

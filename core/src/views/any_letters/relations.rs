@@ -2,7 +2,8 @@
 //! $R\circ(S\cap T)\subseteq(R\circ S)\cap(R\circ T)$。
 //!
 //! ∘・逆・∩・∪ だけの式は、「点 $a$ から $b$ へ、この矢印の図がある」という図の並びになる。$P\subseteq Q$ がどの関係でも成り立つのは、$P$ の図のどれにも、
-//! $Q$ の図のどれかを（両端を動かさずに、矢印を保って）写せるときで、そのときだけ。写せない図は、そのまま反例の関係になる
+//! $Q$ の図のどれかを（両端を動かさずに、矢印を保って）写せるときで、そのときだけ。写せない図は、そのまま反例の関係になる。
+//! 仮定 $R\subseteq S$・$R\circ R\subseteq R$ は、図に矢印を足すこと（右が関係 1 つの包含だけ）
 
 use super::words::{shown, T};
 use super::Found;
@@ -30,8 +31,8 @@ impl Shape {
         self.points += other.points - 2;
     }
 
-    /// この図を `into` へ、両端を動かさずに写せるか
-    fn maps(&self, into: &Shape) -> bool {
+    /// この図を、両端が点 p・q に行くように `into` へ写せるか
+    fn maps(&self, into: &Shape, p: usize, q: usize) -> bool {
         fn go(s: &Shape, into: &Shape, at: &mut Vec<Option<usize>>, k: usize) -> bool {
             let Some((a, r, b)) = s.edges.get(k) else { return true };
             into.edges.iter().filter(|e| e.1 == *r).any(|e| {
@@ -45,7 +46,7 @@ impl Shape {
             })
         }
         let mut at = vec![None; self.points];
-        (at[0], at[1]) = (Some(0), Some(1));
+        (at[0], at[1]) = (Some(p), Some(q));
         go(self, into, &mut at, 0)
     }
 }
@@ -134,39 +135,134 @@ fn pairs(a: &[Shape], b: &[Shape], f: impl Fn(&Shape, &Shape) -> Shape) -> Optio
     (a.len() * b.len() <= SHAPES).then(|| a.iter().flat_map(|x| b.iter().map(|y| f(x, y)).collect::<Vec<_>>()).collect())
 }
 
-/// `a` ⊆ `b` を破る図
-fn outside<'a>(a: &'a [Shape], b: &[Shape]) -> Option<&'a Shape> {
-    a.iter().find(|s| !b.iter().any(|t| t.maps(s)))
+/// 仮定の包含 $P\subseteq L$（L は関係 1 つか、その逆）: 図の並びと、足す矢印の（関係・逆向きか）
+struct Given {
+    small: Vec<Shape>,
+    name: usize,
+    back: bool,
+}
+
+/// 図 `s` に、仮定から出る矢印を全部足した図（点は増えないので、終わりがある）
+fn filled(s: &Shape, given: &[Given]) -> Shape {
+    let mut out = s.clone();
+    loop {
+        let mut new: Vec<(usize, usize, usize)> = Vec::new();
+        for g in given {
+            for p in 0..out.points {
+                for q in 0..out.points {
+                    let edge = if g.back { (q, g.name, p) } else { (p, g.name, q) };
+                    if !out.edges.contains(&edge) && !new.contains(&edge) && g.small.iter().any(|t| t.maps(&out, p, q)) {
+                        new.push(edge);
+                    }
+                }
+            }
+        }
+        if new.is_empty() {
+            return out;
+        }
+        out.edges.extend(new);
+    }
+}
+
+/// `a` ⊆ `b` を破る図（仮定から出る矢印を足した形）
+fn outside(a: &[Shape], b: &[Shape], given: &[Given]) -> Option<Shape> {
+    a.iter().map(|s| filled(s, given)).find(|s| !b.iter().any(|t| t.maps(s, 0, 1)))
+}
+
+/// 「かつ」でつないだ包含・等しさ 1 つずつの（左, 右）
+type Links = Vec<(Vec<Shape>, Vec<Shape>)>;
+
+impl Page<'_> {
+    fn links(&mut self) -> Option<Links> {
+        let mut out = Vec::new();
+        loop {
+            let from = self.at;
+            let paren = self.sign('(');
+            let one = self.link().filter(|_| !paren || self.sign(')'));
+            match one {
+                Some(v) => out.extend(v),
+                None => {
+                    self.at = from;
+                    out.extend(self.link()?);
+                }
+            }
+            if !self.sign('∧') && !self.sign(',') {
+                return Some(out);
+            }
+        }
+    }
+
+    fn link(&mut self) -> Option<Links> {
+        let mut a = self.join()?;
+        let mut out = Vec::new();
+        while let Some(T::Sign(c @ ('=' | '⊆' | '⊂' | '⊇' | '⊃'))) = self.t.get(self.at).cloned() {
+            self.at += 1;
+            let b = self.join()?;
+            if !matches!(c, '⊇' | '⊃') {
+                out.push((a.clone(), b.clone()));
+            }
+            if matches!(c, '=' | '⊇' | '⊃') {
+                out.push((b.clone(), a));
+            }
+            a = b;
+        }
+        (!out.is_empty()).then_some(out)
+    }
+}
+
+/// 仮定として使える形か（右が関係 1 つ）
+fn assumed(links: &Links) -> Option<Vec<Given>> {
+    links.iter().map(|(a, b)| {
+        let [Shape { points: 2, edges }] = b.as_slice() else { return None };
+        let [(from, name, _)] = edges.as_slice() else { return None };
+        Some(Given { small: a.clone(), name: *name, back: *from == 1 })
+    }).collect()
 }
 
 /// 行の答え。関係の文字の ∘・逆の文でなければ None
 pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool) -> Option<Found> {
     let mut page = Page { t, at: 0, known, names: Vec::new(), worked: false };
-    let a = page.join()?;
-    let Some(T::Sign(c @ ('=' | '⊆' | '⊂' | '⊇' | '⊃'))) = t.get(page.at).cloned() else { return None };
-    page.at += 1;
-    let b = page.join()?;
-    if page.at != t.len() || !page.worked {
-        return None;
-    }
-    // S = R∘R は、新しい関係 S の定義。R∘R = R・R = R⁻¹ は、R についての条件（どの R でもの文ではない）
-    let letter = |s: &[Shape]| s.len() == 1 && s[0].edges.len() == 1 && s[0].edges[0].0 == 0;
-    if c == '=' && letter(&a) && !b.iter().any(|s| s.edges.iter().any(|e| e.1 == a[0].edges[0].1)) {
-        return None;
-    }
-    let broken = match c {
-        '=' => outside(&a, &b).map(|s| (s, true)).or_else(|| outside(&b, &a).map(|s| (s, false))),
-        '⊆' | '⊂' => outside(&a, &b).map(|s| (s, true)),
-        _ => outside(&b, &a).map(|s| (s, false)),
+    let first = page.links()?;
+    let (given, claims) = match t.get(page.at) {
+        None => (Vec::new(), vec![(first, Vec::new())]),
+        Some(T::Sign(c @ ('⇒' | '⇔'))) => {
+            page.at += 1;
+            let second = page.links()?;
+            if page.at != t.len() {
+                return None;
+            }
+            (first.clone(), if *c == '⇒' { vec![(second, first)] } else { vec![(second.clone(), first.clone()), (first, second)] })
+        }
+        _ => return None,
     };
+    if !page.worked {
+        return None;
+    }
+    // S = R∘R は、新しい関係 S の定義
+    let letter = |s: &[Shape]| s.len() == 1 && s[0].edges.len() == 1 && s[0].edges[0].0 == 0;
+    if given.is_empty() && matches!(t.get(1), Some(T::Sign('='))) {
+        if let Some((a, b)) = claims[0].0.first().filter(|c| letter(&c.0)) {
+            if !b.iter().any(|s| s.edges.iter().any(|e| e.1 == a[0].edges[0].1)) {
+                return None;
+            }
+        }
+    }
+    let mut broken = None;
+    for (claim, given) in &claims {
+        let given = assumed(given)?;
+        if let Some(s) = claim.iter().find_map(|(a, b)| outside(a, b, &given)) {
+            broken = Some(s);
+            break;
+        }
+    }
     let mut notes = Vec::new();
-    if let Some((s, left)) = broken {
+    if let Some(s) = &broken {
         let list = |k: usize| {
             let v: Vec<String> = s.edges.iter().filter(|e| e.1 == k).map(|e| format!("({}, {})", e.0 + 1, e.2 + 1)).collect();
             if v.is_empty() { "∅".to_string() } else { format!("{{{}}}", v.join(", ")) }
         };
         let own = page.names.iter().enumerate().map(|(k, n)| format!("{} = {}", shown(n), list(k))).collect::<Vec<_>>().join("、");
-        notes.push(format!("反例: {own} のとき、(1, 2) は{}だけに入る", if left { "左辺" } else { "右辺" }));
+        notes.push(format!("反例: {own}（組 (1, 2) が、片方の辺だけに入る）"));
     } else {
         notes.push("両辺を矢印の図にして、片方の図がもう片方の中にいつも見つかることを確かめました（証明）".into());
     }

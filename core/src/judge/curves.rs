@@ -1,6 +1,6 @@
 //! 等式 1 つの条件の下の不等式 $\forall x,y\ (x^3+y^3=2\Rightarrow x+y\le2)$ を、曲線を縦の線で切って。
 //!
-//! 反例の集まり $\{p=0,\ q>0\}$ は、曲線 $p=0$ の上の開いた所。曲線に特異点（$p=p_x=p_y=0$）と縦の直線が無ければ、曲線は点ごとに左右へ続くので、
+//! 反例の集まり $\{p=0,\ q>0\}$ は、曲線 $p=0$ の上の開いた所。縦の直線が無ければ、特異点（$p=p_x=p_y=0$。1 つずつ調べる）のほかでは、曲線は点ごとに左右へ続くので、
 //! 反例があれば $x$ の幅のある弧がある。$p$ の根の数と $q$ の符号は、判別式・終結式・最高次の係数の根の間では変わらないから、
 //! その区間ごとに有理数の $x$ を 1 つ選び、縦の線の上の $p$ の根の全部で $q$ の符号を見れば足りる（分数の計算と根の分離だけ）
 
@@ -40,28 +40,42 @@ fn coefficient(p: &MPoly, j: u32) -> Poly {
     Poly::new(v)
 }
 
-/// 特異点も縦の直線も無いか
-fn smooth(p: &MPoly, budget: &Budget) -> Option<bool> {
+/// 縦の直線の無い曲線の、特異点（$p=p_x=p_y=0$）の全部。有理点でない・決まらないなら None。
+/// 特異点は曲線の弧の上に無いことがある（$y^2=x^3-x^2$ の $(0,0)$）ので、別に調べる
+fn singular(p: &MPoly, budget: &Budget) -> Option<Vec<[Rat; 2]>> {
     let content = (0..=p.deg_in(1)).map(|j| coefficient(p, j)).filter(|c| !c.is_zero()).reduce(|a, b| poly::gcd(&a, &b))?;
     if content.deg() > 0 {
-        return Some(false);
+        return None;
     }
+    let slopes = [slope(p, 0), slope(p, 1)];
     let mut shared: Option<Poly> = None;
-    for d in [slope(p, 0), slope(p, 1)] {
-        if d.is_zero() {
-            continue;
-        }
+    for d in slopes.iter().filter(|d| !d.is_zero()) {
         if d.as_constant().is_some() {
-            return Some(true);
+            return Some(Vec::new());
         }
-        let r = eliminated(p, Some(&d), &down)?;
+        let r = eliminated(p, Some(d), &down)?;
         if r.is_zero() {
-            return Some(false);
+            return None;
         }
         shared = Some(shared.map_or(r.clone(), |s| poly::gcd(&s, &r)));
     }
-    let shared = shared?;
-    Some(shared.deg() < 1 || roots::isolate(&simple(&shared), budget).ok()?.is_empty())
+    let rational = |f: &Poly| -> Option<Vec<Rat>> {
+        if f.deg() < 1 {
+            return Some(Vec::new());
+        }
+        let f = simple(f);
+        let own = poly::rational_roots(&f, budget).ok()?;
+        (own.len() == roots::isolate(&f, budget).ok()?.len()).then_some(own)
+    };
+    let mut out = Vec::new();
+    for x in rational(&shared?)? {
+        let line = slopes.iter().fold(down(p, &x), |g, d| poly::gcd(&g, &down(d, &x)));
+        if line.is_zero() {
+            return None;
+        }
+        out.extend(rational(&line)?.into_iter().map(|y| [x.clone(), y]));
+    }
+    Some(out)
 }
 
 /// `p` の根のそれぞれで、`q` の符号（−1・1）。同じ根を持てば None
@@ -114,10 +128,14 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
     let plane = Plane { names: &names, params };
     let budget = Budget::new(20_000_000);
     let p = plane.poly(&minus(l, r))?;
-    if p.deg_in(0) == 0 || p.deg_in(1) == 0 || !smooth(&p, &budget)? {
+    if p.deg_in(0) == 0 || p.deg_in(1) == 0 {
         return None;
     }
+    let corners = singular(&p, &budget)?;
     let claims: Vec<MPoly> = claim.iter().map(|l| plane.poly(&minus(&l.small, &l.large))).collect::<Option<_>>()?;
+    if corners.iter().any(|[x, y]| claims.iter().any(|q| num::sign(&down(q, x).eval(y)) > 0)) {
+        return Some(false);
+    }
     let mut walls = vec![coefficient(&p, p.deg_in(1))];
     if p.deg_in(1) > 1 {
         walls.push(eliminated(&p, None, &down)?);
@@ -142,4 +160,33 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<bool> {
         }
     }
     Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inequalities_on_curves() {
+        let says = |a: &str, b: &str| {
+            let src = format!("@forall(x) @forall(y) ({a}⇒{b})");
+            decide(&crate::parser::parse_formula(&src, &[]).unwrap(), &Params::new())
+        };
+        for (a, b, want) in [
+            ("x^3+y^3=2", "x+y<=2", Some(true)),
+            ("x^3+y^3=2", "x+y<=19/10", Some(false)),
+            ("x^3+y^3=2", "x*y<=1", Some(true)),
+            ("x^5+y^5=2", "x+y>=0", Some(true)),
+            // 自分と交わる点のある曲線と、離れた 1 点のある曲線
+            ("x^3-3*x*y+y^3=0", "x+y>=-1", Some(true)),
+            ("x^3-3*x*y+y^3=0", "x+y>=0", Some(false)),
+            ("y^2=x^3-x^2", "x>=1", Some(false)),
+            ("y^2=x^3-x^2", "x>=0", Some(true)),
+            // 縦の直線のある条件・狭い不等式は読まない
+            ("x*(x^2+y^2-1)=0", "x<=1", None),
+            ("x^3+y^3=2", "x+y<2", None),
+        ] {
+            assert_eq!(says(a, b), want, "{a} ⇒ {b}");
+        }
+    }
 }
