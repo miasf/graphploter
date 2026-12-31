@@ -99,6 +99,8 @@ pub(super) fn letters_only(source: &str, params: &Params) -> Option<(String, Str
 
 /// 図のある行の答えに、注を足す
 pub(super) fn note(source: &str, params: &Params) {
+    crate::angle_products::note();
+    crate::generic::edges::note();
     if let Some(n) = implication(source, params) {
         crate::expand::add_note(&n);
     }

@@ -668,6 +668,10 @@ fn limit_of_known(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 fn judged(line: &str, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) -> Option<String> {
+    // $\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX$ の X・H は行列（積の順を保って比べる道が答える）
+    if line.contains("@lim(") && Scan::new(line).is_some_and(|s| super::matrix::undecided(&s, sheet)) {
+        return None;
+    }
     if let Some(a) = limit_of_known(line.trim(), sheet) {
         return Some(a);
     }
@@ -943,7 +947,18 @@ fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet, notes: &mut Vec
     // f(x) = 1 + ∫_0^x f(t) dt は、関数を求める積分方程式
     let integral = rest.contains("@int(") || rest.contains("@lim(");
     // 積や合成を微分した左辺 (xf(x))''=… は、関数が 1 つでも、展開の公式の形
-    let expanded = matches!(&l, Expr::Binder { op, .. } if op == "diff") && expands(&l, &r, &names);
+    // （$\frac d{dx}y^2=2xy'$ の y は、方程式で決まる関数）
+    let expanded = matches!(&l, Expr::Binder { op, .. } if op == "diff") && expands(&l, &r, &names) && !names.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z"));
+    // $\lim_{h\to0}\frac{f(1+h)-f(1)}h=2$ のように、数の点での値だけの等式は、f への条件
+    if rest.contains("@lim(") && rules.is_empty() && !about {
+        let mut free = Vec::new();
+        [&l, &r].iter().for_each(|e| e.collect_vars(&mut free));
+        let limits = Scan::new(rest)?;
+        let moving: Vec<String> = (0..limits.len_tokens()).filter(|k| matches!(limits.tok(*k), Some(Tok::Op(_)))).filter_map(|k| var(&limits, k + 2)).collect();
+        if free.iter().all(|v| names.contains(v) || moving.contains(v)) {
+            return None;
+        }
+    }
     if !integral && !(names.len() > 1 || left.1 || right.1 || expanded || about || !rules.is_empty()) || integral && !about && [&l, &r].iter().any(|e| lone(e, &names)) {
         return None;
     }

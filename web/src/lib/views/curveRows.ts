@@ -61,7 +61,40 @@ export function valueLetters(source: string | null): ('y' | 'z')[] {
     if (bound(name) || ['x', 'y', 'z'].some((c) => hasLetter(m[2], c) && !bound(c))) continue
     out.add(name)
   }
+  if (integratedY(source)) out.add('y')
   return [...out]
+}
+
+/** 引数を略した `@int(x,0,1)(y)` の y が、行 y=g(x) の関数か（読む側は core/src/generic/edges.rs の integrated）。
+ * x と y が、どれも x での積分の中にだけある行 */
+function integratedY(source: string): boolean {
+  if (!source.includes('@int(x,') || source.includes('(y,') || source.includes('@diff')) return false
+  let outside = ''
+  let inside = ''
+  let from = 0
+  for (;;) {
+    const at = source.indexOf('@int(x,', from)
+    if (at < 0) break
+    const head = closing(source, at + 4)
+    const open = head + 1 + (/^\s*/.exec(source.slice(head + 1))?.[0].length ?? 0)
+    const end = head > 0 && source[open] === '(' ? closing(source, open) : -1
+    if (end < 0) return false
+    outside += ` ${source.slice(from, at)} ${source.slice(at + 7, head)} `
+    inside += ` ${source.slice(open, end + 1)} `
+    from = end + 1
+  }
+  outside += source.slice(from)
+  return !hasLetter(outside, 'xyz') && !hasLetter(inside, 'z') && hasLetter(inside.replace(/@int\(x,/g, ''), 'y')
+}
+
+/** `open` 番目の括弧を閉じる番号（無ければ -1） */
+function closing(s: string, open: number): number {
+  let depth = 0
+  for (let k = open; k < s.length; k++) {
+    if (s[k] === '(') depth++
+    else if (s[k] === ')' && --depth === 0) return k
+  }
+  return -1
 }
 
 /** ほかの行の y の導関数・値を書いた行か（微分方程式の行は除く） */

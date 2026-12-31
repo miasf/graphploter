@@ -35,6 +35,7 @@ pub(crate) mod residues;
 mod calculus;
 mod compact;
 mod convex;
+pub(crate) mod climbing;
 pub(crate) mod creative;
 mod crossing;
 mod divisors;
@@ -88,6 +89,7 @@ mod instances;
 mod signs;
 mod unique;
 mod values;
+mod periodic_sums;
 mod waves;
 mod weighted;
 pub(crate) mod whole;
@@ -827,13 +829,14 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 21] = [
+const SIMPLER: [(Simpler, &str, bool); 22] = [
     (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
     (inverse_hyperbolic, "arsinh・arcosh・artanh を、対数の式に直して比べました", false),
     (moving_ends::opened, moving_ends::WHY, true),
     (kinks::split, kinks::WHY, true),
     (kinks::parted, kinks::WHY, true),
     (half_lines::split, half_lines::WHY, true),
+    (periodic_sums::read, periodic_sums::WHY, true),
     (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
     (larger::split, larger::WHY, true),
@@ -1392,6 +1395,7 @@ fn summed(f: &Formula, params: &Params) -> bool {
                 let sure = |need: Formula| holds(&with_core(f, &need), params) == Some(true);
                 return sides.windows(2).all(|p| {
                     creative::same(&p[0], &p[1], &free, &whole, &sure, params)
+                        || climbing::proved(&p[0], &p[1], &free, &whole, &sure, params)
                         || creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty())
                         || stirling::same(&p[0], &p[1], &whole, &sure, params)
                         || past_the_end(f, &p[0], &p[1], &free, &whole, params)

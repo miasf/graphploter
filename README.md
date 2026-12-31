@@ -2493,6 +2493,13 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **初めの段を先に書いた関数の列**（`core/src/one_line_rules.rs`）: $T_0(x)=1,\ T_1(x)=x,\ T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)$ の 1 行は、段の式を先に書いた行と同じ
   - **グラフの行の関数の値**: $y(x)=x^2$（$y=x^2$ も）の行が 1 本だけで、微分方程式の行が無ければ、ほかの行の $y(3)$・$y'(1)$・$\int_0^1y(x)\,dx$・$\forall x\ y(-x)=y(x)$ はその関数の値。
     $z(x,y)=\dots$ の $z(1,2)$ も。束縛されていない座標の入る $y(1-y)$・$y(x+1)$ は、今までどおり積
+    引数を略した $\int_0^1y\,dx$・$\pi\int_0^1y^2dx$・$\frac{\int_0^1xy\,dx}{\int_0^1y\,dx}$ の $y$ も、$x$ と $y$ が $x$ での積分の中にだけある行なら、その関数（注を付ける）。積分の外に $y$ のある行と $\int\int y\,dy\,dx$ の $y$ は、座標・積分の変数のまま。
+  - **角の書き方** $\sin(2k+1)x$・$\cos\left(n+\frac12\right)\theta$・$\sin(n+1)\pi x$（`core/src/angle_products.rs`）: 括弧の中が番号の文字（$n,k,m,j,l,N$）と数の和で、すぐ後ろに角の文字（$x,t,\theta,\varphi,u$）が並ぶときは、角の全体 $\sin((2k+1)x)$ と読み、注を付ける。
+    $\sin(x)x$・$\sin(2)x$・$\sin(a+b)x$ と、$\cdot$ を書いた $\sin(n+1)\cdot x$ は積のまま。
+  - **三角関数の和と積の公式**（`core/src/judge/climbing.rs`）: $\frac12+\sum_{k=1}^n\cos kx=\frac{\sin(n+\frac12)x}{2\sin\frac x2}$・$\prod_{k=1}^n\cos\frac x{2^k}=\frac{\sin x}{2^n\sin\frac x{2^n}}$・$\sum_{k=0}^nr^k\cos kx=\dots$ は、番号の帰納法で（初めの番号の値と、番号を 1 増やしたときの差を、文字のまま比べる）。
+    番号と座標の入った公式 $\cos(n+1)x+\cos(n-1)x=2\cos nx\cos x$ は、文字のまま等しいと示せたときだけ真と答え、ほかは、今までどおり $n$ が決まっていないという案内。
+  - **フーリエ級数の閉じた形**（`core/src/judge/periodic_sums.rs`）: $\forall x\in(0,2\pi)\ \sum_{n=1}^\infty\frac{\sin nx}n=\frac{\pi-x}2$・$\forall x\in[-\pi,\pi]\ \frac{\pi^2}3+4\sum_{n=1}^\infty\frac{(-1)^n}{n^2}\cos nx=x^2$ は、和を 1 周期の中の多項式（ベルヌーイ多項式）に直して比べる。奇数の番号だけの和（矩形波）と $(-1)^n$ の付いた和も。
+    範囲が周期の境目をまたげば境目で分け、$\sum\frac{\sin nx}n$ のように跳ぶ点では和の値 $0$ で比べる（$\frac4\pi\sum_{k=0}^\infty\frac{\sin(2k+1)x}{2k+1}=\operatorname{sgn}x$ は $x=0$ でも真）。
   - **端で発散する積分** $\int_0^1\frac{dt}{\sqrt{t(1-t)}}=\pi$・$\int_a^b(t-a)^p(b-t)^qdt$ は、ガンマ関数の閉じた形で比べる（`core/src/exact/special_integrals.rs`）。閉じた形が無く、端の近くの丸めで桁が足りないときは、少しの差で偽とせず「決められません」と答える
     （$\frac d{dt}\int_t^{2t}x^2\,dx = 7t^2$。スライダー $t=2$ なら 28）
   - **複素積分**（文書 6 の Z1）: $dz$ の積分で、積分記号の下に複素平面の経路を書くと $\int_C f(z)\,dz = \int_a^b f(\gamma(t))\,\gamma'(t)\,dt$ を計算する

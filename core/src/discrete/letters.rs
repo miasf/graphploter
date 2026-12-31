@@ -462,7 +462,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     // 二項係数の和などは、番号の漸化式で（反例の無かった式だけ）
     let mut climbed = None;
     if undecided && kind.is_empty() && tried > 0 && !whole.is_empty() {
-        climbed = by_recurrence(&chain.exprs, &free, &whole, row.params).or_else(|| from_the_first(&chain.exprs, &free, &whole, row.params).then_some(true));
+        // Σcos kx・∏cos(x/2^k)（上の端は下の端以上で、両辺が決まる所で）。漸化式を探す道より、ずっと軽い
+        let climbs = chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, &whole, row.params) || crate::judge::climbing::proved(&p[0], &p[1], &free, &whole, &|_| true, row.params));
+        climbed = climbs.then_some(true).or_else(|| by_recurrence(&chain.exprs, &free, &whole, row.params)).or_else(|| from_the_first(&chain.exprs, &free, &whole, row.params).then_some(true));
         undecided = climbed.is_none();
     }
     // 約数の和・乗法的関数は、素数べきでの値で
@@ -497,6 +499,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
                 Some(false) => "和の漸化式を見つけて、初めの番号と次の番号で確かめた。階乗の中が 0 以上になる範囲で",
                 None => "両辺を別々に計算した式が同じ",
             };
+            super::complex_letters::as_numbers(&free);
             format!("成り立つ（真）。両辺が決まるどの {} でも（{how}{order}{unseen}）", about.join("、"))
         };
     }
@@ -961,6 +964,10 @@ fn by_exponentials(p: &Term, q: &Term, gap: &Term, free: &[String], whole: &[Str
     if !has_i(gap) && crate::exact::radical_identity::zero(gap) {
         return true;
     }
+    // 番号の入った角 $\sin(n+1)x=\sin nx\cos x+\cos nx\sin x$ も、指数関数に開いて
+    if !has_i(gap) && !whole.is_empty() && turns(gap) && vanishes(&opened(gap), free) {
+        return true;
+    }
     if let Some((up, down)) = tangents(gap) {
         if vanishes(&opened(&up), free) && !vanishes(&opened(&down), free) {
             return true;
@@ -982,6 +989,16 @@ fn by_exponentials(p: &Term, q: &Term, gap: &Term, free: &[String], whole: &[Str
     };
     let (Some(a), Some(b)) = (square(p), square(q)) else { return false };
     vanishes(&opened(&crate::exact::term::sub(a, b)), free)
+}
+
+/// 正弦・余弦のある式か
+fn turns(t: &Term) -> bool {
+    match t {
+        Term::Fn(crate::functions::Func::Sin | crate::functions::Func::Cos, _) => true,
+        Term::Fn(_, v) | Term::Add(v) | Term::Mul(v) => v.iter().any(turns),
+        Term::Pow(a, b) => turns(a) || turns(b),
+        _ => false,
+    }
 }
 
 /// 正接のある式を、正弦と余弦の分数 1 つ（分子・分母）に。正接が無い・大きくなりすぎるときは None

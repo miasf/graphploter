@@ -1279,7 +1279,7 @@ fn slotted(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 /// 決めていない大文字の名前が 2 つ以上、掛け算で並ぶ極限か（$\lim_{t\to0}\frac{f(X+tH)-f(X)}t$ の X・H）
-fn undecided(s: &Scan, sheet: &Sheet) -> bool {
+pub(super) fn undecided(s: &Scan, sheet: &Sheet) -> bool {
     let mut names: Vec<String> = s.names().into_iter().filter(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_uppercase()) && !taken(sheet, n) && !sheet.params.contains_key(n)).collect();
     names.sort();
     names.dedup();

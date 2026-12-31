@@ -6,7 +6,8 @@
 //! - 波形の入力 $x(t)=\dots$（BA9。前は「変数 t は使えません」の誤りの行）: 0・1 の演算の行かほかの関数の定義が $x(t-2)$ のように使っていれば、x とすぐ後ろの
 //!   括弧は、座標との積でなく、この行の関数の呼び出し。括弧の無い x は、今までどおり座標
 //! - グラフの行 $y=x^2$・$z=x^2+y^2$（画面は $y(x)=x^2$ もこの形で送る）が 1 本だけで、微分方程式の行が無ければ、$y(3)$・$\int_0^1y(x)\,dx$・$z(1,2)$ は
-//!   その行の関数の値（[`graphs`]）。引数に、束縛されていない座標のある $y(1-y)$・$y(x+1)$ は、積のまま
+//!   その行の関数の値（[`graphs`]）。引数に、束縛されていない座標のある $y(1-y)$・$y(x+1)$ は、積のまま。
+//!   引数を略した $\int_0^1y\,dx$・$\pi\int_0^1y^2\,dx$ の y も、x と y が x での積分の中にだけある行なら、その関数（[`integrated`]。注を付ける）
 
 use super::body::Scan;
 use super::{Template, World, MARK};
@@ -17,6 +18,15 @@ use std::cell::RefCell;
 thread_local! {
     /// 引数が 2 つの関数に点の文字のまま渡した引数: 定義の名前と、何番目か（0 から）。成分 `p_1`・`p_2` に直したので、3 成分の点を渡すと黙って 3 つ目を捨ててしまう
     static WHOLE: RefCell<Vec<(String, usize)>> = const { RefCell::new(Vec::new()) };
+    /// 読む行の、引数を略した y を、グラフの行の関数と読んだか（行の注に書く）
+    static SHORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 引数を略した y を読み替えた行の注
+pub(crate) fn note() {
+    if SHORT.get() {
+        crate::expand::add_note("積分の中の y は、行 y = … の関数 y(x) と読みました");
+    }
 }
 
 /// 定義 `name` の `j` 番目の引数は、成分がちょうど 2 つの点か（[`rewrite`] が $\varphi(p)$ を直した）
@@ -159,17 +169,67 @@ fn values(line: &str, graphs: &[(char, Vec<&'static str>, String)]) -> String {
     out
 }
 
+/// 引数を略した $\int_0^1y\,dx$ の y を、$y(x)$ に。x と y が、どれも x での積分の中にあり、y・z で積分などをしていない行だけ
+/// （積分の外に y があれば、y は座標）
+fn integrated(line: &str) -> Option<String> {
+    const HEAD: &str = "@int(x,";
+    if !line.contains(HEAD) || line.contains("(y,") || line.contains("(y)=") || line.contains("@diff") {
+        return None;
+    }
+    let chars: Vec<char> = line.chars().collect();
+    let head: Vec<char> = HEAD.chars().collect();
+    // 積分の本体
+    let bodies: Vec<(usize, usize)> = (0..chars.len())
+        .filter(|k| chars[*k..].starts_with(&head))
+        .filter_map(|k| {
+            let end = crate::views::matching(&chars, k + 4)?;
+            let open = (end + 1..chars.len()).find(|j| chars[*j] != ' ').filter(|j| chars[*j] == '(')?;
+            Some((open, crate::views::matching(&chars, open)?))
+        })
+        .collect();
+    let mut short = Vec::new();
+    for (k, primes, open) in letters(&chars) {
+        let inside = bodies.iter().any(|(a, b)| (*a..*b).contains(&k));
+        // 積分の頭の x
+        let own = chars[k] == 'x' && k >= 5 && chars[k - 5..].starts_with(&head);
+        if chars[k] == 'z' || primes > 0 || !inside && !own {
+            return None;
+        }
+        // y(x) と書いた所は、もうその形。y(1-y) は積
+        let product = open && chars[k + 1..].iter().filter(|c| **c != ' ').take(3).collect::<String>() != "(x)";
+        if chars[k] == 'y' && (!open || product) {
+            short.push(k);
+        }
+    }
+    if short.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    for (k, c) in chars.iter().enumerate() {
+        out.push(*c);
+        if short.contains(&k) {
+            out += "(x)";
+        }
+    }
+    Some(out)
+}
+
 /// グラフの行の値を使う行があれば、書き直した一覧（関数の行を足す）
 fn valued(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
-    if !all().any(|l| l.contains("y(") || l.contains("z(") || l.contains("y (") || l.contains("z (") || l.contains("'(")) {
+    if !all().any(|l| l.contains("y(") || l.contains("z(") || l.contains("y (") || l.contains("z (") || l.contains("'(") || l.contains("@int(x,")) {
         return None;
     }
     // 微分方程式の行があれば、y(0)=1 は条件
     let graphs: Vec<_> = graphs(src, params).into_iter().filter(|g| !all().any(|l| moving(l).contains(&g.0))).collect();
     let own = |l: &str| head(l).is_some_and(|(n, args, _)| graphs.iter().any(|g| n == g.0.to_string() && args == g.1));
-    let put = |l: &str| if own(l) { l.to_string() } else { values(l, &graphs) };
+    let curve = graphs.iter().any(|g| g.0 == 'y');
+    let short = |l: &str| if curve { integrated(l) } else { None };
+    let put = |l: &str| if own(l) { l.to_string() } else { values(&short(l).unwrap_or_else(|| l.to_string()), &graphs) };
     let mut new: Vec<String> = src.lines().map(put).collect();
+    if rows.iter().any(|r| short(r).is_some()) {
+        SHORT.set(true);
+    }
     let read: Vec<String> = rows.iter().map(|r| put(r)).collect();
     let mut hit = false;
     for (name, args, body) in &graphs {
@@ -194,6 +254,10 @@ fn is_edge_row(line: &str) -> bool {
 
 /// 式の一覧と、これから読む行を書き直す（当てはまる行が無ければ None）
 pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    // 読み替えた一覧の、続きの読みでは消さない
+    if rows.first().is_none_or(|r| r.trim() != "0" && !r.contains(MARK)) {
+        SHORT.set(false);
+    }
     if let Some(new) = valued(src, rows, params) {
         return Some(rewrite(&new, rows, params).unwrap_or(new));
     }

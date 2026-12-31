@@ -50,3 +50,25 @@ fn products_and_conditions_stay() {
     let k = kind(&["y=e^(x)", "y'=y"]);
     assert!(k.starts_with("常微分方程式"), "{k}");
 }
+
+/// 引数を略した $\int_0^1y\,dx$ の y は、グラフの行の関数。積分の外に y のある行・y での積分のある行は、座標のまま
+#[test]
+fn an_integral_of_y_reads_the_graph_row() {
+    for (row, truth) in [
+        ("@int(x,0,1)(y) =((1)/(3))", true),
+        ("@int(x,0,1)(y) =((1)/(2))", false),
+        ("@int(x,0,1)(y(1-y))=((2)/(15))", true),
+        ("((@int(x,0,1)(xy))/(@int(x,0,1)(y)))=((3)/(4))", true),
+        ("((@int(x,0,1)(xy))/(@int(x,0,1)(y)))=((2)/(3))", false),
+        ("@int(x,0,1)(@int(y,0,x)(y))=((1)/(6))", true),
+    ] {
+        for head in ["y=x^(2)", "y(x)=x^(2)"] {
+            let k = kind(&[head, row]);
+            assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{head} {row}: {k}");
+        }
+    }
+    for rows in [&["y=x^(2)", "y=@int(x,0,1)(xy)"][..], &["@int(x,0,1)(y) =((1)/(3))"], &["y=x^(2)", "y=x+1", "@int(x,0,1)(y) =((1)/(3))"]] {
+        let k = kind(rows);
+        assert!(k.starts_with("陰関数"), "{rows:?}: {k}");
+    }
+}

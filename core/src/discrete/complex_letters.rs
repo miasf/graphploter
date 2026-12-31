@@ -56,6 +56,22 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     free.dedup();
     let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || super::letters::GREEK.contains(&n.as_str()) || n == "omega" || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
     let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "D" | "I" | "E");
+    // $\cos(n+1)x+\cos(n-1)x=2\cos nx\cos x$: 座標 x と決まっていない文字の式は、文字のまま等しいと示せたときだけ、公式の主張
+    // （$x^2+ax=ax+1$ は、a の値を決めれば描ける方程式。今までの案内へ）
+    let axis = |n: &String| matches!(n.as_str(), "x" | "y");
+    if (2..=4).contains(&free.len()) && free.iter().any(axis) && !free.iter().all(axis) && free.iter().all(|n| short(n) && (axis(n) || !taken(n))) && !turned {
+        // 大文字 2 つ以上の積 AB は、行列かもしれない
+        if free.iter().filter(|n| n.chars().all(|c| c.is_ascii_uppercase())).count() >= 2 {
+            return None;
+        }
+        let ints: Vec<String> = whole(&free).into_iter().filter(|n| !sides.iter().any(|e| super::letters::differentiates(e, n))).collect();
+        let shared = free.iter().all(|n| sides.iter().all(|e| letters(e).contains(n)));
+        if !shared || sides.iter().any(|e| uses_i(e, 0)) || !sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params)) {
+            return None;
+        }
+        let names = free.iter().map(|n| format!("{}{}", if ints.contains(n) { "整数 " } else { "" }, crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
+        return Some(Shaped::Scene(Scene::new(format!("成り立つ（真）。両辺が決まるどの {names} でも（両辺を別々に計算した式が同じ）"))));
+    }
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;
     }
@@ -137,11 +153,20 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
                 _ => title(n),
             });
         }
+        as_numbers(&free);
         format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", about.join("、"))
     } else {
         format!("調べた {good} 組の値では成り立つ（すべてで成り立つかは決められません）")
     };
     Some(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 決めていない大文字が 2 つ以上あれば、数と読んだと断る（$(A+B)^2=A^2+2AB+B^2$ は、行列では成り立つとは限らない）
+pub(super) fn as_numbers(free: &[String]) {
+    let capital: Vec<String> = free.iter().filter(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_uppercase())).map(|n| crate::expand::screen_name(n).to_string()).collect();
+    if capital.len() >= 2 {
+        crate::expand::add_note(&format!("{} は数と読みました。行列では、積の順を変えると等しいとは限りません", capital.join("・")));
+    }
 }
 
 /// 転置の印（肩の T・H と、行列・ベクトルの名前の肩の t）があるか

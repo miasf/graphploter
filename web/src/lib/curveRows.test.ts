@@ -56,6 +56,15 @@ for (const [rows, at, want] of [
   [[R`y'=y`, R`y=e^x`, R`y(0)=1`], 2, []],
   [[R`y=x^2`, R`y(x+1)=3`], 1, []],
   [[R`y=x^2`, R`y(1-y)=0`], 1, []],
+  // 引数を略した y
+  [[R`y=x^2`, R`\int_0^1y\,dx=\frac13`], 1, [0]],
+  [[R`y=x^2`, R`V=\pi\int_0^1y^2\,dx`], 1, [0]],
+  [[R`y=x^2`, R`\frac{\int_0^1xy\,dx}{\int_0^1y\,dx}`], 1, [0]],
+  // 積分の外の y・y での積分は座標
+  [[R`y=x^2`, R`y=\int_0^1xy\,dx`], 1, []],
+  [[R`y=x^2`, R`\int_0^1\int_0^xy\,dy\,dx`], 1, []],
+  [[R`y=x^2`, R`x=\int_0^1y\,dx`], 1, []],
+  [[R`y=x^2`, R`y=x^3`, R`\int_0^1y\,dx`], 2, []],
 ] as [string[], number, number[]][])
   check(rows.join(' ; '), pick(rows, at), want)
 

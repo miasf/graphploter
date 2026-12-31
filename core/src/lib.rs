@@ -18,6 +18,7 @@ pub mod alive;
 pub mod depth;
 pub mod affine;
 pub(crate) mod algebra;
+mod angle_products;
 pub(crate) mod antiderivatives;
 pub(crate) mod structure;
 pub(crate) mod rings;
