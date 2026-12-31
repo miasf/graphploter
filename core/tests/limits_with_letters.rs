@@ -126,3 +126,19 @@ fn undecided_limits() {
         assert!(!k.contains("（真）") && !k.contains("（偽）"), "{row}: {k}");
     }
 }
+
+/// 決めていない大文字 2 つの積は行列。積の順を変えた極限を、数の極限と読んで「真」としない
+#[test]
+fn capital_letters_keep_their_order() {
+    check("（真）", &["@lim(t,0) (((X+tH)^(2)-X^(2))/(t))=XH+HX", "@lim(t,0) (((P+tQ)^(2)-P^(2))/(t))=PQ+QP", "@lim(t,0) (((x+th)^(2)-x^(2))/(t))=2xh"]);
+    check("（偽）", &["@lim(t,0) (((X+tH)^(2)-X^(2))/(t))=2XH", "@lim(t,0) (((A+tB)^(2)-A^(2))/(t))=2AB"]);
+    // 数と読んだ公式には、断りを付ける
+    check("数と読みました", &["(A+B)^(2)=A^(2)+2AB+B^(2)"]);
+}
+
+/// 数の点での値だけの等式は、f への条件（どの f でも成り立つかの文ではない）
+#[test]
+fn a_value_at_a_point_is_a_condition() {
+    check("誤り", &["@lim(h,0) ((f(1+h)-f(1))/(h))=2"]);
+    check("（真）", &["@lim(h,0) ((f(1+h)-f(1))/(h))=f'(1)"]);
+}
