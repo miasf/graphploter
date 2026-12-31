@@ -21,6 +21,7 @@ pub(crate) mod algebra;
 pub(crate) mod antiderivatives;
 pub(crate) mod structure;
 pub(crate) mod rings;
+mod row_hints;
 pub mod apollonius;
 pub mod apparent;
 pub mod aspect;

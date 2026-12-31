@@ -34,12 +34,12 @@ fn any(e: &Expr, f: &dyn Fn(&Expr) -> bool) -> bool {
 }
 
 /// 端に文字のある積分か、積分の中に x のある式か
-fn integral(e: &Expr) -> bool {
+pub(crate) fn integral(e: &Expr) -> bool {
     any(e, &|x| matches!(x, Expr::Binder { op, args, .. } if op == "int" && args.len() == 2))
 }
 
 /// 中身が、どこでも滑らかと見てよいか（跳ぶ関数が無い。関数の名前は、右辺まで）
-fn smooth(g: &Expr, params: &Params) -> bool {
+pub(crate) fn smooth(g: &Expr, params: &Params) -> bool {
     let Ok(open) = crate::expand::expand(g, params) else { return false };
     !any(&open, &|x| matches!(x, Expr::Call(Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside | Func::Mod | Func::Piece | Func::Dirac, _)))
 }
@@ -82,7 +82,7 @@ fn derived(e: &Expr, x: &str, params: &Params) -> Option<Expr> {
 }
 
 /// 積分を右辺に持つ関数の、引数の名前と式
-fn defined(name: &str) -> Option<(String, Expr)> {
+pub(crate) fn defined(name: &str) -> Option<(String, Expr)> {
     let defs = crate::expand::current_defs();
     match defs.get(name)? {
         Def::Function { args, body } if args.len() == 1 && integral(body) => Some((args[0].clone(), body.clone())),
@@ -91,11 +91,63 @@ fn defined(name: &str) -> Option<(String, Expr)> {
 }
 
 /// 積分を右辺に持つ関数の値 $F(u)$ を、右辺に
-fn inlined(e: &Expr, depth: usize) -> Expr {
+pub(crate) fn inlined(e: &Expr, depth: usize) -> Expr {
     e.rewrite(&|x| {
         let Expr::Apply { name, primes: 0, args } = x else { return None };
         let ([u], Some((v, body))) = (&args[..], defined(name).filter(|_| depth < DEEP)) else { return None };
         Some(inlined(&put(&body, &v, u), depth + 1))
+    })
+}
+
+/// 積分のある式の x での導関数（関数の値 $F(u)$ は右辺に開く）。開けなければ None
+pub(crate) fn rate(e: &Expr, x: &str, params: &Params) -> Option<Expr> {
+    derived(&inlined(e, 0), x, params)
+}
+
+/// 関数の値を右辺に開き、積分の外と中身を、展開した式に
+pub(crate) fn laid(e: &Expr, params: &Params) -> Option<Expr> {
+    fn go(e: &Expr, params: &Params) -> Option<Expr> {
+        if !integral(e) {
+            return crate::expand::expand(e, params).ok();
+        }
+        Some(match e {
+            Expr::Neg(a) => Expr::Neg(Box::new(go(a, params)?)),
+            Expr::Bin(op, a, b) => Expr::Bin(*op, Box::new(go(a, params)?), Box::new(go(b, params)?)),
+            Expr::Call(f, v) => Expr::Call(*f, v.iter().map(|a| go(a, params)).collect::<Option<_>>()?),
+            Expr::Binder { op, var, args, body } if op == "int" => {
+                Expr::Binder { op: op.clone(), var: var.clone(), args: args.iter().map(|a| if a.infinity_sign().is_some() { Some(a.clone()) } else { go(a, params) }).collect::<Option<_>>()?, body: Box::new(go(body, params)?) }
+            }
+            _ => return None,
+        })
+    }
+    go(&inlined(e, 0), params)
+}
+
+/// 上端と下端の同じ積分を 0 に
+pub(crate) fn emptied(e: &Expr, params: &Params) -> Expr {
+    e.rewrite(&|x| match x {
+        Expr::Binder { op, args, .. } if op == "int" && args.len() == 2 && args.iter().all(|a| a.infinity_sign().is_none()) && crate::belongs::is_exact_zero(&sub(args[1].clone(), args[0].clone()), params) => Some(Expr::Num(0.0)),
+        _ => None,
+    })
+}
+
+/// $\lim_{x\to\infty}\int_a^xg(t)\,dt=\int_a^\infty g(t)\,dt$（広義積分の定義）。x が、1 つの積分の上端のほかに出ない式だけ
+fn to_the_end(e: &Expr, x: &str, end: &Expr) -> Option<Expr> {
+    use crate::parser::BinOp;
+    if !e.uses_var(x) {
+        return Some(e.clone());
+    }
+    let go = |e: &Expr| to_the_end(e, x, end).map(Box::new);
+    Some(match e {
+        Expr::Neg(a) => Expr::Neg(go(a)?),
+        // 発散する 2 つの積分の差を、∞ − ∞ にしない
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub | BinOp::Mul), a, b) if !(a.uses_var(x) && b.uses_var(x)) => Expr::Bin(*op, go(a)?, go(b)?),
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(x) => Expr::Bin(BinOp::Div, go(a)?, b.clone()),
+        Expr::Binder { op, var, args, body } if op == "int" && var != x && !body.uses_var(x) => match &args[..] {
+            [lo, Expr::Var(v)] if v == x && !lo.uses_var(x) && lo.infinity_sign() != Some(1) => Expr::Binder { op: op.clone(), var: var.clone(), args: vec![lo.clone(), end.clone()], body: body.clone() },
+            _ => return None,
+        },
+        _ => return None,
     })
 }
 
@@ -108,6 +160,13 @@ pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
     let (changed, failed) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
     let out = e.rewrite(&|n| {
         let new = match n {
+            Expr::Binder { op, var, args, body } if op == "lim" => {
+                let end = args.first().filter(|a| args.len() == 1 && a.infinity_sign() == Some(1))?;
+                let body = inlined(body, 0);
+                let new = to_the_end(&body, var, end).filter(|_| body.uses_var(var) && integral(&body))?;
+                changed.set(true);
+                return Some(new);
+            }
             Expr::Binder { op, var, args, body } if op == "diff" => {
                 let body = inlined(body, 0);
                 if !integral(&body) {
@@ -175,7 +234,7 @@ fn terms(e: &Expr, minus: bool, out: &mut Vec<(bool, Expr)>) {
 
 /// 差 `e` の中の、端の同じ積分を 1 つにまとめた式。まとめた中身が 0 と示せれば、その積分は消える
 /// （$\int_0^x\cos t^2\,dt$ のように、式で書けない積分どうしの等しさを見る）
-pub(super) fn gathered(e: &Expr, zero: &dyn Fn(&Expr) -> bool) -> Expr {
+pub(crate) fn gathered(e: &Expr, zero: &dyn Fn(&Expr) -> bool) -> Expr {
     let mut parts = Vec::new();
     terms(e, false, &mut parts);
     let mut rest = Expr::Num(0.0);

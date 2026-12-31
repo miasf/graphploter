@@ -44,18 +44,27 @@ impl Row {
     }
 }
 
-/// 逆三角関数を含む等式だけ、反例を探す長い道より先に見る
+/// 逆三角関数・erf・端の動く積分を含む等式だけ、反例を探す長い道より先に見る
 pub(super) fn constant(f: &Formula, params: &Params) -> bool {
     let Formula::Quant { exists: false, var, range, body } = f else { return false };
     let Formula::Chain(Chain { exprs, .. }) = &**body else { return false };
     let turned = std::cell::Cell::new(false);
     for e in exprs {
         let _ = e.rewrite(&|x| {
-            turned.set(turned.get() || matches!(x, Expr::Call(Func::Atan | Func::Asin | Func::Acos, _)));
+            turned.set(turned.get() || matches!(x, Expr::Call(Func::Atan | Func::Asin | Func::Acos | Func::Erf | Func::Erfc, _)));
             None
         });
     }
-    turned.get() && level(body, var, range.as_deref(), params)
+    // 端に変数のある積分（$\int_0^1at\,dt$ のような端の決まった積分は、文字の式の計算に任せる）
+    let moving = exprs.iter().any(|e| {
+        let found = std::cell::Cell::new(false);
+        let _ = crate::views::leibniz::inlined(e, 0).rewrite(&|x| {
+            found.set(found.get() || matches!(x, Expr::Binder { op, args, .. } if op == "int" && args.iter().any(|a| a.uses_var(var))));
+            None
+        });
+        found.get()
+    });
+    (turned.get() || moving) && level(body, var, range.as_deref(), params)
 }
 
 /// 変数の名前・答え・確かめ方
@@ -105,7 +114,10 @@ fn level(body: &Formula, var: &str, range: Option<&SetE>, params: &Params) -> bo
     let go = || -> Option<bool> {
         let Formula::Chain(Chain { exprs, rels, .. }) = body else { return None };
         let ([l, r], [Rel::Eq]) = (exprs.as_slice(), rels.as_slice()) else { return None };
-        let gap = exponentials(&opened(&bin(BinOp::Sub, l.clone(), r.clone()), var, params)?);
+        let whole = bin(BinOp::Sub, l.clone(), r.clone());
+        // 端の動く積分は、式のまま（展開すると数値の積分になる）
+        let moving = crate::views::leibniz::integral(&crate::views::leibniz::inlined(&whole, 0));
+        let gap = exponentials(&if moving { crate::views::leibniz::laid(&whole, params)? } else { opened(&whole, var, params)? });
         let (inside, at, ends) = match range {
             None | Some(SetE::Numbers('ℝ')) => (None, Expr::Num(0.0), Vec::new()),
             Some(SetE::Interval { lo, hi, lo_open, hi_open }) => {
@@ -121,13 +133,23 @@ fn level(body: &Formula, var: &str, range: Option<&SetE>, params: &Params) -> bo
             }
             _ => return None,
         };
-        let zero = |x: &Expr| crate::belongs::is_exact_zero(&gap.substitute(&|v| (v == var).then(|| x.clone())), params);
+        let zero = |x: &Expr| {
+            let at = gap.substitute(&|v| (v == var).then(|| x.clone()));
+            if !moving {
+                return crate::belongs::is_exact_zero(&at, params);
+            }
+            let at = crate::views::leibniz::emptied(&at, params);
+            // Φ(0) = 1/2 のような広義積分は、閉じた形で
+            crate::belongs::is_exact_zero(&at, params) || crate::exact::special_integrals::opened(&at, params).is_some_and(|t| t.is_zero() || crate::limits_state::shown_zero(&t))
+        };
         if !zero(&at) || !ends.iter().all(zero) || !smooth(&gap, var, inside.as_ref(), params) {
             return Some(false);
         }
-        let slope = crate::diff::diff(&gap, var).ok()?;
+        let slope = if moving { exponentials(&crate::views::leibniz::rate(&gap, var, params)?) } else { crate::diff::diff(&gap, var).ok()? };
         // 双曲線関数は、指数関数に開いてからも。e^{kx} だけの式は、e^x を 1 つの文字と見る
         let same = |s: &Expr, v: &str| crate::discrete::letters::proved(s, &Expr::Num(0.0), &[v.to_string()], &[], params);
+        // 導関数に残った、同じ端の積分どうしは、中身をまとめて
+        let slope = if crate::views::leibniz::integral(&slope) { crate::views::leibniz::gathered(&slope, &|e| { let mut names = Vec::new(); e.collect_vars(&mut names); crate::discrete::letters::proved(e, &Expr::Num(0.0), &names, &[], params) }) } else { slope };
         Some(same(&slope, var) || same(&exponentials(&slope), var) || powers(&exponentials(&slope), var, params).is_some_and(|s| same(&s, "w")))
     };
     go() == Some(true)
@@ -184,7 +206,7 @@ fn settles(f: &Expr, strict: bool, var: &str, range: Option<&SetE>, params: &Par
         if !smooth(&f, var, range, params) {
             return Some(false);
         }
-        let slope = written_slope(&f, var)?;
+        let slope = crate::diff::diff(&f, var).ok()?;
         for (end, open, side, down) in [(hi, hi_open, -1, true), (lo, lo_open, 1, false)] {
             let near = match toward(&f, var, &end, side, params) {
                 Some(Lim::Value(z)) => crate::exact::values::real_sign(&z).or_else(|| z.is_zero().then_some(0)),
@@ -223,29 +245,6 @@ fn logs(r: &Row, var: &str, range: Option<&SetE>, params: &Params) -> Option<Exp
         (sure == Some(true)).then_some(out)
     };
     Some(bin(BinOp::Sub, one(&r.high)?, one(&r.low)?))
-}
-
-/// 導関数。erf・erfc の微分の係数 $\frac2{\sqrt\pi}$（`diff` は丸めた数で持つ）は、式のままに
-fn written_slope(f: &Expr, var: &str) -> Option<Expr> {
-    let slope = crate::diff::diff(f, var).ok()?;
-    let error = std::cell::Cell::new(false);
-    f.rewrite(&|e| {
-        error.set(error.get() || matches!(e, Expr::Call(Func::Erf | Func::Erfc, _)));
-        None
-    });
-    if !error.get() {
-        return Some(slope);
-    }
-    let rounded = 2.0 / std::f64::consts::PI.sqrt();
-    let exact = || bin(BinOp::Div, Expr::Num(2.0), Expr::Call(Func::Sqrt, vec![Expr::Const(crate::parser::Constant::Pi)]));
-    Some(slope.rewrite(&|e| match e {
-        // 前に掛かった数と畳まれていれば、その 1/4 の整数倍まで
-        Expr::Num(v) if v.fract() != 0.0 => {
-            let times = (4.0 * v / rounded).round() / 4.0;
-            (times != 0.0 && (v - times * rounded).abs() < 1e-15 * v.abs()).then(|| bin(BinOp::Mul, Expr::Num(times), exact()))
-        }
-        _ => None,
-    }))
 }
 
 /// $F=A-B$（どちらも、範囲の上で正の数の積）の、対数の差 $\ln A-\ln B$。指数関数の無い式は、今までの道に任せる

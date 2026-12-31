@@ -1479,7 +1479,11 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let read = compile_one(source, params, space);
-    crate::consistent::settled(read, source, params, space)
+    let read = crate::consistent::settled(read, source, params, space);
+    if let Ok(plot) = &read {
+        crate::row_hints::remark(source, params, plot);
+    }
+    read.map_err(|e| crate::row_hints::explain(source, params, e))
 }
 
 /// [`compile_with`] の、部分の答えとの見比べの前まで

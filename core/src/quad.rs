@@ -43,6 +43,8 @@ pub struct Budget {
     left: Cell<u64>,
     /// 誤差の見積もりが目標に届かなかった区間があったか
     pub rough: Cell<bool>,
+    /// 0 でない端 $a$ で発散する中身の、点の位置 $a\pm\delta$ の丸めによる誤差が、値の 10⁻⁹ 倍を超えるか
+    pub blurred: Cell<bool>,
     /// ∞ までの積分で、振動が小さくならなかった（零点の間の積分が 0 に近づかない。$\int_0^\infty \sin t\,dt$）
     pub nondecay: Cell<bool>,
     /// ∞ までの積分で、振動は小さくなっていくが遅すぎて、収束を確かめられない（$\int_0^\infty \sin t / t^{0.1}\,dt$）
@@ -59,7 +61,7 @@ pub struct Budget {
 
 impl Budget {
     pub fn new(evals: u64) -> Budget {
-        Budget { left: Cell::new(evals), rough: Cell::new(false), nondecay: Cell::new(false), slowdecay: Cell::new(false), unresolved: Cell::new(false), floor: Cell::new(0.0), size: Cell::new(0.0) }
+        Budget { left: Cell::new(evals), rough: Cell::new(false), blurred: Cell::new(false), nondecay: Cell::new(false), slowdecay: Cell::new(false), unresolved: Cell::new(false), floor: Cell::new(0.0), size: Cell::new(0.0) }
     }
 
     /// n 回分を使う。足りなければ false
@@ -572,6 +574,10 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
     let (c_last, w_last, m_last) = shells[n - 1];
     let tail = if oscillating { 0.0 } else { c_last * r / (1.0 - r) };
     let bound = w_last * m_last * r / (1.0 - r);
+    // 端までの距離の相対誤差は ulp(a)/δ。最後の区間がいちばん大きい
+    if p < 0.0 && 2.0 * p.abs() * c_last.abs() * f64::EPSILON * a.abs() / w_last > 1e-9 * sum.abs() {
+        budget.blurred.set(true);
+    }
     if bound > 1e3 * tol.rel * sum.abs().max(f64::MIN_POSITIVE) && oscillating {
         budget.rough.set(true);
     }

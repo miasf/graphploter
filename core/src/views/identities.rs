@@ -88,6 +88,10 @@ fn series(row: &Row) -> Option<Scene> {
     let names = crate::expand::names();
     let [l, r] = [l, r].map(|s| crate::parser::parse_with(s.trim(), &names).ok());
     let (l, r) = (l?, r?);
+    // $g(x)=\sum x^n$ は、この行が $g$ の定義。同じ名前の 2 行目は主張
+    if crate::expand::definition_line(&l).is_some() && !crate::expand::repeated_definition(row.source) {
+        return None;
+    }
     let free = |e: &Expr| {
         let mut v = Vec::new();
         e.collect_vars(&mut v);

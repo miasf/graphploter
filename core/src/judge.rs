@@ -55,19 +55,24 @@ mod orbits;
 mod orthant;
 mod recurring;
 mod multiples;
+mod open_cells;
 mod near;
 mod sandwich;
 mod sequences;
 mod stirling;
 
 mod families;
+mod moving_ends;
 mod arguments;
 mod exponents;
 mod larger;
 mod rolle;
 mod scaled;
 mod total;
+mod endless_swap;
 mod field_basis;
+mod given_form;
+mod growth_bounds;
 mod identities;
 mod pell;
 pub(crate) mod settling;
@@ -719,10 +724,46 @@ fn reciprocals(f: &Formula, _: &Params) -> Option<Formula> {
     hit.get().then_some(g)
 }
 
+/// $\operatorname{arsinh}u=\ln(u+\sqrt{u^2+1})$・$\operatorname{arcosh}u=\ln(u+\sqrt{u^2-1})$・$\operatorname{artanh}u=\frac12\ln\frac{1+u}{1-u}$ に直した文。
+/// もう対数のある文だけ（$\sinh(\operatorname{arsinh}x)=x$ は、書いたままのほうが早い）
+fn inverse_hyperbolic(f: &Formula, _: &Params) -> Option<Formula> {
+    use crate::functions::Func;
+    let (hit, logs) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+    fn open(e: &Expr, hit: &std::cell::Cell<bool>, logs: &std::cell::Cell<bool>) -> Expr {
+        e.rewrite(&|x| {
+            if matches!(x, Expr::Call(Func::Ln, _)) {
+                logs.set(true);
+            }
+            let Expr::Call(g @ (Func::Asinh | Func::Acosh | Func::Atanh), v) = x else { return None };
+            let [u] = v.as_slice() else { return None };
+            hit.set(true);
+            let u = open(u, hit, logs);
+            let one = || Expr::Num(1.0);
+            let ln = |e: Expr| Expr::Call(Func::Ln, vec![e]);
+            Some(match g {
+                Func::Atanh => crate::diff::div(ln(crate::diff::div(crate::diff::add(one(), u.clone()), crate::diff::sub(one(), u))), Expr::Num(2.0)),
+                g => {
+                    let square = crate::diff::pow(u.clone(), Expr::Num(2.0));
+                    let under = if *g == Func::Asinh { crate::diff::add(square, one()) } else { crate::diff::sub(square, one()) };
+                    ln(crate::diff::add(u, Expr::Call(Func::Sqrt, vec![under])))
+                }
+            })
+        })
+    }
+    let g = f.rewrite_exprs(&|e| Some(open(e, &hit, &logs)));
+    (hit.get() && logs.get()).then_some(g)
+}
+
 /// 元の文のままの答え
 fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 関数の定義の中だけにあるスライダーも、答えの「（a = 2 のとき）」に書く
     let reached = || crate::expand::reached_by(f, params);
+    // 中身の跳ぶ積分の導関数は、跳ぶ点で値が無い
+    if let Some(at) = crate::expand::isolated(|| moving_ends::broken(f, params)) {
+        let Some(at) = at else { return Some((Answer::Open { tried: 0 }, reached())) };
+        crate::expand::add_note("積分の中身が跳ぶ点では、その積分は微分できません");
+        return Some((Answer::Known(false, vec![at]), reached()));
+    }
     // 幅が 1 の範囲の整数・代入で消える文字
     if let Some(g) = unique::simpler(f, params) {
         if g == Formula::True {
@@ -779,8 +820,10 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 16] = [
+const SIMPLER: [(Simpler, &str, bool); 18] = [
     (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
+    (inverse_hyperbolic, "arsinh・arcosh・artanh を、対数の式に直して比べました", false),
+    (moving_ends::opened, moving_ends::WHY, true),
     (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
     (larger::split, larger::WHY, true),
@@ -814,6 +857,20 @@ fn equation(f: &Formula) -> bool {
 /// 書き直さない文の真偽
 fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     let reached = || crate::expand::reached_by(f, params);
+    // 係数が 0 以上の漸化式の数列と、等比の数列の比べ（公比は無理数でもよい）
+    if let Some((t, at)) = crate::expand::isolated(|| growth_bounds::decide(f, params)) {
+        crate::expand::add_note(if t { growth_bounds::WHY } else { "項と等比の数列の値を、番号の順に比べました" });
+        return Some((Answer::Known(t, at.into_iter().map(|(v, k)| (v, format!("= {k}"))).collect()), reached()));
+    }
+    // 漸化式の数列が、書いた式と同じこと
+    if crate::expand::isolated(|| given_form::shown(f, params)) {
+        crate::expand::add_note(given_form::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| endless_swap::shown(f, params)) {
+        crate::expand::add_note(endless_swap::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
     // 根の値を 2 つ比べる単調の文は、先に導関数の符号で（文書 36 の RG9）
     if let Some(t) = monotone::decide(f, params) {
         return Some((Answer::Known(t, Vec::new()), reached()));
@@ -899,6 +956,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     // 前の項だけで決まる数列の限り・単調（√(2 + a_n) < 2。値を追うと、丸めで 2 になる）
     if crate::expand::isolated(|| orbits::holds(f, params)) {
         crate::expand::add_note(orbits::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| open_cells::decide(f, params)) == Some(true) {
+        crate::expand::add_note(open_cells::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 項の全部が、限りの片側の区間に入る
@@ -1521,7 +1582,8 @@ pub(crate) fn truth(f: &Formula, params: &Params) -> Option<bool> {
 
 /// [`truth`] を、1 回の仕事を [`TRY_WORK`] までにして。ほかの道で決まらなかった行の、最後の試し（長く待たせない）
 pub(crate) fn tried(f: &Formula, params: &Params) -> Option<bool> {
-    algebra::capped(TRY_WORK, || truth(f, params))
+    // 平面の多項式の不等式の「ならば」は、次数によらず
+    crate::expand::isolated(|| open_cells::decide(f, params)).filter(|t| *t).or_else(|| algebra::capped(TRY_WORK, || truth(f, params)))
 }
 
 /// 文の真偽と、例・反例（名前と「= 値」）。決められなければ None

@@ -2,6 +2,7 @@
 //!
 //! - **集中する核**（[`concentrated`]）: $\lim_{n\to\infty}\int_a^bg(x)K_n(x)dx$ で、$K_n$ が $x=c$ に集中していくとき、$g(c)\cdot\lim\int K_n$
 //!   （$c$ が端なら半分、$[a,b]$ の外なら 0）。$K_n$ は $h_ne^{-A_n(x-c)^2}$・$h_n(A_n(x-c)^2+B_n)^{-p}$（$p>\frac12$）・端に集中する $h_ne^{-A_nx}$。
+//!   ほかに、いちばん大きい所へ集中する $h_nb(x)^{p_n}$（$b$ は 1 次か 2 次。$(n+1)x^n$・$\sqrt n(1-x^2)^n$。[`peaked`]）。
 //!   $A_n\to\infty$（分数のほうは $A_n/B_n\to\infty$）と、$h_n$ × 核の全体の積分が有限の値に近づくことを確かめる。$g$ は $[a,b]$ で連続
 //! - **相似変換**（[`scaled`]）: 条件が大きさ $r$ の同次式 $q(x-c)\le Cr^d$ の領域の上の積分は、$x=c+ru$ と置くと
 //!   $r^n\int_{q(u)\le C}f(c+ru)\,du$。$f$ が多項式なら $r$ の多項式になり、連続なだけでも $r\to0$ で $r^n\lvert D_1\rvert(f(c)+o(1))$
@@ -223,6 +224,9 @@ fn kernel_of(t: &Term, x: &str, a: &Point, b: &Point, h: &mut Vec<Term>, g: &mut
             _ => None,
         };
     }
+    if !has(base, LARGE) && has(power, LARGE) && !has(power, x) {
+        return peaked(base, power, x, a, b, h);
+    }
     // (A(x − c)² + B)^{−p}
     let p = -power.as_rat()?.clone();
     if p <= Rat::from_parts(Int::ONE, Nat::from(2u8)) {
@@ -252,6 +256,52 @@ fn kernel_of(t: &Term, x: &str, a: &Point, b: &Point, h: &mut Vec<Term>, g: &mut
     Some(Kernel { at, edge: false, rate: mul(vec![k2.clone(), inverse(&low)]), mass, fast: false })
 }
 
+/// $b(x)^{p}$（$p\to\infty$）の、$b$ がいちばん大きい所への集中。$b$ は $x$ の 1 次式か、上に凸でない頂点をもつ 2 次式で、$[a,b]$ で 0 以上
+///
+/// $M=\max b=b(c)$ として、$c$ が端で $b'(c)\ne0$ なら $\int b^p\sim\frac{M^{p+1}}{p\lvert b'(c)\rvert}$、$c$ が頂点（$b=M-k(x-c)^2$）なら $M^p\sqrt{\frac{\pi M}{pk}}$
+fn peaked(base: &Term, power: &Term, x: &str, a: &Point, b: &Point, h: &mut Vec<Term>) -> Option<Kernel> {
+    let (Point::Finite(p), Point::Finite(q)) = (a, b) else { return None };
+    let v = solve::poly_in(&commands::expand(base), x)?;
+    let at = |t: &Term| Some(commands::expand(&diff::subst_checked(base, x, t).ok()?));
+    let (left, right) = (at(p)?, at(q)?);
+    if sign(&left)? < 0 || sign(&right)? < 0 {
+        return None;
+    }
+    let inverse = |t: Term| pow(t, Term::int(-1));
+    let slope = commands::expand(&diff::diff(base, x).ok()?);
+    let edge = |c: &Term, top: &Term, h: &mut Vec<Term>| -> Option<Kernel> {
+        let s = commands::expand(&diff::subst_checked(&slope, x, c).ok()?);
+        let s = match sign(&s)? { 0 => return None, 1 => s, _ => neg(s) };
+        h.push(pow(top.clone(), add(vec![power.clone(), Term::one()])));
+        Some(Kernel { at: c.clone(), edge: true, rate: power.clone(), mass: inverse(mul(vec![power.clone(), s])), fast: true })
+    };
+    match v.as_slice() {
+        [_, k1] => if sign(k1)? > 0 { edge(q, &right, h) } else { edge(p, &left, h) },
+        [_, k1, k2] => {
+            // 下に凸（x²）は、頂点が区間の内側に無いときだけ（単調）
+            let c = commands::expand(&mul(vec![Term::rat(-1, 2), k1.clone(), inverse(k2.clone())]));
+            let (from, to) = (sign(&sub(c.clone(), p.clone()))?, sign(&sub(q.clone(), c.clone()))?);
+            if from <= 0 || to <= 0 {
+                // 単調な区間: 端の値の大きいほう。頂点が端で、そこがいちばん大きいときは下へ
+                let up = sign(&sub(right.clone(), left.clone()))? > 0;
+                let (end, top) = if up { (q, &right) } else { (p, &left) };
+                if sign(&sub(end.clone(), c.clone()))? != 0 {
+                    return edge(end, top, h);
+                }
+            }
+            if sign(k2)? > 0 {
+                return None;
+            }
+            let top = at(&c)?;
+            (sign(&top)? > 0).then_some(())?;
+            h.push(pow(top.clone(), power.clone()));
+            let mass = pow(mul(vec![Term::Atom(Atom::Pi), top, inverse(mul(vec![power.clone(), neg(k2.clone())]))]), Term::rat(1, 2));
+            Some(Kernel { at: c, edge: false, rate: power.clone(), mass, fast: true })
+        }
+        _ => None,
+    }
+}
+
 /// `g` が $[a,b]$ で連続（無限の区間なら、核の減り方に負けない大きさ）か
 fn continuous(g: &Term, x: &str, a: &Point, b: &Point, fast: bool) -> Option<()> {
     if !has(g, x) {
@@ -273,9 +323,11 @@ fn smooth(t: &Term, x: &str, near: bool) -> bool {
     match t {
         Term::Sym(_) => true,
         Term::Add(v) | Term::Mul(v) => v.iter().all(|t| smooth(t, x, near)),
-        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => near && smooth(e, x, near),
+        // e の肩が有界なら（$e^{\sin x}$）、終わりの無い区間でも
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => (near || !unbounded(e, x)) && smooth(e, x, near),
         Term::Pow(b, e) => smooth(b, x, near) && e.as_rat().is_some_and(|q| near || q.is_int() && num::sign(q) > 0),
         Term::Fn(Func::Sin | Func::Cos | Func::Atan | Func::Tanh | Func::Abs, v) => v.iter().all(|t| smooth(t, x, near)),
+        Term::Fn(Func::Exp, v) if !near => v.iter().all(|t| !unbounded(t, x) && smooth(t, x, near)),
         Term::Fn(Func::Exp | Func::Sinh | Func::Cosh | Func::Ln, v) => near && v.iter().all(|t| smooth(t, x, near)),
         _ => false,
     }
@@ -286,7 +338,7 @@ fn unbounded(t: &Term, x: &str) -> bool {
     match t {
         t if !has(t, x) => false,
         Term::Add(v) | Term::Mul(v) => v.iter().any(|t| unbounded(t, x)),
-        Term::Pow(b, _) => unbounded(b, x),
+        Term::Pow(b, e) => unbounded(b, x) || unbounded(e, x),
         Term::Fn(Func::Sin | Func::Cos | Func::Atan | Func::Tanh, _) => false,
         _ => true,
     }

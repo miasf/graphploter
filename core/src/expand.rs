@@ -3087,8 +3087,9 @@ pub(crate) fn uniform_gap(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params:
 /// 上限の極限の計算の中での、番号と x の文字
 const UNIFORM: [&str; 2] = ["#limit", "#sup"];
 
-/// 上限の極限 $\lim_{n\to\infty}\sup_{x\in I}\lvert g\rvert$ が 0 でないと示せるなら、選んだ点 $x_n$ と、そこでの差の極限（$\infty$ なら None）
-pub(crate) fn uniform_miss(limit: &Expr, params: &Params) -> Option<(String, Option<crate::exact::term::Term>)> {
+/// 上限の極限 $\lim_{n\to\infty}\sup_{x\in I}\lvert g\rvert$ が 0 でないと示せるなら、選んだ点 $x_n$ と、そこでの差の極限（$\infty$ なら None）。
+/// 点を選ばずに差の 2 乗の平均で示したときは、点は None で、平均の平方根
+pub(crate) fn uniform_miss(limit: &Expr, params: &Params) -> Option<(Option<String>, Option<crate::exact::term::Term>)> {
     use crate::exact::uniform_gap::{fate, Fate};
     let Expr::Binder { op, var, args, body } = limit else { return None };
     if !matches!(op.as_str(), "lim" | "seqlim") {
@@ -3099,10 +3100,14 @@ pub(crate) fn uniform_miss(limit: &Expr, params: &Params) -> Option<(String, Opt
         let (g, span) = isolated(|| Expander::new(&defs, params).uniform_parts(var, args, body))?;
         fate(&g, UNIFORM[1], UNIFORM[0], &span)
     });
-    let Fate::Away { at, limit } = found? else { return None };
+    let (at, limit) = match found? {
+        Fate::Away { at, limit } => (at, limit),
+        Fate::Spread { mean } => return Some((None, Some(crate::exact::commands::expand(&crate::exact::term::pow(mean, crate::exact::term::Term::rat(1, 2)))))),
+        Fate::Zero => return None,
+    };
     let named = crate::exact::diff::subst(&at, UNIFORM[0], &crate::exact::term::Term::Sym(var.clone()));
     let at = crate::exact::plain::text(&named)?;
-    Some((at, if let crate::exact::limit::Lim::Value(v) = limit { Some(v) } else { None }))
+    Some((Some(at), if let crate::exact::limit::Lim::Value(v) = limit { Some(v) } else { None }))
 }
 
 /// 差 $l-r$ の上限が 0 に近づかないと示せるなら、その理由
@@ -3114,7 +3119,11 @@ pub(crate) fn uniform_away(l: &Expr, r: &Expr, x: &str, [a, b]: [f64; 2], params
 }
 
 /// 「x = 1/n での差は 1 に近づくので、上限は 0 に近づきません」
-pub(crate) fn away_text(x: &str, n: &str, (at, limit): &(String, Option<crate::exact::term::Term>)) -> String {
+pub(crate) fn away_text(x: &str, n: &str, (at, limit): &(Option<String>, Option<crate::exact::term::Term>)) -> String {
+    let Some(at) = at else {
+        let root = limit.as_ref().map(crate::limits_state::number).unwrap_or_default();
+        return format!("角の速さの違う波の和なので、{x} の全体での差の 2 乗の平均の平方根は {n} → ∞ で {root} に近づき、差の絶対値の上限は 0 に近づきません");
+    };
     let to = limit.as_ref().map_or_else(|| "限りなく大きくなるので".to_string(), |v| format!("{} に近づくので", crate::limits_state::number(v)));
     format!("{x} = {at} での差は、{n} → ∞ で {to}、差の絶対値の上限は 0 に近づきません")
 }
@@ -9349,7 +9358,7 @@ impl<'a> Expander<'a> {
                 }
             }
         }
-        if rough {
+        if rough || budget.blurred.get() {
             add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
         }
         Some(Ok((real(v), rough, infinite)))

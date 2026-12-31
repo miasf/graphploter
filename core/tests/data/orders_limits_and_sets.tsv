@@ -1,0 +1,487 @@
+# 担当 rx1（2026-12-31）: 数列と極限・零点の重複度・集合の演算と量化の、教科書の書き方の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由
+# 答えは手計算か別の方法で決めた。同じ形の、名前・式・変数・次元を変えた真と偽を並べてある（理由の欄が空の行は、隣の行と同じ計算）
+1	重複度	f(z)=z^2(z-1)^3;;\operatorname{ord}(f,0)=2	真	
+2	重複度	f(z)=z^2(z-1)^3;;\operatorname{ord}(f,0)=3	偽	
+3	重複度	f(z)=z^2(z-1)^3;;\operatorname{ord}_1f=3	真	
+4	重複度	f(z)=z^2(z-1)^3;;\operatorname{ord}_{z=1}f=2	偽	
+5	重複度	\operatorname{ord}_0(z-\sin z)=3	真	
+6	重複度	\operatorname{ord}_0(z-\sin z)=1	偽	
+7	重複度	g(z)=\frac{\sin z}{z^4};;\operatorname{ord}(g,0)=-3	真	極は負
+8	重複度	g(z)=\frac{\sin z}{z^4};;\operatorname{ord}(g,0)=3	偽	
+9	重複度	f(z)=z^2(z-1)^3;;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\operatorname{ord}_0f+\operatorname{ord}_1f	真	
+10	重複度	f(z)=z^2(z-1)^3;;\frac1{2\pi i}\oint_{|z|=\frac12}\frac{f'(z)}{f(z)}dz=\operatorname{ord}_0f+\operatorname{ord}_1f	偽	2 と 5
+11	重複度	f(z)=z^2(z-1)^3;;z_1=0;;z_2=1;;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\sum_{k=1}^2\operatorname{ord}_{z_k}f	真	
+12	重複度	f(z)=z^2(z-1)^3;;z_1=0;;z_2=1;;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=2\sum_{k=1}^2\operatorname{ord}_{z_k}f	偽	
+13	重複度	f(z)=(z-i)^2(z+i);;z_1=i;;z_2=-i;;\frac1{2\pi i}\oint_{|z|=3}\frac{f'(z)}{f(z)}dz=\sum_{k=1}^2\operatorname{ord}_{z_k}(f)	真	
+14	重複度	f(z)=(z-i)^2(z+i);;z_1=i;;z_2=-i;;\sum_{k=1}^2\operatorname{ord}_{z_k}(f)=2	偽	
+15	重複度	f(z)=z^2(z-1)^3;;\sum_{a\in\{0,1\}}\operatorname{ord}_af=5	真	
+16	重複度	f(z)=z^2(z-1)^3;;\sum_{a\in\{0,1\}}\operatorname{ord}(f,a)=4	偽	
+17	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}_0f;;m^2=9	真	
+18	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}_0f;;m^2=25	偽	
+19	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}_0f;;f^{(m)}(0)\ne0	真	
+20	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}_0f;;f^{(m-1)}(0)\ne0	偽	
+21	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}_0f;;\lim_{z\to0}\frac{f(z)}{z^m}=1	真	
+22	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}_0f;;\lim_{z\to0}\frac{f(z)}{z^m}=0	偽	
+23	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}(f,0);;\forall k\in\{0,\dots,m-1\}\left(f^{(k)}(0)=0\right)	真	
+24	重複度	f(z)=z^3-z^5;;m=\operatorname{ord}(f,0);;\forall k\in\{0,\dots,m\}\left(f^{(k)}(0)=0\right)	偽	
+25	重複度	f(z)=1-\cos z;;m=\operatorname{ord}_0f;;\frac1{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=m	真	
+26	重複度	f(z)=1-\cos z;;m=\operatorname{ord}_0f;;\frac1{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=m+1	偽	
+27	重複度	f(z)=z^2(z-1)^3;;g(z)=z(z-1);;\operatorname{ord}_0(fg)=\operatorname{ord}_0f+\operatorname{ord}_0g	真	
+28	重複度	f(z)=z^2(z-1)^3;;g(z)=z(z-1);;\operatorname{ord}_0(fg)=\operatorname{ord}_0f\cdot\operatorname{ord}_0g	偽	3 と 2
+29	重複度	f(x)=x^2-2x+1;;\operatorname{ord}_1f=2	真	実数の変数
+30	重複度	f(x)=x^2-2x+1;;\operatorname{ord}_1f=1	偽	
+31	重複度	f(z)=z^2(z-1)^3;;\operatorname{ord}_2f=0	真	零点でない
+32	重複度	f(z)=z^2(z-1)^3;;\operatorname{ord}_2f=1	偽	
+33	零点の集合	f(x,y)=x^2+y^2-1;;\{(x,y)\mid f(x,y)=0\}\subset\{(x,y)\mid|f(x,y)|\le0.3\}	真	
+34	零点の集合	f(x,y)=x^2+y^2-1;;\{(x,y)\mid|f(x,y)|\le0.3\}\subset\{(x,y)\mid f(x,y)=0\}	偽	
+35	零点の集合	f(x,y)=x^3-xy+\sin y;;\{(x,y)\mid f(x,y)=0\}\subset\{(x,y)\mid|f(x,y)|\le0.3\}	真	
+36	零点の集合	f(x,y)=x^3-xy+\sin y;;\{(x,y)\mid f(x,y)=0\}\subset\{(x,y)\mid|f(x,y)-1|\le0.3\}	偽	
+37	零点の集合	f(x,y)=x^2-y^2;;\{f=0\}\subset\{|f|\le0.3\}	真	
+38	零点の集合	f(x,y)=x^2-y^2;;\{|f|\le0.3\}\subset\{f=0\}	偽	
+39	零点の集合	f(z)=z^3-1;;\{z\in\mathbb C\mid f(z)=0\}\subset\{z\in\mathbb C\mid|f(z)|<0.3\}	真	
+40	零点の集合	f(z)=z^3-1;;\{z\in\mathbb C\mid|f(z)|<0.3\}\subset\{z\in\mathbb C\mid f(z)=0\}	偽	
+41	零点の集合	f(x)=x^3-x;;\{x\mid f(x)=0\}\subset\{x\mid|f(x)|\le0.3\}	真	
+42	零点の集合	f(x)=x^3-x;;\{x\mid|f(x)|\le0.3\}\subset\{x\mid f(x)=0\}	偽	
+43	零点の集合	f(x)=x^3-x;;\{f=0\}=\{-1,0,1\}	真	
+44	零点の集合	f(x)=x^3-x;;\{f=0\}=\{0,1\}	偽	
+45	零点の集合	f(x,y)=e^{xy}\cos x;;\{f=0\}\subseteq\{f^2\le\frac1{10}\}	真	
+46	零点の集合	f(x,y)=e^{xy}\cos x;;\{f^2\le\frac1{10}\}\subseteq\{f=0\}	偽	
+47	連続の番号	\bigcap_{a\in(0,\infty)}\{x\in\mathbb R\mid|x|<a\}=\{0\}	真	
+48	連続の番号	\bigcap_{a\in(0,\infty)}\{x\in\mathbb R\mid|x|<a\}=\varnothing	偽	
+49	連続の番号	\bigcap_{a\in(0,\infty)}[0,1+a)=[0,1]	真	
+50	連続の番号	\bigcap_{a\in(0,\infty)}[0,1+a)=[0,1)	偽	
+51	連続の番号	\bigcup_{a\in(0,1)}[a,1]=(0,1]	真	
+52	連続の番号	\bigcup_{a\in(0,1)}[a,1]=[0,1]	偽	
+53	連続の番号	\bigcap_{r>0}(-r,2+r)=[0,2]	真	
+54	連続の番号	\bigcap_{r>0}(-r,2+r)=(0,2)	偽	
+55	連続の番号	\bigcap_{a\in(0,\infty)}\{(x,y)\mid x^2+y^2\le a^2\}=\{(0,0)\}	真	
+56	連続の番号	\bigcap_{a\in(0,\infty)}\{(x,y)\mid x^2+y^2\le a^2\}=\varnothing	偽	
+57	連続の番号	f(x,y)=x^2-y;;\bigcap_{a\in(0,\infty)}\{(x,y)\mid|f(x,y)|\le a\}=\{(x,y)\mid f(x,y)=0\}	真	
+58	連続の番号	f(x,y)=x^2-y;;\bigcap_{a\in(1,\infty)}\{(x,y)\mid|f(x,y)|\le a\}=\{(x,y)\mid f(x,y)=0\}	偽	
+59	連続の番号	f(x)=x^3-x;;\bigcap_{a\in(0,\infty)}\{x\mid|f(x)|\le a\}=\{x\mid f(x)=0\}	真	
+60	連続の番号	\bigcap_{a\in(0,\infty)}(a,\infty)=\varnothing	真	
+61	連続の番号	\bigcap_{a\in(0,1)}(a,\infty)=(1,\infty)	偽	1 が入る
+62	連続の番号	\bigcap_{a\in(0,1)}(a,\infty)=[1,\infty)	真	
+63	連続の番号	\bigcup_{a\in(0,\infty)}\{(x,y)\mid y=ax\}=\{(x,y)\mid xy>0\}\cup\{(0,0)\}	真	
+64	連続の番号	\bigcup_{a\in(0,\infty)}\{(x,y)\mid y=ax\}=\{(x,y)\mid xy>0\}	偽	原点
+65	連続の番号	f(x,y)=x^3-xy+\sin y;;\bigcap_{a\in(0,\infty)}\{|f|\le a\}=\{f=0\}	真	
+66	連続の番号	f(x,y)=x^3-xy+\sin y;;\bigcap_{a\in(0,\infty)}\{|f|<a\}=\{f\le0\}	偽	
+67	閉曲線	c(t)=(\cos t,\sin t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	真	
+68	閉曲線	c(t)=(\cos t,\sin t);;\forall s,t\in[0,2\pi]\left(c(s)=c(t)\Rightarrow s=t\right)	偽	端
+69	閉曲線	c(t)=(\sin t,\sin2t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	偽	8 の字
+70	閉曲線	c(t)=(2\cos t,\sin t+\frac12\sin2t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	真	cos t が同じなら t=s か 2π−s、sin t(1+cos t) が同じで s=t
+71	閉曲線	c(t)=((1+2\cos t)\cos t,(1+2\cos t)\sin t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	偽	輪のある蝸牛線
+72	閉曲線	c(t)=((2+\cos t)\cos t,(2+\cos t)\sin t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	真	動径が正
+73	閉曲線	c(t)=(\cos^3t,\sin^3t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	真	
+74	閉曲線	c(t)=(\cos2t,\sin2t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	偽	2 周
+75	閉曲線	\gamma(t)=e^{it};;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	真	
+76	閉曲線	\gamma(t)=e^{it}+e^{-2it};;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	γ(0)=2、cos/2: 3 重対称の三つ葉は原点を 3 回通る
+77	閉曲線	\gamma(t)=2e^{it}+e^{-2it};;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	真	三尖の内擺線
+78	閉曲線	c(t)=(\cos t,\sin t,\cos2t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	真	空間
+79	閉曲線	c(t)=(\sin2t,\cos2t,\sin4t);;\forall s,t\in[0,2\pi)\left(c(s)=c(t)\Rightarrow s=t\right)	偽	
+80	閉曲線	c(t)=(\sin t,\sin2t);;\exists s,t\in[0,2\pi)\left(s\ne t\land c(s)=c(t)\right)	真	
+81	閉曲線	c(t)=(\cos t,\sin t);;\exists s,t\in[0,2\pi)\left(s\ne t\land c(s)=c(t)\right)	偽	
+82	閉曲線	c:[0,2\pi)\to\mathbb R^2;;c(t)=(\cos t,\sin t);;c\text{ は単射}	真	
+83	閉曲線	c:[0,2\pi)\to\mathbb R^2;;c(t)=(\sin t,\sin2t);;c\text{ は単射}	偽	
+84	黄金比	F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\in\mathbb N\left(F_n\le\left(\frac{1+\sqrt5}2\right)^{n-1}\right)	真	
+85	黄金比	F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\in\mathbb N\left(F_n\le\left(\frac{1+\sqrt5}2\right)^{n-2}\right)	偽	n=1
+86	黄金比	F_1=1;;F_2=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\ge1\left(F_n\ge\left(\frac{1+\sqrt5}2\right)^{n-2}\right)	真	
+87	黄金比	F_1=1;;F_2=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\ge1\left(F_n\ge\left(\frac{1+\sqrt5}2\right)^{n-1}\right)	偽	n=2
+88	黄金比	F_1=1;;F_2=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\ge1\left(F_n<\left(\frac74\right)^n\right)	真	
+89	黄金比	F_1=1;;F_2=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\ge1\left(F_n<\left(\frac85\right)^{n-1}\right)	偽	n=1 で 1<1
+90	黄金比	a_1=1;;a_2=2;;a_{n+2}=2a_{n+1}+a_n;;\forall n\ge1\left(a_n\le(1+\sqrt2)^{n-1}\right)	真	ペル数
+91	黄金比	a_1=1;;a_2=2;;a_{n+2}=2a_{n+1}+a_n;;\forall n\ge1\left(a_n\ge(1+\sqrt2)^{n-1}\right)	偽	
+92	黄金比	\varphi=\frac{1+\sqrt5}2;;F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\in\mathbb N\left(F_n\le\varphi^{n-1}\right)	真	
+93	黄金比	\varphi=\frac{1+\sqrt5}2;;F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\ge1\left(F_n<\varphi^{n-1}\right)	偽	n=1 で等しい
+94	黄金比	a_1=1;;a_2=1;;a_{n+2}=a_{n+1}+3a_n;;\forall n\ge1\left(a_n\le\left(\frac{1+\sqrt{13}}2\right)^{n-1}\right)	真	
+95	黄金比	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+3a_n;;\forall n\ge1\left(a_n\le\left(\frac{1+\sqrt{13}}2\right)^{n-1}\right)	偽	n=2: 3>2.30
+96	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^1(n+1)x^nf(x)dx=f(1)	真	
+97	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^1(n+1)x^nf(x)dx=f(0)	偽	
+98	核	\lim_{n\to\infty}\int_0^1(n+1)x^ne^{x^2}dx=e	真	
+99	核	\lim_{n\to\infty}\int_0^1(n+1)x^ne^{x^2}dx=1	偽	
+100	核	f(x)=\frac1{1+x^3};;\lim_{n\to\infty}\int_0^1nx^{n-1}f(x)dx=\frac12	真	
+101	核	f(x)=\frac1{1+x^3};;\lim_{n\to\infty}\int_0^1nx^{n-1}f(x)dx=1	偽	
+102	核	f(x)=\sqrt{1+x};;\lim_{n\to\infty}n\int_0^1x^nf(x)dx=\sqrt2	真	
+103	核	f(x)=\sqrt{1+x};;\lim_{n\to\infty}n\int_0^1x^nf(x)dx=0	偽	
+104	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^\infty ne^{-nx}f(x)dx=f(0)	真	
+105	核	f(x)=e^{\sin x};;\lim_{n\to\infty}\int_0^\infty ne^{-nx}f(x)dx=1	真	
+106	核	f(x)=e^{\sin x};;\lim_{n\to\infty}\int_0^\infty ne^{-nx}f(x)dx=0	偽	
+107	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^1(n+1)(1-x)^nf(x)dx=1	真	
+108	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^1(n+1)(1-x)^nf(x)dx=\cos1	偽	
+109	核	f(x)=\ln(2+x);;\lim_{n\to\infty}\int_0^1 2nx^{2n-1}f(x)dx=\ln3	真	
+110	核	f(x)=\ln(2+x);;\lim_{n\to\infty}\int_0^1 2nx^{2n-1}f(x)dx=\ln2	偽	
+111	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^1x^nf(x)dx=0	真	
+112	核	f(x)=\cos x;;\lim_{n\to\infty}\int_0^1x^nf(x)dx=\cos1	偽	
+113	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1k\right)=1	偽	n+1
+114	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1k\right)=\infty	真	
+115	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1{k^2}\right)=\frac12	真	
+116	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1{k^2}\right)=0	偽	
+117	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1k\right)=0	真	1/n
+118	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1k\right)=1	偽	
+119	積の極限	\prod_{k=1}^\infty\left(1+\frac1k\right)=\infty	真	
+120	積の極限	\prod_{k=1}^\infty\left(1+\frac1k\right)=e	偽	
+121	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac2k\right)=\infty	真	
+122	積の極限	\lim_{n\to\infty}\frac1n\prod_{k=1}^n\left(1+\frac1k\right)=1	真	
+123	積の極限	\lim_{n\to\infty}\frac1n\prod_{k=1}^n\left(1+\frac1k\right)=0	偽	
+124	積の極限	p_n=\prod_{k=1}^n\left(1+\frac1k\right);;\lim_{n\to\infty}p_n=1	偽	
+125	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1{\sqrt k}\right)=\infty	真	∑1/√k が発散
+126	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1{\sqrt k}\right)=5	偽	
+127	一様収束	f_n(x)=\sin\left(x+\frac xn\right);;f_n\rightrightarrows\sin x\ (x\in\mathbb R)	偽	
+128	一様収束	f_n(x)=\sin\left(x+\frac xn\right);;f_n\rightrightarrows\sin x\ (x\in[-1,1])	真	
+129	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in[-1,1])	真	
+130	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in\mathbb R)	偽	
+131	一様収束	f_n(x)=\cos\left(x-\frac{x}{n^2}\right);;f_n\rightrightarrows\cos x\ (x\in\mathbb R)	偽	
+132	一様収束	f_n(x)=\sin\left(x+\frac1n\right);;f_n\rightrightarrows\sin x\ (x\in\mathbb R)	真	
+133	一様収束	f_n(x)=x^{1+1/n};;f_n\rightrightarrows x\ (x\in[0,3])	真	
+134	一様収束	f_n(x)=x^{1+1/n};;f_n\rightrightarrows x\ (x\in[0,\infty))	偽	
+135	一様収束	f_n(x)=\sin\left(x+\frac xn\right);;\lim_{n\to\infty}\sup_{x\in\mathbb R}|f_n(x)-\sin x|=0	偽	
+136	一様収束	f_n(x)=|x|^{1+1/n};;\lim_{n\to\infty}\sup_{x\in[-1,1]}|f_n(x)-|x||=0	真	
+137	一様収束	f_n(x)=|x|^{1/n};;f_n\rightrightarrows1\ (x\in[-1,1])	偽	0 で 0
+138	組合せ	C_n=\frac1{n+1}\binom{2n}n;;\forall n\in\mathbb N\left(C_{n+1}=\sum_{k=0}^nC_kC_{n-k}\right)	真	
+139	組合せ	C_n=\frac1{n+1}\binom{2n}n;;\forall n\in\mathbb N\left(C_{n+2}=\sum_{k=0}^nC_kC_{n-k}\right)	偽	
+140	組合せ	C_n=\frac1{n+1}\binom{2n}n;;\forall n\in\mathbb N_0\left(C_{n+1}=\sum_{k=0}^nC_kC_{n-k}\right)	真	
+141	組合せ	c_n=\frac{(2n)!}{n!(n+1)!};;\forall m\ge0\left(\sum_{j=0}^mc_jc_{m-j}=c_{m+1}\right)	真	
+142	組合せ	c_n=\frac{(2n)!}{n!(n+1)!};;\forall m\ge0\left(\sum_{j=0}^mc_jc_{m-j}=c_{m+1}+m\right)	偽	
+143	組合せ	\forall n\in\mathbb N\left(\sum_{k=0}^n\binom{2k}k\binom{2n-2k}{n-k}=4^n\right)	真	
+144	組合せ	\forall n\in\mathbb N\left(\sum_{k=0}^n\binom{2k}k\binom{2n-2k}{n-k}=4^n+n\right)	偽	
+145	組合せ	C_0=1;;C_{n+1}=\sum_{k=0}^nC_kC_{n-k};;\forall n\in\mathbb N\left(C_n=\frac1{n+1}\binom{2n}n\right)	真	
+146	組合せ	C_0=1;;C_{n+1}=\sum_{k=0}^nC_kC_{n-k};;2+C_5=44	真	
+147	組合せ	C_0=1;;C_{n+1}=\sum_{k=0}^nC_kC_{n-k};;2+C_5=43	偽	
+148	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom nkB_k;;B_5-2=50	真	
+149	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom nkB_k;;\frac1e\sum_{k=0}^\infty\frac{k^5}{k!}=B_5	真	
+150	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom nkB_k;;\frac1e\sum_{k=0}^\infty\frac{k^4}{k!}=B_5	偽	
+151	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom nkB_k;;\forall n\in\mathbb N\left(B_{n+1}=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!}\right)	偽	
+152	ベル数	B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!};;B_4=15	真	
+153	ベル数	B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!};;B_4=14	偽	
+154	ベル数	B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!};;\forall n\in\mathbb N\left(B_{n+1}=\sum_{k=0}^n\binom nkB_k\right)	真	
+155	複素の座標空間	\{(z,w)\in\mathbb C^2\mid zw=0\}\setminus\{(z,w)\in\mathbb C^2\mid z=0\}=\{(z,w)\in\mathbb C^2\mid w=0\land z\ne0\}	真	
+156	複素の座標空間	\{(z,w)\in\mathbb C^2\mid zw=0\}\setminus\{(z,w)\in\mathbb C^2\mid z=0\}=\{(z,w)\in\mathbb C^2\mid w=0\}	偽	
+157	複素の座標空間	A=\{(z,w)\in\mathbb C^2\mid|z|\le1\};;B=\{(z,w)\in\mathbb C^2\mid|w|\le1\};;A\setminus B=\{(z,w)\in\mathbb C^2\mid|z|\le1<|w|\}	真	
+158	複素の座標空間	A=\{(z,w)\in\mathbb C^2\mid|z|\le1\};;B=\{(z,w)\in\mathbb C^2\mid|w|\le1\};;A\setminus B=\{(z,w)\in\mathbb C^2\mid|w|>1\}	偽	
+159	複素の座標空間	(1,i)\in\mathbb C^2\setminus\{(0,0)\}	真	
+160	複素の座標空間	(0,0)\in\mathbb C^2\setminus\{(0,0)\}	偽	
+161	複素の座標空間	A=\{(z,w)\in\mathbb C^2\mid z^2+w^2=1\};;B=\{(z,w)\in\mathbb C^2\mid w=0\};;A\setminus B\subseteq\{(z,w)\in\mathbb C^2\mid z\ne1\}	真	z=1 なら w=0
+162	複素の座標空間	A=\{(z,w)\in\mathbb C^2\mid z^2+w^2=1\};;B=\{(z,w)\in\mathbb C^2\mid w=0\};;A\setminus B\subseteq\{(z,w)\in\mathbb C^2\mid z\ne0\}	偽	(0,1)
+163	複素の座標空間	\mathbb C^2\setminus\{(z,w)\in\mathbb C^2\mid z=0\}=\{(z,w)\in\mathbb C^2\mid z\ne0\}	真	
+164	複素の座標空間	\mathbb C^2\setminus\{(z,w)\in\mathbb C^2\mid z=0\}=\{(z,w)\in\mathbb C^2\mid zw\ne0\}	偽	
+165	有限の族	A_1=[0,1];;A_2=[1,2];;A_3=[2,3];;\bigcup_{i=1}^3A_i=[0,3]	真	
+166	有限の族	A_1=[0,1];;A_2=[1,2];;A_3=[2,3];;\bigcup_{i=1}^3A_i=[0,2]	偽	
+167	有限の族	A_1=[0,2];;A_2=[1,3];;A_3=[1,4];;\bigcap_{i=1}^3A_i=[1,2]	真	
+168	有限の族	A_1=[0,2];;A_2=[1,3];;A_3=[1,4];;\bigcap_{i=1}^3A_i=[1,3]	偽	
+169	有限の族	A_1=\{1,2\};;A_2=\{2,3\};;A_3=\{5\};;\bigcup_{i\in\{1,2,3\}}A_i=\{1,2,3,5\}	真	
+170	有限の族	A_1=\{1,2\};;A_2=\{2,3\};;A_3=\{5\};;\left|\bigcup_{i=1}^3A_i\right|=\sum_{i=1}^3|A_i|	偽	4 と 5
+171	有限の族	A_1=\{1,2\};;A_2=\{2,3\};;A_3=\{5\};;\left|\bigcup_{i=1}^3A_i\right|\le\sum_{i=1}^3|A_i|	真	
+172	有限の族	A_1=\{1,2\};;A_2=\{2,3\};;I=\{1,2\};;\bigcup_{i\in I}A_i=\{1,2,3\}	真	
+173	有限の族	A_1=\{1,2\};;A_2=\{2,3\};;I=\{1,2\};;\bigcup_{i\in I}A_i=\{1,2\}	偽	
+174	有限の族	U_1=\{(x,y)\mid x>0\};;U_2=\{(x,y)\mid x<0\};;\bigcup_{i=1}^2U_i=\{(x,y)\mid x\ne0\}	真	
+175	有限の族	U_1=\{(x,y)\mid x>0\};;U_2=\{(x,y)\mid x<0\};;\bigcup_{i=1}^2U_i=\mathbb R^2	偽	
+176	開集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land[0,1)=U\cap[0,2]\right)	真	(−1,1)
+177	開集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land[0,1]=U\cap[0,2]\right)	偽	
+178	開集合の存在	\exists U\subseteq\mathbb R\left(0\in U\land1\notin U\right)	真	
+179	開集合の存在	\exists U\subseteq\mathbb R\left(0\in U\land0\notin U\right)	偽	
+180	開集合の存在	\exists U\subseteq\mathbb R\left(U\cap[0,1]=\{0\}\right)	真	
+181	開集合の存在	\exists U\subseteq\mathbb R\left(U\cap[0,1]=\{2\}\right)	偽	
+182	開集合の存在	\exists U\subseteq\mathbb R\left(U\cup[0,1]=[0,2]\right)	真	
+183	開集合の存在	\exists U\subseteq\mathbb R\left(U\cup[0,1]=(0,2]\right)	偽	
+184	開集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land U\cap\mathbb Z=\{0\}\right)	真	
+185	開集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land U\cap\mathbb Q=\{0\}\right)	偽	
+186	開集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は閉集合}\land(0,1]=U\cap(0,2)\right)	真	[0,1]
+187	開集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は閉集合}\land(0,1)=U\cap(0,2)\right)	偽	
+188	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x^2+y^2\le2\}	真	
+189	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x^2+y^2\le1\}	偽	
+190	4 乗の領域	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x^4+y^4\le1\}	真	
+191	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq[-1,1]^2	真	
+192	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq[-1,1]\times[-\frac12,\frac12]	偽	
+193	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid|x|+|y|\le2\}	真	
+194	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid|x|+|y|\le1\}	偽	
+195	4 乗の領域	\{(x,y)\mid|x|+|y|\le1\}\subseteq\{(x,y)\mid x^4+y^4\le1\}	真	
+196	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x^6+y^6\le1\}	真	
+197	4 乗の領域	\{(x,y)\mid x^6+y^6\le1\}\subseteq\{(x,y)\mid x^4+y^4\le1\}	偽	
+198	合成関係	R=\{(1,2),(2,3)\};;S=\{(2,5),(3,6)\};;R\circ S=\{(x,z)\mid\exists y\left((x,y)\in R\land(y,z)\in S\right)\}	偽	S が先
+199	合成関係	R=\{(1,2),(2,3)\};;S=\{(2,5),(3,6)\};;R\circ S=\{(x,z)\mid\exists y\left((x,y)\in S\land(y,z)\in R\right)\}	真	S が先
+200	合成関係	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb R\left((x,y)\in R\land(y,z)\in S\right)\}	偽	S が先
+201	合成関係	R=\{(x,y)\mid y=x+1\};;S=\{(x,y)\mid y=2x\};;R\circ S=\{(x,z)\mid\exists y\in\mathbb R\left((x,y)\in S\land(y,z)\in R\right)\}	真	S が先
+202	合成関係	R=\{(x,y)\mid x<y\};;S=\{(x,y)\mid y=x^2\};;R\circ S=\{(x,z)\mid\exists y\left((x,y)\in R\land(y,z)\in S\right)\}	偽	S が先
+203	合成関係	R=\{(x,y)\mid x<y\};;S=\{(x,y)\mid y=x^2\};;R\circ S=\{(x,z)\mid\exists y\left((x,y)\in S\land(y,z)\in R\right)\}	真	S が先
+204	合成関係	R=\{(x,y)\mid x^2+y^2=1\};;R\circ R=\{(x,z)\mid\exists y\left((x,y)\in R\land(y,z)\in R\right)\}	真	
+205	合成関係	R=\{(x,y)\mid x^2+y^2=1\};;R\circ R=R	偽	
+206	対数の像	\{\operatorname{Log}z\mid|z|=1\}=\{iy\mid-\pi<y\le\pi\}	真	
+207	対数の像	\{\operatorname{Log}z\mid|z|=1\}=\{iy\mid-\pi\le y<\pi\}	偽	
+208	対数の像	\{\operatorname{Log}z\mid|z|=1\}=\{iy\mid-\pi<y<\pi\}	偽	
+209	対数の像	\{\operatorname{Log}z\mid|z|=e\}=\{1+iy\mid-\pi<y\le\pi\}	真	
+210	対数の像	\{\operatorname{Log}z\mid|z|=e\}=\{iy\mid-\pi<y\le\pi\}	偽	
+211	対数の像	\{\operatorname{Arg}z\mid|z|=1\}=(-\pi,\pi]	真	
+212	対数の像	\{\operatorname{Arg}z\mid|z|=1\}=[-\pi,\pi]	偽	
+213	対数の像	\{e^{iy}\mid-\pi<y\le\pi\}=\{z\in\mathbb C\mid|z|=1\}	真	
+214	対数の像	\{e^{iy}\mid0<y\le\pi\}=\{z\in\mathbb C\mid|z|=1\}	偽	
+215	対数の像	\{\operatorname{Log}z\mid z\in\mathbb C,z\ne0\}=\{x+iy\mid-\pi<y\le\pi\}	真	
+216	閉曲線	c(t)=(\cos2\pi t,\sin2\pi t);;\forall s,t\in[0,1)\left(c(s)=c(t)\Rightarrow s=t\right)	真	
+217	閉曲線	c(t)=(\cos2\pi t,\sin2\pi t);;\forall s,t\in[0,1]\left(c(s)=c(t)\Rightarrow s=t\right)	偽	
+218	閉曲線	c(t)=(\cos2\pi t,\sin4\pi t);;\forall s,t\in[0,1)\left(c(s)=c(t)\Rightarrow s=t\right)	偽	t=1/4,3/4
+219	閉曲線	c(t)=(t^2-1,t^3-t);;\forall s,t\in[-1,1)\left(c(s)=c(t)\Rightarrow s=t\right)	真	t² が同じで奇関数、値は 0 のときだけ同じ = ±1
+220	閉曲線	c(t)=(t^2-1,t^3-t);;\forall s,t\in[-1,1]\left(c(s)=c(t)\Rightarrow s=t\right)	偽	端
+221	閉曲線	c(t)=(\cos2\pi t,\sin2\pi t);;c(0)=c(1)\land\forall s,t\in[0,1)\left(c(s)=c(t)\Rightarrow s=t\right)	真	
+222	閉曲線	c(t)=(\sin2\pi t,\sin4\pi t);;c(0)=c(1)\land\forall s,t\in[0,1)\left(c(s)=c(t)\Rightarrow s=t\right)	偽	
+223	閉曲線	\gamma(t)=2e^{2\pi it}+e^{4\pi it};;\forall s,t\in[0,1)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	真	z²+2z は単位円の上で単射
+224	閉曲線	c:[0,1)\to\mathbb R^2;;c(t)=(\cos2\pi t,\sin2\pi t);;c\text{ は単射}	真	
+225	閉曲線	c:[0,1]\to\mathbb R^2;;c(t)=(\cos2\pi t,\sin2\pi t);;c\text{ は単射}	偽	
+226	閉曲線	\gamma:[0,2\pi)\to\mathbb C;;\gamma(t)=e^{it};;\gamma\text{ は単射}	真	
+227	閉曲線	\gamma:[0,2\pi]\to\mathbb C;;\gamma(t)=e^{it};;\gamma\text{ は単射}	偽	
+228	閉曲線	\gamma(t)=3\cos t+2i\sin t;;\gamma\text{ は }[0,2\pi)\text{ で単射}	真	楕円
+229	閉曲線	\gamma(t)=3\cos t+2i\sin2t;;\gamma\text{ は }[0,2\pi)\text{ で単射}	偽	
+230	重複度	f(z)=z^2(z-1)^3;;\sum_{f(a)=0}\operatorname{ord}_af=5	真	
+231	重複度	f(z)=z^2(z-1)^3;;\sum_{f(a)=0}\operatorname{ord}_af=2	偽	
+232	重複度	f(z)=z^2(z-3)^3;;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\sum_{|a|<2,f(a)=0}\operatorname{ord}_af	真	
+233	重複度	f(z)=z^2(z-3)^3;;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\sum_{f(a)=0}\operatorname{ord}_af	偽	
+234	重複度	f(z)=(z^2+1)^2;;Z=\{i,-i\};;\sum_{a\in Z}\operatorname{ord}(f,a)=4	真	
+235	重複度	f(z)=(z^2+1)^2;;Z=\{i,-i\};;\sum_{a\in Z}\operatorname{ord}(f,a)=2	偽	
+236	重複度	p(x)=x^3-3x+2;;\operatorname{ord}(p,1)=2	真	
+237	重複度	p(x)=x^3-3x+2;;\operatorname{ord}(p,1)>\operatorname{ord}(p,-2)	真	
+238	重複度	p(x)=x^3-3x+2;;\operatorname{ord}(p,1)<\operatorname{ord}(p,-2)	偽	
+239	重複度	\operatorname{ord}(e^z-1-z,0)=2	真	
+240	重複度	\operatorname{ord}(e^z-1-z,0)=1	偽	
+241	重複度	f(z)=z^4\cos z;;k=\operatorname{ord}_0f;;\operatorname{ord}_0(f^2)=2k	真	
+242	重複度	f(z)=z^4\cos z;;k=\operatorname{ord}_0f;;\operatorname{ord}_0(f^2)=k^2	偽	
+243	重複度	f(z)=z^4\cos z;;k=\operatorname{ord}_0f;;\operatorname{ord}_0(f')=k-1	真	
+244	重複度	f(z)=z^4\cos z;;k=\operatorname{ord}_0f;;\operatorname{ord}_0(f')=k	偽	
+245	重複度	f(z)=z^4\cos z;;\operatorname{ord}_{\frac\pi2}f=1	真	
+246	重複度	f(z)=z^4\cos z;;\operatorname{ord}_{\frac\pi2}f=0	偽	
+247	重複度	f(z)=\frac{(z-1)^2}{z^3};;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\operatorname{ord}_0f+\operatorname{ord}_1f	真	
+248	重複度	f(z)=\frac{(z-1)^2}{z^3};;\frac1{2\pi i}\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\operatorname{ord}_1f	偽	
+249	重複度	f(z)=(z-1)(z-2)^2(z-3)^3;;\sum_{k=1}^3\operatorname{ord}_kf=6	真	
+250	重複度	f(z)=(z-1)(z-2)^2(z-3)^3;;\forall k\in\{1,2,3\}\left(\operatorname{ord}_kf=k\right)	真	
+251	重複度	f(z)=(z-1)(z-2)^2(z-3)^3;;\forall k\in\{1,2,3\}\left(\operatorname{ord}_kf=1\right)	偽	
+252	重複度	f(z)=z^2(z-1)^3;;z_1=0;;z_2=1;;m_1=\operatorname{ord}_{z_1}f;;m_2=\operatorname{ord}_{z_2}f;;m_1+m_2=5	真	
+253	重複度	f(z)=z^2(z-1)^3;;z_1=0;;z_2=1;;\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=2\pi i\sum_{k=1}^2\operatorname{ord}_{z_k}f	真	
+254	重複度	f(z)=z^2(z-1)^3;;z_1=0;;z_2=1;;\oint_{|z|=2}\frac{f'(z)}{f(z)}dz=\sum_{k=1}^2\operatorname{ord}_{z_k}f	偽	
+255	零点の集合	f(x,y)=x^2+y^2-1;;\{f=0\}\subseteq\{f\ge0\}\cap\{f\le0\}	真	
+256	零点の集合	f(x,y)=x^2+y^2-1;;\{f\ge0\}\subseteq\{f>0\}	偽	
+257	零点の集合	f(x,y)=x^2+y^2-1;;g(x,y)=x-y;;\{f=0\}\cap\{g=0\}=\{\left(\frac1{\sqrt2},\frac1{\sqrt2}\right),\left(-\frac1{\sqrt2},-\frac1{\sqrt2}\right)\}	真	
+258	零点の集合	f(x,y)=x^2+y^2-1;;g(x,y)=x-y;;\{fg=0\}=\{f=0\}\cup\{g=0\}	真	
+259	零点の集合	f(x,y)=x^2+y^2-1;;g(x,y)=x-y;;\{fg=0\}=\{f=0\}\cap\{g=0\}	偽	
+260	零点の集合	f(z)=z^3-1;;\{f=0\}\subset\{|f|\le0.3\}	真	
+261	零点の集合	f(z)=z^3-1;;\{|f|\le0.3\}\subset\{f=0\}	偽	
+262	零点の集合	f(x,y)=x^2-y^2;;\varepsilon=0.3;;\{f=0\}\subset\{|f|\le\varepsilon\}	真	
+263	零点の集合	f(x,y)=x^2-y^2;;\forall\varepsilon>0\left(\{f=0\}\subset\{|f|\le\varepsilon\}\right)	真	
+264	零点の集合	f(x)=\sin x;;\{f=0\}=\{n\pi\mid n\in\mathbb Z\}	真	
+265	零点の集合	f(x)=\sin x;;\{f=0\}=\{2n\pi\mid n\in\mathbb Z\}	偽	
+266	零点の集合	f(x,y,z)=x^2+y^2+z^2-1;;\{f=0\}\subset\{|f|<1\}	真	
+267	零点の集合	f(x,y,z)=x^2+y^2+z^2-1;;\{|f|<1\}\subset\{f=0\}	偽	
+268	連続の番号	\bigcap_{\varepsilon>0}\{(x,y)\mid|y-x^2|\le\varepsilon\}=\{(x,y)\mid y=x^2\}	真	
+269	連続の番号	\bigcap_{\varepsilon>0}\{(x,y)\mid|y-x^2|\le\varepsilon\}=\{(x,y)\mid y\le x^2\}	偽	
+270	連続の番号	\bigcup_{r\in(0,1)}\{(x,y)\mid x^2+y^2\le r^2\}=\{(x,y)\mid x^2+y^2<1\}	真	
+271	連続の番号	\bigcup_{r\in(0,1)}\{(x,y)\mid x^2+y^2\le r^2\}=\{(x,y)\mid x^2+y^2\le1\}	偽	
+272	連続の番号	\bigcup_{r\in(0,1)}\{(x,y)\mid x^2+y^2=r^2\}=\{(x,y)\mid0<x^2+y^2<1\}	真	
+273	連続の番号	\bigcup_{r\in(0,1)}\{(x,y)\mid x^2+y^2=r^2\}=\{(x,y)\mid x^2+y^2<1\}	偽	
+274	連続の番号	\bigcap_{t\in[0,1]}[t-1,t+1]=[0,1]	真	
+275	連続の番号	\bigcap_{t\in[0,1]}[t-1,t+1]=[-1,2]	偽	
+276	連続の番号	\bigcap_{t\in[0,1)}[t-1,t+1]=[0,1]	真	端の値は取られないが、閉じた区間の共通部分は同じ
+277	連続の番号	\bigcap_{a\in(0,\infty)}(-a,a)=\{0\}	真	
+278	連続の番号	\bigcap_{a\in(0,\infty)}(0,a)=\varnothing	真	
+279	連続の番号	\bigcap_{a\in(0,\infty)}[0,a)=\varnothing	偽	
+280	連続の番号	A_t=[t,t+1];;\bigcup_{t\in[0,2]}A_t=[0,3]	真	
+281	連続の番号	A_t=[t,t+1];;\bigcap_{t\in[0,2]}A_t=\varnothing	真	
+282	連続の番号	A_t=[t,t+1];;\bigcap_{t\in[0,1]}A_t=\{1\}	真	
+283	連続の番号	A_t=[t,t+1];;\bigcap_{t\in[0,1)}A_t=\{1\}	真	端の値は取られないが、閉じた区間の共通部分は同じ
+284	連続の番号	f(z)=z^2+1;;\bigcap_{a\in(0,\infty)}\{z\in\mathbb C\mid|f(z)|\le a\}=\{i,-i\}	真	
+285	連続の番号	f(z)=z^2+1;;\bigcap_{a\in(0,\infty)}\{z\in\mathbb C\mid|f(z)|\le a\}=\{i\}	偽	
+286	連続の番号	f(x,y)=x^3-xy+\sin y;;\bigcap_{a\in(0,\infty)}\{(x,y)\mid|f(x,y)|\le a\}=\{(x,y)\mid f(x,y)=0\}	真	
+287	連続の番号	f(x,y)=x^3-xy+\sin y;;\bigcap_{a\in(0,\infty)}\{(x,y)\mid|f(x,y)|\le1+a\}=\{(x,y)\mid f(x,y)=0\}	偽	
+288	等比との比べ	b_0=2;;b_1=3;;b_{n+2}=b_{n+1}+b_n;;\forall n\in\mathbb N\left(b_n\le2\left(\frac{1+\sqrt5}2\right)^n\right)	真	3 ≤ 3.236、公比は特性方程式の根
+289	等比との比べ	b_0=2;;b_1=3;;b_{n+2}=b_{n+1}+b_n;;\forall n\in\mathbb N\left(b_n\le\left(\frac{1+\sqrt5}2\right)^n\right)	偽	n=1 で 3
+290	等比との比べ	L_0=2;;L_1=1;;L_{n+2}=L_{n+1}+L_n;;\forall n\in\mathbb N\left(L_n<2^{n+1}\right)	真	リュカ数
+291	等比との比べ	L_0=2;;L_1=1;;L_{n+2}=L_{n+1}+L_n;;\forall n\in\mathbb N\left(L_n<\left(\frac85\right)^n\right)	偽	n=2: 3 > 2.56
+292	等比との比べ	c_1=1;;c_2=3;;c_{n+2}=2c_{n+1}+2c_n;;\forall n\ge1\left(c_n\ge(1+\sqrt3)^{n-1}\right)	真	特性方程式の根 1+√3、3 ≥ 2.73
+293	等比との比べ	c_1=1;;c_2=3;;c_{n+2}=2c_{n+1}+2c_n;;\forall n\ge1\left(c_n\le(1+\sqrt3)^{n-1}\right)	偽	
+294	等比との比べ	t_0=0;;t_1=0;;t_2=1;;t_{n+3}=t_{n+2}+t_{n+1}+t_n;;\forall n\in\mathbb N\left(t_n<2^n\right)	真	3 項の漸化式
+295	等比との比べ	t_0=0;;t_1=0;;t_2=1;;t_{n+3}=t_{n+2}+t_{n+1}+t_n;;\forall n\in\mathbb N\left(t_n<\left(\frac32\right)^{n-3}\right)	偽	n=2: 1 > 2/3
+296	等比との比べ	F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\in\mathbb N\left(F_{n+1}\le\left(\frac{1+\sqrt5}2\right)^n\right)	真	番号をずらした形
+297	等比との比べ	F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\in\mathbb N\left(F_{n+2}\le\left(\frac{1+\sqrt5}2\right)^n\right)	偽	n=1: 2 > 1.618
+298	等比との比べ	F_0=0;;F_1=1;;F_{n+2}=F_{n+1}+F_n;;\forall n\in\mathbb N\left(\left(\frac{1+\sqrt5}2\right)^{n-2}\le F_n\right)	真	左右を入れ替え。n ≥ 1
+299	核	g(t)=\frac1{1+t^2};;\lim_{m\to\infty}\int_0^1(m+1)t^mg(t)dt=g(1)	真	文字を替えて
+300	核	g(t)=\frac1{1+t^2};;\lim_{m\to\infty}\int_0^1(m+1)t^mg(t)dt=1	偽	
+301	核	h(x)=e^x;;\lim_{n\to\infty}\int_1^2\frac{n}{2^n}x^nh(x)dx=2e^2	真	底が 2 まで: 2^{n+1}/(n+1)
+302	核	h(x)=e^x;;\lim_{n\to\infty}\int_1^2\frac{n}{2^n}x^nh(x)dx=e^2	偽	
+303	核	\lim_{n\to\infty}\int_0^1n(1-x)^n\cos(3x)dx=1	真	
+304	核	\lim_{n\to\infty}\int_0^1n(1-x)^n\cos(3x)dx=\cos3	偽	
+305	核	\lim_{n\to\infty}\int_{-1}^1\sqrt n(1-x^2)^ne^xdx=\sqrt\pi	真	ランダウの核
+306	核	\lim_{n\to\infty}\int_{-1}^1\sqrt n(1-x^2)^ne^xdx=\pi	偽	
+307	核	\lim_{n\to\infty}\int_0^1\sqrt n(1-x^2)^ne^xdx=\frac{\sqrt\pi}2	真	端で半分
+308	核	\lim_{n\to\infty}\int_0^1(n+1)x^n|x-1|dx=0	真	g(1)=0
+309	核	\lim_{n\to\infty}\int_0^1(n+1)x^n(2-x)dx=2	偽	1
+310	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac3{2k}\right)=\infty	真	
+311	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac3{2k}\right)=\frac52	偽	
+312	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1{\sqrt k}\right)=0	真	
+313	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1{\sqrt k}\right)=\frac12	偽	
+314	積の極限	\prod_{k=1}^\infty\left(1+\frac1{k^2}\right)=\infty	偽	収束
+315	積の極限	\prod_{k=1}^\infty\left(1+\frac1{\sqrt k}\right)=\infty	真	
+316	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1{2^k}\right)<\infty	真	
+317	一様収束	f_n(x)=\cos\left(x+\frac{2x}n\right);;f_n\rightrightarrows\cos x\ (x\in[0,\infty))	偽	半直線
+318	一様収束	f_n(x)=\cos\left(x+\frac2n\right);;f_n\rightrightarrows\cos x\ (x\in[0,\infty))	真	
+319	一様収束	g_n(x)=|x|^{1+2/n};;g_n\rightrightarrows|x|\ (x\in[-2,1])	真	左右の長さが違う
+320	一様収束	g_n(x)=|x|^{1+2/n};;g_n\rightrightarrows|x|\ (x\in[0,\infty))	偽	
+321	一様収束	f_n(x)=\frac{\sin(nx)}n;;f_n\rightrightarrows0\ (x\in\mathbb R)	真	
+322	一様収束	f_n(x)=\sin(nx);;f_n\rightrightarrows0\ (x\in\mathbb R)	偽	
+323	たたみ込み	K_0=1;;K_{n+1}=\sum_{j=0}^nK_jK_{n-j};;\forall n\in\mathbb N\left(K_n=\frac{(2n)!}{n!(n+1)!}\right)	真	
+324	たたみ込み	K_0=1;;K_{n+1}=\sum_{j=0}^nK_jK_{n-j};;\forall n\in\mathbb N\left(K_n=n!\right)	偽	n=3: 5 と 6
+325	ベル数	b_0=1;;b_{n+1}=\sum_{j=0}^n\binom njb_j;;\forall n\in\mathbb N\left(b_n=\frac1e\sum_{m=0}^\infty\frac{m^n}{m!}\right)	真	文字を替えて
+326	ベル数	b_0=1;;b_{n+1}=\sum_{j=0}^n\binom njb_j;;\forall n\in\mathbb N\left(b_n=\sum_{m=0}^\infty\frac{m^n}{m!}\right)	偽	1/e が無い
+327	複素の座標空間	A=\{(z,w)\in\mathbb C^2\mid zw=1\};;B=\{(z,w)\in\mathbb C^2\mid z=w\};;A\setminus B\subseteq\{(z,w)\in\mathbb C^2\mid z^2\ne1\}	真	
+328	複素の座標空間	A=\{(z,w)\in\mathbb C^2\mid zw=1\};;B=\{(z,w)\in\mathbb C^2\mid z=w\};;A\setminus B\subseteq\{(z,w)\in\mathbb C^2\mid z\ne2\}	偽	(2,1/2)
+329	複素の座標空間	\{(z,w)\in\mathbb C^2\mid z^2+w^2=0\}\setminus\{(z,w)\in\mathbb C^2\mid z=iw\}\subseteq\{(z,w)\in\mathbb C^2\mid z=-iw\}	真	
+330	複素の座標空間	\{(z,w)\in\mathbb C^2\mid z^2+w^2=0\}\setminus\{(z,w)\in\mathbb C^2\mid z=iw\}\subseteq\{(z,w)\in\mathbb C^2\mid z=iw\}	偽	
+331	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k=(1,2)	真	
+332	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k=[1,2]	偽	
+333	有限の族	X_1=\{1\};;X_2=\{2,3\};;X_3=\{4\};;\sum_{i=1}^3|X_i|=4	真	
+334	有限の族	X_1=\{1\};;X_2=\{2,3\};;X_3=\{4\};;\forall i\in\{1,2,3\}\left(X_i\subseteq\{1,2,3,4\}\right)	真	
+335	有限の族	X_1=\{1\};;X_2=\{2,3\};;X_3=\{4\};;\forall i\in\{1,2,3\}\left(X_i\subseteq\{1,2,3\}\right)	偽	
+336	有限の族	X_1=\{1\};;X_2=\{2,3\};;X_3=\{4\};;\exists i\in\{1,2,3\}\left(3\in X_i\right)	真	
+337	部分集合の存在	\exists V\subseteq\mathbb R\left(V\text{ は開集合}\land V\cap[0,1]=(0,1]\right)	真	(0,2)
+338	部分集合の存在	\exists V\subseteq\mathbb R\left(V\text{ は開集合}\land V\cap[0,1]=\{1\}\right)	偽	
+339	部分集合の存在	\exists V\subseteq\mathbb R\left(V\text{ は開集合}\land V\cap\{0,1,2\}=\{1\}\right)	真	
+340	部分集合の存在	\exists V\subseteq\mathbb R\left([0,1]\subseteq V\land V\subseteq(-1,2)\land V\text{ は開集合}\right)	真	
+341	部分集合の存在	\exists V\subseteq\mathbb R\left([0,1]\subseteq V\land V\subseteq[0,2)\land V\text{ は開集合}\right)	偽	0
+342	部分集合の存在	\exists V\subseteq\mathbb R\left(V\text{ は開集合}\land V\text{ は閉集合}\land0\in V\land1\notin V\right)	偽	ℝ は連結
+343	部分集合の存在	\forall V\subseteq\mathbb R\left(V\cap[0,1]\subseteq[0,1]\right)	真	
+344	部分集合の存在	\forall V\subseteq\mathbb R\left(V\cap[0,1]\subseteq[0,1)\right)	偽	
+345	部分集合の存在	\forall V\subseteq\mathbb R\left(V\cup(\mathbb R\setminus V)=\mathbb R\right)	真	
+346	高い次数の領域	\{(x,y)\mid x^6+y^6\le1\}\subseteq\{(x,y)\mid x^2+y^2\le2\}	真	2^{2/3} ≤ 2
+347	高い次数の領域	\{(x,y)\mid x^6+y^6\le1\}\subseteq\{(x,y)\mid x^2+y^2\le\frac32\}	偽	2^{2/3}=1.587
+348	高い次数の領域	\{(x,y)\mid x^4+y^2\le1\}\subseteq\{(x,y)\mid x^2+y^2\le\frac54\}	真	t+1−t² の最大 5/4
+349	高い次数の領域	\{(x,y)\mid x^4+y^2\le1\}\subseteq\{(x,y)\mid x^2+y^2\le\frac65\}	偽	
+350	高い次数の領域	\{(x,y)\mid x^2+y^2<1\}\subseteq\{(x,y)\mid x^4+y^4<1\}	真	開いた条件
+351	高い次数の領域	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x^4+y^4<1\}	偽	(1,0)
+352	高い次数の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x+y\le2\}	真	2^{3/4}=1.68
+353	高い次数の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x+y\le\frac32\}	偽	
+354	合成関係	P=\{(1,2),(1,3),(2,4)\};;Q=\{(0,1),(5,2)\};;P\circ Q=\{(a,c)\mid\exists b\left((a,b)\in Q\land(b,c)\in P\right)\}	真	
+355	合成関係	P=\{(1,2),(1,3),(2,4)\};;Q=\{(0,1),(5,2)\};;P\circ Q=\{(0,2),(0,3),(5,4)\}	真	
+356	合成関係	P=\{(1,2),(1,3),(2,4)\};;Q=\{(0,1),(5,2)\};;P\circ Q=\{(0,2),(5,4)\}	偽	
+357	対数の像	\{\operatorname{Log}w\mid|w|=1\}=\{it\mid-\pi<t\le\pi\}	真	文字を替えて
+358	対数の像	\{\operatorname{Log}z\mid|z|=2\}=\{\ln2+iy\mid-\pi<y\le\pi\}	真	
+359	対数の像	\{\operatorname{Log}z\mid|z|=2\}=\{2+iy\mid-\pi<y\le\pi\}	偽	
+360	対数の像	\{\operatorname{Log}z\mid1<|z|<e\}=\{x+iy\mid0<x<1,-\pi<y\le\pi\}	真	円環は長方形
+361	対数の像	\{\operatorname{Log}z\mid1<|z|<e\}=\{x+iy\mid0<x<1,-\pi<y<\pi\}	偽	
+362	対数の像	\{\operatorname{Arg}z\mid1<|z|<2\}=(-\pi,\pi]	真	
+363	対数の像	\{\operatorname{Arg}z\mid1<|z|<2\}=(-\pi,\pi)	偽	
+364	部分集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land\{x\mid0\le x<1\}=U\cap[0,2]\right)	真	
+365	規則	a_n=1,3,6,10,\dots;;1+a_5=16	真	
+366	規則	a_n=1,3,6,10,\dots;;1+a_5=17	偽	
+367	規則	a_n=1,2,4,8,\dots;;a_{10}+0=512	真	
+368	規則	a_n=1,2,4,8,\dots;;\forall n\in\mathbb N\left(a_n=2^{n-1}\right)	真	
+369	規則	a_n=1,2,4,8,\dots;;\forall n\in\mathbb N\left(a_n=2^n\right)	偽	
+370	規則	16\in\{1,4,9,16,\dots\}	真	
+371	規則	25\in\{1,4,9,16,\dots\}	真	
+372	規則	24\in\{1,4,9,16,\dots\}	偽	
+373	規則	\{1,4,9,16,\dots\}=\{n^2\mid n\in\mathbb N\}	真	
+374	規則	\{1,4,9,16,\dots\}=\{n\mid n\in\mathbb N\}	偽	
+375	規則	32\in\{1,2,4,8,\dots\}	真	
+376	規則	24\in\{1,2,4,8,\dots\}	偽	
+377	規則	120\in\{1,2,6,24,\dots\}	真	
+378	規則	\sum_{k=1}^{10}k^2+k=440	偽	
+379	規則	T_n=\{1,2,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n\right)	真	
+380	規則	T_n=\{1,2,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n^2\right)	偽	
+381	規則	\sum_{k=1}^4k+\sum_{k=1}^3k=16	真	
+382	一巡	\forall x,y\in\mathbb R\left(x^4+y^4\le1\Rightarrow x^2+y^2\le2\right)	真	
+383	一巡	\forall x,y\in\mathbb R\left(x^2+y^2\le1\Rightarrow x^4+y^4\le1\right)	真	
+384	一巡	\forall x,y\in\mathbb R\left(x^4+y^4\le1\Rightarrow|x|+|y|\le2\right)	真	
+385	一巡	\forall x,y\in\mathbb R\left(x^4+y^4\le1\Rightarrow x^6+y^6\le1\right)	真	
+386	一巡	\forall x,y\in\mathbb R\left(x^4+y^4\le1\Rightarrow-1\le x\land x\le1\land-1\le y\land y\le1\right)	真	
+387	一巡	\forall x,y\in\mathbb R\left(|x|+|y|\le1\Rightarrow x^4+y^4\le1\right)	真	
+388	一巡	[0,1)\triangle(\varnothing\cap[0,2])\subseteq\operatorname{int}(\mathbb R\setminus([0,1)\triangle(\mathbb R\cap[0,2])))	真	
+389	一巡	[0,1]\triangle(\varnothing\cap[0,2])\subseteq\operatorname{int}(\mathbb R\setminus([0,1]\triangle(\mathbb R\cap[0,2])))	偽	
+390	一巡	(\{0\}\cup\{1\})\cap(\{2\}\cup[3,4])=\varnothing	真	
+391	一巡	(\varnothing\cap\mathbb Z)\triangle\{0\}\subseteq\operatorname{int}(\mathbb R\setminus((\mathbb R\cap\mathbb Z)\triangle\{0\}))	真	
+392	一巡	(\varnothing\cap\mathbb Q)\triangle\{0\}\subseteq\operatorname{int}(\mathbb R\setminus((\mathbb R\cap\mathbb Q)\triangle\{0\}))	偽	
+393	一巡	A_1=[0,1];;A_2=[1,2];;A_1\cup A_2=[0,2]	真	
+394	一巡	A_1=\{1,2\};;A_2=\{2,3\};;|A_1\cup A_2|\le|A_1|+|A_2|	真	
+395	一巡	A_1=\{1,2\};;A_2=\{2,3\};;|A_1\cup A_2|=|A_1|+|A_2|	偽	
+396	一巡	U_1=\{(x,y)\mid x>0\};;U_2=\{(x,y)\mid x<0\};;U_1\cup U_2=\{(x,y)\mid x\ne0\}	真	
+397	一巡	\{z\in\mathbb C\mid\operatorname{Re}z=0,-\pi<\operatorname{Im}z\le\pi\}=\{iy\mid-\pi<y\le\pi\}	真	
+398	一巡	(\varnothing\cap[0,1])\triangle\{0\}\cap((\mathbb R\cap[0,1])\triangle\{0\})=\varnothing	真	
+399	一巡	\lim_{n\to\infty}\int_{-1}^1\sqrt n(1-x^2)^n\cos x\,dx=\sqrt\pi	真	
+400	一巡	\lim_{n\to\infty}\int_{-1}^1\sqrt n(1-x^2)^n\cos x\,dx=1	偽	
+401	一巡	\lim_{n\to\infty}\int_0^1\sqrt n(1-x^2)^n\cos x\,dx=\frac{\sqrt\pi}2	真	
+402	ベル数	B_0=1;;B_{n+1}=\sum_{k=0}^n\binom nkB_k;;\forall n\in\mathbb N\left(B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!}\right)	真	ドビンスキーの式
+403	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x+y\le1.68\}	偽	
+404	4 乗の領域	\{(x,y)\mid x^2y^2\le1\}\subseteq\{(x,y)\mid x^2+y^2\le100\}	偽	
+405	4 乗の領域	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid xy\le\frac12\}	偽	
+406	連続の番号	\bigcap_{a\in(0,\infty)}[-a,1+a)=[0,1]	真	
+407	連続の番号	\bigcap_{a\in(0,\infty)}[-a,1+a)=[0,1)	偽	
+408	連続の番号	\bigcup_{a\in(0,1)}(a,a+1)=(0,2)	真	
+409	連続の番号	\bigcap_{a\in(0,1)}(a-1,a+1)=[0,1]	真	
+410	連続の番号	\bigcap_{a\in(0,1)}(a-1,a+1)=(0,1)	偽	
+411	連続の番号	\bigcap_{a\in[0,1]}(a-1,a+1)=(0,1)	真	
+412	連続の番号	\bigcap_{a\in\mathbb R}\{(x,y)\mid y\ge ax\}=\{(0,y)\mid y\ge0\}	真	
+413	連続の番号	\bigcup_{a\in\mathbb R}\{(x,y)\mid y=ax\}=\mathbb R^2	偽	
+414	一様収束	f_n(x)=\sin\left(x+\frac{x^2}n\right);;f_n\rightrightarrows\sin x\ (x\in\mathbb R)	偽	
+415	一様収束	f_n(x)=\sin\left(x+\frac{\arctan x}n\right);;f_n\rightrightarrows\sin x\ (x\in\mathbb R)	真	
+416	一様収束	f_n(x)=\frac{x}{n};;f_n\rightrightarrows0\ (x\in[0,\infty))	偽	
+417	一様収束	f_n(x)=xe^{-nx};;f_n\rightrightarrows0\ (x\in[0,\infty))	真	
+418	一様収束	f_n(x)=nxe^{-nx};;f_n\rightrightarrows0\ (x\in[0,\infty))	偽	
+419	一様収束	f_n(x)=nxe^{-nx};;f_n\rightrightarrows0\ (x\in[1,\infty))	真	
+420	一様収束	f_n(x)=e^{-x/n};;f_n\rightrightarrows1\ (x\in[0,5])	真	
+421	一様収束	f_n(x)=e^{-x/n};;f_n\rightrightarrows1\ (x\in[0,\infty))	偽	
+422	一様収束	f_n(x)=\cos\frac xn;;f_n\rightrightarrows1\ (x\in\mathbb R)	偽	
+423	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in[0,1))	真	
+424	等比との比べ	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+a_n;;\forall n\ge1\left(a_n\le\left(\frac{1+\sqrt5}2\right)^n\right)	偽	
+425	等比との比べ	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+a_n;;\forall n\ge1\left(a_n\le2^n\right)	真	
+426	等比との比べ	a_1=1;;a_2=3;;a_{n+2}=a_{n+1}+a_n;;\forall n\ge2\left(a_n>\left(\frac{1+\sqrt5}2\right)^n\right)	偽	
+427	等比との比べ	a_1=1;;a_2=1;;a_{n+2}=a_{n+1}-a_n;;\forall n\ge1\left(a_n\le1\right)	真	
+428	等比との比べ	a_1=0;;a_2=1;;a_{n+2}=3a_{n+1}-a_n;;\forall n\ge1\left(a_n\le\left(\frac{3+\sqrt5}2\right)^{n-2}\right)	偽	
+429	核	\lim_{n\to\infty}\int_0^1nx^n\cos xdx=\cos1	真	
+430	核	\lim_{n\to\infty}\int_0^1nx^{2n}\cos xdx=\cos1	偽	
+431	核	\lim_{n\to\infty}\int_0^1nx^{2n}\cos xdx=\frac{\cos1}2	真	
+432	核	\lim_{n\to\infty}\int_0^2(n+1)x^ndx=1	偽	
+433	積の極限	\lim_{n\to\infty}\prod_{k=2}^n\left(1-\frac1{k^2}\right)=1	偽	
+434	積の極限	\lim_{n\to\infty}\prod_{k=1}^n\left(1+\frac1{k^2}\right)=\infty	偽	
+435	重複度	f(z)=\frac{\sin z}{z^3};;\operatorname{ord}_0f=-2	真	
+436	重複度	f(z)=\frac{\sin z}{z^3};;\operatorname{ord}_0f=2	偽	
+437	重複度	f(z)=(z^2+1)^3;;\sum_{f(a)=0}\operatorname{ord}_af=6	真	
+438	重複度	f(z)=(z^2+1)^3;;\sum_{f(a)=0}\operatorname{ord}_af=2	偽	
+439	重複度	f(z)=z^2-1;;z_1=1;;z_2=2;;\sum_{k=1}^2\operatorname{ord}_{z_k}f=1	真	
+440	部分集合の存在	\forall U\subseteq\mathbb R\left(U\cap[0,1]\subseteq U\right)	真	
+441	部分集合の存在	\forall U\subseteq\mathbb R\left(U\cap[0,1]=U\right)	偽	
+442	部分集合の存在	\exists U\subseteq\mathbb R\left(U\text{ は開集合}\land U\text{ は閉集合}\land1\in U\right)	真	
+443	閉曲線	\gamma(t)=(\cos t,\sin2t);;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	
+444	閉曲線	\gamma(t)=(\cos t,2\sin t);;\forall s,t\in[0,2\pi]\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	
+445	閉曲線	\gamma(t)=(2\cos t+\cos2t,2\sin t-\sin2t);;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	真	
+446	閉曲線	\gamma(t)=(\cos t+\cos2t,\sin t+\sin2t);;\forall s,t\in[0,2\pi)\left(\gamma(s)=\gamma(t)\Rightarrow s=t\right)	偽	
+447	対数の像	\{\operatorname{Log}z\mid|z|<1,z\ne0\}=\{x+iy\mid x<0,-\pi<y\le\pi\}	真	
+448	対数の像	\{\operatorname{Log}z\mid1\le|z|\le e\}=\{x+iy\mid0\le x\le1,-\pi<y\le\pi\}	真	
+449	対数の像	\{\operatorname{Log}z\mid1\le|z|\le e\}=\{x+iy\mid0\le x\le1,-\pi\le y\le\pi\}	偽	
+450	規則	T_n=\{0,1,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n\right)	偽	
+451	規則	T_n=\{0,1,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n+1\right)	真	
+452	規則	T_n=\{2,3,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n-1\right)	真	
+453	規則	T_n=\{3,4,\dots,n\};;\forall n\in\mathbb N\left(|T_n|=n-2\right)	偽	
+454	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in[-1,0])	真	
+455	一様収束	f_n(x)=|x|^{1+1/n};;f_n\rightrightarrows|x|\ (x\in(-\infty,0])	偽	
+456	一様収束	f_n(x)=|x-1|^{1+1/n};;f_n\rightrightarrows|x-1|\ (x\in[1,3])	真	
+457	一様収束	f_n(x)=|2-x|^{1+1/n};;f_n\rightrightarrows|2-x|\ (x\in[0,2])	真	
+458	一様収束	f_n(x)=|x-1|^{1+1/n};;f_n\rightrightarrows|x-1|\ (x\in[2,\infty))	偽	
+459	一様収束	f_n(x)=|x|^{1/n};;f_n\rightrightarrows1\ (x\in[1,2])	真	
+460	規則	a_n=2,6,12,20,\dots;;a_{10}=110	真	
+461	規則	a_n=2,6,12,20,\dots;;a_{10}=100	偽	
+462	規則	b_n=1,\frac12,\frac14,\frac18,\dots;;\sum_{n=1}^\infty b_n=2	真	
+463	規則	b_n=1,\frac12,\frac14,\frac18,\dots;;\sum_{n=1}^\infty b_n=1	偽	
+464	規則	b_n=1,\frac12,\frac14,\frac18,\dots;;\lim_{n\to\infty}b_n=0	真	
+465	規則	c_n=1,-1,1,-1,\dots;;c_{100}=-1	真	
+466	規則	c_n=1,-1,1,-1,\dots;;c_{100}=1	偽	
+467	規則	A_n=\{1,2,\dots,2n\};;\forall n\in\mathbb N\left(|A_n|=2n\right)	真	
+468	規則	A_n=\{1,2,\dots,2n\};;\forall n\in\mathbb N\left(|A_n|=n\right)	偽	
+469	規則	\sum_{k=1}^5(k^2+2k)=85	真	
+470	規則	\sum_{k=1}^5(k^2+2k)=84	偽	
+471	規則	|S_4|=24	真	
+472	規則	|S_4|=16	偽	
+473	規則	n=4;;|S_n|=n^2	偽	
+474	規則	\forall n\in\mathbb N\left(|S_n|=n!\right)	真	
+475	規則	\forall n\in\mathbb N\left(|S_n|=n^2\right)	偽	
+476	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcup_{k=1}^2B_k=(0,3)	真	
+477	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcup_{k=1}^2B_k=(0,2)	偽	
+478	有限の族	B_1=(0,2);;B_2=(1,3);;B_3=(-1,4);;\bigcap_{k=1}^3B_k=(1,2)	真	
+479	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k\subseteq(1,2)	真	
+480	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k\subseteq(0,1)	偽	
+481	有限の族	B_1=(0,2);;B_2=(1,3);;\bigcap_{k=1}^2B_k=\varnothing	偽	
+482	有限の族	B_1=(0,1);;B_2=(1,3);;\bigcap_{k=1}^2B_k=\varnothing	真	
+483	有限の族	B_1=(0,1);;B_2=(1,3);;\forall k\in\{1,2\}\left(1\notin B_k\right)	真	
+484	有限の族	B_1=(0,1);;B_2=(1,3);;1\in\bigcup_{k=1}^2B_k	偽	
+485	重複度	f(z)=z^4\cos z;;k=\operatorname{ord}_0f;;\lim_{z\to0}\frac{f(z)}{z^k}=1	真	

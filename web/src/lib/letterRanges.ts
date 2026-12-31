@@ -43,6 +43,9 @@ export function rangedLetters(text: string | null): string[] {
 /** 行列の大きさ・四元数・列の直交の行 U ∈ ℝ^{4×2}・q ∈ ℍ・UᵀU = I の文字（値の決め方でなく条件だけの行。違えば空） */
 function conditionedLetters(text: string | null): string[] {
   const t = (text ?? '').replace(/\s/g, '')
+  // 四元数は p,q ∈ ℍ と並べても、|q| = 1 を添えても
+  const several = new RegExp(String.raw`^(${NAME}(?:,${NAME})*)∈\{vec_H\}(?:,abs\(${NAME}\)=1)?$`).exec(t)?.[1]
+  if (several) return several.split(',')
   const name = new RegExp(String.raw`^(${NAME})(?:∈(?:[ℝℂ]\^\(\d+×\d+\)|\{vec_H\})|\^\([T†∗]\)\1=I)$`).exec(t)?.[1]
   return name ? [name] : []
 }

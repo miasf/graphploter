@@ -65,6 +65,10 @@ impl Frac {
 /// 多項式の次数の目安（$z^{1000}$ を展開しない）
 const DEGREE: u32 = 60;
 
+pub(super) fn zero() -> Cx {
+    Cx::rational(Rat::ZERO)
+}
+
 /// 文字 `names` の分数式。ほかの文字は、スライダーの値（書いてある小数の分数）だけ
 pub(crate) fn fraction(e: &Expr, names: &[String], params: &Params) -> Option<Frac> {
     let n = names.len();

@@ -115,7 +115,9 @@ impl Run {
     /// 式の計算で決まる、収束の真偽と理由
     pub(super) fn by_formula(&self, uniform: bool, params: &crate::eval::Params) -> Option<(bool, String)> {
         let SetE::Interval { lo, hi, .. } = &self.on else { return None };
-        let end = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().and_then(|e| crate::views::measure::number(&e, params)).filter(|v| v.is_finite());
+        let number = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().and_then(|e| crate::views::measure::number(&e, params)).filter(|v| v.is_finite());
+        // 一様収束は、終わりの無い範囲 ℝ・[0,∞) でも、差の上限の極限を式で求める
+        let end = |e: &Expr| e.infinity_sign().filter(|_| uniform).map(|s| f64::from(s) * f64::INFINITY).or_else(|| number(e));
         let span = [end(lo)?, end(hi)?];
         crate::claim::convergence_by_formula(&exprs::put(&self.f, INDEX, &var("n")), &self.goal, "x", span, uniform, params)
     }

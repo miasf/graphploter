@@ -205,7 +205,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     // 決めていない p・q は、数か四元数か分からない（実数と読むと pq = qp が真になる）。一般の p, q ∈ ℍ の宣言があれば、今までの道
     let row = rows.first()?.trim().to_string();
     let own = Scan::new(&row).map(|s| s.names()).unwrap_or_default();
-    let unknown = own.iter().find(|v| matches!(v.trim_end_matches(|c: char| c.is_ascii_digit()), "p" | "q") && !names.contains(*v) && !params.contains_key(*v) && page.right(v).is_none());
+    // p,q∈ℍ と宣言した文字は、一般の四元数（hypercomplex/any.rs）
+    let general = |v: &str| page.lines.iter().filter_map(|l| l.split_once('∈')).any(|(h, r)| r.trim().starts_with(FIELD) && h.split(',').any(|n| crate::views::unwritten(n.trim()) == v));
+    let unknown = own.iter().find(|v| !general(v) && matches!(v.trim_end_matches(|c: char| c.is_ascii_digit()), "p" | "q") && !names.contains(*v) && !params.contains_key(*v) && page.right(v).is_none());
     if let Some(v) = unknown.filter(|_| own.iter().any(|v| names.contains(v)) && definition(&row).is_none()) {
         if page.lines.iter().any(|l| l.contains(FIELD)) {
             return None;

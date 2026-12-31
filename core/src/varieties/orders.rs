@@ -3,6 +3,8 @@
 //! | 書き方 | 読み |
 //! |---|---|
 //! | $\operatorname{ord}_{z=a}f$・$\operatorname{ord}_af$・$\operatorname{ord}_{\lambda=0}F(p+\lambda v)$・$\operatorname{mult}$ | $a$ のまわりの展開の、一番低い次数（極なら負の数） |
+//! | $\operatorname{ord}(f,a)$ | $\operatorname{ord}_af$ と同じ |
+//! | $\sum_k\operatorname{ord}_{z_k}f$・$\sum_{f(a)=0}\operatorname{ord}_af$・$\forall k\in\{1,2\}\ \operatorname{ord}_kf=k$ | 番号・点を 1 つずつ入れる（[`super::order_sums`]） |
 //! | $\operatorname{ord}_pF$（$F$ は文字 2 つ以上の多項式、$p$ は点） | $p$ のまわりの、一番低い次数の部分の次数 |
 //! | $f(z)=z^kg(z)$、$g(a)\ne0$（$\exists g$ があってもよい。$g$ を決めた行があれば、その $g$） | $a$ のまわりで正則な $g$ が、そう取れるか |
 //! | $\min\{k\in\mathbb N\mid f^{(k)}(a)\ne0\}$ | 展開の、番号の範囲の中で一番低い次数 |
@@ -34,7 +36,7 @@ fn screen(n: &str) -> String {
 }
 
 /// 1 つの文字の関数の、引数の名前
-fn single(page: &Page, name: &str) -> Option<String> {
+pub(super) fn single(page: &Page, name: &str) -> Option<String> {
     let (args, _) = page.function(name)?;
     let [a] = args.as_slice() else { return None };
     Some(a.clone())
@@ -116,7 +118,7 @@ fn read(s: &Scan, k: usize) -> Option<Found> {
 }
 
 /// 点 $a$ のまわりの、先頭の次数と係数。積とべきは因子ごとに、多項式は係数の並びで（展開を打ち切らない）
-fn first(t: &Term, var: &str, a: &Term) -> Option<(i64, Term)> {
+pub(super) fn first(t: &Term, var: &str, a: &Term) -> Option<(i64, Term)> {
     match t {
         t if !solve::contains(t, var) => (!vanish::vanishes(t)).then(|| (0, t.clone())),
         Term::Mul(v) => v.iter().try_fold((0, Term::one()), |s, f| { let (k, c) = first(f, var, a)?; Some((s.0 + k, mul(vec![s.1, c]))) }),
@@ -164,7 +166,7 @@ fn order(page: &Page, f: &Found) -> Option<Result<(i64, String, Vec<String>), St
     let usual = || names.iter().find(|n| matches!(n.as_str(), "z" | "w" | "zeta" | "lambda")).cloned();
     let var = f.letter.clone().or(own).or_else(usual)?;
     // この行自身や、ほかの ord の行は定義でない
-    let page = &Page { lines: page.lines.iter().filter(|l| !l.contains("{ord}_") && !l.contains("{mult}_")).cloned().collect(), params: page.params };
+    let page = &Page { lines: page.lines.iter().filter(|l| !l.contains("{ord}") && !l.contains("{mult}")).cloned().collect(), params: page.params };
     let letters: Vec<(&str, Term, Props)> = std::iter::once((var.as_str(), sym(&var), Props::NONE)).chain(names.iter().filter(|n| **n != var).map(|n| (n.as_str(), sym(n), Props::NONE))).collect();
     let term = page.with(&text, |t| {
         let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
@@ -249,6 +251,33 @@ fn analytic(page: &Page, f: &Found) -> bool {
     bare_function || names.iter().any(|n| matches!(n.as_str(), "z" | "zeta" | "lambda") && page.free(n)) && Scan::new(&f.at).is_some_and(|s| s.names().iter().all(|n| page.taken(n)))
 }
 
+/// 関数と点を並べた `{ord}(f,a)` を、`{ord}_(a)(f)` に（位数の引数が関数でないものは、そのまま）
+pub(super) fn paired(page: &Page, line: &str) -> String {
+    let mut out = line.to_string();
+    for head in ["{ord}", "{mult}"] {
+        let mut from = 0;
+        while let Some(k) = out[from..].find(head).map(|k| from + k) {
+            let open = k + head.len();
+            from = open;
+            let gap = out[open..].len() - out[open..].trim_start().len();
+            let inner = open + gap;
+            if !out[inner..].starts_with('(') {
+                continue;
+            }
+            let Some(end) = matching(&out[inner..]) else { break };
+            let args: Vec<String> = split(&out[inner + 1..inner + end], |c| matches!(c, ',' | ';')).into_iter().map(str::to_string).collect();
+            let [f, a] = &args[..] else { continue };
+            let a = a.split_once('=').map_or(a.as_str(), |x| x.1.trim());
+            // 引数が関数か、複素数の文字の式（a や n の並んだ法の位数・群の元の位数でない）
+            let own = Scan::new(f).is_some_and(|s| s.names().iter().any(|n| page.function(n).is_some() || matches!(n.as_str(), "z" | "w" | "zeta" | "x") && page.free(n)));
+            if own {
+                out.replace_range(k..inner + end + 1, &format!("{head}_({a})({f})"));
+            }
+        }
+    }
+    out
+}
+
 /// 数字の添字 `{ord}_0` を `{ord}_(0)` に（字句では 1 つの名前 `ord0` になる）
 fn indexed(line: &str) -> String {
     let mut out = line.to_string();
@@ -267,9 +296,11 @@ fn indexed(line: &str) -> String {
 
 /// 文の中の ord を、位数の数に
 fn replaced(page: &Page, line: &str) -> Option<Result<(String, Told), String>> {
-    if !line.contains("{ord}_") && !line.contains("{mult}_") {
+    if !line.contains("{ord}") && !line.contains("{mult}") {
         return None;
     }
+    let line = &paired(page, line);
+    let line = &match super::order_sums::opened(page, line) { Some(Ok(t)) => t, Some(Err(e)) => return Some(Err(e)), None => line.to_string() };
     let (mut now, mut told, mut any) = (indexed(line), Told::default(), false);
     let mut from = 0;
     loop {
@@ -539,7 +570,7 @@ pub(super) fn answer(page: &Page, line: &str) -> Option<Result<(String, Told), S
 
 /// 名前の付いた定義の行 `m = ord_0 f`
 pub(super) fn definition(page: &Page, line: &str) -> Option<String> {
-    if !line.contains("{ord}_") && !line.contains("{mult}_") {
+    if !line.contains("{ord}") && !line.contains("{mult}") {
         return None;
     }
     let (head, right) = line.split_once('=')?;

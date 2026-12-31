@@ -16,6 +16,7 @@
 mod condition;
 pub(crate) mod counted;
 mod homogeneous;
+mod ideals;
 mod moduli;
 pub(crate) mod region;
 pub(crate) mod statement;

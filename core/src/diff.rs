@@ -290,7 +290,7 @@ fn numeric_partial(f: Func, args: &[Expr], k: usize) -> Expr {
 /// 引数 1 つの関数の導関数 f'(u)。表に無ければ None
 fn derivative1(f: Func, u: &Expr) -> Option<Expr> {
     use Func::*;
-    let sqrt_pi = (std::f64::consts::PI).sqrt();
+    let over_root = |c: f64| div(num(c), c1(Sqrt, &Expr::Const(crate::parser::Constant::Pi)));
     Some(match f {
         Sin => c1(Cos, u),
         Cos => neg(c1(Sin, u)),
@@ -316,9 +316,10 @@ fn derivative1(f: Func, u: &Expr) -> Option<Expr> {
         Gamma => mul(c1(Gamma, u), c1(Digamma, u)),
         LogGamma => c1(Digamma, u),
         Digamma => call(Polygamma, vec![num(1.0), u.clone()]),
-        Erf => mul(num(2.0 / sqrt_pi), c1(Exp, &neg(sq(u)))),
-        Erfc => mul(num(-2.0 / sqrt_pi), c1(Exp, &neg(sq(u)))),
-        Erfi => mul(num(2.0 / sqrt_pi), c1(Exp, &sq(u))),
+        // 2/√π は、式のまま（小数にすると、厳密な比べができない）
+        Erf => mul(over_root(2.0), c1(Exp, &neg(sq(u)))),
+        Erfc => mul(over_root(-2.0), c1(Exp, &neg(sq(u)))),
+        Erfi => mul(over_root(2.0), c1(Exp, &sq(u))),
         Dawson => sub(num(1.0), mul(mul(num(2.0), u.clone()), c1(Dawson, u))),
         FresnelS => c1(Sin, &mul(num(std::f64::consts::FRAC_PI_2), sq(u))),
         FresnelC => c1(Cos, &mul(num(std::f64::consts::FRAC_PI_2), sq(u))),

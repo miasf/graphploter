@@ -54,7 +54,7 @@ fn function<'a>(sheet: &'a Sheet, n: &str) -> Option<&'a (Vec<String>, String)> 
     sheet.functions().get(n)
 }
 
-fn complex(v: &str) -> bool {
+pub(super) fn complex(v: &str) -> bool {
     matches!(v, "z" | "w" | "zeta")
 }
 
@@ -210,6 +210,10 @@ fn plane(s: &Scan, k: usize, sheet: &Sheet, notes: &mut Vec<String>) -> Option<(
     let image = before(1) == Some(&Tok::LParen) && s.tok(k + 1) == Some(&Tok::RParen) && var(before(2)).and_then(|f| function(sheet, f)).is_some_and(|(args, _)| matches!(args.as_slice(), [v] if complex(v)));
     let member = before(1) == Some(&Tok::Sym('∈')) && var(before(2)).is_some_and(complex);
     if !image && !member {
+        return None;
+    }
+    // u,v,w ∈ ℍ と並べた文字は四元数（hypercomplex/any.rs）
+    if member && name == "vec_H" && before(3) == Some(&Tok::Comma) && !(0..k - 1).step_by(2).all(|j| var(s.tok(j)).is_some_and(complex)) {
         return None;
     }
     let (text, said) = if name == "vec_H" { ("⦃z∣(z∈ℂ)∧( Im (z)>0)⦄", "ℍ は上半平面 {z ∣ Im z > 0}") } else { ("⦃z∣(z∈ℂ)∧(abs(z)<1)⦄", "𝔻 は開円板 {z ∣ |z| < 1}") };

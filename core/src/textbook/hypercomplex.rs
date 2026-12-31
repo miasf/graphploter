@@ -14,6 +14,8 @@
 //!   並べて書いた $\mathbf u\mathbf v$ は四元数の積。$\operatorname{Im}q$ はベクトル部。答えのベクトル部は矢印でも描く
 //! - 係数が分数だけの $\mathbb R[t]/(f)$ の行は、先に `rings/numbers.rs` が答える
 
+mod any;
+
 use std::cell::RefCell;
 
 use super::{Read, Sheet};
@@ -275,6 +277,8 @@ fn name_of(head: &str) -> Option<String> {
 
 struct Page<'a, 'b> {
     sheet: &'a Sheet<'b>,
+    /// 値を決めていない四元数の文字と、その成分（[`any`]）
+    general: RefCell<Vec<(String, Element)>>,
 }
 
 impl Page<'_, '_> {
@@ -381,9 +385,22 @@ impl Page<'_, '_> {
         out
     }
 
+    /// 値を決めていない四元数の文字の成分
+    fn letter(&self, name: &str) -> Option<Element> {
+        self.general.borrow().iter().rev().find(|g| g.0 == name).map(|g| g.1.clone())
+    }
+
     /// 元に決めた名前と、その環・式の文
     fn element(&self, name: &str) -> Option<(Algebra, String)> {
-        let (body, place) = placed(self.right(name)?)?;
+        let right = self.right(name)?;
+        let Some((body, place)) = placed(right) else {
+            // 決めていない四元数だけで作った r = pq
+            let made = right.contains(|c: char| c.is_alphabetic()) && !right.contains(['=', '⦃', '⟦', '∈', '@', ',']) && {
+                let known = any::declared(self);
+                !known.is_empty() && crate::generic::Scan::new(right).is_some_and(|s| s.names().iter().any(|n| known.iter().any(|l| l.is(n))))
+            };
+            return made.then(|| (Algebra::Quaternion, right.to_string()));
+        };
         Some((self.algebra(&place, DEPTH)?, body))
     }
 }
@@ -411,7 +428,7 @@ impl Calc<'_, '_, '_> {
         if quaternion && (names.iter().any(|n| !env.iter().any(|v| v.0 == *n) && self.page.vector(n).is_some()) || has_tuple(e)) {
             return true;
         }
-        quaternion && crate::parser::uses_i(e) || names.iter().any(|n| env.iter().any(|v| v.0 == *n) || self.unit(n).is_some() || self.page.element(n).is_some())
+        quaternion && crate::parser::uses_i(e) || names.iter().any(|n| env.iter().any(|v| v.0 == *n) || self.page.letter(n).is_some() || self.unit(n).is_some() || self.page.element(n).is_some())
     }
 
     fn eval(&self, e: &Expr, env: &[(String, Element)], depth: usize) -> Res<Element> {
@@ -483,6 +500,9 @@ impl Calc<'_, '_, '_> {
                 if let Some((_, x)) = env.iter().find(|x| x.0 == *v) {
                     return Ok(x.clone());
                 }
+                if let Some(x) = self.page.letter(v) {
+                    return Ok(x);
+                }
                 if let Some(k) = self.unit(v) {
                     return Ok(self.of.unit(k));
                 }
@@ -512,7 +532,16 @@ impl Calc<'_, '_, '_> {
                 }
             }
             Expr::Call(Func::Conj, a) if a.len() == 1 => self.of.conjugate(&go(&a[0])?),
-            Expr::Call(Func::Abs, a) if a.len() == 1 && quaternion => Ok(self.of.scalar(pow(self.of.norm(&go(&a[0])?)?, Term::rat(1, 2)))),
+            Expr::Call(Func::Abs, a) if a.len() == 1 && quaternion => match &a[0] {
+                // |pq| = |p||q|（ノルムは積を保つ）
+                Expr::Bin(op @ (BinOp::Mul | BinOp::Div), p, q) => {
+                    let size = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
+                    go(&Expr::Bin(*op, Box::new(size(p)), Box::new(size(q))))
+                }
+                Expr::Neg(p) => go(&Expr::Call(Func::Abs, vec![(**p).clone()])),
+                Expr::Call(Func::Conj, p) if p.len() == 1 => go(&Expr::Call(Func::Abs, p.clone())),
+                p => Ok(self.of.scalar(pow(self.of.norm(&go(p)?)?, Term::rat(1, 2)))),
+            },
             Expr::Call(Func::Re, a) if a.len() == 1 && quaternion => Ok(self.of.scalar(go(&a[0])?.swap_remove(0))),
             Expr::Call(Func::Im, a) if a.len() == 1 && quaternion => {
                 let mut v = go(&a[0])?;
@@ -618,7 +647,7 @@ pub(crate) fn letters_text(free: &[String]) -> String {
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     let candidate = |l: &str| l.contains(QUATERNIONS) || l.contains("@gauss(") && l.contains('/');
-    if line.starts_with('@') && !line.contains(" in ") || !sheet.lines.iter().any(|l| candidate(l)) {
+    if line.starts_with('@') && !line.contains(" in ") && !line.contains(QUATERNIONS) || !sheet.lines.iter().any(|l| candidate(l)) {
         return Ok(None);
     }
     // ベクトル H⃗ を使うページでは、読まない
@@ -637,7 +666,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 }
 
 fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let page = Page { sheet };
+    let page = Page { sheet, general: RefCell::default() };
+    if let Some(done) = any::read(line, &page, notes)? {
+        return Ok(Some(done));
+    }
+    if line.starts_with('@') && !line.contains(" in ") {
+        return Ok(None);
+    }
     // 名前を決める行か（同じ名前の 2 行目は、等式）
     let head = line.split_once('=').and_then(|(h, r)| name_of(h).map(|n| (n, r.trim()))).filter(|(n, r)| page.right(n) == Some(*r));
     let (name, text) = head.map_or((None, line), |(n, r)| (Some(n), r));
@@ -673,7 +708,7 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         None => {
             // 元に決めた名前だけの行
             let Some(scan) = crate::generic::Scan::new(text) else { return Ok(None) };
-            let mut found = scan.names().into_iter().filter(|n| name.as_ref() != Some(n)).filter_map(|n| page.element(&n).map(|e| (n, e.0)));
+            let mut found = scan.names().into_iter().filter(|n| name.as_ref() != Some(n)).filter_map(|n| if page.letter(&n).is_some() { Some((n, Algebra::Quaternion)) } else { page.element(&n).map(|e| (n, e.0)) });
             let Some((_, of)) = found.next().filter(|(_, of)| *of == Algebra::Quaternion || !matches!(of, Algebra::Quotient { .. }) || !text.contains("@gauss(")) else { return Ok(None) };
             if of == Algebra::Quaternion && scan.names().iter().any(|n| matches!(n.as_str(), "j" | "k") && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)) {
                 return Err("j・k を四元数の単位と読むなら、行の終わりに in ℍ（\\text{ in }\\mathbb H）と書いてください".into());

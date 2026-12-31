@@ -739,6 +739,11 @@ fn conjugate_inverse(t: &Term) -> Option<Term> {
 
 /// 関数の呼び出し（自明な値と整数の関数だけ計算する）
 pub fn call(f: Func, args: Vec<Term>) -> Term {
+    if let (Func::Erf | Func::Erfi | Func::Erfc, [z]) = (f, args.as_slice()) {
+        if z.is_zero() {
+            return if f == Func::Erfc { Term::one() } else { Term::zero() };
+        }
+    }
     if let Some(t) = call_rules(f, &args) {
         return t;
     }

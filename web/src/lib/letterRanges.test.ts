@@ -26,6 +26,10 @@ check('σ < √2π', letters(r`\sigma<\sqrt{2\pi}`), ['sigma'])
 check('0 < a < b', letters('0<a<b'), ['a', 'b'])
 check('Im τ > 0', letters(r`\Im\tau>0`), ['tau'])
 check('a ∈ ℝ, a > 0', letters(r`a\in\mathbb{R},\ a>0`), ['a'])
+{
+  const rows = [r`p,q\in\mathbb H`, 'pq=qp', r`u\in\mathbb H,\ |u|=1`, 'uv=vu', 'ab=ba'].map(latexToText)
+  check('四元数の宣言は、並べた文字・条件つきでも使う行に渡す', rangeLines(rows).map((l) => l.length), [0, 1, 0, 1, 0])
+}
 for (const no of ['x>0', 'r>1', r`\theta>0`, 'a=1', 'a+b>0', 'a^2>1', 'a+1<b', r`a\in\mathbb{R}`, r`a>0\Rightarrow b>0`, r`\sqrt{a^2}=a,\ a>0`, r`\left\{a\mid a>0\right\}`, 'f(x)>0', 'x+y<1', r`\forall a>0,\ a>0`]) check(`範囲の行でない ${no}`, letters(no), [])
 
 const lines = (...rows: string[]) => rangeLines(rows.map(latexToText))

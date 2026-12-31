@@ -1224,7 +1224,9 @@ fn magnitude_rule(chain: &Chain, written: &str) -> Result<Rule, String> {
         }
         let rules = magnitude_rules(&exprs);
         let Some(first) = rules.first().cloned() else {
-            return Err(format!("規則を読み取れません（{written} の次の項が 1 つに決まる型がありません。等差・等比・べき・階乗などの並びにしてください）"));
+            // 3 項なら、もう 1 項書けば決まることがある
+            let more = if m == 3 { "。… の前にもう 1 項書くと、2 次式の並びなども読めます" } else { "" };
+            return Err(format!("規則を読み取れません（{written} の次の項が 1 つに決まる型がありません。等差・等比・べき・階乗などの並びにしてください{more}）"));
         };
         // D6: 同じ鎖の読み方の候補で、次の 5 項が食い違えば決めない
         let mut distinct: Vec<(Vec<String>, Rule)> = Vec::new();
@@ -1658,6 +1660,47 @@ fn list_rule(before: &[f64]) -> Result<ListRule, String> {
     }
     let k0 = *starts.iter().min_by_key(|&&k0| measure(&tidy(family.expr(Index { a: 1, b: -k0 }, &k)))).unwrap_or(&1);
     Ok(ListRule { family, k0 })
+}
+
+/// 等差でない並び `values` の規則を、番号 `k` の式（始めの番号・エンジンの文・見せる文）に。書いた項が 4 つ以上で、規則が 1 つに決まるときだけ。
+/// 決まらなければ、何が足りないか
+/// `start` を渡せば、始めの番号をその数にする
+pub(crate) fn rule_of(values: &[f64], k: &str, start: Option<i64>) -> Result<(i64, String, String), String> {
+    let written = list_text(values);
+    if values.len() < 4 {
+        return Err(format!("{} 項だけでは、続きの規則が 1 つに決まりません（{written}）。{}4 項目からも書くか", values.len(), candidates(values)));
+    }
+    match list_rule(values) {
+        Ok(r) => {
+            let k0 = start.unwrap_or(r.k0);
+            let e = tidy(r.family.expr(Index { a: 1, b: -k0 }, &Expr::Var(k.into())));
+            // 階乗なども書ける、厳密値の式の文で
+            let letter = (k, crate::exact::term::Term::Sym(k.into()), crate::exact::assume::Props::NATURAL);
+            let t = crate::complex_rows::term_of(&e, &[letter], &Default::default()).map(|t| crate::exact::latex::to_engine(&t)).map_err(|_| format!("{written} の規則の式を書けません。"))?;
+            Ok((k0, t, show::plain(&e)))
+        }
+        Err(_) => Err(format!("書いた {} 項（{written}）に合う型（等差・等比・べき・階乗・くり返し・2 次と 3 次の多項式）がないので、続きを決められません。", values.len())),
+    }
+}
+
+/// 3 項に合う、続きの違う規則の例（「2 倍ずつなら次は 8、差が 1 ずつ増えるなら次は 7。」）
+fn candidates(values: &[f64]) -> String {
+    let [a, b, c] = values else { return String::new() };
+    let show = |v: f64| show::plain(&Q::from_f64(v).map(fit::q_expr).unwrap_or(Expr::Num(v)));
+    let mut out: Vec<(f64, String)> = Vec::new();
+    if *a != 0.0 && *b != 0.0 && (b / a - c / b).abs() < 1e-12 * (b / a).abs() {
+        out.push((c * c / b, format!("{} 倍ずつなら次は {}", show(b / a), show(c * c / b))));
+    }
+    let (d, e) = (c - b, b - a);
+    out.push((c + 2.0 * d - e, format!("差が {} ずつ増えるなら次は {}", show(d - e), show(c + 2.0 * d - e))));
+    if (a + b - c).abs() < 1e-12 {
+        out.push((b + c, format!("前の 2 項の和なら次は {}", show(b + c))));
+    }
+    out.dedup_by(|x, y| (x.0 - y.0).abs() < 1e-12);
+    if out.len() < 2 {
+        return String::new();
+    }
+    format!("例えば、{} です。", out.into_iter().map(|x| x.1).collect::<Vec<_>>().join("、"))
 }
 
 /// 終わりの無いリスト `[1, 4, 9, …]` の規則（D10: 行にそれだけを書いたら点 (k, a_k) を描く）。読み方の文を残す

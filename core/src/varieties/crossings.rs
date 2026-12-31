@@ -13,6 +13,8 @@
 //! 3. 周波数が 1 つだけの成分が無ければ、$g(s)-g(t)$ を $u-v$ で割った連立を、$u=we^{id},v=we^{-id}$ の $\cos d$ と $w$ について解く（[`general`]）
 //! 4. どれでも解けなければ、$(s,t)$ の範囲を分け、傾きの上限から「重ならない」部分を除く（[`bounded`]）。全部を除ければ重なりは無い
 //!
+//! 媒介変数が $\cos2\pi t$ のように $\pi$ の倍数で入る曲線は、$\pi t$ を角に直して読む（[`Stretch`]）。
+//!
 //! 解けなければ None（今までの道のまま）。標本の点だけで「重ならない」と言わない
 
 use super::angles::{conj, linear, turn_face, wave, Angle, Range};
@@ -555,6 +557,115 @@ impl Span {
     }
 }
 
+/// 媒介変数の読み替え: $t=k\theta$（`pi` なら $t=\frac{k\theta}\pi$）の角 $\theta$ で読む
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Stretch {
+    k: i64,
+    pi: bool,
+}
+
+impl Stretch {
+    const ONE: Stretch = Stretch { k: 1, pi: false };
+
+    /// 角 $q\pi$ のときの媒介変数の値
+    fn turn(self, q: &Rat) -> String {
+        let q = q.clone() * Rat::from(self.k);
+        if self.pi { words(&Term::Num(q)) } else { turn_face(&q) }
+    }
+
+    fn face(self, a: &Angle, j: i64) -> String {
+        match a {
+            Angle::Turn(q) => self.turn(&(q.clone() + Rat::from(2 * j))),
+            a if self == Stretch::ONE => a.face(j),
+            a => format!("{}({}){}", if self.k == 1 { String::new() } else { self.k.to_string() }, a.face(j), if self.pi { "/π" } else { "" }),
+        }
+    }
+
+    /// 範囲の端を、角の値に
+    fn angle(self, e: &Expr) -> Expr {
+        use crate::parser::BinOp::{Div, Mul};
+        let e = if self.k == 1 { e.clone() } else { Expr::Bin(Div, Box::new(e.clone()), Box::new(Expr::Num(self.k as f64))) };
+        if self.pi { Expr::Bin(Mul, Box::new(e), Box::new(Expr::Const(crate::parser::Constant::Pi))) } else { e }
+    }
+}
+
+/// 式の、$1,\pi,t,\pi t$ の係数
+fn turned_parts(e: &Expr, var: &str, page: &Page) -> Option<[Cx; 4]> {
+    use crate::parser::BinOp;
+    let sub = |e: &Expr| turned_parts(e, var, page);
+    let zero = || [Cx::zero(), Cx::zero(), Cx::zero(), Cx::zero()];
+    let flat = |e: &Expr| -> Option<[Cx; 4]> {
+        // t の無い部分は、π と 1 の 1 次式
+        let v = linear(e, &[], page.params)?;
+        let mut out = zero();
+        (out[1], out[0]) = (v[0].clone(), v[1].clone());
+        Some(out)
+    };
+    match e {
+        Expr::Var(v) if v == var => { let mut out = zero(); out[2] = Cx::one(); Some(out) }
+        Expr::Neg(a) => Some(sub(a)?.map(|c| c.neg())),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let (a, b) = (sub(a)?, sub(b)?);
+            Some(std::array::from_fn(|k| if *op == BinOp::Add { a[k].add(&b[k]) } else { a[k].sub(&b[k]) }))
+        }
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let (a, b) = (sub(a)?, sub(b)?);
+            let mut out = zero();
+            for (j, x) in a.iter().enumerate().filter(|x| !x.1.is_zero()) {
+                for (k, y) in b.iter().enumerate().filter(|y| !y.1.is_zero()) {
+                    // π² と t² は、この形に書けない
+                    if j & k != 0 {
+                        return None;
+                    }
+                    out[j | k] = out[j | k].add(&x.mul(y));
+                }
+            }
+            Some(out)
+        }
+        Expr::Bin(BinOp::Div, a, b) => {
+            let b = sub(b)?;
+            if b[1..].iter().any(|c| !c.is_zero()) {
+                return None;
+            }
+            let c = b[0].inverse()?;
+            Some(sub(a)?.map(|x| x.mul(&c)))
+        }
+        e if !e.uses_var(var) => flat(e),
+        _ => None,
+    }
+}
+
+/// $\cos$・$\sin$・$e^{\cdot}$ の中の $\pi t$ を、角 $k\theta$（文字は `var` のまま）に。$\pi$ の掛かっていない $t$ が角にあれば None
+fn unwound(e: &Expr, var: &str, k: i64, page: &Page) -> Option<Expr> {
+    use crate::functions::Func;
+    use crate::parser::{BinOp, Constant};
+    let bad = std::cell::Cell::new(false);
+    let angle = |a: &Expr| -> Expr {
+        let read = || -> Option<Expr> {
+            let c = turned_parts(a, var, page).filter(|c| c[2].is_zero())?;
+            let num = |c: &Cx| -> Option<Expr> {
+                let one = |q: &QRad| -> Option<Expr> {
+                    let q = q.as_rational()?;
+                    let (n, d) = (q.numerator().to_string().parse::<f64>().ok()?, q.denominator().to_string().parse::<f64>().ok()?);
+                    Some(Expr::Bin(BinOp::Div, Box::new(Expr::Num(n)), Box::new(Expr::Num(d))))
+                };
+                Some(Expr::Bin(BinOp::Add, Box::new(one(&c.re)?), Box::new(Expr::Bin(BinOp::Mul, Box::new(one(&c.im)?), Box::new(Expr::Const(Constant::I))))))
+            };
+            let times = |c: &Cx, e: Expr| Some(Expr::Bin(BinOp::Mul, Box::new(num(c)?), Box::new(e)));
+            let sum = |a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b));
+            let whole = Expr::Bin(BinOp::Mul, Box::new(Expr::Num(k as f64)), Box::new(Expr::Var(var.into())));
+            Some(sum(sum(num(&c[0])?, times(&c[1], Expr::Const(Constant::Pi))?), times(&c[3], whole)?))
+        };
+        read().unwrap_or_else(|| { bad.set(true); a.clone() })
+    };
+    let out = e.rewrite(&|e| match e {
+        Expr::Call(f @ (Func::Cos | Func::Sin | Func::Exp), v) if v.len() == 1 && v[0].uses_var(var) => Some(Expr::Call(*f, vec![angle(&v[0])])),
+        Expr::Bin(BinOp::Pow, b, p) if matches!(**b, Expr::Const(Constant::E)) && p.uses_var(var) => Some(Expr::Bin(BinOp::Pow, b.clone(), Box::new(angle(p)))),
+        _ => None,
+    });
+    (!bad.get()).then_some(out)
+}
+
 /// 範囲の中で重なる 2 つの値
 struct Hit {
     s: (Angle, i64),
@@ -562,12 +673,8 @@ struct Hit {
 }
 
 impl Hit {
-    fn face(&self, scale: i64) -> (String, String) {
-        let one = |x: &(Angle, i64)| match &x.0 {
-            Angle::Turn(q) => turn_face(&((q.clone() + Rat::from(2 * x.1)) * Rat::from(scale))),
-            a if scale == 1 => a.face(x.1),
-            a => format!("{scale}({})", a.face(x.1)),
-        };
+    fn face(&self, scale: Stretch) -> (String, String) {
+        let one = |x: &(Angle, i64)| scale.face(&x.0, x.1);
         (one(&self.s), one(&self.t))
     }
 }
@@ -622,8 +729,8 @@ struct Curve {
     slope: bool,
 }
 
-/// 組の式を、`var` の曲線に。`stretch` は媒介変数を何倍にして読むか（$\cos\frac t2$ を $\cos t$ に）
-fn curve(page: &Page, text: &str, var: &str, stretch: i64) -> Option<Curve> {
+/// 組の式を、`var` の曲線に。`stretch` は媒介変数の読み替え（$\cos\frac t2$ を $\cos t$ に）
+fn curve(page: &Page, text: &str, var: &str, stretch: Stretch) -> Option<Curve> {
     let parts = page.with(text, |t| {
         let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
         let e = crate::expand::expand(&e, page.params)?;
@@ -632,7 +739,11 @@ fn curve(page: &Page, text: &str, var: &str, stretch: i64) -> Option<Curve> {
     let names = [var.to_string()];
     let (mut out, mut slope) = (Vec::new(), false);
     for e in &parts {
-        let e = if stretch == 1 { e.clone() } else { e.substitute(&|n| (n == var).then(|| Expr::Bin(crate::parser::BinOp::Mul, Box::new(Expr::Num(stretch as f64)), Box::new(Expr::Var(var.into()))))) };
+        let e = match stretch {
+            Stretch { k, pi: true } => unwound(e, var, k, page)?,
+            Stretch { k: 1, .. } => e.clone(),
+            Stretch { k, .. } => e.substitute(&|n| (n == var).then(|| Expr::Bin(crate::parser::BinOp::Mul, Box::new(Expr::Num(k as f64)), Box::new(Expr::Var(var.into()))))),
+        };
         match wave(&e, &names, page.params) {
             Some(f) => out.push(f),
             None => {
@@ -753,9 +864,13 @@ fn worded(page: &Page, line: &str) -> Option<Claim> {
     let (tail, not) = match ["でない", "ではない", "でありません", "ではありません"].iter().find_map(|w| tail.strip_suffix(w)) { Some(t) => (t, true), None => (tail, false) };
     let r = tail.trim().strip_suffix("単射")?.trim();
     let r = ["の上で", "上で", "で"].iter().find_map(|w| r.strip_suffix(w)).unwrap_or(r).trim();
-    if r.is_empty() {
-        return None;
-    }
+    // 範囲を書かなければ、写像の行 c: [0, 2π) → ℝ² の定義域
+    let own = || page.lines.iter().find_map(|l| {
+        let (n, to) = l.split_once(':')?;
+        let (from, _) = to.split_once('→')?;
+        (name_of(n).as_deref() == Some(&*name)).then(|| from.trim().to_string())
+    });
+    let r = &if r.is_empty() { own()? } else { r.to_string() };
     let f = crate::views::written(&name);
     Some(Claim { letters: ["s".into(), "t".into()], span: Span::read(r)?, sides: [format!("{f}(s)"), format!("{f}(t)")], meets: not })
 }
@@ -796,7 +911,7 @@ fn shown(d: &Term) -> String {
 }
 
 /// 重なる組の注（多ければ、始めの 8 組と個数）
-fn listed(v: &[Hit], var: &str, scale: i64, from: Option<&[Wave]>) -> String {
+fn listed(v: &[Hit], var: &str, scale: Stretch, from: Option<&[Wave]>) -> String {
     let v0 = screen_name(var);
     let mut out: Vec<String> = v.iter().take(8).map(|h| {
         let (a, b) = h.face(scale);
@@ -814,14 +929,19 @@ fn listed(v: &[Hit], var: &str, scale: i64, from: Option<&[Wave]>) -> String {
     out.join("、")
 }
 
-fn runs_face(m: &Meets, s: &str, t: &str, scale: i64) -> Option<String> {
+fn runs_face(m: &Meets, s: &str, t: &str, scale: Stretch) -> Option<String> {
     let Meets::Runs(r, _) = m else { return None };
     let (s, t) = (screen_name(s), screen_name(t));
-    let two = turn_face(&Rat::from(2 * scale));
-    Some(r.iter().take(6).map(|(minus, phi)| format!("{s} {} {t} = {}（{two} の整数倍の違いも同じ）", if *minus { "−" } else { "+" }, turn_face(&(phi.clone() * Rat::from(scale))))).collect::<Vec<_>>().join("、"))
+    let two = scale.turn(&Rat::from(2));
+    Some(r.iter().take(6).map(|(minus, phi)| format!("{s} {} {t} = {}（{two} の整数倍の違いも同じ）", if *minus { "−" } else { "+" }, scale.turn(phi))).collect::<Vec<_>>().join("、"))
 }
 
 fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
+    judged(page, c).map(|(t, why, told)| (super::verdict(t, &why), told))
+}
+
+/// 主張の真偽と理由
+fn judged(page: &Page, c: &Claim) -> Option<(bool, String, Told)> {
     if c.letters.iter().any(|v| page.params.contains_key(v)) {
         return None;
     }
@@ -835,7 +955,7 @@ fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
     if names(&a).contains(t) || names(&b).contains(s) || !names(&b).contains(t) {
         return None;
     }
-    let (scale, left) = [1, 2, 3, 4, 5, 6, 8, 10, 12].into_iter().find_map(|k| Some((k, curve(page, &a, s, k)?)))?;
+    let (scale, left) = [false, true].into_iter().flat_map(|pi| [1, 2, 3, 4, 5, 6, 8, 10, 12].map(|k| Stretch { k, pi })).find_map(|k| Some((k, curve(page, &a, s, k)?)))?;
     let right = curve(page, &b, t, scale)?;
     let waves = |c: &Curve| c.parts.iter().map(laurent).collect::<Option<Vec<_>>>();
     let (x, y) = (waves(&left)?, waves(&right)?);
@@ -848,12 +968,11 @@ fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
     if left.slope {
         // 片方だけの成分の重なりは要らない: 1 次式の成分が違う値をとる
         let same_text = Scan::new(&a)?.names().len() == Scan::new(&b)?.names().len();
-        return same_text.then(|| (super::verdict(!c.meets, &format!("{sn} の 1 次式の成分があるので、{sn} ≠ {tn} なら違う点です")), told));
+        return same_text.then(|| (!c.meets, format!("{sn} の 1 次式の成分があるので、{sn} ≠ {tn} なら違う点です"), told));
     }
     // 引き伸ばした媒介変数の範囲
     let span = Span { range: c.span.range.as_ref().map(|r| {
-        let cut = |e: &Expr| if scale == 1 { e.clone() } else { Expr::Bin(crate::parser::BinOp::Div, Box::new(e.clone()), Box::new(Expr::Num(scale as f64))) };
-        Range { lo: cut(&r.lo), hi: cut(&r.hi), lo_open: r.lo_open, hi_open: r.hi_open }
+        Range { lo: scale.angle(&r.lo), hi: scale.angle(&r.hi), lo_open: r.lo_open, hi_open: r.hi_open }
     }) };
     let m = meets(&x)?;
     let mut found = hits(&m, &span, page)?;
@@ -879,7 +998,7 @@ fn statement(page: &Page, c: &Claim) -> Option<(String, Told)> {
         None if matches!(m, Meets::Found(_)) => return None,
         None => format!("{sn} ≠ {tn} で同じ点になる組は、範囲の中にありません（e^(i{sn})・e^(i{tn}) の方程式の解を全部求めました）"),
     };
-    Some((super::verdict(truth, &why), told))
+    Some((truth, why, told))
 }
 
 /// 実 4 次元の曲線の集合の注: 座標を 1 つ落とす射影ごとの重なり
@@ -892,7 +1011,7 @@ fn picture(page: &Page, line: &str) -> Option<(String, Told)> {
         return None;
     }
     let span = Span::read(range)?;
-    let c = curve(page, point, &v, 1).filter(|c| !c.slope)?;
+    let c = curve(page, point, &v, Stretch::ONE).filter(|c| !c.slope)?;
     // 実数の座標の並びと名前
     let real = |f: &Frac| laurent(f).zip(laurent(&conj(f))).is_some_and(|(a, b)| a == b);
     let kinds: Vec<bool> = c.parts.iter().map(real).collect();
@@ -921,8 +1040,8 @@ fn picture(page: &Page, line: &str) -> Option<(String, Told)> {
             (Meets::Found(_), true) => return None,
             (_, true) => format!("{name}を落とすと、重なりはありません"),
             (Meets::Every, _) => format!("{name}を落とすと、1 点になります"),
-            (Meets::Runs(..), _) => format!("{name}を落とすと、曲線の一部か全部が重なります（{}）", runs_face(&m, "s", &v, 1)?),
-            _ => format!("{name}を落とすと、{}", listed(&found, &v, 1, Some(&whole))),
+            (Meets::Runs(..), _) => format!("{name}を落とすと、曲線の一部か全部が重なります（{}）", runs_face(&m, "s", &v, Stretch::ONE)?),
+            _ => format!("{name}を落とすと、{}", listed(&found, &v, Stretch::ONE, Some(&whole))),
         });
     }
     let mut told = Told::default();
@@ -965,7 +1084,7 @@ fn gathered(page: &Page, line: &str) -> Option<(String, Told)> {
         }
     }
     let (order, sides, span) = (order?, sides?, Span::read(&range?)?);
-    let waves = |t: &str, v: &str| curve(page, t, v, 1).filter(|c| !c.slope)?.parts.iter().map(laurent).collect::<Option<Vec<_>>>();
+    let waves = |t: &str, v: &str| curve(page, t, v, Stretch::ONE).filter(|c| !c.slope)?.parts.iter().map(laurent).collect::<Option<Vec<_>>>();
     let x = waves(&sides[0], &s)?;
     if !same(&x, &waves(&sides[1], &t)?) || span.range.is_none() || span.twice(page)?.is_some() {
         return None;
@@ -992,8 +1111,36 @@ fn gathered(page: &Page, line: &str) -> Option<(String, Told)> {
     Some((format!("⦃{}⦄", list.into_iter().map(|x| x.2).collect::<Vec<_>>().join(",")), told))
 }
 
+/// 「$\gamma(0)=\gamma(1)$ かつ、単射」: 単射の部分が偽なら文は偽、真なら残りの条件だけの文に
+fn joined(page: &Page, line: &str) -> Option<(String, Told)> {
+    let read = |p: &str| if p.contains("単射") { worded(page, p) } else if p.contains('@') { claim(p) } else { None };
+    let mut parts = split(line, |c| c == '∧').into_iter().map(str::to_string).collect::<Vec<_>>();
+    // 括弧で囲んでいない ∀・∃ の作用域は、行の終わりまで
+    if let Some(k) = parts.iter().position(|p| p.starts_with("@forall") || p.starts_with("@exists")) {
+        let tail = parts.split_off(k).join("∧");
+        parts.push(tail);
+    }
+    if parts.len() < 2 || parts.iter().any(|p| split(bare(p), |c| matches!(c, '⇒' | '⇔' | '∨')).len() > 1 && !p.contains('@')) {
+        return None;
+    }
+    // 「c(0)=…」で始まるこの行を、定義の行と見ない
+    let page = &Page { lines: page.lines.iter().filter(|l| l.trim() != line).cloned().collect(), params: page.params };
+    let (k, (truth, why, mut told)) = parts.iter().enumerate().find_map(|(k, p)| Some((k, judged(page, &read(bare(p))?)?)))?;
+    if !truth {
+        return Some((super::verdict(false, &why), told));
+    }
+    parts.remove(k);
+    told.note("単射かどうかの部分は成り立つので、残りの条件を調べました");
+    Some((parts.join("∧"), told))
+}
+
 pub(super) fn answer(page: &Page, line: &str) -> Option<(String, Told)> {
     let line = line.trim();
+    if line.contains('∧') && !line.starts_with(['⦃', '@']) {
+        if let Some(v) = joined(page, line) {
+            return Some(v);
+        }
+    }
     if line.starts_with('⦃') {
         return picture(page, line).or_else(|| gathered(page, line));
     }

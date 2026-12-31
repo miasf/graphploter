@@ -687,14 +687,16 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
     let up = here.plus_number(1).poly();
 
     // q X(k+1) − r X(k) − D a + C b = 0
+    // T(k) = r(k) X(k) E(k) で X が多項式に無ければ、T(k) = X(k) E(k) と置き直す（q と r のずれた共通因子があるとき。Σ C(2k,k) C(2n−2k,n−k)）
     let (mut x, mut c, mut d) = (None, None, None);
-    for degree in 0..=DEGREE {
+    let mut head = back.clone();
+    for (degree, plain) in (0..=DEGREE).map(|k| (k, false)).chain((0..=DEGREE).map(|k| (k, true))) {
         let mut columns: Vec<MPoly> = Vec::new();
         for j in 0..=degree as u32 {
-            columns.push(q.mul(&up.pow(j).ok()?).ok()?.sub(&back.mul(&kv.pow(j).ok()?).ok()?).ok()?);
+            columns.push(q.mul(&up.pow(j).ok()?).ok()?.sub(&(if plain { &w } else { &back }).mul(&kv.pow(j).ok()?).ok()?).ok()?);
         }
-        columns.push(b.clone());
-        columns.push(a.neg());
+        columns.push(if plain { b.mul(&w).ok()? } else { b.clone() });
+        columns.push(if plain { a.mul(&w).ok()?.neg() } else { a.neg() });
         let high = columns.iter().map(|p| p.deg_in(s.k)).max()? as usize;
         let table: Vec<Vec<MPoly>> = columns.iter().map(|p| parts(p, s.k)).collect();
         let rows = (0..=high).map(|i| table.iter().map(|c| c.get(i).cloned().unwrap_or_else(|| MPoly::zero(DIM))).collect()).collect();
@@ -708,13 +710,15 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
         for (j, p) in v[..=degree].iter().enumerate() {
             poly = poly.add(&p.mul(&kv.pow(j as u32).ok()?).ok()?).ok()?;
         }
+        if plain {
+            head = MPoly::one(DIM);
+        }
         (x, c, d) = (Some(poly), Some(v[degree + 1].clone()), Some(v[degree + 2].clone()));
         break;
     }
     let (x, c, d) = (x?, c?, d?);
 
-    // T(k) = r(k) X(k) E(k)
-    let mut t = Piece::of(Frac::of(back.mul(&x).ok()?));
+    let mut t = Piece::of(Frac::of(head.mul(&x).ok()?));
     e.up.iter().for_each(|l| *t.gammas.entry(l.clone()).or_default() += 1);
     e.down.iter().for_each(|l| *t.gammas.entry(l.clone()).or_default() -= 1);
     t.gammas.retain(|_, m| *m != 0);
@@ -744,7 +748,20 @@ fn climb(s: &Sum, n: usize) -> Option<(Vec<Lin>, Vec<MPoly>)> {
         total(l)?.den.mul(&total(r)?.den).ok()?
     };
     gap = gap.iter().map(|p| scaled(p, &den, 1)).collect::<Option<_>>()?;
-    gap.push(scaled(&at(&t, s.k, &s.hi.plus_number(1))?, &one, -1)?);
+    match at(&t, s.k, &s.hi.plus_number(1)) {
+        Some(p) => gap.push(scaled(&p, &one, -1)?),
+        // T(h+1) に値が無い（$\Gamma(2(n-k)+1)$ の $k=n+1$）。k ≤ h−1 だけをたたみ込んで T(h) とし、k = h の項はそのまま足す
+        None => {
+            gap.push(scaled(&at(&t, s.k, &s.hi)?, &one, -1)?);
+            let (up, down) = (d.mul(&den).ok()?, c.mul(&den).ok()?);
+            for p in &shifted {
+                gap.push(scaled(&at(p, s.k, &s.hi)?, &up, -1)?);
+            }
+            for p in &s.f {
+                gap.push(scaled(&at(p, s.k, &s.hi)?, &down, 1)?);
+            }
+        }
+    }
     gap.push(at(&t, s.k, &s.lo)?);
     let whole = d.mul(&den).ok()?;
     for p in &shifted {
@@ -999,6 +1016,8 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], whole: &[String], orde
             let h = quotient(&q, &g)?;
             numbers.iter().all(|i| h.deg_in(*i) == 0).then_some(g)
         })?;
+        // 消去で掛かった大きい数の倍は、0 になるかに関係しない
+        let free_part = primitive(free_part, true);
         if free_part.as_constant().is_none() && !sure(Formula::Implies(Box::new(Formula::And(inside.clone())), Box::new(Formula::Not(Box::new(chain(poly_expr(&free_part, &names)?, Rel::Eq, Expr::Num(0.0))))))) {
             return None;
         }

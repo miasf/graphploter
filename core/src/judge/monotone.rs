@@ -45,7 +45,7 @@ pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -
         Expr::Bin(BinOp::Div, a, b) => go(a) && go(b) && (always(b, Rel::Gt) || always(b, Rel::Lt)),
         Expr::Bin(BinOp::Pow, a, k) => match **k {
             Expr::Num(k) if k >= 0.0 && k.fract() == 0.0 => go(a),
-            _ => matches!(**a, Expr::Num(a) if a > 0.0) && go(k),
+            _ => matches!(**a, Expr::Num(a) if a > 0.0) && go(k) || matches!(**a, Expr::Const(crate::parser::Constant::E | crate::parser::Constant::Pi)) && go(k),
         },
         Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Erf | Func::Erfc, a) => a.iter().all(go),
         Expr::Call(Func::Tan, a) => a.iter().all(go) && always(&Expr::Call(Func::Cos, a.clone()), Rel::Gt),
@@ -54,6 +54,18 @@ pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -
         Expr::Call(Func::Asin | Func::Acos, a) => {
             let from = |up: bool| Expr::Bin(if up { BinOp::Add } else { BinOp::Sub }, Box::new(Expr::Num(1.0)), Box::new(a[0].clone()));
             a.iter().all(go) && always(&from(true), Rel::Gt) && always(&from(false), Rel::Gt)
+        }
+        // 端の動く積分: 中身と端がどこでも滑らか。無限の端は動かず、そこまでの積分が収束する
+        Expr::Binder { op, var, args, body } if op == "int" && args.len() == 2 && var != v => {
+            let fixed = |a: &Expr| a.infinity_sign().is_some();
+            let settled = |lo: &Expr, hi: &Expr| {
+                let part = Expr::Binder { op: op.clone(), var: var.clone(), args: vec![lo.clone(), hi.clone()], body: body.clone() };
+                !body.uses_var(v) && matches!(crate::expand::expand(&part, params), Ok(Expr::Num(n)) if n.is_finite())
+            };
+            smooth(body, var, None, params)
+                && go(body)
+                && (fixed(&args[0]) || go(&args[0])) && (fixed(&args[1]) || go(&args[1]))
+                && (!fixed(&args[0]) || settled(&args[0], &Expr::Num(0.0))) && (!fixed(&args[1]) || settled(&Expr::Num(0.0), &args[1]))
         }
         // 値がいつもちょうど 1 つの根で、縦の傾き F_y が 0 にならない（陰関数の定理）
         Expr::Binder { op, var, body, .. } if op == implicit::OP && var == implicit::SURE => {

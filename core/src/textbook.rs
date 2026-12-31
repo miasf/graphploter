@@ -5,6 +5,11 @@
 //!
 //! | 段 | 書き方 |
 //! |---|---|
+//! | [`listed_families`] | 番号ごとに 1 行ずつ決めた集合の $\bigcup_{i=1}^3A_i$・$\bigcap_{i\in I}A_i$ |
+//! | [`subset_choice`] | $\exists U\subseteq\mathbb R\,(U$ は開集合 $\land\,[0,1)=U\cap[0,2])$ |
+//! | [`polar_images`] | 円・円環の上の $\{\operatorname{Log}z\mid\lvert z\rvert=1\}$・$\{\operatorname{Arg}z\mid\dots\}$ |
+//! | [`counted_ranges`] | 整数の集合の列 $T_n=\{1,\dots,n\}$ の個数 $\lvert T_n\rvert$（$n$ の値を決めない文） |
+//! | [`condition_sets`] | 点を書かない集合 $\{f=0\}\subset\{\lvert f\rvert\le0.3\}$ |
 //! | [`endless`] | 終わりの無い列挙 `⦃1,2,3,…⦄`・`⦃…,-1,0,1,…⦄` |
 //! | [`empty_index`] | 空の添字の $\prod_{i\in\varnothing}A_i$・有限の添字を動く $\{x\mid\forall i\in I,\ x\in A_i\}$・外の集合を後ろに書いた $\bigcap_{i\in I}A_i$（$X$ の中で） |
 //! | [`kernels`] | 写像の値で決めた関係 $x\sim y\iff q(x)=q(y)$ の商（$q$ の像と同じ集まり） |
@@ -93,13 +98,18 @@ pub(crate) mod contracted;
 mod complex_heads;
 mod complex_volumes;
 mod coproducts;
+mod condition_sets;
+mod listed_families;
+mod polar_images;
+mod subset_choice;
+mod counted_ranges;
 mod counts;
 pub(crate) mod cosets;
 pub(crate) mod descents;
 mod domains;
 mod empty_index;
 pub(crate) use empty_index::EMPTY_PRODUCT;
-mod endless;
+pub(crate) mod endless;
 pub(crate) mod family_claims;
 pub(crate) mod entries;
 pub(crate) mod repeated;
@@ -210,7 +220,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[bare_indices::read, bounded_solutions::read, finite_groups::read, complex_volumes::read, empty_index::read, map_words::read, fibre_sums::read, iterated::read, kernels::read, set_statements::read, set_sums::read, best_over::read, abbreviations::read, projections::read, figures::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, fredholm::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, number_theory::read, whole_numbers::read, resultants::read, contracted::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, unranged::read, lattices::read, hypercomplex::read, complex_heads::read, plane_letters::read, subset_complements::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read, steady_limits::read, general_terms::read];
+const STEPS: &[Step] = &[endless::sequence, condition_sets::read, counted_ranges::read, listed_families::read, subset_choice::read, polar_images::read, bare_indices::read, bounded_solutions::read, finite_groups::read, complex_volumes::read, empty_index::read, map_words::read, fibre_sums::read, iterated::read, kernels::read, set_statements::read, set_sums::read, best_over::read, abbreviations::read, projections::read, figures::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, fredholm::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, number_theory::read, whole_numbers::read, resultants::read, contracted::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, unranged::read, lattices::read, hypercomplex::read, complex_heads::read, plane_letters::read, subset_complements::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read, steady_limits::read, general_terms::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 
@@ -294,6 +304,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         if let Some(t) = crate::complex_rows::told(r) {
             NOTES.with(|n| n.borrow_mut().push((r.trim().into(), t.notes)));
             depends(r, t.names);
+        }
+    }
+    // 規則の式に直した数列の行 a_n=1,2,4,8,… の注
+    for r in rows.iter() {
+        let notes = endless::told(r);
+        if !notes.is_empty() {
+            NOTES.with(|n| n.borrow_mut().push((r.trim().into(), notes)));
         }
     }
     principal::remember(src.lines().chain(rows.iter().map(String::as_str)), params);

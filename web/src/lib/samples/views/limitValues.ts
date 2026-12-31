@@ -39,6 +39,34 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`\lim_{n\to\infty}\int_{-1}^1ne^{-n^2\left(x-\frac13\right)^2}\cos\left(\pi x\right)dx=\frac{\sqrt\pi}2` },
       ],
     },
+    {
+      label: '端点に集中する核の極限（(n+1)xⁿ f(x) の積分）',
+      flat: true,
+      openFolder: true,
+      play: 'm',
+      view: { dims: 3, half: 2, xy: [-0.2, 1.4, -0.5, 6.5] },
+      items: [
+        { latex: 'm=3', param: 'm', options: slider(1, 20, 1) },
+        { latex: String.raw`f\left(x\right)=\cos x\left\{0\le x\le1\right\}`, options: { color: GRAY } },
+        { latex: String.raw`y=\left(m+1\right)x^m\cos x\left\{0\le x\le1\right\}`, options: { color: BLUE } },
+        { latex: String.raw`\lim_{n\to\infty}\int_0^1\left(n+1\right)x^n\cos\left(x\right)dx=\cos1` },
+      ],
+    },
+  ],
+  '集合の書き方': [
+    {
+      label: '四次曲線の内部の包含（x⁴ + y⁴ ≤ 1 と円板）',
+      flat: true,
+      openFolder: true,
+      view: { dims: 3, half: 1.6, xy: [-1.6, 1.6, -1.6, 1.6] },
+      items: [
+        { latex: 'c=1', param: 'c', options: slider(0.5, 2, 0.01) },
+        { latex: String.raw`x^4+y^4\le1`, options: { color: BLUE } },
+        { latex: String.raw`x^2+y^2=c`, options: { color: RED } },
+        { latex: String.raw`\left\{\left(x,y\right)\mid x^4+y^4\le1\right\}\subseteq\left\{\left(x,y\right)\mid x^2+y^2\le\frac32\right\}` },
+        { latex: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}\subseteq\left\{\left(x,y\right)\mid x^4+y^4\le1\right\}` },
+      ],
+    },
   ],
   '数列': [
     {

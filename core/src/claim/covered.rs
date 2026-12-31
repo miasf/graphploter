@@ -178,7 +178,7 @@ fn convex(s: &SetE, params: &Params) -> Option<(SetE, SetE)> {
 }
 
 /// `vars` の凸関数（`up` でなければ凹関数）と、形から分かるか
-fn bends(e: &Expr, vars: &[String], up: bool) -> bool {
+pub(crate) fn bends(e: &Expr, vars: &[String], up: bool) -> bool {
     let fixed = |e: &Expr| !vars.iter().any(|v| e.uses_var(v));
     let straight = |e: &Expr| bends(e, vars, true) && bends(e, vars, false);
     if fixed(e) {

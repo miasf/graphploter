@@ -312,9 +312,13 @@ fn integral(x: &str, lo: &Expr, hi: &Expr, body: &Expr, ask: &Ask) -> Option<Exp
     // |x − m| は、m で範囲を分ける（m が範囲の中か端のとき）
     if let Some(u) = absolute(body, x) {
         let (m, up) = root(&u, x, ask)?;
-        // 折れる点が範囲の外なら、片側の式だけ
-        let past = |a: &Expr, b: &Expr| a.infinity_sign().is_none() && b.infinity_sign().is_none() && ((ask.same)(a, b) || (ask.positive)(&bin(BinOp::Sub, b.clone(), a.clone())));
-        for (out, plus) in [(past(&m, lo), up), (past(hi, &m), !up)] {
+        // 折れる点が範囲の外なら、片側の式だけ。上端が下端より小さいこともあるので（∫_0^x の x < 0）、両端とも同じ側にあるときだけ
+        let below = |a: &Expr, b: &Expr| match (a.infinity_sign(), b.infinity_sign()) {
+            (Some(s), _) => s < 0,
+            (_, Some(s)) => s > 0,
+            _ => (ask.same)(a, b) || (ask.positive)(&bin(BinOp::Sub, b.clone(), a.clone())),
+        };
+        for (out, plus) in [(below(&m, lo) && below(&m, hi), up), (below(lo, &m) && below(hi, &m), !up)] {
             if out {
                 let one = if plus { u.clone() } else { neg(u.clone()) };
                 return integral(x, lo, hi, &body.rewrite(&|n| (*n == call(Func::Abs, u.clone())).then(|| one.clone())), ask);

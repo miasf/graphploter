@@ -15,7 +15,7 @@
 //! 主張の行でないもの（定義の行 `a = 2`・`f(x) = …`・数列・常微分方程式・ベクトル・行列・座標を使う不等式・座標を使う関係が 1 つだけの行・
 //! 論理・集合の記号のある行）は None で、今までの道に任せる。
 
-mod covered;
+pub(crate) mod covered;
 pub(crate) mod doubt;
 mod finite_points;
 mod images;
@@ -492,6 +492,8 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
     let mut told = used.clone();
     crate::expand::used_params().into_iter().for_each(|n| if !told.contains(&n) { told.push(n) });
     let when = when_text(&told, params);
+    // どの等号・不等号も、数値の比べを使わずに決めたか
+    let mut proven = true;
     for (&link, [a, b]) in constants.iter().zip(&values) {
         let tol = link.approx_tolerance();
         // 差が丸めの許し（10⁻⁹）の中なら、厳密の道で差の符号を決め直す（6004799503160661/2⁵⁴ は 1/3 と同じ f64 だが、等しくない）
@@ -519,6 +521,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         // 標本からの値の入った側は、差が大きく見えても、書いた式のまま計算し直す
         let doubted = link.rel != Rel::Approx && link.doubts.iter().any(|d| !d.is_empty());
         let exact = exact.or_else(|| if doubted && whole { as_written(link, params) } else { None });
+        proven &= exact.is_some();
         let verdict = match &exact {
             Some((order, _)) => Ok(link.rel.accepts(*order)),
             None if beyond => {
@@ -606,6 +609,9 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
     };
     let ids: Vec<&Link> = links.iter().zip(kinds).filter(|(_, k)| matches!(k, Kind::Identity)).map(|(l, _)| l).collect();
     if ids.is_empty() {
+        if proven {
+            crate::expand::forget_note(ROUGH);
+        }
         crate::expand::set_kind(format!("成り立つ（真）{when}{rest}"));
         return Ok(Plot::Multi(Vec::new()));
     }
@@ -885,7 +891,9 @@ fn by_fractions(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::O
 /// （展開した式には積分の範囲が残らないので、書いた文から計算し直す）
 fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Ordering, Option<f64>)> {
     // 数値で求めた面積分は、丸めの許しより大きくずれる（半球の上の 0 が 6·10⁻⁹ になった）
-    if link.rel == Rel::Approx || !near(a, b) && !(link.on_surface() && nearly(a, b)) {
+    // 端で発散する積分も（$\int_0^1t^{-1/3}(1-t)^{-2/3}dt$ は、$1-t$ の丸めで 2·10⁻⁸ ずれる）
+    let slack = link.on_surface() || [&link.l_text, &link.r_text].iter().any(|t| t.contains("@int("));
+    if link.rel == Rel::Approx || !near(a, b) && !(slack && nearly(a, b)) {
         return None;
     }
     // 端に文字のある積分の導関数の値 F'(1) は、式のまま開いてから
@@ -940,6 +948,21 @@ fn as_written(link: &Link, params: &Params) -> Option<(std::cmp::Ordering, Optio
             if let Some((order, _)) = compare_terms(l, r, true, Decimals::Unknown, params) {
                 return Some((order, None));
             }
+        }
+    }
+    // $\lim_{x\to\infty}\int_0^xf\,dt$ は、開いて閉じた形にしてから
+    let closed = |e: &Expr| {
+        let open = crate::views::leibniz::opened(e, params);
+        let e = open.as_ref().unwrap_or(e);
+        crate::exact::special_integrals::opened(e, params).or_else(|| crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok())
+    };
+    if [l, r].into_iter().any(|e| crate::views::leibniz::opened(e, params).is_some()) {
+        let sign = crate::exact::with_work_limit(RECHECK_WORK, || {
+            let gap = crate::exact::term::sub(closed(l)?, closed(r)?);
+            if gap.is_zero() || crate::limits_state::shown_zero(&gap) { Some(0) } else { crate::exact::values::real_sign(&gap) }
+        });
+        if let Some(s) = sign.0 {
+            return Some((s.cmp(&0), None));
         }
     }
     // ±∞ へ行く極限・和も

@@ -12,6 +12,7 @@ use crate::parser::{Expr, Formula, Rel, SetE};
 
 pub(crate) mod corners;
 pub(crate) mod endless;
+mod index_ends;
 pub(crate) mod inclusion;
 pub(crate) mod lattice;
 pub(crate) mod vectors;
@@ -2319,6 +2320,13 @@ pub fn eliminate(f: &Formula, params: &crate::eval::Params, opts: &QuantOptions,
     let heavy = |g: &Formula| resolve(g, &opts.coords, sets).is_ok_and(|g| opened_size(&g) > MOST_OPENED || dnf(&nnf(&g, false), MAX_CLAUSES).is_none());
     if near.as_ref().is_ok_and(|(g, notes)| notes.is_empty() && !heavy(g)) {
         return near;
+    }
+    // 実数の番号が片側の辺に単調に入るだけなら、端の値で
+    if let Some(g) = index_ends::removed(f, sets) {
+        let exact = approximated(&g, params, opts, sets);
+        if exact.as_ref().is_ok_and(|(g, notes)| notes.is_empty() && !heavy(g)) {
+            return exact;
+        }
     }
     // 等分点の近似になる・読めない条件は、式の計算だけで正確に消せれば、そちらで（文書 31 の LF4）
     match crate::judge::regions::exact(f, params, sets, &opts.coords) {

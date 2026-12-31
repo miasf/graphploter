@@ -4,6 +4,8 @@
 //! - $\int_a^be^{-ct^2}dt=\frac12\sqrt{\frac\pi c}\left(\operatorname{erf}(\sqrt c\,b)-\operatorname{erf}(\sqrt c\,a)\right)$（$c>0$。端は ±∞ でもよい）
 //! - $\int_a^b\frac{\ln(1-ct)}tdt=\operatorname{Li}_2(ca)-\operatorname{Li}_2(cb)$（$ca,cb\le1$）
 //! - $\int_0^\infty\frac{x^{s-1}}{e^{cx}-1}dx=\Gamma(s)\zeta(s)c^{-s}$・$\int_0^\infty\frac{\ln x}{x^2+c}dx=\frac{\pi\ln c}{4\sqrt c}$・$\sum\binom{2k}kr^k=\frac1{\sqrt{1-4r}}$
+//! - $\int_a^b(t-a)^p(b-t)^qdt=(b-a)^{p+q+1}\frac{\Gamma(p+1)\Gamma(q+1)}{\Gamma(p+q+2)}$（$p,q>-1$ の分数。$\int_0^1\frac{dt}{\sqrt{t(1-t)}}=\pi$）
+//! - $0^{ck+d}$ の入った級数は、指数が 0 の項だけ（べき級数の中心での値 $J_0(0)=1$）
 //! - $\sum_{k\ge1}\frac{r^k}{k^s}=\operatorname{Li}_s(r)$（$\lvert r\rvert\le1$ の実数、$s\ge2$）
 //! - $\sum_{k\ge0}\frac{x^k}{k!\,(k+n)!}=\lvert x\rvert^{-n/2}I_n(2\sqrt x)$（$x<0$ なら $J_n(2\sqrt{-x})$）
 //!
@@ -59,6 +61,82 @@ fn gaussian(f: &Term, x: &str, a: &End, b: &End) -> Option<Term> {
     };
     let size = mul(vec![Term::rat(1, 2), pow(Term::Atom(Atom::Pi), Term::rat(1, 2)), pow(root.clone(), Term::int(-1))]);
     Some(mul(vec![front, pow(Term::Atom(Atom::E), c0.clone()), size, sub(erf(b), erf(a))]))
+}
+
+/// $\int_a^bC(t-a)^p(b-t)^qdt$（ベータ関数）
+fn beta(f: &Term, x: &str, a: &End, b: &End) -> Option<Term> {
+    let (End::At(a), End::At(b)) = (a, b) else { return None };
+    let same = |s: &Term, t: &Term| super::commands::expand(&sub(s.clone(), t.clone())).is_zero();
+    let long = sub(b.clone(), a.clone());
+    if separation::real_sign(&long) != Some(1) {
+        return None;
+    }
+    let (front, moving) = split(f, x);
+    let mut out = vec![front];
+    let (mut p, mut q) = (Rat::ZERO, Rat::ZERO);
+    for t in moving {
+        let (base, e) = match &t {
+            Term::Pow(b, e) => ((**b).clone(), e.as_rat()?.clone()),
+            t => (t.clone(), Rat::ONE),
+        };
+        // 積の分数乗 (t(1−t))^{-1/2} も、多項式として
+        let v = solve::poly_in(&super::commands::expand(&base), x)?;
+        // 正の数 × (t−a)^e (b−t)^e の形に。符号が逆なら、整数乗だけ
+        let scale = match v.as_slice() {
+            [c0, c1] => {
+                let root = div(neg(c0.clone()), c1.clone());
+                if same(&root, a) {
+                    p += e.clone();
+                    c1.clone()
+                } else if same(&root, b) {
+                    q += e.clone();
+                    neg(c1.clone())
+                } else {
+                    return None;
+                }
+            }
+            [c0, c1, c2] if same(&div(c0.clone(), c2.clone()), &mul(vec![a.clone(), b.clone()])) && same(&div(neg(c1.clone()), c2.clone()), &add(vec![a.clone(), b.clone()])) => {
+                p += e.clone();
+                q += e.clone();
+                neg(c2.clone())
+            }
+            _ => return None,
+        };
+        if !e.is_int() && separation::real_sign(&scale) != Some(1) {
+            return None;
+        }
+        out.push(pow(scale, Term::Num(e)));
+    }
+    if p <= -Rat::ONE || q <= -Rat::ONE {
+        return None;
+    }
+    let gamma = |r: Rat| call(Func::Gamma, vec![Term::Num(r)]);
+    let (one, two) = (Rat::ONE, Rat::from(num::Int::from(2)));
+    out.push(pow(long, Term::Num(p.clone() + q.clone() + one.clone())));
+    out.push(gamma(p.clone() + one.clone()));
+    out.push(gamma(q.clone() + one));
+    out.push(pow(gamma(p + q + two), Term::int(-1)));
+    Some(mul(out))
+}
+
+/// $0^{ck+d}$ の因子のある級数: 指数が 0 の項だけが残る
+fn single_term(t: &Term, k: &str, lo: i64) -> Option<Term> {
+    let factors = if let Term::Mul(v) = t { v.clone() } else { vec![t.clone()] };
+    let power = factors.iter().find_map(|f| match f {
+        Term::Pow(b, e) if b.is_zero() => super::infinite_sum::linear_in(e, k),
+        _ => None,
+    })?;
+    let whole = |t: &Term| num::as_int(t.as_rat()?).and_then(|v| i64::try_from(&v).ok());
+    let (c, d) = (whole(&power.0)?, whole(&power.1)?);
+    // 負の指数の項があれば、値が無い
+    if c <= 0 || c.checked_mul(lo)?.checked_add(d)? < 0 {
+        return None;
+    }
+    if c * lo + d != 0 {
+        return Some(Term::zero());
+    }
+    let rest = mul(factors.into_iter().filter(|f| !matches!(f, Term::Pow(b, _) if b.is_zero())).collect());
+    super::diff::subst_checked(&rest, k, &Term::int(lo)).ok().filter(|t| t.is_number() && !t.has_division_by_zero())
 }
 
 /// $\int_0^{k\pi/2}C\,(p+q\sin^2x)^{\pm\frac12}dx$
@@ -244,9 +322,10 @@ pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Term> {
         let f = c.term_with(vec![(var.clone(), Term::Sym(var.clone()))], body).ok()?;
         let value = if endless {
             let End::At(from) = &a else { return None };
-            series(&f, var, i64::try_from(&num::as_int(from.as_rat()?)?).ok()?)?
+            let from = i64::try_from(&num::as_int(from.as_rat()?)?).ok()?;
+            single_term(&f, var, from).or_else(|| series(&f, var, from))?
         } else {
-            gaussian(&f, var, &a, &b).or_else(|| elliptic(&f, var, &a, &b)).or_else(|| dilogarithm(&f, var, &a, &b)).or_else(|| symmetric_logarithm(&f, var, &a, &b)).or_else(|| planck(&f, var, &a, &b))?
+            gaussian(&f, var, &a, &b).or_else(|| beta(&f, var, &a, &b)).or_else(|| elliptic(&f, var, &a, &b)).or_else(|| dilogarithm(&f, var, &a, &b)).or_else(|| symmetric_logarithm(&f, var, &a, &b)).or_else(|| planck(&f, var, &a, &b))?
         };
         let mut held = held.borrow_mut();
         let name = format!("#int{}", held.len());

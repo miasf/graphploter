@@ -70,6 +70,7 @@ thread_local! {
 
 /// 式の一覧を読み直す前に、覚えた行を消す
 pub(super) fn forget() {
+    FREE.with(|f| *f.borrow_mut() = None);
     CONSTANTS.with(|c| c.borrow_mut().clear());
     SETS.with(|c| c.borrow_mut().clear());
     MOVING.with(|c| c.borrow_mut().clear());
@@ -498,6 +499,16 @@ fn moving_letter(names: &Names, sheet: &Sheet) -> &'static str {
     LETTERS.into_iter().find(|l| !names.heads.contains(*l) && !sheet.params.contains_key(*l)).unwrap_or("sigma")
 }
 
+thread_local! {
+    /// この行で、値の決まっていない番号のまま $n!$ と読んだ $\lvert S_n\rvert$ の文字
+    static FREE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// [`FREE`]（誤りの文に、読みを添えるため）
+pub(crate) fn free_letter() -> Option<String> {
+    FREE.with(|f| f.borrow().clone())
+}
+
 /// 値の決まっていない文字 1 つの番号 `S_(n)` なら、その文字の文（`k` は S、`next` は後ろの字句）
 fn free_size(s: &Scan, k: usize, next: usize, sheet: &Sheet) -> Option<String> {
     let one = s.tok(k + 1) == Some(&Tok::Sub) && next == k + 5;
@@ -801,7 +812,10 @@ impl Line<'_> {
                     if s.tok(next) == Some(&Tok::RParen) {
                         // n が文字のままなら、個数は n!（どの n でも）
                         out += &match free_size(s, k + 2, next, self.sheet) {
-                            Some(m) => format!("(({m})!)"),
+                            Some(m) => {
+                                FREE.with(|f| *f.borrow_mut() = Some(m.clone()));
+                                format!("(({m})!)")
+                            }
                             None => format!("({})", group::factorial(n?)),
                         };
                         k = next + 1;
