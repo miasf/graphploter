@@ -108,13 +108,15 @@ fn graphs(src: &str, params: &Params) -> Vec<(char, Vec<&'static str>, String)> 
     [('y', vec!["x"]), ('z', vec!["x", "y"])]
         .into_iter()
         .filter_map(|(name, args)| {
-            let mut found = lines.iter().filter_map(|l| {
+            let mut found: Vec<String> = lines.iter().filter_map(|l| {
                 let at = l.find('=')?;
                 let left: String = l[..at].chars().filter(|c| *c != ' ').collect();
                 let own = left == name.to_string() || left == format!("{name}({})", args.join(","));
                 own.then(|| l[at + 1..].trim().to_string())
-            });
-            let body = found.next().filter(|_| found.next().is_none())?;
+            }).collect();
+            // y=x² と y(x)=x² の 2 つの形で届く、同じ行
+            found.dedup();
+            let body = found.pop().filter(|_| found.is_empty())?;
             // 点・リスト・範囲つきの行・集合・関係のある行は、1 つの値の関数ではない
             if params.contains_key(name.to_string().as_str()) || body.contains(['=', '<', '>', '≤', '≥', '≠', '[', '⟦', '⦃', ';', '\'', '∧', '∨', '±', '∓', '∈']) || crate::views::split_args(&body)?.len() != 1 {
                 return None;

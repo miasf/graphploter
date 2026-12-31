@@ -2482,6 +2482,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\int_{-a}^af(x)\,dx=0$・$f(0)=0$・$\sum_{k=1}^nf(k)=\dots$ の $f(\cdot)$ を、数 $f$ との積とは読まない（括弧の無い $f$ もある $f(a+b)=fa+fb$ は数の文字）。決めていない $H(x)$ は階段関数
     差分 $\Delta f(n)=f(n+1)-f(n)$・$\Delta(f(n)g(n))=f(n+1)\Delta g(n)+g(n)\Delta f(n)$・$\sum_{k=a}^{b-1}\Delta f(k)=f(b)-f(a)$・部分和分は、決めていない数列の等式として番号の帰納法で（`core/src/discrete/any_sequence.rs`）。
     $f,g$ のほかの名前も、行の中で $p(x)$・$p(0)$ の形でだけ使っていれば関数（$a(b+c)=ab+ac$ の a は数の文字）
+  - **決めていない場と多変数の関数の公式**（`core/src/derivatives/any_field.rs`・`any_function.rs`）: $\nabla(fg)=f\nabla g+g\nabla f$・$\Delta(fg)=f\Delta g+2\nabla f\cdot\nabla g+g\Delta f$・$\nabla\cdot(f\mathbf F)$・$\nabla\times(\nabla\times\mathbf F)$・
+    $\nabla\cdot(\mathbf F\times\mathbf G)$ は、3 変数の決めていない成分で計算して比べる。$\frac d{dt}f(x(t),y(t))=f_xx'+f_yy'$・$f_{xy}=f_{yx}$・$\frac d{dx}\int_0^{x}f(x,t)\,dt=f(x,x)+\int_0^x\frac{\partial f}{\partial x}dt$、
+    差の商の極限 $\lim_{h\to0}\frac{f(a+h)-f(a-h)}{2h}=f'(a)$ も同じ。等しくなければ反例の関数を書く。$\Delta f=0$・$u_x=v_y$ のような、関数を求める方程式には真偽を言わない
+  - **決めていない関数の条件の行**: $f'=g$・$g'=-f$ の下の $(f^2+g^2)'=0$、$f''(x)=-f(x)$ の下の $\frac d{dx}(f(x)^2+f'(x)^2)=0$、$F'(x)=f(x)$ の下の $\int f(g(x))g'(x)\,dx=F(g(x))+C$ は、条件で導関数を書き直してから比べる。
+    $f(0)=1$・$\Delta f=0$ のように書き直しに使えない条件があるときは、「一般には偽」と言わない。$(f\circ g)'=(f'\circ g)g'$・$(f(ax+b))'=af'(ax+b)$ は $x$ での微分。
+    $\int2xe^{x^2}dx=\int e^u\,du$ のように別の文字で書いた積分は、$u$ と $x$ の関係が無いので決めない
   - **初めの段を先に書いた関数の列**（`core/src/one_line_rules.rs`）: $T_0(x)=1,\ T_1(x)=x,\ T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)$ の 1 行は、段の式を先に書いた行と同じ
   - **グラフの行の関数の値**: $y(x)=x^2$（$y=x^2$ も）の行が 1 本だけで、微分方程式の行が無ければ、ほかの行の $y(3)$・$y'(1)$・$\int_0^1y(x)\,dx$・$\forall x\ y(-x)=y(x)$ はその関数の値。
     $z(x,y)=\dots$ の $z(1,2)$ も。束縛されていない座標の入る $y(1-y)$・$y(x+1)$ は、今までどおり積

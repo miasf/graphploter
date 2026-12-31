@@ -148,6 +148,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if let Some(k) = listed {
         others.remove(k);
     }
+    // 決めていない関数の条件 f'=g・F'(x)=f(x) の下の公式
+    if let Some(new) = Some(&own).filter(|_| !dummy).and_then(|own| crate::derivatives::under_conditions(own, &others, params)) {
+        rows[0] = new;
+        return None;
+    }
     let pieces = split_line(&own, params);
     if pieces.len() > 1 || pieces[0] != own {
         return open_listed(&pieces, &others, rows, params);
@@ -713,6 +718,8 @@ fn kept<T>(source: &str, f: impl FnOnce(&Kept) -> T) -> Option<T> {
     MEMORY.with(|m| m.borrow().as_ref().filter(|k| k.row.trim() == source.trim()).map(f))
 }
 
+pub(crate) use formal::{PARTIAL, SLOTS};
+
 /// 引数を書かない公式 $(uv)'=u'v+uv'$ で、関数の名前として読む文字
 pub(crate) const GENERAL: [&str; 12] = ["f", "g", "h", "F", "G", "H", "phi", "varphi", "psi", "u", "v", "w"];
 
@@ -722,12 +729,25 @@ pub(crate) fn general_names(text: &str) -> Vec<String> {
 }
 
 /// どの（微分できる）関数でも $l=r$ か。決められなければ None
-pub(crate) fn general(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params) -> Option<bool> {
-    formal::equal(l, r, names, params)
+/// （`rules` は、条件の行 $f''(x)=-f(x)$）
+pub(crate) fn general(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, rules: &[Rule]) -> Option<bool> {
+    formal::equal(l, r, names, params, rules)
+}
+
+pub(crate) use formal::Rule;
+
+/// 式が、決めていない関数の値を使っているか
+pub(crate) fn mentions(e: &crate::parser::Expr, names: &[String]) -> bool {
+    let hit = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, crate::parser::Expr::Apply { name, .. } if names.contains(name)));
+        None
+    });
+    hit.get()
 }
 
 /// 具体的な関数（原始関数で渡す）を入れた両辺の式
-pub(crate) fn general_filled(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, primitive: &dyn Fn(&str) -> Option<crate::parser::Expr>) -> Option<(crate::parser::Expr, crate::parser::Expr)> {
+pub(crate) fn general_filled(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, primitive: &dyn Fn(&str, usize) -> Option<crate::parser::Expr>) -> Option<(crate::parser::Expr, crate::parser::Expr)> {
     formal::filled(l, r, names, params, primitive)
 }
 

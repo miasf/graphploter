@@ -59,6 +59,12 @@ pub(super) fn without_constants(text: &str, ctx: &Ctx) -> String {
 const HOLDS: &str = "成り立つ（真）";
 const FAILS: &str = "成り立たない（偽）";
 
+/// $\int2xe^{x^2}dx=\int e^u\,du$ は、u と x の関係が書いてないので決められない
+fn substituted(x: &str, right: &Right) -> String {
+    let u = if let Right::Family(v, _) = right { crate::expand::screen_name(v) } else { x.into() };
+    format!("決められません。右辺は別の文字 {u} での積分です。{u} を {x} の式に戻すと、真か偽かが分かります")
+}
+
 /// 等式の答え（この道で決めないなら None）
 pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<String> {
     let x = crate::expand::screen_name(var);
@@ -73,6 +79,7 @@ pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<
             _ => super::formal::holds(body, text, var, &names, row.params),
         };
         return Some(match answer {
+            Some(false) if matches!(right, Right::Family(v, _) if v != var) => substituted(&x, right),
             Some(true) => format!("{HOLDS}。どの関数 {shown} でも、右辺を {x} で微分すると、被積分関数と同じ（微分できて、式に値のある所で）"),
             Some(false) => format!("{FAILS}。どの {shown} でも成り立つ等式ではありません（右辺を {x} で微分しても、被積分関数と同じ式になりません）"),
             None => format!("決められません。関数 {shown} を決めた行（{}({x}) = …）を足すと、真か偽かが分かります", crate::expand::screen_name(&names[0])),
@@ -100,6 +107,9 @@ pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<
                 });
                 let (Some(a), Some(b)) = (letters::number(&p, &params), letters::number(&q, &params)) else { continue };
                 if (a.0 - b.0).abs() > if a.1 || b.1 { 1e-4 } else { 1e-8 } * a.0.abs().max(b.0.abs()).max(1.0) {
+                    if v != var {
+                        return Some(substituted(&x, right));
+                    }
                     return Some(format!("{FAILS}。被積分関数が違います（{x} = {} のとき、左 {}・右 {}）", crate::discrete::shown(at(0)), crate::discrete::shown(a.0), crate::discrete::shown(b.0)));
                 }
             }
@@ -193,6 +203,9 @@ fn jumps(text_of: &str, body: &Expr, right: &Expr, var: &str, params: &Params) -
         // 差の増え方を、原始関数（式が無ければ、中身を積み上げた値。端のそばは粗いので見ない）と比べる
         let mut constant: Option<(f64, f64)> = None;
         let mut sum = 0.0;
+        // e^{x²} の x=−12 での値 e^{144} では、足した定数が丸めで消えるので、値の小さい所だけで比べる
+        const LARGE: f64 = 1e6;
+        let mut seen = false;
         let exact = primitive.is_some();
         if !exact {
             xs.retain(|x| x - lo > 0.05 * (hi - lo) && hi - x > 0.05 * (hi - lo));
@@ -210,6 +223,13 @@ fn jumps(text_of: &str, body: &Expr, right: &Expr, var: &str, params: &Params) -
                 sum += step;
             }
             let Some(v) = at(right, x) else { continue };
+            seen = true;
+            if v.abs() + sum.abs() > LARGE {
+                if !exact {
+                    (constant, sum) = (None, 0.0);
+                }
+                continue;
+            }
             let c = v - sum;
             match constant {
                 Some((a, p)) if (c - p).abs() > if exact { 1e-7 } else { 1e-3 } * (1.0 + v.abs() + sum.abs()) => return Checked::Jump(a, x, 0.0, c - p),
@@ -217,8 +237,9 @@ fn jumps(text_of: &str, body: &Expr, right: &Expr, var: &str, params: &Params) -
                 None => constant = Some((x, c)),
             }
         }
-        missing |= constant.is_none();
-        if constant.is_some() {
+        seen |= constant.is_some();
+        missing |= !seen;
+        if seen {
             told.extend(words.get(k).cloned());
         }
     }

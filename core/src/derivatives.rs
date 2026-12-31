@@ -65,6 +65,7 @@ mod bare;
 pub(crate) mod numbered;
 mod ahead;
 mod alike;
+mod any_field;
 mod any_function;
 pub(crate) mod along;
 mod calc;
@@ -413,6 +414,14 @@ pub(crate) fn answer(a: Answer) -> String {
         });
         format!("{DERIVED}{k})")
     })
+}
+
+/// 決めていない関数の公式を、条件の行 $f'=g$・$f''(x)=-f(x)$ の下で読む（[`any_function`]。条件の行が無いか、決められなければ None）
+pub(crate) fn under_conditions(own: &str, others: &[&str], params: &crate::eval::Params) -> Option<String> {
+    let lines: Vec<String> = others.iter().map(|l| l.trim().to_string()).collect();
+    let rows = [own.to_string()];
+    let sheet = Sheet::new(params, &lines, &rows);
+    any_function::conditional(own, &sheet)
 }
 
 pub(crate) fn answered(source: &str) -> Option<Answer> {

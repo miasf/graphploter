@@ -43,5 +43,21 @@ const written = (l: string) => writtenAsFunction(l, latexToSetText(l)!)
 check('関数の形で書いた行', [written(R`y(x)=e^{2x}`) !== null, written(R`y\left(x\right)=x^2`), written(R`y=x^2`), written(R`y(t)=t^2`)], [true, 'y(x)=x^(2)', null, null])
 check('曲線が無い', pick([R`f(x)=x^2`, D], 1), [])
 
+// グラフの行の関数の値
+for (const [rows, at, want] of [
+  [[R`y=x^2`, R`y(3)=9`], 1, [0]],
+  [[R`y=x^2`, R`\int_0^1y(x)\,dx=\frac13`], 1, [0]],
+  [[R`y=x^2`, R`\forall x\in\mathbb R\ y(-x)=y(x)`], 1, [0]],
+  [[R`z=x^2+y^2`, R`z(1,2)=5`], 1, [0]],
+  [[R`y(x)=x^2`, R`y(3)=9`], 1, [0]],
+  [[R`y(x)=x^2`, R`y'(1)=2`], 1, [0]],
+  [[R`z(x,y)=x^2+y^2`, R`z(1,2)=5`], 1, [0]],
+  [[R`y=x^2`, R`y=x^3`, R`y(3)=9`], 2, []],
+  [[R`y'=y`, R`y=e^x`, R`y(0)=1`], 2, []],
+  [[R`y=x^2`, R`y(x+1)=3`], 1, []],
+  [[R`y=x^2`, R`y(1-y)=0`], 1, []],
+] as [string[], number, number[]][])
+  check(rows.join(' ; '), pick(rows, at), want)
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('curveRows: すべて成功')

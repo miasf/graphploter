@@ -171,6 +171,24 @@ fn as_calls(kind: &str, names: &[String]) -> String {
     })
 }
 
+/// $\nabla$・$\Delta$ のある行の、括弧を付けずに使った決めていない場の名前（番号の文字のある行は差分なので見ない）
+fn unknown_fields(row: &Row) -> Option<String> {
+    use crate::parser::Tok;
+    if !["@grad", "@lap", "@div", "@rot"].iter().any(|w| row.source.contains(w)) {
+        return None;
+    }
+    let s = crate::generic::Scan::new(row.source)?;
+    let mut names = s.names();
+    if names.iter().any(|n| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n")) {
+        return None;
+    }
+    let fields = ["f", "g", "h", "F", "G", "phi", "varphi", "psi", "u", "v", "w"];
+    names.retain(|n| fields.contains(&n.as_str()) && !row.params.contains_key(n) && !crate::expand::is_defined(n) && (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n)));
+    names.sort();
+    names.dedup();
+    (!names.is_empty()).then(|| names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"))
+}
+
 /// 決めていない関数の案内
 fn undefined(row: &Row) -> String {
     let names: Vec<String> = crate::antiderivatives::general_names(row.source).into_iter().filter(|n| !row.params.contains_key(n) && !crate::expand::is_defined(n)).map(|n| crate::expand::screen_name(&n)).collect();
@@ -182,6 +200,10 @@ fn tried(row: &Row, own: bool) -> Result<Shaped, String> {
     let out = equation(row, own);
     crate::expand::keep_params(row.params);
     if let Ok(Shaped::Scene(_)) = &out {
+        // 決めていない場 f の ∇f・Δf は 0 でない（f を数と読んだ答えを出さない）
+        if let Some(names) = unknown_fields(row) {
+            return Err(format!("{names} が決まっていません。{}(x, y) = … の行を足してください", names.split('・').next().unwrap_or("f")));
+        }
         // 決めていない関数の値 f(k) は、番号ごとに別の値。積 f·k と読んだ答え（Σf(k)=f(1)n(n+1)/2 は真）を出さない
         if let Some(text) = as_sequences(row) {
             return match super::any_sequence::row(&Row { source: &text, ..*row }) {

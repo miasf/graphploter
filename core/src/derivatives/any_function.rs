@@ -8,6 +8,7 @@
 //! （成り立たないと言うのは、$f(x^2)$ のような合成か、2 つ以上の関数のある微分の公式だけ）
 
 use super::{answer, taken, Answer};
+use crate::antiderivatives::{Rule, PARTIAL, SLOTS};
 use crate::eval::Params;
 use crate::generic::Scan;
 use crate::parser::{BinOp, Expr, Tok};
@@ -44,9 +45,18 @@ fn primes(text: &str, sheet: &Sheet) -> Option<String> {
     let by = if bare {
         "x".to_string()
     } else {
-        let mut found: Vec<String> = (0..s.len_tokens()).filter(|k| letter(*k).is_some()).filter_map(|k| var(&s, s.after_primes(k) + 1).filter(|v| crate::antiderivatives::GENERAL.iter().all(|g| g != v))).collect();
+        // 引数の中の文字。f(ax+b) は x で
+        let inside = |k: usize| {
+            let open = s.after_primes(k);
+            let end = if s.tok(open) == Some(&Tok::LParen) { s.close(open).unwrap_or(open) } else { open };
+            (open..end).filter_map(|j| var(&s, j)).filter(|v| crate::antiderivatives::GENERAL.iter().all(|g| g != v)).collect::<Vec<_>>()
+        };
+        let mut found: Vec<String> = (0..s.len_tokens()).filter(|k| letter(*k).is_some()).flat_map(inside).collect();
         found.sort();
         found.dedup();
+        if found.len() > 1 {
+            found.retain(|v| matches!(v.as_str(), "x" | "t"));
+        }
         if let [one] = found.as_slice() { crate::views::written(one) } else { return None }
     };
     // 後ろに ′ のある括弧の始まり → 回数
@@ -148,6 +158,15 @@ fn inlined(e: &Expr, given: &[Given], depth: usize) -> Option<Expr> {
             Expr::Var(n) => (given.iter().find(|g| g.name == *n)?, None),
             _ => return None,
         };
+        // f=F′ と読んだ f(ax+b)・f'(g(x)) は、F′(ax+b)・F''(g(x))
+        if let (Some((primes, [arg])), Expr::Apply { name, primes: own, args: at }) = (args.map(|a| (a.0, a.1.as_slice())), &g.body) {
+            if matches!(at.as_slice(), [Expr::Var(v)] if *v == g.args[0]) {
+                let arg = inlined(arg, given, depth + 1);
+                failed.set(failed.get() || arg.is_none());
+                let whole = Expr::Apply { name: name.clone(), primes: own + primes, args: vec![arg?] };
+                return if given.iter().any(|g| g.name == *name) { inlined(&whole, given, depth + 1) } else { Some(whole) };
+            }
+        }
         let body = match args {
             // @diff(x) u の u
             None => g.body.clone(),
@@ -177,19 +196,180 @@ fn inlined(e: &Expr, given: &[Given], depth: usize) -> Option<Expr> {
     (!failed.get()).then_some(out)
 }
 
-/// 決めていない関数の呼び出しを全部見る: 引数が 1 つか・合成 $f(x^2)$ があるか
+/// 関数の値か偏導関数 $f_x(a,b)$ の、名前と引数
+fn value_of(e: &Expr) -> Option<(&String, &[Expr])> {
+    match e {
+        Expr::Apply { name, args, .. } => Some((name, args)),
+        Expr::Op { op, args } if op == PARTIAL => match args.as_slice() {
+            [Expr::Var(name), _, at @ ..] => Some((name, at)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 決めていない関数の呼び出しを全部見る: 名前ごとに引数の数がそろっているか・合成 $f(x^2)$ があるか
 fn calls(e: &Expr, names: &[String]) -> (bool, bool) {
-    let (single, composite) = (std::cell::Cell::new(true), std::cell::Cell::new(false));
+    let (even, composite) = (std::cell::Cell::new(true), std::cell::Cell::new(false));
+    let sizes = std::cell::RefCell::new(Vec::<(String, usize)>::new());
     e.rewrite(&|x| {
-        if let Expr::Apply { name, args, .. } = x {
-            if names.contains(name) {
-                single.set(single.get() && args.len() == 1);
-                composite.set(composite.get() || !matches!(args.first(), Some(Expr::Var(_))));
-            }
+        if let Some((name, args)) = value_of(x).filter(|v| names.contains(v.0)) {
+            let known = sizes.borrow().iter().find(|s| s.0 == *name).map(|s| s.1);
+            even.set(even.get() && (1..=3).contains(&args.len()) && known.is_none_or(|k| k == args.len()));
+            sizes.borrow_mut().push((name.clone(), args.len()));
+            composite.set(composite.get() || args.iter().any(|a| !matches!(a, Expr::Var(_))));
         }
         None
     });
-    (single.get(), composite.get())
+    (even.get(), composite.get())
+}
+
+/// $f_x(a,b)$（解析器は「$f_x$ に x=a, y=b を入れた値」と読む）の、名前・添字・引数
+fn placed(e: &Expr) -> Option<(&String, &Expr, Vec<Expr>)> {
+    match e {
+        Expr::Op { op, args } if op == "at" => match args.as_slice() {
+            [Expr::Index { name, index }, at @ ..] if at.len() % 2 == 0 => Some((name, index, at.chunks(2).map(|p| p[1].clone()).collect())),
+            _ => None,
+        },
+        Expr::Op { op, args } if op == crate::parser::INDEXED => match args.as_slice() {
+            [Expr::Var(name), index, at @ ..] => Some((name, index, at.to_vec())),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 添字の式 `xy` の文字
+fn letters_of(e: &Expr) -> Option<Vec<String>> {
+    match e {
+        Expr::Var(v) if v.chars().all(|c| matches!(c, 'x' | 'y' | 'z' | 't')) => Some(v.chars().map(String::from).collect()),
+        Expr::Bin(BinOp::Mul, a, b) => Some([letters_of(a)?, letters_of(b)?].concat()),
+        Expr::Bin(BinOp::Pow, a, b) => match (&**a, &**b) {
+            (Expr::Var(v), Expr::Num(k)) if (1.0..=4.0).contains(k) && k.fract() == 0.0 => Some(vec![v.clone(); *k as usize]),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 2 変数以上の関数の偏導関数 $f_x(a,b)$・$f_{xy}$ を [`PARTIAL`] に。引数を書かない $f$・$f_{xy}$ には、行の微分の文字を引数として補う
+/// （両辺で同じ文字を使っているときだけ。$\frac{\partial f}{\partial r}=\dots$ の f は x, y の関数かもしれない）
+fn partials(l: &Expr, r: &Expr, names: &[String]) -> Option<(Expr, Expr)> {
+    let order = |v: &mut Vec<String>| {
+        v.sort_by_key(|n| "xyzt".find(n.as_str()).unwrap_or(9));
+        v.dedup();
+    };
+    // 引数を書いた f(x,t) の文字の並び
+    let plain = std::cell::RefCell::new(Vec::<(String, Vec<String>)>::new());
+    let used = |e: &Expr| {
+        let (seen, bare) = (std::cell::RefCell::new(Vec::new()), std::cell::Cell::new(false));
+        e.rewrite(&|x| {
+            if placed(x).is_some_and(|p| names.contains(p.0)) {
+                return Some(Expr::Num(0.0));
+            }
+            match x {
+                Expr::Apply { name, args, .. } if names.contains(name) && args.len() > 1 => {
+                    let v: Vec<String> = args.iter().filter_map(|a| if let Expr::Var(v) = a { Some(v.clone()) } else { None }).collect();
+                    if v.len() == args.len() && (1..v.len()).all(|k| !v[..k].contains(&v[k])) {
+                        plain.borrow_mut().push((name.clone(), v));
+                    }
+                }
+                Expr::Index { name, index } if names.contains(name) => {
+                    bare.set(true);
+                    seen.borrow_mut().extend(letters_of(index).unwrap_or_else(|| vec!["?".into()]));
+                }
+                Expr::Binder { op, var, .. } if op == "diff" => seen.borrow_mut().push(var.clone()),
+                Expr::Var(v) if names.contains(v) => bare.set(true),
+                _ => {}
+            }
+            None
+        });
+        let mut seen = seen.into_inner();
+        order(&mut seen);
+        (seen, bare.get())
+    };
+    let ((a, p), (b, q)) = (used(l), used(r));
+    let plain = plain.into_inner();
+    if (p || q) && (a != b || a.is_empty() || a.iter().any(|v| !matches!(v.as_str(), "x" | "y" | "z" | "t"))) {
+        return None;
+    }
+    let failed = std::cell::Cell::new(false);
+    let count = |name: &str, index: &Expr, size: usize| -> Option<Expr> {
+        let by = letters_of(index)?;
+        let slots = match plain.iter().find(|x| x.0 == name && x.1.len() == size) {
+            Some(x) => x.1.clone(),
+            None if size == 2 && by.iter().any(|v| v == "t") => vec!["x".into(), "t".into()],
+            None => ["x", "y", "z"][..size.min(3)].iter().map(|v| v.to_string()).collect(),
+        };
+        let mut out = vec![0.0; size];
+        for v in &by {
+            *out.get_mut(slots.iter().position(|s| s == v)?)? += 1.0;
+        }
+        Some(Expr::Tuple(out.into_iter().map(Expr::Num).collect()))
+    };
+    let turn = |e: &Expr| {
+        fn go(e: &Expr, f: &dyn Fn(&Expr, &dyn Fn(&Expr) -> Expr) -> Option<Expr>) -> Expr {
+            e.rewrite(&|x| f(x, &|y| go(y, f)))
+        }
+        go(e, &|x, inner| match x {
+            Expr::Op { .. } if placed(x).is_some_and(|p| names.contains(p.0)) => {
+                let (name, index, at) = placed(x)?;
+                let Some(order) = count(name, index, at.len()) else {
+                    failed.set(true);
+                    return None;
+                };
+                Some(Expr::Op { op: PARTIAL.into(), args: [Expr::Var(name.clone()), order].into_iter().chain(at.iter().map(inner)).collect() })
+            }
+            Expr::Index { name, index } if names.contains(name) => {
+                let by = letters_of(index)?;
+                let order = a.iter().map(|v| Expr::Num(by.iter().filter(|b| *b == v).count() as f64)).collect();
+                Some(Expr::Op { op: PARTIAL.into(), args: [Expr::Var(name.clone()), Expr::Tuple(order)].into_iter().chain(a.iter().map(|v| Expr::Var(v.clone()))).collect() })
+            }
+            Expr::Var(v) if names.contains(v) => Some(Expr::Apply { name: v.clone(), primes: 0, args: a.iter().map(|v| Expr::Var(v.clone())).collect() }),
+            _ => None,
+        })
+    };
+    let out = (turn(l), turn(r));
+    (!failed.get()).then_some(out)
+}
+
+/// 画面が $x(t)$ を `x`、$x'(t)$ を `x'` と略した連鎖律の行 `@diff( t) f(x,y)=…x'…` で、座標を t の関数に戻す
+fn restored(text: &str) -> Option<String> {
+    let s = Scan::new(text)?;
+    let by = (0..s.len_tokens()).find(|k| matches!(s.tok(*k), Some(Tok::Op(o)) if o == "diff")).and_then(|k| var(&s, k + 2))?;
+    let coordinate = |k: usize| var(&s, k).filter(|v| matches!(v.as_str(), "x" | "y" | "z") && *v != by);
+    // 偏微分の行 @diff(x) z … @diff(y) z の座標は、互いに関係が無い
+    if (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && var(&s, k + 2).is_some_and(|v| v != by)) {
+        return None;
+    }
+    // x' か @diff(t) x がある
+    let moving = (0..s.len_tokens()).any(|k| coordinate(k).is_some() && (s.tok(k + 1) == Some(&Tok::Prime) || k > 3 && s.tok(k - 1) == Some(&Tok::RParen) && s.tok(k - 3) == Some(&Tok::LParen) && matches!(s.tok(k - 4), Some(Tok::Op(o)) if o == "diff")));
+    if !moving {
+        return None;
+    }
+    let mut inside = vec![false; s.len_tokens()];
+    for k in 0..s.len_tokens() {
+        // 添字 f_(x) と、微分の文字は、そのまま
+        if s.tok(k) == Some(&Tok::Sub) || matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") {
+            if let Some(end) = s.close(k + 1) {
+                inside[k..=end].iter_mut().for_each(|x| *x = true);
+            }
+        }
+    }
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if inside[k] || coordinate(k).is_none() {
+            continue;
+        }
+        let after = s.after_primes(k);
+        if s.tok(after) == Some(&Tok::LParen) {
+            return None;
+        }
+        out += &s.chars(from, s.end(after - 1));
+        out += &format!("({})", crate::views::written(&by));
+        from = s.end(after - 1);
+    }
+    Some(out + &s.chars(from, s.len()))
 }
 
 /// 微分の中身が、関数の値 1 つ $f(x)$ でなく、積・合成などの式になっているか
@@ -204,31 +384,56 @@ fn differentiates(e: &Expr, names: &[String]) -> bool {
                 }
                 inside = body;
             }
-            let plain = matches!(inside, Expr::Apply { args, .. } if args.iter().all(|a| matches!(a, Expr::Var(_))));
+            let plain = value_of(inside).is_some_and(|(_, args)| args.iter().all(|a| matches!(a, Expr::Var(_))));
             let (_, any) = (calls(inside, names), std::cell::Cell::new(false));
             inside.rewrite(&|y| {
-                any.set(any.get() || matches!(y, Expr::Apply { name, .. } if names.contains(name)));
+                any.set(any.get() || value_of(y).is_some_and(|v| names.contains(v.0)));
                 None
             });
-            hit.set(hit.get() || op == "diff" && !plain && any.get() || op == "int" && any.get());
+            hit.set(hit.get() || op == "diff" && !plain && any.get() || matches!(op.as_str(), "int" | "lim") && any.get());
         }
         None
     });
     hit.get()
 }
 
-/// 積分の外に、座標での値 $f(x)$ があるか
+/// 積分・極限の外に、座標での値 $f(x)$・$f(x,y)$ があるか（関数を求める方程式かもしれない）
 fn lone(e: &Expr, names: &[String]) -> bool {
     let hit = std::cell::Cell::new(false);
     e.rewrite(&|x| match x {
-        Expr::Binder { op, .. } if op == "int" => Some(Expr::Num(0.0)),
+        Expr::Binder { op, .. } if matches!(op.as_str(), "int" | "lim") => Some(Expr::Num(0.0)),
         Expr::Apply { name, args, .. } if names.contains(name) => {
-            hit.set(hit.get() || matches!(args.first(), Some(Expr::Var(v)) if matches!(v.as_str(), "x" | "y" | "z" | "t" | "s")));
+            hit.set(hit.get() || args.iter().all(|a| matches!(a, Expr::Var(v) if matches!(v.as_str(), "x" | "y" | "z" | "t" | "s"))));
             None
         }
         _ => None,
     });
     hit.get()
+}
+
+/// 関数 `n` の引数の数
+fn size_of(e: &Expr, n: &str) -> Option<usize> {
+    let size = std::cell::Cell::new(None);
+    e.rewrite(&|x| {
+        if let Some((_, args)) = value_of(x).filter(|v| v.0 == n) {
+            size.set(Some(args.len()));
+        }
+        None
+    });
+    size.get()
+}
+
+/// 反例に入れる、2 変数・3 変数の関数と書き方
+fn several(k: usize, size: usize) -> Option<(Expr, &'static str)> {
+    const TWO: [(&str, &str); 3] = [("s^2*t+t^3", "s²t + t³"), ("s*t^2+s", "st² + s"), ("s^3+s*t", "s³ + st")];
+    const THREE: [(&str, &str); 3] = [("s^2*t+t*r^2", "s²t + tr²"), ("s*t*r+s", "str + s"), ("s^3+t^2*r", "s³ + t²r")];
+    let (body, text) = match size {
+        2 => TWO[k % 3],
+        3 => THREE[k % 3],
+        _ => return None,
+    };
+    let e = crate::parser::parse(body).ok()?;
+    Some((e.substitute(&|v| ["s", "t", "r"].iter().position(|n| *n == v).map(|j| Expr::Var(SLOTS[j].into()))), text))
 }
 
 /// 具体的な関数を入れて、両辺の値がはっきり違う点。文と一緒に
@@ -244,7 +449,7 @@ fn example(l: &Expr, r: &Expr, names: &[String], params: &Params) -> Option<Stri
     free.retain(|v| !params.contains_key(v) && !names.contains(v));
     for turn in 0..choices.len() {
         let pick = |n: &str| names.iter().position(|m| m == n).map(|k| &choices[(k + turn) % choices.len()]);
-        let Some((a, b)) = crate::antiderivatives::general_filled(l, r, names, params, &|n| pick(n).map(|c| c.0.clone())) else { continue };
+        let Some((a, b)) = crate::antiderivatives::general_filled(l, r, names, params, &|n, size| if size == 1 { pick(n).map(|c| c.0.clone()) } else { several(names.iter().position(|m| m == n)? + turn, size).map(|c| c.0) }) else { continue };
         for shift in 0..3 {
             let at: Vec<(String, f64)> = free.iter().enumerate().map(|(k, v)| (v.clone(), ((k + shift) % 3 + 1) as f64)).collect();
             let value = |e: &Expr| -> Option<f64> {
@@ -257,7 +462,15 @@ fn example(l: &Expr, r: &Expr, names: &[String], params: &Params) -> Option<Stri
             };
             let (Some(p), Some(q)) = (value(&a), value(&b)) else { continue };
             if (p - q).abs() > 1e-6 * (1.0 + p.abs().max(q.abs())) {
-                let functions = names.iter().filter_map(|n| Some(format!("{}(s) = {}", crate::expand::screen_name(n), pick(n)?.1))).collect::<Vec<_>>().join("、");
+                let functions = names.iter().filter_map(|n| {
+                    let name = crate::expand::screen_name(n);
+                    let size = size_of(l, n).or_else(|| size_of(r, n))?;
+                    if size == 1 {
+                        return Some(format!("{name}(s) = {}", pick(n)?.1));
+                    }
+                    let (_, text) = several(names.iter().position(|m| m == n)? + turn, size)?;
+                    Some(format!("{name}({}) = {text}", ["s, t", "s, t, r"][size - 2]))
+                }).collect::<Vec<_>>().join("、");
                 let point = at.iter().map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
                 let text = |v: f64| crate::critical::num_text(v);
                 let point = if point.is_empty() { point } else { format!("{point} で") };
@@ -268,37 +481,193 @@ fn example(l: &Expr, r: &Expr, names: &[String], params: &Params) -> Option<Stri
     None
 }
 
-pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+/// 関数 1 つの導関数 $f^{(n)}(x)$（$\frac{d^n}{dx^n}f(x)$ も）の、名前・階数・文字
+fn derivative_of(e: &Expr) -> Option<(String, u8, String)> {
+    match e {
+        Expr::Apply { name, primes, args } => match args.as_slice() {
+            [Expr::Var(v)] => Some((name.clone(), *primes, v.clone())),
+            _ => None,
+        },
+        Expr::Binder { op, var, args, body } if op == "diff" => {
+            let times = match args.as_slice() {
+                [] => 1,
+                [Expr::Num(k)] if (1.0..=6.0).contains(k) && k.fract() == 0.0 => *k as u8,
+                _ => return None,
+            };
+            derivative_of(body).filter(|d| d.2 == *var).map(|(n, k, v)| (n, k + times, v))
+        }
+        _ => None,
+    }
+}
+
+/// 決めていない関数の条件の行
+#[derive(Default)]
+struct Conditions {
+    /// $F'(x)=f(x)$ の f は、F′ のこと
+    aliases: Vec<Given>,
+    /// $f''(x)=-f(x)$
+    rules: Vec<Rule>,
+    /// どちらにも読めない条件（$f(0)=1$・$f''+f=0$）があるか。あれば「一般には偽」とは言わない
+    more: bool,
+}
+
+/// 条件の行の両辺を読む
+fn conditions(rows: Vec<(Expr, Expr)>, names: &[String], given: &[Given]) -> Option<Conditions> {
+    let mut out = Conditions::default();
+    let mut left = rows;
+    loop {
+        let mut found = None;
+        for (k, (l, r)) in left.iter().enumerate() {
+            let (l, r) = (inlined(l, &out.aliases, 0)?, inlined(r, &out.aliases, 0)?);
+            if let (Some((p, n, v)), Some((q, 0, w))) = (derivative_of(&l), derivative_of(&r)) {
+                if n > 0 && p != q && v == w && names.contains(&q) && out.aliases.iter().all(|a| a.name != q && a.name != p) {
+                    found = Some((k, Given { name: q, args: vec![v.clone()], bare: false, body: Expr::Apply { name: p, primes: n, args: vec![Expr::Var(v)] } }));
+                    break;
+                }
+            }
+        }
+        let Some((k, alias)) = found else { break };
+        left.remove(k);
+        out.aliases.push(alias);
+    }
+    for (l, r) in &left {
+        let (l, r) = (inlined(l, &out.aliases, 0)?, inlined(r, &out.aliases, 0)?);
+        // f''+f=0 は、いちばん高い階の導関数について解く
+        let (l, r) = if derivative_of(&l).is_some_and(|d| d.1 > 0) { (l, r) } else { solved(&l, &r).unwrap_or((l, r)) };
+        match derivative_of(&l) {
+            Some((name, order, var)) if order > 0 && names.contains(&name) && given.iter().all(|g| g.name != name) && out.rules.iter().all(|x| x.name != name) => out.rules.push(Rule { name, order, var, body: r }),
+            _ => out.more = true,
+        }
+    }
+    // 右辺に、同じかより高い階のあるものは、書き直しが終わらない
+    let ends = |rule: &Rule| {
+        let ok = std::cell::Cell::new(true);
+        rule.body.rewrite(&|x| {
+            let high = match x {
+                Expr::Binder { .. } => true,
+                Expr::Apply { name, primes, args } => out.rules.iter().any(|r| r.name == *name && (*primes >= r.order || args.len() != 1)),
+                _ => false,
+            };
+            ok.set(ok.get() && !high);
+            None
+        });
+        ok.get()
+    };
+    if !out.rules.iter().all(ends) {
+        out.rules.clear();
+        out.more = true;
+    }
+    Some(out)
+}
+
+/// 合成 $(f\circ g)'(x)$・$(f'\circ g)(x)$・$(f\circ g)'=(f'\circ g)g'$ を、値の式に
+fn composed(text: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(text)?;
+    let letter = |k: usize| var(&s, k).filter(|n| crate::antiderivatives::GENERAL.contains(&n.as_str()) && !taken(sheet, n));
+    // 括弧の始まり → 終わり・中の名前（′ つき）
+    let group = |k: usize| -> Option<(usize, Vec<String>)> {
+        let end = s.close(k).filter(|_| s.tok(k) == Some(&Tok::LParen))?;
+        let (mut at, mut names) = (k + 1, Vec::new());
+        loop {
+            letter(at)?;
+            let after = s.after_primes(at);
+            names.push(s.chars(s.start(at), s.end(after - 1)));
+            if after == end {
+                return (names.len() > 1).then_some((end, names));
+            }
+            if s.tok(after) != Some(&Tok::Compose) {
+                return None;
+            }
+            at = after + 1;
+        }
+    };
+    if !(0..s.len_tokens()).any(|k| group(k).is_some()) {
+        return None;
+    }
+    let bare = !(0..s.len_tokens()).any(|k| letter(k).is_some() && s.tok(s.after_primes(k)) == Some(&Tok::LParen));
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        if let Some((end, names)) = group(k) {
+            let after = s.after_primes(end);
+            let times = after - end - 1;
+            let (arg, last) = match s.close(after).filter(|_| s.tok(after) == Some(&Tok::LParen)) {
+                Some(c) => (s.chars(s.end(after), s.start(c)), c),
+                None => ("x".to_string(), after - 1),
+            };
+            let whole = names.iter().rev().fold(arg.clone(), |inner, n| format!("{n}({inner})"));
+            out += &s.chars(from, s.start(k));
+            // 導関数は、文字 1 つの点でだけ
+            if times > 0 {
+                Scan::new(&arg).filter(|a| a.len_tokens() == 1 && var(a, 0).is_some())?;
+                out += &format!("(@diff({arg},{times}) {whole})");
+            } else {
+                out += &format!("({whole})");
+            }
+            from = s.end(last);
+            k = last + 1;
+            continue;
+        }
+        if bare && letter(k).is_some() {
+            let after = s.after_primes(k);
+            out += &s.chars(from, s.end(after - 1));
+            out += "(x)";
+            from = s.end(after - 1);
+            k = after;
+            continue;
+        }
+        k += 1;
+    }
+    out += &s.chars(from, s.len());
+    Some(out)
+}
+
+/// 条件の行があって決まる行だけの答え
+pub(super) fn conditional(line: &str, sheet: &Sheet) -> Option<String> {
+    let known = |l: &String| l.contains('\'') || l.contains("@diff(");
+    if !sheet.lines.iter().any(known) {
+        return None;
+    }
+    let mut under = false;
+    judged(line, sheet, &mut Vec::new(), &mut under).filter(|_| under)
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    Ok(judged(line, sheet, notes, &mut false))
+}
+
+fn judged(line: &str, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) -> Option<String> {
     let mut rest = line.trim();
-    if !rest.contains('=') || !rest.contains(['\'', '_']) && !rest.contains("@diff(") && !rest.contains("@int") || rest.starts_with("@arrow") {
-        return Ok(None);
+    if !rest.contains('=') || !rest.contains(['\'', '_']) && !rest.contains("@diff(") && !rest.contains("@int") && !rest.contains("@lim(") || rest.starts_with("@arrow") {
+        return None;
     }
     // ∀x,t∈ℝ は、あってもなくても同じ
     let mut everywhere = true;
     while let Some(r) = rest.strip_prefix("@forall(") {
-        let Some(end) = crate::views::set_of_sets::matching(&rest["@forall".len()..]) else { return Ok(None) };
+        let Some(end) = crate::views::set_of_sets::matching(&rest["@forall".len()..]) else { return None };
         let head = &r[..end - 1];
         everywhere &= head.split_once('∈').is_none_or(|(_, set)| matches!(set.trim(), "ℝ" | "(0,∞)" | "[0,∞)"));
         rest = r[end..].trim_start();
     }
     // 決めていない H(x) は、階段関数（$H'(x)=\delta(x)$）
     if crate::antiderivatives::general_names(rest).iter().any(|n| n == "H" && !taken(sheet, n)) || rest.contains("dirac") {
-        return Ok(None);
+        return None;
     }
     // 積分の範囲の不等式・端の差を先に開く
     let opened = if rest.contains("@evaldiff(") || rest.contains("@intset(") {
         if crate::antiderivatives::general_names(rest).iter().all(|n| taken(sheet, n)) {
-            return Ok(None);
+            return None;
         }
         plain_integrals(rest)
     } else {
         Some(rest.to_string())
     };
-    let Some(rest) = opened else { return Ok(None) };
-    if rest.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;,⟦[".contains(c)) && !rest.contains("@diff(") && !rest.contains("@int(") || rest.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;⟦[".contains(c)) || rest.contains("@forall") || rest.contains("@exists") || rest.contains("@lim(") || rest.contains("∞") || rest.contains("@int(") && !crate::generic::Scan::new(&rest).is_some_and(|s| definite(&s)) {
-        return Ok(None);
+    let Some(rest) = opened else { return None };
+    if rest.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;,⟦[".contains(c)) && !rest.contains("@diff(") && !rest.contains("@int(") && !rest.contains("@lim(") && !rest.contains("_(") || rest.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;⟦[".contains(c)) || rest.contains("@forall") || rest.contains("@exists") || rest.contains("∞") || rest.contains("@int(") && !crate::generic::Scan::new(&rest).is_some_and(|s| definite(&s) || indefinite(&s)) {
+        return None;
     }
-    Ok(told(&rest, line, everywhere, sheet))
+    let rest = restored(&rest).unwrap_or(rest);
+    let rest = composed(&rest, sheet).unwrap_or(rest);
+    told(&rest, line, everywhere, sheet, notes, under)
 }
 
 /// 部分積分の $[f(x)g(x)]_a^b$（`@evaldiff(式,a,b)`）を端の値の差に、長方形の上の積分 $\iint_{[0,1]^2}$ をくり返しの積分に
@@ -346,12 +715,68 @@ fn definite(s: &Scan) -> bool {
     (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Op(o)) if o == "int")).all(|k| s.close(k + 1).is_some_and(|end| s.arguments(k + 1, end).len() == 3 && var(s, k + 2).is_some()))
 }
 
-fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet) -> Option<String> {
+/// 偏導関数 $f_x(a,b)$・$f_{xy}$ の形で使っている、関数の名前の文字（$f_t(x)$ は番号 t の関数の列かもしれない）
+fn indexed(text: &str) -> Vec<String> {
+    let Some(s) = Scan::new(text) else { return Vec::new() };
+    let mut out: Vec<String> = Vec::new();
+    for k in 0..s.len_tokens() {
+        // 後ろに引数の無い f_(xy) は、1 つの名前として読まれる
+        if let Some((n, by)) = var(&s, k).as_deref().and_then(|v| v.split_once('_')) {
+            if crate::antiderivatives::GENERAL.contains(&n) && by.len() > 1 && by.chars().all(|c| "xyzt".contains(c)) && !out.iter().any(|o| o == n) {
+                out.push(n.to_string());
+            }
+            continue;
+        }
+        let Some(n) = var(&s, k).filter(|n| s.tok(k + 1) == Some(&Tok::Sub) && crate::antiderivatives::GENERAL.contains(&n.as_str())) else { continue };
+        let Some(end) = s.close(k + 2) else { continue };
+        let by: Option<Vec<String>> = (k + 3..end).map(|j| var(&s, j)).collect();
+        let Some(by) = by.map(|v| v.concat()).filter(|b| !b.is_empty() && b.chars().all(|c| "xyzt".contains(c))) else { continue };
+        let size = if s.tok(end + 1) == Some(&Tok::LParen) { s.close(end + 1).map_or(0, |last| s.arguments(end + 1, last).len()) } else { by.len() };
+        if size > 1 && !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+/// 左辺が 1 つの不定積分 `@int(x)(…)` で、ほかに積分の無い行か（条件の行 $F'(x)=f(x)$ の下で読む）
+fn indefinite(s: &Scan) -> bool {
+    let sign = |k: usize| matches!(s.tok(k), Some(Tok::Op(o)) if o == "int");
+    sign(0) && s.close(1) == Some(3) && !(1..s.len_tokens()).any(sign)
+}
+
+/// 引数を書かない条件の行 f'=g に、引数 x を補う
+fn with_argument(text: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(text)?;
+    let letter = |k: usize| var(&s, k).is_some_and(|n| crate::antiderivatives::GENERAL.contains(&n.as_str()) && !taken(sheet, &n));
+    if (0..s.len_tokens()).any(|k| letter(k) && s.tok(s.after_primes(k)) == Some(&Tok::LParen)) {
+        return None;
+    }
+    let (mut out, mut from) = (String::new(), 0);
+    for k in (0..s.len_tokens()).filter(|k| letter(*k)) {
+        let end = s.end(s.after_primes(k) - 1);
+        out += &format!("{}(x)", s.chars(from, end));
+        from = end;
+    }
+    Some(out + &s.chars(from, s.len()))
+}
+
+fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) -> Option<String> {
     // 使う定義の行（右辺に、決めていない関数のあるものと、そこから使うもの）
-    let unknown = |t: &str| -> Vec<String> { crate::antiderivatives::general_names(t).into_iter().filter(|n| !taken(sheet, n)).collect() };
+    let unknown = |t: &str| -> Vec<String> { 
+        let mut all = crate::antiderivatives::general_names(t);
+        all.retain(|n| !taken(sheet, n));
+        // f_(xy)=f_(yx) の行そのものは、f を決めていない
+        all.extend(indexed(t).into_iter().filter(|n| !sheet.params.contains_key(n) && !sheet.lines.iter().any(|l| l.trim() != line.trim() && super::decides(l, n))));
+        all.sort();
+        all.dedup();
+        all
+    };
     let mut names = unknown(&primes(rest, sheet)?);
     let mut rows: Vec<(String, Vec<String>, bool, String)> = Vec::new();
-    for l in sheet.lines.iter().filter(|l| l.trim() != line.trim() && !l.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;⟦[@".contains(c))) {
+    let mut asked: Vec<(String, String)> = Vec::new();
+    let plain = |l: &str| !l.contains('@') || !l.replace("@int(", "").replace("@diff(", "").contains('@') && Scan::new(l).is_some_and(|s| definite(&s));
+    for l in sheet.lines.iter().filter(|l| l.trim() != line.trim() && !l.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;⟦[".contains(c)) && plain(l)) {
         let Some((left, right)) = l.split_once('=').filter(|(_, r)| !r.contains('=')) else { continue };
         let head = crate::parser::definition_head(l).filter(|h| !h.1.is_empty());
         let (name, args, bare) = match head {
@@ -359,6 +784,11 @@ fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet) -> Option<Strin
             None => (crate::views::unwritten(left.trim()), vec!["x".to_string(), "y".to_string()], true),
         };
         if !Scan::new(left).is_some_and(|s| s.len_tokens() == 1 || !bare) {
+            // 関数の条件の行 F'(x)=f(x)・f'=g・f(0)=1
+            let whole = with_argument(l, sheet).unwrap_or_else(|| l.clone());
+            if let Some((a, b)) = whole.split_once('=').filter(|_| !unknown(&whole).is_empty()) {
+                asked.push((a.trim().into(), b.trim().into()));
+            }
             continue;
         }
         for n in unknown(right) {
@@ -368,6 +798,20 @@ fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet) -> Option<Strin
         }
         rows.push((name, args, bare, right.trim().to_string()));
     }
+    // この行の関数に関わる条件だけ
+    let mut kept: Vec<(String, String)> = Vec::new();
+    while let Some(k) = asked.iter().position(|c| unknown(&format!("({})-({})", c.0, c.1)).iter().any(|n| names.contains(n))) {
+        let c = asked.remove(k);
+        for n in unknown(&format!("({})-({})", c.0, c.1)) {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        kept.push(c);
+    }
+    // f''=-f のように引数を書かない行も、条件があれば f(x) と読む
+    let whole = if kept.is_empty() { None } else { with_argument(rest, sheet).filter(|_| !rest.contains(")'")) };
+    let rest = whole.as_deref().unwrap_or(rest);
     let uses = |n: &str| Scan::new(rest).is_some_and(|s| (0..s.len_tokens()).any(|k| var(&s, k).is_some_and(|v| v == n || v.split_once('_').is_some_and(|x| x.0 == n))));
     if names.is_empty() || !rows.iter().any(|r| uses(&r.0) && !unknown(&r.3).is_empty()) && unknown(&primes(rest, sheet)?).is_empty() {
         return None;
@@ -386,14 +830,53 @@ fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet) -> Option<Strin
     let known: Vec<String> = rows.iter().filter(|r| !r.2).map(|r| r.0.clone()).chain(names.iter().cloned()).collect();
     let parse = |t: &str| crate::parser::parse_with(t, &known).ok();
     let given: Vec<Given> = rows.iter().filter_map(|(name, args, bare, right)| Some(Given { name: name.clone(), args: args.clone(), bare: *bare, body: parse(&primes(right, sheet)?)? })).collect();
+    let mut given = given;
+    let mut rows = Vec::new();
+    let mut more = false;
+    for (a, b) in &kept {
+        let (Some(a), Some(b)) = (parse(a), parse(b)) else {
+            more = true;
+            continue;
+        };
+        // 公式 (fg)'=f'g+fg' の行は、条件ではない
+        let formula = derivative_of(&a).is_none() && matches!(&a, Expr::Binder { op, .. } if op == "diff");
+        if !formula && crate::antiderivatives::general(&a, &b, &names, &Params::new(), &[]) != Some(true) {
+            rows.push((a, b));
+        }
+    }
+    let Conditions { aliases, rules, more: other } = conditions(rows, &names, &given)?;
+    more |= other;
+    let conditional = !aliases.is_empty() || !rules.is_empty();
+    *under = conditional;
+    // 決めた関数 p(x)=f(x)² についての文か（関数を求める方程式ではない）
+    let about = rows_used(&given, rest);
+    given.extend(aliases);
     let text = subscripts(&primes(rest, sheet)?, &given)?;
     let (l, r) = text.split_once('=').filter(|(_, r)| !r.contains('='))?;
-    let (l, r) = (inlined(&parse(l)?, &given, 0)?, inlined(&parse(r)?, &given, 0)?);
+    let (l, r) = (parse(l)?, parse(r)?);
+    // それ自身が条件の行なら、「一般には偽」とは言わない
+    more |= derivative_of(&l).is_some_and(|d| d.1 > 0 && names.contains(&d.0));
+    let (l, r) = (inlined(&l, &given, 0)?, inlined(&r, &given, 0)?);
+    // ∫f(g(x))g'(x)dx=F(g(x))+C は、右辺の微分が中身と同じか
+    let (l, r) = match l {
+        Expr::Binder { op, var, args, body } if op == "int" && args.is_empty() => {
+            if !conditional {
+                return None;
+            }
+            (*body, Expr::Binder { op: "diff".into(), var, args: Vec::new(), body: Box::new(r) })
+        }
+        l => (l, r),
+    };
+    // lim_{x→a}f(x)=f(a) は、f が連続であること（公式ではない）
+    if [&l, &r].iter().any(|e| matches!(e, Expr::Binder { op, body, .. } if op == "lim" && value_of(body).is_some())) {
+        return None;
+    }
+    let (l, r) = partials(&l, &r, &names)?;
     // 残った名前のうち、使っている関数だけ
     let used = |n: &String| [&l, &r].iter().any(|e| {
         let hit = std::cell::Cell::new(false);
         e.rewrite(&|x| {
-            hit.set(hit.get() || matches!(x, Expr::Apply { name, .. } if name == n));
+            hit.set(hit.get() || value_of(x).is_some_and(|v| v.0 == n));
             None
         });
         hit.get()
@@ -402,33 +885,97 @@ fn told(rest: &str, line: &str, everywhere: bool, sheet: &Sheet) -> Option<Strin
     let (left, right) = (calls(&l, &names), calls(&r, &names));
     if names.is_empty() || !left.0 || !right.0 || !(differentiates(&l, &names) || differentiates(&r, &names)) {
         // $\frac{d^2}{dx^2}f(x)=f''(x)$ は、書き方を変えただけの真の式
-        let same = !names.is_empty() && left.0 && right.0 && crate::antiderivatives::general(&l, &r, &names, &Params::new()) == Some(true);
-        return same.then(|| agreed(&names));
+        let same = !names.is_empty() && left.0 && right.0 && crate::antiderivatives::general(&l, &r, &names, &Params::new(), &rules) == Some(true);
+        return same.then(|| agreed(&names, conditional));
     }
     // スライダーの値によらない公式か、今の値でか
-    let truth = match crate::antiderivatives::general(&l, &r, &names, &Params::new()) {
-        Some(true) => return Some(agreed(&names)),
+    let truth = match crate::antiderivatives::general(&l, &r, &names, &Params::new(), &rules) {
+        Some(true) => return Some(agreed(&names, conditional)),
         first if sheet.params.is_empty() => first,
-        _ => crate::antiderivatives::general(&l, &r, &names, sheet.params),
+        _ => crate::antiderivatives::general(&l, &r, &names, sheet.params, &rules),
     };
     // 積 ∫fg の残る定積分の等式は、式の計算で決まらなくても、反例が見つかれば偽
     let truth = match truth {
-        None if rest.contains("@int(") => false,
+        None if rest.contains("@int(") && rules.is_empty() => false,
         t => t?,
     };
     if truth {
-        return Some(agreed(&names));
+        return Some(agreed(&names, conditional));
     }
-    // f(x) = 1 + ∫_0^x f(t) dt は、関数を求める積分方程式
-    let integral = rest.contains("@int(");
-    if !everywhere || !integral && !(names.len() > 1 || left.1 || right.1) || integral && [&l, &r].iter().any(|e| lone(e, &names)) {
+    if more || !everywhere {
         return None;
     }
+    // f(x) = 1 + ∫_0^x f(t) dt は、関数を求める積分方程式
+    let integral = rest.contains("@int(") || rest.contains("@lim(");
+    // 積や合成を微分した左辺 (xf(x))''=… は、関数が 1 つでも、展開の公式の形
+    let expanded = matches!(&l, Expr::Binder { op, .. } if op == "diff") && expands(&l, &r, &names);
+    if !integral && !(names.len() > 1 || left.1 || right.1 || expanded || about || !rules.is_empty()) || integral && !about && [&l, &r].iter().any(|e| lone(e, &names)) {
+        return None;
+    }
+    if !rules.is_empty() {
+        let shown = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
+        return Some(answer(Answer { kind: format!("一般には成り立たない（偽）。条件の行を満たす {shown} でも、1 つの点での値を選ぶと左右が違う"), latex: String::new() }));
+    }
     let why = example(&l, &r, &names, sheet.params)?;
+    if !integral && names.len() == 1 && !left.1 && !right.1 {
+        notes.push(format!("{} を求める方程式としては解いていません", crate::expand::screen_name(&names[0])));
+    }
     Some(answer(Answer { kind: format!("一般には成り立たない（偽）。{why}"), latex: String::new() }))
 }
 
-fn agreed(names: &[String]) -> String {
+/// $(xf)'=f+xf'$・$(f^n)'=nf^{n-1}f'$ のような、積・べきの微分を開く公式の形か。
+/// $(x^2f'(x))'=-f(x)$・$(xf)'=x^2f$ は、関数を求める方程式
+fn expands(l: &Expr, r: &Expr, names: &[String]) -> bool {
+    let found = |e: &Expr, test: &dyn Fn(&Expr) -> bool| {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            hit.set(hit.get() || test(x));
+            None
+        });
+        hit.get()
+    };
+    let plain = |x: &Expr| matches!(x, Expr::Apply { name, primes: 0, .. } if names.contains(name));
+    let slope = |x: &Expr| matches!(x, Expr::Apply { name, primes, .. } if *primes > 0 && names.contains(name)) || matches!(x, Expr::Binder { op, .. } if op == "diff");
+    let curved = |x: &Expr| match x {
+        Expr::Bin(BinOp::Pow, a, _) => found(a, &plain),
+        Expr::Bin(BinOp::Div, _, b) => found(b, &plain),
+        _ => false,
+    };
+    found(l, &plain) && crate::antiderivatives::mentions(r, names) && (found(r, &slope) || found(l, &curved))
+}
+
+/// 決めた名前のどれかを、行が使っているか
+fn rows_used(given: &[Given], rest: &str) -> bool {
+    Scan::new(rest).is_some_and(|s| (0..s.len_tokens()).filter_map(|k| var(&s, k)).any(|v| given.iter().any(|g| !g.bare && g.name == v)))
+}
+
+/// 和の 1 つの項が $\pm f^{(n)}(x)$ なら、移項して $f^{(n)}(x)=\dots$ に
+fn solved(l: &Expr, r: &Expr) -> Option<(Expr, Expr)> {
+    fn terms(e: &Expr, minus: bool, out: &mut Vec<(bool, Expr)>) {
+        match e {
+            Expr::Bin(BinOp::Add, a, b) => {
+                terms(a, minus, out);
+                terms(b, minus, out);
+            }
+            Expr::Bin(BinOp::Sub, a, b) => {
+                terms(a, minus, out);
+                terms(b, !minus, out);
+            }
+            Expr::Neg(a) => terms(a, !minus, out),
+            e => out.push((minus, e.clone())),
+        }
+    }
+    let mut list = Vec::new();
+    terms(l, false, &mut list);
+    terms(r, true, &mut list);
+    let k = (0..list.len()).filter(|k| derivative_of(&list[*k].1).is_some_and(|d| d.1 > 0)).max_by_key(|k| derivative_of(&list[*k].1).map(|d| d.1))?;
+    let (minus, head) = list.remove(k);
+    let body = list.into_iter().fold(Expr::Num(0.0), |sum, (m, e)| if m == minus { crate::diff::sub(sum, e) } else { crate::diff::add(sum, e) });
+    Some((head, body))
+}
+
+fn agreed(names: &[String], conditional: bool) -> String {
     let shown = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
-    answer(Answer { kind: format!("成り立つ（真）。必要な回数だけ微分できる関数なら、どんな {shown} でも、両辺が決まる所で等しい"), latex: String::new() })
+    let which = if conditional { "条件の行を満たす関数" } else { "必要な回数だけ微分できる関数" };
+    answer(Answer { kind: format!("成り立つ（真）。{which}なら、どんな {shown} でも、両辺が決まる所で等しい"), latex: String::new() })
 }

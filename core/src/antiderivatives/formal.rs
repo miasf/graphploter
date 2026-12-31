@@ -15,10 +15,20 @@ use crate::parser::Expr;
 /// 決めていない関数の名前として読む文字
 pub(super) const LETTERS: [&str; 10] = ["f", "g", "h", "F", "G", "H", "phi", "varphi", "psi", "u"];
 
+/// 条件の行 $f^{(n)}(v)=\text{body}$（例: $f''(x)=-f(x)$）。n 階以上の導関数を、低い階で書き直す
+#[derive(Debug, Clone)]
+pub(crate) struct Rule {
+    pub name: String,
+    pub order: u8,
+    pub var: String,
+    pub body: Expr,
+}
+
 struct Jet {
     name: String,
-    order: u8,
-    arg: Expr,
+    /// 引数ごとの、微分した回数
+    order: Vec<u8>,
+    args: Vec<Expr>,
     symbol: String,
 }
 
@@ -26,11 +36,12 @@ struct Jets<'a> {
     names: &'a [String],
     var: &'a str,
     params: &'a Params,
+    rules: &'a [Rule],
     calls: RefCell<Vec<Jet>>,
     /// 関数の値を、何回分の導関数として数えるか。1 なら $f=\Phi'$ の $\Phi$ から数えて、定積分 $\int_a^bf\,dx=\Phi(b)-\Phi(a)$ も計算する
     lift: u8,
     /// 残った定積分 $\int_a^b$（文字・中身・下の端・上の端・中身の積分の文字）
-    bounds: RefCell<Vec<(String, Expr, Expr, Expr, String)>>,
+    bounds: RefCell<Vec<(String, Term, Expr, Expr, String)>>,
     /// いま読んでいる定積分の入れ子の深さ
     nest: std::cell::Cell<usize>,
     /// 残った不定積分（中身・文字）
@@ -46,34 +57,106 @@ fn mark(nest: usize) -> String {
     label("sǀ", nest)
 }
 
+/// 偏導関数 $f_x(a,b)$: 名前・引数ごとの微分の回数（組）・引数
+pub(crate) const PARTIAL: &str = "partialǀof";
+
+/// 反例に入れる関数の、引数の文字
+pub(crate) const SLOTS: [&str; 4] = ["s′", "s′′", "s′′′", "s′′′′"];
+
 fn label(head: &str, k: usize) -> String {
     format!("{head}ǀ{}", k.to_string().chars().map(|c| (b'a' + (c as u8 - b'0')) as char).collect::<String>())
 }
 
 impl Jets<'_> {
-    fn call(&self, name: &str, order: u8, arg: &Expr) -> String {
+    fn call(&self, name: &str, order: &[u8], args: &[Expr]) -> String {
         // f(x−t) と f(−t+x) は同じ値
-        let same = |a: &Expr| a == arg || {
-            let gap = crate::diff::sub(a.clone(), arg.clone());
+        let equal = |a: &Expr, b: &Expr| a == b || {
+            let gap = crate::diff::sub(a.clone(), b.clone());
             let mut free = Vec::new();
             gap.collect_vars(&mut free);
             vanish::expr_with(&gap, self.params, &free).is_ok_and(|(t, asm)| matches!(vanish::decide(&t, &asm, &[], self.params), Zero::Always(_)))
         };
-        if let Some(j) = self.calls.borrow().iter().find(|j| j.name == name && j.order == order && same(&j.arg)) {
+        let same = |j: &&Jet| j.name == name && j.order == order && j.args.len() == args.len() && j.args.iter().zip(args).all(|(a, b)| equal(a, b));
+        if let Some(j) = self.calls.borrow().iter().find(same) {
             return j.symbol.clone();
         }
         let symbol = label("fǀj", self.calls.borrow().len());
-        self.calls.borrow_mut().push(Jet { name: name.into(), order, arg: arg.clone(), symbol: symbol.clone() });
+        self.calls.borrow_mut().push(Jet { name: name.into(), order: order.into(), args: args.into(), symbol: symbol.clone() });
         symbol
+    }
+
+    /// 関数の値の式。条件の行のある導関数は、低い階に直す
+    fn value(&self, name: &str, order: &[u8], args: &[Expr]) -> Option<Term> {
+        let rule = self.rules.iter().find(|r| r.name == name);
+        let ([times], [arg], Some(rule)) = (order, args, rule) else { return Some(Term::Sym(self.call(name, order, args))) };
+        let top = rule.order + self.lift;
+        if *times < top {
+            return Some(Term::Sym(self.call(name, order, args)));
+        }
+        let own = "rǀl";
+        let first = self.term(&crate::bound::put(&rule.body, &rule.var, &Expr::Var(own.into())))?;
+        let whole = (top..*times).try_fold(first, |t, _| self.slope(&t, own, 0))?;
+        self.moved(&whole, own, arg)
+    }
+
+    /// 式 `t` を表す文字
+    fn standing(&self, t: Term) -> Expr {
+        if let Term::Sym(s) = &t {
+            return Expr::Var(s.clone());
+        }
+        let symbol = label("fǀd", self.slopes.borrow().len());
+        self.slopes.borrow_mut().push((symbol.clone(), t));
+        Expr::Var(symbol)
+    }
+
+    fn jet(&self, symbol: &str) -> Option<(String, Vec<u8>, Vec<Expr>)> {
+        self.calls.borrow().iter().find(|j| j.symbol == symbol).map(|j| (j.name.clone(), j.order.clone(), j.args.clone()))
+    }
+
+    /// 式の文字 `v` を `to` にした値（関数の引数の中も）
+    fn moved(&self, t: &Term, v: &str, to: &Expr) -> Option<Term> {
+        let mut names = Vec::new();
+        crate::exact::solve::collect_syms(t, &mut names);
+        let mut now = t.clone();
+        for s in names {
+            if let Some((name, order, args)) = self.jet(&s).filter(|j| j.2.iter().any(|a| a.uses_var(v))) {
+                let args: Vec<Expr> = args.iter().map(|a| crate::bound::put(a, v, to)).collect();
+                now = crate::exact::diff::subst(&now, &s, &Term::Sym(self.call(&name, &order, &args)));
+                continue;
+            }
+            // 残った定積分の中身・端も
+            let bound = self.bounds.borrow().iter().find(|b| b.0 == s).cloned();
+            if let Some((_, body, lo, hi, mark)) = bound {
+                let inside = self.moved(&body, v, to)?;
+                let end = |e: &Expr| crate::bound::put(e, v, to);
+                let new = self.integrate(&inside, &end(&lo), &end(&hi), &mark)?;
+                now = crate::exact::diff::subst(&now, &s, &new);
+            }
+        }
+        Some(crate::exact::diff::subst(&now, v, &self.term(to)?))
     }
 
     /// 関数の値を文字にした式
     fn flat(&self, e: &Expr) -> Expr {
         e.rewrite(&|x| match x {
             Expr::Apply { name, primes, args } if self.names.contains(name) => match args.as_slice() {
-                [a] => Some(Expr::Var(self.call(name, *primes + self.lift, a))),
+                [_] => match self.value(name, &[*primes + self.lift], args) {
+                    Some(t) => Some(self.standing(t)),
+                    None => {
+                        self.stuck.set(true);
+                        None
+                    }
+                },
+                _ if *primes == 0 && self.lift > 0 => Some(Expr::Var(self.call(name, &vec![0; args.len()], args))),
                 _ => None,
             },
+            // 偏導関数 f_x(a,b)（引数の番号ごとの回数）
+            Expr::Op { op, args } if op == PARTIAL && self.lift > 0 => {
+                let [Expr::Var(name), Expr::Tuple(order), at @ ..] = args.as_slice() else { return None };
+                let order: Vec<u8> = order.iter().map(|k| if let Expr::Num(k) = k { *k as u8 } else { 0 }).collect();
+                let order = if let [k] = order.as_slice() { vec![k + self.lift] } else { order };
+                (order.len() == at.len()).then(|| Expr::Var(self.call(name, &order, at)))
+            }
             Expr::Binder { op, var, args, body } if op == "int" && args.is_empty() && var == self.var => {
                 if let Some(i) = self.integrals.borrow().iter().find(|i| i.0 == **body) {
                     return Some(Expr::Var(i.1.clone()));
@@ -87,6 +170,15 @@ impl Jets<'_> {
                 let value = self.definite(var, &args[0], &args[1], body, &mark(self.nest.get()));
                 self.nest.set(self.nest.get() - 1);
                 let Some(t) = value else {
+                    self.stuck.set(true);
+                    return None;
+                };
+                let symbol = label("fǀd", self.slopes.borrow().len());
+                self.slopes.borrow_mut().push((symbol.clone(), t));
+                Some(Expr::Var(symbol))
+            }
+            Expr::Binder { op, var, args, body } if op == "lim" && args.len() == 1 && self.lift > 0 => {
+                let Some(t) = self.limit(var, &args[0], body) else {
                     self.stuck.set(true);
                     return None;
                 };
@@ -113,6 +205,39 @@ impl Jets<'_> {
         })
     }
 
+    /// 極限 $\lim_{h\to c}\frac{N(h)}{D(h)}$（関数はどれも、必要な回数だけ微分できる）: 分母が 0 でなければ代入した値。
+    /// 分母も分子も 0 なら、両方を微分して同じことをくり返す（ロピタルの定理）
+    fn limit(&self, var: &str, to: &Expr, body: &Expr) -> Option<Term> {
+        const TIMES: usize = 5;
+        if to.infinity_sign().is_some() || to.uses_var(var) {
+            return None;
+        }
+        // 外の文字と混ざらない名前で
+        let own = format!("{var}ǀl");
+        let body = crate::bound::put(body, var, &Expr::Var(own.clone()));
+        let (top, bottom) = match &body {
+            Expr::Bin(crate::parser::BinOp::Div, a, b) => (self.term(a)?, self.term(b)?),
+            e => (self.term(e)?, Term::int(1)),
+        };
+        let at = |t: &Term| Some(crate::exact::commands::expand(&self.moved(t, &own, to)?));
+        let nothing = |t: &Term| t.is_zero() || matches!(vanish::decide(t, &Default::default(), &[], self.params), Zero::Always(_));
+        let (mut top, mut bottom) = (top, bottom);
+        for _ in 0..=TIMES {
+            let (a, b) = (at(&top)?, at(&bottom)?);
+            if a.has_division_by_zero() || b.has_division_by_zero() {
+                return None;
+            }
+            if !nothing(&b) {
+                return Some(mul(vec![a, crate::exact::term::pow(b, Term::int(-1))]));
+            }
+            if !nothing(&a) {
+                return None;
+            }
+            (top, bottom) = (self.slope(&top, &own, 0)?, self.slope(&bottom, &own, 0)?);
+        }
+        None
+    }
+
     /// 定積分 $\int_a^b$: 中身が関数の値について 1 次で、係数が $c\,g'(t)$ の形なら、$\int_a^bc\,g'(t)f(g(t))\,dt=c(\Phi(g(b))-\Phi(g(a)))$。
     /// そうでない項（$f(t)g'(t)$ など）は、中身と端ごとの 1 つの文字のまま
     fn definite(&self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, mark: &str) -> Option<Term> {
@@ -121,21 +246,34 @@ impl Jets<'_> {
         }
         // ∫_0^1 f(x) と ∫_0^1 f(t) を、同じ文字で
         let body = crate::bound::put(body, var, &Expr::Var(mark.into()));
-        let t = crate::exact::commands::expand(&self.term(&body)?);
+        self.integrate(&self.term(&body)?, lo, hi, mark)
+    }
+
+    /// 文字 `mark` の式 `t` の、`lo` から `hi` までの積分
+    fn integrate(&self, t: &Term, lo: &Expr, hi: &Expr, mark: &str) -> Option<Term> {
+        let t = crate::exact::commands::expand(t);
+        if t.is_zero() {
+            return Some(t);
+        }
         let mut names = Vec::new();
         crate::exact::solve::collect_syms(&t, &mut names);
         let still = |t: &Term| self.slope(t, mark, 0).map(|d| crate::exact::commands::expand(&d).is_zero());
-        // 積分の文字で動く関数の値
-        let mut moving = Vec::new();
+        // 積分の文字で動く、1 変数の関数の値
+        let (mut moving, mut others) = (Vec::new(), false);
         for s in &names {
-            let jet = self.calls.borrow().iter().find(|j| j.symbol == *s).map(|j| (j.name.clone(), j.order, j.arg.clone()));
-            let Some((name, order, arg)) = jet else { continue };
-            let inner = self.slope(&self.term(&arg)?, mark, 0)?;
-            if !crate::exact::commands::expand(&inner).is_zero() {
-                moving.push((s.clone(), name, order, arg, inner));
+            let Some((name, order, args)) = self.jet(s) else {
+                others |= self.bounds.borrow().iter().any(|b| b.0 == *s) && still(&Term::Sym(s.clone())) != Some(true);
+                continue;
+            };
+            if let ([order], [arg]) = (order.as_slice(), args.as_slice()) {
+                let inner = self.slope(&self.term(arg)?, mark, 0)?;
+                if !crate::exact::commands::expand(&inner).is_zero() {
+                    moving.push((s.clone(), name, *order, arg.clone(), inner));
+                }
+            } else {
+                others |= still(&Term::Sym(s.clone())) != Some(true);
             }
         }
-        let at = |arg: &Expr, end: &Expr| arg.rewrite(&|e| matches!(e, Expr::Var(v) if v == mark).then(|| end.clone()));
         let (mut out, mut rest) = (Vec::new(), t.clone());
         for (s, name, order, arg, inner) in &moving {
             let c = diff(&t, s).ok()?;
@@ -145,7 +283,7 @@ impl Jets<'_> {
             if *order == 0 || !linear || still(&ratio) != Some(true) {
                 continue;
             }
-            let value = |end: &Expr| Term::Sym(self.call(name, order - 1, &at(arg, end)));
+            let value = |end: &Expr| Term::Sym(self.call(name, &[order - 1], &[crate::bound::put(arg, mark, end)]));
             out.push(mul(vec![ratio, sub(value(hi), value(lo))]));
             rest = crate::exact::diff::subst(&rest, s, &Term::int(0));
         }
@@ -155,7 +293,7 @@ impl Jets<'_> {
         }
         let mut left = Vec::new();
         crate::exact::solve::collect_syms(&rest, &mut left);
-        if !moving.iter().any(|m| left.contains(&m.0)) {
+        if !others && !moving.iter().any(|m| left.contains(&m.0)) {
             // 関数の値の無い残り ∫_a^b c dt・∫_a^b t² dt
             if still(&rest) == Some(true) {
                 out.push(mul(vec![rest, sub(self.term(hi)?, self.term(lo)?)]));
@@ -167,30 +305,27 @@ impl Jets<'_> {
             return Some(add(out));
         }
         // 1 次にならない残りは、中身の全体を 1 つの文字に（部分積分は、端の文字で微分して確かめる）
-        let found = self.bounds.borrow().iter().find(|b| b.1 == body && b.2 == *lo && b.3 == *hi).map(|b| b.0.clone());
+        let found = self.bounds.borrow().iter().find(|b| b.1 == t && b.2 == *lo && b.3 == *hi && b.4 == mark).map(|b| b.0.clone());
         let symbol = found.unwrap_or_else(|| {
             let symbol = label("fǀb", self.bounds.borrow().len());
-            self.bounds.borrow_mut().push((symbol.clone(), body.clone(), lo.clone(), hi.clone(), mark.to_string()));
+            self.bounds.borrow_mut().push((symbol.clone(), t.clone(), lo.clone(), hi.clone(), mark.to_string()));
             symbol
         });
         Some(Term::Sym(symbol))
     }
 
-    /// 残った定積分の、文字 `by` での微分 $f(b)\,b'-f(a)\,a'$（中身も `by` で動くときは None）
+    /// 残った定積分の、文字 `by` での微分 $f(b)\,b'-f(a)\,a'+\int_a^b\partial f$
     fn bound_slope(&self, symbol: &str, by: &str, depth: usize) -> Option<Option<Term>> {
         let Some((_, body, lo, hi, mark)) = self.bounds.borrow().iter().find(|b| b.0 == symbol).cloned() else { return Some(None) };
-        if body.uses_var(by) {
-            return None;
-        }
+        let inner = self.integrate(&self.slope(&body, by, depth + 1)?, &lo, &hi, &mark)?;
         let end = |e: &Expr| -> Option<Term> {
             let speed = self.slope(&self.term(e)?, by, depth + 1)?;
             if speed.is_zero() {
                 return Some(speed);
             }
-            let value = body.rewrite(&|x| matches!(x, Expr::Var(v) if *v == mark).then(|| e.clone()));
-            Some(mul(vec![self.term(&value)?, speed]))
+            Some(mul(vec![self.moved(&body, &mark, e)?, speed]))
         };
-        Some(Some(sub(end(&hi)?, end(&lo)?)))
+        Some(Some(add(vec![sub(end(&hi)?, end(&lo)?), inner])))
     }
 
     fn term(&self, e: &Expr) -> Option<Term> {
@@ -216,13 +351,21 @@ impl Jets<'_> {
         crate::exact::solve::collect_syms(t, &mut names);
         let mut out = vec![diff(t, by).ok()?];
         for s in names {
-            let jet = self.calls.borrow().iter().find(|j| j.symbol == s).map(|j| (j.name.clone(), j.order, j.arg.clone()));
-            let step = if let Some((name, order, arg)) = jet {
-                let inner = self.slope(&self.term(&arg)?, by, depth + 1)?;
-                if inner.is_zero() {
+            let step = if let Some((name, order, args)) = self.jet(&s) {
+                let mut parts = Vec::new();
+                for (k, arg) in args.iter().enumerate() {
+                    let inner = self.slope(&self.term(arg)?, by, depth + 1)?;
+                    if inner.is_zero() {
+                        continue;
+                    }
+                    let mut order = order.clone();
+                    order[k] += 1;
+                    parts.push(mul(vec![self.value(&name, &order, &args)?, inner]));
+                }
+                if parts.is_empty() {
                     continue;
                 }
-                mul(vec![Term::Sym(self.call(&name, order + 1, &arg)), inner])
+                add(parts)
             } else if let Some(step) = self.bound_slope(&s, by, depth)? {
                 step
             } else {
@@ -240,12 +383,14 @@ impl Jets<'_> {
 /// 文字か数 1 つを受ける所がある
 fn like_function(s: &crate::generic::Scan, name: &str) -> bool {
     use crate::parser::Tok;
-    let letter = name.chars().count() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()) && !matches!(name, "x" | "y" | "z" | "t" | "d" | "e" | "i");
+    let letter = name.chars().count() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()) && !matches!(name, "t" | "d" | "e" | "i");
     if !letter {
         return false;
     }
     let mut single = false;
-    for k in (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Var(n)) if n == name)) {
+    // 偏微分の添字 f_(x) の x は、呼び出しではない
+    let below = |k: usize| (0..k).any(|j| s.tok(j) == Some(&Tok::Sub) && s.close(j + 1).is_some_and(|end| k < end));
+    for k in (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Var(n)) if n == name) && !below(*k)) {
         let open = s.after_primes(k);
         let Some(end) = (s.tok(open) == Some(&Tok::LParen)).then(|| s.close(open)).flatten() else { return false };
         let from = open + 1 + usize::from(s.tok(open + 1) == Some(&Tok::Minus));
@@ -269,8 +414,15 @@ pub(super) fn called(text: &str) -> Vec<String> {
 }
 
 /// 微分の入った両辺が、どの関数でも同じか。微分する文字は、いくつあってもよい
-pub(super) fn equal(l: &Expr, r: &Expr, names: &[String], params: &Params) -> Option<bool> {
-    let j = Jets { names, var: "", params, lift: 1, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
+pub(super) fn equal(l: &Expr, r: &Expr, names: &[String], params: &Params, rules: &[Rule]) -> Option<bool> {
+    let truth = compared(l, r, names, params, rules)?;
+    // 条件の行の下では、同じ点での低い階の値だけが自由に選べる
+    (truth.0 || rules.is_empty() || truth.1).then_some(truth.0)
+}
+
+/// どの関数でも同じか・（違うとき）左右の差が、1 つの点での、条件に縛られない値だけの式か
+fn compared(l: &Expr, r: &Expr, names: &[String], params: &Params, rules: &[Rule]) -> Option<(bool, bool)> {
+    let j = Jets { names, var: "", params, rules, lift: 1, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
     let gap = sub(j.term(l)?, j.term(r)?);
     let zero = |t: &Term| match vanish::decide(t, &Default::default(), &[], params) {
         Zero::Always(_) => Some(true),
@@ -280,9 +432,13 @@ pub(super) fn equal(l: &Expr, r: &Expr, names: &[String], params: &Params) -> Op
     let bounds = j.bounds.borrow().clone();
     let mut syms = Vec::new();
     crate::exact::solve::collect_syms(&gap, &mut syms);
-    let Some((_, _, lo, hi, _)) = bounds.iter().find(|b| syms.contains(&b.0)) else { return zero(&gap) };
+    let Some((_, _, lo, hi, _)) = bounds.iter().find(|b| syms.contains(&b.0)) else {
+        let jets: Vec<_> = syms.iter().filter_map(|s| j.jet(s)).collect();
+        let free = jets.iter().all(|a| a.1.iter().all(|k| *k > 0) && a.2 == jets[0].2);
+        return zero(&gap).map(|t| (t, free));
+    };
     if zero(&gap) == Some(true) {
-        return Some(true);
+        return Some((true, true));
     }
     // 残った定積分 ∫_a^b fg' dx: 端の文字 b で微分して 0、b を a にして 0 なら、どの b でも 0
     let Expr::Var(b) = hi else { return None };
@@ -294,13 +450,13 @@ pub(super) fn equal(l: &Expr, r: &Expr, names: &[String], params: &Params) -> Op
         Expr::Var(v) if v == b => Some(lo.clone()),
         _ => None,
     });
-    zero(&sub(j.term(&joined(l))?, j.term(&joined(r))?)).filter(|v| *v)
+    zero(&sub(j.term(&joined(l))?, j.term(&joined(r))?)).filter(|v| *v).map(|v| (v, true))
 }
 
 /// 具体的な関数を入れた両辺の式。`primitive` は、名前ごとの関数の原始関数（文字 `s′` の式）。値の決まらない定積分が残れば None
-pub(super) fn filled(l: &Expr, r: &Expr, names: &[String], params: &Params, primitive: &dyn Fn(&str) -> Option<Expr>) -> Option<(Expr, Expr)> {
-    let j = Jets { names, var: "", params, lift: 1, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
-    fn concrete(j: &Jets, t: &Term, primitive: &dyn Fn(&str) -> Option<Expr>, depth: usize) -> Option<Expr> {
+pub(super) fn filled(l: &Expr, r: &Expr, names: &[String], params: &Params, primitive: &dyn Fn(&str, usize) -> Option<Expr>) -> Option<(Expr, Expr)> {
+    let j = Jets { names, var: "", params, rules: &[], lift: 1, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
+    fn concrete(j: &Jets, t: &Term, primitive: &dyn Fn(&str, usize) -> Option<Expr>, depth: usize) -> Option<Expr> {
         let mut names = Vec::new();
         crate::exact::solve::collect_syms(t, &mut names);
         let mut values = Vec::new();
@@ -310,14 +466,21 @@ pub(super) fn filled(l: &Expr, r: &Expr, names: &[String], params: &Params, prim
             }
             let bound = j.bounds.borrow().iter().find(|b| b.0 == s).cloned();
             if let Some((_, body, lo, hi, mark)) = bound {
-                let put = |e: &Expr| concrete(j, &j.term(e)?, primitive, depth + 1);
-                values.push((s, Expr::Binder { op: "int".into(), var: mark, args: vec![put(&lo)?, put(&hi)?], body: Box::new(put(&body)?) }));
+                let put = |t: &Term| concrete(j, t, primitive, depth + 1);
+                values.push((s, Expr::Binder { op: "int".into(), var: mark, args: vec![put(&j.term(&lo)?)?, put(&j.term(&hi)?)?], body: Box::new(put(&body)?) }));
                 continue;
             }
-            let jet = j.calls.borrow().iter().find(|c| c.symbol == s).map(|c| (c.name.clone(), c.order, c.arg.clone()));
-            let Some((name, order, arg)) = jet else { continue };
-            let body = (0..order).try_fold(primitive(&name)?, |e, _| crate::diff::diff(&e, "s′").ok())?;
-            values.push((s, crate::bound::put(&body, "s′", &concrete(j, &j.term(&arg)?, primitive, depth + 1)?)));
+            let Some((name, order, args)) = j.jet(&s) else { continue };
+            // 1 変数は原始関数から、2 変数以上は関数そのものから微分する
+            let mut body = primitive(&name, args.len())?;
+            for (k, n) in order.iter().enumerate() {
+                body = (0..*n).try_fold(body, |e, _| crate::diff::diff(&e, SLOTS[k]).ok())?;
+            }
+            for (k, a) in args.iter().enumerate() {
+                let value = concrete(j, &j.term(a)?, primitive, depth + 1)?;
+                body = crate::bound::put(&body, SLOTS[k], &value);
+            }
+            values.push((s, body));
         }
         Some(crate::judge::closed::expr(t)?.substitute(&|v| values.iter().find(|x| x.0 == v).map(|x| x.1.clone())))
     }
@@ -345,7 +508,7 @@ pub(super) fn unknown(text: &str, params: &Params) -> Vec<String> {
 pub(super) fn holds(body: &str, right: &str, var: &str, names: &[String], params: &Params) -> Option<bool> {
     let known: Vec<String> = crate::expand::names().into_iter().chain(names.iter().cloned()).collect();
     let read = |t: &str| crate::parser::parse_with(t, &known).ok();
-    let j = Jets { names, var, params, lift: 0, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
+    let j = Jets { names, var, params, rules: &[], lift: 0, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
     let (f, g) = (j.term(&read(body)?)?, j.term(&read(right)?)?);
     let gap = sub(j.slope(&g, var, 0)?, f);
     match vanish::decide(&gap, &Default::default(), &[], params) {
@@ -359,7 +522,7 @@ pub(super) fn holds(body: &str, right: &str, var: &str, names: &[String], params
 pub(super) fn same(a: &str, b: &str, var: &str, names: &[String], params: &Params) -> Option<bool> {
     let known: Vec<String> = crate::expand::names().into_iter().chain(names.iter().cloned()).collect();
     let read = |t: &str| crate::parser::parse_with(t, &known).ok();
-    let j = Jets { names, var, params, lift: 0, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
+    let j = Jets { names, var, params, rules: &[], lift: 0, bounds: RefCell::default(), nest: Default::default(), calls: RefCell::default(), integrals: RefCell::default(), slopes: RefCell::default(), stuck: Default::default() };
     let gap = sub(j.term(&read(a)?)?, j.term(&read(b)?)?);
     match vanish::decide(&gap, &Default::default(), &[], params) {
         Zero::Always(_) => Some(true),

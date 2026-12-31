@@ -21,7 +21,9 @@ export function hasLetter(s: string, letters: string): boolean {
 }
 
 /** 曲線の行の両辺（計算エンジンの式の文）。ほかの関係・集合・導関数・コンマのある行は null */
-function sides(source: string | null): [string, string] | null {
+function sides(written: string | null): [string, string] | null {
+  // y(x)=…・z(x,y)=… も、同じグラフの行
+  const source = written?.replace(/^\s*(?:(y)\s*\(\s*x\s*\)|(z)\s*\(\s*x\s*,\s*y\s*\))\s*=/, '$1$2=') ?? null
   if (source === null || source.includes('\n') || /[<>≠≤≥∈⦃[;,'∼⇔⇒∧∨¬∣]|@diff|@boolean/.test(source)) return null
   const parts = source.split('=').map((s) => s.trim())
   return parts.length === 2 && parts[0] !== '' && parts[1] !== '' ? [parts[0], parts[1]] : null
@@ -48,9 +50,23 @@ export function isCurveRow(source: string | null): boolean {
 const evaluated = (source: string) => !new RegExp(String.raw`${LONE}[xy]'+(?!\s*\(\s*[^xyt()\s])`).test(source.replace(/@(?:at|restrict)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, ''))
   && !DERIVATIVE.test(source.replace(/@(?:at|restrict)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '').replace(/[xy]'+\s*\([^()]*\)/g, ''))
 
-/** ほかの行の y の導関数を書いた行か（微分方程式の行は除く） */
+/** グラフの行の関数の値 `y(3)`・`@int(x,0,1)(y(x))`・`z(1,2)` を使う文字（読む側は core/src/generic/edges.rs の valued）。
+ * 束縛していない座標の入った `y(1-y)`・`y(x+1)` は積なので数えない */
+export function valueLetters(source: string | null): ('y' | 'z')[] {
+  if (source === null) return []
+  const bound = (c: string) => new RegExp(String.raw`@(?:forall|exists|unique|int|lim|sum|prod|max|min|sup|inf|diff)\(\s*${c}(?![A-Za-z0-9_])`).test(source)
+  const out = new Set<'y' | 'z'>()
+  for (const m of source.matchAll(/(?<![A-Za-z_{@])([yz])\s*'*\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))+)\)/g)) {
+    const name = m[1] as 'y' | 'z'
+    if (bound(name) || ['x', 'y', 'z'].some((c) => hasLetter(m[2], c) && !bound(c))) continue
+    out.add(name)
+  }
+  return [...out]
+}
+
+/** ほかの行の y の導関数・値を書いた行か（微分方程式の行は除く） */
 export function readsCurve(source: string | null): boolean {
-  return source !== null && DERIVATIVE.test(source) && (!RELATION.test(source) || evaluated(source))
+  return source !== null && ((DERIVATIVE.test(source) && (!RELATION.test(source) || evaluated(source))) || (valueLetters(source).length > 0 && !equationOfMotion(source)))
 }
 
 /** 微分方程式の行か */
@@ -74,6 +90,13 @@ export function curveRowsFor(rows: (string | null)[], at: number): number[] {
   if (!readsCurve(own)) return []
   // 微分方程式があれば、y(0)=1・y'(0)=1 はその条件
   if (RELATION.test(own!) && rows.some(equationOfMotion)) return []
+  // y(3)・z(1,2) は、y=g(x)・z=g(x,y) の行が 1 本だけのとき、その値
+  if (!DERIVATIVE.test(own!)) {
+    return valueLetters(own).flatMap((name) => {
+      const graphs = rows.map((_, k) => k).filter((k) => k !== at && isCurveRow(rows[k]) && sides(rows[k])![0] === name && moving(rows[k]) === null)
+      return graphs.length === 1 ? graphs : []
+    })
+  }
   // ∂z/∂x は曲面の行、dy/dx は曲線の行
   const surface = /@diff\([xy](?:,\d+)?\)\s*\(?\s*z(?![\w{(])/.test(own!)
   const fits = (k: number) => k !== at && isCurveRow(rows[k]) && (sides(rows[k])![0] === 'z') === surface
