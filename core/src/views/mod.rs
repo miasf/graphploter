@@ -2015,6 +2015,14 @@ pub(crate) fn ask(what: &str, args: &str, source: &str, params: &Params, space: 
     f(&Row { source: source.trim(), params, space, view: crate::expand::view_box(), flat: true, coarse: false, draw: true, settings: &settings }, args)
 }
 
+/// `∼` の右の分布の、代表の名前と引数の文（母数が文字でも）
+pub(crate) fn random_law(right: &str) -> Option<(&'static str, Vec<String>)> {
+    let right = right.trim();
+    // B(n,p) は二項分布
+    let right = right.strip_prefix("B(").map_or_else(|| right.to_string(), |r| format!("{{Bin}}({r}"));
+    random::laws::read(&right).map(|(k, a)| (random::laws::name(k), a))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

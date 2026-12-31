@@ -1,0 +1,329 @@
+//! どの事象でも成り立つ確率の公式。
+//!
+//! 事象 $A_1,\dots,A_k$ で、全体を $2^k$ 個の互いに重ならない部分に分ける。どの $P(\cdot)$ も、部分の確率 $p_0,\dots$（$\sum p_i=1$、$p_i\ge0$）の
+//! 1 次式か、その比。等式は $p_{\text{終わり}}=1-\sum p_i$ を入れた多項式として同じか（どちら向きにも正確）、不等式は、次数をそろえた差の係数が
+//! どれも 0 以上かで示す。どちらでもなければ、細かい部分の確率を実際に動かして反例を探す
+
+use std::collections::BTreeMap;
+
+use super::poly::{Frac, Poly};
+use super::{lifted, relation, shown, value, Sign, Told, UNSURE};
+use crate::exact::num::Rat;
+use crate::textbook::Sheet;
+use crate::views::set_of_sets::{bare, matching, name_of, outside, split};
+
+const HEADS: [&str; 3] = ["@prob", "{Pr}", "P"];
+/// 事象の数の上限
+const EVENTS: usize = 4;
+/// 反例を探す回数の上限
+const TRIES: usize = 6_561;
+
+/// 事象の名前（大文字 1 つと番号）
+fn event(text: &str) -> Option<String> {
+    let n = name_of(text)?;
+    let mut c = n.chars();
+    (c.next().is_some_and(|c| c.is_ascii_uppercase()) && c.all(|c| c.is_ascii_digit() || c == '_')).then_some(n)
+}
+
+/// 事象の式の部分（ビット i は、i 番目の部分を含むか）
+struct Space<'a> {
+    names: &'a [String],
+}
+
+impl Space<'_> {
+    fn all(&self) -> u32 {
+        ((1u64 << (1u32 << self.names.len())) - 1) as u32
+    }
+
+    /// 事象の式。$\cap$ は $\cup$ より先。差と対称差は、ほかの記号と混ぜるなら括弧が要る
+    fn set(&self, text: &str) -> Option<u32> {
+        let t = bare(text);
+        if let [a, b, ..] = split(t, |c| c == '∪' || c == '∩' || c == '∖' || c == '△' || c == ',').as_slice() {
+            let _ = (a, b);
+            let used: Vec<char> = outside(t, |c| "∪∩∖△,".contains(c)).into_iter().map(|p| p.1).collect();
+            let only = |s: &str| used.iter().all(|c| s.contains(*c));
+            let parts = |c: char| -> Option<Vec<u32>> { split(t, |x| x == c).into_iter().map(|p| self.set(p)).collect() };
+            return if only("∪∩") && used.contains(&'∪') {
+                Some(parts('∪')?.into_iter().fold(0, |x, y| x | y))
+            } else if only("∩") {
+                Some(parts('∩')?.into_iter().fold(self.all(), |x, y| x & y))
+            } else if only(",") {
+                Some(parts(',')?.into_iter().fold(self.all(), |x, y| x & y))
+            } else if only("∖") && used.len() == 1 {
+                let p = parts('∖')?;
+                Some(p[0] & !p[1])
+            } else if only("△") {
+                Some(parts('△')?.into_iter().fold(0, |x, y| x ^ y))
+            } else {
+                None
+            };
+        }
+        for tail in ["^(c)", "^c", "ᶜ", "^(C)"] {
+            if let Some(inner) = t.strip_suffix(tail) {
+                return Some(self.all() & !self.set(inner)?);
+            }
+        }
+        for head in ["conj", "@complement"] {
+            if let Some(inner) = t.strip_prefix(head).map(str::trim).filter(|r| r.starts_with('(') && matching(r) == Some(r.len() - 1)) {
+                return Some(self.all() & !self.set(&inner[1..inner.len() - 1])?);
+            }
+        }
+        match t.replace(' ', "").as_str() {
+            "∅" | "@fracpart(0)" => return Some(0),
+            "{Omega}" | "Ω" => return Some(self.all()),
+            _ => {}
+        }
+        let k = self.names.iter().position(|n| Some(n) == event(t).as_ref())?;
+        Some((0..1u32 << self.names.len()).filter(|a| a >> k & 1 == 1).fold(0, |s, a| s | 1 << a))
+    }
+
+    fn sum(&self, set: u32, weight: &[Poly]) -> Poly {
+        weight.iter().enumerate().filter(|(a, _)| set >> a & 1 == 1).fold(Poly::num(Rat::ZERO), |s, (_, p)| s.add(p))
+    }
+
+    /// $P(\cdot)$・$P(\cdot\mid\cdot)$
+    fn chance(&self, text: &str, weight: &[Poly]) -> Option<Frac> {
+        match split(text, |c| c == '∣').as_slice() {
+            [a] => Some(Frac::of(self.sum(self.set(a)?, weight))),
+            [a, b] => {
+                let given = self.set(b)?;
+                Frac::of(self.sum(self.set(a)? & given, weight)).div(&Frac::of(self.sum(given, weight)))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// 事象の名前を集める
+fn names(text: &str, out: &mut Vec<String>) {
+    let mut word = String::new();
+    for c in text.chars().chain([' ']) {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            word.push(c);
+            continue;
+        }
+        if let Some(n) = event(&word).filter(|n| !out.contains(n) && n != "C" || word == "C" && !text.contains("^(C)") && !out.contains(&"C".to_string())) {
+            out.push(n);
+        }
+        word.clear();
+    }
+}
+
+/// 条件: 重ならない $A\cap B=\emptyset$・含む $A\subset B$（部分が 0 になる）と、独立（2 つの事象だけ）
+enum Given {
+    Empty(String, String),
+    Independent,
+}
+
+fn given(text: &str) -> Option<Given> {
+    let t = bare(text);
+    let squeezed = t.replace(' ', "");
+    if let Some((l, r)) = t.split_once(['⊆', '⊂']) {
+        return (event(bare(l)).is_some() && event(bare(r)).is_some()).then(|| Given::Empty(format!("({l})∖({r})"), t.to_string()));
+    }
+    if let Some((l, _)) = t.split_once('=').filter(|_| squeezed.ends_with("=∅")) {
+        return (l.contains('∩') && !l.contains('P')).then(|| Given::Empty(l.trim().to_string(), t.to_string()));
+    }
+    if let Some((a, b)) = t.split_once(['⟂', '⊥']) {
+        return (event(bare(a)).is_some() && event(bare(b)).is_some()).then_some(Given::Independent);
+    }
+    let (l, r) = squeezed.split_once('=')?;
+    let pair = l.strip_prefix("P(")?.strip_suffix(')')?;
+    let (a, b) = pair.split_once('∩')?;
+    (event(a).is_some() && event(b).is_some() && (r == format!("P({a})P({b})") || r == format!("P({b})P({a})"))).then_some(Given::Independent)
+}
+
+pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
+    if !HEADS.iter().any(|h| line.contains(&format!("{h}(")) || line.contains(&format!("{h} ("))) {
+        return None;
+    }
+    let (before, claim) = match split(line, |c| c == '⇒').as_slice() {
+        [c] => (Vec::new(), c.trim().to_string()),
+        [p, c] => (split(p, |c| c == '∧' || c == ',').into_iter().map(String::from).collect(), c.trim().to_string()),
+        _ => return None,
+    };
+    let (left, sign, right, swapped) = relation(bare(&claim))?;
+    let both = format!("{left}={right}");
+    let (_, found) = lifted(&both, &HEADS)?;
+    if found.is_empty() || found.iter().any(|f| !outside(&f.1, |c| "=<>≤≥≠∈⇒∧∨".contains(c)).is_empty()) {
+        return None;
+    }
+    let mut list = Vec::new();
+    for (_, inner) in &found {
+        names(inner, &mut list);
+    }
+    // 中身を決めた事象・確率を決めた行のある一覧は、値の道で
+    let rows = |n: &str| sheet.others.iter().any(|l| l.split_once(['=', '∼']).is_some_and(|(h, _)| name_of(h).as_deref() == Some(n)));
+    list.sort();
+    if list.len() > EVENTS || list.iter().any(|n| rows(n) || sheet.params.contains_key(n)) || rows("P") || sheet.others.iter().any(|l| l.trim() != line && l.trim() != whole && l.contains("P(") && l.contains('=') && crate::parser::definition_head(l).is_some_and(|h| h.0 == "P" && h.1.iter().any(|a| !list.contains(a)))) {
+        return None;
+    }
+    let mut facts = Vec::new();
+    for p in &before {
+        facts.push(given(p)?);
+    }
+    let mut used = Vec::new();
+    let mut valued = false;
+    for l in sheet.others.iter().filter(|l| l.trim() != line && l.trim() != whole) {
+        match given(l) {
+            Some(g) => {
+                used.extend(list.iter().cloned());
+                facts.push(g);
+            }
+            None => valued |= HEADS.iter().any(|h| l.contains(&format!("{h}("))),
+        }
+    }
+    let space = Space { names: &list };
+    let count = 1usize << list.len();
+    // 部分の確率（条件で 0 になる部分を除く）
+    let mut empty = 0u32;
+    let mut independent = false;
+    for f in &facts {
+        match f {
+            Given::Empty(s, _) => empty |= space.set(s)?,
+            Given::Independent => independent = true,
+        }
+    }
+    if independent && list.len() != 2 {
+        return None;
+    }
+    let alive: Vec<usize> = (0..count).filter(|a| empty >> a & 1 == 0).collect();
+    let letter = |a: usize| Poly::var(&format!("p{a}"));
+    let raw: Vec<Poly> = (0..count).map(|a| if alive.contains(&a) { letter(a) } else { Poly::num(Rat::ZERO) }).collect();
+    let made = |weight: &[Poly]| -> Option<(Frac, Frac)> {
+        let side = |t: &str| {
+            let (text, found) = lifted(t, &HEADS)?;
+            let found: Option<Vec<Frac>> = found.iter().map(|f| space.chance(&f.1, weight)).collect();
+            value(&text, &found?, &|_| None)
+        };
+        Some((side(&left)?, side(&right)?))
+    };
+    let weights: Vec<Poly> = if independent {
+        // 独立な 2 つの事象は、P(A)=p1・P(B)=p2 の積で
+        (0..count)
+            .map(|a| {
+                let part = |k: usize| if a >> k & 1 == 1 { letter(k) } else { Poly::num(Rat::ONE).sub(&letter(k)) };
+                part(0).mul(&part(1))
+            })
+            .collect::<Option<_>>()?
+    } else {
+        raw.clone()
+    };
+    let (l, r) = made(&weights)?;
+    let whose = if list.is_empty() { "どの確率でも".to_string() } else if list.len() == 1 { format!("どの事象 {} でも", list[0]) } else { format!("どの事象 {} でも", list.join("、")) };
+    let mut under: Vec<String> = facts.iter().filter_map(|f| if let Given::Empty(_, t) = f { Some(t.replace('⊆', "⊂")) } else { None }).collect();
+    if independent {
+        under.push(format!("{} と {} は独立", list[0], list[1]));
+    }
+    let under = if under.is_empty() { String::new() } else { format!("（条件 {} のもとで）", under.join("、")) };
+    let ratio = found.iter().any(|f| f.1.contains('∣')) || !l.1.letters().is_empty() || !r.1.letters().is_empty();
+    let ratio = if ratio { "。割る確率が 0 でないとき" } else { "" };
+    let last = *alive.last()?;
+    let rest = |p: &Poly| {
+        let one = alive.iter().filter(|a| **a != last).fold(Poly::num(Rat::ONE), |s, a| s.sub(&letter(*a)));
+        if independent { Some(p.clone()) } else { p.put(&|n| (n == format!("p{last}")).then(|| one.clone())) }
+    };
+    let gap = r.sub(&l)?;
+    let zero = rest(&gap.0)?.is_zero();
+    let proved = match sign {
+        Sign::Eq => zero,
+        Sign::Le => zero || !independent && positive(&gap, &alive),
+        Sign::Lt => false,
+    };
+    if proved {
+        return Some((format!("成り立つ（真）。{whose}{under}（互いに重ならない部分に分けて比べた{ratio}）"), used));
+    }
+    // 反例: 部分の確率を、小さい整数の比で動かす
+    let top = if alive.len() > 8 { 2u32 } else { 3 };
+    let free = if independent { 2 } else { alive.len() };
+    let mut order: Vec<Vec<u32>> = vec![vec![1; free]];
+    let mut w = vec![0u32; free];
+    'all: while order.len() < TRIES {
+        order.push(w.clone());
+        for d in &mut w {
+            *d += 1;
+            if *d < top {
+                continue 'all;
+            }
+            *d = 0;
+        }
+        break;
+    }
+    for w in &order {
+        let total: u32 = w.iter().sum();
+        if total == 0 && !independent {
+            continue;
+        }
+        let at: BTreeMap<String, Rat> = if independent {
+            (0..2).map(|k| (format!("p{k}"), Rat::from(w[k]) / Rat::from(2))).collect()
+        } else {
+            alive.iter().zip(w).map(|(a, x)| (format!("p{a}"), Rat::from(*x) / Rat::from(total))).collect()
+        };
+        let look = |n: &str| at.get(n).cloned();
+        let (Some(x), Some(y)) = (l.eval(&look), r.eval(&look)) else { continue };
+        let bad = match sign {
+            Sign::Eq => x != y,
+            Sign::Le => x > y,
+            Sign::Lt => x >= y,
+        };
+        if !bad {
+            continue;
+        }
+        if valued {
+            return None;
+        }
+        let of = |set: u32| space.sum(set, &weights).eval(&look);
+        let mut told: Vec<String> = Vec::new();
+        for n in &list {
+            told.push(format!("P({n}) = {}", shown(&of(space.set(n)?)?)));
+        }
+        for (i, a) in list.iter().enumerate() {
+            for b in &list[i + 1..] {
+                told.push(format!("P({a}∩{b}) = {}", shown(&of(space.set(a)? & space.set(b)?)?)));
+            }
+        }
+        let (x, y) = if swapped { (y, x) } else { (x, y) };
+        let hint = if facts.is_empty() && list.len() == 2 && sign == Sign::Eq { hint(&made, &rest, &space, &list, count) } else { String::new() };
+        return Some((format!("成り立たない（偽）。どの事象でも成り立つわけではありません{under}。反例: {}左辺 {}・右辺 {}{hint}", if told.is_empty() { String::new() } else { format!("{} のとき、", told.join("、")) }, shown(&x), shown(&y)), used));
+    }
+    (!valued).then(|| (UNSURE.to_string(), used))
+}
+
+/// 差 $\frac nd$（$d$ は確率の積）が 0 以上か: 次数をそろえた $n\cdot d$ の係数がどれも 0 以上
+fn positive(gap: &Frac, alive: &[usize]) -> bool {
+    let whole = alive.iter().fold(Poly::num(Rat::ZERO), |s, a| s.add(&Poly::var(&format!("p{a}"))));
+    let even = |p: &Poly| -> Option<Poly> {
+        let size = |k: &super::poly::Key| k.values().sum::<u32>();
+        let top = p.0.keys().map(size).max().unwrap_or(0);
+        let mut out = Poly::num(Rat::ZERO);
+        for (k, c) in &p.0 {
+            let mut t = Poly(BTreeMap::from([(k.clone(), c.clone())]));
+            for _ in size(k)..top {
+                t = t.mul(&whole)?;
+            }
+            out = out.add(&t);
+        }
+        Some(out)
+    };
+    let least = |p: &Poly| even(p).is_some_and(|p| p.0.values().all(|c| *c >= Rat::ZERO));
+    least(&gap.1) && least(&gap.0)
+}
+
+/// 重ならないとき・独立のときだけ成り立つ式なら、そのことを添える
+fn hint(made: &dyn Fn(&[Poly]) -> Option<(Frac, Frac)>, rest: &dyn Fn(&Poly) -> Option<Poly>, space: &Space, list: &[String], count: usize) -> String {
+    let holds = |w: &[Poly], one: bool| made(w).and_then(|(l, r)| r.sub(&l)).and_then(|g| if one { rest(&g.0) } else { Some(g.0) }).is_some_and(|p| p.is_zero());
+    let letter = |a: usize| Poly::var(&format!("p{a}"));
+    let both = space.set(&format!("{}∩{}", list[0], list[1])).unwrap_or(0);
+    let apart: Vec<Poly> = (0..count).map(|a| if both >> a & 1 == 1 { Poly::num(Rat::ZERO) } else { letter(a) }).collect();
+    // 終わりの部分（両方に入る部分）が 0 なので、残りの和が 1
+    let sum = |g: Poly| g.put(&|n| (n == "p0").then(|| Poly::num(Rat::ONE).sub(&letter(1)).sub(&letter(2))));
+    let ratio = made(&apart).is_some_and(|(l, r)| !l.1.letters().is_empty() || !r.1.letters().is_empty());
+    if !ratio && made(&apart).and_then(|(l, r)| r.sub(&l)).and_then(|g| sum(g.0)).is_some_and(|p| p.is_zero()) {
+        return format!("。{} と {} が重ならない（{}∩{} = ∅）なら成り立ちます", list[0], list[1], list[0], list[1]);
+    }
+    let product: Option<Vec<Poly>> = (0..count).map(|a| (0..2).map(|k| if a >> k & 1 == 1 { letter(k) } else { Poly::num(Rat::ONE).sub(&letter(k)) }).try_fold(Poly::num(Rat::ONE), |s, p| s.mul(&p))).collect();
+    if product.is_some_and(|w| holds(&w, false)) {
+        return format!("。{} と {} が独立なら成り立ちます", list[0], list[1]);
+    }
+    String::new()
+}

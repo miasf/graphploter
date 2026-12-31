@@ -21,6 +21,33 @@ fn letters(text: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// 右辺に微分 $dx$・$d\theta$ があるか（$\alpha=dx+2dy$・$g=dr^2+r^2d\theta^2$ は、数でなく微分形式・計量）
+fn differential(text: &str) -> bool {
+    crate::generic::Scan::new(text).is_none_or(|s| s.names().iter().any(|n| *n == "d" || n.strip_prefix('d').is_some_and(|v| crate::equation::coord_index(v).is_some() || matches!(v, "r" | "s" | "t" | "u" | "v" | "theta" | "phi"))))
+}
+
+/// 名前を、数でなく関数・測度・形式として使っているか: $\alpha(u)$・$f(3,1)$・$\nu([0,1])$・$\nu_{ac}$
+fn applied(text: &str, name: &str) -> bool {
+    // `{nu}` と、波括弧の無い `nu`
+    let w = crate::generic::body::written(name);
+    let w = w.trim_matches(['{', '}']);
+    text.match_indices(w).any(|(at, _)| {
+        // `{nu}_(ac)` の波括弧
+        let after = &text[at + w.len()..];
+        let rest = after.strip_prefix('}').unwrap_or(after).trim_start();
+        if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return false;
+        }
+        if rest.starts_with("_(") {
+            return true;
+        }
+        let Some(end) = rest.starts_with('(').then(|| crate::views::set_of_sets::matching(rest)).flatten() else { return false };
+        let inner = rest[1..end].trim();
+        // $m(a+b)$ は積
+        !outside(inner, |c| c == ',').is_empty() || outside(inner, |c| "+-/".contains(c)).is_empty()
+    })
+}
+
 thread_local! {
     /// 一覧に `名前=…` の行がある名前
     static WRITTEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -35,7 +62,12 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
     // 定義だけを入れ直す仮の行 `0` では、覚えた名前を消さない
     if t != "0" {
-        let names = sheet.others.iter().filter(|l| l.trim() != t).filter_map(|l| name_of(l.split_once('=')?.0)).collect();
+        let rows = sheet.others.iter().filter(|l| l.trim() != t);
+        let mut names: Vec<String> = rows.clone().filter_map(|l| name_of(l.split_once('=')?.0)).collect();
+        // 条件の行 $\varepsilon>0$・$p\in(0,1)$ の文字も（条件を付けて読む道がある）
+        for l in rows.filter(|l| !l.contains(['@', '=']) && !outside(l, |c| "<>≤≥≠∈".contains(c)).is_empty()) {
+            names.extend(crate::generic::Scan::new(l).map_or_else(Vec::new, |s| s.names()));
+        }
         WRITTEN.with(|w| *w.borrow_mut() = names);
     }
     let quantified = ["@forall(", "@exists("].iter().any(|q| t.starts_with(q));
@@ -56,7 +88,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         .iter()
         .filter(|l| l.trim() != t)
         .filter_map(|l| definition(l))
-        .filter(|(n, _)| !sheet.params.contains_key(n))
+        .filter(|(n, by)| !sheet.params.contains_key(n) && !differential(by) && !applied(t, n))
         .filter_map(|(n, by)| letters(&by).map(|v| (n, by, v)))
         .collect();
     // 右辺をたどると、値の決まっていない文字に着くか
@@ -72,8 +104,11 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
             return depth < 8 && !r.1.contains(['⟦', '@', '∣', '[']) && r.2.iter().all(|v| number(v, rows, sheet, depth + 1));
         }
         let written = crate::generic::body::written(name);
-        let told = |l: &String| [name, written.as_str()].iter().any(|n| l.trim_start().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with(['=', '∈', ','])));
-        !matches!(name, "I" | "E" | "O") && !sheet.others.iter().any(told)
+        let told = |l: &String| [name, written.as_str()].iter().any(|n| l.trim_start().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with(['=', '∈', ',', '(', '_', ':'])));
+        // $V_2$ の元の行 $V_{n+1}=\dots$（集合の列かもしれない）
+        let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        let listed = |l: &String| stem.len() < name.len() && !stem.is_empty() && l.trim_start().starts_with(&format!("{stem}_("));
+        !matches!(name, "I" | "E" | "O") && !sheet.others.iter().any(|l| told(l) || listed(l))
     }
     let (mut out, mut used) = (with_means, Vec::new());
     for _ in 0..8 {

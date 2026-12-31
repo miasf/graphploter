@@ -418,6 +418,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     let all_names: Vec<String> = random.iter().cloned().chain(all.iter().filter_map(|l| equal(l)).map(|p| p.0.to_string()).filter(|n| capital(n))).collect();
     let known_name = |n: &String| laws.iter().any(|l| l.names.contains(n)) || drawn(n) || from_random(n);
+    // 母数の文字が決まっていない分布 X∼Po(λ) の行は、どの λ でもの文として比べる（textbook/chance/density.rs）
+    let lettered = |n: &String| {
+        let loose = |v: &String| !params.contains_key(v) && !all.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| unwritten(h.trim()) == *v));
+        all.iter().filter_map(|l| l.split_once('∼')).filter(|(a, _)| a.split(',').any(|a| a.trim() == n)).filter_map(|(_, r)| crate::views::random_law(r)).any(|(_, args)| args.iter().any(|a| crate::generic::Scan::new(a).is_some_and(|s| s.names().iter().any(loose))))
+    };
     // 1 つの名前の、範囲の無い定数 f_X(x)=1 は、密度がどこでも同じ値の分布（一様分布）なら確かめる行（ほかは等高線）
     let steady = |line: &str| -> Option<String> {
         let (left, right) = equal(line)?;
@@ -426,7 +431,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             laws.iter().any(|l| l.names == names && l.parts.as_ref().is_some_and(|p| !uses(&p.0, &l.letters[0])))
                 || all.iter().filter_map(|l| l.split_once('∼')).any(|(a, b)| a.split(',').any(|a| a.trim() == n) && b.trim_start().starts_with('U') && !b.contains('⦃'))
         };
-        if names.len() != 1 || kind != Kind::Density || right.contains([',', '∣', '∼', '=', '<', '>']) || !even(&names[0]) || params.contains_key(&unwritten(&names[0])) {
+        if names.len() != 1 || lettered(&names[0]) || kind != Kind::Density || right.contains([',', '∣', '∼', '=', '<', '>']) || !even(&names[0]) || params.contains_key(&unwritten(&names[0])) {
             return None;
         }
         Some(Given { names, letters, kind, body: right.into(), lists: Vec::new(), bare: true, ends: false, parts: None }.text(CHECK))
@@ -468,6 +473,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
         match g {
             Some(g) if laws.contains(g) => Some(g.text(LAW)),
+            Some(g) if g.names.iter().any(lettered) => None,
             Some(g) if g.names.iter().all(known_name) && !g.names.iter().any(|n| params.contains_key(&unwritten(n))) => Some(g.text(CHECK)),
             Some(_) => None,
             None => steady(line).or_else(|| level(line, &laws)).or_else(|| claim(line)),

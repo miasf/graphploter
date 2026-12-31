@@ -198,6 +198,11 @@ pub(super) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         crate::expand::add_note(&read);
         return Some(Ok(Plot::Multi(Vec::new())));
     }
+    // $\forall a\in[0,1]\ x=a$ は、点の集合の行（どの x も外れるので、空集合）
+    if free.iter().any(|v| crate::equation::coord_index(v).is_some()) && !source.split(')').next().is_some_and(|h| h.contains(['ℕ', 'ℤ'])) {
+        crate::expand::clear_kind();
+        return None;
+    }
     let notes = crate::expand::notes();
     let some = told(&format!("{}{source}", heads("@exists")), params);
     crate::expand::clear_notes();

@@ -108,7 +108,9 @@ fn laws(lines: &[&str], params: &Params) -> Vec<Law> {
     let known: BTreeSet<String> =
         lines.iter().filter_map(|l| l.split_once('∼')).map(|(l, _)| l.trim().to_string()).chain(lines.iter().filter(quantity).filter_map(|l| super::left_name(l))).chain(lines.iter().flat_map(|l| crate::views::random::given::named(l))).collect();
     let mut tables: Vec<Law> = Vec::new();
-    for (found, p) in lines.iter().filter_map(|l| table(l)) {
+    // 分布を ∼ で決めた乱数の $P(X=k)=\binom nkp^k(1-p)^{n-k}$ は、分布の定義でなく主張
+    let told = |n: &str| lines.iter().filter_map(|l| l.split_once('∼')).any(|(h, _)| h.split(',').any(|h| h.trim() == n));
+    for (found, p) in lines.iter().filter_map(|l| table(l)).filter(|t| !told(&t.0[0].0)) {
         for (name, v) in found.into_iter().filter(|(n, _)| !known.contains(n)) {
             let atom = (format!("({p})"), v);
             match tables.iter_mut().find(|t| t.name == name) {
@@ -216,7 +218,8 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Vec<Strin
         return used;
     }
     for r in rows.iter_mut() {
-        let mine = table(r).map(|t| t.0[0].0.clone()).or_else(|| declared(r).map(|d| d.0));
+        let told = |n: &String| lines.iter().filter_map(|l| l.split_once('∼')).any(|(h, _)| h.split(',').any(|h| h.trim() == n));
+        let mine = table(r).map(|t| t.0[0].0.clone()).filter(|n| !told(n)).or_else(|| declared(r).map(|d| d.0));
         if let Some(name) = mine {
             if let Some(law) = laws.iter().find(|l| l.name == name && l.only_here) {
                 let show = |t: &str| number(t, params).map_or(t.to_string(), |v| if v.im == 0.0 { fraction(v.re) } else { crate::discrete::complex_text(v) });

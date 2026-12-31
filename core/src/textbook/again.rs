@@ -20,6 +20,25 @@ fn numbers(right: &str) -> bool {
     matches!(t.as_str(), "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ") || (t.starts_with("(ℤ∩") || t.starts_with("(ℝ∩") || t.starts_with("(ℚ∩")) && !t.contains(['⦃', '∪', '∖'])
 }
 
+/// 区間 `(a,b)`・`[a,b)` の形の右辺（点・数の並びと同じ字）
+fn interval(right: &str) -> bool {
+    let t = right.trim();
+    let inside = t.strip_prefix(['(', '[']).and_then(|r| r.strip_suffix([')', ']']));
+    inside.is_some_and(|r| crate::views::set_of_sets::matching(t) == Some(t.len() - 1) && outside(r, |c| c == ',').len() == 1)
+}
+
+/// 閉区間 $[a,b]$ の行の形 `⦃x∣x∈([a,b])⦄`（画面は、点の並びと区別するためにこの形で渡す）
+fn spelled(right: &str) -> bool {
+    let inner = right.trim().strip_prefix('⦃').and_then(|r| r.strip_suffix('⦄')).and_then(|r| r.split_once('∣'));
+    inner.and_then(|(x, c)| c.trim().strip_prefix(x.trim())?.trim_start().strip_prefix('∈')).is_some_and(|r| interval(crate::views::set_of_sets::bare(r)))
+}
+
+/// 数直線の集合 `⦃x∣条件⦄`（動くのは文字 1 つ）
+fn on_line(right: &str) -> bool {
+    let head = right.trim().strip_prefix('⦃').and_then(|r| r.split_once('∣')).map(|p| p.0);
+    head.is_some_and(|h| name_of(h).is_some_and(|n| n != "z" && n != "w")) && !right.contains(['ℂ', '×'])
+}
+
 /// 集合の記号で書いてある右辺か
 fn set(right: &str) -> bool {
     right.contains(['⦃', '∅']) || numbers(right) || right.starts_with("([") || right.starts_with("@cap") || right.starts_with("@cup")
@@ -156,9 +175,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
             return Ok(Some(format!("{left}∪{left}={right}")));
         }
     }
-    let Some((name, right)) = definition(line).filter(|d| numbers(d.1) || image(d.1, sheet) || super::rewritten(line)) else { return Ok(None) };
+    let Some((name, right)) = definition(line).filter(|d| numbers(d.1) || interval(d.1) || spelled(d.1) || image(d.1, sheet) || super::rewritten(line)) else { return Ok(None) };
     let first = sheet.others.iter().find_map(|l| definition(l).filter(|d| d.0 == name).map(|d| (l, d.1)));
     let Some((_, before)) = first.filter(|(l, right)| *l != line && set(right)) else { return Ok(None) };
+    // $A=\{x\in\mathbb R\mid x^2\le4\}$ の下の $A=(-2,2)$ は、点でなく区間
+    if (interval(right) || spelled(right)) && (!on_line(before) || spelled(before)) {
+        return Ok(None);
+    }
     // 点の並び {1, 2} の定義は、式の中ではベクトルなので、そのまま
     if before.starts_with('⦃') && !before.contains('∣') && !before.contains('∅') {
         return Ok(None);

@@ -23,6 +23,7 @@ same(R`\forall y>0\ \exists x\in\mathbb R\ \mathrm{s.t.}\ x^2=y`, R`\forall y>0\
 same(R`\operatorname{card}(A)=3`, R`\#(A)=3`)
 same(R`\operatorname{card}A=3`, R`\#(A)=3`)
 same(R`\{x\in\mathbb R;x^2=4\}=\{-2,2\}`, R`\{x\in\mathbb R\mid x^2=4\}=\{-2,2\}`)
+same(R`A=\{x\in\mathbb R\,;\,x^2<4\}`, R`A=\{x\in\mathbb R\mid x^2<4\}`)
 same(R`\{2n\mid n\in\mathbb Z\}\ni4`, R`4\in\{2n\mid n\in\mathbb Z\}`)
 same(R`\forall x\in\mathbb R\ (x^2=4\iff x=\pm2)`, R`\forall x\in\mathbb R\ (x^2=4\iff (x=2\lor x=-2))`)
 same(R`17\equiv2\ (\mathrm{mod}\ 5)`, R`17\equiv2\pmod{5}`)

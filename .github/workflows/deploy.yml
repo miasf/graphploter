@@ -73,6 +73,10 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4, 5]
+    env:
+      # 本体の組み立ての途中で、実行機が通信切れになった（2027-01-01）。メモリの使いすぎと見て、並べた最適化（ThinLTO）を切る。
+      # 切ると、テストを流す時間は 1 割ほど延びる（2026-12-16 に測った）
+      CARGO_PROFILE_FASTTEST_LTO: "off"
     steps:
       - uses: actions/checkout@v4
 
@@ -104,7 +108,7 @@ jobs:
       - name: 計算エンジンの本体を先に組み立てる
         # 本体（10 GB）と本体のテスト版（9 GB）を同時に組み立てると 16 GB を超え、
         # 実行機が途中で止まる（終了コード 143・通信切れ。2026-12-25）。先に本体だけを作る
-        run: cargo build --profile fasttest --lib
+        run: cargo build --profile fasttest --lib --jobs 3
         working-directory: core
 
       - name: Rust のテスト（受け持ちの分）

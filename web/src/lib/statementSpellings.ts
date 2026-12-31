@@ -44,7 +44,7 @@ function semicolonSets(latex: string): string {
     from = at + 2
     const size = braceBody(latex, from)
     if (size < 0) break
-    const head = /^\s*(?:[A-Za-z]|\\[a-z]+(?![A-Za-z]))\s*\\in(?![A-Za-z])[^;,|:=<>]*(?<!\\);/.exec(latex.slice(from, from + size))
+    const head = /^\s*(?:[A-Za-z]|\\[a-z]+(?![A-Za-z]))\s*\\in(?![A-Za-z])(?:\\[,;:! ]|[^;,|:=<>])*?(?<!\\);/.exec(latex.slice(from, from + size))
     if (head && !/\\mid|\\colon/.test(head[0])) {
       out += `${head[0].slice(0, -1)}\\mid `
       from += head[0].length

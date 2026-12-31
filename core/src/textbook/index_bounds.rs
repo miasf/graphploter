@@ -47,7 +47,7 @@ fn side(text: &str, sheet: &Sheet) -> Option<(String, Option<String>)> {
     let rest = &t[head.len() - 1..];
     let end = matching(rest)?;
     let (range, body) = (rest[1..end].trim(), rest[end + 1..].trim());
-    if body.is_empty() || body.contains('@') || !outside(body, |c| ",;∣∈".contains(c)).is_empty() {
+    if body.is_empty() || body.contains('@') || !body.contains('(') && crate::generic::Scan::new(body)?.names().is_empty() || !outside(body, |c| ",;∣∈".contains(c)).is_empty() {
         return None;
     }
     let (n, from, told) = match range.split_once('∈') {
@@ -59,7 +59,12 @@ fn side(text: &str, sheet: &Sheet) -> Option<(String, Option<String>)> {
             let named = |l: &String| l.trim_start().split_once("_(").and_then(|(a, _)| name_of(a)).filter(|a| body.contains(&format!("{a}_({n})")));
             let used: Vec<String> = sheet.others.iter().filter_map(named).collect();
             let zero = |l: &String| used.iter().any(|a| l.trim_start().starts_with(&format!("{a}_(0)")));
-            if used.is_empty() || sheet.others.iter().any(|l| zero(l) || l.contains(&format!("{n}∈")) || l.contains('∣')) {
+            // $M_j=\max_kP_kQ_{kj}$ のように、有限個の成分から作った列の番号は、自然数の全体を動かない
+            let whole = |l: &String| {
+                let Some((_, term)) = l.split_once('=').filter(|(h, _)| h.split_once("_(").and_then(|(a, _)| name_of(a)).is_some_and(|a| used.contains(&a))) else { return true };
+                !term.contains("@choice") && term.match_indices("_(").all(|(at, _)| used.iter().any(|a| term[..at].ends_with(a.as_str())))
+            };
+            if used.is_empty() || !sheet.others.iter().all(whole) || sheet.others.iter().any(|l| zero(l) || l.contains(&format!("{n}∈")) || l.contains('∣')) {
                 return None;
             }
             (n.clone(), "ℕ".to_string(), Some(n))
@@ -85,6 +90,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let relations = || signs.iter().filter(|s| !"+-".contains(s.1));
     // $s=\sup_na_n$ は、s の定義
     let named = relations().count() == 1 && relations().next().is_some_and(|(at, c)| *c == '=' && name_of(&line[..*at]).is_some_and(|n| !sheet.params.contains_key(&n)));
+    // $f(x)=\max_kx^k$ は、f の定義
+    let named = named || crate::parser::definition_head(line).is_some();
     if relations().next().is_none() || named || !HEADS.iter().any(|h| line.contains(h.0)) || line.contains(['∀', '∃', '⇒', '⇔', '∧', '∨']) || line.trim_start().starts_with("@forall(") || line.trim_start().starts_with("@exists(") {
         return Ok(None);
     }

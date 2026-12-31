@@ -75,7 +75,7 @@ pub(in crate::views) fn find(text: &str) -> Option<(usize, usize)> {
 }
 
 /// `∼` の右の全体を、分布の種類と引数の文に。引数は括弧 `F(5,10)`・`{chi} ^(2)(5)` か、t・F・χ² の添字 `t_5`・`F_(5,10)`・`{chi}_5^(2)`・`{chi_nu} ^(2)`
-pub(super) fn read(right: &str) -> Option<(usize, Vec<String>)> {
+pub(in crate::views) fn read(right: &str) -> Option<(usize, Vec<String>)> {
     let texts = |s: &str| Some(split_args(s)?.into_iter().map(|a| a.text).collect::<Vec<_>>());
     // 後ろの括弧の始まり（χ² の (2) は名前のうち）
     let open = match right.find("^(2)").filter(|_| right.trim_start().starts_with("{chi")) {
