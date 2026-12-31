@@ -71,6 +71,10 @@ pub(super) fn read(line: &str, lines: &[String], params: &Params) -> Result<Opti
     if line.starts_with('@') || !line.contains(['=', '≠']) || !(line.contains('(') || line.contains('∘') || line.len() < 24) {
         return Ok(None);
     }
+    // f = f⁻¹・f⁻¹(x) = h(x)・g∘f = id は、値の文
+    if let Some((t, _, note)) = super::relation_rows::functions(line, &super::Sheet::new(params, lines, &[])) {
+        return Ok(Some((t, note)));
+    }
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let relation = |t: &Tok| *t == Tok::Rel(Rel::Eq) || *t == Tok::Sym('≠');
     let Some(at) = s.find_outside(relation) else { return Ok(None) };

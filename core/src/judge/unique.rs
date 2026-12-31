@@ -199,6 +199,8 @@ fn polynomial(e: &Expr) -> bool {
         Expr::Bin(BinOp::Div, a, b) => polynomial(a) && matches!(**b, Expr::Num(n) if n != 0.0),
         Expr::Bin(BinOp::Pow, a, b) => matches!(**b, Expr::Num(n) if n.fract() == 0.0 && n >= 0.0) && polynomial(a) || matches!(**a, Expr::Const(crate::parser::Constant::E)) && polynomial(b),
         Expr::Call(Sin | Cos | Exp | Abs | Sinh | Cosh | Tanh, v) => v.iter().all(polynomial),
+        // 決めた関数は、中身で
+        Expr::Apply { primes: 0, .. } => crate::expand::inlined(e).is_some_and(|b| polynomial(&b)),
         _ => false,
     }
 }

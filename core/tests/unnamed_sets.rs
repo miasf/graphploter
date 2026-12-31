@@ -52,7 +52,8 @@ fn complements_follow_de_morgan() {
         ("(A∪B)ᶜ=A^(c)∩B^(c)", true),
         ("(A∪B)ᶜ=A^(c)∪B^(c)", false),
         ("@cl(A∪B)=conj(A)∩conj(B)", true),
-        ("@cl(A∪B)=conj(A)∪conj(B)", false),
+        // 補集合としては偽だが、閉包としては真（位相の文。`views/any_letters/topology.rs`）
+        ("@cl(A∪B)=conj(A)∪conj(B)", true),
         ("X∖(A∪B)=(X∖A)∩(X∖B)", true),
         ("(A⊆B)⇔(B^(c)⊆A^(c))", true),
         ("(A⊆B)⇔(A^(c)⊆B^(c))", false),

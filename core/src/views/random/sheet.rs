@@ -108,7 +108,9 @@ fn shorthand(now: &mut [String], rows: &mut [String], notes: &mut Vec<String>) -
     let phi = any("{Phi} (") && !defined("Phi") && any("∼");
     let gamma = any("∼ gamma (");
     // X̄ を決めた行（右辺が X の式。D̄=2 は、並び D の平均の等式）と、代わりの名前
-    let own = |r: &str, n: &str| r.contains(&format!("{n}_")) || crate::textbook::index_rows::has_letter(r, n);
+    // 上線の付いた集合の文 Ā=A⇔∂A⊆A・Ā=A∪∂A は、平均ではない
+    let sets = |r: &str, n: &str| r.trim() == n || r.contains(['⇔', '⇒', '∪', '∩', '∖', '⊆', '⊂', '∅', '∂', '∧', '∨']) || r.contains("^(c)") || r.contains("@interior") || r.contains("@cl(");
+    let own = |r: &str, n: &str| !sets(r, n) && (r.contains(&format!("{n}_")) || crate::textbook::index_rows::has_letter(r, n));
     let bars: Vec<String> = now.iter().chain(rows.iter()).filter_map(|l| l.trim().strip_prefix("conj(")?.split_once(") =").filter(|(n, r)| own(r, n.trim()) && !defined(n.trim())).map(|(n, _)| n.trim().to_string())).filter(|n| n.chars().count() == 1 && n.starts_with(char::is_uppercase)).collect();
     let mut free = ["M", "S", "Q", "R", "U", "H"].into_iter().filter(|n| !now.iter().chain(rows.iter()).any(|l| crate::textbook::index_rows::has_letter(l, n)));
     let mut named: BTreeMap<String, &str> = BTreeMap::new();

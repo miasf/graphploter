@@ -115,6 +115,19 @@ fn wider(s: &SetE, row: &Row) -> Option<Traits> {
     if vars.len() < 2 {
         return None;
     }
+    // 有界: ある M で、どの点も |p|² ≤ M（多項式の条件なら、文の判定が決める）
+    let within = || {
+        let square = vars.iter().map(|v| Expr::Bin(crate::parser::BinOp::Pow, Box::new(Expr::Var(v.clone())), Box::new(Expr::Num(2.0)))).reduce(|a, b| Expr::Bin(crate::parser::BinOp::Add, Box::new(a), Box::new(b)))?;
+        let under = |m: Expr| crate::parser::Formula::Chain(crate::parser::Chain { exprs: vec![square.clone(), m], rels: vec![crate::parser::Rel::Le], pos: vec![0; 2] });
+        let quant = |exists: bool, var: &str, body: crate::parser::Formula| crate::parser::Formula::Quant { exists, var: var.into(), range: None, body: Box::new(body) };
+        let all = |m: Expr| vars.iter().rev().fold(crate::parser::Formula::Implies(cond.clone(), Box::new(under(m))), |f, v| quant(false, v, f));
+        // 数を 1 つ入れて成り立てば、有界
+        if crate::judge::tried(&all(Expr::Num(10_000.0)), row.params) == Some(true) {
+            return Some(true);
+        }
+        crate::judge::tried(&quant(true, "m′", all(Expr::Var("m′".into()))), row.params)
+    };
+    let whole = within;
     let cond = &shape::clauses(cond, &vars)?;
     let (open, closed) = by_form(cond).filter(|f| f.0 || f.1)?;
     // 入る点と入らない点（分数の格子の上で。等号は当たらないことが多いので、見つかったときだけ使う）
@@ -134,7 +147,7 @@ fn wider(s: &SetE, row: &Row) -> Option<Traits> {
     Some(Traits {
         open: if open { Some(true) } else { proper.then_some(false) },
         closed: if closed { Some(true) } else { proper.then_some(false) },
-        bounded: if ringed(cond, &vars) { Some(true) } else if stretched(cond, &vars) { Some(false) } else { None },
+        bounded: if ringed(cond, &vars) { Some(true) } else if stretched(cond, &vars) { Some(false) } else { whole() },
         ..Traits::default()
     })
 }

@@ -118,7 +118,19 @@ pub(super) fn judged(set: &SetE) -> Option<(bool, String)> {
     if vars.len() < 2 {
         return None;
     }
-    let clauses = shape::clauses(cond, &vars)?;
+    // ≠ のある条件は、図形の道では読まない
+    let clauses = shape::clauses(cond, &vars).or_else(|| crate::logic::clauses(cond, &vars, &crate::expand::set_def).ok())?;
+    // p ≠ 0 は「p < 0 または p > 0」の 2 つに分かれて届く
+    let turned = |l: &Lit| crate::judge::polynomial_of(&crate::diff::sub(l.l.clone(), l.r.clone()), &vars);
+    if let [a, b] = clauses.as_slice() {
+        let ([a], [b]) = (a.as_slice(), b.as_slice()) else { return None };
+        let (p, q) = (turned(a)?, turned(b)?);
+        if a.op != Op::Lt || b.op != Op::Lt || p.neg().t != q.t {
+            return None;
+        }
+        let k = pieces(&normal(&p)?, Op::Ne);
+        return (k > 1).then(|| (false, format!("2 次以下の式の条件を平方完成すると、離れた {k} つの部分に分かれる形です")));
+    }
     let [all] = clauses.as_slice() else { return None };
     let forms = all
         .iter()

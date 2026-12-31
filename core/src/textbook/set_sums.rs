@@ -138,6 +138,10 @@ fn sizes(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let s = Scan::new(line)?;
     // n を数・関数に決めた一覧では、そのまま（`n(A)=3` は、n の定義でなく個数の主張）
     let own = |l: &String| {
+        // 写像の宣言 n: X→Y
+        if l.contains('→') && l.split_once(':').is_some_and(|(n, _)| n.trim() == "n") {
+            return true;
+        }
         let Some((head, _)) = l.split_once('=') else { return false };
         let head = head.trim();
         head == "n" || head.strip_prefix("n(").and_then(|r| r.strip_suffix(')')).is_some_and(|a| !sized(a, sheet))

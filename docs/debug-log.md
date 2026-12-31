@@ -3,6 +3,29 @@
 区切り（指示書の系列か文書 1 つが全部終わったとき）ごとに、CLAUDE.md の「一区切りのデバッグ」の手順で確かめた結果を書く。
 直したものはコミットを、すぐ直せないものは「残ったもの」に理由と見込みを書く。新しい区切りは上に足す。
 
+## 2026-12-31 集合・論理・位相・関係の、教科書の書き方の行（担当 ka3）
+
+教科書の書き方の真と偽の対 1,040 行（`core/tests/data/sets_logic_topology.tsv`。答えは手計算か別の方法）を変更の前後の版に流した。前に正しく答えたのは 543 行、今は 1,019 行。間違った側を言う行は 0。
+
+- **間違っていた真偽と値**（根ごと。全部直した）
+  - $\max_{|z|\le1}|\sin z|$ が $\sin1$、$\max_{|z|\le1}|z^2-1|=1$ が真、$\min_{|z|=1}|z^2+1|=2$ が真: 条件の $|z|$ の $z$ を実数だけで動かしていた。複素数の文字と読む（`textbook/plane_extremes.rs`）
+  - $\overline{A\cup B}=\overline A\cup\overline B$・$A\subseteq\overline A$ が偽、$\overline{X\setminus A}=X\setminus\overline A$ が真: 上線をいつも補集合と読んでいた
+  - $f(f^{-1}(B))=B$ が真: 決めていない $f$ と集合の文字を、数の逆関数の計算で比べていた。$(A^c)^\circ=(\overline A)^c$ が偽（反例 $A=0.7$）: 集合の文字を数のべきと読んでいた
+  - $\overline A=A\Leftrightarrow\partial A\subseteq A$ の $\overline A$ を標本平均の名前に替えていた。$(0,1)=\operatorname{int}([0,1])$ の $(0,1)$ を最大公約数と読んでいた
+- **確かめ方**: 決めていない文字の文は、乱数で作った約 29,000 行を Python の総当たり（3 点までの位相・3 元までの写像と関係・小さい整数の集合・元が 3 個までの世界）と比べ、食い違いは 0。
+  複素数の円の最大・最小とべきの和の最大は、乱数の 880 行を細かい格子の値と比べた（違いは、格子が粗くて 0 になる点を落とした最小だけ）
+- **変わった答え**: サンプルとテストの式 19,570 行（`row_digest`）で、図の変わったサンプルは 0。答えの変わったサンプルは命題論理の主張の 2 行だけ（真偽と反例を足した）。
+  `unnamed_sets.rs` のテストの 1 行 $\overline{A\cup B}=\overline A\cup\overline B$ は、指示のとおり偽から真に変えた
+- **まだ決められないもの**（どれも違う答えでなく、「決められません」か案内）
+  - $\max_{x\in[0,1)}x^2=1$・$\max_{x\in\mathbb R}\arctan x=\frac\pi2$: 「最大値は無い（上限は 1。取られない）」と案内する（偽とは書かない。今までのテストの決まり）
+  - $\max_{|z|=1}|z^2+z-1|=\sqrt5$・$\max_{|z|\le1}|e^{iz}+e^{-iz}|=e+\frac1e$・$\max_{|z|=1}|z+\frac1z|=2$: 級数の係数の向きがそろわない式の、正確な最大
+  - $\forall N\,\exists n\ge N\ |\sin\frac{n\pi}2|<\varepsilon$・$\forall x\,\exists q\in\mathbb Q\,\forall\varepsilon>0\ |x-q|<\varepsilon$（偽）・$\exists N\,\forall n\ge N\ n^2>2^n$（偽）
+  - $\bigcup_{n\in\mathbb Z}(\pi n,\pi(n+1))=\mathbb R\setminus\{\pi n\}$（見えている範囲だけ）・$\bigcup_n(\frac1{n+1},\frac1n)=(0,1)\setminus\{\frac1n\}$・$\partial\{xy>0\}=\{xy=0\}$（調べた点だけ）
+  - $\sup_x|f(x)+g(x)|\le\dots$・$\sup_x f(x)g(x)$: 決めていない関数の絶対値・積・$|A\times B|=|A||B|$・$\mathcal P(A)\cap\mathcal P(B)=\{\emptyset\}$・$\sinh$ と $\operatorname{arsinh}$・$\tan$ と $\arctan$ の合成・無理数の類 $[\sqrt2]=\mathbb Q$
+  - 区切りの空白の無い $\forall yP(x,y)$（$\forall y\ P(x,y)$ なら読める）: 案内の誤りになる
+- **途中で入れて直した後退**: 同値類 $[a]$ を整数の全体の類と読む道が、商 $X/{\sim}=\{[1],[2],[3]\}$（$X$ は有限集合）を偽と言った。商の中の類・点の類・決めた集合の上の類には使わない。
+  1 行ずつ流す `row_digest` の前後比べでは見つからず（前の行の決めごとが要る）、全体のテストで見つかった
+
 ## 2026-12-30 近似の値から真・偽を言い切る所の洗い出し（担当 ap1）
 
 正しい主張と少し違う主張の対 1,535 行（答えは手計算か別の方法）を流し、近似の値から間違った側を言い切った 57 行を直した（35 行は正しい真偽に、22 行は「決められません」か断りに。間違った側を言う行は 0）。表は `core/tests/data/from_samples.tsv`、テストは

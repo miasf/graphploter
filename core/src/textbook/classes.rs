@@ -163,6 +163,68 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(Some(out))
 }
 
+/// 数の類 $[1]\cap[2]=\emptyset$・$[0]\cup[1]\cup[2]=\mathbb Z$・$[2]=\{5k+2\mid k\in\mathbb Z\}$ を、条件で書いた集合に。
+/// 角括弧の隣が集合の記号か、相手が集合なら、数の床関数ではない
+pub(super) fn as_sets(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !line.contains("@gauss(") || crate::parser::relation_head(line).is_some() {
+        return Ok(None);
+    }
+    let mut rows = sheet.lines.iter().filter(|l| l.contains('⇔')).filter_map(|l| crate::parser::relation_head(l)).filter(|h| !["≼", "≺", "≽", "≻"].contains(&h.0.as_str()));
+    let Some((sign, left, right, cond)) = rows.next() else { return Ok(None) };
+    let ([a], [b], None) = (left.as_slice(), right.as_slice(), rows.next()) else { return Ok(None) };
+    let is_set = |t: &str| {
+        let t = t.trim();
+        t.starts_with(['⦃', '∅', 'ℤ', 'ℝ', 'ℕ', 'ℚ']) || t.strip_suffix('ℤ').is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit()))
+    };
+    let marks = crate::views::set_of_sets::outside(line, |c| "=≠⊆⊂⊇⊃".contains(c));
+    let [(at, mark)] = marks[..] else { return Ok(None) };
+    let sides = [line[..at].trim(), line[at + mark.len_utf8()..].trim()];
+    let span = |t: &str| crate::views::set_of_sets::round(t).is_some_and(|e| e + 1 == t.len() && split(&t[1..e], |c| c == ',').len() == 2);
+    let joined = |t: &str| !crate::views::set_of_sets::outside(t, |c| "∪∩∖△".contains(c)).is_empty() || t.starts_with("@bigcup(") || t.starts_with("@bigcap(");
+    if !sides.iter().any(|t| is_set(t) || joined(t) || span(t)) {
+        return Ok(None);
+    }
+    // 商 X/∼・類を並べた集合 {[1],[2]} の中の類は、集合の元。決めた集合の上の関係・点の関係の類は、数の全体ではない
+    let squashed = line.replace(' ', "");
+    let inside = squashed.match_indices("@gauss(").any(|(k, _)| squashed[..k].ends_with(['⦃', ',']));
+    let small = sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(l, r)| crate::views::set_of_sets::name_of(l).is_some() && crate::views::set_of_sets::bare(r.trim()).starts_with('⦃'));
+    let classes: Vec<Bracket> = brackets(line).into_iter().filter(|c| line[c.from..].starts_with("@gauss(")).collect();
+    let vector = |c: &Bracket| c.inner.contains(',') || sheet.lines.iter().any(|l| match l.split_once('=') {
+        Some((n, r)) => crate::views::set_of_sets::name_of(n).is_some_and(|n| crate::generic::uses(&c.inner, &n)) && r.contains(','),
+        None => l.split_once('∈').is_some_and(|(n, r)| split(n, |c| c == ',').iter().any(|n| crate::generic::uses(&c.inner, n.trim())) && r.contains(['^', '×'])),
+    });
+    if squashed.contains(&format!("/({sign})")) || inside || small || classes.iter().any(vector) {
+        return Ok(None);
+    }
+    // 整数の条件（割り切れる・合同）なら、整数の集合
+    let whole = cond.contains('∣') || cond.contains("mod(");
+    let mut out = String::new();
+    let mut from = 0;
+    for c in &classes {
+        if ["x", "y", "z"].iter().any(|n| crate::generic::uses(&c.inner, n)) {
+            return Ok(None);
+        }
+        let Some(t) = ["t", "s", "u", "v", "p"].into_iter().find(|n| !sheet.params.contains_key(*n) && !crate::generic::uses(&cond, n) && !crate::generic::uses(line, n)) else { return Ok(None) };
+        // 右の文字を先に、書けない名前を通して入れる
+        let made = super::index_sets::put(&cond, a, "{relp}").and_then(|c| super::index_sets::put(&c, b, "{relq}"));
+        let Some(made) = made else { return Ok(None) };
+        let made = made.replace("{relp}", &format!("({})", c.inner)).replace("{relq}", t);
+        out.push_str(&line[from..c.from]);
+        out.push_str(&if whole { format!("⦃{t}∣({t}∈ℤ)∧({made})⦄") } else { format!("⦃{t}∣{made}⦄") });
+        from = c.to;
+    }
+    if from == 0 {
+        return Ok(None);
+    }
+    let rest = line[from..].trim();
+    match rest.strip_prefix(mark).map(str::trim).filter(|t| span(t)) {
+        Some(t) => out.push_str(&format!("{mark}⦃q∣q∈({t})⦄")),
+        None => out.push_str(&line[from..]),
+    }
+    notes.push(format!("[ ] は、関係 {} の同値類（{} の全体）と読みました", crate::relation::sign_text(&sign), if whole { "条件に合う整数" } else { "条件に合う数" }));
+    Ok(Some(out))
+}
+
 /// 数とスライダーだけの式か
 fn constant(inner: &str, sheet: &Sheet) -> bool {
     crate::parser::tokenize(inner).is_ok_and(|toks| {

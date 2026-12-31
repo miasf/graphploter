@@ -1780,6 +1780,21 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\{\operatorname{Log}z\mid|z|=1\}=\{iy\mid-\pi<y\le\pi\}$（`textbook/polar_images.rs`）
   - 閉曲線 $\gamma(t)=(\cos t,\sin t)$ が $[0,2\pi)$ で単射か（`varieties/crossings.rs`）
   - 決めていない名前の文: $|S_n|=n^2$・$\oint_C\frac1zdz$・$\sum_{k=1}^{10}k^2+k$ は、足す行の形や括弧の付け方を言う（`core/src/row_hints.rs`）
+- **集合・論理・位相・関係の、教科書の書き方のままの行**（答えを確かめた 1,040 行の表は `core/tests/data/sets_logic_topology.tsv`。`?` の 21 行はまだ決められない。テストは `core/tests/sets_logic_topology.rs`）
+  - **中身を決めていない文字の文**（`core/src/views/any_letters.rs`）: 行で決めていない文字を「どの集合（写像・述語・関係）でも」と読み、真なら証明、偽なら反例を付ける。決めた名前が 1 つでもあれば、今までどおりその集合・写像の話
+    - 閉包・内部・境界（`topology.rs`）: $\overline{A\cup B}=\overline A\cup\overline B$・$\partial(\partial A)=\partial A$・$A\subseteq B\Rightarrow\overline A\subseteq\overline B$。点ごとに、どの集合とどの内部に入るかの型を全部調べる。反例は $\mathbb R$ の部分集合。
+      上線だけの文は、補集合として成り立てば補集合、閉包としてだけ成り立てば閉包と読み、どちらで読んだかを注に書く。$\partial A=\emptyset\Leftrightarrow A=\emptyset\lor A=\mathbb R$ は $\mathbb R$ の連結性から
+    - 像と逆像（`maps.rs`）: $f(A\cap B)=f(A)\cap f(B)$・$f^{-1}(Y\setminus B)=X\setminus f^{-1}(B)$・$(g\circ f)^{-1}(C)=f^{-1}(g^{-1}(C))$。「$f$ は単射」の行や「$f$ が単射 $\Rightarrow\dots$」の仮定も使う
+    - 述語（`predicates.rs`）: $\exists y\forall x\,P(x,y)\Rightarrow\forall x\exists y\,P(x,y)$・$\neg\forall x\,P(x)\Leftrightarrow\exists x\,\neg P(x)$・$\exists!$。$(P\Rightarrow Q)\Leftrightarrow(\neg Q\Rightarrow\neg P)$ のような命題論理の主張は、恒真か、反例の真偽を言う
+    - 関係の合成と逆（`relations.rs`）: $(S\circ R)^{-1}=R^{-1}\circ S^{-1}$・$R\circ R\subseteq R\Rightarrow R^{-1}\circ R^{-1}\subseteq R^{-1}$
+    - 上限と下限（`bounds.rs`）: $\sup(A\cup B)=\max(\sup A,\sup B)$・$\sup(A-B)=\sup A-\inf B$・$\sup_{x\in I}(f(x)+g(x))\le\sup_{x\in I}f(x)+\sup_{x\in I}g(x)$
+  - **複素数の円板・円の上の最大・最小** $\max_{|z|\le1}|e^z|=e$・$\max_{|z|\le1}|\sin z|=\sinh1$・$\min_{|z|=1}|z-2|=1$・$\max_{|z|\le1}\operatorname{Im}z^2$（`core/src/textbook/plane_extremes.rs`）: 条件の $|z|$ と中身の $|\cdot|$・$\operatorname{Re}$・$\operatorname{Im}$ にだけ出る $z,w,\zeta$ は複素数。
+    級数の係数の向きがそろう式・1 次式は正確な値、ほかは 2 つの実数を動かした近似の値（$|z|$ だけの式は今までどおり）
+  - 等しい間でくり返す区間の和 $\bigcup_{n\in\mathbb Z}(n,n+1)=\mathbb R\setminus\mathbb Z$（`periodic_unions.rs`）と、端に決めていない文字のある $\bigcap_{\varepsilon>0}(a-\varepsilon,a+\varepsilon)=\{a\}$（`lettered_unions.rs`）
+  - 楕円を動く式の値の集合 $\{xy\mid x^2+y^2\le1\}=[-\frac12,\frac12]$・$\{xy+yz+zx\mid x^2+y^2+z^2\le1\}=[-\frac12,1]$（`image_intervals.rs`・`judge/quadratic_balls.rs`）
+  - べきの和の条件の下の最大 $\{x^4+y^4\le1\}\subseteq\{x^2+y^2\le\sqrt2\}$・$\max_{x^2+y^2+z^2=1}xyz=\frac1{3\sqrt3}$（ヘルダーの不等式の等号の値。`judge/power_sums.rs`）と、曲線の上の不等式 $x^3+y^3=2\Rightarrow x+y\le2$（`judge/curves.rs`）
+  - 整数の関係の合成 $R=\{(m,n)\in\mathbb Z^2\mid m<n\}$ の $R\circ R=R$・$g\circ f=\operatorname{id}$・$f=f^{-1}$・$f^{-1}(x)=h(x)$（`relation_rows.rs`）、同値類の等式 $[0]\cup[1]\cup[2]=\mathbb Z$・$[2]=\{5k+2\mid k\in\mathbb Z\}$（`classes.rs`）、
+    $\sup f([0,3])$・$\sup S=\infty$・$\overline{(0,1)}=(0,1]$ の読み（`set_statements.rs`）
 - 指数関数と分数の不等式 $\forall x>0\ e^{-(x+1)}\le\frac1{x^2}$ は、正の積どうしなら対数の差にして、導関数の符号と端の極限で決める（`core/src/judge/signs.rs`）
 - **条件と余りの書き方**: $\forall n\in\mathbb N\ (n\ge5),\ P$・$\forall n\ge5,n\in\mathbb N,\ P$ は「条件を満たすどの $n$ でも $P$」。$n^2\equiv0,1\pmod4$・$n^2\equiv0\text{ または }1\pmod4$ は並べた余りのどれか、
   $n^2\not\equiv2,3\pmod4$ はどれでもない、$p\equiv\pm1\pmod6$ はどちらか（`web/src/lib/statementSpellings.ts`）。`\operatorname{LCM}`・`\operatorname{GCD}` は lcm・gcd、等式の中の立体の $\mathrm B(2,3)$ はベータ関数
@@ -7515,7 +7530,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   - $\cup\cap\setminus\triangle\times$・補集合・$\varnothing$・$\mathcal P(A)$・$\{x\mid\dots\}$・$x\in A$・$\forall x$・$\exists x$・$\land\lor\lnot\Rightarrow\Leftrightarrow$ と、要素の数の式 1 つ（有限集合と読む）。
     集合は 6 個まで、量化・直積・要素の数を使うなら 4 個まで、べき集合は 3 個まで。集合が 3 個までの等式・包含はベン図も描く
   - 1 つでも定義のある集合があれば、その中身で判定する。$A\subseteq B$・$C=A\cup B$・$x\in A$ だけの行は、今までどおり定義を待つ
-  - 全体集合は $A,B\subseteq X$ の行か $\forall A\subseteq X$ で決める。上線 $\overline A$ は補集合と読み、そう知らせる
+  - 全体集合は $A,B\subseteq X$ の行か $\forall A\subseteq X$ で決める。上線 $\overline A$ は補集合と読み、そう知らせる（閉包としてだけ成り立つ文と、∂・int のある文は、閉包と読む。`any_letters/topology.rs`）
 - **定義の行が無い名前の、教科書の使い方**（`core/src/textbook/short_rows/called_names.rs`・`web/src/lib/latex.ts` の `pointRow`）: $C(5,2)=10$ は組合せの数、$P(5,2)=20$ は順列の数、
   $B(2,3)=\frac1{12}$ はベータ関数、整数 2 つの $(12,18)=6$ は最大公約数、点の名前 2 つの $(a,b)=11$ は内積と読み、どう読んだかを式の下に書く。$A(1,2)$・$P(a,0)$ だけの行は、点 $A=(1,2)$ の定義。
   $A=(a_{ij})_{2\times2},\ a_{ij}=i+j$ と続けて書いた成分の式も使える。その名前に定義・宣言の行があれば、必ずその定義で読む

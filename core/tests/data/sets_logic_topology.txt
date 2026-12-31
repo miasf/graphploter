@@ -1,0 +1,1040 @@
+@bigcup(n; n∈ℤ) (n,n+1)=ℝ∖ℤ
+@bigcup(n; n∈ℤ) (n,n+1)=ℝ
+@bigcup(n; n∈ℤ) [n,n+1)=ℝ
+@bigcup(k; k∈ℤ) [2k,2k+1]=ℝ
+@bigcup(k; k∈ℤ) (2k,2k+2)=ℝ∖2ℤ
+@bigcup(k; k∈ℤ) (2k,2k+2)=ℝ∖ℤ
+@bigcap(n; 1<=n<=∞) (-((1)/(n)),((1)/(n)))=⦃0⦄
+@bigcap(n; 1<=n<=∞) (-((1)/(n)),((1)/(n)))=∅
+@bigcap(n; 1<=n<=∞) (0,((1)/(n)))=∅
+@bigcap(n; 1<=n<=∞) (0,((1)/(n)))=⦃0⦄
+@bigcap(n; n∈ℕ) [0,1+((1)/(n)))=[0,1]
+@bigcap(n; n∈ℕ) [0,1+((1)/(n)))=[0,1)
+@bigcup(n; 1<=n<=∞) [((1)/(n)),1]=(0,1]
+@bigcup(n; 1<=n<=∞) [((1)/(n)),1]=[0,1]
+@bigcup(n; 1<=n<=∞) [-n,n]=ℝ
+@bigcap(n; 1<=n<=∞) [n,∞)=∅
+@bigcap(n; 1<=n<=∞) [n,∞)=⦃1⦄
+@bigcap(r; r>0) (-r,r)=⦃0⦄
+@bigcap(r; r>1) [-r,r]=[-1,1]
+@bigcap(r; r>1) [-r,r]=(-1,1)
+⦃xy∣x^(2)+y^(2)<=1⦄=[-((1)/(2)),((1)/(2))]
+⦃xy∣x^(2)+y^(2)<=1⦄=[-1,1]
+⦃x+y∣x^(2)+y^(2)<=1⦄=[- sqrt(2), sqrt(2)]
+⦃x+y∣x^(2)+y^(2)<=1⦄=[-2,2]
+⦃x+y∣x^(2)+y^(2)<1⦄=(- sqrt(2), sqrt(2))
+⦃x+y∣x^(2)+y^(2)<1⦄=[- sqrt(2), sqrt(2)]
+⦃ab∣a^(2)+b^(2)<=4⦄=[-2,2]
+⦃ab∣a^(2)+b^(2)<=4⦄=[-4,4]
+⦃x^(2)∣x∈[-1,2]⦄=[0,4]
+⦃x^(2)∣x∈[-1,2]⦄=[1,4]
+⦃x+y+z∣x^(2)+y^(2)+z^(2)<=1⦄=[- sqrt(3), sqrt(3)]
+⦃x+y+z∣x^(2)+y^(2)+z^(2)<=1⦄=[-3,3]
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<= sqrt(2)⦄
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=1⦄
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=1.4⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣x^(4)+y^(4)<=1⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣abs(x)+ abs(y)<= sqrt(2)⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣abs(x)+ abs(y)<=1⦄
+⦃(x,y)∣abs(x)+ abs(y)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=1⦄
+⦃(x,y)∣x^(6)+y^(6)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<= surd(4,3)⦄
+⦃(x,y)∣x^(6)+y^(6)<=1⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=((3)/(2))⦄
+⦃(x,y,z)∣x^(4)+y^(4)+z^(4)<=1⦄ ⊆ ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<= sqrt(3)⦄
+⦃(x,y,z)∣x^(4)+y^(4)+z^(4)<=1⦄ ⊆ ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<= sqrt(2)⦄
+f:X→Y ; f(A∪B)=f(A)∪f(B)
+f:X→Y ; f(A∩B)=f(A)∩f(B)
+f:X→Y ; f(A∩B)⊆f(A)∩f(B)
+f:X→Y ; f^(-1)(A∩B)=f^(-1)(A)∩f^(-1)(B)
+f:X→Y ; f^(-1)(Y∖B)=X∖f^(-1)(B)
+f:X→Y ; A⊆f^(-1)(f(A))
+f:X→Y ; A=f^(-1)(f(A))
+f:X→Y ; f(f^(-1)(B))⊆B
+f:X→Y ; f(f^(-1)(B))=B
+f:X→Y ; f(A∖B)=f(A)∖f(B)
+f:X→Y ; f(A)∖f(B)⊆f(A∖B)
+f(x)=x^(2) ; f([-1,2])=[0,4]
+f(x)=x^(2) ; f^(-1)([1,4])=[-2,-1]∪[1,2]
+f(x)=x^(2) ; f^(-1)([1,4])=[1,2]
+f(x)=x^(2) ; f^(-1)(f([0,1]))=[-1,1]
+f(x)=x^(2) ; f^(-1)(f([0,1]))=[0,1]
+{cal_P} (A)∩{cal_P} (B)={cal_P} (A∩B)
+{cal_P} (A)∪{cal_P} (B)={cal_P} (A∪B)
+{cal_P} (A)∪ {cal_P} (B)⊆ {cal_P} (A∪B)
+A⊆B⇔ {cal_P} (A)⊆ {cal_P} (B)
+A×(B∪C)=(A×B)∪(A×C)
+A×(B∩C)=(A×B)∩(A×C)
+(A×B)∩(C×D)=(A∩C)×(B∩D)
+(A×B)∪(C×D)=(A∪C)×(B∪D)
+A×B=B×A
+A×(B∖C)=(A×B)∖(A×C)
+abs( {cal_P} (⦃1,2,3⦄))=8
+abs( {cal_P} (⦃1,2,3⦄))=6
+A∖(B∪C)=(A∖B)∩(A∖C)
+A∖(B∪C)=(A∖B)∪(A∖C)
+A△(B△C)=(A△B)△C
+A∪(B△C)=(A∪B)△(A∪C)
+@bigcup(m; m∈ℤ) (3m,3m+3)=ℝ∖3ℤ
+@bigcup(m; m∈ℤ) (3m,3m+3]=ℝ
+@bigcup(m; m∈ℤ) (3m,3m+2]=ℝ
+@bigcup(k; k∈ℤ) (2k-1,2k+1)=ℝ∖⦃2k+1∣k∈ℤ⦄
+@bigcup(k; k∈ℤ) (2k-1,2k+1)=ℝ∖2ℤ
+@bigcup(n; n∈ℤ) [((n)/(2)),((n+1)/(2))]=ℝ
+@bigcup(n; n∈ℕ) [n,n+1)=[1,∞)
+@bigcup(n; n∈ℕ) [n,n+1)=ℝ
+@bigcup(n; n∈ℕ) (n,n+1)=(1,∞)
+@bigcup(n; n∈ℕ) (n,n+1)=(1,∞)∖ℕ
+ℝ∖@bigcup(n; n∈ℤ) (n,n+1)=ℤ
+ℤ=ℝ∖ @bigcup(n; n∈ℤ) (n,n+1)
+ℝ∖ℤ=@bigcup(n; n∈ℤ) (n,n+1)
+@bigcup(n; n∈ℤ) (n,n+1)⊆ℝ∖ℤ
+@bigcap(n; n∈ℕ) (a-((1)/(n)),a+((1)/(n)))=⦃a⦄
+@bigcap({varepsilon}; {varepsilon} >0) (a- {varepsilon} ,a+ {varepsilon} )=⦃a⦄
+@bigcap({varepsilon}; {varepsilon} >0) (a- {varepsilon} ,a+ {varepsilon} )=∅
+@bigcup(r; r>0) [-r,r]=ℝ
+@bigcup(r; 0<r<1) [-r,r]=(-1,1)
+@bigcup(r; 0<r<1) [-r,r]=[-1,1]
+@bigcup(x; x∈[0,1]) ⦃x⦄=[0,1]
+⦃x-y∣x^(2)+y^(2)<=1⦄=[- sqrt(2), sqrt(2)]
+⦃x^(2)+y^(2)∣x+y=1⦄=[((1)/(2)),∞)
+⦃x^(2)+y^(2)∣x+y=1⦄=[1,∞)
+⦃xy∣x^(2)+y^(2)=1⦄=[-((1)/(2)),((1)/(2))]
+⦃xy∣x^(2)+y^(2)=1⦄=[0,((1)/(2))]
+⦃xy∣x^(2)+y^(2)<1⦄=(-((1)/(2)),((1)/(2)))
+⦃xy∣x^(2)+y^(2)<1⦄=[-((1)/(2)),((1)/(2))]
+⦃pq∣p^(2)+q^(2)<=2⦄=[-1,1]
+⦃x^(2)-y^(2)∣x^(2)+y^(2)<=1⦄=[-1,1]
+⦃x^(2)+y∣x^(2)+y^(2)<=1⦄=[-1,((5)/(4))]
+⦃x^(2)+y∣x^(2)+y^(2)<=1⦄=[-1,1]
+⦃xy∣0<=x<=1, 0<=y<=2⦄=[0,2]
+⦃((1)/(x))∣x>1⦄=(0,1)
+⦃((1)/(x))∣x>1⦄=(0,1]
+⦃x+((1)/(x))∣x>0⦄=[2,∞)
+⦃x+((1)/(x))∣x>0⦄=(2,∞)
+⦃(u,v)∣u^(4)+v^(4)<=1⦄ ⊆ ⦃(u,v)∣u^(2)+v^(2)<= sqrt(2)⦄
+⦃(x,y)∣x^(4)+y^(4)<=16⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=4 sqrt(2)⦄
+⦃(x,y)∣x^(4)+y^(4)<=16⦄ ⊆ ⦃(x,y)∣x^(2)+y^(2)<=5⦄
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣x+y<= surd(8,4)⦄
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣x+y<=((3)/(2))⦄
+⦃(x,y)∣x^(2)+2y^(2)<=1⦄ ⊆ ⦃(x,y)∣x+y<= sqrt(((3)/(2)))⦄
+⦃(x,y)∣x^(2)+2y^(2)<=1⦄ ⊆ ⦃(x,y)∣x+y<=1.2⦄
+g:X→Y ; g(A∪B∪C)=g(A)∪g(B)∪g(C)
+@groupmap(phi;S;T) ; phi ^(-1)(A∪B)=phi ^(-1)(A)∪phi ^(-1)(B)
+f:X→Y ; f^(-1)(A∖B)=f^(-1)(A)∖f^(-1)(B)
+f:X→Y ; f(A∩f^(-1)(B))=f(A)∩B
+f:X→Y ; f(A∪f^(-1)(B))=f(A)∪B
+f:X→Y ; f(A)⊆B⇔A⊆f^(-1)(B)
+f:X→Y ; f(A)⊆f(B)⇒A⊆B
+f:X→Y ; A⊆B⇒f(A)⊆f(B)
+f:X→Y ; f(X)=Y
+f:X→Y ; f^(-1)(Y)=X
+f:X→Y ; f(∅)=∅
+f:X→Y ; f(A)=∅⇒A=∅
+f:X→Y ; f^(-1)(B)=∅⇒B=∅
+f(A∩B)=f(A)∩f(B)
+f(A∪B)=f(A)∪f(B)
+f^(-1)(A∩B)=f^(-1)(A)∩f^(-1)(B)
+f は単射 ; f(A∩B)=f(A)∩f(B)
+f は単射 ; f^(-1)(f(A))=A
+f は全射 ; f^(-1)(f(A))=A
+f は全射 ; f(f^(-1)(B))=B
+f は単射 ⇒f(A∩B)=f(A)∩f(B)
+(g∘f)^(-1)(C)=f^(-1)(g^(-1)(C))
+(g∘f)^(-1)(C)=g^(-1)(f^(-1)(C))
+(g∘f)(A)=g(f(A))
+@bigcup(n; n∈ℤ) (n-((1)/(2)),n+((1)/(2)))=ℝ∖⦃n+((1)/(2))∣n∈ℤ⦄
+@bigcup(n; n∈ℤ) (n-((1)/(2)),n+((1)/(2)))=ℝ∖ℤ
+@bigcup(n; n∈ℤ) (n-1,n+1)=ℝ
+@bigcup(n; n∈ℤ) [n,n+((1)/(2))]=ℝ
+@bigcup(n; n∈ℤ) ( pi n, pi (n+1))=ℝ
+@bigcup(n; n∈ℤ) (n,n+1]=ℝ∖ℤ
+@bigcup(n; n∈ℤ) ⦃n⦄=ℤ
+@bigcup(n; 0<=n<=∞) (n,n+1)=(0,∞)
+@bigcup(n; 0<=n<=∞) [n,n+1]=[0,∞)
+@bigcup(n; 1<=n<=∞) (((1)/(n+1)),((1)/(n)))=(0,1)
+@bigcup(n; 1<=n<=∞) [((1)/(n+1)),((1)/(n))]=(0,1]
+@bigcup(n; 1<=n<=∞) (((1)/(n+1)),((1)/(n))]=(0,1]
+@bigcap(n; 1<=n<=∞) (a-((1)/(n)),b+((1)/(n)))=[a,b]
+@bigcap(n; 1<=n<=∞) (a-((1)/(n)),b+((1)/(n)))=(a,b)
+@bigcup(n; 1<=n<=∞) [a+((1)/(n)),b]=(a,b]
+@bigcap(n; 1<=n<=∞) (-∞,((1)/(n)))=(-∞,0]
+@bigcap(n; 1<=n<=∞) (-∞,((1)/(n)))=(-∞,0)
+⦃ab∣a^(2)+b^(2)=2⦄=[-1,1]
+⦃x^(2)y∣x^(2)+y^(2)<=1⦄=[-((2 sqrt(3))/(9)),((2 sqrt(3))/(9))]
+⦃x^(2)y∣x^(2)+y^(2)<=1⦄=[-((1)/(2)),((1)/(2))]
+⦃xy∣x^(2)+y^(2)<=1⦄=(-((1)/(2)),((1)/(2)))
+⦃xy∣x^(2)+4y^(2)<=1⦄=[-((1)/(4)),((1)/(4))]
+⦃x^(2)+y^(2)∣x^(2)+y^(2)<=1⦄=[0,1]
+⦃x^(2)+y^(2)∣x^(2)+y^(2)<=1⦄=(0,1]
+⦃x^(2)+y^(2)∣x^(2)+y^(2)<1⦄=[0,1)
+⦃x^(2)+y^(2)∣x^(2)+y^(2)<1⦄=(0,1)
+⦃x^(3)+y^(3)∣x^(2)+y^(2)<=1⦄=[-1,1]
+⦃xy+yz+zx∣x^(2)+y^(2)+z^(2)<=1⦄=[-((1)/(2)),1]
+⦃xy+yz+zx∣x^(2)+y^(2)+z^(2)<=1⦄=[-1,1]
+[-((1)/(2)),((1)/(2))]=⦃xy∣x^(2)+y^(2)<=1⦄
+((1)/(2))∈ ⦃xy∣x^(2)+y^(2)<=1⦄
+1∈ ⦃xy∣x^(2)+y^(2)<=1⦄
+⦃xy∣x^(2)+y^(2)<=1⦄ ⊆[-1,1]
+⦃xy∣x^(2)+y^(2)<=1⦄ ⊆[0,1]
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣x+y<= sqrt(2)⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣x+y< sqrt(2)⦄
+⦃(x,y)∣x^(2)+y^(2)<1⦄ ⊆ ⦃(x,y)∣x+y< sqrt(2)⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣xy<=((1)/(2))⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣xy<=((1)/(3))⦄
+⦃(x,y)∣abs(x)+ abs(y)<=1⦄ ⊆ ⦃(x,y)∣x^(4)+y^(4)<=1⦄
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ ⊆ ⦃(x,y)∣abs(x)+ abs(y)<= surd(8,4)⦄
+⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄ ⊆ ⦃(x,y,z)∣abs(x)+ abs(y)+ abs(z)<= sqrt(3)⦄
+⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄ ⊆ ⦃(x,y,z)∣abs(x)+ abs(y)+ abs(z)<=((3)/(2))⦄
+⦃(x,y,z,w)∣x^(4)+y^(4)+z^(4)+w^(4)<=1⦄ ⊆ ⦃(x,y,z,w)∣x^(2)+y^(2)+z^(2)+w^(2)<=2⦄
+⦃(x,y)∣x^(3)+y^(3)=2⦄ ⊆ ⦃(x,y)∣x+y<=2⦄
+f:X→Y ; f(A_1∪A_2)=f(A_1)∪f(A_2)
+f:X→Y ; f^(-1)(∅)=∅
+f:X→Y ; f(A)∩f(B)=∅⇒A∩B=∅
+f:X→Y ; A∩B=∅⇒f(A)∩f(B)=∅
+f:X→Y ; f^(-1)(B)⊆f^(-1)(C)⇒B⊆C
+f:X→Y ; f(A)∩B=f(A∩f^(-1)(B))
+f:X→Y ; f(f^(-1)(f(A)))=f(A)
+f:X→Y ; f^(-1)(f(f^(-1)(B)))=f^(-1)(B)
+f:X→Y ; f(X∖A)=Y∖f(A)
+f:X→Y ; f は全単射 ; f(X∖A)=Y∖f(A)
+f が全射 ⇒f(f^(-1)(B))=B
+f が単射 ⇒f(f^(-1)(B))=B
+f が単射 ⇔f^(-1)(f(A))=A
+{cal_P} (A∩B)={cal_P} (A)∪{cal_P} (B)
+{cal_P} (A)= {cal_P} (B)⇒A=B
+∅∈ {cal_P} (A)
+A∈ {cal_P} (A)
+abs(A×B)= abs(A) abs(B)
+A×B=∅⇔A=∅∨B=∅
+A×B=∅⇔A=∅∧B=∅
+A⊆B∧C⊆D⇒A×C⊆B×D
+(A∪B)×C=(A×C)∪(B×C)
+@bigcup(n; n∈ℤ) (2 pi n,2 pi n+ pi )=ℝ
+@bigcup(n; n∈ℤ) ( pi n, pi (n+1))=ℝ∖⦃pi n∣n∈ℤ⦄
+@bigcup(n; n∈ℤ) [1-n,2-n)=ℝ
+@bigcup(n; n∈ℤ) (1-n,2-n)=ℝ∖ℤ
+@bigcup(n; 2<=n<=∞) (n,n+1)=(2,∞)∖ℕ
+@bigcup(n; 2<=n<=∞) (n,n+1)=(1,∞)∖ℕ
+@bigcup(n; 1<=n<=∞) (((1)/(n+1)),((1)/(n)))=(0,1)∖⦃((1)/(n))∣n∈ℕ⦄
+@bigcup(n; n∈ℕ) (((1)/(n)),1)=(0,1)
+@bigcup(n; n∈ℕ) (((1)/(n)),1+((1)/(n)))=(0,2)
+@bigcap(n; n∈ℕ) (-((1)/(n)),1)=[0,1)
+@bigcap(n; n∈ℕ) (-((1)/(n)),1)=(0,1)
+@bigcup({varepsilon}; {varepsilon} >0) [a+ {varepsilon} ,b- {varepsilon} ]=(a,b)
+@bigcap({varepsilon}; {varepsilon} >0) (a- {varepsilon} ,b]=[a,b]
+@bigcap({varepsilon}; {varepsilon} >0) (a- {varepsilon} ,b]=(a,b]
+@bigcap(n; n∈ℕ) [n,∞)=∅
+⦃x^(2)-xy+y^(2)∣x^(2)+y^(2)<=1⦄=[0,((3)/(2))]
+⦃x^(2)-xy+y^(2)∣x^(2)+y^(2)=1⦄=[((1)/(2)),((3)/(2))]
+⦃x^(2)-xy+y^(2)∣x^(2)+y^(2)=1⦄=[0,((3)/(2))]
+⦃x^(2)+2y^(2)+3z^(2)∣x^(2)+y^(2)+z^(2)=1⦄=[1,3]
+⦃x^(2)+2y^(2)+3z^(2)∣x^(2)+y^(2)+z^(2)<=1⦄=[0,3]
+⦃x^(2)+2y^(2)+3z^(2)∣x^(2)+y^(2)+z^(2)<=1⦄=[1,3]
+⦃xy∣x^(2)+xy+y^(2)<=3⦄=[-3,1]
+⦃xy∣x^(2)+xy+y^(2)<=3⦄=[-1,1]
+⦃x^(2)y^(2)∣x^(2)+y^(2)<=2⦄=[0,1]
+⦃(x,y)∣x^(2)+y^(2)<=2⦄ ⊆ ⦃(x,y)∣x^(4)+y^(4)<=4⦄
+⦃(x,y)∣x^(2)+y^(2)<=2⦄ ⊆ ⦃(x,y)∣x^(4)+y^(4)<=2⦄
+⦃(x,y)∣4x^(2)+9y^(2)<=36⦄ ⊆ ⦃(x,y)∣x+y<= sqrt(13)⦄
+⦃(x,y)∣4x^(2)+9y^(2)<=36⦄ ⊆ ⦃(x,y)∣x+y<= sqrt(12)⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣x^(3)+y^(3)<=1⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣x^(3)-y^(3)<=1⦄
+⦃(x,y)∣x^(2)+y^(2)<=1⦄ ⊆ ⦃(x,y)∣x^(3)+y^(2)<=1⦄
+⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄ ⊆ ⦃(x,y,z)∣xy+yz+zx<=1⦄
+⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄ ⊆ ⦃(x,y,z)∣xy+yz+zx>=0⦄
+h:A→B ; h(U∪V)=h(U)∪h(V)
+h:A→B ; h^(-1)(U△V)=h^(-1)(U)△h^(-1)(V)
+h:A→B ; h(U△V)=h(U)△h(V)
+f:X→Y ; f(A)=f(B)⇒A=B
+f:X→Y ; f は単射 ; f(A)=f(B)⇒A=B
+f:X→Y ; f は全射 ; f^(-1)(A)=f^(-1)(B)⇒A=B
+f:X→Y ; f は単射 ; f(A∖B)=f(A)∖f(B)
+f:X→Y ; f は全射 ; f(X)=Y
+f:X→Y ; g:Y→Z ; (g∘f)(A)=g(f(A))
+f:X→Y ; g:Y→Z ; g(f(A∩B))=g(f(A))∩g(f(B))
+f^(-1)(A)⊆f^(-1)(B)⇔A⊆B
+{cal_P} (A)⊆ {cal_P} (B)⇒A⊆B
+{cal_P} (A)= {cal_P} (B)⇔A=B
+{cal_P} (A)∩ {cal_P} (B)=⦃∅⦄⇔A∩B=∅
+@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) ((1)/(n))< {varepsilon}
+@exists(N∈ℕ) @forall({varepsilon}∈(0,∞)) @forall(n∈ℤ∩[N,∞)) ((1)/(n))< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs((-1)^(n)-1)< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs((-1)^(n)-1)< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩(N,∞)) ((1)/(n))< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩(N,∞)) abs(((1)/(n))-1)< {varepsilon}
+@forall(M) @exists(n∈ℕ) n>M
+@exists(n∈ℕ) @forall(M) n>M
+@forall(x) @exists(y) x+y=0
+@exists(y) @forall(x) x+y=0
+@exists(y) @forall(x) xy=0
+@forall(x) @unique(y) x+y=0
+@unique(x) x^(3)=8
+@unique(x) x^(2)=4
+@unique(x∈(0,∞)) x^(2)=4
+@unique(x) e^(x)=1
+@unique(x) e^(x)=1+x
+@unique(x) e^(x)=2+x
+@forall(y∈(0,∞)) @unique(x) e^(x)=y
+@forall(y) @unique(x) x^(2)=y
+@forall(a∈ℝ∖⦃0⦄) @forall(b) @unique(x) ax+b=0
+@forall(a) @forall(b) @unique(x) ax+b=0
+¬( @forall(x) x^(2)>0)⇔ @exists(x) x^(2)<=0
+¬( @forall(x) P(x))⇔ @exists(x) ¬P(x)
+¬( @forall(x) P(x))⇔ @forall(x) ¬P(x)
+¬( @exists(x) P(x))⇔ @forall(x) ¬P(x)
+@forall(x) @exists(y) P(x,y)⇒ @exists(y) @forall(x) P(x,y)
+@exists(y) @forall(x) P(x,y)⇒ @forall(x) @exists(y) P(x,y)
+(P⇒Q)⇔(¬Q⇒¬P)
+(P⇒Q)⇔(Q⇒P)
+¬(P⇒Q)⇔P∧¬Q
+¬(P⇒Q)⇔¬P∧Q
+@exists(x) (P(x)∨Q(x))⇔( @exists(x) P(x))∨( @exists(x) Q(x))
+@exists(x) (P(x)∧Q(x))⇔( @exists(x) P(x))∧( @exists(x) Q(x))
+@forall(x) @forall(y) x^(3)+y^(3)=2⇒x+y<=2
+@forall(x) @forall(y) x^(3)+y^(3)=2⇒x+y<=1
+x^(3)+y^(3)=2⇒x+y<=2
+x^(3)+y^(3)=2⇒x+y<2
+a^(3)+b^(3)=16⇒a+b<=4
+a^(3)+b^(3)=16⇒a+b<=3
+x^(2)+y^(2)=1⇒x+y<= sqrt(2)
+x^(2)+y^(2)=1⇒x+y<=1
+abs(a)<1∧ abs(b)<1⇒ abs(((a+b)/(1+ab)))<1
+abs(a)<1∧ abs(b)<1⇒ abs(a+b)<1
+abs(a)<1∧ abs(b)<1⇒ abs(a+b)< abs(1+ab)
+abs(a)<1∧ abs(b)<1⇒ abs(a-b)< abs(1-ab)
+abs(x)<1∧ abs(y)<1⇒xy+1>x+y
+abs(x)<1∧ abs(y)<1⇒xy>x+y
+x>0∧y>0⇒((x)/(y))+((y)/(x))>=2
+x>0∧y>0⇒((x)/(y))+((y)/(x))>2
+a+b+c=0⇒a^(3)+b^(3)+c^(3)=3abc
+a+b+c=0⇒a^(3)+b^(3)+c^(3)=abc
+a+b+c=0⇒ab+bc+ca<=0
+x+y+z=1⇒x^(2)+y^(2)+z^(2)>=((1)/(3))
+x+y+z=1⇒x^(2)+y^(2)+z^(2)>=((1)/(2))
+@forall(x) x^(2)<4⇒x<2
+@forall(x) x<2⇒x^(2)<4
+@forall(n∈ℤ) 2∣n^(2)⇒2∣n
+@forall(n∈ℤ) 4∣n^(2)⇒4∣n
+( @forall(x) @exists(y) P(x,y))⇒( @exists(y) @forall(x) P(x,y))
+( @exists(y) @forall(x) P(x,y))⇒( @forall(x) @exists(y) P(x,y))
+¬ @forall(x) @exists(y) P(x,y)⇔ @exists(x) @forall(y) ¬P(x,y)
+¬( @forall(x∈X) P(x))⇔ @exists(x∈X) ¬P(x)
+@forall(x) (P(x)∧Q(x))⇔( @forall(x) P(x))∧( @forall(x) Q(x))
+@forall(x) (P(x)∨Q(x))⇔( @forall(x) P(x))∨( @forall(x) Q(x))
+¬( @forall(x) (P(x)⇒Q(x)))⇔ @exists(x) P(x)∧¬Q(x)
+( @forall(x) P(x))⇒( @exists(x) P(x))
+( @exists(x) P(x))⇒( @forall(x) P(x))
+@exists(x) P(x)⇒ @forall(y) P(y)
+P⇒Q⇔¬P∨Q
+¬(P∧Q)⇔¬P∨¬Q
+¬(P∧Q)⇔¬P∧¬Q
+P∧(P⇒Q)⇒Q
+Q∧(P⇒Q)⇒P
+@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-2)< {delta} ⇒ abs(x^(2)-4)< {varepsilon}
+@exists({delta}∈(0,∞)) @forall({varepsilon}∈(0,∞)) @forall(x) abs(x-2)< {delta} ⇒ abs(x^(2)-4)< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(x^(2)-y^(2))< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs( sin x- sin y)< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(((1)/(m))-((1)/(n)))< {varepsilon}
+@exists({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs((-1)^(n)-1)>= {varepsilon}
+@exists({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) ((1)/(n))>= {varepsilon}
+@unique(n∈ℕ) n^(2)=9
+@unique(n∈ℤ) n^(2)=9
+@unique((x,y)∈[-∞,∞]×[-∞,∞]) x+y=3∧x-y=1
+@unique(x,0,1) cos x=x
+@unique(x) x^(3)-3x=0
+@forall(y) @unique(x) x^(5)+x=y
+@forall(y) @unique(x) x^(3)-x=y
+@forall(y) @unique(x) x+ sin x=y
+@forall(y∈(0,∞)) @unique(x∈(0,∞)) x^(2)=y
+@forall(y) @unique(x) 2x+1=y
+@forall(a) @forall(b) a^(3)+b^(3)=2⇒a+b<=2
+@forall(a) @forall(b) a^(3)+b^(3)=2⇒a+b<=1.9
+@forall(p) @forall(q) p^(5)+q^(5)=2⇒p+q<=2
+@forall(p) @forall(q) p^(5)+q^(5)=2⇒p+q>=1
+@forall(x) @forall(y) x^(4)+y^(4)=2⇒x+y<=2
+@forall(x) @forall(y) x^(4)+y^(4)=2⇒x^(2)+y^(2)<=2
+@forall(x) @forall(y) x^(4)+y^(4)=2⇒x^(2)+y^(2)<=((3)/(2))
+@forall(x) @forall(y) x^(2)+xy+y^(2)=3⇒x+y<=2
+@forall(x) @forall(y) x^(2)+xy+y^(2)=3⇒x+y<= sqrt(3)
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=2⇒xy<=1
+@forall(x∈(0,∞)) @forall(y∈(0,∞)) x+y=2⇒xy>=1
+abs(a)<=1∧ abs(b)<=1⇒ abs(ab)<=1
+abs(a)<1∧ abs(b)<1∧ abs(c)<1⇒ abs(abc)<1
+abs(a)<1∧ abs(b)<1⇒a+b<1+ab
+abs(a)<1∧ abs(b)<1⇒a+b<ab
+0<a<1∧0<b<1⇒a+b-ab<1
+a>0∧b>0∧a+b=1⇒((1)/(a))+((1)/(b))>=4
+a>0∧b>0∧a+b=1⇒((1)/(a))+((1)/(b))>=5
+a>0∧b>0∧ab=1⇒a+b>=2
+x^(2)+y^(2)+z^(2)=1⇒x+y+z<= sqrt(3)
+x^(2)+y^(2)+z^(2)=1⇒x+y+z<=1
+@forall(n∈ℤ) 3∣n^(2)⇒3∣n
+@forall(n∈ℤ) 12∣n^(2)⇒12∣n
+@forall(x) P(x)⇒ @exists(x) P(x)
+@exists(x) @forall(y) P(x,y)⇒ @forall(y) @exists(x) P(x,y)
+@forall(y) @exists(x) P(x,y)⇒ @exists(x) @forall(y) P(x,y)
+@forall(x) @forall(y) P(x,y)⇔ @forall(y) @forall(x) P(x,y)
+@exists(x) @exists(y) P(x,y)⇔ @exists(y) @exists(x) P(x,y)
+¬ @exists(x) @forall(y) P(x,y)⇔ @forall(x) @exists(y) ¬P(x,y)
+¬ @exists(x) @forall(y) P(x,y)⇔ @exists(x) @forall(y) ¬P(x,y)
+@unique(x) P(x)⇒ @exists(x) P(x)
+@exists(x) P(x)⇒ @unique(x) P(x)
+( @forall(x) (P(x)⇒Q(x)))∧( @exists(x) P(x))⇒ @exists(x) Q(x)
+( @forall(x) (P(x)⇒Q(x)))⇒(( @forall(x) P(x))⇒( @forall(x) Q(x)))
+(( @forall(x) P(x))⇒( @forall(x) Q(x)))⇒ @forall(x) P(x)⇒Q(x)
+((P⇒Q)∧(Q⇒R))⇒(P⇒R)
+((P⇒Q)⇒P)⇒P
+P∨(Q∧R)⇔(P∨Q)∧(P∨R)
+P∨(Q∧R)⇔(P∨Q)∧R
+(P⇔Q)⇔(P⇒Q)∧(Q⇒P)
+@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(((n)/(n+1))-1)< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(((n)/(n+1))-((1)/(2)))< {varepsilon}
+@forall({varepsilon}∈(0,∞)) @forall(N∈ℕ) @exists(n∈ℤ∩[N,∞)) abs( sin ((n pi)/(2)))< {varepsilon}
+@exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) 2^(n)>n^(2)
+@forall(n∈ℕ) 2^(n)>n^(2)
+@exists(M) @forall(x) sin x<=M
+@exists(M) @forall(x) x^(2)<=M
+@forall(x) @forall(y) x<y⇒ @exists(q∈ℚ) x<q<y
+@forall(x) @forall(y) x<y⇒ @exists(n∈ℤ) x<n<y
+@forall(a) @forall(b) a^(3)+b^(3)=16⇒a+b<=4
+@forall(a) @forall(b) a^(3)+b^(3)=0⇒a+b=0
+@forall(x) @forall(y) x^(3)+y^(3)=2⇒xy<=1
+@forall(x) @forall(y) x^(3)+y^(3)=2⇒xy<=((1)/(2))
+@forall(x) @forall(y) x^(2)+y^(2)=2⇒x^(3)+y^(3)<=2 sqrt(2)
+@forall(x) @forall(y) x^(2)+y^(2)=2⇒x^(3)+y^(3)<=2
+@forall(x) @forall(y) x^(4)+y^(4)=1⇒xy<=((1)/(sqrt(2)))
+@forall(x) @forall(y) x^(4)+y^(4)=1⇒xy<=((1)/(2))
+@forall(x) @forall(y) x^(2)-xy+y^(2)=1⇒x+y<=2
+@forall(x) @forall(y) x^(2)-xy+y^(2)=1⇒x+y<2
+abs(a)<1∧ abs(b)<1⇒-1<((a+b)/(1+ab))<1
+abs(a)<=1∧ abs(b)<=1⇒ abs(a+b)<= abs(1+ab)
+abs(a)>1∧ abs(b)<1⇒ abs(((a+b)/(1+ab)))<1
+a>0∧b>0∧c>0⇒(a+b)(b+c)(c+a)>=8abc
+a>0∧b>0∧c>0⇒(a+b)(b+c)(c+a)>=9abc
+a+b+c=1∧a>0∧b>0∧c>0⇒abc<=((1)/(27))
+a^(2)+b^(2)=c^(2)⇒ abs(a)<= abs(c)
+@forall(m∈ℤ) @forall(n∈ℤ) 3∣mn⇒3∣m∨3∣n
+@forall(m∈ℤ) @forall(n∈ℤ) 6∣mn⇒6∣m∨6∣n
+@forall(x) (P(x)⇒Q)⇔(( @exists(x) P(x))⇒Q)
+@exists(x) (P(x)⇒Q)⇔(( @exists(x) P(x))⇒Q)
+@exists(x) (P(x)⇒Q)⇔(( @forall(x) P(x))⇒Q)
+@forall(x) (P∨Q(x))⇔P∨ @forall(x) Q(x)
+@unique(x) P(x)⇔ @exists(x) P(x)∧ @forall(y) P(y)⇒y=x
+@forall(x) @exists(y) (P(x)∧Q(y))⇔ @exists(y) @forall(x) P(x)∧Q(y)
+@exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) 3^(n)>n^(3)
+@exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) n^(2)>2^(n)
+@forall(x) @forall({varepsilon}∈(0,∞)) @exists(q∈ℚ) abs(x-q)< {varepsilon}
+@forall(x) @exists(q∈ℚ) @forall({varepsilon}∈(0,∞)) abs(x-q)< {varepsilon}
+@exists({delta}∈(0,∞)) @forall(x) abs(x)< {delta} ⇒x^(2)<0.01
+@forall(x) @forall(y) x^(3)+y^(3)=16⇒x^(2)+y^(2)<=8
+@forall(x) @forall(y) x^(4)+y^(4)=2⇒x^(3)+y^(3)<=2
+@forall(x) @forall(y) x^(4)+y^(4)=2⇒x^(3)+y<=2
+@forall(x) @forall(y) x^(3)+y^(3)=2⇒x^(2)+xy+y^(2)>=1
+@forall(x) @forall(y) x^(3)-3xy+y^(3)=0⇒x+y>=-1
+@forall(x) @forall(y) y^(2)=x^(3)-x⇒x>=-1
+@forall(x) @forall(y) y^(2)=x^(3)-x⇒x>=0
+@forall(x) @forall(y) y^(2)=x^(3)-x^(2)⇒x>=1
+@forall(x) @forall(y) x^(2)+y^(2)=0⇒x+y=0
+@forall(x) @forall(y) @forall(z) x^(2)+y^(2)+z^(2)=3⇒xy+yz+zx<=3
+@forall(x) @forall(y) @forall(z) x^(2)+y^(2)+z^(2)=3⇒xy+yz+zx>=-1
+@forall(x) @forall(y) @forall(z) x^(4)+y^(4)+z^(4)=3⇒x+y+z<=3
+@forall(x) @forall(y) @forall(z) x^(4)+y^(4)+z^(4)=3⇒x+y+z<=2.9
+@cl(A∪B)=conj(A)∪conj(B)
+@cl(A∩B)=conj(A)∩conj(B)
+@cl(A∩B) ⊆ conj(A) ∩ conj(B)
+@interior (A∩B)=@interior A∩@interior B
+@interior (A∪B)=@interior A∪@interior B
+@interior A∪ @interior B⊆ @interior (A∪B)
+conj(conj(A)) = conj(A)
+@interior ( @interior A)= @interior A
+@interior ( conj(A) )= @interior A
+∂A=conj(A)∖@interior A
+∂A=conj(A)∩conj(A^(c))
+∂(A^(c))=∂A
+∂(A∪B)=∂A∪∂B
+∂(A∪B)⊆∂A∪∂B
+∂(∂A)⊆∂A
+∂(∂A)=∂A
+conj(A^(c)) =( @interior A)^(c)
+conj(A^(c)) =( conj(A) )^(c)
+A⊆B⇒ conj(A) ⊆ conj(B)
+A⊆B⇒∂A⊆∂B
+@cl((0,1))=[0,1]
+@cl((0,1)) =(0,1]
+@interior ([0,1])=(0,1)
+∂[0,1]=⦃0,1⦄
+∂[0,1]=[0,1]
+@cl(ℚ)=ℝ
+@interior (ℚ)=∅
+∂ℚ=ℝ
+∂ℚ=∅
+∂ℤ=ℤ
+@cl(⦃((1)/(n))∣n∈ℕ⦄)=⦃((1)/(n))∣n∈ℕ⦄∪⦃0⦄
+@cl(⦃((1)/(n))∣n∈ℕ⦄)=⦃((1)/(n))∣n∈ℕ⦄
+U=(0,1) ; @forall(x∈U) @exists({varepsilon}∈(0,∞)) (x- {varepsilon} ,x+ {varepsilon} )⊆U
+U=⦃x∣x∈([0,1))⦄ ; @forall(x∈U) @exists({varepsilon}∈(0,∞)) (x- {varepsilon} ,x+ {varepsilon} )⊆U
+U=(0,1) ; @exists({varepsilon}∈(0,∞)) @forall(x∈U) (x- {varepsilon} ,x+ {varepsilon} )⊆U
+U= ⦃x∣x^(2)<2⦄ ; @forall(x∈U) @exists({delta}∈(0,∞)) (x- {delta} ,x+ {delta} )⊆U
+@forall(x∈(0,1)) @exists(r∈(0,∞)) @forall(y) abs(y-x)<r⇒y∈(0,1)
+@forall(x,0,1) @exists(r∈(0,∞)) @forall(y) abs(y-x)<r⇒y∈[0,1]
+(0,1) は開集合
+[0,1) は開集合
+[0,1) は閉集合
+[0,1] はコンパクト
+(0,1] はコンパクト
+[0,∞) はコンパクト
+[0,∞) は閉集合
+⦃0⦄∪⦃((1)/(n))∣n∈ℕ⦄ はコンパクト
+⦃((1)/(n))∣n∈ℕ⦄ はコンパクト
+ℚ は連結
+(0,1)∪(1,2) は連結
+(0,1]∪(1,2) は連結
+⦃(x,y)∣x^(2)-y^(2)=1⦄ は連結
+⦃(x,y)∣x^(2)+y^(2)=1⦄ は連結
+⦃(x,y)∣x^(2)+y^(2)=1⦄ はコンパクト
+⦃(x,y)∣xy=1⦄ は閉集合
+⦃(x,y)∣xy=1⦄ はコンパクト
+⦃(x,y)∣x^(2)+y^(2)<1⦄ は閉集合
+∂ ⦃(x,y)∣x^(2)+y^(2)<1⦄=⦃(x,y)∣x^(2)+y^(2)=1⦄
+@cl(⦃(x,y)∣x^(2)+y^(2)<1⦄)=⦃(x,y)∣x^(2)+y^(2)<=1⦄
+@cl(⦃(x,y)∣x^(2)+y^(2)<1⦄)=⦃(x,y)∣x^(2)+y^(2)<1⦄
+ℚ は ℝ で稠密
+ℤ は ℝ で稠密
+@cl(A∪B∪C)=conj(A)∪conj(B)∪conj(C)
+@cl (A∪B)=@cl (A)∪@cl (B)
+@cl (A∩B)=@cl (A)∩@cl (B)
+@interior (A)⊆A
+A⊆ @interior (A)
+A⊆ conj(A)
+A^(°)⊆A⊆ conj(A)
+(A∩B)^(°)=A^(°)∩B^(°)
+(A∪B)^(°)=A^(°)∪B^(°)
+conj(A)=A∪∂A
+conj(A)=A∩∂A
+A^(°)=A∖∂A
+(A^(c))^(°)=( conj(A) )^(c)
+@interior (X∖A)=X∖conj(A)
+@cl(X∖A)=X∖@interior (A)
+@cl(X∖A)=X∖conj(A)
+@interior ( @cl(@interior ( conj(A) )) )= @interior ( conj(A) )
+@cl(@interior ( @cl(@interior A) )) = @cl(@interior A)
+@cl(@interior A) = conj(A)
+∂(A∩B)⊆∂A∪∂B
+∂(A∩B)=∂A∩∂B
+∂ conj(A) ⊆∂A
+∂ conj(A) =∂A
+∂(∂(∂A))=∂(∂A)
+∂A=∅⇒ conj(A) =A
+conj(A) =A⇔∂A⊆A
+@interior A=A⇔A∩∂A=∅
+conj(A) ∩ conj(B) =∅⇒A∩B=∅
+A∩B=∅⇒ conj(A) ∩ conj(B) =∅
+conj(A) ∖ conj(B) ⊆ @cl(A∖B)
+@cl(A∖B) ⊆ conj(A) ∖ conj(B)
+@cl((0,1)∪(1,2))=[0,2]
+@cl((0,1)∪(1,2))=[0,1)∪(1,2]
+@interior ([0,1]∪⦃2⦄)=(0,1)
+∂((0,1)∪(1,2))=⦃0,1,2⦄
+∂((0,1)∪(1,2))=⦃0,2⦄
+@cl(ℚ∩(0,1))=[0,1]
+@cl(ℚ∩(0,1)) =(0,1)
+@interior ([0,1))=(0,1]
+(0,1)= @interior ([0,1])
+[0,1)=@cl((0,1))
+U= ⦃(x,y)∣x^(2)+y^(2)<1⦄ ; @forall(p∈U) @exists(r∈(0,∞)) @forall(q∈[-∞,∞]×[-∞,∞]) abs(q-p)<r⇒q∈U
+U= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; @forall(p∈U) @exists(r∈(0,∞)) @forall(q∈[-∞,∞]×[-∞,∞]) abs(q-p)<r⇒q∈U
+U=(0,∞) ; @forall(x∈U) @exists(r∈(0,∞)) (x-r,x+r)⊆U
+F=⦃x∣x∈([0,1])⦄ ; @forall(x∈ℝ∖F) @exists(r∈(0,∞)) (x-r,x+r)∩F=∅
+F=⦃x∣x∈([0,1))⦄ ; @forall(x∈ℝ∖F) @exists(r∈(0,∞)) (x-r,x+r)∩F=∅
+ℚ は開集合
+ℚ は閉集合
+ℤ は閉集合
+ℝ は連結
+ℝ∖⦃0⦄ は連結
+∅ は開集合
+⦃(x,y)∣xy>0⦄ は連結
+⦃(x,y)∣x^(2)+y^(2)≠0⦄ は連結
+⦃(x,y)∣1<x^(2)+y^(2)<4⦄ は連結
+⦃(x,y)∣1<x^(2)+y^(2)<4⦄ は開集合
+⦃(x,y)∣1<=x^(2)+y^(2)<=4⦄ はコンパクト
+⦃(x,y)∣y>=x^(2)⦄ はコンパクト
+@interior (A)∩ @interior (B)=∅⇒ @interior (A∩B)=∅
+conj(A) ∩ conj(B) =∅⇒ @cl(A∩B) =∅
+@interior (A)=∅⇒ conj(A^(c)) =ℝ
+conj(A) =ℝ⇔ @interior (A^(c))=∅
+∂A=∅⇔A=∅∨A=ℝ
+@interior (∂A)=∅
+A∪∂A=conj(A)
+conj(A)=@interior (A)∪∂A
+@interior (A)∩∂A=∅
+E=⦃x∣x∈((0,1])⦄ ; conj(E)=[0,1]
+E=⦃x∣x∈((0,1])⦄ ; @interior E=(0,1)
+E=⦃x∣x∈((0,1])⦄ ; @interior E=E
+E=⦃x∣x∈((0,1])⦄ ; ∂E=⦃0,1⦄
+A=(0,1) ; B=(1,2) ; @cl(A∩B)=conj(A)∩conj(B)
+A=(0,1) ; B=(1,2) ; @cl(A∪B)=conj(A)∪conj(B)
+A=ℚ ; B=ℝ∖ℚ ; @cl(A∩B)=conj(A)∩conj(B)
+@cl(ℝ∖ℚ)=ℝ
+@interior (ℝ∖ℚ)=∅
+@cl(⦃(x,y)∣x>0,y>0⦄)=⦃(x,y)∣x>=0,y>=0⦄
+∂ ⦃(x,y)∣xy>0⦄=⦃(x,y)∣xy=0⦄
+@interior ⦃(x,y)∣x^(2)+y^(2)<=1⦄=⦃(x,y)∣x^(2)+y^(2)<1⦄
+@interior ⦃(x,y)∣y=x⦄=∅
+⦃(x,y)∣x^(2)+y^(4)<=1⦄ はコンパクト
+⦃(x,y)∣x^(2)-y^(4)<=1⦄ はコンパクト
+⦃(x,y)∣y=x^(2)⦄ は連結
+⦃(x,y)∣xy=0⦄ は連結
+⦃(x,y)∣x≠0⦄ は連結
+⦃x∣(x∈ℝ)∧(x^(2)<2)⦄ は開集合
+⦃x∣(x∈ℚ)∧(x^(2)<2)⦄ は開集合
+K=([0,1]∪[2,3]) ; K はコンパクト
+K=([0,1]∪[2,3]) ; K は連結
+@forall(x) @forall(r∈(0,∞)) (x-r,x+r)∩ℚ≠∅
+@forall(x) @forall(r∈(0,∞)) (x-r,x+r)∩ℤ≠∅
+@interior (A)∪@interior (A^(c))∪∂A=ℝ
+@interior (A)∪@interior (A^(c))=ℝ
+conj(A) =A∧ conj(B) =B⇒ @cl(A∪B) =A∪B
+@interior A=A∧ @interior B=B⇒ @interior (A∩B)=A∩B
+@interior A=A⇔ conj(A^(c)) =A^(c)
+@interior A=A⇔ conj(A) =A
+@interior A=A∧ conj(A) =A⇒A=∅∨A=ℝ
+@cl(A△B)=conj(A)△conj(B)
+conj(A) ∩ conj(B) =∅⇒∂(A∪B)=∂A∪∂B
+A⊆B⊆ conj(A) ⇒ conj(B) = conj(A)
+( conj(A) )^(°)=A^(°)
+conj(A^(°)) ⊆ conj(A)
+⦃(x,y)∣xy≠0⦄ は連結
+⦃(x,y,z)∣z≠0⦄ は連結
+⦃(x,y)∣x^(4)+y^(4)<=1⦄ はコンパクト
+⦃(x,y)∣x^(4)+y^(4)<1⦄ はコンパクト
+⦃(x,y)∣y>=x^(4)⦄ は有界
+@interior ⦃(x,y)∣x^(2)+y^(2)=1⦄=∅
+@interior ⦃(x,y)∣xy=0⦄=∅
+@interior ⦃(x,y)∣xy>=0⦄=∅
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; @forall(x) (x,x)∈R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<y)⦄ ; @forall(x) (x,x)∈R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; @forall(x) @forall(y) (x,y)∈R⇒(y,x)∈R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; @forall(x) @forall(y) @forall(z) (x,y)∈R∧(y,z)∈R⇒(x,z)∈R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(abs(x-y)<=1)⦄ ; @forall(x) @forall(y) @forall(z) (x,y)∈R∧(y,z)∈R⇒(x,z)∈R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(abs(x-y)<=1)⦄ ; @forall(x) @forall(y) (x,y)∈R⇒(y,x)∈R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; @forall(x) @forall(y) (x,y)∈R∧(y,x)∈R⇒x=y
+xRy⇔x-y∈ℤ ; @forall(x) xRx
+xRy⇔x-y∈ℤ ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+xRy⇔xy>0 ; @forall(x) xRx
+xRy⇔xy>=0 ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+xRy⇔x^(2)=y^(2) ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+a∼b⇔3∣a-b ; @forall(a∈ℤ) @forall(b∈ℤ) a∼b⇒b∼a
+a∼b⇔3∣a+b ; @forall(a∈ℤ) a∼a
+a∼b⇔a∣b ; @forall(a∈ℕ) @forall(b∈ℕ) a∼b⇒b∼a
+a∼b⇔a∣b ; @forall(a∈ℕ) @forall(b∈ℕ) @forall(c∈ℕ) a∼b∧b∼c⇒a∼c
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<y)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(x<y)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(x<=y)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x+1)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x+1)⦄ ; R∘R=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x+2)⦄
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(abs(x-y)<=1)⦄ ; R∘R=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(abs(x-y)<=2)⦄
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(abs(x-y)<=1)⦄ ; R∘R=R
+R=(⦃(1,2),(2,3)⦄) ; R∘R=⦃(1,3)⦄
+R=(⦃(1,2),(2,3)⦄) ; R∘R=R
+R=(⦃(1,1),(1,2),(2,2)⦄) ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; R^(-1)=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y<=x)⦄
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; R^(-1)=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; R∩R^(-1)=⦃(x,x)∣x∈ℝ⦄
+(S∘R)^(-1)=R^(-1)∘S^(-1)
+(S∘R)^(-1)=S^(-1)∘R^(-1)
+T∘(S∘R)=(T∘S)∘R
+S∘R=R∘S
+a∼b⇔3∣a-b ; @gauss(4) = @gauss(1)
+a∼b⇔3∣a-b ; @gauss(4) = @gauss(2)
+a∼b⇔3∣a-b ; @gauss(1)∩@gauss(2)=∅
+a∼b⇔3∣a-b ; @gauss(0)∪@gauss(1)∪@gauss(2)=ℤ
+a∼b⇔3∣a-b ; @gauss(0)∪@gauss(1)=ℤ
+a∼b⇔5∣a-b ; @gauss(2)=⦃5k+2∣k∈ℤ⦄
+a∼b⇔5∣a-b ; @gauss(2)=⦃5k+1∣k∈ℤ⦄
+a∼b⇔3∣a-b ; @forall(a∈ℤ) @forall(b∈ℤ) a∼b⇔ @gauss(a) = @gauss(b)
+f(x)=x^(3) ; @forall(y) @unique(x) f(x)=y
+f(x)=x^(2) ; @forall(y) @unique(x) f(x)=y
+f(x)=x^(3) ; @forall(a) @forall(b) f(a)=f(b)⇒a=b
+f(x)=x^(3)-x ; @forall(a) @forall(b) f(a)=f(b)⇒a=b
+f(x)=x^(3)-x ; @forall(y) @exists(x) f(x)=y
+f(x)=e^(x) ; @forall(y) @exists(x) f(x)=y
+f(x)=2x+1 ; g(x)=((x-1)/(2)) ; g∘f= {id}
+f(x)=2x+1 ; g(x)=((x+1)/(2)) ; g∘f= {id}
+f(x)=2x+1 ; g(x)=((x-1)/(2)) ; @forall(x) g(f(x))=x∧f(g(x))=x
+f(x)=x^(3)+1 ; f^(-1)(9)=2
+f(x)=x^(3)+1 ; f^(-1)(9)=3
+f(n)=n+1 ; @forall(m∈ℕ) @exists(n∈ℕ) f(n)=m
+f(n)=n+1 ; @forall(m∈ℤ) @exists(n∈ℤ) f(n)=m
+f(x,y)=(x+y,x-y) ; @forall(p∈[-∞,∞]×[-∞,∞]) @unique(q∈[-∞,∞]×[-∞,∞]) f(q)=p
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(m<n)⦄ ; R∘R=⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(m+2<=n)⦄
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(m<n)⦄ ; R∘R⊆R
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(3∣m-n)⦄ ; R∘R=R
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(3∣m-n)⦄ ; R∘R=ℤ×ℤ
+R= ⦃(m,n)∣((m,n)∈ℕ×ℕ)∧(m∣n)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(xy>0)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(xy=1)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(xy=1)⦄ ; R=R^(-1)
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=2x)⦄ ; S= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x+1)⦄ ; S∘R=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=2x+1)⦄
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=2x)⦄ ; S= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x+1)⦄ ; S∘R=R∘S
+R∘(S∪T)=(R∘S)∪(R∘T)
+R∘(S∩T)=(R∘S)∩(R∘T)
+R∘(S∩T)⊆(R∘S)∩(R∘T)
+(R∪S)^(-1)=R^(-1)∪S^(-1)
+(R^(-1))^(-1)=R
+x∼y⇔x-y∈ℤ ; @gauss(((1)/(2))) = @gauss(((3)/(2)))
+x∼y⇔x-y∈ℤ ; @gauss(((1)/(2))) = @gauss(((1)/(3)))
+x∼y⇔x-y∈ℤ ; @gauss(0)=ℤ
+a∼b⇔mod((a)-(b),4)=0 ; @gauss(1)∩@gauss(3)=∅
+a∼b⇔mod((a)-(b),4)=0 ; @gauss(1)∩@gauss(5)=∅
+a∼b⇔mod((a)-(b),4)=0 ; @gauss(0)∪@gauss(2)=2ℤ
+a∼b⇔mod((a)-(b),4)=0 ; @gauss(0)∪@gauss(1)=2ℤ
+a∼b⇔mod((a)-(b),4)=0 ; 3∈[7]
+a∼b⇔mod((a)-(b),4)=0 ; 3∈[6]
+a∼b⇔mod((a)-(b),4)=0 ; @bigcup(k; 0<=k<=3) @gauss(k)=ℤ
+x∼y⇔x^(2)=y^(2) ; @gauss(2)=⦃-2,2⦄
+x∼y⇔x^(2)=y^(2) ; @gauss(2) = @fracpart(2)
+f(x)=x^(3) ; g(x)= surd(x,3) ; g∘f= {id}
+f(x)=x^(3) ; g(x)= surd(x,3) ; f∘g= {id}_(ℝ)
+f(x)=x^(2) ; g(x)= sqrt(x) ; g∘f= {id}
+f(x)=e^(x) ; g(x)= ln x ; g∘f= {id}
+f(x)=((x+1)/(x-1)) ; f∘f= {id}
+f(x)=3-x ; f∘f= {id}
+f(x)=3-x ; f=f^(-1)
+f(x)=2x+1 ; f^(-1)(x)=((x-1)/(2))
+f(x)=2x+1 ; f^(-1)(x)=((x+1)/(2))
+f(x)=x^(3) ; @forall(x) @forall(y) x≠y⇒f(x)≠f(y)
+f(x)=x^(2) ; @forall(x) @forall(y) x≠y⇒f(x)≠f(y)
+f(x)=x^(2) ; @forall(x∈[0,∞)) @forall(y∈[0,∞)) f(x)=f(y)⇒x=y
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(mod((a)-(b),5)=0)⦄ ; R∘R=R
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=a+1)⦄ ; R∘R=⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=a+2)⦄
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=a+1)⦄ ; R∘R=R
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=2a)⦄ ; S= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=a+1)⦄ ; S∘R=⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=2a+1)⦄
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=2a)⦄ ; S= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=a+1)⦄ ; R∘S=⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(b=2a+1)⦄
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(a<b)⦄ ; R∘R⊆R
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(abs(a-b)<=1)⦄ ; R∘R⊆R
+R= ⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(abs(a-b)<=1)⦄ ; R∘R=⦃(a,b)∣((a,b)∈ℤ×ℤ)∧(abs(a-b)<=2)⦄
+R= ⦃(a,b)∣((a,b)∈ℕ×ℕ)∧(a∣b)⦄ ; R∘R⊆R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x^(2))⦄ ; R∘R=⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x^(4))⦄
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(y=x^(2))⦄ ; R=R^(-1)
+R⊆S⇒R^(-1)⊆S^(-1)
+R⊆S⇒R∘T⊆S∘T
+R∘S⊆R
+(R∩S)^(-1)=R^(-1)∩S^(-1)
+(R∘S)^(-1)=R^(-1)∘S^(-1)
+(R∘S∘T)^(-1)=T^(-1)∘S^(-1)∘R^(-1)
+a∼b⇔7∣a-b ; @gauss(3)=⦃7k+3∣k∈ℤ⦄
+a∼b⇔7∣a-b ; @gauss(3)=⦃7k-4∣k∈ℤ⦄
+a∼b⇔7∣a-b ; @gauss(3)∩@gauss(10)=∅
+a∼b⇔7∣a-b ; @gauss(3) ⊆ℤ
+x∼y⇔x-y∈2ℤ ; @gauss(0)=2ℤ
+x∼y⇔x-y∈2ℤ ; @gauss(1)=2ℤ
+x∼y⇔ abs(x)= abs(y) ; @gauss(3)=⦃3,-3⦄
+x∼y⇔ abs(x)= abs(y) ; @gauss(0) = @fracpart(0)
+x∼y⇔ floor(x)= floor(y) ; @gauss(((1)/(2)))=[0,1)
+f(x)=((1)/(x)) ; f∘f= {id}
+f(x)=((1)/(x)) ; f=f^(-1)
+f(x)=((2x+1)/(x-2)) ; f=f^(-1)
+f(x)=((2x+1)/(x-3)) ; f=f^(-1)
+f(x)=-x ; f∘f= {id}
+f(x)=x+1 ; f∘f= {id}
+f(x)=e^(x) ; f^(-1)(x)= ln x
+f(x)=e^(x) ; f^(-1)(x)= @logbase(2) x
+f(x)=x^(3)+1 ; f^(-1)(x)= surd(x-1,3)
+f(x)=x^(2) ; f^(-1)(x)= sqrt(x)
+f(x)= ln x ; g(x)=e^(x) ; g∘f= {id}
+f(x)= sqrt(x) ; g(x)=x^(2) ; g∘f= {id}
+f(x)= sinh x ; g(x)= arsinh x ; g∘f= {id}
+f(x)=x^(3)+x ; @forall(y) @unique(x) f(x)=y
+f(x)=x^(3)-3x ; @forall(y) @unique(x) f(x)=y
+f(x)=e^(x) ; @forall(y∈(0,∞)) @unique(x) f(x)=y
+f(x)= sin x ; @forall(y,-1,1) @exists(x) f(x)=y
+f(x)= sin x ; @forall(y,-1,1) @unique(x) f(x)=y
+R∘R⊆R⇒R^(-1)∘R^(-1)⊆R^(-1)
+R⊆R^(-1)⇒R=R^(-1)
+R∘R⊆R∧R=R^(-1)⇒R∘R=R
+R⊆S∧S⊆T⇒R∘R⊆T∘T
+R∘R^(-1)⊆R
+(R∪R^(-1))^(-1)=R∪R^(-1)
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(mod (m+n,2)=0)⦄ ; R∘R=R
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(2∣m+n)⦄ ; R∘R=R
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(m+n=0)⦄ ; R∘R=R
+R= ⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(m+n=0)⦄ ; R∘R=⦃(m,n)∣((m,n)∈ℤ×ℤ)∧(m=n)⦄
+R= ⦃(m,n)∣((m,n)∈ℕ×ℕ)∧(m<n)⦄ ; R∘R=⦃(m,n)∣((m,n)∈ℕ×ℕ)∧(m+1<n)⦄
+R= ⦃(m,n)∣((m,n)∈ℕ×ℕ)∧(n=m+1)⦄ ; R∘R⊆ ⦃(m,n)∣((m,n)∈ℕ×ℕ)∧(m<n)⦄
+a∼b⇔2∣a+b ; @gauss(0)∪@gauss(1)=ℤ
+a∼b⇔2∣a+b ; @gauss(0)=⦃2k∣k∈ℤ⦄
+a∼b⇔2∣a+b ; @gauss(1)=⦃2k∣k∈ℤ⦄
+x∼y⇔x-y∈ℚ ; @gauss(0)=ℚ
+x∼y⇔x-y∈ℚ ; @gauss(sqrt(2))=ℚ
+x∼y⇔ sin x= sin y ; @gauss(0)=⦃pi k∣k∈ℤ⦄
+f(x)=5-2x ; f^(-1)(x)=((5-x)/(2))
+f(x)=5-2x ; f^(-1)(x)=((x-5)/(2))
+f(x)=((x)/(x+1)) ; f^(-1)(x)=((x)/(1-x))
+f(x)=((x)/(x+1)) ; f^(-1)(x)=((x)/(1+x))
+f(x)=2^(x) ; f^(-1)(x)= @logbase(2) x
+f(x)=x^(2)+1 ; g(x)= sqrt(x-1) ; f∘g= {id}
+f(x)=x^(2)+1 ; g(x)= sqrt(x-1) ; g∘f= {id}
+f(x)= tan x ; g(x)= arctan x ; f∘g= {id}
+f(x)= tan x ; g(x)= arctan x ; g∘f= {id}
+@max(z; abs(z)<=1) abs(e^(z))=e
+@max(z; abs(z)<=1) abs(e^(z))=1
+@min(z; abs(z)<=1) abs(e^(z))=((1)/(e))
+@max(z; abs(z)<=2) abs(e^(z))=e^(2)
+@max(z; abs(z)=1) abs(z^(2)+1)=2
+@max(z; abs(z)=1) abs(z^(2)+1)=1
+@max(z; abs(z)<=1) abs(z^(2)+z)=2
+@max(z; abs(z)=1) abs(z-2)=3
+@min(z; abs(z)=1) abs(z-2)=1
+@max(z; abs(z)<=1) abs( sin z)= sinh 1
+@max(z; abs(z)<=1) abs( sin z)= sin 1
+@max(x,y; x^(2)+y^(2)=1) x^(2)y=((2)/(3 sqrt(3)))
+@max(x,y; x^(2)+y^(2)=1) x^(2)y=((1)/(2))
+@max(x,y; x^(2)+y^(2)=3) x^(2)y=2
+@max(x,y; x^(2)+y^(2)=3) x^(2)y=3
+@max(x,y; x+y=1,x>=0,y>=0) x^(2)y=((4)/(27))
+@max(x,y; x+y=1,x>=0,y>=0) x^(2)y=((1)/(8))
+@max(x,y; x+y=3,x>=0,y>=0) x^(2)y=4
+@max(x,y; x^(2)+y^(2)<=1) (x+2y)= sqrt(5)
+@max(x,y; x^(2)+y^(2)<=1) (x+2y)=3
+@min(x,y; x^(2)+y^(2)<=1) (x+2y)=- sqrt(5)
+@max(x,y,z; x^(2)+y^(2)+z^(2)=1) xyz=((1)/(3 sqrt(3)))
+@max(x,y,z; x^(2)+y^(2)+z^(2)=1) xyz=((1)/(3))
+@min(x,y; xy=1,x>0) (x+y)=2
+@min(x,y; xy=1,x>0) (x+y)=1
+@min(x,y; x+y=1) (x^(2)+y^(2))=((1)/(2))
+@min(x,y; x+y=1) (x^(2)+y^(2))=1
+@supof(A∪B) = max ( @supof(A) , @supof(B) )
+@supof(A∪B) = @supof(A) + @supof(B)
+@supof(A+B) = @supof(A) + @supof(B)
+@supof(-A) =- @infof(A)
+@supof(-A) =- @supof(A)
+@infof(A∪B) = min ( @infof(A) , @infof(B) )
+@supof(A∩B) = min ( @supof(A) , @supof(B) )
+A⊆B⇒ @supof(A) <= @supof(B)
+A⊆B⇒ @infof(A) <= @infof(B)
+@supof(⦃((n)/(n+1))∣n∈ℕ⦄) =1
+max ⦃((n)/(n+1))∣n∈ℕ⦄=1
+@infof(⦃((1)/(n))∣n∈ℕ⦄) =0
+min ⦃((1)/(n))∣n∈ℕ⦄=0
+@supof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄) = sqrt(2)
+@supof(⦃x∣(x∈ℚ)∧(x^(2)<2)⦄) =((3)/(2))
+@supof(⦃(-1)^(n)(1-((1)/(n)))∣n∈ℕ⦄) =1
+@infof(⦃(-1)^(n)(1-((1)/(n)))∣n∈ℕ⦄) =0
+@sup(x∈ℝ) ((x)/(1+x^(2)))=((1)/(2))
+@sup(x∈ℝ) ((x)/(1+x^(2)))=1
+@sup(x∈(0,∞)) (f(x)+g(x))<= @sup(x∈(0,∞)) f(x)+ @sup(x∈(0,∞)) g(x)
+@sup(x∈(0,∞)) (f(x)+g(x))= @sup(x∈(0,∞)) f(x)+ @sup(x∈(0,∞)) g(x)
+f(x)=x^(2)-2x ; @supof(f) ([0,3])=3
+f(x)=x^(2)-2x ; @infof(f) ([0,3])=0
+f(x)=x^(2)-2x ; @supof(f) ([0,3])=f( @supof([0,3]) )
+f(x)=x^(2)-2x ; @min(x,0,3) f(x)=-1
+@choicemin(x) @choicemax(y) (x^(2)-y^(2))=0
+@max(x,0,1) @min(y,0,1) (x-y)^(2)=((1)/(4))
+@min(x,0,1) @max(y,0,1) (x-y)^(2)=((1)/(4))
+@max(z; abs(z)<=1) abs( cos z)= cosh 1
+@max(z; abs(z)<=1) abs( cos z)=1
+@max(z; abs(z)<=2) abs( sin z)= sinh 2
+@max(z; abs(z)=1) abs(z^(2)-1)=2
+@max(z; abs(z)<=1) abs(z^(2)-1)=2
+@max(z; abs(z)<=1) abs(z^(2)-1)=1
+@min(z; abs(z)=1) abs(z^(2)+1)=0
+@min(z; abs(z)=1) abs(z^(2)+1)=2
+@max(z; abs(z)=1) abs(z-i)=2
+@max(z; abs(z)=1) abs(z-i)= sqrt(2)
+@max(z; abs(z)<=1) abs(z^(3)+3z)=4
+@max(w; abs(w)<=1) abs(e^(w^(2)))=e
+@max(z; abs(z)<=1) abs(e^(iz))=e
+@max(z; abs(z)<=1) abs(e^(iz))=1
+@max(z; abs(z)<=1) abs(e^(-z^(2)))=e
+@max(z; abs(z)<=1) abs(e^(-z^(2)))=1
+@max(z; abs(z)<=1) Re z=1
+@max(z; abs(z)<=1) Im (z^(2))=1
+@max(z; abs(z)<=1) Im (z^(2))=0
+@max(z; abs(z)<=1) abs(((1)/(z-2)))=1
+@max(z; abs(z)<=1) abs(((1)/(z^(2)-2)))=1
+@max(z; abs(z-1)<=1) abs(z)=2
+@max(z; abs(z-1)<=1) abs(e^(z))=e^(2)
+@min(z; abs(z)<=1) abs(e^(z))=1
+@max(z; abs(z)<=1) abs(az+b)= abs(a)+ abs(b)
+@sup(z; abs(z)<1) abs(z^(2)-1)=2
+@sup(z; abs(z)<1) abs( sin z)= sinh 1
+f(z)= sin z ; @max(z; abs(z)<=1) abs(f(z))= sinh 1
+f(z)=z^(2)-1 ; @max(z; abs(z)<=1) abs(f(z))=2
+f(z)=z^(2)-1 ; @max(z; abs(z)<=1) abs(f(z))=1
+@max(x,y; x^(2)+y^(2)=1) xy=((1)/(2))
+@max(x,y; x^(2)+y^(2)=1) xy^(2)=((2)/(3 sqrt(3)))
+@max(x,y; x^(2)+y^(2)=1) x^(3)y=((3 sqrt(3))/(16))
+@max(x,y; x^(2)+y^(2)=1) x^(3)y=((1)/(3))
+@max(x,y; x^(2)+y^(2)=1) (x+y)= sqrt(2)
+@max(x,y; x^(2)+y^(2)=1) (3x+4y)=5
+@max(x,y; x^(2)+y^(2)=1) (3x+4y)=7
+@min(x,y; x^(2)+y^(2)=1) x^(2)y=-((2)/(3 sqrt(3)))
+@max(a,b; a^(2)+b^(2)=2) ab^(2)=((4 sqrt(6))/(9))
+@max(x,y,z; x^(2)+y^(2)+z^(2)=1) (x+y+z)= sqrt(3)
+@max(x,y,z; x^(2)+y^(2)+z^(2)=1) x^(2)yz=((1)/(8))
+@max(x,y,z; x^(2)+y^(2)+z^(2)=1) x^(2)yz=((1)/(9))
+@max(x,y; x^(4)+y^(4)=1) (x^(2)+y^(2))= sqrt(2)
+@max(x,y; x^(4)+y^(4)=1) (x+y)= surd(8,4)
+@max(x,y,z; x+y+z=6,x>=0,y>=0,z>=0) xyz=8
+@max(x,y,z; x+y+z=6,x>=0,y>=0,z>=0) xyz=9
+@max(x∈(0,∞)) ((ln x)/(x))=((1)/(e))
+@max(x∈(0,∞)) ((ln x)/(x))=((1)/(2))
+@max(x∈ℝ) xe^(-x^(2))=((1)/(sqrt(2e)))
+@min(x∈(0,∞)) (x+((4)/(x)))=4
+@min(x∈(0,∞)) (x+((4)/(x)))=2
+@supof(A∪B∪C) = max ( @supof(A) , @supof(B) , @supof(C) )
+@infof(A+B) = @infof(A) + @infof(B)
+@supof(A-B) = @supof(A) - @infof(B)
+@supof(A-B) = @supof(A) - @supof(B)
+@supof(2A) =2 @supof(A)
+@supof(-2A) =-2 @supof(A)
+@infof(-A) =- @supof(A)
+@infof(A) <= @supof(A)
+@supof(A∩B) <= min ( @supof(A) , @supof(B) )
+@infof(A∩B) >= max ( @infof(A) , @infof(B) )
+@supof(A) <= @supof(B) ⇒A⊆B
+A⊆B⇒ @infof(B) <= @infof(A) <= @supof(A) <= @supof(B)
+f(x)=x^(2) ; @supof(f) ((0,2))=4
+f(x)=x^(2) ; @maxof(f) ([-1,2])=4
+f(x)=x^(2) ; @infof(f) ((0,2))=0
+f(x)= sin x ; @supof(f) ([0,((pi)/(4))])=((sqrt(2))/(2))
+f(x)= sin x ; @supof(f) ([0,((pi)/(4))])=1
+f(x)=x^(2) ; @supof(f) ((0,2))=f( @supof((0,2)) )
+f(x)=-x ; @supof(f) ([0,1])=f( @supof([0,1]) )
+@max(x,0,1) (x-x^(2))=((1)/(4))
+@supof(⦃x∣x^(2)<2⦄) = sqrt(2)
+max ⦃x∣x^(2)<2⦄=sqrt(2)
+@supof(⦃x+y∣x^(2)+y^(2)<1⦄) = sqrt(2)
+@infof(⦃x^(2)+y^(2)∣x+y=1⦄) =((1)/(2))
+@supof(⦃((1)/(m))+((1)/(n))∣m,n∈ℕ⦄) =2
+@infof(⦃((1)/(m))+((1)/(n))∣m,n∈ℕ⦄) =0
+@supof(⦃((m)/(n))∣m,n∈ℕ, m<n⦄) =1
+@supof(⦃((m)/(n))∣m,n∈ℕ, m<n⦄) =2
+@supof(⦃sin n∣n∈ℕ⦄) =1
+@supof(⦃1-((1)/(n^(2)))∣n∈ℕ⦄) =1
+@infof(⦃1-((1)/(n^(2)))∣n∈ℕ⦄) =0
+@max(z; abs(z)<=3) abs(e^(z))=e^(3)
+@max(z; abs(z)<=1) abs(e^(2z))=e^(2)
+@max(z; abs(z)<=1) abs(e^(2z))=e
+@max(z; abs(z)<=1) abs(ze^(z))=e
+@max(z; abs(z)<=1) abs(e^(z)+1)=e+1
+@max(z; abs(z)<=1) abs(z^(2)+2z+3)=6
+@max(z; abs(z)<=1) abs(z^(2)+2z+3)=5
+@max(z; abs(z)=2) abs(z^(2)-4)=8
+@min(z; abs(z)=2) abs(z^(2)-4)=0
+@min(z; abs(z)=2) abs(z^(2)+1)=3
+@min(z; abs(z)=2) abs(z^(2)+1)=5
+@max(z; abs(z)<=1) abs( cosh z)= cosh 1
+@max(z; abs(z)<=1) abs( sin z)^(2)= sinh ^(2)1
+@max(z; abs(z)=1) abs(z^(2)+z+1)=3
+@min(z; abs(z)=1) abs(z^(2)+z+1)=0
+@max(z; abs(z)=1) abs(z^(2)-z+1)=3
+@max(z; abs(z-i)<=1) abs(z)=2
+@min(z; abs(z-3)<=1) abs(z)=2
+@min(z; abs(z-3)<=1) abs(z)=3
+@max(z; abs(z-1)=1) abs(z^(2))=4
+@max(z; abs(z)<=1) Re (e^(z))=e
+@max(z; abs(z)<=1) Re (z^(3))=1
+@min(z; abs(z)<=1) Re (z^(2))=-1
+@min(z; abs(z)<=1) Re (z^(2))=0
+@max(z; abs(z)<=1) abs(z)^(2)=1
+@max(x,y; x^(2)+y^(2)=1) xy^(3)=((3 sqrt(3))/(16))
+@max(x,y; x^(2)+y^(2)<=4) xy=2
+@max(x,y; x^(2)+y^(2)=1) (x^(4)+y^(4))=1
+@min(x,y; x^(2)+y^(2)=1) (x^(4)+y^(4))=((1)/(2))
+@max(x,y; x^(2)+y^(2)=1) (x^(3)+y^(3))=1
+@max(x,y; x^(2)+y^(2)=1) (x^(3)+y^(3))= sqrt(2)
+@max(x,y; x^(2)+4y^(2)=4) xy=1
+@max(x,y; x^(2)+4y^(2)=4) xy=2
+@max(x,y,z; x^(2)+y^(2)+z^(2)<=1) (x+2y+2z)=3
+@max(x,y,z; x^(2)+y^(2)+z^(2)<=1) (x+2y+2z)=5
+@max(x,y; x+y=1,x>=0,y>=0) xy^(2)=((4)/(27))
+@min(x,y; x>0,y>0,xy=4) (x+y)=4
+@sup(x∈ℝ) arctan x=((pi)/(2))
+@max(x∈ℝ) arctan x=((pi)/(2))
+@sup(x∈[0,1)) x^(2)=1
+@max(x∈[0,1)) x^(2)=1
+@max(x,0,1) (f(x)+g(x))<= @max(x,0,1) f(x)+ @max(x,0,1) g(x)
+@max(x,0,1) (f(x)-g(x))= @max(x,0,1) f(x)- @min(x,0,1) g(x)
+@inf(x∈(0,∞)) (f(x)+g(x))>= @inf(x∈(0,∞)) f(x)+ @inf(x∈(0,∞)) g(x)
+@sup(x∈(0,∞)) (-f(x))=- @inf(x∈(0,∞)) f(x)
+@sup(x∈(0,∞)) 2f(x)=2 @sup(x∈(0,∞)) f(x)
+@supof(A) < @infof(B) ⇒A∩B=∅
+@infof(A∪B) <= @infof(A)
+@supof(A+B) <= @supof(A) + @supof(B)
+@supof(3A) =3 @supof(A)
+max (A∪B)= max ( @maxof(A) , @maxof(B) )
+@supof(⦃((n-1)/(n+1))∣n∈ℕ⦄) =1
+@infof(⦃((n-1)/(n+1))∣n∈ℕ⦄) =0
+@supof(⦃n^(2)-6n∣n∈ℕ⦄) =∞
+min ⦃n^(2)-6n∣n∈ℕ⦄=-9
+max ⦃x∣(x∈ℤ)∧(x^(2)<=10)⦄=3
+@supof(⦃x∣(x∈ℝ)∧(x^(3)-x<=0)⦄) =1
+f(x)=x^(2)-4x ; @minof(f) ([0,3])=-4
+f(x)=x^(2)-4x ; @maxof(f) ([0,3])=0
+f(x)=x^(2)-4x ; f([0,3])=[-4,0]
+f(x)=x^(2)-4x ; f([0,3])=[-3,0]
+f(x)=e^(-x) ; @infof(f) ([0,∞))=0
+f(x)=e^(-x) ; @minof(f) ([0,∞))=0
+@max(z; abs(z)<=1) abs(e^(z)-1)=e-1
+@max(z; abs(z)<=1) abs(e^(z)-1)=1
+@max(z; abs(z)<=2) abs(z^(2)-2z)=8
+@max(z; abs(z)<=2) abs(z^(2)-2z)=0
+@max(z; abs(z)<=1) abs(z^(4)+1)=2
+@max(z; abs(z)<=1) abs(z^(4)-1)=2
+@min(z; abs(z)<=1) abs(z^(4)+1)=0
+@min(z; abs(z)=1) abs(z^(4)+2)=1
+@max(z; abs(z)=1) abs(z^(2)+iz)=2
+@max(z; abs(z)=1) abs(2z+3i)=5
+@min(z; abs(z)=1) abs(2z+3i)=1
+@min(z; abs(z)<=1) abs(2z+i)=0
+@min(z; abs(z)=1) abs(2z+i)=0
+@max(z; abs(z)<=1) abs(e^(iz)+e^(-iz))=e+((1)/(e))
+@max(z; abs(z)<=1) abs(z sin z)= sinh 1
+@max(z; abs(z)<=1) abs(((1)/(3-z)))=((1)/(2))
+@min(z; abs(z)<=1) abs(((1)/(3-z)))=((1)/(4))
+@max(z; abs(z)<=1) abs(((z+1)/(3-z)))=1
+@max(z; abs(z)<=1) abs(((z+1)/(3+z)))=1
+@max(z; abs(z-2)<=1) abs(z^(2))=9
+@max(z; abs(z-2)<=1) abs(z^(2)-1)=8
+@max(z; abs(z)<=1) abs( tan z)= tan 1
+@max(z; abs(z)<=1) abs( cos z-1)= cosh 1-1
+@max(z; abs(z)<=1) Im (z^(3))=1
+@min(z; abs(z)<=1) Im (z)=-1
+@sup(z; abs(z)<2) abs(z^(3))=8
+@max(z; abs(z)=1) abs(z+((1)/(z)))=2
+@max(z; abs(z)=1) abs(z^(3)-z)=2
+@max(z; abs(z)=1) abs(z^(2)+z-1)= sqrt(5)
+@max(z; abs(z)=1) abs(z^(2)+z-1)=3
+@max(x,y; x^(2)+y^(2)=1) (x^(2)+xy)=((1+ sqrt(2))/(2))
+@max(x,y; x^(2)+y^(2)=1) (x^(2)+xy)=1
+@max(x,y; x^(2)+y^(2)=1) abs(x+y)= sqrt(2)
+@max(x,y; x^(4)+y^(4)=1) xy=((sqrt(2))/(2))
+@max(x,y; x^(4)+y^(4)=1) xy=((1)/(2))
+@max(x,y; x^(2)+2y^(2)=3) xy=((3 sqrt(2))/(4))
+@max(x,y; x^(2)+2y^(2)=3) x^(2)y= sqrt(2)
+@min(x,y; x^(2)+2y^(2)=3) x^(2)y=- sqrt(2)
+@min(x,y; x^(2)+2y^(2)=3) x^(2)y=0
+@max(x,y; x^(2)+y^(2)=1) x^(2)y^(2)=((1)/(4))
+@min(x,y; x^(2)+y^(2)=1) x^(2)y^(2)=0
+@max(x,y; x^(6)+y^(6)=2) (x+y)=2
+@max(x,y; x^(2)+y^(2)<=1) (x^(2)+y^(2)+3)=4
+@max(x,y; abs(x)+ abs(y)<=1) (x+y)=1
+@max(x,y; abs(x)+ abs(y)<=1) (x^(2)+y^(2))=1
+@max(x,y; abs(x)+ abs(y)<=1) (x^(2)+y^(2))=((1)/(2))
+@sup(x∈(0,∞)) (f(x)g(x))<= @sup(x∈(0,∞)) f(x) @sup(x∈(0,∞)) g(x)
+@sup(x∈(0,∞)) abs(f(x)+g(x))<= @sup(x∈(0,∞)) abs(f(x))+ @sup(x∈(0,∞)) abs(g(x))
+@supof(A∪B) >= @supof(A)
+@supof(A∩B) = @supof(A) ⇒A⊆B
+@infof(A) <= @infof(B) ∧ @supof(B) <= @supof(A) ⇒B⊆A
+max (A+B)= @maxof(A) + @maxof(B)
+min (A∪B)= min ( @minof(A) , @minof(B) )
+@supof(⦃n∣n∈ℕ⦄) =∞
+@supof(⦃((n^(2))/(n+1))∣n∈ℕ⦄) =∞
+@supof(⦃((n)/(n+1))∣n∈ℕ⦄) =∞
+@infof(⦃-n^(2)∣n∈ℕ⦄) =-∞
+f(x)=((1)/(x)) ; @supof(f) ([1,2])=1
+f(x)=((1)/(x)) ; @infof(f) ([1,∞))=0
+f(x)=x^(3)-3x ; @maxof(f) ([-2,2])=2
+f(x)=x^(3)-3x ; @minof(f) ([0,2])=-2
+f(x)=x^(3)-3x ; @minof(f) ([0,2])=0

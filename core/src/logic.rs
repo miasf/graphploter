@@ -2157,6 +2157,35 @@ pub fn quantified_propositional(source: &str, names: &[String], sets: SetLookup)
     Some((truth, shown))
 }
 
+/// 主張の形の式（$\dots\Leftrightarrow\dots$、中にも ⇒ のある $\dots\Rightarrow\dots$）が、変数のどの真偽でも成り立つか。
+/// $P\Rightarrow Q$・$P\land Q$ のような、変数の値で変わる式を書いただけの行には何も言わない
+pub(crate) fn tautology(f: &Formula, vars: &[String]) -> String {
+    fn nested(f: &Formula) -> bool {
+        match f {
+            Formula::Implies(..) | Formula::Iff(..) => true,
+            Formula::Not(a) => nested(a),
+            Formula::And(v) | Formula::Or(v) => v.iter().any(nested),
+            _ => false,
+        }
+    }
+    let single = |f: &Formula| matches!(f, Formula::Set(SetE::Named(_)));
+    let claim = match f {
+        Formula::Iff(a, b) => !(single(a) && single(b)),
+        // 仮定か結論に、また ⇒・⇔ のある文
+        Formula::Implies(a, b) => nested(a) || nested(b),
+        _ => false,
+    };
+    if !claim || vars.len() > 12 {
+        return String::new();
+    }
+    let at = |m: u32, n: &str| vars.iter().position(|v| v == n).map(|k| m >> k & 1 == 0);
+    let broken = (0..1u32 << vars.len()).find(|m| truth_value(f, &|n| at(*m, n)) != Some(true));
+    match broken {
+        None => "。成り立つ（真）: 変数のどの真偽でも成り立ちます（恒真）".into(),
+        Some(m) => format!("。成り立たない（偽）。反例: {}", vars.iter().map(|v| format!("{} = {}", crate::expand::pretty_name(v), if at(m, v) == Some(true) { "真" } else { "偽" })).collect::<Vec<_>>().join("、")),
+    }
+}
+
 /// 原子が全部、名前だけ（`Formula::Set(SetE::Named)`）か ⊤・⊥ か。名前を `out` に足す
 fn atoms_are_names(f: &Formula, out: &mut Vec<String>) -> bool {
     match f {

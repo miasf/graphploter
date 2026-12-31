@@ -136,6 +136,10 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         let mut told = Told::default();
         if line.starts_with('(') {
             let Some((a, b, right)) = Scan::new(line).as_ref().and_then(pair) else { continue };
+            // (0,1)=int([0,1]) のように、相手が集合なら区間
+            if ["@interior", "@cl(", "@cl (", "@ext", "conj("].iter().any(|w| right.contains(w)) || right.contains(['∪', '∩', '∖', '∂', '⦃', 'ℝ', 'ℚ', '∅']) {
+                continue;
+            }
             let new = if whole(&a) && whole(&b) {
                 told.note(format!("({a}, {b}) は最大公約数と読みました"));
                 format!("gcd({a},{b})={right}")

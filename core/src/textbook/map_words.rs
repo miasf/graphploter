@@ -152,7 +152,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let args = sheet.lines.iter().find_map(|l| {
         let (h, _) = l.split_once('=')?;
         let (g, x) = h.trim().strip_suffix(')')?.split_once('(')?;
-        (name_of(g)? == f).then(|| x.split(',').count())
+        // f(A∩B)=…・f(A)=f(B)⇒… は、f の定義でなく像の文
+        let image = x.contains(['∪', '∩', '∖', '△', 'ᶜ', '(', '∅']) || x.trim_start().starts_with(|c: char| c.is_ascii_uppercase()) && !l.contains('∼');
+        (name_of(g)? == f && !image).then(|| x.split(',').count())
     });
     // 番号の付いた名前は数列（実数の全部で決まった関数と読むと、負の番号の反例が出る）
     if f.ends_with('_') {

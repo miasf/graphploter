@@ -92,10 +92,25 @@ fn normal(s: &SetE, params: &Params, depth: usize) -> SetE {
             Product(v) => Product(v.iter().map(|s| go(&Interior(Box::new(s.clone())))).collect()),
             Interval { lo, hi, .. } => Interval { lo, hi, lo_open: true, hi_open: true },
             a @ Interior(_) => a,
+            // 等式のある条件の点の集まりは、太さが無い
+            a if thin(&a, params) => Empty,
             a => convex(&a, params).map_or_else(|| Interior(Box::new(a)), |v| v.0),
         },
         s => s.clone(),
     }
+}
+
+/// 座標の多項式の等式（恒等式でないもの）が「かつ」で入った条件か。そういう点の集まりは内部を持たない
+fn thin(s: &SetE, params: &Params) -> bool {
+    let SetE::Builder { point, cond } = s else { return false };
+    let Some(names) = letters(point, params) else { return false };
+    crate::logic::conjuncts(cond).iter().any(|f| {
+        let Formula::Chain(c) = f else { return false };
+        c.exprs.windows(2).zip(&c.rels).any(|(w, r)| {
+            let d = Expr::Bin(BinOp::Sub, Box::new(w[0].clone()), Box::new(w[1].clone()));
+            *r == Rel::Eq && crate::judge::polynomial_of(&d, &names).is_some_and(|p| p.as_constant().is_none())
+        })
+    })
 }
 
 /// どの実数でも値のある、単射の関数か
@@ -240,8 +255,8 @@ fn by_statement(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
         let body = Formula::Implies(Box::new(cond), Box::new(member(&point, y, 0)?));
         return crate::judge::tried(&all(&names, body), params);
     }
-    let dim = crate::logic::arity(x, &crate::expand::set_def).ok().filter(|d| (1..=3).contains(d))?;
-    let names: Vec<String> = ["x′", "y′", "z′"][..dim].iter().map(|n| n.to_string()).collect();
+    let dim = crate::logic::arity(x, &crate::expand::set_def).ok().filter(|d| (1..=8).contains(d))?;
+    let names: Vec<String> = ["x′", "y′", "z′", "w′", "s′", "u′", "v′", "p′"][..dim].iter().map(|n| n.to_string()).collect();
     let point = if dim == 1 { Expr::Var(names[0].clone()) } else { Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect()) };
     let body = Formula::Implies(Box::new(member(&point, x, 0)?), Box::new(member(&point, y, 0)?));
     crate::judge::tried(&all(&names, body), params)

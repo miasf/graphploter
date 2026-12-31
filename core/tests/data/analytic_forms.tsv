@@ -80,7 +80,7 @@
 79	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2=1\Rightarrow x+2y+2z\ge-3\right)	真	
 80	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2=1\Rightarrow x+2y+2z\ge-\frac{29}{10}\right)	偽	(-1/3,-2/3,-2/3)
 81	条件つき	\forall x,y,z\in\mathbb R\left(x^2+y^2+z^2\le1\Rightarrow|x+2y+2z|\le3\right)	真	
-82	条件つき	\forall x,y\in\mathbb R\left(x^3+y^3=2\Rightarrow x+y\le2\right)	真?	実数の全体でも（s³−3sp=2）
+82	条件つき	\forall x,y\in\mathbb R\left(x^3+y^3=2\Rightarrow x+y\le2\right)	真	実数の全体でも（s³−3sp=2）
 83	条件つき	\forall x,y\in\mathbb R\left(x^3+y^3=2\Rightarrow x^2+y^2\le2\right)	偽	x を大きく
 84	条件つき	\forall x,y>0\left(x^2+y^2=2\Rightarrow x+y\ge1\right)	真	x+y ≥ √2
 85	条件つき	\forall x,y>0\left(x^2+y^2=2\Rightarrow x+y>\frac32\right)	偽	端の近くは √2
@@ -257,7 +257,7 @@
 256	最大最小	\sup_{x^2+y^2<1}xy=\frac12	真	
 257	最大最小	\max_{x^2+y^2\le1}(xy+x)=\frac{3\sqrt3}4	真	x = √3/2、y = 1/2
 258	最大最小	\max_{x^2+y^2\le1}(xy+x)=1	偽	
-259	最大最小	\max_{x^2+y^2\le4}x^2y=\frac{16}{3\sqrt3}	真?	
+259	最大最小	\max_{x^2+y^2\le4}x^2y=\frac{16}{3\sqrt3}	真	
 260	最大最小	\max_{x^2+y^2\le1}(x^2-y^2)=1	真	
 261	最大最小	\min_{x^2+y^2\le1}(x^2-y^2)=-1	真	
 262	最大最小	\max_{x^2+4y^2\le4}xy=1	真	楕円
@@ -437,7 +437,7 @@
 436	最大値の原理	f(z)=z^2+1;;\max_{|z|\le1}|f(z)|=2	真	z=±1
 437	最大値の原理	f(z)=z^2+1;;\max_{|z|\le1}|f(z)|=\max_{|z|=1}|f(z)|	真	
 438	最大値の原理	f(z)=z^2+1;;\max_{|z|\le1}|f(z)|=1	偽	
-439	最大値の原理	f(z)=e^z;;\max_{|z|\le1}|f(z)|=e	真?	
+439	最大値の原理	f(z)=e^z;;\max_{|z|\le1}|f(z)|=e	真	
 440	最大値の原理	f(z)=e^z;;\forall z\in\mathbb C(|z|\le1\Rightarrow|f(z)|\le e)	真	
 441	最大値の原理	f(z)=e^z;;\forall z\in\mathbb C(|z|\le1\Rightarrow|f(z)|<e)	偽	z=1
 442	最大値の原理	f(z)=e^z;;\forall z\in\mathbb C(|z|<1\Rightarrow|f(z)|<e)	真	
@@ -794,8 +794,8 @@
 793	像	\forall a\in\mathbb R\forall b\in\mathbb R\left(\{ax+b\mid x\in\mathbb R\}=\mathbb R\Leftrightarrow b\ne0\right)	偽	
 794	像	\forall x\in\mathbb R\exists!n\in\mathbb Z\left(x-n\in[0,1)\right)	真	床
 795	像	\forall x\in\mathbb R\exists!n\in\mathbb Z\left(x-n\in[0,1]\right)	偽	
-796	像	\{xy\mid x^2+y^2\le1\}=\left[-\frac12,\frac12\right]	真?	
-797	像	\{xy\mid x^2+y^2\le1\}=[-1,1]	偽?	
+796	像	\{xy\mid x^2+y^2\le1\}=\left[-\frac12,\frac12\right]	真	
+797	像	\{xy\mid x^2+y^2\le1\}=[-1,1]	偽	
 798	像	\{x+y\mid x^2+y^2\le1\}=[-\sqrt2,\sqrt2]	真	
 799	像	\{x+y\mid x^2+y^2<1\}=[-\sqrt2,\sqrt2]	偽	
 800	像	\{x^2+y^2\mid x+y=1\}=\left[\frac12,\infty\right)	真	
@@ -818,7 +818,7 @@
 817	和と共通部分	A_n=\left[0,1+\frac1n\right);;\bigcap_{n=1}^\infty A_n=[0,1]	真	
 818	和と共通部分	A_n=\left[0,1+\frac1n\right);;\bigcap_{n=1}^\infty A_n=[0,1)	偽	
 819	和と共通部分	A_n=[n,n+1);;\bigcup_{n\in\mathbb Z}A_n=\mathbb R	真	
-820	和と共通部分	A_n=(n,n+1);;\bigcup_{n\in\mathbb Z}A_n=\mathbb R\setminus\mathbb Z	真?	
+820	和と共通部分	A_n=(n,n+1);;\bigcup_{n\in\mathbb Z}A_n=\mathbb R\setminus\mathbb Z	真	
 821	和と共通部分	\bigcap_{n=1}^\infty[n,\infty)=\emptyset	真	
 822	和と共通部分	\left(\bigcup_{n=1}^\infty\left[\frac1n,1\right]\right)^c=\bigcap_{n=1}^\infty\left[\frac1n,1\right]^c	真	ド・モルガン
 823	和と共通部分	\bigcap_{n=1}^\infty\left[-\frac1n,1+\frac1n\right]=[0,1]	真	

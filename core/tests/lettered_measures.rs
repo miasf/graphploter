@@ -109,3 +109,12 @@ fn greatest_common_divisors_of_polynomials() {
     holds(&["gcd(12,18)=6"]);
     fails(&["@forall(n∈ℤ) gcd(n,n+2)=1"]);
 }
+
+/// 部分集合を動く文の A∪B=B を、B=B と A∪(…) に分けない
+#[test]
+fn unions_beside_an_equality() {
+    let all = "@forall(A∈{cal_P} (⦃1,2,3⦄)) @forall(B∈{cal_P} (⦃1,2,3⦄)) ";
+    holds(&[&format!("{all}A⊆B⇔A∪B=B")]);
+    fails(&[&format!("{all}A⊆B⇔A∩B=B")]);
+    holds(&[&format!("{all}A⊆B⇔A∩B=A")]);
+}

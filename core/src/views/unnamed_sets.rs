@@ -897,7 +897,7 @@ fn quantified(t: &[T]) -> (Vec<T>, Option<String>) {
 }
 
 /// `A,B⊆X` の行か: 部分集合の名前と、全体集合の名前
-fn declared(line: &str) -> Option<(Vec<String>, String)> {
+pub(super) fn declared(line: &str) -> Option<(Vec<String>, String)> {
     if !line.contains('⊆') && !line.contains('⊂') {
         return None;
     }
@@ -912,7 +912,7 @@ fn declared(line: &str) -> Option<(Vec<String>, String)> {
 }
 
 /// 名前 `name` か、同じ文字の番号つきの名前（`V_(n+1)`）を決める行か: `A = …`・`E_0 = …, E_(n+1) = …`・`F(x) = …`
-fn settles(line: &str, name: &str) -> bool {
+pub(super) fn settles(line: &str, name: &str) -> bool {
     let base = name.split('_').next().filter(|b| !b.is_empty() && !name.starts_with('{')).unwrap_or(name);
     if line.contains(['⇒', '⇔']) {
         return false;
