@@ -145,11 +145,13 @@ struct Reader<'a> {
     text: &'a str,
     toks: Vec<(Tok, usize)>,
     at: usize,
+    /// いちばん近い `a∈S` の S。範囲を略した ∃b は、その環（$R^\times$ なら $R$）を動く
+    near: Option<Node>,
 }
 
 /// 文の全体を読む。ここの書き方でなければ None
 pub(super) fn parse(text: &str) -> Option<Node> {
-    let mut r = Reader { text, toks: tokens(text)?, at: 0 };
+    let mut r = Reader { text, toks: tokens(text)?, at: 0, near: None };
     let n = r.statement()?;
     (r.at == r.toks.len()).then_some(n)
 }
@@ -229,10 +231,14 @@ impl Reader<'_> {
                 break;
             }
         }
-        if pair && !self.eat(')') || !self.eat('∈') {
+        if pair && !self.eat(')') {
             return None;
         }
-        let over = self.sets()?;
+        let over = if self.eat('∈') { self.sets()? } else { self.near.clone().filter(|_| !pair)? };
+        self.near = Some(match &over {
+            Node::Units(r) => (**r).clone(),
+            r => r.clone(),
+        });
         if !self.eat(')') {
             return None;
         }
@@ -252,6 +258,12 @@ impl Reader<'_> {
             self.at += 1;
             signs.push(c);
             sides.push(self.sets()?);
+        }
+        if let ([Node::Name(_), s], ['∈']) = (sides.as_slice(), signs.as_slice()) {
+            self.near = Some(match s {
+                Node::Units(r) => (**r).clone(),
+                r => r.clone(),
+            });
         }
         Some(if signs.is_empty() { sides.pop()? } else { Node::Rel(sides, signs) })
     }

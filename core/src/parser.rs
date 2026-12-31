@@ -2578,7 +2578,7 @@ impl Parser<'_> {
         let start = self.i;
         let found = (|| {
             let mut sup = None;
-            if *self.peek() == Tok::Caret && SPECIAL_SUBS.iter().any(|s| s.0 == name && s.2) {
+            if *self.peek() == Tok::Caret && SPECIAL_SUBS.iter().any(|s| s.0 == name && s.1 == sub.is_some()) {
                 self.next();
                 sup = Some(self.unary().ok()?);
             }
@@ -2588,7 +2588,9 @@ impl Parser<'_> {
             } else {
                 Vec::new()
             };
-            special_sub(name, sub.is_some(), sup.is_some(), args.len())?;
+            // $J_0^2(x)$ は $(J_0(x))^2$（展開の段が決める）
+            let power = matches!(sup, Some(Expr::Num(k)) if k >= 2.0 && k.fract() == 0.0);
+            special_sub(name, sub.is_some(), sup.is_some(), args.len()).or_else(|| special_sub(name, sub.is_some(), false, args.len()).filter(|_| power))?;
             Some(SubCall::expr(name, sub.clone(), sup, args))
         })();
         if found.is_none() {
@@ -5784,6 +5786,12 @@ pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError>
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
     crate::bound::family::finish(src);
+    // ∀・∃ や ∧ の中の $1+2+\cdots+n$ も Σ に（1 行の等式と同じ読み）。読めない … は、そのまま残す
+    let f = if p.toks.iter().any(|t| t.tok == Tok::Ellipsis) {
+        f.rewrite_exprs(&|e| Some(crate::ellipsis::resolve(e.clone()).unwrap_or_else(|_| e.clone())))
+    } else {
+        f
+    };
     let f = if crate::bound::only_bound_i(&p.toks, &p.bound) { f } else { principal_roots_formula(f) };
     // 条件「Σ … が収束」を、|z| < R などの条件に（文書 33 の TS4）
     let f = crate::views::disc::condition::settle(&f).unwrap_or(f);

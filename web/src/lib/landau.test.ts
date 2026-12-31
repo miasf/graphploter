@@ -19,6 +19,8 @@ const rows: [string, string][] = [
   [R`\pi(x)`, 'pi (x)'],
   // ルジャンドル・ヤコビの記号は、印を付けたときと、分母を法とする合同式の中だけ
   [R`\left(\frac{3}{7}\right)_{\mathrm{L}}`, 'legendreSymbol (3,7)'],
+  [R`\left(\frac{3}{7}\right)_L`, 'legendreSymbol (3,7)'],
+  [R`\left(\frac{4}{15}\right)_{J}`, 'jacobiSymbol (4,15)'],
   [R`\left(\frac27\right)_{\mathrm J}+1`, 'jacobiSymbol (2,7)+1'],
   [R`\left(\frac{3}{7}\right)`, '(((3)/(7)))'],
   [R`\left(\frac{3}{7}\right)^2`, '(((3)/(7)))^(2)'],

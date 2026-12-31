@@ -35,6 +35,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
             open => Some(open),
         };
     }
+    let f = &super::induction::unfolded(f);
     let mut changed = false;
     let g = opened(f, &mut Vec::new(), params, &mut changed);
     if changed {
@@ -280,17 +281,29 @@ fn polynomial(e: &Expr, names: &[String], params: &Params) -> bool {
     }
 }
 
-/// 条件が余りだけなら、法の最小公倍数
-fn turn(f: &Formula, names: &[String], params: &Params) -> Option<i128> {
-    let least = |a: i128, b: i128| (a / common(a, b)).checked_mul(b).filter(|m| *m <= ROUND);
-    let value = |e: &Expr| match e {
-        Expr::Call(Func::Mod, a) => {
+fn least(a: i128, b: i128) -> Option<i128> {
+    (a / common(a, b)).checked_mul(b).filter(|m| *m <= ROUND)
+}
+
+/// 余りと、ルジャンドル・ヤコビの記号（上の数を下の数で割った余りだけで決まる）の、和・差・積・べきの周期
+fn cycle(e: &Expr, names: &[String], params: &Params) -> Option<i128> {
+    match e {
+        e if !names.iter().any(|n| e.uses_var(n)) => Some(1),
+        Expr::Call(Func::Mod | Func::LegendreSymbol | Func::JacobiSymbol, a) => {
             let [top, Expr::Num(m)] = a.as_slice() else { return None };
             polynomial(top, names, params).then_some(())?;
             number(*m)?.whole().filter(|m| *m >= 1)
         }
-        e => (!names.iter().any(|n| e.uses_var(n))).then_some(1),
-    };
+        Expr::Neg(a) => cycle(a, names, params),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => least(cycle(a, names, params)?, cycle(b, names, params)?),
+        Expr::Bin(BinOp::Pow, a, k) if matches!(**k, Expr::Num(k) if k.fract() == 0.0 && k >= 0.0) => cycle(a, names, params),
+        _ => None,
+    }
+}
+
+/// 条件が余りだけなら、法の最小公倍数
+fn turn(f: &Formula, names: &[String], params: &Params) -> Option<i128> {
+    let value = |e: &Expr| cycle(e, names, params);
     match f {
         Formula::True | Formula::False => Some(1),
         Formula::Not(a) => turn(a, names, params),

@@ -17,7 +17,7 @@ export const OPERATOR_FUNCTIONS = [
   // 双曲線関数の仲間と、ISO・仏・露の長い別名（文書 21 の RD1・D4。短い sh・tg などは入れない）
   'sech', 'csch', 'coth', 'arsech', 'arcsch', 'arcoth', 'arsinh', 'arcosh', 'artanh', 'argsh', 'argch', 'argth', 'cosec',
   'cbrt', 'abs', 'floor', 'ceil', 'round', 'sign', 'mod', 'max', 'min', 'gcd', 'lcm', 'arg', 'conj', 'Re', 'Im',
-  'nCr', 'nPr', 'binomial', 'pochhammer', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime', 'heaviside', 'unitstep', 'dirac',
+  'nCr', 'nPr', 'binomial', 'pochhammer', 'totient', 'eulerphi', 'modinv', 'stirling', 'stirlingFirst', 'isprime', 'heaviside', 'unitstep', 'dirac',
   // 数論の関数（文書 36 の RG3）
   'moebius', 'mobius', 'mangoldt', 'divisorSigma', 'primeomega', 'primebigomega', 'primepi', 'cantor',
   'legendreSymbol', 'jacobiSymbol',
@@ -51,7 +51,7 @@ export const ENGINE_NAMES: readonly string[] = [
   'sech', 'csch', 'coth', 'arsech', 'arcsech', 'asech', 'arcsch', 'arccsch', 'acsch', 'arcoth', 'arccoth', 'acoth',
   'exp', 'ln', 'log', 'sqrt', 'surd', 'cbrt', 'abs', 'sinc', 'floor', 'ceil', 'round', 'sign', 'heaviside', 'unitstep', 'dirac', 'diracdelta',
   'mod', 'min', 'max', 'nCr', 'binomial', 'nPr', 'pochhammer', 'Re', 'Im', 'conj', 'arg',
-  'gamma', 'loggamma', 'lngamma', 'gammaP', 'gammaQ', 'beta', 'gcd', 'lcm', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime',
+  'gamma', 'loggamma', 'lngamma', 'gammaP', 'gammaQ', 'beta', 'gcd', 'lcm', 'totient', 'eulerphi', 'modinv', 'stirling', 'stirlingFirst', 'isprime',
   'moebius', 'mobius', 'mangoldt', 'divisorSigma', 'primeomega', 'primebigomega', 'primepi', 'cantor',
   'legendreSymbol', 'jacobiSymbol',
   'betaRegularized', 'digamma', 'psi', 'polygamma', 'zeta', 'polylog', 'Li', 'dirichletEta', 'erf', 'erfc', 'erfi', 'dawson',

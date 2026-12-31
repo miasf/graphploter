@@ -23,6 +23,9 @@ const check = (name: string, got: unknown, want: unknown) => {
 // 第 2 種スターリング数の波括弧は、どの書き方でも同じ文
 const stirling = read(R`\operatorname{stirling}(n,k)=1`)
 for (const t of [R`\left\{{n\atop k}\right\}=1`, R`{n\brace k}=1`, R`\begin{Bmatrix}n\\k\end{Bmatrix}=1`]) check(t, read(t), stirling)
+// 第 1 種（符号なし）。2×1 の行列は、そのまま
+const first = read(R`\operatorname{stirlingFirst}(n,k)=1`)
+for (const t of [R`\left[{n\atop k}\right]=1`, R`{n\brack k}=1`, R`\left[n\atop k\right]=1`]) check(t, read(t), first)
 // 1 つの元の集合・場合分けの波括弧は、そのまま
 check('集合', read(R`\left\{n\right\}`), '⦃n⦄')
 // 書き並べた範囲の終わりが式のとき

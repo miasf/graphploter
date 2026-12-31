@@ -117,12 +117,57 @@ pub(crate) fn vanishes(t: &Term) -> bool {
     if t.is_number() {
         return ball::is_zero(t, &mut Vec::new()) == Some(true);
     }
-    if let Some(low) = lowered(t) {
+    if let Some(low) = lowered(t).or_else(|| elliptic(t)) {
         return vanishes(&low);
     }
     let mut vars = Vec::new();
     super::solve::collect_syms(t, &mut vars);
     vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero)) || super::exp_poly::zero(t)
+}
+
+/// ヤコビの楕円関数を、$u$・$m$ の組ごとに文字 s・c・d と見て、$c^2=1-s^2$・$d^2=1-ms^2$ で書き直した式。無ければ None。
+/// 文字にした式が 0 なら、もとの式も 0
+fn elliptic(t: &Term) -> Option<Term> {
+    use super::term::{add, call, mul, pow, sub};
+    use crate::functions::Func;
+    fn go(t: &Term, seen: &mut Vec<(Term, Term)>) -> Term {
+        let mut all = |v: &[Term]| v.iter().map(|t| go(t, seen)).collect::<Vec<_>>();
+        match t {
+            Term::Add(v) => add(all(v)),
+            Term::Mul(v) => mul(all(v)),
+            Term::Pow(b, e) => {
+                let own = match (&**b, e.as_rat().and_then(num::as_int).and_then(|n| i64::try_from(&n).ok())) {
+                    (Term::Fn(f @ (Func::JacobiCN | Func::JacobiDN), v), Some(n)) if v.len() == 2 => Some((*f, v[1].clone(), n)),
+                    _ => None,
+                };
+                let base = go(b, seen);
+                let Some((f, m, n)) = own else { return pow(base, go(e, seen)) };
+                let Term::Fn(_, v) = &**b else { return pow(base, go(e, seen)) };
+                let s = go(&Term::Fn(Func::JacobiSN, v.clone()), seen);
+                let of = if f == Func::JacobiCN { Term::one() } else { go(&m, seen) };
+                let square = sub(Term::one(), mul(vec![of, pow(s, Term::int(2))]));
+                mul(vec![pow(square, Term::int(n.div_euclid(2))), pow(base, Term::int(n.rem_euclid(2)))])
+            }
+            Term::Fn(f @ (Func::JacobiSN | Func::JacobiCN | Func::JacobiDN), v) if v.len() == 2 => {
+                let key = (v[0].clone(), v[1].clone());
+                let k = seen.iter().position(|s| *s == key).unwrap_or_else(|| {
+                    seen.push(key);
+                    seen.len() - 1
+                });
+                let head = match f {
+                    Func::JacobiSN => 's',
+                    Func::JacobiCN => 'c',
+                    _ => 'd',
+                };
+                Term::Sym(format!("jacobiǀ{head}{k}"))
+            }
+            Term::Fn(f, v) => call(*f, all(v)),
+            _ => t.clone(),
+        }
+    }
+    let mut seen = Vec::new();
+    let low = go(t, &mut seen);
+    (!seen.is_empty()).then(|| super::commands::expand(&low))
 }
 
 /// 整数の次数のベッセル関数を、漸化式で次数 0 と 1 の値（別々の文字）の式に。無ければ None。

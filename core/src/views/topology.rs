@@ -325,7 +325,9 @@ impl Thin {
         match crate::claim::line::belongs(&c.expr(), &self.set, &crate::expand::sliders()) {
             Some((Answer::Yes, _)) => Ok(true),
             Some((Answer::No, _)) => Ok(false),
-            _ => Err(undecided("点の列に、切り目の点が入るかが分かりません")),
+            // $1\in\{(-1)^n(1+\frac1n)\mid n\in\mathbb N\}$ のように、番号の偶奇で決まるものは、文の全部の道で
+            _ => crate::judge::truth(&Formula::In(c.expr(), self.set.clone()), &crate::expand::sliders())
+                .ok_or_else(|| undecided("点の列に、切り目の点が入るかが分かりません")),
         }
     }
 }

@@ -4324,7 +4324,11 @@ impl<'a> Expander<'a> {
             }
             return Ok(read_letter(&call, found));
         }
-        let Some((f, what)) = crate::parser::special_sub(call.name, call.sub.is_some(), call.sup.is_some(), call.args.len()) else {
+        let found = crate::parser::special_sub(call.name, call.sub.is_some(), call.sup.is_some(), call.args.len());
+        // $J_0^2(x)$ は $(J_0(x))^2$（上付きを取る関数が無く、上付きが 2 以上の整数のとき）
+        let power = call.sup.filter(|k| found.is_none() && matches!(k, Expr::Num(k) if *k >= 2.0 && k.fract() == 0.0));
+        let found = found.or_else(|| power.and_then(|_| crate::parser::special_sub(call.name, call.sub.is_some(), false, call.args.len())));
+        let Some((f, what)) = found else {
             return Ok(written);
         };
         let tex = crate::ellipsis::tex_of;
@@ -4332,13 +4336,17 @@ impl<'a> Expander<'a> {
         if let Some(sub) = call.sub {
             head.push_str(&format!("_{{{}}}", tex(sub)));
         }
-        if let Some(sup) = call.sup {
+        if let Some(sup) = call.sup.filter(|_| power.is_none()) {
             head.push_str(&format!("^{{{}}}", tex(sup)));
         }
         let engine = f.names()[0];
         crate::ellipsis::record_note(format!(r"{head}\ \text{{を{what}（{engine}）と読みました}}"));
         if let ("He", Some(n), [x]) = (call.name, call.sub, call.args) {
             return Ok(crate::parser::probabilist_hermite(n, x));
+        }
+        if let Some(k) = power {
+            let once = Expr::Call(f, call.sub.into_iter().chain(call.args).cloned().collect());
+            return Ok(Expr::Bin(crate::parser::BinOp::Pow, Box::new(once), Box::new(k.clone())));
         }
         Ok(Expr::Call(f, call.sub.into_iter().chain(call.sup).chain(call.args).cloned().collect()))
     }

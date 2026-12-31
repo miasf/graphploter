@@ -23,7 +23,7 @@ pub(super) fn numbers(f: &Formula, params: &Params) -> Option<Formula> {
     let hit = Cell::new(false);
     let g = f.rewrite_exprs(&|e| {
         Some(crate::expand::with_arithmetic(e, params).rewrite(&|x| {
-            let Expr::Call(g @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::LegendreSymbol | Func::Stirling2), args) = x else { return None };
+            let Expr::Call(g @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::LegendreSymbol | Func::Stirling2 | Func::Stirling1), args) = x else { return None };
             let at = args.iter().map(|a| super::residues::exact(a, params).filter(|q| q.1 == 1).and_then(|q| i64::try_from(q.0).ok()).map(Rat::from)).collect::<Option<Vec<_>>>()?;
             let v = crate::views::table::exact_call(*g, at)?;
             hit.set(true);

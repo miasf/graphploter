@@ -236,6 +236,43 @@ const LETTER: &str = "t′";
 
 impl Reader<'_> {
     /// いちばん外の積
+    /// 単数群の入った群の同型 $\mathbb F_9^\times\cong\mathbb Z/8\mathbb Z$・$(\mathbb Z[i]/(3))^\times\cong\mathbb Z/8\mathbb Z$ を、巡回群の積の文に。
+    /// 体の単数群は巡回群。$(\mathbb Z/n\mathbb Z)^\times$ だけの行は、今までの道（`groups.rs`）のまま
+    fn units(&self, line: &str, sign: char) -> Found<Told> {
+        let mut hit = false;
+        let mut sides = Vec::new();
+        for s in split_outside(line, sign)? {
+            let mut factors = Vec::new();
+            for f in split_outside(&s.text, '×')? {
+                let t = f.text.trim();
+                let ring = t.strip_suffix("^(×)").or_else(|| t.strip_suffix("^(∗)")).map(str::trim).filter(|b| b.contains("@gauss(") || b.contains("{vec_F}_") || (self.known)(b).is_some());
+                let Some(ring) = ring else {
+                    factors.push(t.to_string());
+                    continue;
+                };
+                for part in self.product(ring, 0)? {
+                    factors.push(match part {
+                        Part::Cyclic(p, k) => format!("(ℤ/{}ℤ)^(×)", p.checked_pow(k)?),
+                        Part::Small(p, d, 1) => format!("ℤ/{}ℤ", p.checked_pow(d)?.checked_sub(1)?),
+                        Part::Integers => "ℤ/2ℤ".into(),
+                        Part::Order(-4) => "ℤ/4ℤ".into(),
+                        Part::Order(-3) => "ℤ/6ℤ".into(),
+                        Part::Order(d) if d < -4 => "ℤ/2ℤ".into(),
+                        _ => return None,
+                    });
+                }
+                hit = true;
+            }
+            // 単位元だけの群 𝔽₂^× は、ほかの因子があれば書かない
+            let trivial = |f: &String| matches!(f.as_str(), "ℤ/1ℤ" | "(ℤ/2ℤ)^(×)");
+            if factors.len() > 1 && !factors.iter().all(trivial) {
+                factors.retain(|f| !trivial(f));
+            }
+            sides.push(factors.join("×"));
+        }
+        hit.then(|| Told::Text(sides.join(&sign.to_string()), vec!["^× は、逆元のある元の群（単数群）と読みました".into()]))
+    }
+
     fn product(&self, text: &str, depth: usize) -> Found<Vec<Part>> {
         let mut out = Vec::new();
         for f in split_outside(text, '×')? {
@@ -581,6 +618,9 @@ fn finite_field(p: u64, d: u32) -> Option<Ring> {
 pub(super) fn read(line: &str, params: &Params, known: &dyn Fn(&str) -> Option<String>) -> Option<Told> {
     let r = Reader { params, known };
     let sign = if line.contains('≇') { '≇' } else { '≅' };
+    if line.contains(sign) && (line.contains("^(×)") || line.contains("^(∗)")) {
+        return r.units(line, sign);
+    }
     if line.contains(sign) {
         // ℤ/6ℤ ≅ ℤ/2ℤ × ℤ/3ℤ だけの行は、群の同型（`groups.rs`）
         if !line.contains("@gauss(") && !line.contains("{vec_F}_") {

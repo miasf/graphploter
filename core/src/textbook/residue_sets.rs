@@ -309,7 +309,10 @@ impl<'a> World<'a> {
             let end = matching(&t[open..]).ok_or("括弧が閉じていません")? + open;
             let head = &rest[..end - q.len()];
             let after = &t[end + 1..];
-            let Some((v, over)) = head.split_once('∈') else { return Ok(format!("{}{}", &t[..end + 1], prefixed(&self.statement(after, env)?))) };
+            // 範囲を略した $\exists b\ b^2=a$ の b は、a と同じ ℤ/nℤ の元（剰余類の文字がどれも同じ法のとき）
+            let same = env.first().map(|e| e.1.clone()).filter(|n| env.iter().all(|e| e.1 == *n) && !head.contains(','));
+            let whole = same.map(|n| format!("{}∈ℤ/{n}ℤ", head.trim()));
+            let Some((v, over)) = head.split_once('∈').or_else(|| whole.as_deref().and_then(|w| w.split_once('∈'))) else { return Ok(format!("{}{}", &t[..end + 1], prefixed(&self.statement(after, env)?))) };
             let mut inside: Env = env.iter().filter(|x| x.0 != v.trim()).cloned().collect();
             // 指数だけに出る番号 $\exists k\in\mathbb Z\ a=g^k$ は、くり返しの 1 周分
             let around = exponent_range(v.trim(), over.trim(), after, &inside, self.sheet);

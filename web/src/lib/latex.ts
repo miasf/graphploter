@@ -699,7 +699,7 @@ function normalizeStyles(toks: Token[]): Token[] {
       }
       const variable = toks[k + 3] ?? ''
       // 括弧の続く \operatorname{dn}(u, m) はヤコビの楕円関数 dn（文書 21 の RD1）で、微分記号 d n ではない
-      const jacobiDn = variable === 'n' && (toks[k + 5] === '(' || toks[k + 5] === '\\left')
+      const jacobiDn = variable === 'n' && (toks[k + 5] === '(' || toks[k + 5] === '\\left' || toks[k + 5] === '^')
       if ((/^[A-Za-z]$/.test(variable) || DIFF_GREEK.has(variable)) && toks[k + 4] === '}' && t !== '\\text' && t !== '\\textrm' && t !== '\\textup' && !jacobiDn) {
         out.push('\\mathrm', '{', 'd', '}', variable)
         k += 4
@@ -15066,10 +15066,11 @@ function arithmeticSymbols(toks: Token[]): Token[] {
       let name = moduli.includes(solid(found.bottom)) ? 'legendreSymbol' : ''
       if (toks[next] === '_') {
         const close = toks[next + 1] === '{' ? closingBrace(toks, next + 1) : -1
-        const mark = close < 0 ? [] : toks.slice(next + 2, close)
-        const letter = ['\\mathrm', '\\text', '\\textrm'].includes(mark[0]) ? solid(mark.slice(1)) : ''
+        // 立体にしない (a/p)_L も同じ記号（分数の下降階乗に L・J を使うことはまず無い）
+        const mark = close < 0 ? toks.slice(next + 1, next + 2) : toks.slice(next + 2, close)
+        const letter = solid(['\\mathrm', '\\text', '\\textrm'].includes(mark[0]) ? mark.slice(1) : mark)
         name = letter === 'L' ? 'legendreSymbol' : letter === 'J' ? 'jacobiSymbol' : ''
-        if (name) next = close + 1
+        if (name) next = close < 0 ? next + 2 : close + 1
       }
       if (name) {
         out.push(...tokenize(`\\operatorname{${name}}`), '\\left', '(', ...arithmeticSymbols(found.top), ',', ...found.bottom, '\\right', ')')

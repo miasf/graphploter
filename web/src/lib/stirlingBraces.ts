@@ -11,10 +11,17 @@ const FORMS = [
   new RegExp(String.raw`\\begin\{Bmatrix\}(${INDEX})\\\\(${INDEX})\\end\{Bmatrix\}`, 'g'),
 ]
 
+/** 第 1 種（符号なし）`\left[{n\atop k}\right]`・`{n\brack k}`。`\begin{bmatrix}` の 2×1 は、行列（縦のベクトル）のまま */
+const FIRST = [
+  new RegExp(String.raw`\\left\s*\[\s*\{?\s*(${INDEX})\\atop(?![A-Za-z])(${INDEX})\}?\s*\\right\s*\]`, 'g'),
+  new RegExp(String.raw`\{\s*(${INDEX})\\brack(?![A-Za-z])(${INDEX})\}`, 'g'),
+]
+
 export function stirlingBraces(latex: string): string {
-  if (!/\\atop|\\brace(?![A-Za-z])|Bmatrix/.test(latex)) return latex
-  return FORMS.reduce((s, form) => s.replace(form, (all, n: string, k: string) => {
+  if (!/\\atop|\\brac[ek](?![A-Za-z])|Bmatrix/.test(latex)) return latex
+  const read = (forms: RegExp[], name: string, from: string) => forms.reduce((s, form) => s.replace(form, (all, n: string, k: string) => {
     const [a, b] = [n.trim(), k.trim()]
-    return /[0-9A-Za-z]/.test(a) && /[0-9A-Za-z]/.test(b) ? `\\operatorname{stirling}\\left(${a},${b}\\right)` : all
-  }), latex)
+    return /[0-9A-Za-z]/.test(a) && /[0-9A-Za-z]/.test(b) ? `\\operatorname{${name}}\\left(${a},${b}\\right)` : all
+  }), from)
+  return read(FIRST, 'stirlingFirst', read(FORMS, 'stirling', latex))
 }

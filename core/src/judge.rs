@@ -1598,10 +1598,10 @@ fn summed(f: &Formula, params: &Params) -> bool {
                 let sure = |need: Formula| holds(&with_core(f, &need), params) == Some(true);
                 return sides.windows(2).all(|p| {
                     creative::same(&p[0], &p[1], &free, &whole, &sure, params)
+                        || stirling::same(&p[0], &p[1], &whole, &sure, params)
                         || climbing::proved(&p[0], &p[1], &free, &whole, &sure, params)
                         || creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty())
                         || two_sums::proved(&p[0], &p[1], &free, &whole, first, &sure, params)
-                        || stirling::same(&p[0], &p[1], &whole, &sure, params)
                         || past_the_end(f, &p[0], &p[1], &free, &whole, params)
                         || term_by_term(f, &p[0], &p[1], &free, &whole, params)
                 });

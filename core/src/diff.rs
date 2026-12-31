@@ -378,6 +378,15 @@ fn partial(f: Func, args: &[Expr], k: usize) -> Expr {
             add(call(f, vec![sub(a.clone(), num(1.0)), b.clone()]), call(f, vec![add(a.clone(), num(1.0)), b.clone()])),
             num(2.0),
         )),
+        // ヤコビの楕円関数の u での微分。m での微分は中心差分
+        (JacobiSN | JacobiCN | JacobiDN, 0, 2) => {
+            let of = |g: Func| call(g, vec![a.clone(), b.clone()]);
+            match f {
+                JacobiSN => mul(of(JacobiCN), of(JacobiDN)),
+                JacobiCN => neg(mul(of(JacobiSN), of(JacobiDN))),
+                _ => neg(mul(b.clone(), mul(of(JacobiSN), of(JacobiCN)))),
+            }
+        }
         (Polygamma, 1, 2) => call(Polygamma, vec![add(a.clone(), num(1.0)), b.clone()]),
         _ => numeric_partial(f, args, k),
     }

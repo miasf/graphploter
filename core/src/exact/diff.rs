@@ -111,6 +111,17 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
             };
             mul(vec![Term::rat(1, 2), both, diff(&args[1], x)?])
         }
+        // ヤコビの楕円関数（m は x によらない）: sn′ = cn dn、cn′ = −sn dn、dn′ = −m sn cn
+        Term::Fn(f @ (Func::JacobiSN | Func::JacobiCN | Func::JacobiDN), args) if args.len() == 2 && !has(&args[1], x) => {
+            let of = |g: Func| call(g, args.clone());
+            let (s, c, d) = (of(Func::JacobiSN), of(Func::JacobiCN), of(Func::JacobiDN));
+            let outer = match f {
+                Func::JacobiSN => mul(vec![c, d]),
+                Func::JacobiCN => neg(mul(vec![s, d])),
+                _ => neg(mul(vec![args[1].clone(), s, c])),
+            };
+            mul(vec![outer, diff(&args[0], x)?])
+        }
         Term::Fn(f, args) => {
             let [u] = args.as_slice() else { return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))) };
             let du = diff(u, x)?;

@@ -1256,6 +1256,7 @@
     - 不完全ガンマの $\operatorname{Re} z < 0$、$E_n(x)$ の連分数、ヤコビ多項式・ルジャンドル陪関数・球面調和関数の漸化式（規格化した量で）、
       複素母数のヤコビの楕円関数はテータ関数、複素振幅の $\Pi(n; \varphi | m)$ は 0 から $\varphi$ の線分に沿う積分、
       非正の整数次数の多重対数は有理式、大きい $z$ のランベルト W は $w + \ln w = \ln z$
+      ヤコビの楕円関数 `\operatorname{sn}(u,m)`・cn・dn の 2 つ目の引数は $m=k^2$。$\operatorname{sn}^2+\operatorname{cn}^2=1$・$\operatorname{dn}^2+m\operatorname{sn}^2=1$・$u=0$ と $m=0,1$ の値・$\frac d{du}\operatorname{sn}=\operatorname{cn}\operatorname{dn}$ は、式のまま真と分かる
     - 途中の値が倍精度に収まらない真偽（$a=1000$ の $\frac1{\cosh^2a}+\tanh^2a=1$・$a=800$ の $e^a\in\{x\mid x>0\}$）は、厳密な計算か、$a$ の字のままの恒等式で決める。決まらなければ「値が大きすぎて決められません」
     - 複素数の割り算は、大きさが $10^{154}$ を超えても桁あふれしない方法で（$\Gamma(100)/\Gamma(101)$ が NaN になっていた）
 - 座標系（極座標・球座標・自作）: ⚙ 設定 →「座標系」で座標系を作り、式の ⚙ →「座標系」（または設定のチェック）で式ごとに選ぶ
@@ -1770,6 +1771,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 部分和で決めた数列 $a_n=\sum_{k=1}^n\frac1{k^2}$ の極限・$\varepsilon$–$N$ の文・コーシー列の定義（`exact/partial_sums.rs`）。$a_{n+1}-a_n$ は部分和を打ち消してから
   - 曲面の行が 1 本だけなら、$EG-F^2=\dots$・$\frac{LN-M^2}{EG-F^2}$ の $E,F,G$・$L,M,N$ を、その曲面の第一・第二基本量と読む（行で決めた名前が優先）
   - 第 2 種スターリング数は $\left\{{n\atop k}\right\}$・`{n\brace k}`・`Bmatrix` のどれでも（`web/src/lib/stirlingBraces.ts`）
+  - 第 1 種スターリング数（符号なし。巡回が $k$ 個の置換の数）は $\left[{n\atop k}\right]$・`{n\brack k}`（関数の名前は `stirlingFirst`）。$\forall n\in\mathbb N\ \sum_{k=0}^n{n\brack k}=n!$ も真と分かる
 - **数列と極限・集合の、教科書の書き方のままの行**（答えを確かめた 485 行の表は `core/tests/data/orders_limits_and_sets.tsv`。テストは `core/tests/orders_limits_and_sets.rs`）
   - 底が無理数の等比との比べ $\forall n\ge1\ F_n\le\left(\frac{1+\sqrt5}2\right)^{n-1}$ は、漸化式の係数が 0 以上なことを使う強い帰納法で（`core/src/judge/growth_bounds.rs`）。
     カタラン数のたたみ込み $C_{n+1}=\sum_{k=0}^nC_kC_{n-k}$ は、書いた一般項が同じ漸化式と初項を満たすことから（`given_form.rs`・`creative.rs`）、
@@ -2164,6 +2166,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 下だけに書いた添字: `\sum_{1\le i,j\le3}`・`\sum_{\substack{1\le i\le3\\1\le j\le i}}`・`\sum_{|k|\le N}`・`\sum_{n\text{ odd}}`（1 以上の奇数）・`\sum_{n=1,3,5,\dots}`・`\sum_{k=1,2,\dots,n}`。
     等差でない並びと、始まりを書かない偶数は、決めつけずに書き方を聞く
   - 数列の文: $S_{n+1}-S_n=n+1$・$1+2+\cdots+n=\frac{n(n+1)}2$ の真偽。もう決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$ は、前の行と同じ数列かを答える（値には前の行を使う）
+    ∀ の中でも同じで、$\forall n\in\mathbb N\ 1^3+2^3+\cdots+n^3=\left(\frac{n(n+1)}2\right)^2$・$\forall n\ 1+\frac12+\cdots+\frac1n\ge\ln(n+1)$ は帰納法で確かめる
   - 決めていない数列の等式 $\sum_{k=1}^n(a_k+b_k)=\sum_{k=1}^na_k+\sum_{k=1}^nb_k$・$\sum_{k=1}^n(a_{k+1}-a_k)=a_{n+1}-a_1$: どの数列でも成り立つかを、$n$ を 1 つ進めたときの増え方で示すか、
     反例（$n$ と項の値）で答える（`core/src/discrete/any_sequence.rs`）。数列が片側だけの行は、数列を決める条件かもしれないので、どの数列でも成り立つと示せるとき
     （$\sum_{k=1}^n(a_k-\frac1n\sum_{j=1}^na_j)=0$）だけ答える
@@ -5325,6 +5328,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     単調増加（広い意味）・狭義単調増加・下に凸・上に凸 と、その否定「…ではない」、範囲つきの「$f$ は $[0,\infty)$ で狭義単調増加」。
     教科書の定義の文（$\forall a,b\in X\ (f(a)=f(b)\Rightarrow a=b)$ など）に直して答えるので、定義をそのまま書いた行と同じ答えになる。$X$・$Y$ は宣言の行から
     （宣言が無ければ $X=\mathbb R$。全射は宣言が要る）。式の関数は、導関数の符号・2 階の導関数・端での極限と中間値の定理・三角関数の周期で示す（`core/src/judge/calculus.rs`）
+    宣言は 1 行で決めた写像 $f:\mathbb R\to[0,\infty),\ x\mapsto x^2$ でもよい（1 変数）
   - 宣言があると、`f^{-1}(S)` は $X$ の中だけで探す。制限は `g=f|_A`。`g\circ f` は、$f$ の値が $g$ の定義域に入るかを確かめてから 3 列の図にする
   - **写像の集まり** `Y^X`・`\{f\mid f\colon X\to Y\}` は個数を先に言い（$2^3=8$）、81 個までは全部を小さな図で並べる。`\{f\mid f\colon X\to Y,\ f(1)\ne f(2)\}` のように
     条件を付けると、全部を調べて数える。`\left|Y^X\right|`・`\#\{\dots\}` は式の中の数。$Y^\varnothing$ は 1 個、$\varnothing^X$（$X\ne\varnothing$）は 0 個。底と肩が集合と分かるときだけで、$a^b$・$X^2$ は今までどおり
@@ -5464,6 +5468,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **環の同型**（`core/src/rings/isomorphism.rs`）: `\mathbb Z[i]/(2+i)\cong\mathbb F_5`・`\mathbb R[x]/(x^2+1)\cong\mathbb C`・`\mathbb Q[x]/(x^2-8)\cong\mathbb Q(\sqrt2)`・`\mathbb F_4\not\cong\mathbb Z/4\mathbb Z`。
     両辺を分けられるだけ積に分けて（$\mathbb Z[i]/(5)$ なら $\mathbb F_5\times\mathbb F_5$）比べ、偽なら違う所を言う。$\mathbb Z[x]/(3,x^2+1)$・$\mathbb Z[\sqrt{-5}]/(2,1+\sqrt{-5})$ も読む。
     元の数 `|\mathbb Z[i]/(2+i)|=5`・`|\mathbb Z[i]/(a+bi)|=a^2+b^2` も。`\mathbb F_9` だけの行は、どの多項式で作れるかを出す。3 次以上の数体どうしが同じ体かは、まだ調べられない
+    単数群の同型 `\mathbb F_9^\times\cong\mathbb Z/8\mathbb Z`・`\mathbb Z[i]^\times\cong\mathbb Z/4\mathbb Z`・`(\mathbb Z[i]/(5))^\times\cong\mathbb Z/4\mathbb Z\times\mathbb Z/4\mathbb Z` は、巡回群の積にして群として比べる。
+    範囲を略した `\{a\in\mathbb F_7^\times\mid\exists b\ b^2=a\}=\{1,2,4\}` の $b$ は、$a$ と同じ環を動く
   - **商へ（文書 13 の QT1）**: 同値類を 1 点に潰す = 貼り合わせる。欄「円周・トーラスと商空間」「辺の貼り合わせと商空間」（文書 1 の U1）のサンプル「商 ℝ/ℤ → 円周」・「商 ℝ²/ℤ² → トーラス」・「商 メビウスの帯」へ。
     どれも貼り具合 $s$（0 で平ら、1 で貼り終わり。▶ で動く）で、同じ類の点（赤）が 1 点に重なっていく。
     ℝ/ℤ は $x-y\in\mathbb Z$ の関係の図・類 $[a]$（$a$ のスライダー）・⚙「類ごとに塗る」の縞と、区間 $[0,1]$ の両端 $0\sim1$ を貼って円にする曲線。
@@ -5605,6 +5611,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **数論の行**（検算 qa9。`core/src/textbook/number_theory.rs`）: 余りの式の像 $\{12^k\bmod13\mid k\in\mathbb N\}=\{1,12\}$（周期 1 つ分で全部）・$\max\{k\in\mathbb N\mid2^k\mid30!\}=26$・$\mathbb P$ を決めた行が無ければ素数の集合 $\{p\in\mathbb P\mid p\mid134\}$・$\min\{p\in\mathbb P\mid p>113\}$・
     添字が素数でない $\operatorname{ord}_{35}(8)=4$（法 35 の位数。素数の添字は、今までどおり割り切れる回数）・$\lvert GL_2(\mathbb F_5)\rvert=480$・$\lvert\mathbb F_{25}\rvert$・初めから循環する連分数 $[\overline{1,2}]=\frac{1+\sqrt3}2$・3 つ以上の $\gcd$・$\operatorname{lcm}$。
     ルジャンドルの記号は、剰余の全部を動く和 $\sum_{a=1}^{16}\left(\frac a{17}\right)$ と、記号の積の等式 $\left(\frac67\right)=\left(\frac27\right)\left(\frac37\right)$ でも印なしで読む（分数として正しい等式は分数のまま。そう読んだと書く）。
+    ∀ の付いた文 $\forall p\in\{3,5,7,11\}\ \left(\frac{-1}p\right)=(-1)^{\frac{p-1}2}$・$p\ne q\Rightarrow\left(\frac pq\right)\left(\frac qp\right)=(-1)^{\frac{(p-1)(q-1)}4}$・$\forall a,b\ \left(\frac{ab}7\right)=\left(\frac a7\right)\left(\frac b7\right)$ も、
+    分母が奇素数だけを動くときは印なしで読む（$\mathbb P$ は $p>2\Rightarrow$ を付ける）。分数としていつも正しい $\left(\frac pq\right)\left(\frac qp\right)=1$ は分数のまま
+    指標 $\chi(n)=\left(\frac n7\right)_L$ の $\chi(mn)=\chi(m)\chi(n)$・$\chi(n+7)=\chi(n)$・$\chi(n)=0\Leftrightarrow7\mid n$ のような文は、余りの 1 周を全部調べて決める（ヤコビの記号も）
     法や指数がスライダー・引数のべきの余り（$f(n)=3^{100}\bmod n$）も、余りを取りながら計算する
     置換の名前には $\pi$ も使える（$\pi=(1\ 3)$ の行があるとき・$\sum_{\pi\in S_n}$・$\forall\pi\in S_n$。$2\pi$・$\sin\pi$ は円周率のまま。そう読んだと書く。`core/src/own_letters/permuted.rs`）。
     同じことを、短い書き方と教科書の定義の式そのままの両方で書いた対は `core/tests/data/qa_algebra_ways.tsv`
@@ -5950,7 +5959,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   どんな引数でも関数にしたいときは長い名前（`totient`・`moebius` など）で書く
   - 数だけの $d(6)$ は約数の個数、$dx$・$dy$ などのある一覧（ほかの行も見る）の $d(1)$ は外微分（$0$）。$d(6)=0$ は外微分として真。どちらで読んだかを式の下に書く
   - 素数の個数は $\pi_{\mathbb P}(x)$（`primepi`。$10^{12}$ まで）。$\pi(x)$ は $\pi\cdot x$ のまま
-  - ルジャンドルの記号は $\left(\frac ap\right)_{\mathrm L}$、ヤコビの記号は $\left(\frac an\right)_{\mathrm J}$。合同式 $\left(\frac ap\right)\equiv a^{\frac{p-1}2}\pmod p$ の中では、分母が法と同じなら印が無くてもルジャンドルの記号と読む。
+  - ルジャンドルの記号は $\left(\frac ap\right)_{\mathrm L}$、ヤコビの記号は $\left(\frac an\right)_{\mathrm J}$（$_L$・$_J$ と立体にしなくてもよい）。合同式 $\left(\frac ap\right)\equiv a^{\frac{p-1}2}\pmod p$ の中では、分母が法と同じなら印が無くてもルジャンドルの記号と読む。
     括弧の分数だけの行 $\left(\frac25\right)$ と、$\pm1$・0 との等式 $\left(\frac27\right)=1$ も、分母が奇素数なら同じ（行の下に、そう書く）。式の中の $\left(\frac37\right)+1$ は分数
   - **定義の式の個数** $\varphi(n)=\#\{k\le n\mid\gcd(k,n)=1\}$・$\#\{d\mid d\mid20\}$: $\gcd$・約数の条件の文字は整数で、下の端が無ければ 1 から。引数の入った範囲も、その端まで数える（`core/src/textbook/whole_numbers.rs`）
   - **整数の点の個数** $\lvert\{(x,y)\in\mathbb Z^2\mid x\ge0,\ y\ge0,\ 2x+5y\le20\}\rvert=29$: 調べる範囲を 1 次の不等式から決める（文字を 1 つずつ消す。`core/src/integer_ranges.rs`）。文字が 3 つ以上でも、$N(n)=\#\{\dots\le n\}$ でもよい

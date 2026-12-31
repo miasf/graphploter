@@ -759,7 +759,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let whole = renamed.clone();
     let src = whole.as_deref().unwrap_or(src);
-    let stirred = |l: &str| l.contains(['≅', '≇']) && l.contains("@gauss(") || ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
+    let stirred = |l: &str| l.contains(['≅', '≇']) && (l.contains("@gauss(") || l.contains("^(×)")) || ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
     }

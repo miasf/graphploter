@@ -87,8 +87,25 @@ fn sentence(line: &str) -> Option<(String, Option<String>, Word, bool)> {
     Some((name, range, word, negated))
 }
 
+/// 1 行で決めた写像 $f:X\to Y,\ x\mapsto\dots$（`@arrow f=⦃(x,y)∣((x,y)∈X×Y)∧(y=…)⦄`。1 変数だけ）の始域と終域
+fn arrow(name: &str, sheet: &Sheet) -> Option<(String, String)> {
+    use crate::views::set_of_sets::{matching, split};
+    sheet.lines.iter().find_map(|l| {
+        let (f, set) = l.trim().strip_prefix("@arrow ")?.split_once('=')?;
+        let (point, cond) = set.trim().strip_prefix('⦃')?.split_once('∣')?;
+        let first = cond.trim_start().strip_prefix('(')?;
+        let first = &first[..matching(cond.trim_start())? - 1];
+        let (own, sets) = first.split_once('∈')?;
+        let [x, y] = split(sets, |c| c == '×')[..] else { return None };
+        (name_of(f)? == name && own.trim() == point.trim() && split(point.trim().strip_prefix('(')?.strip_suffix(')')?, |c| c == ',').len() == 2).then(|| (x.trim().to_string(), y.trim().to_string()))
+    })
+}
+
 /// 宣言 `f:X→Y` の始域と終域
 fn declared(name: &str, sheet: &Sheet) -> Option<(String, String)> {
+    if let Some(d) = arrow(name, sheet) {
+        return Some(d);
+    }
     sheet.lines.iter().find_map(|l| {
         let (f, sides) = l.split_once(':')?;
         let (x, y) = sides.split_once('→')?;
@@ -156,6 +173,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let image = x.contains(['∪', '∩', '∖', '△', 'ᶜ', '(', '∅']) || x.trim_start().starts_with(|c: char| c.is_ascii_uppercase()) && !l.contains('∼');
         (name_of(g)? == f && !image).then(|| x.split(',').count())
     });
+    let args = args.or_else(|| arrow(&f, sheet).map(|_| 1));
     // 番号の付いた名前は数列（実数の全部で決まった関数と読むと、負の番号の反例が出る）
     if f.ends_with('_') {
         let Some(text) = args.and_then(|_| sequence(&f, word, sheet, notes)) else { return Ok(None) };

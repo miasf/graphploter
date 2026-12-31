@@ -698,7 +698,19 @@ fn limit_of_known(line: &str, sheet: &Sheet) -> Option<String> {
     Some(answer(Answer { kind: kind.into(), latex: String::new() }))
 }
 
+/// $f^{-1}(f(A))=A$・$f(f^{-1}(B))=B$ のように、大文字 1 つを渡していて、その文字を数に決めていない（像・逆像の文）
+fn of_sets(line: &str, sheet: &Sheet) -> bool {
+    let c: Vec<char> = line.chars().filter(|c| !c.is_whitespace()).collect();
+    (1..c.len().saturating_sub(2)).any(|k| {
+        let set = matches!(c[k + 1], 'A'..='E' | 'S' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z') && !sheet.params.contains_key(&c[k + 1].to_string());
+        c[k] == '(' && c[k + 2] == ')' && set && (c[k - 1].is_alphabetic() || c[k - 1] == ')')
+    })
+}
+
 fn judged(line: &str, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) -> Option<String> {
+    if line.contains("^(-1)") && of_sets(line, sheet) {
+        return None;
+    }
     // $\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX$ の X・H は行列（積の順を保って比べる道が答える）
     if line.contains("@lim(") && Scan::new(line).is_some_and(|s| super::matrix::undecided(&s, sheet)) {
         return None;

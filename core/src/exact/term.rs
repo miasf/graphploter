@@ -945,14 +945,15 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
             }
             num::mod_inverse(&x, &m.abs()).map(|v| Term::Num(Rat::from(v)))
         }
-        Func::Stirling2 if a.len() == 2 => {
+        Func::Stirling2 | Func::Stirling1 if a.len() == 2 => {
             let (n, k) = (int_arg(&a[0])?, int_arg(&a[1])?);
             if n < Int::ZERO || k < Int::ZERO || n > Int::from(2000) {
                 return None;
             }
             let (n, k) = (u64::try_from(&n).ok()?, u64::try_from(&k).ok()?);
             let budget = Budget::new(1_000_000);
-            num::stirling2(n, k, &budget).ok().map(|v| Term::Num(Rat::from(v)))
+            let of = if f == Func::Stirling2 { num::stirling2 } else { num::stirling1 };
+            of(n, k, &budget).ok().map(|v| Term::Num(Rat::from(v)))
         }
         Func::Moebius | Func::Mangoldt | Func::PrimeOmega | Func::PrimeBigOmega => {
             let n = int_arg(&one(a)?)?;

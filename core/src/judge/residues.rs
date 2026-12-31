@@ -171,7 +171,7 @@ impl<'a> Reader<'a> {
                 Q(a.iter().filter(|x| x.uses_var(self.name)).try_fold(c, |g, x| Some(gcd(g, if c == 0 { self.value(x, n)?.whole()? } else { self.rest(x, n, c)? })))?, 1)
             }
             // 整数の引数で整数になる関数。値は整数のまま計算する（二項係数を小数で計算すると、10¹⁵ のあたりで 1 ずれる）
-            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol | Func::Stirling2), a) => {
+            Expr::Call(f @ (Func::Totient | Func::Moebius | Func::DivisorSigma | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::Lcm | Func::NCr | Func::LegendreSymbol | Func::JacobiSymbol | Func::Stirling2 | Func::Stirling1), a) => {
                 let x = a.iter().map(|x| Some(crate::exact::num::Rat::from(self.value(x, n)?.whole().filter(|v| v.abs() < 1 << 40)? as i64))).collect::<Option<Vec<_>>>()?;
                 let v = crate::exact::num::as_int(&crate::views::table::exact_call(*f, x)?)?;
                 Q(i128::try_from(v).ok()?, 1)
@@ -276,6 +276,11 @@ impl<'a> Reader<'a> {
             Expr::Bin(BinOp::Pow, a, k) if !k.uses_var(self.name) => self.repeats(a, t),
             Expr::Call(Func::Abs, a) => a.iter().try_for_each(|a| self.repeats(a, t)),
             Expr::Call(Func::Mod, a) if a.len() == 2 && !a[1].uses_var(self.name) => {
+                let m = self.value(&a[1], 0)?.whole().filter(|m| *m >= 1)?;
+                self.modulo(&a[0], m, t)
+            }
+            // 記号 (a/p) は、a を p で割った余りだけで決まる
+            Expr::Call(Func::LegendreSymbol | Func::JacobiSymbol, a) if a.len() == 2 && !a[1].uses_var(self.name) => {
                 let m = self.value(&a[1], 0)?.whole().filter(|m| *m >= 1)?;
                 self.modulo(&a[0], m, t)
             }
@@ -631,7 +636,8 @@ fn over_primes(exists: bool, var: &str, body: &Formula, params: &Params) -> Opti
 
 /// 整数を 1 つ動かす文の真偽と、例・反例
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
-    match f {
+    // 自分で決めた関数（指標 $\chi(n)=\left(\frac n7\right)$ など）は開いてから
+    match &super::induction::unfolded(f) {
         Formula::Not(a) => decide(a, params).map(|(t, shown)| (!t, shown)),
         Formula::Quant { exists, var, range: Some(range), body } if all_primes(range) => {
             let (truth, at) = over_primes(*exists, var, body, params)?;

@@ -153,7 +153,7 @@ fn integer_arguments(e: &Expr, f: &mut dyn FnMut(&Expr)) {
 fn strict_arguments(e: &Expr) -> Option<&[Expr]> {
     let Expr::Call(f, args) = e else { return None };
     match f {
-        Func::Totient | Func::Moebius | Func::Mangoldt | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::ModInv | Func::Stirling2
+        Func::Totient | Func::Moebius | Func::Mangoldt | Func::PrimeOmega | Func::PrimeBigOmega | Func::IsPrime | Func::ModInv | Func::Stirling2 | Func::Stirling1
         | Func::LegendreSymbol | Func::JacobiSymbol => Some(args),
         Func::DivisorSigma => args.get(1..),
         _ => None,

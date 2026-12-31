@@ -88,6 +88,8 @@ pub enum Func {
     Totient,
     ModInv,
     Stirling2,
+    /// 第 1 種スターリング数 $\left[{n\atop k}\right]$（符号なし。$n$ 個の、巡回 $k$ 個の置換の数）
+    Stirling1,
     IsPrime,
     /// メビウスの μ・フォン・マンゴルトの Λ・約数の k 乗の和 `divisorSigma(k, n)`・異なる素因数の個数・重複を込めた素因数の個数（文書 36 の RG3。
     /// 引数は正の整数のときだけ値、ほかは NaN。[`crate::arith`]）
@@ -269,6 +271,7 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Totient, &["totient", "eulerphi"], &[1]),
     (Func::ModInv, &["modinv"], &[2]),
     (Func::Stirling2, &["stirling"], &[2]),
+    (Func::Stirling1, &["stirlingFirst"], &[2]),
     (Func::IsPrime, &["isprime"], &[1]),
     (Func::Moebius, &["moebius", "mobius"], &[1]),
     (Func::Mangoldt, &["mangoldt"], &[1]),
@@ -522,6 +525,7 @@ impl Func {
             (Func::Totient, 1) => int_args(x).and_then(|v| integer::totient(v[0])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
             (Func::ModInv, 2) => int_args(x).and_then(|v| integer::mod_inverse(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
             (Func::Stirling2, 2) => int_args(x).and_then(|v| integer::stirling2(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
+            (Func::Stirling1, 2) => int_args(x).and_then(|v| integer::stirling1(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
             (Func::IsPrime, 1) => int_args(x).map_or(C::new(f64::NAN, 0.0), |v| C::new(if integer::is_prime(v[0]) { 1.0 } else { 0.0 }, 0.0)),
             (Func::Moebius | Func::Mangoldt | Func::PrimeOmega | Func::PrimeBigOmega | Func::PrimePi, 1)
             | (Func::DivisorSigma | Func::LegendreSymbol | Func::JacobiSymbol, 2) => {
@@ -716,6 +720,27 @@ pub(crate) mod integer {
         Some(row[k])
     }
 
+    /// 第 1 種スターリング数（符号なし。$c(n+1,k)=n\,c(n,k)+c(n,k-1)$。n ≤ 1000。値は f64 に丸める）
+    pub fn stirling1(n: i64, k: i64) -> Option<f64> {
+        if n < 0 || k < 0 || n > 1000 {
+            return None;
+        }
+        if k > n {
+            return Some(0.0);
+        }
+        let k = k as usize;
+        let mut row = vec![0.0f64; k + 1];
+        row[0] = 1.0;
+        for i in 0..n {
+            for j in (1..=k).rev() {
+                // 大きすぎる値と 0 の積を NaN にしない
+                row[j] = if row[j] == 0.0 { 0.0 } else { i as f64 * row[j] } + row[j - 1];
+            }
+            row[0] = 0.0;
+        }
+        Some(row[k])
+    }
+
     fn mul_mod(a: u64, b: u64, m: u64) -> u64 {
         ((a as u128 * b as u128) % m as u128) as u64
     }
@@ -795,6 +820,10 @@ mod tests {
         assert_eq!(c(Func::Stirling2, &[5.0, 2.0]), 15.0);
         assert_eq!(c(Func::Stirling2, &[10.0, 3.0]), 9330.0);
         assert_eq!(c(Func::Stirling2, &[0.0, 0.0]), 1.0);
+        assert_eq!(c(Func::Stirling1, &[4.0, 2.0]), 11.0);
+        assert_eq!(c(Func::Stirling1, &[10.0, 3.0]), 1172700.0);
+        assert_eq!(c(Func::Stirling1, &[0.0, 0.0]), 1.0);
+        assert_eq!(c(Func::Stirling1, &[3.0, 0.0]), 0.0);
         assert_eq!(c(Func::IsPrime, &[97.0]), 1.0);
         assert_eq!(c(Func::IsPrime, &[91.0]), 0.0);
         assert_eq!(c(Func::IsPrime, &[1.0]), 0.0);

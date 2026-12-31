@@ -450,17 +450,17 @@ fn call(f: Func, args: &[Node], at: &[Int]) -> Option<Rat> {
             }
             Rat::from((0..k).fold(Int::ONE, |c, t| c * Int::from(n - t) / Int::from(t + 1)))
         }
-        // 第 2 種スターリング数。S(n + 1, k) = k S(n, k) + S(n, k − 1) を整数のまま
-        Func::Stirling2 => {
+        // 第 2 種・第 1 種スターリング数。S(n + 1, k) = k S(n, k) + S(n, k − 1)・c(n + 1, k) = n c(n, k) + c(n, k − 1) を整数のまま
+        Func::Stirling2 | Func::Stirling1 => {
             let (n, k) = (small(&whole(0)?).filter(|n| (0..=400).contains(n))?, small(&whole(1)?)?);
             if k < 0 || k > n {
                 return Some(Rat::ZERO);
             }
             let mut row = vec![Int::ONE];
-            for _ in 0..n {
+            for i in 0..n {
                 let mut next = vec![Int::ZERO; row.len() + 1];
                 for (j, v) in row.iter().enumerate() {
-                    next[j] = &next[j] + v * Int::from(j as i64);
+                    next[j] = &next[j] + v * Int::from(if f == Func::Stirling2 { j as i64 } else { i });
                     next[j + 1] = &next[j + 1] + v;
                 }
                 row = next;

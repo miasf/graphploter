@@ -406,6 +406,8 @@ fn order(a: i128, n: i128) -> Option<i128> {
     Some(k)
 }
 
+const SYMBOL: &str = "ルジャンドルの記号と読みました（分数なら、括弧を外してください）";
+
 /// `text` の頭の `(((a)/(p)))`（$\left(\frac ap\right)$。p は奇素数の数）の、a と p と、その後ろ
 fn symbol(text: &str) -> Option<(&str, i128, &str)> {
     let t = text.strip_prefix("((")?;
@@ -417,6 +419,79 @@ fn symbol(text: &str) -> Option<(&str, i128, &str)> {
     let of: i128 = rest[..p].trim().parse().ok()?;
     let whole = t.starts_with('(') && rest[p..].starts_with(")))") && end == text.len() - rest.len() + p + 2;
     (whole && of > 2 && i64::try_from(of).is_ok_and(crate::functions::is_prime)).then(|| (t[1..a].trim(), of, &text[end + 1..]))
+}
+
+/// ∀ の付いた文 $\forall p\in\{3,5,7\}\ \left(\frac{-1}p\right)=(-1)^{\frac{p-1}2}$・$p\ne q\Rightarrow\left(\frac pq\right)\left(\frac qp\right)=(-1)^{\cdots}$・
+/// $\left(\frac{ab}7\right)=\left(\frac a7\right)\left(\frac b7\right)$: どちらの辺も記号の積か $\pm1$・$(-1)^{\cdots}$ で、分母がどれも奇素数（数か、奇素数だけを動く文字）のとき。
+/// 分数と読めば、どの値でも正しい等式（$\frac pq\cdot\frac qp=1$ など）は、分数のまま
+fn laws(line: &str, _: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    const FOR: &str = "@forall(";
+    if !line.contains("(((") || !line.trim_start().starts_with(FOR) {
+        return None;
+    }
+    let mut rest = line.trim_start();
+    // 奇素数だけを動く文字と、そのほかの文字
+    let mut odd: Vec<&str> = Vec::new();
+    while let Some(t) = rest.strip_prefix(FOR) {
+        let end = matching(&rest[FOR.len() - 1..])? - 1;
+        let (names, over) = t[..end].split_once('∈')?;
+        let over = over.trim();
+        let listed = over.strip_prefix('⦃').and_then(|o| o.strip_suffix('⦄')).is_some_and(|o| {
+            split(o, |c| c == ',').iter().all(|v| v.trim().parse::<i64>().is_ok_and(|p| p > 2 && crate::functions::is_prime(p)))
+        });
+        // 素数の全体は、2 を除く条件 p>2・p≠2 が付いているとき
+        let named = |n: &str| over == "{vec_P}" && [">2", "≠2", ">=3"].iter().any(|w| line.contains(&format!("{n}{w}⇒")) || line.contains(&format!("({n}{w})")));
+        odd.extend(split(names, |c| c == ',').into_iter().map(str::trim).filter(|n| listed || named(n)));
+        rest = t[end + 1..].trim_start();
+    }
+    let from = outside(rest, |c| c == '⇒').last().map_or(0, |x| x.0 + '⇒'.len_utf8());
+    let body = &rest[from..];
+    // `(((a)/(p)))` の、a と p と、その後ろ
+    let one = |t: &str| -> Option<(String, String, usize)> {
+        let t0 = t.strip_prefix("((")?;
+        let end = matching(t)?;
+        let a = matching(t0).filter(|_| t0.starts_with('('))?;
+        let under = t0[a + 1..].strip_prefix("/(")?.strip_suffix(&t[end + 1..])?.strip_suffix(")))")?.trim();
+        let prime = under.parse::<i64>().map_or(odd.contains(&under), |p| p > 2 && crate::functions::is_prime(p));
+        prime.then(|| (t0[1..a].trim().to_string(), under.to_string(), end + 1))
+    };
+    let sign = |t: &str| {
+        let t = t.trim().trim_start_matches('*').trim_start();
+        t.is_empty() || matches!(t, "1" | "-1") || t.strip_prefix("(-1)^").is_some_and(|k| matching(k) == Some(k.len() - 1))
+    };
+    // 1 つの辺: 記号の積（と ±1・(−1)^… の積）。書き直した文と、記号の一覧
+    let side = |t: &str| -> Option<(String, Vec<(String, String)>)> {
+        let mut t = t.trim();
+        let (mut out, mut all) = (String::new(), Vec::new());
+        if let Some(r) = t.strip_prefix('-').filter(|r| r.trim_start().starts_with("(((")) {
+            out.push('-');
+            t = r.trim_start();
+        }
+        while let Some((a, p, end)) = one(t) {
+            out.push_str(&format!("{} legendreSymbol ({a},{p})", if all.is_empty() { "" } else { "*" }));
+            all.push((a, p));
+            t = t[end..].trim_start().trim_start_matches('*').trim_start();
+        }
+        sign(t).then_some(())?;
+        if !t.is_empty() {
+            out.push_str(if all.is_empty() { "" } else { "*" });
+            out.push_str(t);
+        }
+        Some((out, all))
+    };
+    let [(at, '=')] = outside(body, |c| matches!(c, '=' | '≠' | '<' | '>' | '∧' | '∨' | '⇔'))[..] else { return None };
+    let (left, right) = (side(&body[..at])?, side(&body[at + 1..])?);
+    if left.1.is_empty() && right.1.is_empty() {
+        return None;
+    }
+    // 分数としていつも正しい: (p/q)(q/p)=1・同じ記号どうし
+    let (l, r) = (&left.1, &right.1);
+    let turned = |v: &[(String, String)]| matches!(v, [a, b] if a.0 == b.1 && a.1 == b.0);
+    if l == r || turned(l) && right.0 == "1" || turned(r) && left.0 == "1" {
+        return None;
+    }
+    notes.push(SYMBOL.into());
+    Some(format!("{}{}={}", &line[..line.len() - body.len()], left.0, right.0))
 }
 
 /// 並べた記号だけの積なら、その全部（`*`・空白でつないでもよい）
@@ -485,11 +560,17 @@ fn symbols(line: &str, _: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                     out = Some(format!("{}={r}", text(&x)));
                 }
             }
+            // (3/11)(11/3) = 1 は、分数の積としていつも正しい
+            (Some(x), None) if r == "1" && x.len() == 2 && x[0].0 == x[1].1.to_string() && x[1].0 == x[0].1.to_string() => {
+                let (p, q) = (x[0].1, x[1].1);
+                notes.push(format!("分数の積と読みました。ルジャンドルの記号なら、括弧の右下に L を付けて ({q}/{p})_L ({p}/{q})_L と書いてください"));
+                return Some(format!("(({q})/({p}))*(({p})/({q}))=1"));
+            }
             _ => {}
         }
     }
     if out.is_some() {
-        notes.push("ルジャンドルの記号と読みました（分数なら、括弧を外してください）".into());
+        notes.push(SYMBOL.into());
     }
     out.map(|t| t.trim_start().to_string())
 }
@@ -695,7 +776,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         now = t;
         hit = true;
     }
-    for step in [periodic_fractions, primes, sizes, symbols, cyclotomics, builders] {
+    for step in [periodic_fractions, laws, primes, sizes, symbols, cyclotomics, builders] {
         if let Some(t) = step(&now, sheet, notes) {
             if t != now {
                 super::carry(&now, &t);

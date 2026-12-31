@@ -503,7 +503,11 @@ impl Page {
         for q in ["@forall(", "@exists(", "@unique("] {
             let Some(rest) = t.strip_prefix(q) else { continue };
             let end = matching(&t[q.len() - 1..])? + q.len() - 1;
-            let (v, over) = rest[..end - q.len()].split_once('∈')?;
+            let head = &rest[..end - q.len()];
+            // 範囲を略した $\exists b\ b^2=a$ の b は、a と同じ ℤ/nℤ の元（剰余類の文字がどれも同じ法のとき）
+            let same = env.iter().map(|e| e.1).next().filter(|n| *n > 0 && env.iter().all(|e| e.1 == *n) && !head.contains(','));
+            let whole = same.map(|n| format!("{}∈ℤ/{n}ℤ", head.trim()));
+            let (v, over) = head.split_once('∈').or_else(|| whole.as_deref().and_then(|w| w.split_once('∈')))?;
             if let (Some(v), Some(n)) = (tuple(v), product(over, &self.names)) {
                 (v.len() == n.len()).then_some(())?;
                 let mut inside = env.clone();

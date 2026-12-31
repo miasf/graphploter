@@ -346,7 +346,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
       [
         key('C(n,k)', '\\binom{#?}{#?}', '二項係数'),
-        key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
+        { ...key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数（長押しで、第 1 種〈符号なし〉）'), variants: ['\\operatorname{stirlingFirst}\\left(#?,#?\\right)'] },
         key('(n)ᵣ', '\\left(#?\\right)_{#?}', '下降階乗 (n)_r = n(n−1)⋯(n−r+1)（上昇階乗は特殊関数の pochhammer）'),
         // 有限の群（文書 42 の ST5）
         {

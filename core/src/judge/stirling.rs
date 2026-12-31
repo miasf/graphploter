@@ -4,6 +4,8 @@
 //! 2. $S(n+1,k)=kS(n,k)+S(n,k-1)$ で、上の番号のずれを、いちばん小さいものにそろえる（上の番号が 0 以上のとき）
 //! 3. $S(n,n)=1$
 //!
+//! 第 1 種（符号なし）$c(n,k)$ も、$c(n+1,k)=n\,c(n,k)+c(n,k-1)$ で同じように
+//!
 //! 残った $S(\cdot,\cdot)$ を 1 つずつの文字と見て、両辺が同じ式になれば等しい（逆は言わない）
 
 use std::cell::RefCell;
@@ -48,6 +50,17 @@ impl Work<'_> {
         (-STEPS..=STEPS).find(|d| self.same(a, &bin(BinOp::Add, b.clone(), num(*d as f64)), &[]))
     }
 
+    /// $\sum_{k=0}^nc(n,k)=n!$（どの置換も、巡回の個数は 0 から n のどれか）
+    fn cycles(&self, e: &Expr) -> Option<Expr> {
+        let Expr::Binder { op, var: k, args, body } = e else { return None };
+        let ([lo, n], "sum") = (args.as_slice(), op.as_str()) else { return None };
+        let Expr::Call(Func::Stirling1, v) = &**body else { return None };
+        // c(n,0) = 0（n ≥ 1）なので、下の端は 0 でも 1 でもよい
+        let from = *lo == num(0.0) && self.at_least(n, num(0.0)) || *lo == num(1.0) && self.at_least(n, num(1.0));
+        let own = v[1] == Expr::Var(k.clone()) && !v[0].uses_var(k) && self.same(&v[0], n, &[]);
+        (from && own).then(|| call(Func::Gamma, vec![bin(BinOp::Add, n.clone(), num(1.0))]))
+    }
+
     /// 1. の和
     fn onto(&self, e: &Expr) -> Option<Expr> {
         let Expr::Binder { op, var: j, args, body } = e else { return None };
@@ -85,7 +98,7 @@ impl Work<'_> {
     fn lowered(&self, e: &Expr, bases: &[Expr]) -> Option<Expr> {
         let failed = std::cell::Cell::new(false);
         let out = e.rewrite(&|x| {
-            let Expr::Call(Func::Stirling2, v) = x else { return None };
+            let Expr::Call(f @ (Func::Stirling2 | Func::Stirling1), v) = x else { return None };
             let [n, k] = v.as_slice() else { return None };
             if self.same(n, k, &[]) && self.at_least(n, num(0.0)) {
                 return Some(num(1.0));
@@ -95,7 +108,7 @@ impl Work<'_> {
                 if d < 0 || !self.at_least(b, num(0.0)) {
                     continue;
                 }
-                return Some(step(b, k, d));
+                return Some(step(*f, b, k, d));
             }
             failed.set(true);
             None
@@ -105,9 +118,9 @@ impl Work<'_> {
 }
 
 /// $S(b+d,k)$ を、$S(b,\cdot)$ の式に
-fn step(b: &Expr, k: &Expr, d: i64) -> Expr {
+fn step(f: Func, b: &Expr, k: &Expr, d: i64) -> Expr {
     if d == 0 {
-        return call(Func::Stirling2, vec![b.clone(), k.clone()]);
+        return call(f, vec![b.clone(), k.clone()]);
     }
     let less = match k {
         Expr::Bin(BinOp::Sub, a, c) if matches!(**c, Expr::Num(_)) => {
@@ -116,7 +129,8 @@ fn step(b: &Expr, k: &Expr, d: i64) -> Expr {
         }
         k => bin(BinOp::Sub, k.clone(), num(1.0)),
     };
-    bin(BinOp::Add, bin(BinOp::Mul, k.clone(), step(b, k, d - 1)), step(b, &less, d - 1))
+    let times = if f == Func::Stirling2 { k.clone() } else { bin(BinOp::Add, b.clone(), num((d - 1) as f64)) };
+    bin(BinOp::Add, bin(BinOp::Mul, times, step(f, b, k, d - 1)), step(f, b, &less, d - 1))
 }
 
 /// $a=b$ が、番号 `whole` のどの値でも成り立つと示せるか
@@ -125,8 +139,8 @@ pub(super) fn same(a: &Expr, b: &Expr, whole: &[String], sure: &dyn Fn(Formula) 
     let hit = std::cell::Cell::new(false);
     let sums = |e: &Expr| {
         e.rewrite(&|x| {
-            let out = w.onto(x);
-            hit.set(hit.get() || out.is_some() || matches!(x, Expr::Call(Func::Stirling2, _)));
+            let out = w.onto(x).or_else(|| w.cycles(x));
+            hit.set(hit.get() || out.is_some() || matches!(x, Expr::Call(Func::Stirling2 | Func::Stirling1, _)));
             out
         })
     };
@@ -138,7 +152,7 @@ pub(super) fn same(a: &Expr, b: &Expr, whole: &[String], sure: &dyn Fn(Formula) 
     let uppers = RefCell::new(Vec::<Expr>::new());
     for e in [&a, &b] {
         e.rewrite(&|x| {
-            if let Expr::Call(Func::Stirling2, v) = x {
+            if let Expr::Call(Func::Stirling2 | Func::Stirling1, v) = x {
                 let mut u = uppers.borrow_mut();
                 match u.iter().position(|m| w.gap(&v[0], m).is_some()) {
                     Some(i) => {
@@ -155,13 +169,13 @@ pub(super) fn same(a: &Expr, b: &Expr, whole: &[String], sure: &dyn Fn(Formula) 
     let bases = uppers.into_inner();
     let (Some(a), Some(b)) = (w.lowered(&a, &bases), w.lowered(&b, &bases)) else { return false };
     // S(·, ·) を 1 つずつの文字に
-    let atoms = RefCell::new(Vec::<(Expr, Expr)>::new());
+    let atoms = RefCell::new(Vec::<(Func, Expr, Expr)>::new());
     let named = |e: &Expr| {
         e.rewrite(&|x| {
-            let Expr::Call(Func::Stirling2, v) = x else { return None };
+            let Expr::Call(f @ (Func::Stirling2 | Func::Stirling1), v) = x else { return None };
             let mut all = atoms.borrow_mut();
-            let at = all.iter().position(|(n, k)| w.same(n, &v[0], &[]) && w.same(k, &v[1], &[])).unwrap_or_else(|| {
-                all.push((v[0].clone(), v[1].clone()));
+            let at = all.iter().position(|(g, n, k)| g == f && w.same(n, &v[0], &[]) && w.same(k, &v[1], &[])).unwrap_or_else(|| {
+                all.push((*f, v[0].clone(), v[1].clone()));
                 all.len() - 1
             });
             Some(Expr::Var(format!("ς{at}")))

@@ -18,6 +18,9 @@ use std::collections::BTreeMap;
 
 /// 関数の呼び出しに当てる恒等式（当たらなければ None）
 pub fn call_identity(f: Func, a: &[Term]) -> Option<Term> {
+    if let (Func::JacobiSN | Func::JacobiCN | Func::JacobiDN, [u, m]) = (f, a) {
+        return jacobi(f, u, m);
+    }
     let [u] = a else { return None };
     if let Some(t) = inverse_composition(f, u) {
         return Some(t);
@@ -33,6 +36,37 @@ pub fn call_identity(f: Func, a: &[Term]) -> Option<Term> {
         Func::Log10 => log10_power(u),
         _ => None,
     }
+}
+
+/// ヤコビの楕円関数の決まった値（$m=k^2$）: $u=0$、$m=0$ は三角関数、$m=1$ は双曲線関数、$u=K(m)$、偶奇
+fn jacobi(f: Func, u: &Term, m: &Term) -> Option<Term> {
+    use super::term::pow;
+    let odd = f == Func::JacobiSN;
+    if u.is_zero() {
+        return Some(if odd { Term::zero() } else { Term::one() });
+    }
+    if m.is_zero() {
+        return Some(match f {
+            Func::JacobiSN => call(Func::Sin, vec![u.clone()]),
+            Func::JacobiCN => call(Func::Cos, vec![u.clone()]),
+            _ => Term::one(),
+        });
+    }
+    if m.is_one() {
+        return Some(if odd { call(Func::Tanh, vec![u.clone()]) } else { pow(call(Func::Cosh, vec![u.clone()]), Term::int(-1)) });
+    }
+    if matches!(u, Term::Fn(Func::EllipticK, v) if v.as_slice() == std::slice::from_ref(m)) && m.as_rat().is_some_and(|q| *q < Rat::ONE) {
+        return Some(match f {
+            Func::JacobiSN => Term::one(),
+            Func::JacobiCN => Term::zero(),
+            _ => pow(super::term::sub(Term::one(), m.clone()), Term::rat(1, 2)),
+        });
+    }
+    if all_negative(u) {
+        let v = call(f, vec![neg(u.clone()), m.clone()]);
+        return Some(if odd { neg(v) } else { v });
+    }
+    None
 }
 
 /// 中身の項が全部負（係数が負の 1 項か、全部の項の係数が負の和）

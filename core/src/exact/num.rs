@@ -190,6 +190,25 @@ pub fn stirling2(n: u64, k: u64, budget: &Budget) -> Result<Int, TimeUp> {
     Ok(row[k].clone())
 }
 
+/// 第 1 種スターリング数（符号なし。$n$ 個の、巡回 $k$ 個の置換の数）
+pub fn stirling1(n: u64, k: u64, budget: &Budget) -> Result<Int, TimeUp> {
+    if k > n {
+        return Ok(Int::ZERO);
+    }
+    budget.charge(n * k / 64 + 1)?;
+    // 漸化式 c(i + 1, j) = i c(i, j) + c(i, j−1)
+    let k = k as usize;
+    let mut row = vec![Int::ZERO; k + 1];
+    row[0] = Int::ONE;
+    for i in 0..n {
+        for j in (1..=k).rev() {
+            row[j] = Int::from(i) * &row[j] + &row[j - 1];
+        }
+        row[0] = Int::ZERO;
+    }
+    Ok(row[k].clone())
+}
+
 /// $a$ のちょうど $n$ 乗根（整数で割り切れるときだけ）。負の $a$ は $n$ が奇数のときだけ
 pub fn exact_root(a: &Int, n: usize) -> Option<Int> {
     if n == 0 {
