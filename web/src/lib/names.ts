@@ -116,6 +116,8 @@ export function nameLatex(name: string): string | null {
     const l = letter(m[2])
     return l ? `\\${m[1]}{${l.latex}}` : null
   }
+  // 標本平均の名前（barredMeans.ts）
+  if (m[1] === 'bar') return /^[A-Za-z]$/.test(m[2]) ? `\\bar{${m[2]}}` : null
   const font = Object.entries(FONTS).find(([, v]) => v === m[1])
   return font && /^[A-Za-z]$/.test(m[2]) ? `\\${font[0]}{${m[2]}}` : null
 }
@@ -140,6 +142,7 @@ export function nameText(name: string): string | null {
     const l = letter(m[2])
     return l ? l.text + ACCENTS[m[1]] : null
   }
+  if (m[1] === 'bar') return /^[A-Za-z]$/.test(m[2]) ? `${m[2]}\u0304` : null
   const f = FONT_UNICODE[m[1]]
   if (!f || !/^[A-Za-z]$/.test(m[2])) return null
   const c = m[2]

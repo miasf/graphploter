@@ -7,6 +7,7 @@
 //! |---|---|
 //! | `A,B∈M_2(ℝ)` と `AB=BA` | `@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) (AB=BA)` |
 //! | `S=A+B` もあるときの `S^(T)=A^(T)+B^(T)` | 決めた行の右辺 `(A+B)` を入れてから、同じに |
+//! | `A,B∈GL_2(ℝ)`・`SL(2,ℝ)`・`O_2(ℝ)`・`SO_2(ℝ)` と `AB=BA` | `… (((@det A≠0)∧(@det B≠0))⇒(AB=BA))`（群に入る条件を仮定に。[`Group`]） |
 //! | 仮定の行 `A^(T)=A`・`Q^(T)Q=I`（宣言した文字だけの、対称・直交） | `… ((A^(T)=A)⇒(文))` |
 //!
 //! ベクトルの宣言 $u,v\in\mathbb R^3$ も同じ（[`vectors`]。前は数の文字と読み、$u\times v=-v\times u$ を「偽」と答えていた）。仮定の行は
@@ -32,11 +33,108 @@ struct Letter {
     space: String,
     /// 成分の集合の字
     field: char,
+    /// 行列の群 GL・SL・O・SO の宣言なら、その名前
+    group: Option<Group>,
 }
 
-/// 行列の全体 `M_2(ℝ)`・`M_(2,3)(ℂ)`・`ℝ^(2×3)` の、実数の行列の文と、成分の集合
-fn space(text: &str) -> Option<(String, char)> {
+/// 行列の群
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Group {
+    General,
+    Special,
+    Orthogonal,
+    Rotations,
+}
+
+impl Group {
+    /// 次数 `size` の行列 `n` が入る条件
+    fn conditions(self, n: &str, size: &str) -> Vec<String> {
+        let one = || format!("@det {n}=1");
+        let unit = if size.bytes().all(|b| b.is_ascii_digit()) { format!("I_{size}") } else { "I".into() };
+        let turned = || format!("{n}^(T){n}={unit}");
+        match self {
+            Group::General => vec![format!("@det {n}≠0")],
+            Group::Special => vec![one()],
+            Group::Orthogonal => vec![turned()],
+            Group::Rotations => vec![turned(), one()],
+        }
+    }
+
+    /// 宣言の行の種類の文に書く言葉
+    fn said(self) -> &'static str {
+        match self {
+            Group::General => "正則な行列",
+            Group::Special => "行列式が 1 の行列",
+            Group::Orthogonal => "直交行列",
+            Group::Rotations => "行列式が 1 の直交行列",
+        }
+    }
+}
+
+/// 行列の群の文 `GL_2(ℝ)`・`{SL}_(3)(ℝ)`・`GL(2,ℝ)` を、群の名前と、行列の全体 `M_2(ℝ)` の文に。
+/// 次数だけの `O(2)`・`SO(3)` は [`crate::views::expansion`] の等方の行が読む
+fn group(t: &str) -> Option<(Group, String)> {
+    let (g, rest) = [("GL", Group::General), ("SL", Group::Special), ("SO", Group::Rotations), ("O", Group::Orthogonal)]
+        .iter()
+        .find_map(|(n, g)| Some((*g, t.strip_prefix(&format!("{{{n}}}")).or_else(|| t.strip_prefix(n))?)))?;
+    if rest.starts_with('_') {
+        return Some((g, format!("M{rest}")));
+    }
+    let (size, field) = rest.strip_prefix('(')?.strip_suffix(')')?.split_once(',')?;
+    Some((g, format!("M_{size}({field})")))
+}
+
+/// 正方行列の全体 `M_2(ℝ)`・`M_(n)(ℝ)` の次数の文
+fn order(space: &str) -> &str {
+    space.trim_start_matches("M_").split('(').find(|p| !p.is_empty()).map_or("", |p| p.trim_end_matches(')'))
+}
+
+/// 決めた行列の所属の行 `A∈SL_2(ℝ)`・`AB^(-1)∈GL_2(ℝ)`・`A∉SO(2)` を、群に入る条件の文に。`known` は、値か宣言のある名前か
+fn belongs(line: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
+    if !line.contains(['∈', '∉']) || line.contains(['⦃', '∣']) {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    let k = s.find_outside(|t| matches!(t, Tok::Sym('∈' | '∉')))?;
+    let left = s.chars(0, s.start(k));
+    let (left, right) = (left.trim(), s.from(k + 1));
+    let right: String = right.chars().filter(|c| !c.is_whitespace()).collect();
+    let (g, size) = match group(&right) {
+        Some((g, whole)) => {
+            let (m, field, _) = space(&sized_letters(&whole))?;
+            if field != 'ℝ' {
+                return None;
+            }
+            (g, order(&m).to_string())
+        }
+        // 次数だけの O(2)・SO(3)
+        None => {
+            let (g, rest) = right.strip_prefix("SO").map(|r| (Group::Rotations, r)).or_else(|| right.strip_prefix('O').map(|r| (Group::Orthogonal, r)))?;
+            (g, rest.strip_prefix('(')?.strip_suffix(')').filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?.to_string())
+        }
+    };
+    let own = Scan::new(left)?;
+    if own.outside(|t| matches!(t, Tok::Comma | Tok::Rel(_) | Tok::Sym('≠' | '⇒' | '⇔' | '∧' | '∨' | '¬'))) || matches!(own.tok(0), Some(Tok::Op(o)) if matches!(o.as_str(), "forall" | "exists")) {
+        return None;
+    }
+    // 転置の印のほかの名前が、どれも決めた名前
+    let names: Vec<String> = own.names().into_iter().filter(|n| n != "T").collect();
+    if names.is_empty() || !names.iter().all(|n| known(n)) {
+        return None;
+    }
+    let v = if own.len_tokens() == 1 { left.to_string() } else { format!("({left})") };
+    let all = g.conditions(&v, &size);
+    let text = if let [one] = all.as_slice() { one.clone() } else { all.iter().map(|c| format!("({c})")).collect::<Vec<_>>().join("∧") };
+    Some(if s.tok(k) == Some(&Tok::Sym('∉')) { format!("¬({text})") } else { text })
+}
+
+/// 行列の全体 `M_2(ℝ)`・`M_(2,3)(ℂ)`・`ℝ^(2×3)` か、行列の群 `GL_2(ℝ)` の、実数の行列の文と、成分の集合・群の名前
+fn space(text: &str) -> Option<(String, char, Option<Group>)> {
     let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some((g, whole)) = group(&t) {
+        // 直交行列の条件 AᵀA=I は、実数の成分だけ
+        return space(&sized_letters(&whole)).filter(|s| s.1 == 'ℝ' || matches!(g, Group::General | Group::Special) && s.1 == 'ℂ').map(|(m, f, _)| (m, f, Some(g)));
+    }
     let field = t.chars().find(|c| "ℝℂℚℤ".contains(*c))?;
     let size = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric());
     let sizes = |s: &str| s.split([',', '×']).count() <= 2 && s.split([',', '×']).all(size);
@@ -47,7 +145,7 @@ fn space(text: &str) -> Option<(String, char)> {
         }
         None => t.strip_prefix(field)?.strip_prefix("^(")?.strip_suffix(')').is_some_and(|r| r.contains('×') && sizes(r)),
     };
-    shaped.then(|| (t.replace(field, "ℝ"), field))
+    shaped.then(|| (t.replace(field, "ℝ"), field, None))
 }
 
 /// 添字が 1 文字の `M_n(` を `M_(n)(` にした文（文字の添字は、括弧が無いと字句にならない）
@@ -90,8 +188,8 @@ fn read(line: &str) -> Option<Vec<Letter>> {
             Tok::Sym('∈') => {
                 // 空間は、括弧の外の次の , まで
                 let end = (k + 2..s.len_tokens()).find(|j| s.tok(*j) == Some(&Tok::Comma) && s.around(*j).is_empty());
-                let (text, field) = space(&s.chars(s.start(k + 2), end.map_or(s.len(), |e| s.start(e))))?;
-                out.extend(waiting.drain(..).map(|name| Letter { name, space: text.clone(), field }));
+                let (text, field, group) = space(&s.chars(s.start(k + 2), end.map_or(s.len(), |e| s.start(e))))?;
+                out.extend(waiting.drain(..).map(|name| Letter { name, space: text.clone(), field, group }));
                 match end {
                     Some(e) => k = e + 1,
                     None => return Some(out),
@@ -183,7 +281,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     if !rows.is_empty() {
         vectors::forget();
     }
-    if !src.contains('∈') && !rows.iter().any(|r| r.contains('∈')) {
+    if !src.contains('∈') && !rows.iter().any(|r| r.contains(['∈', '∉'])) {
         return Ok(None);
     }
     let lines: Vec<&str> = src.lines().collect();
@@ -193,6 +291,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         if read(r.trim()).is_some_and(|v| v.iter().all(|l| !settled(&l.name))) {
             DECLARED.with(|d| *d.borrow_mut() = r.trim().to_string());
             *r = MARK.into();
+        }
+    }
+    for r in rows.iter_mut() {
+        let known = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n) || read(l).is_some_and(|v| v.iter().any(|x| x.name == n)));
+        if let Some(t) = belongs(r.trim(), &known) {
+            *r = t;
         }
     }
     let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
@@ -254,19 +358,21 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         if used.is_empty() {
             continue;
         }
-        let assumed: Vec<&str> = lines.iter().copied().filter(|l| l.trim() != own && used.iter().any(|x| assumes(l, &x.name))).collect();
+        let mut assumed: Vec<String> = lines.iter().filter(|l| l.trim() != own && used.iter().any(|x| assumes(l, &x.name))).map(|l| l.trim().to_string()).collect();
         if let Some(l) = used.iter().find(|l| l.field != 'ℝ') {
             // 成分の分数式の等式 1 つだけは、実数で調べれば足りる
             if !Scan::new(&text).is_some_and(|s| plain_operators(&s)) || !assumed.is_empty() {
                 return Err(format!("成分が {} の行列 {} を動く文は、行列の式の等式 1 つだけ調べられます（ほかの文は、M_n(ℝ) と宣言してください）", l.field, crate::expand::screen_name(&l.name)));
             }
         }
+        // 群に入る条件（GL・SL の複素数の行列の等式も、実数の GL・SL で調べれば足りる）
+        assumed.extend(used.iter().flat_map(|l| l.group.map_or(Vec::new(), |g| g.conditions(&crate::generic::body::written(&l.name), order(&l.space)))));
         let moving = lines.iter().flat_map(|l| sized_vectors(l)).filter(|(n, _)| !params.contains_key(n) && !defined.contains(n) && uses(&text, n));
         let moving: String = moving.map(|(n, set)| format!("@forall({}∈{set}) ", crate::generic::body::written(&n))).collect();
         let heads: String = used.iter().map(|l| format!("@forall({}∈{}) ", crate::generic::body::written(&l.name), l.space)).collect::<String>() + &moving;
         *row = match assumed.as_slice() {
             [] => format!("{heads}{text}"),
-            v => format!("{heads}(({})⇒({text}))", v.iter().map(|l| format!("({})", l.trim())).collect::<Vec<_>>().join("∧")),
+            v => format!("{heads}(({})⇒({text}))", v.iter().map(|l| format!("({l})")).collect::<Vec<_>>().join("∧")),
         };
     }
     Ok(Some(lines.into_iter().filter(|l| read(l).is_none_or(|v| !v.iter().all(|x| letters.contains(x)))).collect::<Vec<_>>().join("\n")))
@@ -326,7 +432,7 @@ pub(crate) fn told(source: &str, params: &Params) -> Option<String> {
             Some((r, c)) => format!("{r}×{c}"),
             None => format!("{size}×{size}"),
         };
-        let t = format!("成分が{}の {size} の行列", field(l.field));
+        let t = format!("成分が{}の {size} の{}", field(l.field), l.group.map_or("行列", Group::said));
         if !texts.contains(&t) {
             texts.push(t);
         }
@@ -367,6 +473,22 @@ mod tests {
         assert_eq!(row("A∈M_2(ℝ)", "A∈M_2(ℝ)"), "@matrixletters");
         assert_eq!(row("A∈M_2(ℝ)", "x+1=y"), "x+1=y");
         assert_eq!(row("a∈ℝ", "a=1"), "a=1");
+    }
+
+    #[test]
+    fn groups_of_matrices_become_conditions() {
+        assert_eq!(row("A,B∈GL_2(ℝ)", "AB=BA"), "@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) (((@det A≠0)∧(@det B≠0))⇒(AB=BA))");
+        assert_eq!(row("A∈SL(3,ℝ)", "@det A=1"), "@forall(A∈M_3(ℝ)) (((@det A=1))⇒(@det A=1))");
+        assert_eq!(row("P∈SO_2(ℝ)", "@det P=1"), "@forall(P∈M_2(ℝ)) (((P^(T)P=I_2)∧(@det P=1))⇒(@det P=1))");
+        assert_eq!(row("A,B∈GL_2(ℂ)", "AB=BA"), "@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) (((@det A≠0)∧(@det B≠0))⇒(AB=BA))");
+        // 決めた行列の所属
+        assert_eq!(row("A=⟦2,1;1,1⟧", "A∈SL_2(ℝ)"), "@det A=1");
+        assert_eq!(row("A=⟦2,1;1,1⟧", "A∉SO(2)"), "¬((A^(T)A=I_2)∧(@det A=1))");
+        assert_eq!(row("A=⟦2,1;1,1⟧
+B=⟦1,3;0,1⟧", "AB^(-1)∈GL_2(ℝ)"), "@det (AB^(-1))≠0");
+        // 決めていない文字の O(2) は、等方の行が読む
+        assert_eq!(row("", "P∈O(2)"), "P∈O(2)");
+        assert_eq!(row("", "A∈GL_2(ℝ)"), MARK);
     }
 
     #[test]

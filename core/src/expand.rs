@@ -3901,7 +3901,7 @@ fn written_domain(f: &crate::parser::Formula, v: &str) -> bool {
 
 /// $\sum_{i=1}^{n}y_i\prod_{j\ne i}\frac{x-x_j}{x_i-x_j}$ の、範囲の書かれていない添字 $j\ne i$ は、外の添字 `var` と同じ範囲を動く
 /// （教科書の書き方。文書 33 の TI10）。`range` は外の添字の条件。その形が中に無ければ None
-fn same_range(var: &str, range: &crate::parser::Formula, body: &Expr) -> Option<Expr> {
+pub(crate) fn same_range(var: &str, range: &crate::parser::Formula, body: &Expr) -> Option<Expr> {
     use crate::parser::Formula;
     let hit = std::cell::Cell::new(false);
     let out = body.rewrite(&|e| {

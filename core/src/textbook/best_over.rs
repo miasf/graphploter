@@ -106,6 +106,10 @@ fn conditions(line: &str, sheet: &Sheet) -> Option<String> {
     let open = at + head.len() - 1;
     let end = open + matching(&line[open..])?;
     let cond = &line[open + 1..end];
+    // 動く範囲を略した \\operatorname{argmin}_{(a,b)} は、平面・空間の全体
+    if let Some(vars) = letters(cond).filter(|v| v.len() > 1) {
+        return Some(format!("{}{head}({})∈{}){}", &line[..at], vars.join(","), vec!["[-∞,∞]"; vars.len()].join("×"), &line[end + 1..]));
+    }
     if cond.contains(['∈', ';', '⦃']) || !cond.contains(['=', '<', '>', '≤', '≥']) {
         return None;
     }

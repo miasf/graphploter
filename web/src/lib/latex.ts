@@ -3330,6 +3330,8 @@ class Converter {
     if (name === 'exists' || name === 'forall' || name === 'nexists') {
       this.toks = polynomialHead(this.toks, this.i)
       this.toks = matrixGroupHead(this.toks, this.i, name)
+      // 行列の全体を動く頭の中身の A\in SL_2(\mathbb R) も
+      if (MATRIX_SPACE.test(this.toks.join(''))) this.toks = [...this.toks.slice(0, this.i), ...matrixGroupMembers(this.toks.slice(this.i))]
       if (!matrixStatement && MATRIX_SPACE.test(this.toks.join(''))) {
         // この頭から後ろを、行列を動く文として読む（中の括弧は、別の Converter が読む）
         matrixStatement = true
@@ -3791,6 +3793,11 @@ class Converter {
         // 計算エンジンが「A が集合なら閉包」と読み分ける
         if (this.barName()) return
         const written = this.arg().trim()
+        // 標本平均の名前 \bar x（barredMeans.ts）
+        if (NAMED_SUBSCRIPTS.has(`bar ${written}`)) {
+          this.out += ` {bar_${written}} `
+          return
+        }
         // 1 要素の集合の閉包 \overline{\{y\}}（小数部分の共役を書く人はいない。文書 42 の D2）
         const single = bracesAreSets ? singleBrace(written) : undefined
         const inner = single === undefined ? written : `⦃${single}⦄`
@@ -7850,7 +7857,7 @@ function boundsSpan(toks: Token[], k: number): number | null {
 }
 
 /** 行列の全体 \mathbb R^{2\times2}・M_2(\mathbb R) が書いてある（文書 35 の DT2） */
-const MATRIX_SPACE = /(?:GL|SL|SO|O)(?:\})?_(?:\w|\{\w+\})(?:\\left)?\(\\mathbb\{?R\}?|\\mathbb\{?R\}?\^\{\w+\\times|M_(?:\w|\{[\w,]+\})(?:\\left)?\(\\mathbb\{?R/
+const MATRIX_SPACE = /(?:GL|SL|SO|O)(?:\})?_(?:\w|\{\w+\})(?:\\left)?\(\\mathbb\{?R\}?|(?:GL|SL|SO|O)(?:\})?(?:\\left)?\(\d+,\\mathbb\{?R\}?|\\mathbb\{?R\}?\^\{\w+\\times|M_(?:\w|\{[\w,]+\})(?:\\left)?\(\\mathbb\{?R/
 /** 行列を動く文を読んでいる間 */
 let matrixStatement = false
 
@@ -8158,15 +8165,9 @@ function residueClasses(toks: Token[], k: number): number | null {
  */
 function matrixGroupHead(toks: Token[], k: number, quantifier: string): Token[] {
   const at = toks.indexOf('\\in', k)
-  if (at < 0) return toks
-  let text = ''
-  let end = at + 1
-  let found: RegExpExecArray | null = null
-  for (; end < toks.length && text.length < 60 && !found; end++) {
-    text += SPACES.has(toks[end]) ? '' : toks[end]
-    found = /^(?:\\(?:operatorname|mathrm)\{(GL|SL|SO|O)\}|(GL|SL|SO|O))_\{?(\w+)\}?(?:\\left)?\(\\mathbb(?:\{R\}|R)(?:\\right)?\)$/.exec(text)
-  }
+  const found = at < 0 ? null : matrixGroupAt(toks, at + 1)
   if (!found) return toks
+  const { group, size, end } = found
   const names = toks.slice(k, at).filter((t) => !SPACES.has(t) && t !== ',')
   if (!names.every((t) => /^[A-Za-z]$/.test(t))) return toks
   let from = end
@@ -8180,16 +8181,78 @@ function matrixGroupHead(toks: Token[], k: number, quantifier: string): Token[] 
   }
   if (depth < 0 && toks[stop - 1] === '\\right') stop--
   if (stop === from) return toks
-  const group = found[1] ?? found[2]
-  const size = [...found[3]]
-  const one = (v: Token): Token[][] => [
-    ...(group === 'O' || group === 'SO' ? [[v, '^', '{', '\\top', '}', v, '=', 'I', '_', '{', ...size, '}']] : []),
-    ...(group === 'GL' ? [['\\det', v, '\\ne', '0']] : group === 'O' ? [] : [['\\det', v, '=', '1']]),
-  ]
-  const conditions = names.flatMap(one).flatMap((c, j) => (j ? ['\\land', ...c] : c))
+  const conditions = names.flatMap((v) => matrixGroupConditions([v], group, size)).flatMap((c, j) => (j ? ['\\land', ...c] : c))
   const space = ['M', '_', '{', ...size, '}', '(', '\\mathbb', '{', 'R', '}', ')', ',']
   const link = quantifier === 'forall' ? '\\Rightarrow' : '\\land'
-  return [...toks.slice(0, at + 1), ...space, '(', ...conditions, ')', link, '(', ...toks.slice(from, stop), ')', ...toks.slice(stop)]
+  return [...toks.slice(0, at + 1), ...space, '(', ...conditions, ')', link, '(', ...matrixGroupMembers(toks.slice(from, stop)), ')', ...toks.slice(stop)]
+}
+
+/** 所属の記号の後ろの、立体の行列の群の名前 `A\\in\\mathrm{GL}_2(\\mathbb R)`・`\\operatorname{SO}(3)` を、ただの字の並びに */
+function matrixGroupNames(toks: Token[]): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    out.push(toks[k])
+    if (toks[k] !== '\\in' && toks[k] !== '\\notin') continue
+    let j = k + 1
+    while (SPACES.has(toks[j] ?? '')) j++
+    if (!['\\mathrm', '\\operatorname'].includes(toks[j] ?? '') || toks[j + 1] !== '{') continue
+    const end = toks.indexOf('}', j)
+    const name = toks.slice(j + 2, end).filter((t) => !SPACES.has(t)).join('')
+    if (!/^(?:GL|SL|SO|O)$/.test(name) || !['_', '(', '\\left'].includes(toks[end + 1] ?? '')) continue
+    // ∀ の範囲の回転の全体 SO(2) は、1 つの名前のまま（latexDecor.ts と setRangeEnd）
+    out.push(...(name === 'SO' && toks[end + 1] !== '_' && toks.includes('\\forall') ? ['\\operatorname', '{', ...name, '}'] : name))
+    k = end
+  }
+  return out
+}
+
+/** toks[k] から始まる行列の群 `GL_2(\\mathbb R)`・`SL(2,\\mathbb R)`・`\\mathrm{SO}_3(\\mathbb R)` の名前・次数と、次の位置 */
+function matrixGroupAt(toks: Token[], k: number): { group: string; size: Token[]; end: number } | null {
+  let text = ''
+  for (let end = k; end < toks.length && text.length < 60; end++) {
+    text += SPACES.has(toks[end]) ? '' : toks[end]
+    const found = /^(?:\\(?:operatorname|mathrm)\{(GL|SL|SO|O)\}|(GL|SL|SO|O))(?:_\{?(\w+)\}?(?:\\left)?\(|(?:\\left)?\((\d+),)\\mathbb(?:\{R\}|R)(?:\\right)?\)$/.exec(text)
+    if (found) return { group: found[1] ?? found[2], size: [...(found[3] ?? found[4])], end: end + 1 }
+  }
+  return null
+}
+
+/** 行列 v が群 GL・SL・O・SO に入る条件（SL は det v=1、O は vᵀv=I、SO は両方） */
+function matrixGroupConditions(v: Token[], group: string, size: Token[]): Token[][] {
+  return [
+    ...(group === 'O' || group === 'SO' ? [[...v, '^', '{', '\\top', '}', ...v, '=', 'I', '_', '{', ...size, '}']] : []),
+    ...(group === 'GL' ? [['\\det', ...v, '\\ne', '0']] : group === 'O' ? [] : [['\\det', ...v, '=', '1']]),
+  ]
+}
+
+/** 行列の群を動く文の中身の `AB\\in SL_2(\\mathbb R)`・`A^{-1}\\in O_2(\\mathbb R)`・`A+B\\in GL_2(\\mathbb R)` も、条件の式に */
+function matrixGroupMembers(body: Token[]): Token[] {
+  let toks = body
+  let floor = 0
+  for (let at = toks.indexOf('\\in'); at >= 0; at = toks.indexOf('\\in', at + 1)) {
+    const found = matrixGroupAt(toks, at + 1)
+    if (!found) continue
+    // 前の区切り（文の記号・コンマ・囲む括弧の始まり）まで戻る。範囲を書いた頭 \forall B\in SL_2(\mathbb R) は、その ∀ が読む
+    let from = at
+    for (let depth = 0; from > floor; from--) {
+      const t = toks[from - 1]
+      if (t === ')' || t === '}') depth++
+      else if ((t === '(' || t === '{') && --depth < 0) break
+      else if (depth === 0 && (STATEMENT_SIGNS.has(t) || t === ',' || t === '\\forall' || t === '\\exists')) break
+    }
+    if (toks[from - 1] === '\\forall' || toks[from - 1] === '\\exists') {
+      floor = found.end
+      continue
+    }
+    while (SPACES.has(toks[from] ?? '')) from++
+    const own = toks.slice(from, at).filter((t) => !SPACES.has(t))
+    if (own.length === 0) continue
+    const v = own.length === 1 ? own : ['(', ...own, ')']
+    const conditions = matrixGroupConditions(v, found.group, found.size).flatMap((c, j) => (j ? ['\\land', ...c] : c))
+    toks = [...toks.slice(0, from), '(', ...conditions, ')', ...toks.slice(found.end)]
+    at = from
+  }
+  return toks
 }
 
 /**
@@ -14949,6 +15012,7 @@ function arithmeticSymbols(toks: Token[]): Token[] {
 function rowAbbreviations(toks: Token[]): Token[] {
   if (toks.includes('\\pi') || toks.includes(')')) toks = arithmeticSymbols(toks)
   if (toks.includes('\\pmod')) toks = pmodItems(toks)
+  if (toks.includes('\\in') || toks.includes('\\notin')) toks = matrixGroupNames(toks)
   if (toks.includes(')')) toks = bracketDerivatives(toks)
   if (toks.includes('\\prod')) toks = productsOfSets(toks)
   // ∃a∈[0,1] \left(…\right) の括弧は中身（文書 13 の RL0）

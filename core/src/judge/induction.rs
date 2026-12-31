@@ -58,6 +58,20 @@ fn put(body: &Expr, params: &[String], args: &[Expr]) -> Option<Expr> {
     Some(body.substitute(&|v| params.iter().position(|p| p == v).map(|k| args[k].clone())))
 }
 
+/// 関数の右辺の `n` 階の導関数 $f'(x_n)$（ニュートン法の漸化式）。どこでも微分できる形（四則・べき・sin・cos・exp）だけ
+fn slope(body: &Expr, var: &str, n: u8) -> Option<Expr> {
+    fn smooth(e: &Expr) -> bool {
+        match e {
+            Expr::Num(_) | Expr::Var(_) | Expr::Const(_) => true,
+            Expr::Neg(a) => smooth(a),
+            Expr::Bin(_, a, b) => smooth(a) && smooth(b),
+            Expr::Call(Func::Sin | Func::Cos | Func::Exp, v) => v.iter().all(smooth),
+            _ => false,
+        }
+    }
+    crate::diff::exactly(|| (0..n).try_fold(opened(body), |e, _| smooth(&e).then(|| crate::diff::diff(&e, var).ok())?))
+}
+
 /// 自作の関数の呼び出しと、番号の式で決まる数列の項を開く
 pub(crate) fn opened(e: &Expr) -> Expr {
     let defs = crate::expand::current_defs();
@@ -68,6 +82,10 @@ pub(crate) fn opened(e: &Expr) -> Expr {
             let out = match x {
                 Expr::Apply { name, primes: 0, args } => match defs.get(name) {
                     Some(Def::Function { args: ps, body }) if ps.len() == args.len() && !args.iter().any(|a| matches!(a, Expr::Tuple(_))) => put(body, ps, args),
+                    _ => None,
+                },
+                Expr::Apply { name, primes, args } if (1..=4).contains(primes) => match defs.get(name) {
+                    Some(Def::Function { args: ps, body }) if ps.len() == 1 && args.len() == 1 && !matches!(args[0], Expr::Tuple(_)) => put(&slope(body, &ps[0], *primes)?, ps, args),
                     _ => None,
                 },
                 // 漸化式で決めた多項式の列 $T_3(x)$ は、展開した式に

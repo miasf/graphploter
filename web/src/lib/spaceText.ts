@@ -201,6 +201,8 @@ function statement(latex: string, convert: (latex: string) => string): string | 
     const rest = s.slice(head[0].length)
     // 直交する行列の集まり O(n)・SO(n) は、部分空間でない（core/src/views/expansion/isotropy.rs が読む）
     if (/^\s*(?:S?O|\\(?:operatorname|mathrm)\s*\{\s*S?O\s*\})\s*(?:\\left\s*)?\(/.test(rest)) return null
+    // 行列の群 GL_2(\mathbb R)・SL(2,\mathbb R) も部分空間でない（latex.ts の matrixGroupHead が読む）
+    if (/^\s*(?:GL|SL|SO|O|\\(?:operatorname|mathrm)\s*\{\s*(?:GL|SL|SO|O)\s*\})\s*(?:_|(?:\\left\s*)?\()/.test(rest)) return null
     // 範囲の終わり: 次の ∀・コンマ・コロン・本文の括弧（\operatorname{polys}(…) の括弧は、範囲のもの）
     const space = /^\s*(?:\\operatorname\s*\{\w+\}\s*(?:\\left\s*)?\([^()]*\)|\\mathbb\s*(?:\{\s*\w\s*\}|\w)(?:\s*_\s*(?:\d|\{\d+\}))?(?:\s*\^\s*(?:\w|\{[^{}]*\}))?|M_\s*(?:\w|\{[^{}]*\})\s*(?:\\left\s*)?\([^()]*\)|[A-Z](?:_(?:\w|\{\w+\}))?)/.exec(rest)
     if (!space) return null

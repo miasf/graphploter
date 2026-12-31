@@ -2731,6 +2731,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       - 回数が文字の累乗 $\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}A&O\\O&A\end{pmatrix}^k=\begin{pmatrix}A^k&O\\O&A^k\end{pmatrix}$（帰納法で。頭の $\forall k\in\mathbb N$ は、あってもなくてもよい。`core/src/views/block_powers.rs`）
       - 成分の式で書いたブロック行列 $\left(\begin{cases}A_{ij}&i\le2,\ j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}$: 当てはまらない場合の $A_{13}$ は読まない（`core/src/textbook/settled_cases.rs`）
     - 決めていない行列の宣言 $A,B\in M_2(\mathbb R)$・$P\in\mathbb R^{2\times3}$（`core/src/matrix_letters.rs`）: A・B の入ったほかの等式・含意は「どの A・B でも」の文として、真か、反例の行列を言う
+    - 行列の群 $GL_2(\mathbb R)$・$SL(2,\mathbb R)$・$O_2(\mathbb R)$・$SO_2(\mathbb R)$ の宣言は、群に入る条件（$\det A\ne0$、$\det A=1$、$A^{\top}A=I$）を仮定に付けた文になる（$A,B\in GL_2(\mathbb R)$ の $AB=BA$ は偽、$A,B\in SO_2(\mathbb R)$ なら真）。決めた行列の $A\in SL_2(\mathbb R)$・$AB^{-1}\notin GL_2(\mathbb R)$、∀ の中身の $AB\in SL_2(\mathbb R)$ も同じ条件で確かめる
       （$AB=BA$ は偽、$\operatorname{tr}(AB)=\operatorname{tr}(BA)$ は真）。$S=A+B$ のように宣言した行列で決めた名前も使える。
       $\operatorname{tr}(A^{\mathsf T}A)=\sum_{i=1}^2\sum_{j=1}^2A_{ij}^2$・$\forall i,j\in\{1,2\}\ (AB)_{ij}=\sum_kA_{ik}B_{kj}$ のように成分の番号で書いてもよい。
       $A^{\mathsf T}=A$・$Q^{\mathsf T}Q=I$・$A^2=I$ の行があれば、その条件の下で。成分が複素数・有理数・整数の宣言は、行列の式の等式 1 つだけ
@@ -3580,7 +3581,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     点・線分・多角形・円板・円・半平面・区間とその合併は閉じた形、1 つの文字で書いた曲線は範囲の上の最小（近似の注記つき）。ほかの集合は「まだ計算できません」。`d` を関数として決めていれば、そちらが勝つ
   - **定義域** `\operatorname{dom}f` は値のある所（1 変数は数直線、2 変数は平面）。式のまま `\operatorname{dom}\left(\sqrt{x-1}\right)` でもよい。値のある範囲の分からない関数が入っていれば「決められません」。
     **値域** `\operatorname{ran}f` は、1 変数で、像の端まで決まるときだけ
-  - **最小・最大を取る点** `\operatorname{argmin}_{x\in A}f(x)`・`\operatorname{argmax}`（`\arg\min` も）は点の集合。取られなければ空集合で、「最小値は無いので空集合（下限は 0。取られない）」と出る。$A$ は数直線の集合か有限集合
+  - **最小・最大を取る点** `\operatorname{argmin}_{x\in A}f(x)`・`\operatorname{argmax}`（`\arg\min` も）は点の集合。取られなければ空集合で、「最小値は無いので空集合（下限は 0。取られない）」と出る。$A$ は数直線の集合か有限集合。範囲を略した $\operatorname{argmin}_{(a,b)}S(a,b)$ は、平面・空間の全体
   - **点の p ノルム** `\left\lVert(x,y)\right\rVert_p`（$p$ はスライダーでもよい）・`\left\lVert(x,y)\right\rVert_\infty`。$p<1$ ではノルムでないと注記する
   - **凸包** `\operatorname{conv}\left(\left\{(0,0),(2,0),(1,2)\right\}\right)` は、有限個の点・線分・多角形・同じ半径の円板の凸包（点の並び `P=[…]` でもよい）。結果は集合なので、`\operatorname{conv}P+D` のように使える
   - **支持関数・幅・極集合**（文書 30 の DF10。`core/src/views/convexity.rs`。キーは「集合」の頁の ∪ の長押し）: 平面の集合 $A$ について、
@@ -5574,7 +5575,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     - 直交化: `e_1=\frac{u}{\lVert u\rVert}`・`w=v-(v\cdot e_1)e_1`。軌道: `p_{n+1}=Ap_n`（$p_0$ は点）・`\{A^np_0\mid n\in\{0,\dots,20\}\}`
     - マンデルブロ集合: `\{c\in\mathbb C\mid\forall n\in\mathbb N,\ |z_n|\le2\}`（下の「漸化式の項の ∀・∃」）
     - 長さ・面積: `\int_a^b\lVert\gamma'(t)\rVert\,dt`・`\frac12\int_a^b\left(\gamma_1(t)\gamma_2'(t)-\gamma_2(t)\gamma_1'(t)\right)dt`。$\gamma_1$ は点の値の関数 $\gamma$ の 1 つ目の成分
-    - ラグランジュ補間: `\sum_{i=1}^{n}Y_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`。$j$ は外の $i$ と同じ範囲を動く
+    - ラグランジュ補間: `\sum_{i=1}^{n}Y_i\prod_{j\ne i}\frac{x-X_j}{X_i-X_j}`。$j$ は外の $i$ と同じ範囲を動く。値が全部 1 なら 1 になること $\forall x\ \sum_{i=0}^2\prod_{j\ne i}\frac{x-j}{i-j}=1$ も、項に書き並べて確かめる（`core/src/judge/listed_sums.rs`）
+    - 標本平均の名前: `\bar X=\frac14\sum_{i=1}^4X_i` と、同じ文字の番号つきの値で書いた行があれば、$\bar X$ は 1 つの数の名前になる（$\frac14\sum_{i=1}^4(X_i-\bar X)^2=\frac54$。`web/src/lib/barredMeans.ts`）。ほかの $\bar z$ は共役、$\bar A$ は閉包のまま
     - 行列の級数と極限 `\sum_{n=0}^{\infty}A^n`・`\lim_{n\to\infty}A^n`、区分求積 `\lim_{n\to\infty}\sum_{k=1}^{n}f\left(\frac kn\right)\frac1n`（和の並びから加速した近似）
   - **たたみ込めない和の大小**（文書 33 の残り。`core/src/judge/sandwich.rs`）: `\forall n\in\mathbb N,\ \sum_{k=1}^{n}\frac{1}{k^2}<2` は、初めの項を分数で足し、残りを隣どうしで消える大きめの和（$\frac1{k!}$ は等比数列）ではさんで「真」。
     $\frac85$ なら「偽。反例: n = 22」、$\frac{\pi^2}6$ ちょうどなら、極限に届かないので「真」。$\sum\frac1k<100$ は、いくらでも大きくなるので「偽」。項の符号が決まらない $\sum\frac{\sin k}{k^2}$ は「決められません」

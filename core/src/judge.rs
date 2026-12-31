@@ -18,6 +18,7 @@ mod eval;
 pub(crate) mod induction;
 mod implied;
 mod integral;
+mod listed_sums;
 pub(crate) mod literal;
 pub(crate) mod many;
 pub(crate) mod matrices;
@@ -829,9 +830,10 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 22] = [
+const SIMPLER: [(Simpler, &str, bool); 23] = [
     (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
     (inverse_hyperbolic, "arsinh・arcosh・artanh を、対数の式に直して比べました", false),
+    (listed_sums::opened, listed_sums::WHY, true),
     (moving_ends::opened, moving_ends::WHY, true),
     (kinks::split, kinks::WHY, true),
     (kinks::parted, kinks::WHY, true),

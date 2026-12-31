@@ -8,6 +8,7 @@
   import { requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
+  import { barredMeans } from './lib/barredMeans'
   import { namedSubscripts } from './lib/namedSubscripts'
   import { ownCapitals, setOwnCapitals, definesStar, setNamedSubscripts, setStarOperation, conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, isBooleanNotation, offersLogic, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setPathSets, pathSetDefinition, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
@@ -4135,8 +4136,11 @@
     starRead = starOperation
     untrack(() => { for (const it of items) if (it.latex.includes('*')) schedule(it, 0) })
   })
-  /** 一覧の行で決めた、座標の字の添字つきの名前 \sigma_x・v_x（lib/namedSubscripts.ts）。スライダーの行は、値でなく名前だけを見る */
-  const ownSubscripts = $derived(namedSubscripts(items.filter((it) => !isAux(it)).map((it) => it.latex)).join(','))
+  /** 一覧の行で決めた、座標の字の添字つきの名前 \sigma_x・v_x（lib/namedSubscripts.ts）と、標本平均の名前 \bar x（lib/barredMeans.ts）。スライダーの行は、値でなく名前だけを見る */
+  const ownSubscripts = $derived.by(() => {
+    const rows = items.filter((it) => !isAux(it)).map((it) => it.latex)
+    return [...namedSubscripts(rows), ...barredMeans(rows)].join(',')
+  })
   let ownSubscriptsRead = ''
   $effect.pre(() => {
     const names = ownSubscripts
@@ -4144,7 +4148,7 @@
     if (ownSubscriptsRead === names) return
     const bases = new Set([...ownSubscriptsRead.split(','), ...names.split(',')].filter(Boolean).map((n) => n.split(' ')[0]))
     ownSubscriptsRead = names
-    untrack(() => { for (const it of items) if ([...bases].some((b) => it.latex.includes(b)) && it.latex.includes('_')) schedule(it, 0) })
+    untrack(() => { for (const it of items) if (([...bases].some((b) => it.latex.includes(b)) && it.latex.includes('_')) || (bases.has('bar') && /\\(?:bar|overline)(?![A-Za-z])/.test(it.latex))) schedule(it, 0) })
   })
   function engineTextOf(latex: string, view?: ViewSettings): string | null {
     setStarOperation(starOperation)

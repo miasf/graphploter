@@ -402,6 +402,11 @@ pub(crate) fn pretty_name(name: &str) -> String {
         return x.into();
     }
     let n = crate::generic::shown(name.trim_start_matches('{').trim_end_matches('}'));
+    // 飾りの付いた英字 1 字 $\bar X$・$\hat p$・$\tilde x$ は、飾りも（元の文字 X とは別の名前）
+    let marked = [("bar_", '\u{304}'), ("hat_", '\u{302}'), ("tilde_", '\u{303}')].into_iter().find_map(|(p, mark)| Some((n.strip_prefix(p)?, mark)));
+    if let Some((letter, mark)) = marked.filter(|(l, _)| l.len() == 1 && l.chars().all(|c| c.is_ascii_alphabetic())) {
+        return format!("{letter}{mark}");
+    }
     let n = ["cal_", "scr_", "frak_", "bb_", "vec_", "bm_", "hat_", "bar_", "tilde_"].iter().fold(n.to_string(), |acc, p| acc.strip_prefix(p).map_or(acc.clone(), str::to_string));
     // 添字の ∞
     let n = n.strip_suffix("_infty").map_or(n.clone(), |h| format!("{h}_∞"));
