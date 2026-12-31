@@ -652,6 +652,30 @@ fn index_term(e: &Expr) -> Option<Term> {
     crate::exact::convert::Converter::new(&crate::expand::current_defs(), &Params::new()).with_letters(&names, &names, e).ok()
 }
 
+/// 前の行で決めた数列をもう一度書いた行（[`sequence_again`]）の点: この行の右辺の値。漸化式の行は、初めの項を足す
+pub(crate) fn written_again(head: &crate::expand::SequenceHead, rhs: &Expr, first: i64, from: i64, to: i64, params: &Params) -> Option<Vec<(i64, num_complex::Complex64)>> {
+    let (var, shift) = crate::expand::sequence_twice(head, rhs).filter(|_| head.is_term())?;
+    let real = |v: f64| num_complex::Complex64::new(v, 0.0);
+    let start = if uses_term(rhs, &head.name) { first + shift.max(0) } else { first };
+    let mut out: Vec<_> = if from < start { crate::expand::real_terms(&head.name, from, (start - from).min(to - from + 1), params).into_iter().map(|(k, v)| (k, real(v))).collect() } else { Vec::new() };
+    let mut at = params.clone();
+    for k in from.max(start)..=to.min(from.saturating_add(crate::expand::MAX_TERMS as i64)) {
+        at.insert(var.clone(), real((k - shift) as f64));
+        out.extend(number(rhs, &at).map(|v| (k, real(v.0))));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// 式に数列 `name` の項があるか
+fn uses_term(e: &Expr, name: &str) -> bool {
+    let own = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        own.set(own.get() || matches!(x, Expr::Index { name: n, .. } if n == name));
+        None
+    });
+    own.get()
+}
+
 /// 前の行で決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$（前は $S_n=\sum_{k=1}^nk$）が、同じ数列か。はじめて決める行は None
 pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, first: i64, params: &Params) -> Option<String> {
     let (var, shift) = crate::expand::sequence_twice(head, rhs)?;
@@ -675,12 +699,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         return (good > 0).then(|| format!("前の行の {shown_name} で、調べた {good} 個の番号では成り立つ（すべてで成り立つかは決められません）"));
     }
     // 漸化式 $B_{n+1}=\sum_{k=0}^n\binom nkB_k$ の $n$ は、初項の番号から（$n=-1$ の空の和 0 を $B_0$ と比べない）
-    let own = std::cell::Cell::new(false);
-    let _ = rhs.rewrite(&|x| {
-        own.set(own.get() || matches!(x, Expr::Index { name, .. } if *name == head.name));
-        None
-    });
-    let start = if own.get() { first + shift.max(0) } else { first };
+    let start = if uses_term(rhs, &head.name) { first + shift.max(0) } else { first };
     let mut good = 0;
     for (k, v) in crate::expand::real_terms(&head.name, first, 30, params).into_iter().filter(|t| t.0 >= start) {
         let mut at = params.clone();
@@ -697,7 +716,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         let from = crate::expand::real_terms(&head.name, first, 1, params).first().map(|t| t.0.max(start))? - shift;
         let end = |k: f64| if k < 0.0 { Expr::Neg(Box::new(Expr::Num(-k))) } else { Expr::Num(k) };
         let range = SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(SetE::Interval { lo: end(from as f64), hi: crate::parser::parse("∞").ok()?, lo_open: false, hi_open: true }));
-        let index = crate::parser::parse(&format!("{var}+({shift})")).ok()?;
+        let index = if shift == 0 { Expr::Var(var.clone()) } else { crate::parser::parse(&format!("{var}+({shift})")).ok()? };
         let same = Formula::Chain(Chain { exprs: vec![Expr::Index { name: head.name.clone(), index: Box::new(index) }, rhs.clone()], rels: vec![Rel::Eq], pos: vec![0; 2] });
         let all = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(range)), body: Box::new(same) };
         crate::expand::isolated(|| crate::judge::sequence_claim(&all, params)).filter(|t| *t)

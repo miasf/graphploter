@@ -49,7 +49,7 @@ fn read(line: &str) -> Option<(Vec<String>, String, bool)> {
     let left = super::split_args(left)?;
     let timed = left.iter().all(|a| a.text.trim().ends_with("_(t)"));
     let whole = matches!(word, "PP" | "PoissonProcess" | "Poissonprocess");
-    if !whole && !(timed && matches!(word, "Poisson" | "Po")) {
+    if !whole && !(timed && matches!(word, "Poisson" | "Po" | "Poi" | "Pois")) {
         return None;
     }
     let names: Vec<String> = left.iter().map(|a| super::unwritten(a.text.trim().trim_end_matches("_(t)"))).collect();

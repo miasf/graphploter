@@ -4,6 +4,7 @@
 //! |---|---|
 //! | $\kappa_c(t)$・$\kappa(c)$（$c(t)=(\dots)$） | $\frac{\lvert c'(t)\times c''(t)\rvert}{\lvert c'(t)\rvert^3}$ |
 //! | $\tau_c(t)$・$\tau(c)$（空間の曲線） | $\frac{\det(c'(t),c''(t),c'''(t))}{\lvert c'(t)\times c''(t)\rvert^2}$ |
+//! | $\kappa(0)$・$\tau(0)$・$\forall t\ \kappa(t)=\dots$・$K(1,0)=\dots$（名前を略す） | 一覧に曲線・曲面の行が 1 本だけなら、その量 |
 //! | $K_X(u,v)$・$K(X)$（$X(u,v)=(\dots)$） | $\frac{LN-M^2}{EG-F^2}$ |
 //! | $H_X(u,v)$・$H(X)$ | $\frac{EN-2FM+GL}{2(EG-F^2)}$（法線は $X_u\times X_v$ の向き） |
 //! | $K_f(x,y)$・$H_f(x,y)$（$f(x,y)$ は数） | グラフ $(x,y,f(x,y))$ の量 |
@@ -86,6 +87,19 @@ fn formula(sheet: &Sheet, q: Quantity, name: &str, at: Option<Vec<String>>) -> O
     }
 }
 
+/// 名前を略した $\kappa(0)$・$K(1,0)$ の、曲線・曲面。引数の数と成分の数が合う行が 1 本だけのとき
+fn only(sheet: &Sheet, q: Quantity, args: usize) -> Option<String> {
+    let mut found: Vec<String> = sheet.page.lines.iter().filter_map(|l| crate::parser::definition_head(l)).map(|h| h.0).filter(|n| {
+        let Some((own, body)) = sheet.page.function(n) else { return false };
+        let b = body.trim();
+        let parts = if b.starts_with('(') && matching(b) == Some(b.len() - 1) { split(&b[1..b.len() - 1], |c| c == ',').len() } else { 1 };
+        own.len() == args && matches!((q, args, parts), (Quantity::Bend, 1, 2 | 3) | (Quantity::Twist, 1, 3) | (Quantity::Gauss | Quantity::Mean, 2, 3))
+    }).collect();
+    found.sort();
+    found.dedup();
+    if let [_] = found.as_slice() { found.pop() } else { None }
+}
+
 /// 行の中の短い書き方を、定義の式に
 pub(super) fn read(sheet: &mut Sheet, t: &str) -> Option<String> {
     if !about(t) {
@@ -131,9 +145,15 @@ pub(super) fn read(sheet: &mut Sheet, t: &str) -> Option<String> {
             }
             None => {
                 let Some((a, end)) = call(here + 1) else { continue };
-                let [c] = a.as_slice() else { continue };
-                let Some(name) = own(c) else { continue };
-                (name, None, end)
+                match a.as_slice() {
+                    [c] if own(c).is_some() => (own(c)?, None, end),
+                    // 等式・不等式の中だけ（K(1,2) だけの行は点）
+                    _ if t.contains(['=', '<', '>', '≤', '≥']) => {
+                        let Some(name) = only(sheet, q, a.len()) else { continue };
+                        (name, Some(a), end)
+                    }
+                    _ => continue,
+                }
             }
         };
         // H_f(x, y) はヘッセ行列

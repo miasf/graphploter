@@ -12882,6 +12882,8 @@ function functionNotation(text: string): string {
   if (/@int\(t,/.test(text) || !splitOutside(text, (c) => c === '=')?.[1]) return text
   // ∀t y'(t)=y(t)(1-y(t)) は、決めた関数 y の主張。書いたまま渡す
   if (/^\s*(?:¬\s*\(?\s*)?@(?:forall|exists|unique)\(/.test(text)) return text
+  // 速さ・エネルギー E(t)=x'(t)^2+x(t)^2 は、決めた x(t) を使う関数の定義。微分方程式ではない
+  if (/^\s*(?![xyz]\s*\()(?:[A-Za-z]|\{\w+\}|theta|phi|rho|sigma|tau|mu|nu|psi)(?:_\w+)?\s*\(\s*t\s*\)\s*=/.test(text)) return text
   // y(t)(1-y(t)) を y(1-y) に縮めると「y に 1-y を入れる」と読めるので、後ろの括弧との間に積の記号を
   const short = (own: RegExp) => text.replace(own, (_, name: string, primes: string, open: string | undefined) => `${name}${primes}${open ? '*(' : ''}`)
   // 時刻の微分方程式の x(t)・y'(t)

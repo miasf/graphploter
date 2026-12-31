@@ -142,3 +142,10 @@ fn a_value_at_a_point_is_a_condition() {
     check("誤り", &["@lim(h,0) ((f(1+h)-f(1))/(h))=2"]);
     check("（真）", &["@lim(h,0) ((f(1+h)-f(1))/(h))=f'(1)"]);
 }
+
+/// 偽の説明に出す左右の値は、厳密な差と合う（前は $\gamma$ の 14 桁目を違えて「左 0.57721566490152…」）
+#[test]
+fn shown_values_agree_with_the_exact_difference() {
+    let k = kind("@lim(n,∞) ( @sum(k,1,n) ((1)/(k))- ln n)=0.5772156649015329");
+    assert!(k.contains("（偽）") && k.contains("×10⁻¹⁷") && k.contains("左 0.57721566490153") && !k.contains("0.57721566490152"), "{k}");
+}

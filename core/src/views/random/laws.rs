@@ -22,7 +22,7 @@ const TABLE: &[Named] = &[
     Named { names: &["U"], args: 2 },
     Named { names: &["Exp"], args: 1 },
     Named { names: &["Bin"], args: 2 },
-    Named { names: &["Poisson", "Po"], args: 1 },
+    Named { names: &["Poisson", "Po", "Poi", "Pois"], args: 1 },
     Named { names: &["Beta"], args: 2 },
     Named { names: &["Gamma"], args: 2 },
     Named { names: &["Ber", "Bernoulli", "Bern"], args: 1 },

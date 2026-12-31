@@ -1,6 +1,6 @@
 // ほかの行の y の導関数に、どの行を渡すか（views/curveRows.ts）
 import { latexToSetText, latexToText } from './latex.ts'
-import { curveRowsFor, isCurveRow, readsCurve, writtenAsFunction } from './views/curveRows.ts'
+import { curveRowsFor, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './views/curveRows.ts'
 
 const R = String.raw
 let failures = 0
@@ -67,6 +67,17 @@ for (const [rows, at, want] of [
   [[R`y=x^2`, R`y=x^3`, R`\int_0^1y\,dx`], 2, []],
 ] as [string[], number, number[]][])
   check(rows.join(' ; '), pick(rows, at), want)
+
+// 使う定義の中の y
+const texts = (rows: string[]) => rows.map((l) => latexToText(l))
+for (const [rows, defs, want] of [
+  [[R`y=x^2`, R`V=\pi\int_0^1y^2\,dx`, R`V-1=0`], [R`V=\pi\int_0^1y^2\,dx`], [0]],
+  [[R`y=x^2`, R`a=y(3)`, R`a+1`], [R`a=y(3)`], [0]],
+  [[R`y=x^2`, R`a=3`, R`a+1`], [R`a=3`], []],
+  [[R`y=x^2`, R`y=x^3`, R`a=y(3)`], [R`a=y(3)`], []],
+  [[R`y'=y`, R`y=e^x`, R`a=y(3)`], [R`a=y(3)`], []],
+] as [string[], string[], number[]][])
+  check(`定義 ${defs.join(' ; ')}`, graphsOfDefinitions(texts(rows), texts(defs)), want)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('curveRows: すべて成功')

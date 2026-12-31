@@ -177,7 +177,7 @@ fn operated(body: &Scan, k: usize) -> bool {
 }
 
 /// 関数と決まる使われ方: 積に読めないもの・入れ子の呼び出し `f(f(x))`・集める文字を渡す `⦃p∣d(p,c)<r⦄`・関数によく使う文字
-fn surely_called(body: &Scan, f: &str) -> bool {
+pub(super) fn surely_called(body: &Scan, f: &str) -> bool {
     let usual = matches!(f, "f" | "g" | "h" | "F" | "G" | "H" | "phi" | "varphi" | "psi" | "Phi" | "Psi");
     body.uses(f).any(|k| {
         operated(body, k)

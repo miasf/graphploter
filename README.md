@@ -1760,6 +1760,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 底が無理数の等比との比べ $\forall n\ge1\ F_n\le\left(\frac{1+\sqrt5}2\right)^{n-1}$ は、漸化式の係数が 0 以上なことを使う強い帰納法で（`core/src/judge/growth_bounds.rs`）。
     カタラン数のたたみ込み $C_{n+1}=\sum_{k=0}^nC_kC_{n-k}$ は、書いた一般項が同じ漸化式と初項を満たすことから（`given_form.rs`・`creative.rs`）、
     ドビンスキーの式 $B_n=\frac1e\sum_{k=0}^\infty\frac{k^n}{k!}$ は、和の順を替えて漸化式に直して（`endless_swap.rs`）
+    指数の中の累乗 $(2^{2^{n-1}})^2=2^{2^n}$ も、同じ指数法則で比べる（`powers.rs`）
   - 端に集中する核 $\int_0^1(n+1)x^nf(x)dx\to f(1)$ と、$\prod_{k=1}^n(1+\frac1k)\to\infty$・$\lim_{n\to\infty}\prod_{k=1}^n(1+\frac1{2^k})<\infty$（`core/src/exact/limit_methods.rs`・`core/src/limits_state/eval.rs`）
   - 終わりの無い範囲の一様収束: $\sin(x+\frac xn)\rightrightarrows\sin x$ は $[0,1]$ で真、$\mathbb R$ で偽。$|x|^{1+1/n}\rightrightarrows|x|$ は $[-1,1]$ で真、$\mathbb R$ で偽。偽のときは、差が 0 に近づかない点の列を書く（`exact/uniform_gap.rs`）
   - 番号の付いた有限個の集合 $A_1=\{1,2\},\ A_2=\{2,3\}$ の $\bigcup_{k=1}^2A_k$・$\bigcap$・$\sum|A_k|$・$\forall i$（`core/src/textbook/listed_families.rs`）、実数の番号の $\bigcap_{a\in(0,\infty)}$・$\bigcup_{t\in[0,1)}$（`core/src/logic/index_ends.rs`）
@@ -2494,6 +2495,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **グラフの行の関数の値**: $y(x)=x^2$（$y=x^2$ も）の行が 1 本だけで、微分方程式の行が無ければ、ほかの行の $y(3)$・$y'(1)$・$\int_0^1y(x)\,dx$・$\forall x\ y(-x)=y(x)$ はその関数の値。
     $z(x,y)=\dots$ の $z(1,2)$ も。束縛されていない座標の入る $y(1-y)$・$y(x+1)$ は、今までどおり積
     引数を略した $\int_0^1y\,dx$・$\pi\int_0^1y^2dx$・$\frac{\int_0^1xy\,dx}{\int_0^1y\,dx}$ の $y$ も、$x$ と $y$ が $x$ での積分の中にだけある行なら、その関数（注を付ける）。積分の外に $y$ のある行と $\int\int y\,dy\,dx$ の $y$ は、座標・積分の変数のまま。
+    名前を付けた行 $V=\pi\int_0^1y^2dx$・$a=y(3)$ を使うほかの行（$V-\frac\pi5=0$ など）でも同じ値になる
+  - **運動の量**: $x(t)=\cos t$・$y(t)=\sin t$ の下で決めた $E(t)=\frac12x'(t)^2+\frac12x(t)^2$・$A(t)=x(t)y'(t)-x'(t)y(t)$・$v(t)=\sqrt{x'(t)^2+y'(t)^2}$ は t の関数の定義。$E'(t)=0$・$A(t)=1$・$v(1)$ が使える
   - **角の書き方** $\sin(2k+1)x$・$\cos\left(n+\frac12\right)\theta$・$\sin(n+1)\pi x$（`core/src/angle_products.rs`）: 括弧の中が番号の文字（$n,k,m,j,l,N$）と数の和で、すぐ後ろに角の文字（$x,t,\theta,\varphi,u$）が並ぶときは、角の全体 $\sin((2k+1)x)$ と読み、注を付ける。
     $\sin(x)x$・$\sin(2)x$・$\sin(a+b)x$ と、$\cdot$ を書いた $\sin(n+1)\cdot x$ は積のまま。
   - **三角関数の和と積の公式**（`core/src/judge/climbing.rs`）: $\frac12+\sum_{k=1}^n\cos kx=\frac{\sin(n+\frac12)x}{2\sin\frac x2}$・$\prod_{k=1}^n\cos\frac x{2^k}=\frac{\sin x}{2^n\sin\frac x{2^n}}$・$\sum_{k=0}^nr^k\cos kx=\dots$ は、番号の帰納法で（初めの番号の値と、番号を 1 増やしたときの差を、文字のまま比べる）。
@@ -3754,6 +3757,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   部分和は Σ と組み合わせる（`s_{n}=\sum_{k=1}^{n}a_{k}`）。
   数列の行の「項の表」で、表示範囲の添字・値・規則に代入した添字を確認できる（開いているかは保存・共有リンクに残る）。
   **一般項**: 定数係数の線形の漸化式（`a_{n+2}=a_{n+1}+a_n` と初項の行 `a_0=0`・`a_1=1`）なら、行の右下に一般項を出す（厳密値の設定が入のとき）。
+  漸化式の行と一般項の行（$F_{n+2}=F_{n+1}+F_n$ と $F_n=\frac{\varphi^n-\psi^n}{\sqrt5}$、$B_{n+1}=\sum\binom nkB_k$ と $\frac1e\sum\frac{k^n}{k!}$）を並べると、どちらの行も点を描き、「どの番号でも同じ（真）」か、違えば違う番号と両方の値を言う
   特性方程式の根（4 次まで根号で。重根は $(A+Bn)r^n$、複素数の根は $\rho^n\cos n\theta$ の実数の形）と、右辺の多項式 × 等比の部分（`a_{n+1}=2a_n+2^n`）を、初項から計算した項に合わせて決める。
   漸化式から直接計算した 30 項と値が合うことを確かめてから出す。係数が $n$ の式・線形でない漸化式・連立の漸化式は出さない
   場合分けの条件が項ごとに決まる漸化式では、当てはまる式だけを使う。たとえば $a_0=1$ と $a_n=a_{n-1}+2$ を一つの場合分けに書ける。
@@ -4656,6 +4660,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       （有理関数 × $\cos$・$\sin$ はジョルダンの補題、実軸の上の 1 位の極は主値の半分の留数）。
       ガウス関数との積 $\int_{-\infty}^\infty\cos(ax)\,e^{-bx^2}dx=\sqrt{\frac\pi b}\,e^{-a^2/(4b)}$（$b\le0$ は発散）は、指数に直して平方完成で（`core/src/exact/fourier.rs`）
       根号の中が $c(1\pm\cos\theta)$・$c(1\pm\sin\theta)$ になる積分（転がる円の跡の長さ $\int_0^{2\pi}\sqrt{(1-\cos t)^2+\sin^2t}\,dt=8$・ハート形）は、半角の公式で絶対値に直して求める（`core/src/exact/half_angle.rs`）。
+      根号の中の平方の因子も外す。角の倍数の和に直すと $1\pm\cos k\theta$ になる式（星形の曲線の長さ 6、三つ葉の内サイクロイドの長さ 16）、
+      多項式と分数式（$\int_{-1}^1\sqrt{t^2+t^4}\,dt$、球の表面積 $2\pi\int_{-1}^1f\sqrt{1+f'^2}\,dx=4\pi$）、$e^{-2t}$、$1+\tan^2x$
       偶関数の $[0, \infty)$ は半分。周期 $2\pi$ の三角関数の有理式（$\int_0^{2\pi}\frac{d\theta}{(2+\sin\theta)^2} = \frac{4\sqrt3\,\pi}{9}$）は $z = e^{i\theta}$ と置いて単位円の中の留数
   - **形を指定する命令**（文書 8 の SC2）: `\operatorname{factor}\left(x^4-1\right)` → $(x-1)(x+1)(x^2+1)$、`\operatorname{factor}\left(2^{32}+1\right)` → $641 \cdot 6700417$、
     `\operatorname{expand}\left(\left(x+1\right)^3\right)` → $x^3+3x^2+3x+1$、`\operatorname{apart}\left(\frac{x}{x^2-3x+2}\right)` → $\frac{2}{x-2}-\frac{1}{x-1}$（部分分数）。
@@ -7302,6 +7308,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
   | 定義 | 使う行 | 意味 |
   |---|---|---|
   | $T(f,x)=f(f(x))+1$ | $y=T(\sin,x)$・$T(g,2)$ | 関数を渡す |
+  | $J(f)=\int_0^1f'(x)^2dx$・$B(f,g)=\int_{-1}^1fg\,dx$ | $J(x^2)=\frac43$・$B(x,x^2)=0$ | 文字 1 つの式を渡すと、関数 $x\mapsto x^2$（変数によく使う x・t・s・u・y・θ で、決めていない文字のとき） |
   | $D(f)(x)=f(x+1)-f(x)$ | $y=D(g)(x)$・$y=D(D(g))(x)$ | 関数を渡すと関数が返る |
   | $B(d,c,r)=\{p\mid d(p,c)<r\}$ | $B(d,(0,0),2)$・$B(d,(0,0,1),2)$ | 距離と中心（点）を渡す。平面か空間かは、渡した点で決まる |
   | $P(f,S)=\{x\mid f(x)\in S\}$ | $P(g,[1,4])$ | 集合を渡す |
@@ -8009,7 +8016,7 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | 「$(1,0)$ は $f$ の臨界点」・「$f$ は $(0,0)$ で微分可能」（連続）・$\lim_{h\to0}\frac{\lvert f(a+h)-f(a)-Df(a)h\rvert}{\lvert h\rvert}=0$・$\exists\delta>0\,\forall p\in\mathbb R^2\ (\lvert p-a\rvert<\delta\Rightarrow f(p)\ge f(a))$ | 2・3 変数の関数でも。微分可能は、偏微分係数と、一次近似との差の極限で決める（値を注に書く） |
 | $\nabla^2f(x,y)=\begin{pmatrix}2&0\\0&6\end{pmatrix}$ | 行列と比べた $\nabla^2f$ は、ラプラシアンでなくヘッセ行列 |
 | $D=\{T(u,v)\mid0\le u\le1,0\le v\le1\}$ の行の下の $\iint_Df(x,y)\,dx\,dy$ | $T$ が 1 次式なら、変数変換 $\lvert\det DT\rvert$ で正確な値にする（`core/src/property_words/regions.rs`）。1 次式でなければ数値の積分 |
-| $\kappa_c(t)$・$\tau_c(t)$（$c(t)=(\dots)$ の曲率・捩率）・$K_S(u,v)$・$H_S(u,v)$（$S(u,v)=(\dots)$ のガウス曲率・平均曲率。$z=f(x,y)$ のグラフなら $K(f)$・$H(f)$）・$\kappa(c)=\frac12$（どの $t$ でも） | $\frac{\lvert c'\times c''\rvert}{\lvert c'\rvert^3}$・$\frac{(c'\times c'')\cdot c'''}{\lvert c'\times c''\rvert^2}$・$\frac{LN-M^2}{EG-F^2}$・$\frac{EN-2FM+GL}{2(EG-F^2)}$（法線は $S_u\times S_v$）と同じ（`core/src/property_words/curves.rs`）。$\kappa$・$\tau$・$K$・$H$ を行で決めていれば、そちら |
+| $\kappa_c(t)$・$\tau_c(t)$（$c(t)=(\dots)$ の曲率・捩率。曲線・曲面が 1 つだけなら、名前を略した $\kappa(0)=\frac12$・$\forall t\ \tau(t)=\frac12$・$K(0,0)=-4$ も）・$K_S(u,v)$・$H_S(u,v)$（$S(u,v)=(\dots)$ のガウス曲率・平均曲率。$z=f(x,y)$ のグラフなら $K(f)$・$H(f)$）・$\kappa(c)=\frac12$（どの $t$ でも） | $\frac{\lvert c'\times c''\rvert}{\lvert c'\rvert^3}$・$\frac{(c'\times c'')\cdot c'''}{\lvert c'\times c''\rvert^2}$・$\frac{LN-M^2}{EG-F^2}$・$\frac{EN-2FM+GL}{2(EG-F^2)}$（法線は $S_u\times S_v$）と同じ（`core/src/property_words/curves.rs`）。$\kappa$・$\tau$・$K$・$H$ を行で決めていれば、そちら |
 | $y(x)=e^{2x}$ の行の下の $\forall x\ (y''(x)-3y'(x)+2y(x)=0)$・$x'(t)=y(t)\land y'(t)=x(t)$ | 決めた関数を入れた等式。微分方程式 1 つだけの行は解の図のままで、決めた $y$ がその解かを注に書く |
 | $\exists B\,(AB=I)$・$\forall B\,(AB=BA)$・$\exists B\,(A=B^2)$（$A$ は一覧の行列） | 範囲を書かない $B$ は、$A$ と掛けるか行列の等式にしか合わないとき、同じ大きさの行列の全体を動く（読んだ大きさを注に書く）。$\exists M\,\forall v\,(\lvert Av\rvert\le M\lvert v\rvert)$ の $M$ は数のまま |
 | $U+V=\mathbb R^3$・$\ker T=\{t(1,-1,1)\mid t\in\mathbb R\}$・$\operatorname{Im}A=\{s(1,2)\mid s\in\mathbb R\}$・$\{u+v\mid u\in U,v\in V\}$（$U=\{(x,y,z)\mid z=0\}$ など） | 1 次の条件・動く文字で書いた部分空間は、基底を求めて比べる |

@@ -72,6 +72,24 @@ fn mentions(e: &Expr, name: &str) -> bool {
     hit.get()
 }
 
+/// 一般項で決めた数列が漸化式を満たすこと。項を一般項に替えて、終わりの無い和の等式として（[`super::endless_swap`]）。
+/// 別に決めた初めの項があれば、一般項の値と厳密に同じときだけ
+pub(super) fn kept(f: &Formula, params: &Params) -> bool {
+    let Formula::Quant { exists: false, body, .. } = f else { return false };
+    let Formula::Chain(c) = &**body else { return false };
+    let Some(Expr::Index { name, .. }) = c.exprs.first() else { return false };
+    let fixed: Vec<(i64, f64)> = params.iter().filter_map(|(p, v)| {
+        let (head, digits) = crate::expand::split_subscript(p)?;
+        (head == name).then(|| Some((digits.parse().ok()?, if v.im == 0.0 { v.re } else { f64::NAN })))?
+    }).collect();
+    let agrees = |(k, v): &(i64, f64)| {
+        let term = super::induction::opened(&Expr::Index { name: name.clone(), index: Box::new(Expr::Num(*k as f64)) });
+        let gap = Expr::Bin(BinOp::Sub, Box::new(term), Box::new(Expr::Num(*v)));
+        exact(*v).is_some() && !mentions(&gap, name) && crate::complex_rows::term_of(&gap, &[], params).is_ok_and(|t| crate::exact::vanish::vanishes(&crate::exact::commands::expand(&t)))
+    };
+    fixed.iter().all(agrees) && super::endless_swap::shown(&super::induction::unfolded(f), params)
+}
+
 /// 式の中の和・積・積分の番号を、`taken` に無い文字に付け替える（番号の付いた項 $C_k$ に $g(k)$ を入れるとき、$g$ の中の $\sum_k$ と混ざらないように）
 fn apart(e: &Expr, taken: &mut Vec<String>) -> Option<Expr> {
     let failed = std::cell::Cell::new(false);

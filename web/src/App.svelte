@@ -42,7 +42,7 @@
   import { putMember } from './lib/views/putMember'
   import { sequenceRules, termOf } from './lib/sequenceTerms'
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
-  import { curveRowsFor, equationOfMotion, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
+  import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
@@ -4533,12 +4533,15 @@
     // 多変数関数の定義の行（multiRow.ts）も、f(x, y, z) = c などを頼むので同じ
     // 端が別の媒介変数の範囲を掛けた定義の行（spanRows.ts）も、P(u, …) を頼むので同じ
     const self = own && ((except.complexZ && complexSourceOf(except.latex)?.name !== undefined) || multiShown(except) !== null || spanned.uses.get(except.id)?.def !== undefined)
+    // 漸化式と一般項のように、同じ数列をもう一度書いた行があれば、どちらが先かを伝える
+    const sequence = isAux(except) || except.param ? null : sequenceDefinitionName(engineTextOf(except.latex, except.view) ?? '')
     const ranged = readsRanges(except.latex)
     const joints = new Map([...jointed.joints.values()].flatMap((j) => j.rows.map((id) => [id, j.owner] as const)))
     const declares = joints.size > 0 && !isAux(except) && except.latex !== undefined && declaredLetters(engineTextOf(except.latex, except.view)).length > 0
     // 行ごとの文（1 回の呼び出しの中では変わらないので、1 度だけ引く）
     const texts = items.map((it) => (isAux(it) ? null : engineTextOf(it.latex, it.view)))
     const companion = (text: string | null) => isCompanionRow(text) || isLagInput(text, lags) || (ranged && isRangeRow(text))
+    const again = sequence !== null && items.some((it, k) => it !== except && !it.param && texts[k] !== null && sequenceDefinitionName(texts[k]) === sequence)
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
     // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
     if (cliffordContext === UNITS_RULE && !isAux(except) && !except.param) out.push(UNITS_RULE)
@@ -4550,7 +4553,7 @@
     for (const [k, it] of items.entries()) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
-      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self) || (!defNameOf(it) && (isAux(it) || !companion(texts[k])))) continue
+      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self && !again) || (!defNameOf(it) && (isAux(it) || !companion(texts[k])))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       // 1 つの図に合わせた行 ζ = 3e^{it} は、宣言の行 (ζ,η)∈ℂ² の文字を決めた定義ではない
@@ -4571,6 +4574,11 @@
         const named = writtenAsFunction(items[k].latex, rows[k]!)
         if (named !== null && !out.includes(named)) out.push(named)
       }
+    }
+    // 使う定義 V=π∫y²dx・a=y(3) の y を決める行も（views/curveRows.ts）
+    if (!isAux(except) && !except.param) {
+      const rows = items.map((it, k) => (it.param || it.boolean || shadowedDefs[it.id] ? null : texts[k]))
+      for (const k of graphsOfDefinitions(rows, out)) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
     // 決めていない関数の条件の行 f''(x)=-f(x)（views/formalRows.ts）
     if (!isAux(except) && !except.param) {

@@ -332,20 +332,24 @@ fn unfinished_work_is_told_and_continued() {
             .unwrap_or_else(|_| panic!("描けない"))
     };
     let before = graph_core::timing::work_slice();
-    // 速い機械でも一度に終わらない短さ（5 ミリ秒では、CI で描き終えることがあった）
-    graph_core::timing::set_work_slice(0.2);
-    let mut last = draw();
-    let told = last.unfinished();
-    let mut rounds = 1;
-    while !last.unfinished().is_empty() {
-        rounds += 1;
-        assert!(rounds < 5000, "終わらない");
-        last = draw();
-    }
+    graph_core::timing::set_work_slice(5.0);
+    // 見るたびに 1 ミリ秒進む時計（本当の時計では、速い機械が 1 回で描き終えることがあった）
+    let (told, last) = graph_core::timing::with_test_clock(1.0, || {
+        let mut last = draw();
+        let told = last.unfinished();
+        let mut rounds = 1;
+        while !last.unfinished().is_empty() {
+            rounds += 1;
+            assert!(rounds < 5000, "終わらない");
+            last = draw();
+        }
+        (told, last)
+    });
     graph_core::timing::set_work_slice(before);
     assert!(told.contains("本まで"), "{told}");
     // 区切って進めた絵は、一度に計算した絵と同じ
     let whole = Sheet::new(&[row]).scene(0);
+    let mut last = last;
     let data = last.take_scene_data();
     assert!(data.len() > whole.lines[0].points.len());
     assert!(data.iter().zip(&whole.lines[0].points).all(|(a, b)| *a == *b as f32 || (a.is_nan() && b.is_nan())));

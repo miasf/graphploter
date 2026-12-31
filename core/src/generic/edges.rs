@@ -214,22 +214,33 @@ fn integrated(line: &str) -> Option<String> {
     Some(out)
 }
 
+/// 引数を略した y のある行を、$y(x)$ と書いた行に（[`integrated`]）。定義の行 $V=\pi\int_0^1y^2dx$ を $V(y)=\dots$ と読む段より先に通す
+pub(super) fn spelled(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    if rows.first().is_none_or(|r| r.trim() != "0") {
+        SHORT.set(false);
+    }
+    let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
+    if !all().any(|l| integrated(l).is_some()) || !graphs(src, params).iter().any(|g| g.0 == 'y') || all().any(|l| moving(l).contains(&'y')) {
+        return None;
+    }
+    let put = |l: &str| integrated(l).unwrap_or_else(|| l.to_string());
+    let new = src.lines().map(put).collect::<Vec<_>>().join("\n");
+    SHORT.set(rows.iter().any(|r| integrated(r).is_some()) || src.lines().any(|l| integrated(l).is_some() && crate::parser::definition_head(l).is_some_and(|h| rows.iter().any(|r| crate::generic::uses(r, &h.0)))));
+    rows.iter_mut().for_each(|r| *r = put(r));
+    Some(new)
+}
+
 /// グラフの行の値を使う行があれば、書き直した一覧（関数の行を足す）
 fn valued(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
-    if !all().any(|l| l.contains("y(") || l.contains("z(") || l.contains("y (") || l.contains("z (") || l.contains("'(") || l.contains("@int(x,")) {
+    if !all().any(|l| l.contains("y(") || l.contains("z(") || l.contains("y (") || l.contains("z (") || l.contains("'(")) {
         return None;
     }
     // 微分方程式の行があれば、y(0)=1 は条件
     let graphs: Vec<_> = graphs(src, params).into_iter().filter(|g| !all().any(|l| moving(l).contains(&g.0))).collect();
     let own = |l: &str| head(l).is_some_and(|(n, args, _)| graphs.iter().any(|g| n == g.0.to_string() && args == g.1));
-    let curve = graphs.iter().any(|g| g.0 == 'y');
-    let short = |l: &str| if curve { integrated(l) } else { None };
-    let put = |l: &str| if own(l) { l.to_string() } else { values(&short(l).unwrap_or_else(|| l.to_string()), &graphs) };
+    let put = |l: &str| if own(l) { l.to_string() } else { values(l, &graphs) };
     let mut new: Vec<String> = src.lines().map(put).collect();
-    if rows.iter().any(|r| short(r).is_some()) {
-        SHORT.set(true);
-    }
     let read: Vec<String> = rows.iter().map(|r| put(r)).collect();
     let mut hit = false;
     for (name, args, body) in &graphs {
@@ -254,10 +265,6 @@ fn is_edge_row(line: &str) -> bool {
 
 /// 式の一覧と、これから読む行を書き直す（当てはまる行が無ければ None）
 pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    // 読み替えた一覧の、続きの読みでは消さない
-    if rows.first().is_none_or(|r| r.trim() != "0" && !r.contains(MARK)) {
-        SHORT.set(false);
-    }
     if let Some(new) = valued(src, rows, params) {
         return Some(rewrite(&new, rows, params).unwrap_or(new));
     }

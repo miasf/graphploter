@@ -1619,7 +1619,11 @@ pub(crate) fn fraction_of(e: &Expr, params: &Params) -> Option<crate::exact::num
 
 /// 漸化式で決まる数列の、どの番号でもの等式の真偽（[`recurring`]）
 pub(crate) fn sequence_claim(f: &Formula, params: &Params) -> Option<bool> {
-    recurring::decide(f, params).map(|d| d.0)
+    recurring::decide(f, params).map(|d| d.0).or_else(|| given_form::shown(f, params).then_some(true)).or_else(|| {
+        // n で成り立てば n + 1 でも成り立つ（無理数の公比の一般項）
+        let step = induction::by_induction(f, params)?;
+        matches!(decide(&step, params)?.0, Answer::Known(true, _)).then_some(true)
+    }).or_else(|| given_form::kept(f, params).then_some(true))
 }
 
 /// 番号の式 cn + d の (c, d)

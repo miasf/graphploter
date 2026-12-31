@@ -67,6 +67,11 @@ fn an_integral_of_y_reads_the_graph_row() {
             assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{head} {row}: {k}");
         }
     }
+    // 名前を付けた体積 V=π∫y²dx と、それを使う行
+    for (row, truth) in [("V-((pi)/(5))=0", true), ("V-((pi)/(4))=0", false)] {
+        let k = kind(&["y=x^(2)", "V= pi @int(x,0,1)(y^(2))", row]);
+        assert!(k.starts_with(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), "{row}: {k}");
+    }
     for rows in [&["y=x^(2)", "y=@int(x,0,1)(xy)"][..], &["@int(x,0,1)(y) =((1)/(3))"], &["y=x^(2)", "y=x+1", "@int(x,0,1)(y) =((1)/(3))"]] {
         let k = kind(rows);
         assert!(k.starts_with("陰関数"), "{rows:?}: {k}");

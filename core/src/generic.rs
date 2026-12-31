@@ -706,6 +706,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);
     let src = angled.as_deref().unwrap_or(src);
+    // y=x² の行がある一覧の ∫_0^1 y dx は、∫_0^1 y(x) dx（generic/edges.rs）
+    let spelled = edges::spelled(src, rows, params);
+    let src = spelled.as_deref().unwrap_or(src);
     // 数学の性質を言葉で書いた行を、定義の式に（property_words.rs）。定義の式を打った行と同じ道を通すため、いちばん先に
     let worded = crate::property_words::open(src, rows, params)?;
     let src = worded.as_ref().map_or(src, |w| w.src.as_str());
@@ -1312,6 +1315,12 @@ impl<'a> World<'a> {
                 return Ok(Slot::Taken(kinds::lambda(self, &["x".into()], arg, locals)?));
             }
         }
+        // 関数を受け取る所に、文字 1 つの式を渡した J(x²): x ↦ x² を渡したのと同じ
+        let t = &self.templates[name];
+        if let Some(letter) = kinds::surely_called(&t.body, &t.params[j]).then(|| self.only_letter(arg, locals)).flatten() {
+            crate::expand::add_note(&format!("{}({}) の引数は、関数 {letter} ↦ {} と読みました", shown(name), arg.trim(), arg.trim()));
+            return Ok(Slot::Taken(kinds::lambda(self, &[letter], arg, locals)?));
+        }
         // 数か関数を、集合にしか読めない所に渡した
         let t = &self.templates[name];
         if let Some((kind, _)) = KINDS.iter().zip(&t.slots[j]).find(|(k, used)| **used && k.strict && (k.sure)(&t.body, &t.params[j])) {
@@ -1476,6 +1485,15 @@ impl<'a> World<'a> {
     /// 文が自分で束縛している文字
     pub(crate) fn bound(&self, scan: &Scan) -> BTreeSet<String> {
         scan.bound(&|n| self.params.contains_key(n) || self.defined.contains(n))
+    }
+
+    /// 数の式の、決まっていない文字がただ 1 つで、関数の変数によく使う文字なら、その文字
+    fn only_letter(&self, arg: &str, locals: &[String]) -> Option<String> {
+        let s = Scan::new(arg)?;
+        let numeric = !s.outside(|t| matches!(t, Tok::Sym(_) | Tok::LMat | Tok::Rel(_) | Tok::Compose | Tok::Prime | Tok::Comma));
+        let free = self.local_letters(&s);
+        let [v] = free.as_slice() else { return None };
+        (numeric && matches!(v.as_str(), "x" | "t" | "s" | "u" | "y" | "theta") && !locals.contains(v) && !s.names().iter().any(|n| locals.contains(n))).then(|| v.clone())
     }
 
     /// 文の中の文字のうち、スライダーでも定義でもないもの（呼び出した所だけの文字と、座標）

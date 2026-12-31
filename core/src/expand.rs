@@ -76,7 +76,7 @@ pub const MAX_NODES: usize = 1_500_000;
 /// 数になる項は今までどおり 10,000 項までたどれる
 pub const MAX_SYMBOLIC_TERM_DEPTH: usize = 500;
 /// Σ・Π の項の数の上限
-const MAX_TERMS: usize = 2_000;
+pub(crate) const MAX_TERMS: usize = 2_000;
 /// 有限集合の直積の点を、並べて足す個数（これより多い点の和は、[`crate::exact::cube`] が並べずに足す。厳密値の道の項の数の上限 10,000 より小さく）
 const LISTED_POINTS: usize = 1 << 13;
 /// 座標の入る ∞ までの和（[`Expander::truncated_sum`]）の 1 行の時間の目安 [ms]（文書 8 の LM5）

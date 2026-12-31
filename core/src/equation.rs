@@ -5904,7 +5904,8 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
     if to < from {
         return Ok(Some(Plot::Multi(Vec::new())));
     }
-    let Some(terms) = crate::expand::sequence_terms(&head, from, to, params)? else {
+    let own = crate::discrete::letters::written_again(&head, &row.rhs, first, from, to, params);
+    let Some(terms) = own.map_or_else(|| crate::expand::sequence_terms(&head, from, to, params), |t| Ok(Some(t)))? else {
         // 項が座標を含む（関数の列）: 点は描かない
         crate::expand::mark_def_line(name, None);
         return Ok(Some(Plot::Multi(Vec::new())));

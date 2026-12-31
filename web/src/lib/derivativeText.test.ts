@@ -59,6 +59,9 @@ check('小数部分は変えない', text(raw`y=\{x\}`), 'y=@fracpart(x)')
 
 // 条件の後ろの (∀x)
 const set = (latex: string) => bare(latexToSetText(latex))
+// x(t) を使う t の関数の定義は、書いたまま（微分方程式 x'(t)=y(t) は x'=y）
+check('エネルギー', set(raw`E(t)=x'(t)^2+x(t)^2`), "E(t)=x'(t)^(2)+x(t)^(2)")
+check('微分方程式', set(raw`x'(t)=-2x(t)`), "x'=-2x")
 check('後ろの ∀', set(raw`\{s\mid f(x)\ge f(a)+s(x-a)\ (\forall x)\}`), '⦃s∣@forall(x)f(x)>=f(a)+s(x-a)⦄')
 check('範囲つき', set(raw`\{s\mid f(x)\ge sx\ (\forall x\in[0,1])\}`), set(raw`\{s\mid \forall x\in[0,1],f(x)\ge sx\}`))
 check('前の ∀ は変えない', set(raw`\{s\mid \forall x\in\mathbb{R},f(x)\ge sx\}`), '⦃s∣@forall(x)f(x)>=sx⦄')

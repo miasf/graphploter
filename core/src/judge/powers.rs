@@ -63,6 +63,8 @@ impl Laws<'_> {
                 _ => None,
             },
             Expr::Bin(BinOp::Mul, a, b) => Some(self.least(a)? * self.least(b)?).filter(|_| self.natural(a) && self.natural(b)),
+            // 1 以上の整数の、0 以上の整数乗は 1 以上の整数
+            Expr::Bin(BinOp::Pow, a, k) => Some(1.0).filter(|_| self.natural(k) && self.least(a).is_some_and(|l| l >= 1.0)),
             _ => None,
         }
     }
@@ -74,6 +76,7 @@ impl Laws<'_> {
             Expr::Var(v) => matches!(self.kind(v), Some(Kind::Natural | Kind::Whole)),
             Expr::Neg(a) => self.whole(a),
             Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => self.whole(a) && self.whole(b),
+            Expr::Bin(BinOp::Pow, a, k) => self.whole(a) && self.natural(k),
             _ => false,
         }
     }
@@ -136,6 +139,8 @@ impl Laws<'_> {
             Expr::Neg(a) => self.real(a),
             Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => self.real(a) && self.real(b),
             Expr::Bin(BinOp::Div, a, b) => self.real(a) && self.positive(b),
+            Expr::Bin(BinOp::Pow, a, k) => self.positive(a) && self.real(k) || self.real(a) && self.natural(k),
+            Expr::Call(Func::Exp, a) => self.real(&a[0]),
             _ => false,
         }
     }
@@ -217,19 +222,22 @@ impl Laws<'_> {
         let (mut p, mut q) = (Vec::new(), Vec::new());
         self.open(a, &Expr::Num(1.0), &mut p)?;
         self.open(b, &Expr::Num(1.0), &mut q)?;
-        let mut sums: Vec<(Expr, Expr)> = Vec::new();
-        for (base, k) in p.into_iter().chain(q.into_iter().map(|(b, k)| (b, neg(k)))) {
-            match sums.iter_mut().find(|s| s.0 == base) {
-                Some(s) => s.1 = add(s.1.clone(), k),
-                None => sums.push((base, k)),
-            }
+        // 底ごとの、左辺の指数・右辺の指数
+        let mut sums: Vec<(Expr, [Expr; 2])> = Vec::new();
+        for (side, (base, k)) in p.into_iter().map(|f| (0, f)).chain(q.into_iter().map(|f| (1, f))) {
+            let at = sums.iter().position(|s| s.0 == base).unwrap_or_else(|| {
+                sums.push((base, [Expr::Num(0.0), Expr::Num(0.0)]));
+                sums.len() - 1
+            });
+            sums[at].1[side] = add(sums[at].1[side].clone(), k);
         }
         let names: Vec<String> = self.letters.iter().map(|l| l.0.clone()).collect();
         // 角の差は、係数がどれも偶数なら、いつも 2π の整数倍
         let even = |k: &Expr| self.linear(k).is_some_and(|c| c.iter().all(|c| (c.clone() / Rat::from(2i64)).is_int()));
-        Some(sums.iter().all(|(b, k)| match b {
-            Expr::Var(v) if v == TURN => even(k),
-            _ => crate::discrete::letters::proved(k, &Expr::Num(0.0), &names, &[], self.params),
+        Some(sums.iter().all(|(b, [l, r])| match b {
+            Expr::Var(v) if v == TURN => even(&add(l.clone(), neg(r.clone()))),
+            // 指数の中の累乗 $2\cdot2^{n-1}=2^n$ も、同じ法則で
+            _ => crate::discrete::letters::proved(&add(l.clone(), neg(r.clone())), &Expr::Num(0.0), &names, &[], self.params) || raised(l, &self.letters) && self.same(l, r) == Some(true),
         }))
     }
 }
@@ -268,6 +276,11 @@ pub(super) fn shown(f: &Formula, params: &Params) -> bool {
                 None | Some(SetE::Numbers('ℤ')) => Kind::Whole,
                 Some(SetE::Numbers('ℝ' | 'ℚ')) => Kind::Real,
                 Some(SetE::Numbers('ℕ')) => Kind::Natural,
+                Some(SetE::Inter(a, b)) => match (&**a, &**b) {
+                    (SetE::Numbers('ℤ' | 'ℕ'), SetE::Interval { lo, .. }) | (SetE::Interval { lo, .. }, SetE::Numbers('ℤ' | 'ℕ')) if above(lo, false) && lo.infinity_sign().is_none() => Kind::Natural,
+                    (SetE::Numbers('ℤ' | 'ℕ'), SetE::Interval { .. }) | (SetE::Interval { .. }, SetE::Numbers('ℤ' | 'ℕ')) => Kind::Whole,
+                    _ => return None,
+                },
                 Some(SetE::Interval { lo, lo_open, .. }) if lo.infinity_sign().is_none() && above(lo, *lo_open) => Kind::Positive,
                 Some(SetE::Interval { .. }) => Kind::Real,
                 _ => return None,
@@ -307,12 +320,20 @@ mod tests {
             "@forall(a∈(0,∞)) @forall(n∈ℕ) sqrt(a)^(n)=a^(n/2)",
             "@forall(x) @forall(n∈ℕ) x^(n)=x*x^(n-1)",
             "@forall(x) @forall(n∈ℕ) @diff(x) x^(n)=n*x^(n-1)",
+            "@forall(n∈ℕ) (2^(2^(n-1)))^(2)=2^(2^(n))",
+            "@forall(n∈ℤ∩[1,∞)) (2^(2^(n-1)))^(2)=2^(2^(n))",
+            "@forall(n∈ℕ) 4^(3^(n))=2^(2*3^(n))",
+            "@forall(x) @forall(n∈ℕ) (x^(2^(n)))^(2)=x^(2^(n+1))",
         ] {
             assert!(told(s), "{s}");
         }
         for s in [
             "@forall(m∈ℕ) @forall(n∈ℕ) @forall(a) a^(m)*a^(n)=a^(m n)",
             "@forall(n∈ℕ) 2^(n)*3^(n)=5^(n)",
+            "@forall(n∈ℕ) (2^(2^(n)))^(2)=2^(2^(n)+1)",
+            "@forall(n∈ℕ) (2^(2^(n)))^(2)=2^(4^(n))",
+            // 0^0・底が負の半分の指数
+            "@forall(x) @forall(n∈ℤ) (x^(2^(n)))^(2)=x^(2^(n+1))",
             "@forall(x) @forall(n∈ℕ) @diff(x) x^(n)=n*x^(n)",
             "@forall(x) @forall(n∈ℕ) x^(n)=x^(2)*x^(n-2)",
             "@forall(x) @forall(n∈ℕ) @forall(m∈ℕ) x^(n)=x^(m)*x^(n-m)",

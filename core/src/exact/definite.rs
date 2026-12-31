@@ -742,7 +742,9 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     // 根号の中が 1 ± cos θ・1 ± sin θ の定数倍（曲線の長さ）は、半角の公式で絶対値に
     if !complex {
         if let Some(g) = super::half_angle::opened(f, x) {
-            return definite(&g, x, a, b, asm);
+            if let Ok(v) = definite(&g, x, a, b, asm) {
+                return Ok(v);
+            }
         }
     }
     if let Some(v) = table(f, x, a, b)? {

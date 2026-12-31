@@ -579,8 +579,23 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
         match verdict {
             Ok(true) => {}
             Ok(false) => {
+                let gap = exact.and_then(|(_, gap)| gap).filter(|d| d.is_finite() && *d != 0.0);
+                // 厳密な差と合わない値（数値で求めた極限の 14 桁目のずれ）は、数で書いた辺と差から求め直す
+                let number = |j: usize| {
+                    let text = if j == 0 { &link.l_text } else { &link.r_text };
+                    text.chars().any(|c| c.is_ascii_digit()) && text.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | ' ' | '(' | ')'))
+                };
+                let (mut a, mut b) = (*a, *b);
+                if let Some(d) = gap.filter(|d| a.im == 0.0 && b.im == 0.0 && (a.re - b.re - d).abs() > 1e-15 * (a.re.abs() + b.re.abs())) {
+                    if number(1) {
+                        a.re = b.re + d;
+                    } else if number(0) {
+                        b.re = a.re - d;
+                    }
+                }
+                let (a, b) = (&a, &b);
                 let (ta, tb) = pair_text(*a, *b);
-                let gap = exact.and_then(|(_, gap)| gap).filter(|d| d.is_finite() && *d != 0.0).map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
+                let gap = gap.map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
                 let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };
                 // 丸めた値を = で書いた行（π = 3.14159…）
                 let hint = if link.rel == Rel::Eq && link.has_decimals() && near(*a, *b) { "。丸めた値なら ≈ で" } else { "" };

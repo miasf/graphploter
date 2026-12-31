@@ -111,6 +111,16 @@ export function writtenAsFunction(latex: string, source: string): string | null 
   return s !== null && s[0] === 'y' && /^\s*y\s*(?:\\left)?\s*\(\s*x\s*(?:\\right)?\s*\)\s*=/.test(latex) ? `y(x)=${s[1]}` : null
 }
 
+/** 渡す定義の行 `V=π∫y²dx`・`a=y(3)` が値を使う、グラフの行の番号（微分方程式の行があれば、y は解なので渡さない） */
+export function graphsOfDefinitions(rows: (string | null)[], definitions: string[]): number[] {
+  if (rows.some(equationOfMotion)) return []
+  const used = definitions.filter((d) => !isCurveRow(d) && !equationOfMotion(d)).flatMap(valueLetters)
+  return (['y', 'z'] as const).filter((name) => used.includes(name)).flatMap((name) => {
+    const graphs = rows.map((_, k) => k).filter((k) => isCurveRow(rows[k]) && sides(rows[k])![0] === name && moving(rows[k]) === null)
+    return graphs.length === 1 ? graphs : []
+  })
+}
+
 /** 行 `at` の導関数の y を決める行の番号（rows は計算エンジンの式の文。使わない行は null） */
 export function curveRowsFor(rows: (string | null)[], at: number): number[] {
   const own = rows[at] ?? null
