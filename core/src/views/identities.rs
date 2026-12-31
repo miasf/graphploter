@@ -47,6 +47,11 @@ fn special(e: &Expr) -> bool {
     hit.get()
 }
 
+/// 決めた関数の 2 つ目の行 $W(x)=1$ か。複素関数 $f(z)=z^2+3$ は、今までどおり点を求める方程式
+fn repeated(source: &str) -> bool {
+    source.contains('(') && !source.contains("(z)") && crate::expand::repeated_definition(source)
+}
+
 /// 等式の両辺（決める行・関係の 2 つある行・集合や論理のある行は None）
 fn sides(source: &str) -> Option<(Expr, Expr)> {
     // J_1(x)+J_3(x)=4J_2(x)/x・P_2(x)=(3x²−1)/2 は、特殊関数についての主張。決めた関数の 2 つ目の行 W(x)=1 も
@@ -54,7 +59,7 @@ fn sides(source: &str) -> Option<(Expr, Expr)> {
         let read = |s: &str| crate::parser::parse_with(s.trim(), &crate::expand::names()).ok();
         source.split_once('=').and_then(|(l, r)| Some((read(l)?, read(r)?))).is_some_and(|(l, r)| (special(&l) || special(&r)) && !crate::expand::definition_line(&l).is_some())
     };
-    let again = source.contains('(') && crate::expand::repeated_definition(source) || source.contains('_') && claims();
+    let again = repeated(source) || source.contains('_') && claims();
     if !(again || source.contains('\'') || MARKS.iter().any(|m| source.contains(m)) || finite(source)) || source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈']) {
         return None;
     }
@@ -259,7 +264,7 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         .collect();
     if verdicts.iter().all(|v| matches!(v, Zero::Always(_))) {
         // ∇・Δ だけの等式の真は、値の無い点まで言う道（`claim/vectors.rs`）へ
-        if !sums && !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) {
+        if !sums && !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) && !repeated(row.source) {
             return None;
         }
         let now = if verdicts.iter().any(|v| matches!(v, Zero::Always(true))) { "スライダーの今の値で、" } else { "" };

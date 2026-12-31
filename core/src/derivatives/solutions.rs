@@ -35,15 +35,37 @@ fn moves(s: &Scan, n: &str) -> bool {
     })
 }
 
-/// 名前を決める行 $G(x)=x-\frac{f(x)}{f'(x)}$・$y=f'(c)(x-c)+f(c)$ か（同じ名前をほかの行が決めていれば、その名前についての主張。y・z の行は、いつも曲線・曲面）
+/// 名前を決める行 $G(x)=x-\frac{f(x)}{f'(x)}$・$y=f'(c)(x-c)+f(c)$ か（同じ名前をほかの行が決めていれば、その名前についての主張。y・z の行は、右辺に $y'$ が無ければ曲線・曲面）
 fn defining(line: &str, sheet: &Sheet) -> bool {
-    crate::generic::left_name(line).is_some_and(|n| matches!(n.as_str(), "y" | "z") || !sheet.lines.iter().any(|l| l.trim() != line.trim() && crate::generic::left_name(l).as_deref() == Some(&n)))
+    crate::generic::left_name(line).is_some_and(|n| matches!(n.as_str(), "y" | "z") && !Scan::new(line).is_some_and(|s| moves(&s, &n)) || !sheet.lines.iter().any(|l| l.trim() != line.trim() && crate::generic::left_name(l).as_deref() == Some(&n)))
+}
+
+/// $T(t)=T_a+(T_0-T_a)e^{-kt}$ の $T_a$ は、関数 T と別の定数（添字の行 $T_a=\dots$・$T_n=\dots$ があれば、そのまま）
+fn constants_apart(text: &str, sheet: &Sheet) -> String {
+    let cs: Vec<char> = text.chars().collect();
+    let (mut out, mut k) = (String::new(), 0);
+    while k < cs.len() {
+        if let [n, '_', '(', a, ')', ..] = cs[k..] {
+            let alone = k == 0 || !cs[k - 1].is_alphanumeric() && !matches!(cs[k - 1], '_' | '{');
+            let called = |l: &String| l.trim_start().starts_with(&format!("{n}("));
+            let indexed = |l: &String| l.trim_start().starts_with(&format!("{n}_"));
+            if alone && n.is_ascii_alphabetic() && a.is_ascii_alphabetic() && !matches!(a, 'x' | 'y' | 'z' | 't' | 'i' | 'j' | 'k' | 'n' | 'm') && sheet.lines.iter().any(called) && !sheet.lines.iter().any(indexed) {
+                out += &format!("{{{n}_{a}}}");
+                k += 5;
+                continue;
+            }
+        }
+        out.push(cs[k]);
+        k += 1;
+    }
+    out
 }
 
 fn curves(line: &str, sheet: &Sheet) -> Vec<Curve> {
     let own = Scan::new(line);
     let mut out: Vec<Curve> = Vec::new();
-    for l in sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line.trim() && !l.contains(|c| LOGIC.contains(c))) {
+    for given in sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line.trim() && !l.contains(|c| LOGIC.contains(c))) {
+        let l = &constants_apart(given, sheet);
         let found = curve(l).or_else(|| {
             let s = Scan::new(l)?;
             let (Some(Tok::Var(n)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) else { return None };
@@ -61,7 +83,7 @@ fn curves(line: &str, sheet: &Sheet) -> Vec<Curve> {
         if body.contains('=') || Scan::new(&body).is_none_or(|b| b.uses(&name).next().is_some()) || out.iter().any(|c| c.name == name) {
             continue;
         }
-        out.push(Curve { name, by, body, line: l.into() });
+        out.push(Curve { name, by, body, line: given.into() });
     }
     out
 }
@@ -71,8 +93,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if !line.contains(['\'']) && !line.contains("@diff(") || line.contains(|c| LOGIC.contains(c)) || line.starts_with('@') && !line.starts_with("@diff(") || line.contains("{bar_") || defining(line, sheet) {
         return Ok(None);
     }
-    let Some(s) = Scan::new(line) else { return Ok(None) };
     let all = curves(line, sheet);
+    let line = &*constants_apart(line, sheet);
+    let Some(s) = Scan::new(line) else { return Ok(None) };
     let used: Vec<&Curve> = all.iter().filter(|c| moves(&s, &c.name)).collect();
     let Some(first) = used.first() else { return Ok(None) };
     if used.iter().any(|c| c.by != first.by) || first.by.chars().count() != 1 {

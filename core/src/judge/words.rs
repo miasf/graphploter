@@ -1853,8 +1853,18 @@ const LARGER: [[f64; 9]; 5] = [
 ];
 const NUMBERS: [f64; 7] = [2.0, 1.0, -1.0, 3.0, 0.0, 0.5, -2.0];
 
+/// 文の中で、同じ因子の並ぶいちばん長い長さ（A⁴ なら 4）
+fn longest(c: &Claim) -> usize {
+    match c {
+        Claim::Both(v) | Claim::Either(v) => v.iter().map(longest).max().unwrap_or(0),
+        Claim::Not(a) => longest(a),
+        Claim::Given(a, b) => longest(a).max(longest(b)),
+        Claim::Compare(v, _) => v.words.keys().flat_map(|k| k.1.chunk_by(|a, b| a == b)).map(<[Factor]>::len).max().unwrap_or(0),
+    }
+}
+
 /// 仮定が成り立ち、結論が崩れる組。`n` は行列の大きさ
-fn counterexample(c: &Claim, letters: &Letters, n: usize) -> Option<Vec<(String, String)>> {
+fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option<Vec<(String, String)>> {
     let mut names: Vec<(String, u8)> = Vec::new();
     {
         let mut put = |n: &str, k: u8| if !names.iter().any(|x| x.0 == n) { names.push((n.into(), k)) };
@@ -1880,12 +1890,16 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize) -> Option<Vec<(String,
     names.retain(|(x, _)| letters.knows(x));
     let matrices: Vec<&String> = letters.matrices.iter().chain(&letters.vectors).chain(&letters.numbers).filter(|x| names.iter().any(|y| y.0 == **x)).collect();
     let kind = |x: &str| names.iter().find(|y| y.0 == x).map_or(0, |y| y.1);
-    let sizes: Vec<usize> = matrices.iter().map(|x| match kind(x) { 0 if n == 3 => POOL.len() + LARGER.len(), 0 => POOL.len(), 1 => 9, _ => NUMBERS.len() }).collect();
+    // 4 次より大きいときは、n 乗で初めて 0 になる行列（1 つ上の対角線に 1）と、簡単なものだけ
+    let own = match n { 0..=2 => 0, 3 => LARGER.len(), _ => 1 };
+    let pool = if n <= 3 || fixed { POOL.len() } else { 5 };
+    let sizes: Vec<usize> = matrices.iter().map(|x| match kind(x) { 0 => own + pool, 1 => 9, _ => NUMBERS.len() }).collect();
     let value = |x: &str, k: usize| -> Mat {
         match kind(x) {
-            0 if n == 3 && k < LARGER.len() => LARGER[k].chunks(3).map(<[f64]>::to_vec).collect(),
+            0 if k < own && n == 3 => LARGER[k].chunks(3).map(<[f64]>::to_vec).collect(),
+            0 if k < own => (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(j == i + 1))).collect()).collect(),
             0 => {
-                let p = POOL[if n == 3 { k - LARGER.len() } else { k }];
+                let p = POOL[k - own];
                 (0..n).map(|i| (0..n).map(|j| if i < 2 && j < 2 { p[2 * i + j] } else if i == j { p[0] } else { 0.0 }).collect()).collect()
             }
             1 => {
@@ -2002,9 +2016,10 @@ pub(crate) fn told(body: &Formula, letters: &Letters, size: &Size, params: &crat
             only.numbers.retain(|x| x != n);
         }
         if let Some(c) = claim(&mut Reader { calc: &calc, letters: &letters, bound: Vec::new() }, &body) {
-            // 大きさを決めていなければ、3 次の行列も（2 次では A² = O と A³ = O が同じ）
-            let sizes: &[usize] = if matches!(size, Size::Letter(_)) { &[2, 3] } else { &[n] };
-            if let Some((n, at)) = sizes.iter().find_map(|n| Some((*n, counterexample(&c, &only, *n)?))) {
+            // 大きさを決めていなければ、3 次の行列と、A⁴ のある文なら 4 次の行列も（n 次では Aⁿ = O と Aⁿ⁺¹ = O が同じ）
+            let fixed = matches!(size, Size::Fixed(_));
+            let sizes = if fixed { n..=n } else { 2..=longest(&c).max(3) };
+            if let Some((n, at)) = sizes.into_iter().find_map(|n| Some((n, counterexample(&c, &only, n, fixed)?))) {
                 return Some(Told { truth: false, at, partial, size: n });
             }
         }

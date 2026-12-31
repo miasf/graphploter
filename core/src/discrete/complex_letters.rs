@@ -153,7 +153,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
                 _ => title(n),
             });
         }
-        if let Some(k) = by_matrices(sides, &free, params) {
+        if let Some(k) = by_matrices(row.source, sides, &free, params) {
             return Some(Shaped::Scene(Scene::new(k)));
         }
         as_numbers(&free);
@@ -178,9 +178,11 @@ fn transformed(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
 }
 
 /// 決めていない大文字を数と読めば成り立つが、行列と読むと崩れる等式（$(A+B)^2=A^2+2AB+B^2$）: どちらと書いていないので、「真」とは言わない
-pub(super) fn by_matrices(sides: &[Expr], free: &[String], params: &Params) -> Option<String> {
+pub(super) fn by_matrices(source: &str, sides: &[Expr], free: &[String], params: &Params) -> Option<String> {
     let (capital, others): (Vec<String>, Vec<String>) = free.iter().cloned().partition(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_uppercase()));
-    if capital.len() < 2 {
+    // A,B∈ℝ と宣言した文字は、数
+    let lines = crate::high_rows::others(source);
+    if capital.len() < 2 || capital.iter().any(|n| lines.iter().any(|l| crate::declare::mentions(l, n))) {
         return None;
     }
     let at = crate::judge::words::broken(sides, &capital, &others, params)?;

@@ -86,7 +86,7 @@ fn said(kind: String) -> Drawn {
 }
 
 /// 一覧の行（これから読む行のほか）
-fn others(source: &str) -> Vec<String> {
+pub(crate) fn others(source: &str) -> Vec<String> {
     crate::expand::current_defs().views.lines().iter().map(|l| l.trim().to_string()).filter(|l| l != source.trim()).collect()
 }
 

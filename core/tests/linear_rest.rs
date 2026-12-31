@@ -29,8 +29,9 @@ fn blocks_that_do_not_fit_are_refused() {
     // A が正則でなければ、シューア補行列の等式は言わない
     let e = with(&["A=⟦1,2;2,4⟧", "B=⟦1,0;2,1⟧", "C=⟦0,1;1,1⟧", "D=⟦2,1;1,3⟧"]).error("@det ⟦A,B;C,D⟧=@det A @det(D-CA^(-1)B)");
     assert!(e.contains("逆行列はありません"), "{e}");
-    let e = with(&[A, "B=⟦2,0;0,3⟧"]).error("@det AB=-6");
-    assert!(e.contains("det(AB) と書いて"), "{e}");
+    // det AB は、積の行列式（前は「det(AB) と書いてください」の誤り）
+    assert!(with(&[A, "B=⟦2,0;0,3⟧"]).read("@det AB=-6").unwrap().contains("（真）"));
+    assert!(with(&[A, "B=⟦2,0;0,3⟧"]).read("@det AB=6").unwrap().contains("（偽）"));
 }
 
 /// もう決めた名前が左の行は、新しく打った行だけ等式。保存した行（印 `line` が無い）と、まだ決めていない名前のある分解の行は、今までのまま

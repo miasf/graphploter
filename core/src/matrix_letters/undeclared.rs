@@ -105,6 +105,25 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
     if free.is_empty() || free.len() > 4 {
         return None;
     }
+    // 仮定の行 QᵀQ = I・Sᵀ = S と、その下の行（`views/expansion/isotropy.rs`）
+    if lines.iter().copied().chain([own]).any(|l| free.iter().any(|n| super::assumes(l, n))) {
+        return None;
+    }
+    // 微分だけの項 dU/dt = A(t)U・関数の形 U(t) の U は、求める関数か、ほかの行の解
+    let sought = |n: &String| {
+        s.uses(n).any(|k| {
+            let slope = k > 0 && s.tok(k - 1) == Some(&Tok::RParen) && (0..k).any(|i| matches!(s.tok(i), Some(Tok::Op(o)) if o == "diff") && s.close(i + 1) == Some(k - 1));
+            let called = s.tok(k + 1) == Some(&Tok::LParen) && matches!(s.tok(k + 2), Some(Tok::Var(v)) if matches!(v.as_str(), "t" | "s" | "x")) && s.tok(k + 3) == Some(&Tok::RParen);
+            slope || called
+        })
+    };
+    if free.iter().any(sought) {
+        return None;
+    }
+    // A,B∈ℝ と宣言した文字は、数
+    if free.iter().any(|n| others().any(|l| crate::declare::mentions(l, n))) {
+        return None;
+    }
     // 自分の行が決める名前
     if left_name(own).is_some_and(|n| !settled(&n)) {
         return None;
@@ -204,6 +223,7 @@ pub(super) fn groups(line: &str, settled: &dyn Fn(&str) -> bool) -> Option<Strin
                     let Some((n, after)) = rest.split_once(group).filter(|(n, _)| capital(n.trim())) else { continue };
                     let Some((size, body)) = after.split_once(')').filter(|(s, _)| s.len() == 1 && s.chars().all(|c| c.is_ascii_digit())) else { continue };
                     let body = if group.ends_with(") (") { body } else { body.strip_prefix(')').unwrap_or(body) };
+                    let body = body.trim_start().trim_start_matches([',', ':']);
                     // 量化の中身は、囲む括弧の終わりまで
                     let mut depth = 0i32;
                     let end = body.char_indices().find(|(_, c)| {

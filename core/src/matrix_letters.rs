@@ -33,6 +33,40 @@ struct Letter {
     space: String,
     /// 成分の集合の字
     field: char,
+    /// 行列の群 `O(n)`・`GL_n(ℝ)` の宣言なら、群の名前
+    group: Option<&'static str>,
+}
+
+/// 行列の群の名前と、その行列 X の条件
+const GROUPS: [(&str, &str, &str); 4] = [
+    ("SO", "X^(T)X=I∧@det(X)=1", "行列式が 1 の直交行列"),
+    ("O", "X^(T)X=I", "直交行列"),
+    ("GL", "@det(X)≠0", "正則行列"),
+    ("SL", "@det(X)=1", "行列式が 1 の行列"),
+];
+
+impl Letter {
+    /// 群の条件の文
+    fn condition(&self) -> Option<String> {
+        let g = GROUPS.iter().find(|g| Some(g.0) == self.group)?;
+        Some(g.1.replace('X', &crate::generic::body::written(&self.name)))
+    }
+}
+
+/// 行列の群 `O(3)`・`{SO}(n)`・`GL_(n)(ℝ)` の、行列の全体と、群の名前
+fn group(text: &str) -> Option<(String, &'static str)> {
+    let t: String = text.chars().filter(|c| !c.is_whitespace() && !matches!(c, '{' | '}')).collect();
+    let (g, rest) = GROUPS.iter().find_map(|g| Some((g.0, t.strip_prefix(g.0)?)))?;
+    let rest = match g {
+        "GL" | "SL" => {
+            let r = rest.strip_prefix('_')?;
+            r.strip_suffix("(ℝ)").or_else(|| r.strip_suffix(",ℝ)").map(|r| r.trim_start_matches('(')))?
+        }
+        _ => rest.strip_prefix('(')?.strip_suffix(')')?,
+    };
+    let size = rest.trim_start_matches('(').trim_end_matches(')');
+    let fits = !size.is_empty() && (size.bytes().all(|b| b.is_ascii_digit()) || size.len() == 1 && size.bytes().all(|b| b.is_ascii_lowercase()));
+    fits.then(|| (if size.bytes().all(|b| b.is_ascii_digit()) { format!("M_{size}(ℝ)") } else { format!("M_({size})(ℝ)") }, g))
 }
 
 /// 行列の全体 `M_2(ℝ)`・`M_(2,3)(ℂ)`・`ℝ^(2×3)` の、実数の行列の文と、成分の集合
@@ -72,7 +106,7 @@ fn sized_letters(line: &str) -> String {
 
 /// 宣言の行 `A,B∈M_2(ℝ)`・`P∈M_2(ℝ),Q∈M_3(ℝ)` の文字
 fn read(line: &str) -> Option<Vec<Letter>> {
-    if !line.contains('∈') || !line.contains(['ℝ', 'ℂ', 'ℚ', 'ℤ']) || line.contains(['@', '⦃', '=', '∧', '⇒']) {
+    if !line.contains('∈') || !line.contains(['ℝ', 'ℂ', 'ℚ', 'ℤ', 'O']) || line.contains(['@', '⦃', '=', '∧', '⇒']) {
         return None;
     }
     let line = sized_letters(line.trim());
@@ -91,11 +125,16 @@ fn read(line: &str) -> Option<Vec<Letter>> {
             Tok::Sym('∈') => {
                 // 空間は、括弧の外の次の , まで
                 let end = (k + 2..s.len_tokens()).find(|j| s.tok(*j) == Some(&Tok::Comma) && s.around(*j).is_empty());
-                let (text, field) = space(&s.chars(s.start(k + 2), end.map_or(s.len(), |e| s.start(e))))?;
-                out.extend(waiting.drain(..).map(|name| Letter { name, space: text.clone(), field }));
+                let set = s.chars(s.start(k + 2), end.map_or(s.len(), |e| s.start(e)));
+                let (text, field, group) = match group(&set) {
+                    Some((t, g)) => (t, 'ℝ', Some(g)),
+                    None => space(&set).map(|(t, f)| (t, f, None))?,
+                };
+                out.extend(waiting.drain(..).map(|name| Letter { name, space: text.clone(), field, group }));
                 match end {
                     Some(e) => k = e + 1,
-                    None => return Some(out),
+                    // Q∈O(3) だけの行は、数の行列 S と合わせて調べる今までの道（`views/expansion/isotropy.rs`）
+                    None => return Some(out).filter(|v: &Vec<Letter>| !matches!(v.as_slice(), [l] if matches!(l.group, Some("O" | "SO")) && l.space.contains(|c: char| c.is_ascii_digit()))),
                 }
             }
             _ => return None,
@@ -163,7 +202,8 @@ fn declared(lines: &[&str], params: &Params) -> Vec<Letter> {
         out.retain(|m| m.name != l.name);
         out.push(l);
     }
-    out.retain(|l| !settled(&l.name));
+    // 群の名前をほかの行が決めていれば、その集合
+    out.retain(|l| !settled(&l.name) && l.group.is_none_or(|g| !settled(g)));
     out
 }
 
@@ -203,7 +243,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     // 宣言の行そのもの（決めた名前の A∈M_2(ℝ) は、所属の文のまま）
     for r in rows.iter_mut() {
         let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n));
-        if read(r.trim()).is_some_and(|v| v.iter().all(|l| !settled(&l.name))) {
+        if read(r.trim()).is_some_and(|v| v.iter().all(|l| !settled(&l.name) && l.group.is_none_or(|g| !settled(g)))) {
             DECLARED.with(|d| *d.borrow_mut() = r.trim().to_string());
             *r = MARK.into();
         }
@@ -282,7 +322,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         if used.is_empty() {
             continue;
         }
-        let assumed: Vec<&str> = lines.iter().copied().filter(|l| l.trim() != own && used.iter().any(|x| assumes(l, &x.name))).collect();
+        let grouped: Vec<String> = used.iter().filter_map(|l| l.condition()).collect();
+        let assumed: Vec<&str> = lines.iter().copied().filter(|l| l.trim() != own && used.iter().any(|x| assumes(l, &x.name))).chain(grouped.iter().map(String::as_str)).collect();
         if let Some(l) = used.iter().find(|l| l.field != 'ℝ') {
             // 成分の分数式の等式 1 つだけは、実数で調べれば足りる
             if !Scan::new(&text).is_some_and(|s| plain_operators(&s)) || !assumed.is_empty() {
@@ -354,7 +395,10 @@ pub(crate) fn told(source: &str, params: &Params) -> Option<String> {
             Some((r, c)) => format!("{r}×{c}"),
             None => format!("{size}×{size}"),
         };
-        let t = format!("成分が{}の {size} の行列", field(l.field));
+        let t = match GROUPS.iter().find(|g| Some(g.0) == l.group) {
+            Some(g) => format!("{size} の{}", g.2),
+            None => format!("成分が{}の {size} の行列", field(l.field)),
+        };
         if !texts.contains(&t) {
             texts.push(t);
         }
@@ -389,6 +433,12 @@ mod tests {
         // ベクトルの宣言も一緒に
         assert_eq!(row("A∈M_2(ℝ)\nx∈[-∞,∞]×[-∞,∞]", "Ax=x"), "@forall(A∈M_2(ℝ)) @forall(x∈[-∞,∞]×[-∞,∞]) Ax=x");
         assert_eq!(row("A∈M_n(ℝ)", "@tr A=1"), "@forall(A∈M_(n)(ℝ)) @tr A=1");
+        // 行列の群
+        assert_eq!(row("A∈GL_(n)(ℝ)", "@det A>0"), "@forall(A∈M_(n)(ℝ)) (((@det(A)≠0))⇒(@det A>0))");
+        assert_eq!(row("A,B∈SO(2)", "@det A=1"), "@forall(A∈M_2(ℝ)) (((A^(T)A=I∧@det(A)=1))⇒(@det A=1))");
+        assert_eq!(row("A∈O(n)", "A∈O(n)"), MARK);
+        assert_eq!(row("A∈O(3)", "@det A=1"), "@det A=1");
+        assert_eq!(row("A,B∈O(3)\nO=⦃1,2⦄", "@det A=1"), "@det A=1");
         // 決めた名前・宣言だけの行・値の行は、そのまま
         assert_eq!(row("A∈M_2(ℝ)\nA=⟦1,2;3,4⟧", "A^(T)=A"), "A^(T)=A");
         assert_eq!(row("A=⟦1,2;3,4⟧", "A∈M_2(ℝ)"), "A∈M_2(ℝ)");

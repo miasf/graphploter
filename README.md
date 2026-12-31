@@ -2734,7 +2734,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       - 回数が文字の累乗 $\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}A&O\\O&A\end{pmatrix}^k=\begin{pmatrix}A^k&O\\O&A^k\end{pmatrix}$（帰納法で。頭の $\forall k\in\mathbb N$ は、あってもなくてもよい。`core/src/views/block_powers.rs`）
       - 成分の式で書いたブロック行列 $\left(\begin{cases}A_{ij}&i\le2,\ j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}$: 当てはまらない場合の $A_{13}$ は読まない（`core/src/textbook/settled_cases.rs`）
     - **大きさを決めない行列の文** $A,B\in M_n(\mathbb R)$（`core/src/judge/words.rs`）: 積の順を保った計算で、どの大きさでも成り立つかを決める（$(A+B)^2=A^2+AB+BA+B^2$・$\operatorname{tr}AB=\operatorname{tr}BA$・
-      $\det(I+AB)=\det(I+BA)$・$\frac d{dt}e^{tA}=Ae^{tA}$・$\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX$・$A^2=A\Rightarrow\operatorname{tr}A=\operatorname{rank}A$ など）。偽なら 2 次か 3 次の反例を書く。どちらもできなければ「決められません」
+      $\det(I+AB)=\det(I+BA)$・$\frac d{dt}e^{tA}=Ae^{tA}$・$\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX$・$A^2=A\Rightarrow\operatorname{tr}A=\operatorname{rank}A$ など）。偽なら、大きさの小さい順に探した反例を書く（$A^4=O\Rightarrow A^3=O$ は 4 次）。どちらもできなければ「決められません」
+    - **行列の群の宣言** $A,B\in O(n)$・$SO(2)$・$GL_n(\mathbb R)$・$SL_n(\mathbb R)$: 群の条件（$A^{\mathsf T}A=I$・$\det A\ne0$ など）を仮定に入れて、同じ計算で確かめる（$A,B\in SO(2)$ なら $AB=BA$ は真、$SO(3)$ なら偽）
     - **宣言の無い大文字**（`core/src/matrix_letters/undeclared.rs`）: $\operatorname{tr}$・$\det$・$\operatorname{rank}$・転置・単位行列 $I$ のある行と、一覧に行列の行がある図では、行列と読む。どちらとも書いていない $(A+B)^2=A^2+2AB+B^2$ のように、
       数なら成り立ち、行列なら成り立たない式には、真とも偽とも言わず、行列での反例と、足せばよい宣言（$A,B\in\mathbb R$ か $A,B\in M_n(\mathbb R)$）を書く
     - **1 つだけある行列** $\exists!B\ AB=I$・$\exists!X\in M_2(\mathbb R)\ XA=B$（`core/src/judge/linear_unknowns.rs`）: 1 次方程式の解が無いか、1 つか、無数にあるかで決める
