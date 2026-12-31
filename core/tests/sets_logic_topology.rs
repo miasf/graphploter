@@ -158,6 +158,9 @@ fn other_readings_are_left_alone() {
         let k = answer(&[row], &[]);
         assert!(!k.contains("（偽）") && !k.contains("（真）"), "{row}: {k}");
     }
+    // 決めた集合 X の上の類は X の部分集合。整数の全体の類と読まない
+    let k = answer(&["X=(⦃1,2,3,4,5,6⦄)", "x∼y⇔mod((x)-(y),3)=0", "@gauss(2)=⦃2,5⦄"], &[]);
+    assert!(!k.contains("（偽）"), "{k}");
     // 宣言があれば、どの文字でも写像
     says(&["n:X→Y", "n(A∪B)=n(A)∪n(B)"], &["（真）"]);
 }

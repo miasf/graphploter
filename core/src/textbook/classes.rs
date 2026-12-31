@@ -184,11 +184,23 @@ pub(super) fn as_sets(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
     if !sides.iter().any(|t| is_set(t) || joined(t) || span(t)) {
         return Ok(None);
     }
+    // 商 X/∼・類を並べた集合 {[1],[2]} の中の類は、集合の元。決めた集合の上の関係・点の関係の類は、数の全体ではない
+    let squashed = line.replace(' ', "");
+    let inside = squashed.match_indices("@gauss(").any(|(k, _)| squashed[..k].ends_with(['⦃', ',']));
+    let small = sheet.lines.iter().filter_map(|l| l.split_once('=')).any(|(l, r)| crate::views::set_of_sets::name_of(l).is_some() && crate::views::set_of_sets::bare(r.trim()).starts_with('⦃'));
+    let classes: Vec<Bracket> = brackets(line).into_iter().filter(|c| line[c.from..].starts_with("@gauss(")).collect();
+    let vector = |c: &Bracket| c.inner.contains(',') || sheet.lines.iter().any(|l| match l.split_once('=') {
+        Some((n, r)) => crate::views::set_of_sets::name_of(n).is_some_and(|n| crate::generic::uses(&c.inner, &n)) && r.contains(','),
+        None => l.split_once('∈').is_some_and(|(n, r)| split(n, |c| c == ',').iter().any(|n| crate::generic::uses(&c.inner, n.trim())) && r.contains(['^', '×'])),
+    });
+    if squashed.contains(&format!("/({sign})")) || inside || small || classes.iter().any(vector) {
+        return Ok(None);
+    }
     // 整数の条件（割り切れる・合同）なら、整数の集合
     let whole = cond.contains('∣') || cond.contains("mod(");
     let mut out = String::new();
     let mut from = 0;
-    for c in brackets(line).iter().filter(|c| line[c.from..].starts_with("@gauss(")) {
+    for c in &classes {
         if ["x", "y", "z"].iter().any(|n| crate::generic::uses(&c.inner, n)) {
             return Ok(None);
         }
