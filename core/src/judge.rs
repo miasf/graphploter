@@ -1061,7 +1061,7 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         }
     }
     // 指数の対数の入った 1 文字の等式 ln(e^x)/ln 2 = x は、代数の道が長いので、簡単な点の反例を先に
-    if transcendental && matches!(f, Formula::Quant { exists: false, body, .. } if matches!(&**body, Formula::Chain(c) if c.rels == [Rel::Eq] && c.exprs.iter().any(|e| crate::expand::expand(e, params).is_ok_and(|e| logs_of_powers(&e))))) {
+    if transcendental && matches!(f, Formula::Quant { exists: false, body, .. } if matches!(&**body, Formula::Chain(c) if c.rels == [Rel::Eq] && c.exprs.iter().any(|e| crate::expand::isolated(|| crate::expand::expand(e, params)).is_ok_and(|e| logs_of_powers(&e))))) {
         if let Some(at) = crate::expand::isolated(|| triangles::missed(f, params)) {
             return Some((Answer::Known(false, at), reached()));
         }

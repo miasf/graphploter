@@ -63,6 +63,23 @@ pub(super) fn first(n: &str, cond: &str) -> Option<Option<i64>> {
     k.parse().ok().map(Some)
 }
 
+/// `A_(n)` の頭なら、別の行で決めた区間（番号を n に替えたもの）と、`A_(n)` の長さ
+fn numbered(text: &str, n: &str, sheet: &Sheet) -> Option<(String, usize)> {
+    let at = text.find("_(")?;
+    let name = name_of(&text[..at])?;
+    let len = at + 1 + matching(&text[at + 1..])? + 1;
+    (text[at + 2..len - 1].trim() == n).then_some(())?;
+    sheet.others.iter().find_map(|l| {
+        let (head, right) = l.split_once('=')?;
+        let (own, index) = head.trim().strip_suffix(')')?.split_once("_(")?;
+        (name_of(own)? == name).then_some(())?;
+        let right = right.trim();
+        crate::views::set_of_sets::round(right).filter(|e| *e == right.len() - 1)?;
+        super::depends(&format!("{name}_({n})"), vec![name.clone()]);
+        Some((super::index_sets::put(right, index.trim(), n)?, len))
+    })
+}
+
 /// 位置 `open`（頭の後ろ）からの ⋃ の、終わりの位置と、番号の無い集合の文
 fn union(line: &str, open: usize, sheet: &Sheet) -> Option<(usize, String)> {
     let close = open - 1 + matching(&line[open - 1..])?;
@@ -76,6 +93,12 @@ fn union(line: &str, open: usize, sheet: &Sheet) -> Option<(usize, String)> {
     let lead = line[close + 1..].len() - line[close + 1..].trim_start().len();
     let from = close + 1 + lead;
     let body = &line[from..];
+    // 別の行の区間の列 A_n=(n,n+1)
+    let listed = numbered(body, n, sheet);
+    let (body, width) = match &listed {
+        Some((t, len)) => (t.as_str(), Some(*len)),
+        None => (body, None),
+    };
     let end = crate::views::set_of_sets::round(body)?;
     let [a, b] = split(&body[1..end], |c| c == ',')[..] else { return None };
     let circle = a.contains("pi") || b.contains("pi");
@@ -105,7 +128,7 @@ fn union(line: &str, open: usize, sheet: &Sheet) -> Option<(usize, String)> {
         let (p, d) = (q.numerator().to_string(), q.denominator().to_string());
         if d == "1" { format!("({p})") } else { format!("(({p})/{d})") }
     };
-    let stop = from + end + 1;
+    let stop = from + width.unwrap_or(end + 1);
     // 開いた端がちょうど並ぶと、並ぶ点だけが抜ける
     let gaps = long == step && low_open && high_open;
     let unit = if circle { "pi*" } else { "" };

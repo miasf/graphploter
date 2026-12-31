@@ -132,7 +132,11 @@ fn place(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Op
     let bare = |t: &str| crate::generic::Scan::new(t).is_none_or(|s| s.uses(name).any(|k| s.around(k).is_empty()));
     let closed = ["abs(", "Re", "Im", "arg("].iter().any(|w| body.contains(w));
     // 中身も条件も |z| だけなら、実数の半径を動かしても同じ
-    let round = !uses(&hidden(body), name) && !uses(&hidden(cond), name);
+    let radial = |t: &str| {
+        let only = |e: Expr| !e.rewrite(&|x| matches!(x, Expr::Call(Func::Abs, v) if matches!(v.as_slice(), [Expr::Var(n)] if n == name)).then(|| Expr::Num(1.0))).uses_var(name);
+        !uses(&hidden(t), name) || parse(t, sheet).is_some_and(only)
+    };
+    let round = radial(body) && !uses(&hidden(cond), name);
     if !(cond.contains("abs(") || said.is_some()) || bare(cond) || !closed || round {
         return None;
     }
