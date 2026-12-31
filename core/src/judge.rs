@@ -57,6 +57,8 @@ mod orthant;
 mod recurring;
 mod multiples;
 mod open_cells;
+mod curves;
+mod power_sums;
 mod near;
 mod sandwich;
 mod sequences;
@@ -543,6 +545,11 @@ pub(crate) fn extreme_row(source: &str, params: &Params) -> Option<Result<Plot, 
     if crate::relation::optimum::ball::moves_vectors(&set, params) {
         return None;
     }
+    // べきの和の条件の下の、べきの和・単項式の最大
+    if let Some(t) = crate::expand::isolated(|| power_sums::best(&set, &value, matches!(op.as_str(), "supof" | "maxof"), matches!(op.as_str(), "maxof" | "minof"), params)) {
+        crate::expand::add_note(power_sums::WHY);
+        return report(Answer::Known(t, Vec::new()), &crate::expand::reached_by(&Formula::Set(set), params), params);
+    }
     let f = literal::restored(source, &extreme(&op, &set, &value));
     let mut free = Vec::new();
     f.collect_vars(&mut free);
@@ -927,6 +934,11 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note("文字の大小の順ごとに、差を 0 以上の文字で書き直すと、どの項の係数も 0 以上になることを確かめました");
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
+    // べきの和の条件の下のべきの和（上限の値がちょうど分かる）
+    if crate::expand::isolated(|| power_sums::decide(f, params)) == Some(true) {
+        crate::expand::add_note(power_sums::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
     // 相加相乗平均・ヘルダー・ミンコフスキーの形は、指数の文字を残したまま
     if let Some(why) = crate::expand::isolated(|| weighted::shown(f, params)) {
         crate::expand::add_note(why);
@@ -977,6 +989,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     }
     if crate::expand::isolated(|| open_cells::decide(f, params)) == Some(true) {
         crate::expand::add_note(open_cells::WHY);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| curves::decide(f, params)) == Some(true) {
+        crate::expand::add_note(curves::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     // 項の全部が、限りの片側の区間に入る
@@ -1139,6 +1155,11 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
                     .or_else(|| crate::expand::isolated(|| tails::decide(f, params)))
                     // 極限の定義の文は、極限の正確な値で
                     .or_else(|| limit_forms::decide(f, params))
+                    // 反例の見つからなかった、べきの和・曲線の上の不等式
+                    .or_else(|| {
+                        let t = crate::expand::isolated(|| power_sums::decide(f, params).or_else(|| curves::decide(f, params)))?;
+                        Some(Answer::Known(t, Vec::new()))
+                    })
                     // 条件で書いた関係 (x,y)∈R は、条件に開いてから
                     .or_else(|| {
                         let open = memberships::unfolded(f)?;

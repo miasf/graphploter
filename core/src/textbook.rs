@@ -21,6 +21,10 @@
 //! | [`quaternion_rows`] | ℍ と書いていない四元数の値の行 $q=\frac{1+j}{\sqrt2}$・$q=\cos\theta+\mathbf n\sin\theta$ に印を付ける（[`crate::high_rows`] が先に呼ぶ） |
 //! | [`coproducts`] | 非交和 $\coprod_{i=1}^3A_i$・$A\sqcup B$ |
 //! | [`complex_heads`] | 実部と虚部・極形式で決めた複素関数 $f(x+iy)=u+iv$・$f(re^{i\theta})$ |
+//! | [`plane_extremes`] | 複素数の円板・円の上の最大・最小 $\max_{\lvert z\rvert\le1}\lvert e^z\rvert$ |
+//! | [`periodic_unions`] | 等しい間でくり返す区間の和 $\bigcup_{n\in\mathbb Z}(n,n+1)=\mathbb R\setminus\mathbb Z$ |
+//! | [`image_intervals`] | 楕円を動く 2 次以上の式の値の集合 $\{xy\mid x^2+y^2\le1\}=[-\frac12,\frac12]$ |
+//! | [`relation_rows`] | 整数の関係の合成 $R\circ R=R$・$g\circ f=\operatorname{id}$・$f^{-1}(x)=h(x)$ |
 //! | [`plane_letters`] | 範囲を書かない集合の複素数の文字 $\{\bar z\mid|z|<2\}$ |
 //! | [`permutations`] | 置換 $\sigma\in S_n$・$\sigma(i)$・$\operatorname{sgn}(\sigma)$ を、辞書順の番号の式に（文書 35 の DT1） |
 //! | [`entries`] | 成分で決めた行列 $H_{ij}=\dots$・小行列 $A_{\hat i\hat j}$・$\varepsilon_{ijk}$（文書 35 の DT1） |
@@ -165,6 +169,10 @@ pub(crate) mod two_indices;
 mod lie_letters;
 mod plain_letters;
 mod plane_letters;
+mod plane_extremes;
+mod periodic_unions;
+mod image_intervals;
+mod relation_rows;
 mod subset_complements;
 pub(crate) mod principal;
 mod point_classes;
@@ -220,7 +228,7 @@ pub(crate) struct Sheet<'a> {
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[endless::sequence, condition_sets::read, counted_ranges::read, listed_families::read, subset_choice::read, polar_images::read, bare_indices::read, bounded_solutions::read, finite_groups::read, complex_volumes::read, empty_index::read, map_words::read, fibre_sums::read, iterated::read, kernels::read, set_statements::read, set_sums::read, best_over::read, abbreviations::read, projections::read, figures::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, fredholm::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, number_theory::read, whole_numbers::read, resultants::read, contracted::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, unranged::read, lattices::read, hypercomplex::read, complex_heads::read, plane_letters::read, subset_complements::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read, steady_limits::read, general_terms::read];
+const STEPS: &[Step] = &[plane_extremes::read, periodic_unions::read, image_intervals::read, relation_rows::read, classes::as_sets, endless::sequence, condition_sets::read, counted_ranges::read, listed_families::read, subset_choice::read, polar_images::read, bare_indices::read, bounded_solutions::read, finite_groups::read, complex_volumes::read, empty_index::read, map_words::read, fibre_sums::read, iterated::read, kernels::read, set_statements::read, set_sums::read, best_over::read, abbreviations::read, projections::read, figures::read, known_names::read, root_counts::read, reciprocals::read, map_values::read, generated_maps::read, ring_names::read, related_things::read, crate::views::numbers::extensions::statement, crate::views::numbers::elements::read, integral_equations::read, fredholm::read, nested_bounds::read, crate::views::function_spaces::integrable, inclusions::read, zero_based::read, column_letters::read, plain_letters::steps, number_theory::read, whole_numbers::read, resultants::read, contracted::read, index_rows::read, captures::read, family_claims::read, derived::read, components::read, unranged::read, lattices::read, hypercomplex::read, complex_heads::read, plane_letters::read, subset_complements::read, coproducts::read, counts::read, unbounded::ordinals, gluings::read, partitions::read, quotients::read, descents::read, memberships::read, permutations::read, fills::read, hulls::read, nearest::read, entries::read, crate::derivatives::numbered::read, classes::approx, endless::read, least::read, patterns::read, sequences::read, residue_sets::read, point_classes::read, class_sums::read, classes::read, pair_classes::read, listed::read, lengths::read, quantities::read, layers::read, cosets::read, restrictions::read, index_sets::read, partial_bounds::read, unbounded::read, padic::read, vector_names::read, arc_products::read, paths::read, domains::read, solutions::read, steady_limits::read, general_terms::read];
 /// これから読む行だけに掛ける段
 const ROW_STEPS: &[Step] = &[again::read, descents::used];
 

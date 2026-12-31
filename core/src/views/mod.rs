@@ -240,6 +240,7 @@ pub mod modal;
 pub mod order;
 pub mod set_algebra;
 pub(crate) mod unnamed_sets;
+mod any_letters;
 pub mod transitions;
 pub mod walsh;
 pub mod waveform;
@@ -336,6 +337,8 @@ const SHARED: &[&str] = &["orbit"];
 ///
 /// ほかの行（X ∼ N(0,1)・u_t = u_xx・q′ = p・ℤ² の等式・番号で並べた曲線・f(x) = fit(…)）。上から順に試す
 pub const SHAPES: &[(&str, ViewFn)] = &[
+    // 中身を決めていない集合・写像・述語・関係の文（閉包・像・∀∃・∘・上限。決めた名前があればすぐ帰る）。A を数や行列と読む道より先に
+    ("any_letters", any_letters::row),
     ("antiderivatives", crate::antiderivatives::row),
     // テイラー展開の行の見せ方（⚙ で選んだときだけ。元の式・1 項・足した所まで・差）
     ("taylor_terms", crate::expansion::view::row),

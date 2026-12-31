@@ -22,10 +22,10 @@ pub(super) const WHY: &str = "境の曲線で平面を升目に分け、どの�
 
 /// 不等式 `small < large`（`open` でなければ ≤）
 #[derive(Clone, Debug)]
-struct Less {
-    small: Expr,
-    large: Expr,
-    open: bool,
+pub(super) struct Less {
+    pub small: Expr,
+    pub large: Expr,
+    pub open: bool,
 }
 
 /// 調べる多項式の数・次数・絶対値の数の目安（時間の守り。超えれば決めない）
@@ -33,12 +33,12 @@ const POLYS: usize = 10;
 const DEGREE: u32 = 14;
 const FOLDS: usize = 4;
 
-fn minus(a: &Expr, b: &Expr) -> Expr {
+pub(super) fn minus(a: &Expr, b: &Expr) -> Expr {
     Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()))
 }
 
 /// 「かつ」でつないだ不等式の並び（「または」は並びの並び）。ほかの形は None
-fn cases(f: &Formula, depth: usize) -> Option<Vec<Vec<Less>>> {
+pub(super) fn cases(f: &Formula, depth: usize) -> Option<Vec<Vec<Less>>> {
     if depth > 12 {
         return None;
     }
@@ -124,13 +124,13 @@ fn folds(e: &Expr, out: &mut Vec<Expr>) {
     walk(e, out);
 }
 
-struct Plane<'a> {
-    names: &'a [String],
-    params: &'a Params,
+pub(super) struct Plane<'a> {
+    pub names: &'a [String],
+    pub params: &'a Params,
 }
 
 impl Plane<'_> {
-    fn poly(&self, e: &Expr) -> Option<MPoly> {
+    pub fn poly(&self, e: &Expr) -> Option<MPoly> {
         // 符号を使うので、係数はそのまま（最高次の係数で割って整えない）
         let p = crate::varieties::pieces::fraction(e, self.names, self.params)?.poly()?;
         let p = MPoly { n: p.n, t: p.t.iter().map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect::<Option<_>>()? };
@@ -213,13 +213,13 @@ impl Plane<'_> {
 }
 
 /// 重根を除いた多項式
-fn simple(p: &Poly) -> Poly {
+pub(super) fn simple(p: &Poly) -> Poly {
     let g = poly::gcd(p, &p.deriv());
     if g.deg() > 0 { p.divrem(&g).0 } else { p.clone() }
 }
 
 /// 文字 1 を消した終結式（`q` が無ければ、導関数との終結式）。恒等的に 0 なら 0 の多項式
-fn eliminated(p: &MPoly, q: Option<&MPoly>, down: &dyn Fn(&MPoly, &Rat) -> Poly) -> Option<Poly> {
+pub(super) fn eliminated(p: &MPoly, q: Option<&MPoly>, down: &dyn Fn(&MPoly, &Rat) -> Poly) -> Option<Poly> {
     let total = |p: &MPoly| p.t.keys().map(|e| e.iter().sum::<u32>()).max().unwrap_or(0) as usize;
     let most = total(p) * q.map_or(total(p), total);
     let (mut xs, mut ys, mut k) = (Vec::new(), Vec::new(), 0i64);
@@ -240,7 +240,7 @@ fn eliminated(p: &MPoly, q: Option<&MPoly>, down: &dyn Fn(&MPoly, &Rat) -> Poly)
 }
 
 /// 実根で分けた開いた区間ごとの、有理数の点
-fn between(p: &Poly, budget: &Budget) -> Option<Vec<Rat>> {
+pub(super) fn between(p: &Poly, budget: &Budget) -> Option<Vec<Rat>> {
     if p.deg() < 1 {
         return Some(vec![Rat::ZERO]);
     }

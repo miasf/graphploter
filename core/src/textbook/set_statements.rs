@@ -6,6 +6,8 @@
 //! | $f(A)=\{5\}$・$f(A)=\{-1\}$ | 右辺を小数部分・数の −1 と読んだ | $\{5\}$ |
 //! | $(\{-1\}\cup\{0,1\})\cap A$ | 1 点の波括弧が数の括弧で届いて、誤り | $\{-1\}$ |
 //! | $\sup f(A)$ | $(\sup f)\cdot A$ と読んで、誤り | $\sup(f(A))$ |
+//! | $\sup f([0,3])$ | 誤り | $\sup_{t\in[0,3]}f(t)$ |
+//! | $\overline{(0,1)}=(0,1]$・$(0,1)=\operatorname{int}([0,1])$・$\mathbb Z=\mathbb R\setminus A$ | 誤り・ℤ の定義と読んだ | 区間を $\{q\mid q\in(0,1]\}$ に・閉包や式を左に |
 //! | $\lvert f^{-1}(B)\cap A\rvert$（有限集合） | 誤り | $\#(f^{-1}(B)\cap A)$ |
 //! | $R=R^{-1}$・$R\circ R=R$ | 2 つ目の定義の図・誤り | $R\subseteq R^{-1},\ R^{-1}\subseteq R$ |
 //! | $\bigcap_{i=1}^2(-1,i+3]=(-1,4]$・$\dots=\{-3\}$ | 誤り | 右辺を $\{q\mid q\in(-1,4]\}$ に |
@@ -22,7 +24,7 @@ const SETS: &str = "∪∩∖△⊆⊂⊊⊇⊃⊋⊈⊄";
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let mut text = line.trim().to_string();
     let mut changed = false;
-    let steps: [fn(&str, &Sheet) -> Option<String>; 6] = [|l, _| singles(l), extremes, counts, relations, images, |l, _| families(l)];
+    let steps: [fn(&str, &Sheet) -> Option<String>; 7] = [|l, _| singles(l), extremes, counts, relations, images, |l, _| families(l), |l, _| closures(l)];
     for step in steps {
         if let Some(t) = step(&text, sheet) {
             text = t;
@@ -148,6 +150,25 @@ fn images(line: &str, sheet: &Sheet) -> Option<String> {
     Some(if l { format!("{left}∪{left}{sign}{other}") } else { format!("{other}{sign}{right}") })
 }
 
+/// 閉包・内部・境界と、書いた区間・数の集合の等号。左に区間や ℤ を書いた等式は、式を左に
+fn closures(line: &str) -> Option<String> {
+    let marks = outside(line, |c| "=≠⊆⊂⊇⊃<>≤≥∈∉∧∨⇒⇔,".contains(c));
+    let [(k, '=')] = marks.as_slice() else { return None };
+    let (left, right) = (line[..*k].trim(), line[k + 1..].trim());
+    let closed = |t: &str| ["@cl(", "@cl (", "@interior", "@ext", "∂"].iter().any(|h| t.starts_with(h));
+    // ℤ = ℝ∖A は、ℤ の定義ではない（ℕ は 0 を入れるかを決める行かもしれないので、そのまま）
+    if matches!(left, "ℤ" | "ℝ" | "ℚ") {
+        return (left != right && name_of(right).is_none()).then(|| format!("{right}={left}"));
+    }
+    let span = |t: &str| interval(t).is_some() || braces::as_set(t).is_some();
+    if closed(right) && !closed(left) && (span(left) || left.starts_with('⦃')) {
+        return Some(format!("{right}={}", as_set(left).unwrap_or_else(|| left.into())));
+    }
+    // 丸括弧で始まって角括弧で終わる区間と、∩・∪ を閉じた集合の相手
+    let mixed = right.starts_with('(') && right.ends_with(']') || interval(right).is_some() && left.contains(['∩', '∪', '∖', '⦃']);
+    (closed(left) && mixed).then(|| as_set(right)).flatten().map(|r| format!("{left}={r}"))
+}
+
 /// 番号で並べた区間の和・共通部分と、丸括弧で始まる区間・1 点との等号
 fn families(line: &str) -> Option<String> {
     if !line.starts_with("@bigcup(") && !line.starts_with("@bigcap(") {
@@ -174,6 +195,18 @@ fn extremes(line: &str, sheet: &Sheet) -> Option<String> {
             let inverse = if rest[lead..].starts_with("^(-1)") { "^(-1)".len() } else { 0 };
             let open = lead + inverse;
             let Some(close) = rest[open..].starts_with('(').then(|| matching(&rest[open..])).flatten() else { continue };
+            // 書いた区間の像は、区間を動く値
+            if inverse == 0 && interval(rest[open + 1..open + close].trim()).is_some() {
+                let letter = ["t", "s", "u", "v"].into_iter().find(|n| !sheet.params.contains_key(*n) && !crate::generic::uses(line, n));
+                if let Some(t) = letter {
+                    let head = op.replace("of(", "(");
+                    let new = format!("{head}{t}∈{}) {}({t})", rest[open + 1..open + close].trim(), crate::views::written(&name));
+                    out.replace_range(k..=end + 1 + open + close, &new);
+                    from = k + new.len();
+                    changed = true;
+                    continue;
+                }
+            }
             if !set(&rest[open + 1..open + close], sheet) {
                 continue;
             }
