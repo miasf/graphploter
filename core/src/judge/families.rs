@@ -36,6 +36,8 @@ pub(super) struct Ask<'a> {
     pub same: &'a dyn Fn(&Expr, &Expr) -> bool,
     /// いつも 0 以上の整数か
     pub counts: &'a dyn Fn(&Expr) -> bool,
+    /// いつも 0 以上か
+    pub nonnegative: &'a dyn Fn(&Expr) -> bool,
 }
 
 fn num(v: f64) -> Expr {
@@ -150,6 +152,19 @@ pub(super) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
     let hit = std::cell::Cell::new(false);
     let out = e.rewrite(&|x| {
         let Expr::Binder { op, var, args, body } = x else { return None };
+        if matches!(op.as_str(), "lim" | "seqlim" | "limsup" | "liminf") {
+            // 中の和は、極限の道が主な部分で追う
+            let plain = body.rewrite(&|x| matches!(x, Expr::Binder { op, .. } if op == "sum").then(|| Expr::Var(var.clone())));
+            if !sound(&plain, var, ask) {
+                return None;
+            }
+            // 部分和の極限 $\lim_{n\to\infty}\sum_{k=0}^nr^k$ は、級数の和の定義
+            let whole = matches!(args.as_slice(), [to] if to.infinity_sign() == Some(1));
+            let endless = if whole { crate::exact::convert::endless_sums(&crate::expand::current_defs(), var, body).and_then(|e| closed(&e, ask)) } else { None };
+            let found = endless.or_else(|| super::letter_limits::closed(op, var, args, body, ask))?;
+            hit.set(true);
+            return Some(found);
+        }
         let [lo, hi] = args.as_slice() else { return None };
         // 内側から
         let body = closed(body, ask).unwrap_or_else(|| (**body).clone());
@@ -159,7 +174,11 @@ pub(super) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
         }
         let found = match op.as_str() {
             "int" => integral(var, lo, hi, &body, ask)?,
-            "sum" => sum(var, lo, hi, &body, ask)?,
+            "sum" => {
+                let endless = hi.infinity_sign() == Some(1);
+                sum(var, lo, hi, &body, ask).or_else(|| if endless { super::letter_series::sum(var, lo, &body, ask) } else { None })?
+            }
+            "prod" if hi.infinity_sign() == Some(1) => super::letter_series::prod(var, lo, &body, ask)?,
             _ => return None,
         };
         hit.set(true);
@@ -493,7 +512,7 @@ fn many(a: &[Term], b: &[Term]) -> Option<Vec<Term>> {
 }
 
 /// `e` = c·k + d
-fn linear(e: &Expr, k: &str) -> Option<(Expr, Expr)> {
+pub(super) fn linear(e: &Expr, k: &str) -> Option<(Expr, Expr)> {
     let mut c = crate::expand::polynomial_coefficients(e, k).filter(|c| c.len() <= 2)?;
     c.resize(2, num(0.0));
     let slope = c.pop()?;
@@ -597,7 +616,7 @@ fn terms(e: &Expr, k: &str, last: &Expr, ask: &Ask) -> Option<Vec<Term>> {
 }
 
 /// 第 2 種スターリング数
-fn stirling(n: u32, j: u32) -> f64 {
+pub(super) fn stirling(n: u32, j: u32) -> f64 {
     if n == j {
         1.0
     } else if j == 0 || j > n {

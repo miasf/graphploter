@@ -2889,8 +2889,8 @@ fn remainder(u: &Expr, var: &str, r: i64, q: i64) -> Option<i64> {
 /// 有限個の部分列で全部の番号を覆うので、上極限は類ごとの極限の最大に等しい。関数の上極限は、極限があるときだけ
 fn tail_limit(c: &mut Converter, up: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
     use super::limit::{limit, Lim, Point};
-    // 番号の文字が n で、n → ∞ のときが数の列（今の道 `limsup_value` と同じ）
-    if var != "n" || !matches!(args, [t] if t.infinity_sign() == Some(1)) {
+    // 番号の文字で、n → ∞ のときが数の列（今の道 `limsup_value` と同じ）
+    if !crate::expand::ends::numbered(var) || !matches!(args, [t] if t.infinity_sign() == Some(1)) {
         return function_tail(c, up, var, args, body);
     }
     c.analytic = true;

@@ -60,7 +60,7 @@ pub(crate) fn late(row: &Row) -> Result<Shaped, String> {
 
 pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     let s = row.source;
-    if let Some(shaped) = super::congruence::row(row).or_else(|| super::whole_sums::row(row)) {
+    if let Some(shaped) = super::tail_words::row(row).or_else(|| super::congruence::row(row)).or_else(|| super::whole_sums::row(row)) {
         return Ok(shaped);
     }
     if let Some(scene) = super::scale::scene(row) {
@@ -326,6 +326,12 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         }
         alone = true;
     }
+    // 座標の x だけの $\sum_{n\ge0}\binom{2n}nx^n=\frac1{\sqrt{1-4x}}$・$\prod(1-\frac{x^2}{k^2\pi^2})=\frac{\sin x}x$ も、恒等式なら答える（ほかは、今までどおり x の方程式）
+    if letters.is_empty() && !alone && signed && ["∞", "@sumset(", "@prodset("].iter().any(|w| s.contains(w)) && matches!(free.as_slice(), [x] if x == "x" || x == "t") {
+        if let Some(kind) = ranged(&chain.exprs, &free, &[], row.params) {
+            return Ok(Shaped::Scene(Scene::new(kind)));
+        }
+    }
     // 記号のある行の t だけの等式 $\sum_{i=0}^3\binom3it^i(1-t)^{3-i}=1$ も（t が図の座標でないとき）
     if letters.is_empty() && !alone && signed && !row.params.contains_key("t") && matches!(free.as_slice(), [t] if t == "t") && crate::equation::coord_index("t").is_none_or(|k| k >= row.space.dims) {
         alone = true;
@@ -504,6 +510,38 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         };
     }
     Ok(Shaped::Scene(Scene::new(kind)))
+}
+
+/// 終わりの無い和・積と極限の等式で、数を入れて調べただけの行の、文字の範囲（収束する範囲・正の数）を補った答え。
+/// ほかの道（[`crate::limits_state`]）が範囲を言えなかった後に使う
+pub(crate) fn ranged_row(source: &str, params: &Params) -> Option<String> {
+    let bare = outside_heads(source);
+    if !["∞", "@lim(", "@sumset(", "@prodset("].iter().any(|w| source.contains(w)) || !bare.contains('=') || bare.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) {
+        return None;
+    }
+    let mut free = Vec::new();
+    chain.exprs.iter().for_each(|e| e.collect_vars(&mut free));
+    let bound: Vec<String> = chain.exprs.iter().flat_map(super::moving::letters).collect();
+    free.retain(|n| !bound.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n));
+    free.sort();
+    free.dedup();
+    if free.is_empty() || !free.iter().all(|n| n.chars().count() == 1 || GREEK.contains(&n.as_str())) {
+        return None;
+    }
+    let letters: Vec<String> = free.iter().filter(|n| crate::equation::coord_index(n).is_none()).cloned().collect();
+    let whole = integers(&chain.exprs, &letters, &mut Vec::new());
+    ranged(&chain.exprs, &free, &whole, params)
+}
+
+/// 範囲を補って示せた等式の答え
+fn ranged(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> Option<String> {
+    let when = crate::expand::isolated(|| crate::judge::within_ranges(sides, free, whole, params))?;
+    Some(format!("成り立つ（真）。どの {when} でも（文字を残した閉じた形が、両辺で同じ）"))
 }
 
 /// どの 2 つの辺も、和の漸化式で等しいと示せるか。階乗の中の正負が番号の範囲から言えたかも返す
@@ -774,7 +812,7 @@ fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[Strin
 }
 
 /// 番号の条件 `@sumset(k; …)`・`@prodset(k; …)` の頭と、行列式の中の行の区切りを除いた文
-fn outside_heads(s: &str) -> String {
+pub(super) fn outside_heads(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(at) = ["@sumset(", "@prodset(", "@intset("].iter().filter_map(|w| rest.find(w).map(|k| k + w.len())).min() {

@@ -120,11 +120,13 @@ fn undecided_limits() {
         "@lim(x,a) f(x) floor(x)=f(a) floor(a)",
         "@lim(x,a) ((abs(x)- abs(a))/(x-a))=1",
         "@lim(h,0) f(2x+h)=2f(x)",
-        "@lim(x,0) (((a^(x)+b^(x))/(2)))^(1/x)= sqrt(ab)",
     ] {
         let k = kind(row);
         assert!(!k.contains("（真）") && !k.contains("（偽）"), "{row}: {k}");
     }
+    // 相乗平均は、a, b > 0 と範囲を言って真
+    let k = kind("@lim(x,0) (((a^(x)+b^(x))/(2)))^(1/x)= sqrt(ab)");
+    assert!(k.contains("（真）") && k.contains("a > 0、b > 0"), "{k}");
 }
 
 /// 決めていない大文字 2 つの積は行列。積の順を変えた極限を、数の極限と読んで「真」としない

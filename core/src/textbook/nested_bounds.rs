@@ -102,11 +102,36 @@ fn prefixed<'t>(name: &str, after: &'t str, op: &str) -> Option<((String, String
     }
 }
 
+/// 和・差・積の中の後ろの上限・下限 $\lim_{n\to\infty}\left(\sup_{k\ge n}a_k-\inf_{k\ge n}a_k\right)$ は、それぞれの上極限・下極限の式
+/// （有限の値の和・差・積は連続。$n$ がほかに残る式・割り算のある式は読まない）
+fn mixed(rest: &str) -> Option<(String, &str, Vec<bool>)> {
+    let after = rest.strip_prefix("@lim").and_then(group)?;
+    let (n, to) = after.0.split_once(',')?;
+    let name = name_of(n).filter(|_| to.trim() == "∞")?;
+    let (inside, tail) = group(after.1)?;
+    let (mut out, mut from, mut kinds) = (String::new(), 0, Vec::new());
+    for (k, _) in inside.match_indices('@') {
+        for (word, up) in [("@sup", true), ("@inf", false)] {
+            let Some((range, left)) = inside[k..].strip_prefix(word).and_then(group) else { continue };
+            let (v, lower) = from_letter(range)?;
+            if lower != name {
+                return None;
+            }
+            out += &inside[from..k];
+            out += &format!("@lim{}({v},∞)", if up { "sup" } else { "inf" });
+            from = inside.len() - left.len();
+            kinds.push(up);
+        }
+    }
+    out += &inside[from..];
+    (kinds.len() > 1 && !uses(&out, &name) && !out.contains('/')).then(|| (format!("({out})"), tail, kinds))
+}
+
 /// 番号を入れて書いた式だけの $\inf_{n\ge1}\sup_{k\ge n}(-1)^k(1+\frac1k)$ は、番号を類に分けて正確に決める道がもうある。
 /// 決めた数列 $a_n$ を使うものと、集合・極限の形だけを直す
 fn needed(line: &str, sheet: &Sheet) -> bool {
     let sequence = |l: &String| l.split_once("_(").and_then(|(n, _)| name_of(n)).filter(|_| l.contains('='));
-    ["@supof", "@infof", "@lim("].iter().any(|w| line.contains(w)) || sheet.lines.iter().filter(|l| l.trim() != line.trim()).filter_map(sequence).any(|n| uses(line, &n))
+    ["@supof", "@infof", "@lim(", "@limsup(", "@liminf("].iter().any(|w| line.contains(w)) || sheet.lines.iter().filter(|l| l.trim() != line.trim()).filter_map(sequence).any(|n| uses(line, &n))
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -119,6 +144,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let (mut out, mut from, mut kinds) = (String::new(), 0, Vec::new());
     for (k, _) in line.match_indices('@') {
         if k < from {
+            continue;
+        }
+        if let Some((text, tail, own)) = mixed(&line[k..]) {
+            out += &line[from..k];
+            out += &text;
+            from = line.len() - tail.len();
+            kinds.extend(own);
             continue;
         }
         if let Some((text, tail, up)) = at(&line[k..]) {

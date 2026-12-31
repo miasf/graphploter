@@ -88,6 +88,13 @@ fn judged(f: &Formula, params: &Params, any: bool, hit: &std::cell::Cell<bool>) 
         return None;
     }
     let page = Page { letters, params };
+    if c.rels.iter().all(|r| *r == Rel::Eq) {
+        if let Some(at) = page.diverges(&c.exprs).or_else(|| page.edges(&c.exprs)) {
+            crate::expand::add_note("この値では、級数の項が 0 に近づかないので、和がありません");
+            hit.set(true);
+            return Some(Answer::Known(false, at));
+        }
+    }
     // 母数の文字の残った積分・和は、閉じた形に。番号を動く文字は、この直しをした文だけで受ける
     let sides: Vec<Expr> = c.exprs.iter().map(|e| match page.families(e).or_else(|| Some(page.rates(e)).filter(|x| x != e)) {
         Some(e) => {
@@ -96,6 +103,13 @@ fn judged(f: &Formula, params: &Params, any: bool, hit: &std::cell::Cell<bool>) 
         }
         None => e.clone(),
     }).collect();
+    // 閉じた形にならない極限の等式は、文字に数を入れた、文字の無い等式で反例を探す
+    if !hit.get() && c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.iter().any(|e| page.limits(e)) {
+        if let Some(at) = page.refuted(c) {
+            hit.set(true);
+            return Some(Answer::Known(false, at));
+        }
+    }
     if !any && !hit.get() && page.letters.iter().any(|l| l.whole || l.range.as_ref().is_some_and(|r| page.letters.iter().any(|m| uses(r, &m.name)))) {
         return None;
     }
@@ -103,14 +117,42 @@ fn judged(f: &Formula, params: &Params, any: bool, hit: &std::cell::Cell<bool>) 
     if !sides.iter().all(super::literal::faithful) {
         return None;
     }
-    let sides: Vec<Expr> = sides.iter().map(|e| crate::expand::expand(e, params).ok()).collect::<Option<_>>()?;
+    // 番号の文字までの和 Σ_{j=1}^k 1/j は、開かずに残す
+    let bound = std::cell::RefCell::new(Vec::new());
+    let folded = |e: &Expr| {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            if let Expr::Binder { op, var, args, .. } = x {
+                if op == "sum" && page.letters.iter().any(|l| l.whole && args.iter().any(|a| a.uses_var(&l.name))) {
+                    hit.set(true);
+                    bound.borrow_mut().push(var.clone());
+                }
+            }
+            None
+        });
+        hit.get()
+    };
+    let sides: Vec<Expr> = sides.iter().map(|e| if hit.get() && folded(e) { Some(e.clone()) } else { crate::expand::expand(e, params).ok() }).collect::<Option<_>>()?;
     let mut names = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut names));
+    let bound = bound.into_inner();
+    names.retain(|n| !bound.contains(n));
     if !names.iter().all(|n| params.contains_key(n) || page.letters.iter().any(|l| l.name == *n)) {
         return None;
     }
     if c.rels.iter().all(|r| *r == Rel::Eq) {
-        return page.identity(&sides);
+        // max・min の残る等式は、大小の場合に分けて調べる道に
+        let split = std::cell::Cell::new(false);
+        sides.iter().for_each(|e| {
+            e.rewrite(&|x| {
+                split.set(split.get() || matches!(x, Expr::Call(Func::Max | Func::Min, _)));
+                None
+            });
+        });
+        return page.identity(&sides).or_else(|| {
+            let equal = Formula::Chain(Chain { exprs: sides.clone(), rels: c.rels.clone(), pos: vec![0; sides.len()] });
+            (hit.get() && split.get() && page.ask(equal)).then(|| Answer::Known(true, Vec::new()))
+        });
     }
     let all = c.rels.iter().zip(sides.windows(2)).all(|(r, p)| match r {
         Rel::Le => page.bounded(&p[0], &p[1], false),
@@ -215,10 +257,10 @@ impl Page<'_> {
     /// 積分・無限和・番号までの和の、母数の文字を残した閉じた形（[`super::families`]）
     fn families(&self, e: &Expr) -> Option<Expr> {
         let e = &self.rates(e);
-        let e = &super::induction::opened(e);
+        let e = &super::letter_series::from_conditions(&super::induction::opened(e));
         let hit = std::cell::Cell::new(false);
         e.rewrite(&|x| {
-            hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if op == "int" || op == "sum"));
+            hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if matches!(op.as_str(), "int" | "sum" | "prod" | "lim" | "seqlim" | "limsup" | "liminf")));
             None
         });
         // 値の決まる積分・和だけの辺は、厳密値の道が求める
@@ -228,13 +270,19 @@ impl Page<'_> {
         self.closed(e)
     }
 
-    fn closed(&self, e: &Expr) -> Option<Expr> {
-        let counts = |e: &Expr| match e {
+    /// いつも 0 以上の整数か
+    fn count(&self, e: &Expr) -> bool {
+        match e {
             Expr::Num(v) => v.fract() == 0.0 && *v >= 0.0,
             Expr::Var(n) => self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0),
+            Expr::Bin(BinOp::Add | BinOp::Mul, a, b) => self.count(a) && self.count(b),
             _ => false,
-        };
-        let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), real: &|e| self.real(e), same: &|a, b| self.equal(a, b), counts: &counts };
+        }
+    }
+
+    fn closed(&self, e: &Expr) -> Option<Expr> {
+        let counts = |e: &Expr| self.count(e);
+        let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), real: &|e| self.real(e), same: &|a, b| self.equal(a, b), counts: &counts, nonnegative: &|e| self.nonnegative(e) };
         super::families::closed(e, &ask)
     }
 
@@ -346,7 +394,9 @@ impl Page<'_> {
             Expr::Call(Func::Exp, v) => self.real(&v[0]),
             // 正の数でのガンマ関数の値は正
             Expr::Call(Func::Gamma, v) if v.len() == 1 => self.positive(&v[0]),
-            Expr::Call(Func::Sqrt, v) => go(&v[0]),
+            Expr::Call(Func::Sqrt | Func::Surd, v) => go(&v[0]),
+            Expr::Call(Func::Max, v) => v.iter().any(go),
+            Expr::Call(Func::Min, v) => v.iter().all(go),
             Expr::Call(Func::Abs, v) => !strict && self.real(&v[0]),
             _ => false,
         }
@@ -354,6 +404,11 @@ impl Page<'_> {
 
     fn positive(&self, e: &Expr) -> bool {
         self.sized(e, true) || self.real(e) && self.everywhere(Expr::Num(0.0), Rel::Lt, e.clone())
+    }
+
+    /// どこでも 0 以上か
+    fn nonnegative(&self, e: &Expr) -> bool {
+        self.sized(e, false) || self.real(e) && self.everywhere(Expr::Num(0.0), Rel::Le, e.clone())
     }
 
     fn nonzero(&self, e: &Expr) -> bool {
@@ -366,6 +421,12 @@ impl Page<'_> {
                 let Expr::Var(n) = &v[0] else { return false };
                 let half = std::f64::consts::FRAC_PI_2;
                 self.letter(n).is_some_and(|l| (l.low.0 > -half || l.low.1 && l.low.0 >= -half) && (l.high.0 < half || l.high.1 && l.high.0 <= half))
+            }
+            // 正弦の 0（$\pi$ の整数倍）の間
+            Expr::Call(Func::Sin, v) if self.real(&v[0]) => {
+                let turn = |m: f64| op(BinOp::Mul, Expr::Num(m), Expr::Const(Constant::Pi));
+                (-3..3).any(|m| self.positive(&op(BinOp::Sub, v[0].clone(), turn(f64::from(m)))) && self.positive(&op(BinOp::Sub, turn(f64::from(m + 1)), v[0].clone())))
+                    || self.ask(Formula::Ne(e.clone(), Expr::Num(0.0)))
             }
             e => self.sized(e, true) || self.real(e) && self.ask(Formula::Ne(e.clone(), Expr::Num(0.0))),
         }
@@ -383,16 +444,33 @@ impl Page<'_> {
             Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => go(a) && go(b),
             Expr::Bin(BinOp::Div, a, b) => go(a) && go(b) && self.nonzero(b),
             Expr::Bin(BinOp::Pow, a, p) if is_e(a) => go(p),
+            // 番号の肩（$x^k$、k は 0 以上の整数）
+            Expr::Bin(BinOp::Pow, a, p) if self.count(p) => go(a),
             Expr::Bin(BinOp::Pow, a, p) => match &**p {
                 Expr::Num(n) if n.fract() == 0.0 && *n >= 1.0 => go(a),
-                p => go(a) && go(p) && self.positive(a),
+                p => go(a) && go(p) && (self.positive(a) || self.positive(p) && self.nonnegative(a)),
             },
             Expr::Call(Func::Exp | Func::Sin | Func::Cos | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs, v) => go(&v[0]),
             Expr::Call(Func::Erf | Func::Erfc, v) if v.len() == 1 => go(&v[0]),
+            // 下が 0 以上の整数の二項係数は、上の多項式
+            Expr::Call(Func::NCr, v) if v.len() == 2 && matches!(&v[1], Expr::Num(k) if k.fract() == 0.0 && *k >= 0.0) => go(&v[0]),
             // 上が 0 以上の整数の二項係数
             Expr::Call(Func::NCr, v) if v.len() == 2 => v.iter().all(|e| matches!(e, Expr::Var(n) if self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0)) || matches!(e, Expr::Num(k) if k.fract() == 0.0 && *k >= 0.0)),
             Expr::Call(Func::Ln | Func::Log10 | Func::Gamma, v) if v.len() == 1 => self.positive(&v[0]),
             Expr::Call(Func::Sqrt, v) => self.sized(&v[0], false) || go(&v[0]) && self.everywhere(Expr::Num(0.0), Rel::Le, v[0].clone()),
+            Expr::Call(Func::Max | Func::Min, v) => v.iter().all(go),
+            Expr::Call(Func::Surd, v) if v.len() == 2 => self.positive(&v[0]) && go(&v[1]) && self.nonzero(&v[1]),
+            Expr::Call(Func::Cot, v) => go(&v[0]) && self.nonzero(&call(Func::Sin, v[0].clone())),
+            // 番号までの和 $\sum_{j=1}^k\frac1j$
+            Expr::Binder { op, var, args, body } if op == "sum" => match args.as_slice() {
+                [Expr::Num(a), hi] if a.fract() == 0.0 && self.count(hi) && self.letter(var).is_none() => {
+                    let range = SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(SetE::Interval { lo: Expr::Num(*a), hi: Expr::Num(f64::INFINITY), lo_open: false, hi_open: true }));
+                    let own = Letter { name: var.clone(), range: Some(range), whole: true, low: (*a, false), high: (f64::INFINITY, true) };
+                    let letters = self.letters.iter().map(|l| Letter { name: l.name.clone(), range: l.range.clone(), ..*l }).chain([own]).collect();
+                    Page { letters, params: self.params }.real(body)
+                }
+                _ => false,
+            },
             Expr::Call(Func::Tan, v) => go(&v[0]) && self.nonzero(&call(Func::Cos, v[0].clone())),
             Expr::Call(Func::Asin | Func::Acos, v) => match &v[0] {
                 Expr::Var(n) => self.letter(n).is_some_and(|l| l.low.0 >= -1.0 && l.high.0 <= 1.0),
@@ -466,6 +544,35 @@ impl Page<'_> {
         if !sides.iter().all(|e| self.real(e)) {
             return None;
         }
+        // 正の数の n 乗根は、累乗に
+        let sides: Vec<Expr> = sides.iter().map(|e| e.rewrite(&|x| match x {
+            Expr::Call(Func::Surd, v) if v.len() == 2 && self.positive(&v[0]) => Some(op(BinOp::Pow, v[0].clone(), op(BinOp::Div, Expr::Num(1.0), v[1].clone()))),
+            _ => None,
+        })).collect();
+        // 両辺にある同じ形の和 Σ_{j=1}^k 1/j は、1 つの文字に
+        let mut sums: Vec<Expr> = Vec::new();
+        let mut swapped = Vec::new();
+        for e in &sides {
+            let seen = std::cell::RefCell::new(&mut sums);
+            swapped.push(e.rewrite(&|x| {
+                let Expr::Binder { op, var, args, body } = x else { return None };
+                let own = Expr::Binder { op: op.clone(), var: "ǀ".into(), args: args.clone(), body: Box::new(crate::bound::put(body, var, &Expr::Var("ǀ".into()))) };
+                let mut seen = seen.borrow_mut();
+                let at = seen.iter().position(|s| *s == own).unwrap_or_else(|| {
+                    seen.push(own);
+                    seen.len() - 1
+                });
+                Some(Expr::Var(format!("ǀΣ{at}")))
+            }));
+        }
+        if !sums.is_empty() {
+            let more = (0..sums.len()).map(|k| Letter { name: format!("ǀΣ{k}"), range: None, whole: false, low: (f64::NEG_INFINITY, true), high: (f64::INFINITY, true) });
+            let letters = self.letters.iter().map(|l| Letter { name: l.name.clone(), range: l.range.clone(), ..*l }).chain(more).collect();
+            let page = Page { letters, params: self.params };
+            if swapped.windows(2).all(|p| page.equal(&p[0], &p[1])) {
+                return Some(Answer::Known(true, Vec::new()));
+            }
+        }
         // 名前から整数・正の数と読まれない文字に替えてから
         let free: Vec<String> = (0..self.letters.len()).map(|k| format!("ϑ{k}")).collect();
         let put = |e: &Expr| self.opened(e).substitute(&|n: &str| self.letters.iter().position(|l| l.name == n).map(|k| Expr::Var(free[k].clone())));
@@ -481,20 +588,139 @@ impl Page<'_> {
         let own: Vec<Vec<f64>> = self
             .letters
             .iter()
-            .map(|l| POINTS.into_iter().filter(|v| (!l.whole || v.fract() == 0.0) && (*v > l.low.0 || *v == l.low.0 && !l.low.1) && (*v < l.high.0 || *v == l.high.0 && !l.high.1)).collect())
+            .map(|l| {
+                // 狭い範囲には、端の半分の点も
+                let inner = [0.5 * l.high.0, 0.5 * l.low.0, 0.5 * (l.low.0 + l.high.0)].into_iter().filter(|v| v.is_finite() && !l.whole);
+                POINTS.into_iter().chain(inner).filter(|v| (!l.whole || v.fract() == 0.0) && (*v > l.low.0 || *v == l.low.0 && !l.low.1) && (*v < l.high.0 || *v == l.high.0 && !l.high.1)).collect()
+            })
             .collect();
         if own.iter().any(Vec::is_empty) {
             return None;
         }
-        for k in 0..POINTS.len() * 3 {
+        self.grid(&own).into_iter().find(|at| {
+            let v = sides.iter().map(|e| value(&self.at(at, e), self.params).filter(|v| v.im == 0.0)).collect::<Option<Vec<C>>>();
+            v.is_some_and(|v| v.windows(2).any(|p| (p[0] - p[1]).norm() > 1e-6 * (1.0 + p[0].norm() + p[1].norm())))
+        }).map(|at| self.told(&at))
+    }
+
+    /// 級数・無限積を比べる相手の辺に、範囲の端（端も入るとき）で値が無い（分母が 0）
+    fn edges(&self, sides: &[Expr]) -> Option<Vec<(String, String)>> {
+        let [l] = self.letters.as_slice() else { return None };
+        let endless = |e: &Expr| {
+            let hit = std::cell::Cell::new(false);
+            e.rewrite(&|x| {
+                hit.set(hit.get() || matches!(x, Expr::Binder { .. } | Expr::Op { .. } | Expr::Apply { .. } | Expr::Index { .. }));
+                None
+            });
+            hit.get()
+        };
+        let Some(SetE::Interval { lo, hi, lo_open, hi_open }) = &l.range else { return None };
+        if !sides.iter().any(&endless) {
+            return None;
+        }
+        [(lo, *lo_open), (hi, *hi_open)].into_iter().filter(|(e, open)| !open && e.infinity_sign().is_none()).find_map(|(at, _)| {
+            let defs = crate::expand::current_defs();
+            let zero = |e: &Expr| crate::exact::convert::Converter::new(&defs, self.params).with_letters(&[], &[], &crate::bound::put(e, &l.name, at)).is_ok_and(|t| t.is_zero());
+            let hole = sides.iter().filter(|e| !endless(e)).any(|e| {
+                let hit = std::cell::Cell::new(false);
+                e.rewrite(&|x| {
+                    hit.set(hit.get() || matches!(x, Expr::Bin(BinOp::Div, _, b) if zero(b)));
+                    None
+                });
+                hit.get()
+            });
+            hole.then(|| vec![(l.name.clone(), super::told(&super::Given::Exact(at.clone())))])
+        })
+    }
+
+    /// 文字の入った極限があるか
+    fn limits(&self, e: &Expr) -> bool {
+        let hit = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if matches!(op.as_str(), "lim" | "seqlim")) && !self.fixed(x));
+            None
+        });
+        hit.get()
+    }
+
+    /// 文字に数を入れると、正確な計算で偽になる点（はじめの何点かだけ）
+    fn refuted(&self, c: &Chain) -> Option<Vec<(String, String)>> {
+        let own: Vec<Vec<f64>> = self
+            .letters
+            .iter()
+            .map(|l| [2.0f64, 1.0, 0.5, 3.0, -1.0, -0.5].into_iter().filter(|v| (!l.whole || v.fract() == 0.0) && *v > l.low.0 && *v < l.high.0).collect())
+            .collect();
+        if own.iter().any(Vec::is_empty) {
+            return None;
+        }
+        self.grid(&own).into_iter().take(3).find(|at| {
+            // 値の状態（数・±∞・振動）で比べる
+            let states = c.exprs.iter().map(|e| crate::expand::isolated(|| crate::limits_state::eval::of_expr(&self.at(at, e), self.params, crate::exact::DEFAULT_WORK / 20).0.ok())).collect::<Option<Vec<_>>>();
+            states.is_some_and(|s| s.windows(2).any(|p| crate::limits_state::same(&p[0], &p[1]) == Some(false)))
+        }).map(|at| self.told(&at))
+    }
+
+    /// 項の比の大きさが 1 を超えて、級数の辺に値の無い、範囲の中の点
+    fn diverges(&self, sides: &[Expr]) -> Option<Vec<(String, String)>> {
+        let found = std::cell::RefCell::new(Vec::new());
+        for e in sides {
+            let _ = super::letter_series::from_conditions(&super::induction::opened(e)).rewrite(&|x| {
+                if let Expr::Binder { op, var, args, body } = x {
+                    if op == "sum" && args.len() == 2 && args[1].infinity_sign() == Some(1) && !args[0].uses_var(var) && !self.letters.iter().any(|l| l.name == *var) {
+                        if let Some(g) = super::letter_series::growth(var, &args[0], body) {
+                            found.borrow_mut().push((g, var.clone(), args[0].clone(), (**body).clone()));
+                        }
+                    }
+                }
+                None
+            });
+        }
+        let found = found.into_inner();
+        if found.is_empty() {
+            return None;
+        }
+        // 範囲の端の近くも
+        let own: Vec<Vec<f64>> = self
+            .letters
+            .iter()
+            .map(|l| {
+                let near = [0.9 * l.high.0, 0.9 * l.low.0].into_iter().filter(|v| v.is_finite() && !l.whole);
+                near.chain([2.0, 3.0, 1.0, 0.5, -2.0, -0.5]).filter(|v| (!l.whole || v.fract() == 0.0) && *v > l.low.0 && *v < l.high.0).collect()
+            })
+            .collect();
+        if own.iter().any(Vec::is_empty) {
+            return None;
+        }
+        self.grid(&own).into_iter().find(|at| {
+            let real = |e: &Expr| value(&self.at(at, e), self.params).filter(|v| v.im == 0.0).map(|v| v.re);
+            found.iter().any(|((z, tops), k, lo, body)| {
+                // 途中で 0 になって終わる級数・項に値の無い点でない
+                let endless = tops.iter().all(|a| real(a).is_some_and(|a| a > 0.0 || (a - a.round()).abs() > 1e-9));
+                let term = |j: f64| real(&crate::bound::put(body, k, &op(BinOp::Add, lo.clone(), Expr::Num(j))));
+                endless && real(z).is_some_and(|z| z.abs() > 1.0 + 1e-9) && [1.0, 2.0, 5.0].into_iter().all(|j| term(j).is_some_and(|t| t != 0.0))
+            })
+        }).map(|at| self.told(&at))
+    }
+
+    fn told(&self, at: &[f64]) -> Vec<(String, String)> {
+        self.letters.iter().zip(at).map(|(l, v)| (l.name.clone(), format!("= {v}"))).collect()
+    }
+
+    /// 文字に数を入れた式
+    fn at(&self, at: &[f64], e: &Expr) -> Expr {
+        e.substitute(&|n: &str| {
+            let v = at[self.letters.iter().position(|l| l.name == n)?];
+            Some(if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) })
+        })
+    }
+
+    /// 文字ごとの候補 `own` から作った、範囲の中の点
+    fn grid(&self, own: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        let mut out = Vec::new();
+        for k in 0..33 {
             // 文字ごとに、違う速さで回す
             let at: Vec<f64> = own.iter().enumerate().map(|(j, v)| v[(k / (3usize.pow(j as u32)).min(27) + j * k) % v.len()]).collect();
-            let put = |e: &Expr| {
-                e.substitute(&|n: &str| {
-                    let v = at[self.letters.iter().position(|l| l.name == n)?];
-                    Some(if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) })
-                })
-            };
+            let put = |e: &Expr| self.at(&at, e);
             let inside = |l: &Letter, v: f64| match &l.range {
                 Some(s) => {
                     let ok = |a: &Expr, up: bool, open: bool| match a.infinity_sign() {
@@ -508,15 +734,11 @@ impl Page<'_> {
                 }
                 None => true,
             };
-            if !self.letters.iter().zip(&at).all(|(l, v)| inside(l, *v)) {
-                continue;
-            }
-            let Some(v) = sides.iter().map(|e| value(&put(e), self.params).filter(|v| v.im == 0.0)).collect::<Option<Vec<C>>>() else { continue };
-            if v.windows(2).any(|p| (p[0] - p[1]).norm() > 1e-6 * (1.0 + p[0].norm() + p[1].norm())) {
-                return Some(self.letters.iter().zip(&at).map(|(l, v)| (l.name.clone(), format!("= {v}"))).collect());
+            if self.letters.iter().zip(&at).all(|(l, v)| inside(l, *v)) {
+                out.push(at);
             }
         }
-        None
+        out
     }
 
     /// $c+a\sin u+b\cos u$ の (c, a, b)。u は 1 種類

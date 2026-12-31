@@ -3364,6 +3364,10 @@ class Converter {
           return
         }
       }
+      // 大小を続けた ∀a>b>0 は、∀b>0 ∀a>b
+      if (name !== 'nexists' && !unique) {
+        this.toks = chainedHead(this.toks, this.i, t, (v) => [`(${v})`, `(${v}∈`, `(${v},`, `({${v}})`, `({${v}}∈`, `({${v}},`].some((h) => this.out.includes(`@forall${h}`) || this.out.includes(`@exists${h}`)))
+      }
       // 部分集合を動く ∀s ⊆ X は、冪集合の要素を動く ∀s ∈ 𝒫(X)（文書 31 の LF7・文書 32 の BA10）
       const chosen = subsetsAsMembers(this.toks, this.i)
       // 並べた波括弧を、組 (0,1) にしない（convertRow が元に戻す）
@@ -8119,6 +8123,57 @@ function comparedRange(toks: Token[], from: number): { at: number; rel: '>' | '�
   }
   while (end > at + 1 && (SPACES.has(toks[end - 1]) || toks[end - 1] === '~')) end--
   return end > at + 1 ? { at, rel: COMPARISONS[toks[at]], end } : null
+}
+/**
+ * 量化の頭（`at` から）が大小を続けて書いた `a>b>0`・`0<a<b`・`0<x<1` なら、小さい側から 1 文字ずつの頭 `b>0,\forall a>b` に
+ * 書き直した並び。前に量化した文字（`known`）は端の数と同じ扱い。続きの無い `a>b` や、向きのまじるものはそのまま
+ */
+function chainedHead(toks: Token[], from: number, sign: Token, known: (name: string) => boolean): Token[] {
+  const found = comparedRange(toks, from)
+  if (!found) return toks
+  // 絶対値の範囲 |x|<r
+  const sized = toks.slice(from, found.at).filter((t) => !SPACES.has(t) && !['\\left', '\\right'].includes(t))
+  const bar = (t: Token) => ['|', '\\vert', '\\lvert', '\\rvert'].includes(t)
+  if (sized.length === 3 && bar(sized[0]) && bar(sized[2]) && /^[A-Za-z]$/.test(sized[1]) && (found.rel === '<' || found.rel === '≤') && !toks.slice(found.at + 1, found.end).some((t) => COMPARISONS[t])) {
+    const [edge, ends] = [toks.slice(found.at + 1, found.end), found.rel === '<' ? ['(', ')'] : ['[', ']']]
+    return [...toks.slice(0, from), sized[1], '\\in', ends[0], '-', ...(edge.length > 1 ? ['(', ...edge, ')'] : edge), ',', ...edge, ends[1], ...toks.slice(found.end)]
+  }
+  const [parts, rels]: [Token[][], string[]] = [[[]], []]
+  let depth = 0
+  for (const t of toks.slice(from, found.end)) {
+    if (t === '(' || t === '{' || t === '[') depth++
+    else if (t === ')' || t === '}' || t === ']') depth--
+    if (depth === 0 && COMPARISONS[t]) {
+      rels.push(COMPARISONS[t])
+      parts.push([])
+    } else if (!SPACES.has(t)) parts[parts.length - 1].push(t)
+  }
+  const up = rels.every((r) => r === '<' || r === '≤')
+  if (rels.length < 2 || parts.some((p) => p.length === 0) || (!up && !rels.every((r) => r === '>' || r === '≥'))) return toks
+  // 小さい順に並べる
+  if (!up) {
+    parts.reverse()
+    rels.reverse()
+  }
+  const strict = rels.map((r) => r === '<' || r === '>')
+  const fresh = parts.map((p) => p.length === 1 && (/^[A-Za-z]$/.test(p[0]) || isNameCommand(p[0].slice(1))) && !['e', 'i', '\\pi'].includes(p[0]) && !known(p[0].replace('\\', '')))
+  const names = parts.filter((_, k) => fresh[k]).map((p) => p[0])
+  // 新しい文字の無い条件が残る・同じ文字が 2 回・端の式に新しい文字がある形は、読まない
+  if (names.length === 0 || new Set(names).size !== names.length || parts.some((p, k) => !fresh[k] && p.some((t) => names.includes(t)))) return toks
+  if (strict.some((_, k) => !fresh[k] && !fresh[k + 1])) return toks
+  const heads: Token[] = []
+  parts.forEach((p, k) => {
+    if (!fresh[k]) return
+    if (heads.length > 0) heads.push(',', sign)
+    const [low, high] = [k > 0 ? parts[k - 1] : null, k + 1 < parts.length && !fresh[k + 1] ? parts[k + 1] : null]
+    if (low && high) {
+      if (/^[i-nN]$/.test(p[0])) heads.push(p[0], '\\in', '\\mathbb', 'Z', '\\cap', strict[k - 1] ? '(' : '[', ...low, ',', ...high, strict[k] ? ')' : ']')
+      else heads.push(p[0], '\\in', strict[k - 1] ? '(' : '[', ...low, ',', ...high, strict[k] ? ')' : ']')
+    } else if (low) heads.push(p[0], strict[k - 1] ? '>' : '\\ge', ...low)
+    else if (high) heads.push(p[0], strict[k] ? '<' : '\\le', ...high)
+    else heads.push(p[0], '\\in', '\\mathbb', 'R')
+  })
+  return [...toks.slice(0, from), ...heads, ...toks.slice(found.end)]
 }
 /** 文にだけ出る記号（括弧が文を包んでいるかを見る） */
 const STATEMENT_SIGNS = new Set(['=', '\\in', '\\notin', '\\subset', '\\subseteq', '\\land', '\\lor', '\\wedge', '\\vee', '\\lnot', '\\neg', '\\Rightarrow', '\\implies', '\\iff', '\\Leftrightarrow', '\\mid', '\\equiv'])

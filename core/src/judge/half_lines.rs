@@ -38,7 +38,7 @@ fn fits(body: &Formula, var: &str) -> bool {
     let (hit, other) = (std::cell::Cell::new(false), std::cell::Cell::new(!matches!(body, Formula::Chain(_))));
     let _ = body.rewrite_exprs(&|e| {
         let _ = super::induction::opened(e).rewrite(&|x| {
-            hit.set(hit.get() || matches!(x, Expr::Binder { op, body, .. } if op == "int" && body.uses_var(var)));
+            hit.set(hit.get() || matches!(x, Expr::Binder { op, body, args, .. } if body.uses_var(var) && (op == "int" || matches!(op.as_str(), "sum" | "prod") && args.last().is_some_and(|e| e.infinity_sign().is_some()))));
             other.set(other.get() || matches!(x, Expr::Apply { primes, .. } if *primes > 0) || matches!(x, Expr::Binder { op, .. } if op == "diff"));
             None
         });
@@ -47,14 +47,41 @@ fn fits(body: &Formula, var: &str) -> bool {
     hit.get() && !other.get()
 }
 
+/// 実数全体か
+fn whole_line(range: Option<&SetE>) -> bool {
+    match range {
+        None | Some(SetE::Numbers('ℝ')) => true,
+        Some(SetE::Interval { lo, hi, .. }) => lo.infinity_sign() == Some(-1) && hi.infinity_sign() == Some(1),
+        _ => false,
+    }
+}
+
+/// 終わりの無い積（$x=0$ で閉じた形 $\frac{\sin\pi x}{\pi x}$ の値が無い）がある文か
+fn turning(body: &Formula, var: &str) -> bool {
+    let hit = std::cell::Cell::new(false);
+    let _ = body.rewrite_exprs(&|e| {
+        let _ = super::induction::opened(e).rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Binder { op, body, args, .. } if op == "prod" && body.uses_var(var) && args.last().is_some_and(|e| e.infinity_sign().is_some())));
+            None
+        });
+        None
+    });
+    hit.get()
+}
+
 pub(super) fn split(f: &Formula, _: &Params) -> Option<Formula> {
     let Formula::Quant { exists: false, var, range, body } = f else { return None };
     let half = |back: bool, open: bool| {
         let range = SetE::Interval { lo: Expr::Num(0.0), hi: Expr::Num(f64::INFINITY), lo_open: open, hi_open: true };
         Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(range)), body: Box::new(body.rewrite_exprs(&|e| Some(turned(&super::induction::opened(e), var, back)))) }
     };
-    match range.as_deref()? {
+    let line = SetE::Numbers('ℝ');
+    match range.as_deref().unwrap_or(&line) {
         SetE::Diff(a, b) if matches!(**a, SetE::Numbers('ℝ')) && matches!(&**b, SetE::Finite(v) if v.len() == 1 && zero(&v[0])) && fits(body, var) => Some(Formula::And(vec![half(false, true), half(true, true)])),
+        _ if whole_line(range.as_deref()) && fits(body, var) && turning(body, var) => {
+            let zero = super::fill(body, var, &Expr::Num(0.0)).rewrite_exprs(&|e| Some(super::letter_series::settled(&super::induction::opened(e))));
+            Some(Formula::And(vec![half(false, true), half(true, true), zero]))
+        }
         SetE::Interval { lo, hi, hi_open, .. } if lo.infinity_sign() == Some(-1) && zero(hi) && fits(body, var) => Some(half(true, *hi_open)),
         _ => None,
     }
