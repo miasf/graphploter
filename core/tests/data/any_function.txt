@@ -1226,3 +1226,8 @@ f'(x)=1 ; f'(x)=2
 @lap f=0 ; @div (f @grad f)= @grad f* @grad f
 f:ℝ→ℝ ; f(-x)=f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
 f:ℝ→ℝ ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f(1-x)=-f(x)
+f(a+x)=f(a-x)
+f(x)=x^(2) ; f(-x)=f(x)
+f(x+1)=f(x)
+f(x+1)=f(x)+2

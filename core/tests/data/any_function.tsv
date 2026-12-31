@@ -1228,3 +1228,8 @@
 1226	名前を決める行	\Delta f=0;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f	真
 1227	名前を決める行	f:\mathbb{R}→\mathbb{R};;f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
 1228	名前を決める行	f:\mathbb{R}→\mathbb{R};;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	偽
+1229	名前を決める行	f(1-x)=-f(x)	条件
+1230	名前を決める行	f(a+x)=f(a-x)	条件
+1231	名前を決める行	f(x)=x^{2};;f(-x)=f(x)	条件
+1232	名前を決める行	f(x+1)=f(x)	条件
+1233	名前を決める行	f(x+1)=f(x)+2	条件

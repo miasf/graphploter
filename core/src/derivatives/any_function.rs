@@ -663,7 +663,7 @@ pub(super) fn conditional(line: &str, sheet: &Sheet) -> Option<String> {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(judged(line, sheet, notes, &mut false))
+    Ok(judged(line, sheet, notes, &mut false).or_else(|| held_rows::symmetry(line, &|n| settled(sheet, n) && !held_rows::relates(&line.split('=').map(str::trim).collect::<Vec<_>>()))))
 }
 
 /// 決めていない関数の無い、文字の入った極限 $\lim_{x\to a}\frac{x^n-a^n}{x-a}=na^{n-1}$・$\lim_{x\to0}\frac1x\int_0^x\cos t^2dt=1$。
@@ -1101,7 +1101,6 @@ fn told(asked: &Asked, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool)
     let integral = rest.contains("@int(") || rest.contains("@lim(");
     // 積や合成を微分した左辺 (xf(x))''=… は、関数が 1 つでも、展開の公式の形
     // （$\frac d{dx}y^2=2xy'$ の y は、方程式で決まる関数）
-    // 点での値の条件があれば、反例の関数は作らない
     // 積分の微分・差の商の極限は、書いてあれば公式の形
     let worked = [&l, &r].iter().any(|e| works(e, &names));
     let plain = held.rules.is_empty() && !about;

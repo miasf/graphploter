@@ -259,6 +259,45 @@ pub(super) fn at_point(l: &Expr, r: &Expr) -> bool {
     !binder.get() && !vars(l).iter().chain(&vars(r)).any(matrix) && vars(l).iter().chain(&vars(r)).all(|v| !MOVING.contains(&v.as_str()) && !matches!(v.as_str(), "n" | "k"))
 }
 
+/// 対称・周期の条件の行 $f(-x)=-f(x)$ 自身の答え（f を決める行が無いとき）
+pub(super) fn symmetry(line: &str, taken: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut rest = line.trim();
+    while let Some(r) = rest.strip_prefix("@forall(") {
+        let end = crate::views::set_of_sets::matching(&rest["@forall".len()..])?;
+        if ranged(&r[..end - 1]) {
+            return None;
+        }
+        rest = r[end..].trim_start();
+    }
+    if rest.matches('=').count() != 1 {
+        return None;
+    }
+    let names = crate::antiderivatives::general_names(rest);
+    let [name] = names.as_slice() else { return None };
+    if taken(name) || rest.contains(|c| LOGIC.contains(c) || "<>≤≥,'@".contains(c)) {
+        return None;
+    }
+    let (l, r) = rest.split_once('=').filter(|(_, r)| !r.contains('='))?;
+    let read = |t: &str| crate::parser::parse_with(t, &names).ok();
+    let (_, turn) = turn(&read(l)?, &read(r)?)?;
+    let text = |e: &Expr| {
+        let t = vanish::expr_with(e, &Params::new(), &vars(e)).ok()?.0;
+        super::show::term_text(&crate::exact::commands::expand(&t))
+    };
+    let half = |c: &Expr| text(&crate::diff::div(c.clone(), Expr::Num(2.0)));
+    let zero = |c: &Expr| matches!(c, Expr::Num(v) if *v == 0.0);
+    let f = crate::expand::screen_name(name);
+    let what = match &turn {
+        Turn::Mirror { center, minus: false } if zero(center) => format!("{f} は偶関数"),
+        Turn::Mirror { center, minus: true } if zero(center) => format!("{f} は奇関数"),
+        Turn::Mirror { center, minus: false } => format!("{f} のグラフは直線 x = {} について対称", half(center)?),
+        Turn::Mirror { center, minus: true } => format!("{f} のグラフは点 ({}, 0) について対称", half(center)?),
+        Turn::Shift { period, minus: false } => format!("{f} は周期 {} の周期関数", text(period)?),
+        Turn::Shift { period, minus: true } => format!("{f} は、変数を {} 増やすと符号だけが変わる関数", text(period)?),
+    };
+    Some(super::answer(Answer { kind: format!("条件: {what}。{f} を使うほかの行の真偽は、この条件の下で答えます"), latex: String::new() }))
+}
+
 /// 逆関数の名前（`inv_f`）
 fn inverse_name(f: &str) -> String {
     format!("inv_{f}")

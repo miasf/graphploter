@@ -774,13 +774,23 @@ fn like_function(s: &crate::generic::Scan, name: &str) -> bool {
         return false;
     }
     let mut single = false;
-    // 偏微分の添字 f_(x) の x は、呼び出しではない
-    let below = |k: usize| (0..k).any(|j| s.tok(j) == Some(&Tok::Sub) && s.close(j + 1).is_some_and(|end| k < end));
-    for k in (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Var(n)) if n == name) && !below(*k)) {
-        let open = s.after_primes(k);
-        let Some(end) = (s.tok(open) == Some(&Tok::LParen)).then(|| s.close(open)).flatten() else { return false };
-        let from = open + 1 + usize::from(s.tok(open + 1) == Some(&Tok::Minus));
-        single |= from + 1 == end && matches!(s.tok(from), Some(Tok::Var(_) | Tok::Num(_)));
+    // 長い入れ子 M(M(M(…))) でも、字句を 1 度ずつ見るだけにする
+    let mut k = 0;
+    while k < s.len_tokens() {
+        // 偏微分の添字 f_(x) の x は、呼び出しではない
+        if s.tok(k) == Some(&Tok::Sub) {
+            k = s.close(k + 1).unwrap_or(k) + 1;
+            continue;
+        }
+        if matches!(s.tok(k), Some(Tok::Var(n)) if n == name) {
+            let open = s.after_primes(k);
+            if s.tok(open) != Some(&Tok::LParen) {
+                return false;
+            }
+            let from = open + 1 + usize::from(s.tok(open + 1) == Some(&Tok::Minus));
+            single |= matches!(s.tok(from), Some(Tok::Var(_) | Tok::Num(_))) && s.tok(from + 1) == Some(&Tok::RParen);
+        }
+        k += 1;
     }
     single
 }
@@ -789,10 +799,14 @@ fn like_function(s: &crate::generic::Scan, name: &str) -> bool {
 pub(super) fn called(text: &str) -> Vec<String> {
     use crate::parser::Tok;
     let Some(s) = crate::generic::Scan::new(text) else { return Vec::new() };
-    let mut out: Vec<String> = Vec::new();
+    let (mut out, mut seen): (Vec<String>, Vec<&str>) = (Vec::new(), Vec::new());
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(n)) = s.tok(k) else { continue };
-        if s.tok(s.after_primes(k)) == Some(&Tok::LParen) && !out.contains(n) && (LETTERS.contains(&n.as_str()) || like_function(&s, n)) {
+        if seen.contains(&n.as_str()) || s.tok(s.after_primes(k)) != Some(&Tok::LParen) {
+            continue;
+        }
+        seen.push(n);
+        if LETTERS.contains(&n.as_str()) || like_function(&s, n) {
             out.push(n.clone());
         }
     }
