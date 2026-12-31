@@ -277,6 +277,32 @@ A,B∈SO(2) ; AB=BA
 A,B∈SO(3) ; AB=BA
 A∈M_(2,3)(ℝ),B∈M_(3,2)(ℝ) ; @tr (AB)= @tr (BA)
 A∈M_(2,3)(ℝ),B∈M_(3,2)(ℝ) ; @det (AB)= @det (BA)
+A∈SL_2(ℝ) ; @det A^(-1)=1
+A∈SL_(n)(ℝ) ; @tr A=n
+A∈GL_(n)(ℝ) ; @det (A^(-1))=((1)/(@det A))
+A∈GL_(n)(ℝ) ; @det (A^(-1))= @det A
+A,B∈O(n) ; @tr (A^(T)A)=n
+A,B∈SO(n) ; @det (AB)=1
+A,B∈O(n) ; @det (AB)=1
+A∈O(n) ; A^(-1)=A^(T)
+A∈O(n) ; A^(-1)=A
+A,B∈GL_(n)(ℝ) ; AB=BA
+A,B∈M_(n)(ℝ) ; A^( 2)=A∧B^(2)=B∧AB=O∧BA=O⇒(A+B)^(2)=A+B
+A∈M_(n)(ℝ) ; A^( 2)=I⇒(((I+A)/(2)))^(2)=((I+A)/(2))
+A∈M_(n)(ℝ) ; A^( 2)=I⇒(((I+A)/(2)))^(2)=((I-A)/(2))
+A∈M_(n)(ℝ) ; @det A=0⇒ @tr A=0
+A,B∈M_(n)(ℝ) ; @det A= @det B⇒ @tr A= @tr B
+A,P∈M_(n)(ℝ) ; @det P≠0⇒ @tr (P^(-1)AP)= @tr A
+A,P∈M_(n)(ℝ) ; @det P≠0⇒P^(-1)AP=A
+A,B∈M_(n)(ℝ) ; (A+B)^(T)=A^(T)+B^(T)
+A,B∈M_(n)(ℝ) ; (A^(T)B)^(T)=B^(T)A
+A,B∈M_(n)(ℝ) ; (A^(T)B)^(T)=A^(T)B
+A∈M_(n)(ℝ) ; @rank A^(T)= @rank A
+A∈M_(n)(ℝ) ; @rank (A+I)= @rank A+n
+X,H∈M_(n)(ℝ) ; @lim(t,0) (((X+tH)^(3)-X^(3))/(t))=X^(2)H+XHX+HX^(2)
+X,H∈M_(n)(ℝ) ; @lim(t,0) (((X+tH)^(3)-X^(3))/(t))=3X^(2)H
+X,H∈M_(n)(ℝ) ; @lim(t,0) (((X+tH)^(-1)-X^(-1))/(t))=-X^(-1)HX^(-1)
+X,H∈M_(n)(ℝ) ; @lim(t,0) (((X+tH)^(-1)-X^(-1))/(t))=-X^(-2)H
 @forall(A∈M_2(ℝ)) A^(2)-( @tr A)A+( @det A)I=O
 @forall(A∈M_2(ℝ)) A^(2)-( @tr A)A-( @det A)I=O
 @forall(A∈M_2(ℝ)) A^(2)=O⇒A=O
@@ -449,6 +475,8 @@ u= ⟦1;2;2⟧ ; P=((uu^(T))/(u^(T)u)) ; P^( 2)=P
 u= ⟦1;2;2⟧ ; P=((uu^(T))/(u^(T)u)) ; @tr P=1
 u= ⟦1;2;2⟧ ; H=I-2((uu^(T))/(u^(T)u)) ; H^(T)H=I∧ @det H=-1
 u= ⟦1;2;2⟧ ; H=I-2((uu^(T))/(u^(T)u)) ; @det H=1
+A= ⟦2,1;1,3⟧ ; @tr A^(-1)=1
+A= ⟦2,1;1,3⟧ ; @tr A^(-1)=((1)/(@tr A))
 y=a^(x) ; y'=y ln a
 y=a^(x) ; y'=xa^(x-1)
 y= ln (ax) ; y'=((1)/(x))
@@ -718,6 +746,15 @@ J_(n)'(x)=((J_(n-1)(x)-J_(n+1)(x))/(2))
 J_(n)'(x)=((J_(n-1)(x)+J_(n+1)(x))/(2))
 I_(n)'(x)=((I_(n-1)(x)+I_(n+1)(x))/(2))
 I_(n)'(x)=((I_(n-1)(x)-I_(n+1)(x))/(2))
+y=Ce^(x)-x-1 ; y'=x+y
+y=Ce^(x)-x+1 ; y'=x+y
+x(t)=A cos ( {omega} t+ phi ) ; x''=- {omega} ^(2)x
+x(t)=A cos ( {omega} t+ phi ) ; x''=- {omega} x
+I(t)=((V)/(R))(1-e^(-Rt/L)) ; LI'(t)+RI(t)=V
+I(t)=((V)/(R))(1-e^(-Rt/L)) ; LI'(t)-RI(t)=V
+Q(t)=CV(1-e^(-t/(RC))) ; RQ'(t)+((Q(t))/(C))=V
+N(t)=N_0e^(- {lambda} t) ; N'(t)=- {lambda} N(t)∧N(0)=N_0
+N(t)=N_0e^(- {lambda} t) ; N'(t)=- {lambda} N_0
 @forall(z∈ℂ) abs( abs(z)-1)<= abs(z-1)
 @forall(z∈ℂ) abs( abs(z)-1)>= abs(z-1)
 z,w∈ℂ ; zw=wz
@@ -832,6 +869,8 @@ u(x,y)=x^(3)-3xy^(2) ; v(x,y)=3x^(2)y+y^(3) ; @diff(x) u = @diff(y) v ∧ @diff(
 @forall(z∈ℂ) @forall(w∈ℂ) Re z>0∧ Re w>0⇒ {Arg} (zw)= {Arg} z+ {Arg} w
 @forall(z∈ℂ) @forall(w∈ℂ) (zw)^(1/2)=z^(1/2)w^(1/2)
 @forall(z∈ℂ) sqrt(z^(2))=z
+@forall(z∈ℂ) abs(z^(2))= abs(z)^(2)
+@forall(z∈ℂ) abs(z^(2))=z^(2)
 @forall(q∈{vec_H}) q≠0⇒q conj(q) ≠0
 ⦃q∣(q∈{vec_H})∧(q^(2)=-1)⦄ ⊆ ⦃q∣(q∈{vec_H})∧(abs(q)=1)⦄
 ⦃q∣(q∈{vec_H})∧(abs(q)=1)⦄ ⊆ ⦃q∣(q∈{vec_H})∧(q^(2)=-1)⦄
@@ -902,3 +941,5 @@ k∉ ⦃q∣(q∈{vec_H})∧(q^(2)=-1)⦄
 @forall(q∈{vec_H}) iq=qi∧jq=qj⇒q= conj(q)
 @forall(q∈{vec_H}) iq=qi⇒q= conj(q)
 @forall(p∈{vec_H}) @forall(q∈{vec_H}) abs(p-q)>= abs( abs(p)- abs(q))
+@forall(q∈{vec_H}) abs( conj(q) )= abs(q)
+@forall(p∈{vec_H}) @forall(q∈{vec_H}) pq-qp=0

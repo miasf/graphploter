@@ -280,632 +280,673 @@
 277	文字	A,B\in SO(3);;AB=BA	偽	空間の回転
 278	文字	A\in M_{2,3}(\mathbb R),B\in M_{3,2}(\mathbb R);;\operatorname{tr}(AB)=\operatorname{tr}(BA)	真	巡回
 279	文字	A\in M_{2,3}(\mathbb R),B\in M_{3,2}(\mathbb R);;\det(AB)=\det(BA)	偽	BA は階数 2
+280	文字	A\in SL_2(\mathbb R);;\det A^{-1}=1	真	行列式の逆数
+281	文字	A\in SL_n(\mathbb R);;\operatorname{tr}A=n	偽	せん断は n だが一般に違う
+282	文字	A\in GL_n(\mathbb R);;\det(A^{-1})=\frac1{\det A}	真	積
+283	文字	A\in GL_n(\mathbb R);;\det(A^{-1})=\det A	偽	2I
+284	文字	A,B\in O(n);;\operatorname{tr}(A^TA)=n	真	QᵀQ=I
+285	文字	A,B\in SO(n);;\det(AB)=1	真	積
+286	文字	A,B\in O(n);;\det(AB)=1	偽	鏡映
+287	文字	A\in O(n);;A^{-1}=A^T	真	定義
+288	文字	A\in O(n);;A^{-1}=A	偽	回転
+289	文字	A,B\in GL_n(\mathbb R);;AB=BA	偽	可換でない
+290	文字	A,B\in M_n(\mathbb R);;A^2=A\land B^2=B\land AB=O\land BA=O\Rightarrow(A+B)^2=A+B	真	直交する射影
+291	文字	A\in M_n(\mathbb R);;A^2=I\Rightarrow\left(\frac{I+A}{2}\right)^2=\frac{I+A}{2}	真	射影
+292	文字	A\in M_n(\mathbb R);;A^2=I\Rightarrow\left(\frac{I+A}{2}\right)^2=\frac{I-A}{2}	偽	A=I
+293	文字	A\in M_n(\mathbb R);;\det A=0\Rightarrow\operatorname{tr}A=0	偽	diag(1,0)
+294	文字	A,B\in M_n(\mathbb R);;\det A=\det B\Rightarrow\operatorname{tr}A=\operatorname{tr}B	偽	例
+295	文字	A,P\in M_n(\mathbb R);;\det P\ne0\Rightarrow\operatorname{tr}(P^{-1}AP)=\operatorname{tr}A	真	相似
+296	文字	A,P\in M_n(\mathbb R);;\det P\ne0\Rightarrow P^{-1}AP=A	偽	可換でない
+297	文字	A,B\in M_n(\mathbb R);;(A+B)^T=A^T+B^T	真	線形
+298	文字	A,B\in M_n(\mathbb R);;(A^TB)^T=B^TA	真	逆の順
+299	文字	A,B\in M_n(\mathbb R);;(A^TB)^T=A^TB	偽	例
+300	文字	A\in M_n(\mathbb R);;\operatorname{rank}A^T=\operatorname{rank}A	真	階数
+301	文字	A\in M_n(\mathbb R);;\operatorname{rank}(A+I)=\operatorname{rank}A+n	偽	例
+302	文字	X,H\in M_n(\mathbb R);;\lim_{t\to0}\frac{(X+tH)^3-X^3}{t}=X^2H+XHX+HX^2	真	積の微分
+303	文字	X,H\in M_n(\mathbb R);;\lim_{t\to0}\frac{(X+tH)^3-X^3}{t}=3X^2H	偽	順
+304	文字	X,H\in M_n(\mathbb R);;\lim_{t\to0}\frac{(X+tH)^{-1}-X^{-1}}{t}=-X^{-1}HX^{-1}	真	逆行列の微分
+305	文字	X,H\in M_n(\mathbb R);;\lim_{t\to0}\frac{(X+tH)^{-1}-X^{-1}}{t}=-X^{-2}H	偽	順
 # 線型
-280	線型	\forall A\in M_2(\mathbb R)\ A^2-(\operatorname{tr}A)A+(\det A)I=O	真	ケイリー・ハミルトン
-281	線型	\forall A\in M_2(\mathbb R)\ A^2-(\operatorname{tr}A)A-(\det A)I=O	偽	符号
-282	線型	\forall A\in M_2(\mathbb R)\ (A^2=O\Rightarrow A=O)	偽	べき零
-283	線型	\forall A\in M_2(\mathbb R)\ (A^2=O\Rightarrow\operatorname{tr}A=0)	真	べき零
-284	線型	\forall A\in M_2(\mathbb R)\ (A^3=O\Rightarrow A^2=O)	真	2 次
-285	線型	\forall A\in M_2(\mathbb R)\ (A^T=A\Rightarrow\exists P\in M_2(\mathbb R)\ P^TP=I)	真	P=I
-286	線型	\forall A\in M_2(\mathbb R)\ (\det A\ne0\Rightarrow\exists!B\in M_2(\mathbb R)\ AB=I)	真	逆行列
-287	線型	\forall A\in M_2(\mathbb R)\ \exists B\in M_2(\mathbb R)\ AB=I	偽	A=O
-288	線型	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ AB=I	真	det 1
-289	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ AB=I	偽	det 0
-290	線型	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\exists!B\ AB=I	真	det 1
-291	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exists!B\ AB=I	偽	det 0
-292	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exists!B\ AB=O	偽	零因子で多数
-293	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\in\mathbb R^2(v\ne0\land Av=3v)	真	(1,1)
-294	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\in\mathbb R^2(v\ne0\land Av=2v)	偽	固有値 1,3
-295	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\ne0\ Av=3v	真	(1,1)
-296	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\ne0\ Av=2v	偽	固有値 1,3
-297	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\det(A-\lambda I)=0\}=\{1,3\}	真	固有値
-298	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\det(A-\lambda I)=0\}=\{1,2\}	偽	固有値
-299	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\exists v\ne0\ Av=\lambda v\}=\{1,3\}	真	固有値の定義
-300	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\exists v\ne0\ Av=\lambda v\}=\{1,4\}	偽	固有値の定義
-301	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}1&0\\0&3\end{pmatrix}	真	対角化
-302	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}1&0\\0&2\end{pmatrix}	偽	対角化
-303	線型	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}2&0\\0&2\end{pmatrix}	偽	対角化できない
-304	線型	A=\begin{pmatrix}3&1\\-1&1\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}2&1\\0&2\end{pmatrix}	真	ジョルダン
-305	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\-1&1\end{pmatrix};;P^{-1}AP=\operatorname{diag}(1,3)	真	対角化
-306	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\-1&1\end{pmatrix};;P^{-1}AP=\operatorname{diag}(3,1)	偽	並びが逆
-307	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\in\mathbb R^2(x\ne0\Rightarrow x^TAx>0)	真	正定値
-308	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\in\mathbb R^2(x\ne0\Rightarrow x^TAx>0)	偽	(1,-1)
-309	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\ne0\ x^TAx>0	真	正定値
-310	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\ne0\ x^TAx>0	偽	(1,-1)
-311	線型	A=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\forall x\in\mathbb R^2\ x^TAx\ge0	真	半正定値
-312	線型	A=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\forall x\ne0\ x^TAx>0	偽	(1,-1) で 0
-313	線型	A=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\forall x\ne0\ x^TAx>0	真	正定値
-314	線型	A=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\forall x\ne0\ x^TAx>x^Tx	偽	最小固有値 2-√2
-315	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P^2=P	真	射影
-316	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P^T=P\land P^2=P	真	直交射影
-317	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P=I	偽	階数 2
-318	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;\operatorname{tr}P=\operatorname{rank}A	真	2
-319	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;x=(A^TA)^{-1}A^Tb;;Ax=b	偽?	残差あり
-320	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;(A^TA)^{-1}A^Tb=\begin{pmatrix}2/3\\1/2\end{pmatrix}	真	回帰直線
-321	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;(A^TA)^{-1}A^Tb=\begin{pmatrix}1/2\\2/3\end{pmatrix}	偽	入れ替え
-322	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat x=\begin{pmatrix}2/3\\1/2\end{pmatrix};;\forall x\in\mathbb R^2\ \|A\hat x-b\|\le\|Ax-b\|	真	最小二乗の定義
-323	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat x=\begin{pmatrix}1\\1/2\end{pmatrix};;\forall x\in\mathbb R^2\ \|A\hat x-b\|\le\|Ax-b\|	偽	最小でない
-324	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=\sqrt{\lambda_{\max}(A^TA)}	真	特異値
-325	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=3\sqrt5	真	AᵀA=(25,20;20,25)
-326	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=5	偽	固有値と違う
-327	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\max_{\|x\|=1}\|Ax\|=3\sqrt5	真	特異値
-328	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\max_{\|x\|=1}\|Ax\|=5	偽	特異値
-329	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\max_{x\ne0}\frac{\|Ax\|}{\|x\|}=3\sqrt5	真	特異値
-330	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{x\ne0}\frac{x^TAx}{x^Tx}=3	真	レイリー商
-331	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\min_{x\ne0}\frac{x^TAx}{x^Tx}=1	真	レイリー商
-332	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{x\ne0}\frac{x^TAx}{x^Tx}=2	偽	レイリー商
-333	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{\|x\|=1}x^TAx=3	真	レイリー商
-334	線型	u=\begin{pmatrix}1\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;P^2=P	真	直線への射影
-335	線型	u=\begin{pmatrix}1\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;\forall x\in\mathbb R^2\ (x-Px)\cdot u=0	真	直交
-336	線型	u=\begin{pmatrix}1\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;\forall x\in\mathbb R^2\ (x-Px)\cdot x=0	偽	直交しない
-337	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;(J-2I)^3=O	真	べき零
-338	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;(J-2I)^2=O	偽	最小多項式
-339	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;\dim\ker(J-2I)=1	真	幾何的重複度
-340	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;\dim\ker(J-2I)=3	偽	幾何的重複度
-341	線型	J=\begin{pmatrix}\lambda&1\\0&\lambda\end{pmatrix};;\forall n\in\mathbb N\ J^n=\begin{pmatrix}\lambda^n&n\lambda^{n-1}\\0&\lambda^n\end{pmatrix}	真	ジョルダン
-342	線型	J=\begin{pmatrix}\lambda&1\\0&\lambda\end{pmatrix};;\forall n\in\mathbb N\ J^n=\begin{pmatrix}\lambda^n&\lambda^{n-1}\\0&\lambda^n\end{pmatrix}	偽	n が落ちる
-343	線型	J=\begin{pmatrix}a&1\\0&a\end{pmatrix};;e^{tJ}=e^{at}\begin{pmatrix}1&t\\0&1\end{pmatrix}	真	ジョルダン
-344	線型	J=\begin{pmatrix}a&1\\0&a\end{pmatrix};;e^{tJ}=e^{at}\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	t が落ちる
-345	線型	\forall A\in M_2(\mathbb R)\ \operatorname{rank}A=\operatorname{rank}A^T	真	階数
-346	線型	\forall A\in M_2(\mathbb R)\ \operatorname{rank}A=\operatorname{rank}A^2	偽	べき零
-347	線型	\forall A\in M_2(\mathbb R)\ \operatorname{tr}(A^TA)\ge0	真	成分の 2 乗和
-348	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}(A^TA)=0\Rightarrow A=O)	真	成分の 2 乗和
-349	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}(A)=0\Rightarrow A=O)	偽	diag(1,-1)
-350	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}A)^2\ge4\det A	偽	回転
-351	線型	\forall A\in M_2(\mathbb R)\ (A^T=A\Rightarrow(\operatorname{tr}A)^2\ge4\det A)	真	対称は実固有値
-352	線型	\exists A\in M_2(\mathbb R)\ A^2=-I	真	回転
-353	線型	\exists A,B\in M_2(\mathbb R)\ AB-BA=I	偽	トレース
-354	線型	\exists A,B\in M_2(\mathbb R)\ AB\ne BA	真	可換でない
-355	線型	\forall A\in M_2(\mathbb R)\ ((\forall B\in M_2(\mathbb R)\ AB=BA)\Rightarrow\exists c\in\mathbb R\ A=cI)	真	中心
-356	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!X\in M_2(\mathbb R)\ AX=XA	偽	スカラー行列など
-357	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!X\in M_2(\mathbb R)\ AX+XA=O	真	固有値の和が 0 でない
-358	線型	A=\begin{pmatrix}1&0\\0&-1\end{pmatrix};;\exists!X\in M_2(\mathbb R)\ AX+XA=O	偽	固有値の和が 0
-359	線型	\forall A,B\in M_2(\mathbb R)\ (AB=I\Rightarrow BA=I)	真	左右の逆
-360	線型	\forall A\in M_2(\mathbb R)\ ((\forall B\in M_2(\mathbb R)\ \operatorname{tr}(AB)=0)\Rightarrow A=O)	真	トレース形式
-361	線型	\forall A\in M_2(\mathbb R)\ ((\forall B\in M_2(\mathbb R)\ AB=BA)\Rightarrow A=I)	偽	2I
-362	線型	A=\begin{pmatrix}4&-2\\1&1\end{pmatrix};;\exists v\ne0\ Av=2v	真	固有値 2,3
-363	線型	A=\begin{pmatrix}4&-2\\1&1\end{pmatrix};;\exists v\ne0\ Av=4v	偽	固有値 2,3
-364	線型	A=\begin{pmatrix}4&-2\\1&1\end{pmatrix};;\forall v\ne0\ Av\ne0	真	正則
-365	線型	A=\begin{pmatrix}4&-2\\2&-1\end{pmatrix};;\forall v\ne0\ Av\ne0	偽	核
-366	線型	J=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\ker(J-2I)^2=\mathbb R^2	真	広義固有空間
-367	線型	J=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\dim\ker(J-2I)^2=1	偽	広義固有空間
-368	線型	A=\begin{pmatrix}a&1\\0&b\end{pmatrix};;A^2=\begin{pmatrix}a^2&a+b\\0&b^2\end{pmatrix}	真	文字の成分
-369	線型	A=\begin{pmatrix}a&1\\0&b\end{pmatrix};;A^2=\begin{pmatrix}a^2&1\\0&b^2\end{pmatrix}	偽	文字の成分
-370	線型	\forall A\in M_2(\mathbb R)\ (A^TA=I\Rightarrow\det A=1\lor\det A=-1)	真	直交
-371	線型	\forall A\in M_2(\mathbb R)\ (A^TA=I\Rightarrow AA^T=I)	真	直交
-372	線型	\forall A\in M_2(\mathbb R)\ (A^TA=AA^T\Rightarrow A^T=A)	偽	回転
-373	線型	\forall A\in M_2(\mathbb R)\ (A^2=A\Rightarrow\det A=0\lor A=I)	真	射影
-374	線型	\forall A\in M_2(\mathbb R)\ (A^2=A\Rightarrow A=O\lor A=I)	偽	射影
-375	線型	\forall A\in M_3(\mathbb R)\ (A^T=-A\Rightarrow\det A=0)	真	奇数次の交代
-376	線型	\forall A\in M_2(\mathbb R)\ (A^T=-A\Rightarrow\det A=0)	偽	偶数次
-377	線型	\forall A\in M_2(\mathbb R)\ (\det A=0\Leftrightarrow\exists x\in\mathbb R^2(x\ne0\land Ax=0))	真	核
-378	線型	\forall A\in M_2(\mathbb R)\ (\det A=0\Rightarrow\forall x\in\mathbb R^2\ Ax=0)	偽	階数 1
-379	線型	\exists!X\in M_2(\mathbb R)\ X^2=I	偽	±I
-380	線型	\exists!X\in M_2(\mathbb R)\ X+X=I	真	I/2
-381	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\{\lambda\mid\det(\lambda I-A)=0\}=\{1,6\}	真	固有値
-382	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\{\lambda\mid\det(\lambda I-A)=0\}=\{2,5\}	偽	固有値
-383	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\exists\lambda\in\mathbb R\exists v\in\mathbb R^2(v\ne0\land Av=\lambda v)	真	固有値がある
-384	線型	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\exists\lambda\in\mathbb R\exists v\in\mathbb R^2(v\ne0\land Av=\lambda v)	偽	回転
-385	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\exists Q\in O(2)\ Q^TAQ=\operatorname{diag}(6,1)	真?	直交対角化
-386	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\exists Q\in O(2)\ Q^TAQ=\operatorname{diag}(5,2)	偽	直交対角化
-387	線型	A=\begin{pmatrix}4&1\\0&4\end{pmatrix};;\exists P\in GL_2(\mathbb R)\exists a,b\in\mathbb R\ P^{-1}AP=\begin{pmatrix}a&0\\0&b\end{pmatrix}	偽	対角化できない
-388	線型	A=\begin{pmatrix}4&1\\2&3\end{pmatrix};;\exists P\in GL_2(\mathbb R)\exists a,b\in\mathbb R\ P^{-1}AP=\begin{pmatrix}a&0\\0&b\end{pmatrix}	真	固有値 2,5
-389	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\forall v\in\mathbb R^2\setminus\{0\}\ v^TMv>0	真	正定値
-390	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\forall v\in\mathbb R^2\ v^TMv\ge2\|v\|^2	真	最小固有値 2
-391	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\forall v\in\mathbb R^2\ v^TMv\ge3\|v\|^2	偽	(1,-1)
-392	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\exists L\in M_2(\mathbb R)\ M=LL^T	真	コレスキー
-393	線型	M=\begin{pmatrix}1&3\\3&1\end{pmatrix};;\exists L\in M_2(\mathbb R)\ M=LL^T	偽	半正定値でない
-394	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;P=\frac{aa^T}{a^Ta};;P^2=P\land P^T=P	真	直線への射影
-395	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{aa^T}{a^Ta};;H^TH=I	真	鏡映
-396	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{aa^T}{a^Ta};;\det H=1	偽	鏡映
-397	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{aa^T}{a^Ta};;Ha=-a	真	鏡映
-398	線型	J=\begin{pmatrix}3&1&0\\0&3&0\\0&0&3\end{pmatrix};;\dim\ker(J-3I)=2\land\dim\ker(J-3I)^2=3	真	ブロック 2 つ
-399	線型	J=\begin{pmatrix}3&1&0\\0&3&0\\0&0&3\end{pmatrix};;(J-3I)^2=O	真	最小多項式
-400	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\sigma_2(A)=1	真	特異値
-401	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\sigma_2(A)=2	偽	特異値
-402	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\exists x\in\mathbb R^2(\|x\|=1\land\|Ax\|=2)	真	特異値
-403	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\exists x\in\mathbb R^2(\|x\|=1\land\|Ax\|=3)	偽	特異値
-404	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!x\in\mathbb R^2\ Ax=\begin{pmatrix}5\\6\end{pmatrix}	真	正則
-405	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists!x\in\mathbb R^2\ Ax=\begin{pmatrix}5\\10\end{pmatrix}	偽	無数
-406	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists x\in\mathbb R^2\ Ax=\begin{pmatrix}5\\6\end{pmatrix}	偽	像の外
-407	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat x=(A^TA)^{-1}A^Tb;;A^T(b-A\hat x)=0	真	正規方程式
-408	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\mathbf x=(A^TA)^{-1}A^Tb;;A^T(b-A\mathbf x)=0	真	正規方程式
-409	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;\mathbf b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat{\mathbf x}=(A^TA)^{-1}A^T\mathbf b;;A^T(\mathbf b-A\hat{\mathbf x})=\mathbf 0	真	正規方程式
-410	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;\mathbf b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat{\mathbf x}=(A^TA)^{-1}A^T\mathbf b;;A\hat{\mathbf x}=\mathbf b	偽	像に入らない
-411	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P^2=P\land P^T=P	真	直交射影
-412	線型	A\in M_n(\mathbb R);;A^2=A\Rightarrow\det A=1	偽	O
-413	線型	A\in M_n(\mathbb R);;A^TA=I\Rightarrow(\det A)^2=1	真	積
-414	線型	A\in M_n(\mathbb R);;A^T=-A\Rightarrow\det A=0	偽	2 次
-415	線型	A\in M_3(\mathbb R);;A^T=-A\Rightarrow\det A=0	真	奇数次
-416	線型	\forall A\in M_2(\mathbb R)\ A^2+(\operatorname{tr}A)A+(\det A)I=O	偽	符号
-417	線型	\forall A\in M_2(\mathbb R)\ \operatorname{tr}A^2=(\operatorname{tr}A)^2-2\det A	真	固有値の和
-418	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}A=0\land\det A=0\Rightarrow A^2=O)	真	ケーリー・ハミルトン
-419	線型	\exists A\in M_3(\mathbb R)\ A^2=-I	偽	行列式の符号
-420	線型	A\in M_2(\mathbb R);;\exists B\ AB-BA=I	偽	トレース
-421	線型	\exists!A\in M_2(\mathbb R)\ A^2=I	偽	I と −I
-422	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ BA=A	偽	特異
-423	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ BA=A	真	正則
-424	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\in\mathbb R^2\ (x\ne0\Rightarrow x^TAx>0)	真	固有値 1,3
-425	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\in\mathbb R^2\ (x\ne0\Rightarrow x^TAx>0)	偽	固有値 −1,3
-426	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x,y\in\mathbb R^2\ x^TAy=y^TAx	真	対称
-427	線型	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\forall x,y\in\mathbb R^2\ x^TAy=y^TAx	偽	対称でない
-428	線型	A=\begin{pmatrix}4&-2\\2&-1\end{pmatrix};;\exists v\ne0\ Av=0	真	核 (1,2)
-429	線型	A=\begin{pmatrix}4&-2\\2&-1\end{pmatrix};;\forall v\in\mathbb R^2\setminus\{0\}\ Av\ne0	偽	核 (1,2)
-430	線型	A=\begin{pmatrix}1&0\\0&0\\0&1\end{pmatrix};;\forall v\ne0\ Av\ne0	真	階数 2
-431	線型	A=\begin{pmatrix}1&2\\0&0\\2&4\end{pmatrix};;\forall v\ne0\ Av\ne0	偽	階数 1
-432	線型	\mathbf a=\begin{pmatrix}1\\2\end{pmatrix};;\hat{\mathbf a}=\frac{\mathbf a}{|\mathbf a|};;|\hat{\mathbf a}|=1	真	正規化
-433	線型	\mathbf a=\begin{pmatrix}1\\2\end{pmatrix};;\hat{\mathbf a}=\frac{\mathbf a}{|\mathbf a|};;\hat{\mathbf a}=\mathbf a	偽	長さ √5
-434	線型	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\exists P\in M_2(\mathbb R)\ (\det P\ne0\land P^{-1}AP=\begin{pmatrix}3&0\\0&3\end{pmatrix})	偽	対角化できない
-435	線型	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;\exists P\in M_2(\mathbb R)\ (\det P\ne0\land P^{-1}AP=\begin{pmatrix}3&0\\0&2\end{pmatrix})	真	固有値 3,2
-436	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists\lambda\in\mathbb R\ \exists v\in\mathbb R^2\ (v\ne0\land Av=\lambda v)	真	固有値
-437	線型	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\exists\lambda\in\mathbb R\ \exists v\in\mathbb R^2\ (v\ne0\land Av=\lambda v)	偽	実の固有値なし
-438	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=\sqrt{45}	真	特異値
-439	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)\sigma_2(A)=|\det A|	真	積
-440	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)^2+\sigma_2(A)^2=\operatorname{tr}(A^TA)	真	和
-441	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)+\sigma_2(A)=\operatorname{tr}A	偽	和 √(50+30)=√80
-442	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;\det A=ad-bc	真	定義
-443	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^2=(a+d)A-(ad-bc)I	真	ケーリー・ハミルトン
-444	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^2=(a+d)A+(ad-bc)I	偽	符号
-445	線型	A=\begin{pmatrix}a&b\\b&d\end{pmatrix};;A^T=A	真	対称
-446	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^{-1}=\frac{1}{ad-bc}\begin{pmatrix}d&-b\\-c&a\end{pmatrix}	真	逆行列
-447	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^{-1}=\frac{1}{ad-bc}\begin{pmatrix}a&-b\\-c&d\end{pmatrix}	偽	余因子の並び
-448	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;P^2=P	真	射影
-449	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;\operatorname{tr}P=1	真	射影の階数
-450	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{uu^T}{u^Tu};;H^TH=I\land\det H=-1	真	鏡映
-451	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{uu^T}{u^Tu};;\det H=1	偽	鏡映
+306	線型	\forall A\in M_2(\mathbb R)\ A^2-(\operatorname{tr}A)A+(\det A)I=O	真	ケイリー・ハミルトン
+307	線型	\forall A\in M_2(\mathbb R)\ A^2-(\operatorname{tr}A)A-(\det A)I=O	偽	符号
+308	線型	\forall A\in M_2(\mathbb R)\ (A^2=O\Rightarrow A=O)	偽	べき零
+309	線型	\forall A\in M_2(\mathbb R)\ (A^2=O\Rightarrow\operatorname{tr}A=0)	真	べき零
+310	線型	\forall A\in M_2(\mathbb R)\ (A^3=O\Rightarrow A^2=O)	真	2 次
+311	線型	\forall A\in M_2(\mathbb R)\ (A^T=A\Rightarrow\exists P\in M_2(\mathbb R)\ P^TP=I)	真	P=I
+312	線型	\forall A\in M_2(\mathbb R)\ (\det A\ne0\Rightarrow\exists!B\in M_2(\mathbb R)\ AB=I)	真	逆行列
+313	線型	\forall A\in M_2(\mathbb R)\ \exists B\in M_2(\mathbb R)\ AB=I	偽	A=O
+314	線型	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ AB=I	真	det 1
+315	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ AB=I	偽	det 0
+316	線型	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\exists!B\ AB=I	真	det 1
+317	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exists!B\ AB=I	偽	det 0
+318	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\exists!B\ AB=O	偽	零因子で多数
+319	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\in\mathbb R^2(v\ne0\land Av=3v)	真	(1,1)
+320	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\in\mathbb R^2(v\ne0\land Av=2v)	偽	固有値 1,3
+321	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\ne0\ Av=3v	真	(1,1)
+322	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists v\ne0\ Av=2v	偽	固有値 1,3
+323	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\det(A-\lambda I)=0\}=\{1,3\}	真	固有値
+324	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\det(A-\lambda I)=0\}=\{1,2\}	偽	固有値
+325	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\exists v\ne0\ Av=\lambda v\}=\{1,3\}	真	固有値の定義
+326	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\{\lambda\in\mathbb R\mid\exists v\ne0\ Av=\lambda v\}=\{1,4\}	偽	固有値の定義
+327	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}1&0\\0&3\end{pmatrix}	真	対角化
+328	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}1&0\\0&2\end{pmatrix}	偽	対角化
+329	線型	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}2&0\\0&2\end{pmatrix}	偽	対角化できない
+330	線型	A=\begin{pmatrix}3&1\\-1&1\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\begin{pmatrix}2&1\\0&2\end{pmatrix}	真	ジョルダン
+331	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\-1&1\end{pmatrix};;P^{-1}AP=\operatorname{diag}(1,3)	真	対角化
+332	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;P=\begin{pmatrix}1&1\\-1&1\end{pmatrix};;P^{-1}AP=\operatorname{diag}(3,1)	偽	並びが逆
+333	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\in\mathbb R^2(x\ne0\Rightarrow x^TAx>0)	真	正定値
+334	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\in\mathbb R^2(x\ne0\Rightarrow x^TAx>0)	偽	(1,-1)
+335	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\ne0\ x^TAx>0	真	正定値
+336	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\ne0\ x^TAx>0	偽	(1,-1)
+337	線型	A=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\forall x\in\mathbb R^2\ x^TAx\ge0	真	半正定値
+338	線型	A=\begin{pmatrix}1&1\\1&1\end{pmatrix};;\forall x\ne0\ x^TAx>0	偽	(1,-1) で 0
+339	線型	A=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\forall x\ne0\ x^TAx>0	真	正定値
+340	線型	A=\begin{pmatrix}2&-1&0\\-1&2&-1\\0&-1&2\end{pmatrix};;\forall x\ne0\ x^TAx>x^Tx	偽	最小固有値 2-√2
+341	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P^2=P	真	射影
+342	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P^T=P\land P^2=P	真	直交射影
+343	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P=I	偽	階数 2
+344	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;\operatorname{tr}P=\operatorname{rank}A	真	2
+345	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;x=(A^TA)^{-1}A^Tb;;Ax=b	偽?	残差あり
+346	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;(A^TA)^{-1}A^Tb=\begin{pmatrix}2/3\\1/2\end{pmatrix}	真	回帰直線
+347	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;(A^TA)^{-1}A^Tb=\begin{pmatrix}1/2\\2/3\end{pmatrix}	偽	入れ替え
+348	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat x=\begin{pmatrix}2/3\\1/2\end{pmatrix};;\forall x\in\mathbb R^2\ \|A\hat x-b\|\le\|Ax-b\|	真	最小二乗の定義
+349	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat x=\begin{pmatrix}1\\1/2\end{pmatrix};;\forall x\in\mathbb R^2\ \|A\hat x-b\|\le\|Ax-b\|	偽	最小でない
+350	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=\sqrt{\lambda_{\max}(A^TA)}	真	特異値
+351	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=3\sqrt5	真	AᵀA=(25,20;20,25)
+352	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=5	偽	固有値と違う
+353	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\max_{\|x\|=1}\|Ax\|=3\sqrt5	真	特異値
+354	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\max_{\|x\|=1}\|Ax\|=5	偽	特異値
+355	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\max_{x\ne0}\frac{\|Ax\|}{\|x\|}=3\sqrt5	真	特異値
+356	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{x\ne0}\frac{x^TAx}{x^Tx}=3	真	レイリー商
+357	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\min_{x\ne0}\frac{x^TAx}{x^Tx}=1	真	レイリー商
+358	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{x\ne0}\frac{x^TAx}{x^Tx}=2	偽	レイリー商
+359	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{\|x\|=1}x^TAx=3	真	レイリー商
+360	線型	u=\begin{pmatrix}1\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;P^2=P	真	直線への射影
+361	線型	u=\begin{pmatrix}1\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;\forall x\in\mathbb R^2\ (x-Px)\cdot u=0	真	直交
+362	線型	u=\begin{pmatrix}1\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;\forall x\in\mathbb R^2\ (x-Px)\cdot x=0	偽	直交しない
+363	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;(J-2I)^3=O	真	べき零
+364	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;(J-2I)^2=O	偽	最小多項式
+365	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;\dim\ker(J-2I)=1	真	幾何的重複度
+366	線型	J=\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix};;\dim\ker(J-2I)=3	偽	幾何的重複度
+367	線型	J=\begin{pmatrix}\lambda&1\\0&\lambda\end{pmatrix};;\forall n\in\mathbb N\ J^n=\begin{pmatrix}\lambda^n&n\lambda^{n-1}\\0&\lambda^n\end{pmatrix}	真	ジョルダン
+368	線型	J=\begin{pmatrix}\lambda&1\\0&\lambda\end{pmatrix};;\forall n\in\mathbb N\ J^n=\begin{pmatrix}\lambda^n&\lambda^{n-1}\\0&\lambda^n\end{pmatrix}	偽	n が落ちる
+369	線型	J=\begin{pmatrix}a&1\\0&a\end{pmatrix};;e^{tJ}=e^{at}\begin{pmatrix}1&t\\0&1\end{pmatrix}	真	ジョルダン
+370	線型	J=\begin{pmatrix}a&1\\0&a\end{pmatrix};;e^{tJ}=e^{at}\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	t が落ちる
+371	線型	\forall A\in M_2(\mathbb R)\ \operatorname{rank}A=\operatorname{rank}A^T	真	階数
+372	線型	\forall A\in M_2(\mathbb R)\ \operatorname{rank}A=\operatorname{rank}A^2	偽	べき零
+373	線型	\forall A\in M_2(\mathbb R)\ \operatorname{tr}(A^TA)\ge0	真	成分の 2 乗和
+374	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}(A^TA)=0\Rightarrow A=O)	真	成分の 2 乗和
+375	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}(A)=0\Rightarrow A=O)	偽	diag(1,-1)
+376	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}A)^2\ge4\det A	偽	回転
+377	線型	\forall A\in M_2(\mathbb R)\ (A^T=A\Rightarrow(\operatorname{tr}A)^2\ge4\det A)	真	対称は実固有値
+378	線型	\exists A\in M_2(\mathbb R)\ A^2=-I	真	回転
+379	線型	\exists A,B\in M_2(\mathbb R)\ AB-BA=I	偽	トレース
+380	線型	\exists A,B\in M_2(\mathbb R)\ AB\ne BA	真	可換でない
+381	線型	\forall A\in M_2(\mathbb R)\ ((\forall B\in M_2(\mathbb R)\ AB=BA)\Rightarrow\exists c\in\mathbb R\ A=cI)	真	中心
+382	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!X\in M_2(\mathbb R)\ AX=XA	偽	スカラー行列など
+383	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!X\in M_2(\mathbb R)\ AX+XA=O	真	固有値の和が 0 でない
+384	線型	A=\begin{pmatrix}1&0\\0&-1\end{pmatrix};;\exists!X\in M_2(\mathbb R)\ AX+XA=O	偽	固有値の和が 0
+385	線型	\forall A,B\in M_2(\mathbb R)\ (AB=I\Rightarrow BA=I)	真	左右の逆
+386	線型	\forall A\in M_2(\mathbb R)\ ((\forall B\in M_2(\mathbb R)\ \operatorname{tr}(AB)=0)\Rightarrow A=O)	真	トレース形式
+387	線型	\forall A\in M_2(\mathbb R)\ ((\forall B\in M_2(\mathbb R)\ AB=BA)\Rightarrow A=I)	偽	2I
+388	線型	A=\begin{pmatrix}4&-2\\1&1\end{pmatrix};;\exists v\ne0\ Av=2v	真	固有値 2,3
+389	線型	A=\begin{pmatrix}4&-2\\1&1\end{pmatrix};;\exists v\ne0\ Av=4v	偽	固有値 2,3
+390	線型	A=\begin{pmatrix}4&-2\\1&1\end{pmatrix};;\forall v\ne0\ Av\ne0	真	正則
+391	線型	A=\begin{pmatrix}4&-2\\2&-1\end{pmatrix};;\forall v\ne0\ Av\ne0	偽	核
+392	線型	J=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\ker(J-2I)^2=\mathbb R^2	真	広義固有空間
+393	線型	J=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\dim\ker(J-2I)^2=1	偽	広義固有空間
+394	線型	A=\begin{pmatrix}a&1\\0&b\end{pmatrix};;A^2=\begin{pmatrix}a^2&a+b\\0&b^2\end{pmatrix}	真	文字の成分
+395	線型	A=\begin{pmatrix}a&1\\0&b\end{pmatrix};;A^2=\begin{pmatrix}a^2&1\\0&b^2\end{pmatrix}	偽	文字の成分
+396	線型	\forall A\in M_2(\mathbb R)\ (A^TA=I\Rightarrow\det A=1\lor\det A=-1)	真	直交
+397	線型	\forall A\in M_2(\mathbb R)\ (A^TA=I\Rightarrow AA^T=I)	真	直交
+398	線型	\forall A\in M_2(\mathbb R)\ (A^TA=AA^T\Rightarrow A^T=A)	偽	回転
+399	線型	\forall A\in M_2(\mathbb R)\ (A^2=A\Rightarrow\det A=0\lor A=I)	真	射影
+400	線型	\forall A\in M_2(\mathbb R)\ (A^2=A\Rightarrow A=O\lor A=I)	偽	射影
+401	線型	\forall A\in M_3(\mathbb R)\ (A^T=-A\Rightarrow\det A=0)	真	奇数次の交代
+402	線型	\forall A\in M_2(\mathbb R)\ (A^T=-A\Rightarrow\det A=0)	偽	偶数次
+403	線型	\forall A\in M_2(\mathbb R)\ (\det A=0\Leftrightarrow\exists x\in\mathbb R^2(x\ne0\land Ax=0))	真	核
+404	線型	\forall A\in M_2(\mathbb R)\ (\det A=0\Rightarrow\forall x\in\mathbb R^2\ Ax=0)	偽	階数 1
+405	線型	\exists!X\in M_2(\mathbb R)\ X^2=I	偽	±I
+406	線型	\exists!X\in M_2(\mathbb R)\ X+X=I	真	I/2
+407	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\{\lambda\mid\det(\lambda I-A)=0\}=\{1,6\}	真	固有値
+408	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\{\lambda\mid\det(\lambda I-A)=0\}=\{2,5\}	偽	固有値
+409	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\exists\lambda\in\mathbb R\exists v\in\mathbb R^2(v\ne0\land Av=\lambda v)	真	固有値がある
+410	線型	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\exists\lambda\in\mathbb R\exists v\in\mathbb R^2(v\ne0\land Av=\lambda v)	偽	回転
+411	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\exists Q\in O(2)\ Q^TAQ=\operatorname{diag}(6,1)	真?	直交対角化
+412	線型	A=\begin{pmatrix}5&2\\2&2\end{pmatrix};;\exists Q\in O(2)\ Q^TAQ=\operatorname{diag}(5,2)	偽	直交対角化
+413	線型	A=\begin{pmatrix}4&1\\0&4\end{pmatrix};;\exists P\in GL_2(\mathbb R)\exists a,b\in\mathbb R\ P^{-1}AP=\begin{pmatrix}a&0\\0&b\end{pmatrix}	偽	対角化できない
+414	線型	A=\begin{pmatrix}4&1\\2&3\end{pmatrix};;\exists P\in GL_2(\mathbb R)\exists a,b\in\mathbb R\ P^{-1}AP=\begin{pmatrix}a&0\\0&b\end{pmatrix}	真	固有値 2,5
+415	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\forall v\in\mathbb R^2\setminus\{0\}\ v^TMv>0	真	正定値
+416	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\forall v\in\mathbb R^2\ v^TMv\ge2\|v\|^2	真	最小固有値 2
+417	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\forall v\in\mathbb R^2\ v^TMv\ge3\|v\|^2	偽	(1,-1)
+418	線型	M=\begin{pmatrix}3&1\\1&3\end{pmatrix};;\exists L\in M_2(\mathbb R)\ M=LL^T	真	コレスキー
+419	線型	M=\begin{pmatrix}1&3\\3&1\end{pmatrix};;\exists L\in M_2(\mathbb R)\ M=LL^T	偽	半正定値でない
+420	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;P=\frac{aa^T}{a^Ta};;P^2=P\land P^T=P	真	直線への射影
+421	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{aa^T}{a^Ta};;H^TH=I	真	鏡映
+422	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{aa^T}{a^Ta};;\det H=1	偽	鏡映
+423	線型	a=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{aa^T}{a^Ta};;Ha=-a	真	鏡映
+424	線型	J=\begin{pmatrix}3&1&0\\0&3&0\\0&0&3\end{pmatrix};;\dim\ker(J-3I)=2\land\dim\ker(J-3I)^2=3	真	ブロック 2 つ
+425	線型	J=\begin{pmatrix}3&1&0\\0&3&0\\0&0&3\end{pmatrix};;(J-3I)^2=O	真	最小多項式
+426	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\sigma_2(A)=1	真	特異値
+427	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\sigma_2(A)=2	偽	特異値
+428	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\exists x\in\mathbb R^2(\|x\|=1\land\|Ax\|=2)	真	特異値
+429	線型	A=\begin{pmatrix}2&0\\0&1\\0&0\end{pmatrix};;\exists x\in\mathbb R^2(\|x\|=1\land\|Ax\|=3)	偽	特異値
+430	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!x\in\mathbb R^2\ Ax=\begin{pmatrix}5\\6\end{pmatrix}	真	正則
+431	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists!x\in\mathbb R^2\ Ax=\begin{pmatrix}5\\10\end{pmatrix}	偽	無数
+432	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists x\in\mathbb R^2\ Ax=\begin{pmatrix}5\\6\end{pmatrix}	偽	像の外
+433	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat x=(A^TA)^{-1}A^Tb;;A^T(b-A\hat x)=0	真	正規方程式
+434	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\mathbf x=(A^TA)^{-1}A^Tb;;A^T(b-A\mathbf x)=0	真	正規方程式
+435	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;\mathbf b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat{\mathbf x}=(A^TA)^{-1}A^T\mathbf b;;A^T(\mathbf b-A\hat{\mathbf x})=\mathbf 0	真	正規方程式
+436	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;\mathbf b=\begin{pmatrix}1\\2\\2\end{pmatrix};;\hat{\mathbf x}=(A^TA)^{-1}A^T\mathbf b;;A\hat{\mathbf x}=\mathbf b	偽	像に入らない
+437	線型	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^TA)^{-1}A^T;;P^2=P\land P^T=P	真	直交射影
+438	線型	A\in M_n(\mathbb R);;A^2=A\Rightarrow\det A=1	偽	O
+439	線型	A\in M_n(\mathbb R);;A^TA=I\Rightarrow(\det A)^2=1	真	積
+440	線型	A\in M_n(\mathbb R);;A^T=-A\Rightarrow\det A=0	偽	2 次
+441	線型	A\in M_3(\mathbb R);;A^T=-A\Rightarrow\det A=0	真	奇数次
+442	線型	\forall A\in M_2(\mathbb R)\ A^2+(\operatorname{tr}A)A+(\det A)I=O	偽	符号
+443	線型	\forall A\in M_2(\mathbb R)\ \operatorname{tr}A^2=(\operatorname{tr}A)^2-2\det A	真	固有値の和
+444	線型	\forall A\in M_2(\mathbb R)\ (\operatorname{tr}A=0\land\det A=0\Rightarrow A^2=O)	真	ケーリー・ハミルトン
+445	線型	\exists A\in M_3(\mathbb R)\ A^2=-I	偽	行列式の符号
+446	線型	A\in M_2(\mathbb R);;\exists B\ AB-BA=I	偽	トレース
+447	線型	\exists!A\in M_2(\mathbb R)\ A^2=I	偽	I と −I
+448	線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ BA=A	偽	特異
+449	線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists!B\in M_2(\mathbb R)\ BA=A	真	正則
+450	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x\in\mathbb R^2\ (x\ne0\Rightarrow x^TAx>0)	真	固有値 1,3
+451	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall x\in\mathbb R^2\ (x\ne0\Rightarrow x^TAx>0)	偽	固有値 −1,3
+452	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall x,y\in\mathbb R^2\ x^TAy=y^TAx	真	対称
+453	線型	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\forall x,y\in\mathbb R^2\ x^TAy=y^TAx	偽	対称でない
+454	線型	A=\begin{pmatrix}4&-2\\2&-1\end{pmatrix};;\exists v\ne0\ Av=0	真	核 (1,2)
+455	線型	A=\begin{pmatrix}4&-2\\2&-1\end{pmatrix};;\forall v\in\mathbb R^2\setminus\{0\}\ Av\ne0	偽	核 (1,2)
+456	線型	A=\begin{pmatrix}1&0\\0&0\\0&1\end{pmatrix};;\forall v\ne0\ Av\ne0	真	階数 2
+457	線型	A=\begin{pmatrix}1&2\\0&0\\2&4\end{pmatrix};;\forall v\ne0\ Av\ne0	偽	階数 1
+458	線型	\mathbf a=\begin{pmatrix}1\\2\end{pmatrix};;\hat{\mathbf a}=\frac{\mathbf a}{|\mathbf a|};;|\hat{\mathbf a}|=1	真	正規化
+459	線型	\mathbf a=\begin{pmatrix}1\\2\end{pmatrix};;\hat{\mathbf a}=\frac{\mathbf a}{|\mathbf a|};;\hat{\mathbf a}=\mathbf a	偽	長さ √5
+460	線型	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;\exists P\in M_2(\mathbb R)\ (\det P\ne0\land P^{-1}AP=\begin{pmatrix}3&0\\0&3\end{pmatrix})	偽	対角化できない
+461	線型	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;\exists P\in M_2(\mathbb R)\ (\det P\ne0\land P^{-1}AP=\begin{pmatrix}3&0\\0&2\end{pmatrix})	真	固有値 3,2
+462	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists\lambda\in\mathbb R\ \exists v\in\mathbb R^2\ (v\ne0\land Av=\lambda v)	真	固有値
+463	線型	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\exists\lambda\in\mathbb R\ \exists v\in\mathbb R^2\ (v\ne0\land Av=\lambda v)	偽	実の固有値なし
+464	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)=\sqrt{45}	真	特異値
+465	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)\sigma_2(A)=|\det A|	真	積
+466	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)^2+\sigma_2(A)^2=\operatorname{tr}(A^TA)	真	和
+467	線型	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\sigma_1(A)+\sigma_2(A)=\operatorname{tr}A	偽	和 √(50+30)=√80
+468	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;\det A=ad-bc	真	定義
+469	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^2=(a+d)A-(ad-bc)I	真	ケーリー・ハミルトン
+470	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^2=(a+d)A+(ad-bc)I	偽	符号
+471	線型	A=\begin{pmatrix}a&b\\b&d\end{pmatrix};;A^T=A	真	対称
+472	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^{-1}=\frac{1}{ad-bc}\begin{pmatrix}d&-b\\-c&a\end{pmatrix}	真	逆行列
+473	線型	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^{-1}=\frac{1}{ad-bc}\begin{pmatrix}a&-b\\-c&d\end{pmatrix}	偽	余因子の並び
+474	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;P^2=P	真	射影
+475	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;P=\frac{uu^T}{u^Tu};;\operatorname{tr}P=1	真	射影の階数
+476	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{uu^T}{u^Tu};;H^TH=I\land\det H=-1	真	鏡映
+477	線型	u=\begin{pmatrix}1\\2\\2\end{pmatrix};;H=I-2\frac{uu^T}{u^Tu};;\det H=1	偽	鏡映
+478	線型	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\operatorname{tr}A^{-1}=1	真	5/5
+479	線型	A=\begin{pmatrix}2&1\\1&3\end{pmatrix};;\operatorname{tr}A^{-1}=\frac{1}{\operatorname{tr}A}	偽	1 と 1/5
 # 微分方程式
-452	微分方程式	y=a^x;;y'=y\ln a	真	指数
-453	微分方程式	y=a^x;;y'=xa^{x-1}	偽	べきの微分
-454	微分方程式	y=\ln(ax);;y'=\frac1x	解	対数
-455	微分方程式	y=\ln(ax);;y'=\frac1{ax}	偽	対数
-456	微分方程式	h(t)=h_0+v_0t-\frac12gt^2;;h''(t)=-g	真	落下
-457	微分方程式	h(t)=h_0+v_0t-\frac12gt^2;;h''(t)=g	偽	符号
-458	微分方程式	y=J_n(x);;x^2y''+xy'+(x^2+n^2)y=0	偽	符号
-459	微分方程式	y=P_n(x);;(1-x^2)y''-2xy'+n(n+1)y=0	真	ルジャンドル
-460	微分方程式	y=P_n(x);;(1-x^2)y''-2xy'+n^2y=0	偽	固有値
-461	微分方程式	y=Ce^{2x};;y'=2y	解	一般解
-462	微分方程式	y=Ce^{2x};;y'=3y	解でない	係数違い
-463	微分方程式	y(x)=Ce^{2x};;y'(x)=2y(x)	解	一般解
-464	微分方程式	y(x)=Ce^{2x};;y'(x)=y(x)	解でない	係数違い
-465	微分方程式	y(x)=e^{-x^2};;\forall x\in\mathbb R\ y'(x)=-2xy(x)	真	変数分離
-466	微分方程式	y(x)=e^{-x^2};;\forall x\in\mathbb R\ y'(x)=2xy(x)	偽	符号
-467	微分方程式	y(x)=e^{-x^2};;y'+2xy=0	解	変数分離
-468	微分方程式	y(x)=e^{-x^2};;y'-2xy=0	解でない	符号
-469	微分方程式	y(x)=C_1\cos x+C_2\sin x;;y''(x)+y(x)=0	解	調和振動
-470	微分方程式	y(x)=C_1\cos x+C_2\sin x;;y''(x)-y(x)=0	解でない	符号
-471	微分方程式	y=C_1\cos x+C_2\sin x;;y''+y=0	解	調和振動
-472	微分方程式	y=C_1\cos x+C_2\sin x;;y''+4y=0	解でない	振動数
-473	微分方程式	y=A\cos\omega t+B\sin\omega t;;\frac{d^2y}{dt^2}=-\omega^2y	真	調和振動
-474	微分方程式	y=A\cos\omega t+B\sin\omega t;;\frac{d^2y}{dt^2}=\omega^2y	偽	符号
-475	微分方程式	x(t)=A\cos(\omega t+\delta);;\ddot x=-\omega^2x	真	調和振動
-476	微分方程式	x(t)=A\cos(\omega t+\delta);;\ddot x=-\omega x	偽	ω²
-477	微分方程式	y(x)=(C_1+C_2x)e^{-x};;y''+2y'+y=0	解	重解
-478	微分方程式	y(x)=(C_1+C_2x)e^{-x};;y''-2y'+y=0	解でない	符号
-479	微分方程式	y(x)=\frac{1}{1-x};;y'=y^2\land y(0)=1	真	初期値つき
-480	微分方程式	y(x)=\frac{1}{1-x};;y'=y^2\land y(0)=2	偽	初期値違い
-481	微分方程式	y(x)=\frac{1}{1-x};;y'(x)=y(x)^2\land y(0)=1	真	初期値つき
-482	微分方程式	y(x)=\frac{1}{1-x};;y'(x)=-y(x)^2\land y(0)=1	偽	符号
-483	微分方程式	y(x)=\tan x;;y'=1+y^2	解	リッカチ
-484	微分方程式	y(x)=\tan x;;y'=1-y^2	解でない	tanh の式
-485	微分方程式	y(x)=\tanh x;;y'=1-y^2	解	tanh
-486	微分方程式	y(t)=\frac{K}{1+Ce^{-rt}};;y'(t)=ry(t)\left(1-\frac{y(t)}K\right)	真	ロジスティック
-487	微分方程式	y(t)=\frac{K}{1+Ce^{-rt}};;y'(t)=ry(t)\left(1+\frac{y(t)}K\right)	偽	符号
-488	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'(t)=-y(t)\land y'(t)=x(t)	真	連立
-489	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'(t)=y(t)\land y'(t)=x(t)	偽	連立
-490	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'=-y\land y'=x	真	連立
-491	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'=y\land y'=x	偽	連立
-492	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=\begin{pmatrix}\cos t\\-\sin t\end{pmatrix};;X'(t)=AX(t)	真	ベクトルの解
-493	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=\begin{pmatrix}\cos t\\\sin t\end{pmatrix};;X'(t)=AX(t)	偽	符号
-494	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)	真	行列の解
-495	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'=AX	真	行列の解
-496	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=X(t)	偽	A が落ちる
-497	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=I	真	初期値つき
-498	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=A	偽	初期値違い
-499	微分方程式	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;x(t)=e^{3t}\begin{pmatrix}1\\1\end{pmatrix};;x'(t)=Ax(t)	真	固有ベクトルの解
-500	微分方程式	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;x(t)=e^{3t}\begin{pmatrix}1\\-1\end{pmatrix};;x'(t)=Ax(t)	偽	固有値 -1 の向き
-501	微分方程式	A\in M_n(\mathbb R);;X(t)=e^{tA};;X'(t)=AX(t)	真	一般
-502	微分方程式	A,C\in M_n(\mathbb R);;X(t)=e^{tA}C;;X'(t)=AX(t)	真	一般
-503	微分方程式	A,C\in M_n(\mathbb R);;X(t)=Ce^{tA};;X'(t)=AX(t)	偽	積の順
-504	微分方程式	A,C\in M_n(\mathbb R);;X(t)=Ce^{tA};;X'(t)=X(t)A	真	右から
-505	微分方程式	W(f,g)=\begin{vmatrix}f&g\\f'&g'\end{vmatrix};;W(\cos x,\sin x)=1	真	ロンスキアン
-506	微分方程式	W(f,g)=\begin{vmatrix}f&g\\f'&g'\end{vmatrix};;W(\cos x,\sin x)=-1	偽	符号
-507	微分方程式	W(f,g)=fg'-f'g;;W(e^x,e^{2x})=e^{3x}	真	ロンスキアン
-508	微分方程式	W(f,g)=fg'-f'g;;W(e^x,e^{2x})=-e^{3x}	偽	符号
-509	微分方程式	W(e^x,xe^x)=e^{2x}	真	標準の記号
-510	微分方程式	W(e^x,xe^x)=xe^{2x}	偽	標準の記号
-511	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=f(x)g'(x)-f'(x)g(x);;W(x)=1	真?	関数の行
-512	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=1	真?	行列式
-513	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=0	偽?	独立
-514	微分方程式	f(x)=x;;g(x)=x^2;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W'(x)=\frac2xW(x)	真	アーベル W=x²
-515	微分方程式	f(x)=x;;g(x)=x^2;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W'(x)=-\frac2xW(x)	恒等式でない	符号
-516	微分方程式	f''=-pf'-qf;;g''=-pg'-qg;;W=fg'-f'g;;W'=-pW	真	アーベル（一般）
-517	微分方程式	f''=-pf'-qf;;g''=-pg'-qg;;W=fg'-f'g;;W'=pW	偽	符号
-518	微分方程式	f''(x)=-p(x)f'(x)-q(x)f(x);;g''(x)=-p(x)g'(x)-q(x)g(x);;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)=-p(x)W(x)	真	アーベル（一般）
-519	微分方程式	f''(x)=-p(x)f'(x)-q(x)f(x);;g''(x)=-p(x)g'(x)-q(x)g(x);;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)=-q(x)W(x)	偽	q でない
-520	微分方程式	\frac{d}{dx}(f(x)g'(x)-f'(x)g(x))=f(x)g''(x)-f''(x)g(x)	真	ロンスキアンの微分
-521	微分方程式	\frac{d}{dx}(f(x)g'(x)-f'(x)g(x))=f(x)g''(x)+f''(x)g(x)	偽	符号
-522	微分方程式	y(x)=J_0(x);;x^2y''(x)+xy'(x)+x^2y(x)=0	解	ベッセル
-523	微分方程式	y(x)=J_0(x);;x^2y''(x)+xy'(x)-x^2y(x)=0	偽?	変形ベッセルの式
-524	微分方程式	\forall x>0\ x^2J_2''(x)+xJ_2'(x)+(x^2-4)J_2(x)=0	真	ベッセル
-525	微分方程式	\forall x>0\ x^2J_2''(x)+xJ_2'(x)+(x^2-1)J_2(x)=0	偽	次数違い
-526	微分方程式	y(x)=J_n(x);;x^2y''+xy'+(x^2-n^2)y=0	真	ベッセル
-527	微分方程式	J_0'(x)=-J_1(x)	真	ベッセル
-528	微分方程式	J_0'(x)=J_1(x)	恒等式でない	符号
-529	微分方程式	J_{n-1}(x)+J_{n+1}(x)=\frac{2n}xJ_n(x)	真	漸化式
-530	微分方程式	J_{n-1}(x)-J_{n+1}(x)=\frac{2n}xJ_n(x)	偽	漸化式
-531	微分方程式	J_0(x)=\sum_{k=0}^\infty\frac{(-1)^k}{(k!)^2}\left(\frac x2\right)^{2k}	真?	級数の定義
-532	微分方程式	J_0(x)=\sum_{k=0}^\infty\frac{(-1)^k}{k!}\left(\frac x2\right)^{2k}	偽?	e^{-x²/4}
-533	微分方程式	J_0(x)=\frac1\pi\int_0^\pi\cos(x\sin\theta)\,d\theta	真?	積分表示
-534	微分方程式	J_0(x)=\frac1\pi\int_0^\pi\sin(x\sin\theta)\,d\theta	偽?	積分表示
-535	微分方程式	y(x)=P_3(x);;(1-x^2)y''-2xy'+12y=0	解	ルジャンドル
-536	微分方程式	y(x)=P_3(x);;(1-x^2)y''-2xy'+6y=0	解でない	n(n+1)
-537	微分方程式	y(x)=P_3(x);;(1-x^2)y''(x)-2xy'(x)+12y(x)=0	解	ルジャンドル
-538	微分方程式	y(x)=\frac12(3x^2-1);;(1-x^2)y''-2xy'+6y=0	解	ルジャンドル
-539	微分方程式	P_n(x)=\frac{1}{2^nn!}\frac{d^n}{dx^n}(x^2-1)^n;;P_2(x)=\frac12(3x^2-1)	真	ロドリゲス
-540	微分方程式	P_n(x)=\frac{1}{2^nn!}\frac{d^n}{dx^n}(x^2-1)^n;;P_2(x)=\frac12(3x^2+1)	偽	ロドリゲス
-541	微分方程式	\int_{-1}^1P_2(x)P_3(x)\,dx=0	真	直交
-542	微分方程式	\int_{-1}^1P_3(x)^2\,dx=\frac27	真	直交
-543	微分方程式	\int_{-1}^1P_3(x)^2\,dx=\frac23	偽	2/(2n+1)
-544	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=0\right)	真	直交
-545	微分方程式	\forall n\in\mathbb N\int_{-1}^1P_n(x)^2\,dx=\frac{2}{2n+1}	真	直交
-546	微分方程式	\forall n\in\mathbb N\int_{-1}^1P_n(x)^2\,dx=\frac{2}{n+1}	偽	n=1
-547	微分方程式	y(x)=H_3(x);;y''-2xy'+6y=0	解	エルミート
-548	微分方程式	y(x)=H_3(x);;y''-2xy'+3y=0	解でない	2n
-549	微分方程式	y(x)=8x^3-12x;;y''-2xy'+6y=0	解	エルミート
-550	微分方程式	\int_{-\infty}^\infty H_1(x)H_2(x)e^{-x^2}\,dx=0	真	直交
-551	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}\,dx=8\sqrt\pi	真	2^n n! √π
-552	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}\,dx=4\sqrt\pi	偽	2^n n! √π
-553	微分方程式	\forall n\in\mathbb N\int_{-\infty}^\infty H_n(x)^2e^{-x^2}\,dx=2^nn!\sqrt\pi	真	直交
-554	微分方程式	H_n(x)=(-1)^ne^{x^2}\frac{d^n}{dx^n}e^{-x^2};;H_2(x)=4x^2-2	真	ロドリゲス
-555	微分方程式	H_n(x)=(-1)^ne^{x^2}\frac{d^n}{dx^n}e^{-x^2};;H_2(x)=4x^2+2	偽	ロドリゲス
-556	微分方程式	y(x)=e^{-ax}\int_0^xe^{as}f(s)\,ds;;y'(x)+ay(x)=f(x)	真	定数変化法
-557	微分方程式	y(x)=e^{-ax}\int_0^xe^{as}f(s)\,ds;;y'(x)-ay(x)=f(x)	偽	符号
-558	微分方程式	y(x)=\int_0^x\sin(x-s)f(s)\,ds;;y''(x)+y(x)=f(x)	真	定数変化法
-559	微分方程式	y(x)=\int_0^x\sin(x-s)f(s)\,ds;;y''(x)-y(x)=f(x)	偽	符号
-560	微分方程式	y(x)=\int_0^x\sin(x-s)s\,ds;;y''(x)+y(x)=x	解	定数変化法
-561	微分方程式	y(x)=\int_0^x\sin(x-s)s\,ds;;y''+y=x	解	定数変化法
-562	微分方程式	y(x)=\int_0^x\cos(x-s)s\,ds;;y''+y=x	解でない	核違い
-563	微分方程式	\mathcal L[f''](s)=s^2\mathcal L[f](s)-sf(0)-f'(0)	真	微分の変換
-564	微分方程式	\mathcal L[f''](s)=s^2\mathcal L[f](s)-f(0)-sf'(0)	偽	入れ替え
-565	微分方程式	\mathcal L[f'](s)=s\mathcal L[f](s)-f(0)	真	微分の変換
-566	微分方程式	\mathcal L[f'](s)=s\mathcal L[f](s)+f(0)	偽	符号
-567	微分方程式	\mathcal L[e^{at}\cos bt](s)=\frac{s-a}{(s-a)^2+b^2}	真	変換
-568	微分方程式	\mathcal L[e^{at}\cos bt](s)=\frac{b}{(s-a)^2+b^2}	偽	sin の式
-569	微分方程式	\mathcal L^{-1}\left[\frac{1}{s(s+1)}\right](t)=1-e^{-t}	真	逆変換
-570	微分方程式	\mathcal L^{-1}\left[\frac{1}{s(s+1)}\right](t)=e^{-t}	偽	逆変換
-571	微分方程式	\int_0^\infty e^{-st}\sin(bt)\,dt=\frac{b}{s^2+b^2}	真	定義の式
-572	微分方程式	\int_0^\infty e^{-st}\sin(bt)\,dt=\frac{s}{s^2+b^2}	偽	cos の式
-573	微分方程式	\forall s>0\int_0^\infty e^{-st}\sin3t\,dt=\frac{3}{s^2+9}	真	定義の式
-574	微分方程式	\forall s>0\int_0^\infty e^{-st}\sin3t\,dt=\frac{s}{s^2+9}	偽	cos の式
-575	微分方程式	y(t)=e^{-t}\sin t;;y''+2y'+2y=0\land y(0)=0\land y'(0)=1	真	初期値つき
-576	微分方程式	y(t)=e^{-t}\sin t;;y''+2y'+2y=0\land y(0)=0\land y'(0)=0	偽	初期値違い
-577	微分方程式	y(x)=x^2\ln x;;x^2y''-3xy'+4y=0	解	オイラー型
-578	微分方程式	y(x)=x^2\ln x;;x^2y''-3xy'+3y=0	解でない	オイラー型
-579	微分方程式	u(x,t)=\frac{1}{\sqrt{4\pi t}}e^{-\frac{x^2}{4t}};;\frac{\partial u}{\partial t}=\frac{\partial^2u}{\partial x^2}	真	熱核
-580	微分方程式	u(x,t)=\frac{1}{\sqrt{4\pi t}}e^{-\frac{x^2}{4t}};;\frac{\partial u}{\partial t}=2\frac{\partial^2u}{\partial x^2}	偽	係数
-581	微分方程式	x(t)=x_0\cos\omega t+\frac{v_0}{\omega}\sin\omega t;;x''(t)=-\omega^2x(t)\land x(0)=x_0\land x'(0)=v_0	真	初期値つき
-582	微分方程式	x(t)=x_0\cos\omega t+\frac{v_0}{\omega}\sin\omega t;;x''(t)=-\omega^2x(t)\land x(0)=v_0	偽	初期値違い
-583	微分方程式	T(t)=T_a+(T_0-T_a)e^{-kt};;T'(t)=-k(T(t)-T_a)\land T(0)=T_0	真	冷却
-584	微分方程式	T(t)=T_a+(T_0-T_a)e^{-kt};;T'(t)=k(T(t)-T_a)	偽	符号
-585	微分方程式	y(x)=x\ln x;;xy'(x)=x+y(x)	解	同次形
-586	微分方程式	y(x)=x\ln x;;xy'(x)=x-y(x)	解でない	符号
-587	微分方程式	y(x)=\sqrt{1-x^2};;y(x)y'(x)=-x	解	円
-588	微分方程式	y(x)=\sqrt{1-x^2};;y(x)y'(x)=x	解でない	符号
-589	微分方程式	y(x)=\frac{x^2}{4};;y'(x)^2=y(x)	真	特異解でない解
-590	微分方程式	y(x)=Cx+C^2;;y(x)=xy'(x)+y'(x)^2	真	クレーロー
-591	微分方程式	y(x)=Cx+C^2;;y(x)=xy'(x)-y'(x)^2	偽	符号
-592	微分方程式	y(x)=-\frac{x^2}4;;y(x)=xy'(x)+y'(x)^2	真	クレーローの特異解
-593	微分方程式	y=e^{ax};;y''-(a+b)y'+aby=0	真	特性方程式
-594	微分方程式	y=xe^{ax};;y''-2ay'+a^2y=0	真	重解
-595	微分方程式	y=xe^{ax};;y''-2ay'-a^2y=0	偽	符号
-596	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+(\gamma^2+\omega^2)q=0	真	減衰振動
-597	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+\omega^2q=0	偽	振動数
-598	微分方程式	x(t)=e^t;;y(t)=e^t;;x'=y\land y'=x	真	連立
-599	微分方程式	x(t)=e^{-t};;y(t)=-e^{-t};;x'=y\land y'=x	真	連立
-600	微分方程式	x(t)=e^{2t};;y(t)=e^t;;x'=y\land y'=x	偽	連立
-601	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}t\\1\end{pmatrix};;x'(t)=Ax(t)	真	ジョルダンの解
-602	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}1\\t\end{pmatrix};;x'(t)=Ax(t)	偽	入れ替え
-603	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&t\\0&1\end{pmatrix}	真	行列の指数
-604	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	t が落ちる
-605	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+X(t)B	真	シルベスター
-606	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+BX(t)	偽	積の順
-607	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X(0)=C	真	初期値
-608	微分方程式	A\in M_n(\mathbb R);;X(t)=e^{tA};;X''(t)=A^2X(t)	真	2 階
-609	微分方程式	A\in M_n(\mathbb R);;A^T=-A;;X(t)=e^{tA};;X(t)^TX(t)=I	真	交代行列の指数は直交
-610	微分方程式	A\in M_n(\mathbb R);;A^T=A;;X(t)=e^{tA};;X(t)^TX(t)=I	偽	対称
-611	微分方程式	W(x,x^2,x^3)=2x^3	真	3 つの関数
-612	微分方程式	W(x,x^2,x^3)=x^3	偽	3 つの関数
-613	微分方程式	W(1,x,x^2)=2	真	多項式
-614	微分方程式	W(\sin x,2\sin x)=0	真	従属
-615	微分方程式	W(\sin x,\cos x)=0	偽	独立
-616	微分方程式	W(e^{ax},e^{bx})=(b-a)e^{(a+b)x}	真	文字の指数
-617	微分方程式	W(e^{ax},e^{bx})=(a-b)e^{(a+b)x}	偽	符号
-618	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-pW	真	アーベル・名前違い
-619	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-qW	偽	q でない
-620	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)+p(x)W(x)=0	真	移項した形
-621	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)-p(x)W(x)=0	偽	符号
-622	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)-J_{n+1}(x))	真	微分
-623	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)+J_{n+1}(x))	偽	微分
-624	微分方程式	xJ_n'(x)=nJ_n(x)-xJ_{n+1}(x)	真	微分
-625	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n-1}(x)	真	べきを掛けた
-626	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n+1}(x)	偽	番号
-627	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2-n^2)J_n(x)=0	真	方程式
-628	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2+n^2)J_n(x)=0	偽	符号
-629	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)-nP_{n-1}(x)	真	ボネ
-630	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)+nP_{n-1}(x)	偽	符号
-631	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n(n+1)P_n(x)=0	真	ルジャンドル
-632	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n^2P_n(x)=0	偽	固有値
-633	微分方程式	P_{n+1}'(x)-P_{n-1}'(x)=(2n+1)P_n(x)	真	漸化式
-634	微分方程式	H_{n+1}(x)=2xH_n(x)-2nH_{n-1}(x)	真	漸化式
-635	微分方程式	H_n'(x)=2nH_{n-1}(x)	真	微分
-636	微分方程式	H_n'(x)=nH_{n-1}(x)	偽	2 が落ちる
-637	微分方程式	H_n''(x)-2xH_n'(x)+2nH_n(x)=0	真	エルミート
-638	微分方程式	\forall n\in\mathbb N\ H_n''(x)-2xH_n'(x)+nH_n(x)=0	偽	固有値
-639	微分方程式	xL_n''(x)+(1-x)L_n'(x)+nL_n(x)=0	真	ラゲール
-640	微分方程式	xL_n''(x)+(1-x)L_n'(x)-nL_n(x)=0	偽	符号
-641	微分方程式	(1-x^2)T_n''(x)-xT_n'(x)+n^2T_n(x)=0	真	チェビシェフ
-642	微分方程式	T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)	真	漸化式
-643	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-\infty}^\infty H_m(x)H_n(x)e^{-x^2}\,dx=0\right)	真	直交
-644	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=1\right)	偽	直交
-645	微分方程式	m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=0	真	量化なし
-646	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=1	真	ラゲール
-647	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=n	偽	ラゲール
-648	微分方程式	J_1'(x)=J_0(x)-\frac{J_1(x)}x	真	番号が数
-649	微分方程式	J_1'(x)=J_0(x)+\frac{J_1(x)}x	恒等式でない	符号
-650	微分方程式	\forall x>0\ J_0''(x)+\frac1xJ_0'(x)+J_0(x)=0	真	方程式
-651	微分方程式	y(x)=\int_0^xe^{-a(x-s)}f(s)\,ds;;y'+ay=f(x)\land y(0)=0	真	初期値つき
-652	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=f(x)	真	くり返しの積分
-653	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=xf(x)	偽	くり返しの積分
-654	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=f(t)	真	定数変化法
-655	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=\omega f(t)	偽	係数
-656	微分方程式	y(t)=\int_0^t\sinh(t-s)g(s)\,ds;;y''(t)-y(t)=g(t)	真	双曲線
-657	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)-sg(0)-g'(0)	真	和
-658	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)+sg(0)+g'(0)	偽	符号
-659	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-s^2f(0)-sf'(0)-f''(0)	真	3 階
-660	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-f(0)-sf'(0)-s^2f''(0)	偽	3 階
-661	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s-a)^2}	真	変換
-662	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s+a)^2}	偽	符号
-663	微分方程式	\mathcal L[\sin\omega t](s)=\frac{\omega}{s^2+\omega^2}	真	変換
-664	微分方程式	\mathcal L[\sin\omega t](s)=\frac{s}{s^2+\omega^2}	偽	変換
-665	微分方程式	W(f,g)=fg'-f'g;;W(x^2,x^3)=x^4	真	関数の行
-666	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1-\ln x	真	名前違い
-667	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1+\ln x	偽	名前違い
-668	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+9y=0	解	重根
-669	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+8y=0	解でない	係数違い
-670	微分方程式	y=\tan x;;y'=1+y^2	解	リッカチ
-671	微分方程式	y=\tan x;;y'=1-y^2	解でない	符号
-672	微分方程式	y=x^2;;x^2y''-2xy'+2y=0	解	オイラー
-673	微分方程式	y=x^2;;x^2y''-2xy'+3y=0	解でない	係数違い
-674	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=c^2u_{xx}	真	波動方程式
-675	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=cu_{xx}	偽	c と c²
-676	微分方程式	u(x,t)=e^{-k^2t}\sin kx;;u_t=u_{xx}	真	熱方程式
-677	微分方程式	u(x,t)=e^{-kt}\sin kx;;u_t=u_{xx}	偽	k と k²
-678	微分方程式	\mathcal L[t^2](s)=\frac{2}{s^3}	真	t^n
-679	微分方程式	\mathcal L[t^2](s)=\frac{1}{s^3}	偽	2!
-680	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s-a)^2}	真	ずらし
-681	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s+a)^2}	偽	符号
-682	微分方程式	u(x,t)=\sin kx\cos ckt;;u_{tt}=c^2u_{xx}\land u(x,t)=\sin kx\cos ckt	真	定義どおり
-683	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=D\frac{\partial^2u}{\partial x^2}	真	拡散方程式
-684	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=-D\frac{\partial^2u}{\partial x^2}	偽	符号
-685	微分方程式	u(x,y)=\sinh ky\sin kx;;u_{xx}+u_{yy}=0	真	ラプラス方程式
-686	微分方程式	u(x,y)=\cosh ky\sin 2kx;;u_{xx}+u_{yy}=0	偽	k²−4k²
-687	微分方程式	v(s,t)=e^{as+bt};;v_{st}=ab\,v	真	混合の偏微分
-688	微分方程式	v(s,t)=e^{as+bt};;v_{st}=(a+b)v	偽	ab と a+b
-689	微分方程式	\psi(x,t)=Ae^{i(kx-\omega t)};;i\psi_t=\omega\psi	真?	平面波
-690	微分方程式	y(x)=\frac{1}{C-x};;y'(x)=y(x)^2	解	変数分離
-691	微分方程式	y(x)=\frac{1}{C+x};;y'(x)=y(x)^2	解でない	符号
-692	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)-m^2y(x)=0	真	オイラー
-693	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)+m^2y(x)=0	偽	符号
-694	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1-\frac{y(x)}{K}\right)	真	ロジスティック
-695	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1+\frac{y(x)}{K}\right)	偽	符号
-696	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=-y(t)\land y'(t)=x(t)	真	回転
-697	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=y(t)\land y'(t)=x(t)	偽	符号
-698	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=I	真	指数関数
-699	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=-AX(t)	偽	符号
-700	微分方程式	\int_{-1}^1P_2(x)P_3(x)dx=0	真	直交
-701	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac25	真	2/(2n+1)
-702	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac23	偽	2/(2n+1)
-703	微分方程式	\int_{-\infty}^\infty H_1(x)H_3(x)e^{-x^2}dx=0	真	直交
-704	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=8\sqrt\pi	真	2^n n! √π
-705	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=4\sqrt\pi	偽	2^n n! √π
-706	微分方程式	y(x)=Ce^{-x};;y'(x)+y(x)=0\land y(0)=1	偽	C=1 だけ
-707	微分方程式	y(x)=\sqrt x;;2y(x)y'(x)=1	解	x>0
-708	微分方程式	y(x)=\ln|x|;;xy'(x)=1	解	x≠0
-709	微分方程式	y(x)=\ln|x|;;xy'(x)=-1	解でない	符号
-710	微分方程式	y(x)=a^x;;y'(x)=y(x)\ln a	真	a>0
-711	微分方程式	y(x)=a^x;;y'(x)=xa^{x-1}	偽	べきの微分ではない
-712	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega^2y(x)=0	真	位相つき
-713	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega y(x)=0	偽	ω と ω²
-714	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=x	解	曲線族
-715	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=-x	解でない	符号
-716	微分方程式	y(x)=J_1(x);;x^2y''(x)+xy'(x)+(x^2-1)y(x)=0	解	ν=1
-717	微分方程式	J_n'(x)=\frac{J_{n-1}(x)-J_{n+1}(x)}{2}	真	漸化式
-718	微分方程式	J_n'(x)=\frac{J_{n-1}(x)+J_{n+1}(x)}{2}	偽	符号
-719	微分方程式	I_n'(x)=\frac{I_{n-1}(x)+I_{n+1}(x)}{2}	真	変形ベッセル
-720	微分方程式	I_n'(x)=\frac{I_{n-1}(x)-I_{n+1}(x)}{2}	偽	変形ベッセル
+480	微分方程式	y=a^x;;y'=y\ln a	真	指数
+481	微分方程式	y=a^x;;y'=xa^{x-1}	偽	べきの微分
+482	微分方程式	y=\ln(ax);;y'=\frac1x	解	対数
+483	微分方程式	y=\ln(ax);;y'=\frac1{ax}	偽	対数
+484	微分方程式	h(t)=h_0+v_0t-\frac12gt^2;;h''(t)=-g	真	落下
+485	微分方程式	h(t)=h_0+v_0t-\frac12gt^2;;h''(t)=g	偽	符号
+486	微分方程式	y=J_n(x);;x^2y''+xy'+(x^2+n^2)y=0	偽	符号
+487	微分方程式	y=P_n(x);;(1-x^2)y''-2xy'+n(n+1)y=0	真	ルジャンドル
+488	微分方程式	y=P_n(x);;(1-x^2)y''-2xy'+n^2y=0	偽	固有値
+489	微分方程式	y=Ce^{2x};;y'=2y	解	一般解
+490	微分方程式	y=Ce^{2x};;y'=3y	解でない	係数違い
+491	微分方程式	y(x)=Ce^{2x};;y'(x)=2y(x)	解	一般解
+492	微分方程式	y(x)=Ce^{2x};;y'(x)=y(x)	解でない	係数違い
+493	微分方程式	y(x)=e^{-x^2};;\forall x\in\mathbb R\ y'(x)=-2xy(x)	真	変数分離
+494	微分方程式	y(x)=e^{-x^2};;\forall x\in\mathbb R\ y'(x)=2xy(x)	偽	符号
+495	微分方程式	y(x)=e^{-x^2};;y'+2xy=0	解	変数分離
+496	微分方程式	y(x)=e^{-x^2};;y'-2xy=0	解でない	符号
+497	微分方程式	y(x)=C_1\cos x+C_2\sin x;;y''(x)+y(x)=0	解	調和振動
+498	微分方程式	y(x)=C_1\cos x+C_2\sin x;;y''(x)-y(x)=0	解でない	符号
+499	微分方程式	y=C_1\cos x+C_2\sin x;;y''+y=0	解	調和振動
+500	微分方程式	y=C_1\cos x+C_2\sin x;;y''+4y=0	解でない	振動数
+501	微分方程式	y=A\cos\omega t+B\sin\omega t;;\frac{d^2y}{dt^2}=-\omega^2y	真	調和振動
+502	微分方程式	y=A\cos\omega t+B\sin\omega t;;\frac{d^2y}{dt^2}=\omega^2y	偽	符号
+503	微分方程式	x(t)=A\cos(\omega t+\delta);;\ddot x=-\omega^2x	真	調和振動
+504	微分方程式	x(t)=A\cos(\omega t+\delta);;\ddot x=-\omega x	偽	ω²
+505	微分方程式	y(x)=(C_1+C_2x)e^{-x};;y''+2y'+y=0	解	重解
+506	微分方程式	y(x)=(C_1+C_2x)e^{-x};;y''-2y'+y=0	解でない	符号
+507	微分方程式	y(x)=\frac{1}{1-x};;y'=y^2\land y(0)=1	真	初期値つき
+508	微分方程式	y(x)=\frac{1}{1-x};;y'=y^2\land y(0)=2	偽	初期値違い
+509	微分方程式	y(x)=\frac{1}{1-x};;y'(x)=y(x)^2\land y(0)=1	真	初期値つき
+510	微分方程式	y(x)=\frac{1}{1-x};;y'(x)=-y(x)^2\land y(0)=1	偽	符号
+511	微分方程式	y(x)=\tan x;;y'=1+y^2	解	リッカチ
+512	微分方程式	y(x)=\tan x;;y'=1-y^2	解でない	tanh の式
+513	微分方程式	y(x)=\tanh x;;y'=1-y^2	解	tanh
+514	微分方程式	y(t)=\frac{K}{1+Ce^{-rt}};;y'(t)=ry(t)\left(1-\frac{y(t)}K\right)	真	ロジスティック
+515	微分方程式	y(t)=\frac{K}{1+Ce^{-rt}};;y'(t)=ry(t)\left(1+\frac{y(t)}K\right)	偽	符号
+516	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'(t)=-y(t)\land y'(t)=x(t)	真	連立
+517	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'(t)=y(t)\land y'(t)=x(t)	偽	連立
+518	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'=-y\land y'=x	真	連立
+519	微分方程式	x(t)=\cos t;;y(t)=\sin t;;x'=y\land y'=x	偽	連立
+520	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=\begin{pmatrix}\cos t\\-\sin t\end{pmatrix};;X'(t)=AX(t)	真	ベクトルの解
+521	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=\begin{pmatrix}\cos t\\\sin t\end{pmatrix};;X'(t)=AX(t)	偽	符号
+522	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)	真	行列の解
+523	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'=AX	真	行列の解
+524	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=X(t)	偽	A が落ちる
+525	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=I	真	初期値つき
+526	微分方程式	A=\begin{pmatrix}0&1\\-1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=A	偽	初期値違い
+527	微分方程式	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;x(t)=e^{3t}\begin{pmatrix}1\\1\end{pmatrix};;x'(t)=Ax(t)	真	固有ベクトルの解
+528	微分方程式	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;x(t)=e^{3t}\begin{pmatrix}1\\-1\end{pmatrix};;x'(t)=Ax(t)	偽	固有値 -1 の向き
+529	微分方程式	A\in M_n(\mathbb R);;X(t)=e^{tA};;X'(t)=AX(t)	真	一般
+530	微分方程式	A,C\in M_n(\mathbb R);;X(t)=e^{tA}C;;X'(t)=AX(t)	真	一般
+531	微分方程式	A,C\in M_n(\mathbb R);;X(t)=Ce^{tA};;X'(t)=AX(t)	偽	積の順
+532	微分方程式	A,C\in M_n(\mathbb R);;X(t)=Ce^{tA};;X'(t)=X(t)A	真	右から
+533	微分方程式	W(f,g)=\begin{vmatrix}f&g\\f'&g'\end{vmatrix};;W(\cos x,\sin x)=1	真	ロンスキアン
+534	微分方程式	W(f,g)=\begin{vmatrix}f&g\\f'&g'\end{vmatrix};;W(\cos x,\sin x)=-1	偽	符号
+535	微分方程式	W(f,g)=fg'-f'g;;W(e^x,e^{2x})=e^{3x}	真	ロンスキアン
+536	微分方程式	W(f,g)=fg'-f'g;;W(e^x,e^{2x})=-e^{3x}	偽	符号
+537	微分方程式	W(e^x,xe^x)=e^{2x}	真	標準の記号
+538	微分方程式	W(e^x,xe^x)=xe^{2x}	偽	標準の記号
+539	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=f(x)g'(x)-f'(x)g(x);;W(x)=1	真?	関数の行
+540	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=1	真?	行列式
+541	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=0	偽?	独立
+542	微分方程式	f(x)=x;;g(x)=x^2;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W'(x)=\frac2xW(x)	真	アーベル W=x²
+543	微分方程式	f(x)=x;;g(x)=x^2;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W'(x)=-\frac2xW(x)	恒等式でない	符号
+544	微分方程式	f''=-pf'-qf;;g''=-pg'-qg;;W=fg'-f'g;;W'=-pW	真	アーベル（一般）
+545	微分方程式	f''=-pf'-qf;;g''=-pg'-qg;;W=fg'-f'g;;W'=pW	偽	符号
+546	微分方程式	f''(x)=-p(x)f'(x)-q(x)f(x);;g''(x)=-p(x)g'(x)-q(x)g(x);;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)=-p(x)W(x)	真	アーベル（一般）
+547	微分方程式	f''(x)=-p(x)f'(x)-q(x)f(x);;g''(x)=-p(x)g'(x)-q(x)g(x);;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)=-q(x)W(x)	偽	q でない
+548	微分方程式	\frac{d}{dx}(f(x)g'(x)-f'(x)g(x))=f(x)g''(x)-f''(x)g(x)	真	ロンスキアンの微分
+549	微分方程式	\frac{d}{dx}(f(x)g'(x)-f'(x)g(x))=f(x)g''(x)+f''(x)g(x)	偽	符号
+550	微分方程式	y(x)=J_0(x);;x^2y''(x)+xy'(x)+x^2y(x)=0	解	ベッセル
+551	微分方程式	y(x)=J_0(x);;x^2y''(x)+xy'(x)-x^2y(x)=0	偽?	変形ベッセルの式
+552	微分方程式	\forall x>0\ x^2J_2''(x)+xJ_2'(x)+(x^2-4)J_2(x)=0	真	ベッセル
+553	微分方程式	\forall x>0\ x^2J_2''(x)+xJ_2'(x)+(x^2-1)J_2(x)=0	偽	次数違い
+554	微分方程式	y(x)=J_n(x);;x^2y''+xy'+(x^2-n^2)y=0	真	ベッセル
+555	微分方程式	J_0'(x)=-J_1(x)	真	ベッセル
+556	微分方程式	J_0'(x)=J_1(x)	恒等式でない	符号
+557	微分方程式	J_{n-1}(x)+J_{n+1}(x)=\frac{2n}xJ_n(x)	真	漸化式
+558	微分方程式	J_{n-1}(x)-J_{n+1}(x)=\frac{2n}xJ_n(x)	偽	漸化式
+559	微分方程式	J_0(x)=\sum_{k=0}^\infty\frac{(-1)^k}{(k!)^2}\left(\frac x2\right)^{2k}	真?	級数の定義
+560	微分方程式	J_0(x)=\sum_{k=0}^\infty\frac{(-1)^k}{k!}\left(\frac x2\right)^{2k}	偽?	e^{-x²/4}
+561	微分方程式	J_0(x)=\frac1\pi\int_0^\pi\cos(x\sin\theta)\,d\theta	真?	積分表示
+562	微分方程式	J_0(x)=\frac1\pi\int_0^\pi\sin(x\sin\theta)\,d\theta	偽?	積分表示
+563	微分方程式	y(x)=P_3(x);;(1-x^2)y''-2xy'+12y=0	解	ルジャンドル
+564	微分方程式	y(x)=P_3(x);;(1-x^2)y''-2xy'+6y=0	解でない	n(n+1)
+565	微分方程式	y(x)=P_3(x);;(1-x^2)y''(x)-2xy'(x)+12y(x)=0	解	ルジャンドル
+566	微分方程式	y(x)=\frac12(3x^2-1);;(1-x^2)y''-2xy'+6y=0	解	ルジャンドル
+567	微分方程式	P_n(x)=\frac{1}{2^nn!}\frac{d^n}{dx^n}(x^2-1)^n;;P_2(x)=\frac12(3x^2-1)	真	ロドリゲス
+568	微分方程式	P_n(x)=\frac{1}{2^nn!}\frac{d^n}{dx^n}(x^2-1)^n;;P_2(x)=\frac12(3x^2+1)	偽	ロドリゲス
+569	微分方程式	\int_{-1}^1P_2(x)P_3(x)\,dx=0	真	直交
+570	微分方程式	\int_{-1}^1P_3(x)^2\,dx=\frac27	真	直交
+571	微分方程式	\int_{-1}^1P_3(x)^2\,dx=\frac23	偽	2/(2n+1)
+572	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=0\right)	真	直交
+573	微分方程式	\forall n\in\mathbb N\int_{-1}^1P_n(x)^2\,dx=\frac{2}{2n+1}	真	直交
+574	微分方程式	\forall n\in\mathbb N\int_{-1}^1P_n(x)^2\,dx=\frac{2}{n+1}	偽	n=1
+575	微分方程式	y(x)=H_3(x);;y''-2xy'+6y=0	解	エルミート
+576	微分方程式	y(x)=H_3(x);;y''-2xy'+3y=0	解でない	2n
+577	微分方程式	y(x)=8x^3-12x;;y''-2xy'+6y=0	解	エルミート
+578	微分方程式	\int_{-\infty}^\infty H_1(x)H_2(x)e^{-x^2}\,dx=0	真	直交
+579	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}\,dx=8\sqrt\pi	真	2^n n! √π
+580	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}\,dx=4\sqrt\pi	偽	2^n n! √π
+581	微分方程式	\forall n\in\mathbb N\int_{-\infty}^\infty H_n(x)^2e^{-x^2}\,dx=2^nn!\sqrt\pi	真	直交
+582	微分方程式	H_n(x)=(-1)^ne^{x^2}\frac{d^n}{dx^n}e^{-x^2};;H_2(x)=4x^2-2	真	ロドリゲス
+583	微分方程式	H_n(x)=(-1)^ne^{x^2}\frac{d^n}{dx^n}e^{-x^2};;H_2(x)=4x^2+2	偽	ロドリゲス
+584	微分方程式	y(x)=e^{-ax}\int_0^xe^{as}f(s)\,ds;;y'(x)+ay(x)=f(x)	真	定数変化法
+585	微分方程式	y(x)=e^{-ax}\int_0^xe^{as}f(s)\,ds;;y'(x)-ay(x)=f(x)	偽	符号
+586	微分方程式	y(x)=\int_0^x\sin(x-s)f(s)\,ds;;y''(x)+y(x)=f(x)	真	定数変化法
+587	微分方程式	y(x)=\int_0^x\sin(x-s)f(s)\,ds;;y''(x)-y(x)=f(x)	偽	符号
+588	微分方程式	y(x)=\int_0^x\sin(x-s)s\,ds;;y''(x)+y(x)=x	解	定数変化法
+589	微分方程式	y(x)=\int_0^x\sin(x-s)s\,ds;;y''+y=x	解	定数変化法
+590	微分方程式	y(x)=\int_0^x\cos(x-s)s\,ds;;y''+y=x	解でない	核違い
+591	微分方程式	\mathcal L[f''](s)=s^2\mathcal L[f](s)-sf(0)-f'(0)	真	微分の変換
+592	微分方程式	\mathcal L[f''](s)=s^2\mathcal L[f](s)-f(0)-sf'(0)	偽	入れ替え
+593	微分方程式	\mathcal L[f'](s)=s\mathcal L[f](s)-f(0)	真	微分の変換
+594	微分方程式	\mathcal L[f'](s)=s\mathcal L[f](s)+f(0)	偽	符号
+595	微分方程式	\mathcal L[e^{at}\cos bt](s)=\frac{s-a}{(s-a)^2+b^2}	真	変換
+596	微分方程式	\mathcal L[e^{at}\cos bt](s)=\frac{b}{(s-a)^2+b^2}	偽	sin の式
+597	微分方程式	\mathcal L^{-1}\left[\frac{1}{s(s+1)}\right](t)=1-e^{-t}	真	逆変換
+598	微分方程式	\mathcal L^{-1}\left[\frac{1}{s(s+1)}\right](t)=e^{-t}	偽	逆変換
+599	微分方程式	\int_0^\infty e^{-st}\sin(bt)\,dt=\frac{b}{s^2+b^2}	真	定義の式
+600	微分方程式	\int_0^\infty e^{-st}\sin(bt)\,dt=\frac{s}{s^2+b^2}	偽	cos の式
+601	微分方程式	\forall s>0\int_0^\infty e^{-st}\sin3t\,dt=\frac{3}{s^2+9}	真	定義の式
+602	微分方程式	\forall s>0\int_0^\infty e^{-st}\sin3t\,dt=\frac{s}{s^2+9}	偽	cos の式
+603	微分方程式	y(t)=e^{-t}\sin t;;y''+2y'+2y=0\land y(0)=0\land y'(0)=1	真	初期値つき
+604	微分方程式	y(t)=e^{-t}\sin t;;y''+2y'+2y=0\land y(0)=0\land y'(0)=0	偽	初期値違い
+605	微分方程式	y(x)=x^2\ln x;;x^2y''-3xy'+4y=0	解	オイラー型
+606	微分方程式	y(x)=x^2\ln x;;x^2y''-3xy'+3y=0	解でない	オイラー型
+607	微分方程式	u(x,t)=\frac{1}{\sqrt{4\pi t}}e^{-\frac{x^2}{4t}};;\frac{\partial u}{\partial t}=\frac{\partial^2u}{\partial x^2}	真	熱核
+608	微分方程式	u(x,t)=\frac{1}{\sqrt{4\pi t}}e^{-\frac{x^2}{4t}};;\frac{\partial u}{\partial t}=2\frac{\partial^2u}{\partial x^2}	偽	係数
+609	微分方程式	x(t)=x_0\cos\omega t+\frac{v_0}{\omega}\sin\omega t;;x''(t)=-\omega^2x(t)\land x(0)=x_0\land x'(0)=v_0	真	初期値つき
+610	微分方程式	x(t)=x_0\cos\omega t+\frac{v_0}{\omega}\sin\omega t;;x''(t)=-\omega^2x(t)\land x(0)=v_0	偽	初期値違い
+611	微分方程式	T(t)=T_a+(T_0-T_a)e^{-kt};;T'(t)=-k(T(t)-T_a)\land T(0)=T_0	真	冷却
+612	微分方程式	T(t)=T_a+(T_0-T_a)e^{-kt};;T'(t)=k(T(t)-T_a)	偽	符号
+613	微分方程式	y(x)=x\ln x;;xy'(x)=x+y(x)	解	同次形
+614	微分方程式	y(x)=x\ln x;;xy'(x)=x-y(x)	解でない	符号
+615	微分方程式	y(x)=\sqrt{1-x^2};;y(x)y'(x)=-x	解	円
+616	微分方程式	y(x)=\sqrt{1-x^2};;y(x)y'(x)=x	解でない	符号
+617	微分方程式	y(x)=\frac{x^2}{4};;y'(x)^2=y(x)	真	特異解でない解
+618	微分方程式	y(x)=Cx+C^2;;y(x)=xy'(x)+y'(x)^2	真	クレーロー
+619	微分方程式	y(x)=Cx+C^2;;y(x)=xy'(x)-y'(x)^2	偽	符号
+620	微分方程式	y(x)=-\frac{x^2}4;;y(x)=xy'(x)+y'(x)^2	真	クレーローの特異解
+621	微分方程式	y=e^{ax};;y''-(a+b)y'+aby=0	真	特性方程式
+622	微分方程式	y=xe^{ax};;y''-2ay'+a^2y=0	真	重解
+623	微分方程式	y=xe^{ax};;y''-2ay'-a^2y=0	偽	符号
+624	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+(\gamma^2+\omega^2)q=0	真	減衰振動
+625	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+\omega^2q=0	偽	振動数
+626	微分方程式	x(t)=e^t;;y(t)=e^t;;x'=y\land y'=x	真	連立
+627	微分方程式	x(t)=e^{-t};;y(t)=-e^{-t};;x'=y\land y'=x	真	連立
+628	微分方程式	x(t)=e^{2t};;y(t)=e^t;;x'=y\land y'=x	偽	連立
+629	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}t\\1\end{pmatrix};;x'(t)=Ax(t)	真	ジョルダンの解
+630	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}1\\t\end{pmatrix};;x'(t)=Ax(t)	偽	入れ替え
+631	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&t\\0&1\end{pmatrix}	真	行列の指数
+632	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	t が落ちる
+633	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+X(t)B	真	シルベスター
+634	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+BX(t)	偽	積の順
+635	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X(0)=C	真	初期値
+636	微分方程式	A\in M_n(\mathbb R);;X(t)=e^{tA};;X''(t)=A^2X(t)	真	2 階
+637	微分方程式	A\in M_n(\mathbb R);;A^T=-A;;X(t)=e^{tA};;X(t)^TX(t)=I	真	交代行列の指数は直交
+638	微分方程式	A\in M_n(\mathbb R);;A^T=A;;X(t)=e^{tA};;X(t)^TX(t)=I	偽	対称
+639	微分方程式	W(x,x^2,x^3)=2x^3	真	3 つの関数
+640	微分方程式	W(x,x^2,x^3)=x^3	偽	3 つの関数
+641	微分方程式	W(1,x,x^2)=2	真	多項式
+642	微分方程式	W(\sin x,2\sin x)=0	真	従属
+643	微分方程式	W(\sin x,\cos x)=0	偽	独立
+644	微分方程式	W(e^{ax},e^{bx})=(b-a)e^{(a+b)x}	真	文字の指数
+645	微分方程式	W(e^{ax},e^{bx})=(a-b)e^{(a+b)x}	偽	符号
+646	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-pW	真	アーベル・名前違い
+647	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-qW	偽	q でない
+648	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)+p(x)W(x)=0	真	移項した形
+649	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)-p(x)W(x)=0	偽	符号
+650	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)-J_{n+1}(x))	真	微分
+651	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)+J_{n+1}(x))	偽	微分
+652	微分方程式	xJ_n'(x)=nJ_n(x)-xJ_{n+1}(x)	真	微分
+653	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n-1}(x)	真	べきを掛けた
+654	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n+1}(x)	偽	番号
+655	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2-n^2)J_n(x)=0	真	方程式
+656	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2+n^2)J_n(x)=0	偽	符号
+657	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)-nP_{n-1}(x)	真	ボネ
+658	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)+nP_{n-1}(x)	偽	符号
+659	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n(n+1)P_n(x)=0	真	ルジャンドル
+660	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n^2P_n(x)=0	偽	固有値
+661	微分方程式	P_{n+1}'(x)-P_{n-1}'(x)=(2n+1)P_n(x)	真	漸化式
+662	微分方程式	H_{n+1}(x)=2xH_n(x)-2nH_{n-1}(x)	真	漸化式
+663	微分方程式	H_n'(x)=2nH_{n-1}(x)	真	微分
+664	微分方程式	H_n'(x)=nH_{n-1}(x)	偽	2 が落ちる
+665	微分方程式	H_n''(x)-2xH_n'(x)+2nH_n(x)=0	真	エルミート
+666	微分方程式	\forall n\in\mathbb N\ H_n''(x)-2xH_n'(x)+nH_n(x)=0	偽	固有値
+667	微分方程式	xL_n''(x)+(1-x)L_n'(x)+nL_n(x)=0	真	ラゲール
+668	微分方程式	xL_n''(x)+(1-x)L_n'(x)-nL_n(x)=0	偽	符号
+669	微分方程式	(1-x^2)T_n''(x)-xT_n'(x)+n^2T_n(x)=0	真	チェビシェフ
+670	微分方程式	T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)	真	漸化式
+671	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-\infty}^\infty H_m(x)H_n(x)e^{-x^2}\,dx=0\right)	真	直交
+672	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=1\right)	偽	直交
+673	微分方程式	m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=0	真	量化なし
+674	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=1	真	ラゲール
+675	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=n	偽	ラゲール
+676	微分方程式	J_1'(x)=J_0(x)-\frac{J_1(x)}x	真	番号が数
+677	微分方程式	J_1'(x)=J_0(x)+\frac{J_1(x)}x	恒等式でない	符号
+678	微分方程式	\forall x>0\ J_0''(x)+\frac1xJ_0'(x)+J_0(x)=0	真	方程式
+679	微分方程式	y(x)=\int_0^xe^{-a(x-s)}f(s)\,ds;;y'+ay=f(x)\land y(0)=0	真	初期値つき
+680	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=f(x)	真	くり返しの積分
+681	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=xf(x)	偽	くり返しの積分
+682	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=f(t)	真	定数変化法
+683	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=\omega f(t)	偽	係数
+684	微分方程式	y(t)=\int_0^t\sinh(t-s)g(s)\,ds;;y''(t)-y(t)=g(t)	真	双曲線
+685	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)-sg(0)-g'(0)	真	和
+686	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)+sg(0)+g'(0)	偽	符号
+687	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-s^2f(0)-sf'(0)-f''(0)	真	3 階
+688	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-f(0)-sf'(0)-s^2f''(0)	偽	3 階
+689	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s-a)^2}	真	変換
+690	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s+a)^2}	偽	符号
+691	微分方程式	\mathcal L[\sin\omega t](s)=\frac{\omega}{s^2+\omega^2}	真	変換
+692	微分方程式	\mathcal L[\sin\omega t](s)=\frac{s}{s^2+\omega^2}	偽	変換
+693	微分方程式	W(f,g)=fg'-f'g;;W(x^2,x^3)=x^4	真	関数の行
+694	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1-\ln x	真	名前違い
+695	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1+\ln x	偽	名前違い
+696	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+9y=0	解	重根
+697	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+8y=0	解でない	係数違い
+698	微分方程式	y=\tan x;;y'=1+y^2	解	リッカチ
+699	微分方程式	y=\tan x;;y'=1-y^2	解でない	符号
+700	微分方程式	y=x^2;;x^2y''-2xy'+2y=0	解	オイラー
+701	微分方程式	y=x^2;;x^2y''-2xy'+3y=0	解でない	係数違い
+702	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=c^2u_{xx}	真	波動方程式
+703	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=cu_{xx}	偽	c と c²
+704	微分方程式	u(x,t)=e^{-k^2t}\sin kx;;u_t=u_{xx}	真	熱方程式
+705	微分方程式	u(x,t)=e^{-kt}\sin kx;;u_t=u_{xx}	偽	k と k²
+706	微分方程式	\mathcal L[t^2](s)=\frac{2}{s^3}	真	t^n
+707	微分方程式	\mathcal L[t^2](s)=\frac{1}{s^3}	偽	2!
+708	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s-a)^2}	真	ずらし
+709	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s+a)^2}	偽	符号
+710	微分方程式	u(x,t)=\sin kx\cos ckt;;u_{tt}=c^2u_{xx}\land u(x,t)=\sin kx\cos ckt	真	定義どおり
+711	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=D\frac{\partial^2u}{\partial x^2}	真	拡散方程式
+712	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=-D\frac{\partial^2u}{\partial x^2}	偽	符号
+713	微分方程式	u(x,y)=\sinh ky\sin kx;;u_{xx}+u_{yy}=0	真	ラプラス方程式
+714	微分方程式	u(x,y)=\cosh ky\sin 2kx;;u_{xx}+u_{yy}=0	偽	k²−4k²
+715	微分方程式	v(s,t)=e^{as+bt};;v_{st}=ab\,v	真	混合の偏微分
+716	微分方程式	v(s,t)=e^{as+bt};;v_{st}=(a+b)v	偽	ab と a+b
+717	微分方程式	\psi(x,t)=Ae^{i(kx-\omega t)};;i\psi_t=\omega\psi	真?	平面波
+718	微分方程式	y(x)=\frac{1}{C-x};;y'(x)=y(x)^2	解	変数分離
+719	微分方程式	y(x)=\frac{1}{C+x};;y'(x)=y(x)^2	解でない	符号
+720	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)-m^2y(x)=0	真	オイラー
+721	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)+m^2y(x)=0	偽	符号
+722	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1-\frac{y(x)}{K}\right)	真	ロジスティック
+723	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1+\frac{y(x)}{K}\right)	偽	符号
+724	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=-y(t)\land y'(t)=x(t)	真	回転
+725	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=y(t)\land y'(t)=x(t)	偽	符号
+726	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=I	真	指数関数
+727	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=-AX(t)	偽	符号
+728	微分方程式	\int_{-1}^1P_2(x)P_3(x)dx=0	真	直交
+729	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac25	真	2/(2n+1)
+730	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac23	偽	2/(2n+1)
+731	微分方程式	\int_{-\infty}^\infty H_1(x)H_3(x)e^{-x^2}dx=0	真	直交
+732	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=8\sqrt\pi	真	2^n n! √π
+733	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=4\sqrt\pi	偽	2^n n! √π
+734	微分方程式	y(x)=Ce^{-x};;y'(x)+y(x)=0\land y(0)=1	偽	C=1 だけ
+735	微分方程式	y(x)=\sqrt x;;2y(x)y'(x)=1	解	x>0
+736	微分方程式	y(x)=\ln|x|;;xy'(x)=1	解	x≠0
+737	微分方程式	y(x)=\ln|x|;;xy'(x)=-1	解でない	符号
+738	微分方程式	y(x)=a^x;;y'(x)=y(x)\ln a	真	a>0
+739	微分方程式	y(x)=a^x;;y'(x)=xa^{x-1}	偽	べきの微分ではない
+740	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega^2y(x)=0	真	位相つき
+741	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega y(x)=0	偽	ω と ω²
+742	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=x	解	曲線族
+743	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=-x	解でない	符号
+744	微分方程式	y(x)=J_1(x);;x^2y''(x)+xy'(x)+(x^2-1)y(x)=0	解	ν=1
+745	微分方程式	J_n'(x)=\frac{J_{n-1}(x)-J_{n+1}(x)}{2}	真	漸化式
+746	微分方程式	J_n'(x)=\frac{J_{n-1}(x)+J_{n+1}(x)}{2}	偽	符号
+747	微分方程式	I_n'(x)=\frac{I_{n-1}(x)+I_{n+1}(x)}{2}	真	変形ベッセル
+748	微分方程式	I_n'(x)=\frac{I_{n-1}(x)-I_{n+1}(x)}{2}	偽	変形ベッセル
+749	微分方程式	y=Ce^{x}-x-1;;y'=x+y	解	1 階線形
+750	微分方程式	y=Ce^{x}-x+1;;y'=x+y	解でない	定数違い
+751	微分方程式	x(t)=A\cos(\omega t+\phi);;x''(t)=-\omega^2x(t)	真	単振動
+752	微分方程式	x(t)=A\cos(\omega t+\phi);;x''(t)=-\omega x(t)	偽	ω²
+753	微分方程式	I(t)=\frac VR(1-e^{-Rt/L});;LI'(t)+RI(t)=V	真	RL 回路
+754	微分方程式	I(t)=\frac VR(1-e^{-Rt/L});;LI'(t)-RI(t)=V	偽	符号
+755	微分方程式	Q(t)=CV(1-e^{-t/(RC)});;RQ'(t)+\frac{Q(t)}{C}=V	真	RC 回路
+756	微分方程式	N(t)=N_0e^{-\lambda t};;N'(t)=-\lambda N(t)\land N(0)=N_0	真	崩壊
+757	微分方程式	N(t)=N_0e^{-\lambda t};;N'(t)=-\lambda N_0	偽	t=0 だけ
 # 複素数
-721	複素数	\forall z\in\mathbb C\ ||z|-1|\le|z-1|	真	三角不等式
-722	複素数	\forall z\in\mathbb C\ ||z|-1|\ge|z-1|	偽	z=i
-723	複素数	z,w\in\mathbb C;;zw=wz	真	可換
-724	複素数	z,w\in\mathbb C;;|zw|=|z||w|	真	絶対値
-725	複素数	z,w\in\mathbb C;;|z+w|=|z|+|w|	偽	三角不等式
-726	複素数	\forall z,w\in\mathbb C\ |zw|=|z||w|	真	絶対値
-727	複素数	\forall z,w\in\mathbb C\ |z+w|\le|z|+|w|	真	三角不等式
-728	複素数	\forall z,w\in\mathbb C\ |z+w|=|z|+|w|	偽	w=-z
-729	複素数	\forall z,w\in\mathbb C\ ||z|-|w||\le|z-w|	真	三角不等式
-730	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar z\bar w	真	共役
-731	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar zw	偽	共役
-732	複素数	\forall z\in\mathbb C\ z\bar z=|z|^2	真	共役
-733	複素数	\forall z\in\mathbb C\ z^2=|z|^2	偽	z=i
-734	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(z\bar w)+|w|^2	真	展開
-735	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(zw)+|w|^2	偽	共役が無い
-736	複素数	\forall z,w\in\mathbb C\ |z+w|^2+|z-w|^2=2|z|^2+2|w|^2	真	中線定理
-737	複素数	\forall z,w\in\mathbb C\ (z\ne0\land w\ne0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	偽	z=w=-1
-738	複素数	\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	z=w=-1
-739	複素数	z=-1;;w=-1;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	0 と 2π
-740	複素数	z=i;;w=-1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	-3π/4 と 5π/4
-741	複素数	z=i;;w=1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	真	3π/4
-742	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w+2\pi k	真	2π の倍数の差
-743	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\bar z=-\operatorname{Arg}z	偽	z=-1 で π と -π
-744	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Log}(zw)=\operatorname{Log}z+\operatorname{Log}w	偽	z=w=-1
-745	複素数	\forall z\in\mathbb C\setminus\{0\}\ e^{\operatorname{Log}z}=z	真	対数
-746	複素数	\forall z\in\mathbb C\ \operatorname{Log}e^z=z	偽	z=2πi
-747	複素数	\forall z,w\in\mathbb C\ \sqrt{zw}=\sqrt z\sqrt w	偽	z=w=-1
-748	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{i\operatorname{Arg}z}	真	極形式
-749	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{-i\operatorname{Arg}z}	偽	共役
-750	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=\frac1z)	真	単位円
-751	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=z)	偽	z=i
-752	複素数	\forall z\in\mathbb C\ |e^z|=e^{|z|}	偽	z=i
-753	複素数	\forall z\in\mathbb C\ |e^z|=e^{\operatorname{Re}z}	真	指数
-754	複素数	\forall z\in\mathbb C\ |\sin z|\le1	偽	z=i·2
-755	複素数	\forall z\in\mathbb C\ (z^2\in\mathbb R\Rightarrow z\in\mathbb R)	偽	z=i
-756	複素数	\forall z\in\mathbb C\ (z=\bar z\Leftrightarrow z\in\mathbb R)	真	実数
-757	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	真	コーシー・リーマン
-758	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=v_x	偽	符号
-759	複素数	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	コーシー・リーマン
-760	複素数	u(x,y)=x^2+y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	u_y
-761	複素数	u=e^x\cos y;;v=e^x\sin y;;u_x=v_y\land u_y=-v_x	真	e^z
-762	複素数	u=e^x\cos y;;v=e^x\sin y;;u_{xx}+u_{yy}=0	真	調和
-763	複素数	u=x^2+y^2;;u_{xx}+u_{yy}=0	偽	4
-764	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽?	微分できない
-765	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=1	真	留数
-766	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\frac1{2\pi i}\oint_{|z|=1}f(z)\,dz	真	定義の式
-767	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\oint_{|z|=1}f(z)\,dz	偽	2πi
-768	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(z^2f(z))	真	2 位の極
-769	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}_{z=i}f(z)=\lim_{z\to i}(z-i)f(z)	真	1 位の極
-770	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=\frac1{2i}	真	1 位の極
-771	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=-\frac1{2i}	偽	符号
-772	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	真	商
-773	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w	偽	主値
-774	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	偽	符号
-775	複素数	\forall z\in\mathbb C\setminus\{0\}\ \exists n\in\mathbb Z\ \operatorname{Arg}z^3=3\operatorname{Arg}z+2n\pi	真	累乗
-776	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\operatorname{Arg}z^2=2\operatorname{Arg}z)	偽	z=-1
-777	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow z=|z|e^{i\operatorname{Arg}z})	真	極形式
-778	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|^2})	真	逆数
-779	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|})	偽	2 乗
-780	複素数	\forall z,w\in\mathbb C\ (zw=0\Rightarrow z=0\lor w=0)	真	整域
-781	複素数	\forall z,w\in\mathbb C\ (z^2=w^2\Rightarrow z=w)	偽	符号
-782	複素数	\forall z,w\in\mathbb C\ (|z|=|w|\Rightarrow z=w\lor z=-w)	偽	i と 1
-783	複素数	\forall z,w\in\mathbb C\ (z^2+w^2=0\Rightarrow z=0\land w=0)	偽	1 と i
-784	複素数	\forall z,w\in\mathbb C\ (|z|^2+|w|^2=0\Rightarrow z=0\land w=0)	真	絶対値
-785	複素数	a,b\in\mathbb C;;|a-b|\ge||a|-|b||	真	三角不等式
-786	複素数	a,b\in\mathbb C;;|a-b|\le||a|-|b||	偽	三角不等式
-787	複素数	z,w\in\mathbb C;;|z-w|=|z|-|w|	偽	三角不等式
-788	複素数	z,w\in\mathbb C;;\overline{z+w}=\bar z+\bar w	真	共役
-789	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i と i
-790	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w-\operatorname{Im}z\operatorname{Im}w	真	積
-791	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	偽	微分できない
-792	複素数	f(z)=z^3;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	真	微分できる
-793	複素数	f(z)=z^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	真	正則
-794	複素数	f(z)=|z|^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	0 だけ
-795	複素数	f(z)=\operatorname{Re}z;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	微分できない
-796	複素数	f(z)=z^3;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y,\ u_y=-v_x	真	コンマ
-797	複素数	f(z)=\bar z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	偽	共役
-798	複素数	u=\ln\sqrt{x^2+y^2};;u_{xx}+u_{yy}=0	真	調和
-799	複素数	u=x^3-3xy^2;;v=3x^2y-y^3;;u_x=v_y\land u_y=-v_x	真	z³
-800	複素数	u=x^3-3xy^2;;v=3x^2y+y^3;;u_x=v_y\land u_y=-v_x	偽	符号
-801	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+|w|^2	偽	交差項
-802	複素数	\forall z\in\mathbb C\ (|z|=2\Rightarrow\bar z=\frac1z)	偽	4/z
-803	複素数	\forall z\in\mathbb C\ e^{\bar z}=\overline{e^z}	真	実係数
-804	複素数	\operatorname{Arg}(-1)=\pi	真	主値
-805	複素数	\operatorname{Arg}((-1)(-1))=\operatorname{Arg}(-1)+\operatorname{Arg}(-1)	偽	0 と 2π
-806	複素数	\operatorname{Log}(-1)=i\pi	真	主値
-807	複素数	\operatorname{Log}(i^3)=3\operatorname{Log}i	偽	−πi/2 と 3πi/2
-808	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}(z^2)=2\operatorname{Arg}z	偽	z=−1
-809	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=0	偽	e^z の 1 次の係数
-810	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(zf(z))	偽	位数違い
-811	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac{1}{2!}\lim_{z\to0}\frac{d^2}{dz^2}(z^3f(z))	真	3 位の極
-812	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac12	偽	−1/2
-813	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=1	真	コーシー
-814	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=0	偽	コーシー
-815	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=0	真	留数の和 0
-816	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=2\pi i	偽	留数の和 0
-817	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y-y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	z³
-818	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y+y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	符号
-819	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i·i
-820	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(z\bar w)=\operatorname{Re}(\bar zw)	真	共役
-821	複素数	\forall z,w\in\mathbb C\ \operatorname{Im}(z\bar w)=\operatorname{Im}(\bar zw)	偽	符号
-822	複素数	\forall z\in\mathbb C\ z\bar z\in\mathbb R	真	|z|²
-823	複素数	\forall z\in\mathbb C\ z^2\in\mathbb R	偽	1+i
-824	複素数	\forall z\in\mathbb C\ (z=-\bar z\Leftrightarrow z\in\mathbb R)	偽	純虚数
-825	複素数	\forall z\in\mathbb C\ |\operatorname{Re}z|\le|z|	真	x²≦x²+y²
-826	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|	偽	z=i
-827	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|+|\operatorname{Im}z|	真	三角不等式
-828	複素数	\exists z\in\mathbb C\ (z^2=\bar z\land z\ne0\land z\ne1)	真	ω
-829	複素数	\forall z\in\mathbb C\ (z^3=1\Rightarrow z=1)	偽	ω
-830	複素数	\forall z\in\mathbb C\ (z^3=1\land z\ne1\Rightarrow z^2+z+1=0)	真	因数分解
-831	複素数	\forall z,w\in\mathbb C\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	主値
-832	複素数	\forall z,w\in\mathbb C\ (\operatorname{Re}z>0\land\operatorname{Re}w>0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	真?	和が (−π,π)
-833	複素数	\forall z,w\in\mathbb C\ (zw)^{1/2}=z^{1/2}w^{1/2}	偽	主値
-834	複素数	\forall z\in\mathbb C\ \sqrt{z^2}=z	偽	z=−1
+758	複素数	\forall z\in\mathbb C\ ||z|-1|\le|z-1|	真	三角不等式
+759	複素数	\forall z\in\mathbb C\ ||z|-1|\ge|z-1|	偽	z=i
+760	複素数	z,w\in\mathbb C;;zw=wz	真	可換
+761	複素数	z,w\in\mathbb C;;|zw|=|z||w|	真	絶対値
+762	複素数	z,w\in\mathbb C;;|z+w|=|z|+|w|	偽	三角不等式
+763	複素数	\forall z,w\in\mathbb C\ |zw|=|z||w|	真	絶対値
+764	複素数	\forall z,w\in\mathbb C\ |z+w|\le|z|+|w|	真	三角不等式
+765	複素数	\forall z,w\in\mathbb C\ |z+w|=|z|+|w|	偽	w=-z
+766	複素数	\forall z,w\in\mathbb C\ ||z|-|w||\le|z-w|	真	三角不等式
+767	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar z\bar w	真	共役
+768	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar zw	偽	共役
+769	複素数	\forall z\in\mathbb C\ z\bar z=|z|^2	真	共役
+770	複素数	\forall z\in\mathbb C\ z^2=|z|^2	偽	z=i
+771	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(z\bar w)+|w|^2	真	展開
+772	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(zw)+|w|^2	偽	共役が無い
+773	複素数	\forall z,w\in\mathbb C\ |z+w|^2+|z-w|^2=2|z|^2+2|w|^2	真	中線定理
+774	複素数	\forall z,w\in\mathbb C\ (z\ne0\land w\ne0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	偽	z=w=-1
+775	複素数	\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	z=w=-1
+776	複素数	z=-1;;w=-1;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	0 と 2π
+777	複素数	z=i;;w=-1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	-3π/4 と 5π/4
+778	複素数	z=i;;w=1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	真	3π/4
+779	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w+2\pi k	真	2π の倍数の差
+780	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\bar z=-\operatorname{Arg}z	偽	z=-1 で π と -π
+781	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Log}(zw)=\operatorname{Log}z+\operatorname{Log}w	偽	z=w=-1
+782	複素数	\forall z\in\mathbb C\setminus\{0\}\ e^{\operatorname{Log}z}=z	真	対数
+783	複素数	\forall z\in\mathbb C\ \operatorname{Log}e^z=z	偽	z=2πi
+784	複素数	\forall z,w\in\mathbb C\ \sqrt{zw}=\sqrt z\sqrt w	偽	z=w=-1
+785	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{i\operatorname{Arg}z}	真	極形式
+786	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{-i\operatorname{Arg}z}	偽	共役
+787	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=\frac1z)	真	単位円
+788	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=z)	偽	z=i
+789	複素数	\forall z\in\mathbb C\ |e^z|=e^{|z|}	偽	z=i
+790	複素数	\forall z\in\mathbb C\ |e^z|=e^{\operatorname{Re}z}	真	指数
+791	複素数	\forall z\in\mathbb C\ |\sin z|\le1	偽	z=i·2
+792	複素数	\forall z\in\mathbb C\ (z^2\in\mathbb R\Rightarrow z\in\mathbb R)	偽	z=i
+793	複素数	\forall z\in\mathbb C\ (z=\bar z\Leftrightarrow z\in\mathbb R)	真	実数
+794	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	真	コーシー・リーマン
+795	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=v_x	偽	符号
+796	複素数	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	コーシー・リーマン
+797	複素数	u(x,y)=x^2+y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	u_y
+798	複素数	u=e^x\cos y;;v=e^x\sin y;;u_x=v_y\land u_y=-v_x	真	e^z
+799	複素数	u=e^x\cos y;;v=e^x\sin y;;u_{xx}+u_{yy}=0	真	調和
+800	複素数	u=x^2+y^2;;u_{xx}+u_{yy}=0	偽	4
+801	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽?	微分できない
+802	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=1	真	留数
+803	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\frac1{2\pi i}\oint_{|z|=1}f(z)\,dz	真	定義の式
+804	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\oint_{|z|=1}f(z)\,dz	偽	2πi
+805	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(z^2f(z))	真	2 位の極
+806	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}_{z=i}f(z)=\lim_{z\to i}(z-i)f(z)	真	1 位の極
+807	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=\frac1{2i}	真	1 位の極
+808	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=-\frac1{2i}	偽	符号
+809	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	真	商
+810	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w	偽	主値
+811	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	偽	符号
+812	複素数	\forall z\in\mathbb C\setminus\{0\}\ \exists n\in\mathbb Z\ \operatorname{Arg}z^3=3\operatorname{Arg}z+2n\pi	真	累乗
+813	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\operatorname{Arg}z^2=2\operatorname{Arg}z)	偽	z=-1
+814	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow z=|z|e^{i\operatorname{Arg}z})	真	極形式
+815	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|^2})	真	逆数
+816	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|})	偽	2 乗
+817	複素数	\forall z,w\in\mathbb C\ (zw=0\Rightarrow z=0\lor w=0)	真	整域
+818	複素数	\forall z,w\in\mathbb C\ (z^2=w^2\Rightarrow z=w)	偽	符号
+819	複素数	\forall z,w\in\mathbb C\ (|z|=|w|\Rightarrow z=w\lor z=-w)	偽	i と 1
+820	複素数	\forall z,w\in\mathbb C\ (z^2+w^2=0\Rightarrow z=0\land w=0)	偽	1 と i
+821	複素数	\forall z,w\in\mathbb C\ (|z|^2+|w|^2=0\Rightarrow z=0\land w=0)	真	絶対値
+822	複素数	a,b\in\mathbb C;;|a-b|\ge||a|-|b||	真	三角不等式
+823	複素数	a,b\in\mathbb C;;|a-b|\le||a|-|b||	偽	三角不等式
+824	複素数	z,w\in\mathbb C;;|z-w|=|z|-|w|	偽	三角不等式
+825	複素数	z,w\in\mathbb C;;\overline{z+w}=\bar z+\bar w	真	共役
+826	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i と i
+827	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w-\operatorname{Im}z\operatorname{Im}w	真	積
+828	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	偽	微分できない
+829	複素数	f(z)=z^3;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	真	微分できる
+830	複素数	f(z)=z^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	真	正則
+831	複素数	f(z)=|z|^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	0 だけ
+832	複素数	f(z)=\operatorname{Re}z;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	微分できない
+833	複素数	f(z)=z^3;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y,\ u_y=-v_x	真	コンマ
+834	複素数	f(z)=\bar z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	偽	共役
+835	複素数	u=\ln\sqrt{x^2+y^2};;u_{xx}+u_{yy}=0	真	調和
+836	複素数	u=x^3-3xy^2;;v=3x^2y-y^3;;u_x=v_y\land u_y=-v_x	真	z³
+837	複素数	u=x^3-3xy^2;;v=3x^2y+y^3;;u_x=v_y\land u_y=-v_x	偽	符号
+838	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+|w|^2	偽	交差項
+839	複素数	\forall z\in\mathbb C\ (|z|=2\Rightarrow\bar z=\frac1z)	偽	4/z
+840	複素数	\forall z\in\mathbb C\ e^{\bar z}=\overline{e^z}	真	実係数
+841	複素数	\operatorname{Arg}(-1)=\pi	真	主値
+842	複素数	\operatorname{Arg}((-1)(-1))=\operatorname{Arg}(-1)+\operatorname{Arg}(-1)	偽	0 と 2π
+843	複素数	\operatorname{Log}(-1)=i\pi	真	主値
+844	複素数	\operatorname{Log}(i^3)=3\operatorname{Log}i	偽	−πi/2 と 3πi/2
+845	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}(z^2)=2\operatorname{Arg}z	偽	z=−1
+846	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=0	偽	e^z の 1 次の係数
+847	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(zf(z))	偽	位数違い
+848	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac{1}{2!}\lim_{z\to0}\frac{d^2}{dz^2}(z^3f(z))	真	3 位の極
+849	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac12	偽	−1/2
+850	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=1	真	コーシー
+851	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=0	偽	コーシー
+852	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=0	真	留数の和 0
+853	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=2\pi i	偽	留数の和 0
+854	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y-y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	z³
+855	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y+y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	符号
+856	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i·i
+857	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(z\bar w)=\operatorname{Re}(\bar zw)	真	共役
+858	複素数	\forall z,w\in\mathbb C\ \operatorname{Im}(z\bar w)=\operatorname{Im}(\bar zw)	偽	符号
+859	複素数	\forall z\in\mathbb C\ z\bar z\in\mathbb R	真	|z|²
+860	複素数	\forall z\in\mathbb C\ z^2\in\mathbb R	偽	1+i
+861	複素数	\forall z\in\mathbb C\ (z=-\bar z\Leftrightarrow z\in\mathbb R)	偽	純虚数
+862	複素数	\forall z\in\mathbb C\ |\operatorname{Re}z|\le|z|	真	x²≦x²+y²
+863	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|	偽	z=i
+864	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|+|\operatorname{Im}z|	真	三角不等式
+865	複素数	\exists z\in\mathbb C\ (z^2=\bar z\land z\ne0\land z\ne1)	真	ω
+866	複素数	\forall z\in\mathbb C\ (z^3=1\Rightarrow z=1)	偽	ω
+867	複素数	\forall z\in\mathbb C\ (z^3=1\land z\ne1\Rightarrow z^2+z+1=0)	真	因数分解
+868	複素数	\forall z,w\in\mathbb C\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	主値
+869	複素数	\forall z,w\in\mathbb C\ (\operatorname{Re}z>0\land\operatorname{Re}w>0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	真?	和が (−π,π)
+870	複素数	\forall z,w\in\mathbb C\ (zw)^{1/2}=z^{1/2}w^{1/2}	偽	主値
+871	複素数	\forall z\in\mathbb C\ \sqrt{z^2}=z	偽	z=−1
+872	複素数	\forall z\in\mathbb C\ |z^2|=|z|^2	真	乗法的
+873	複素数	\forall z\in\mathbb C\ |z^2|=z^2	偽	i
 # 四元数
-835	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q\bar q\ne0)	真	ノルム
-836	四元数	\{q\in\mathbb H\mid q^2=-1\}\subseteq\{q\in\mathbb H\mid|q|=1\}	真	球面
-837	四元数	\{q\in\mathbb H\mid|q|=1\}\subseteq\{q\in\mathbb H\mid q^2=-1\}	偽	1
-838	四元数	p,q\in\mathbb H;;|pq|=|p||q|	真	ノルム
-839	四元数	p,q\in\mathbb H;;|p+q|=|p|+|q|	偽	三角不等式
-840	四元数	p,q\in\mathbb H;;\overline{pq}=\bar q\bar p	真	共役
-841	四元数	p,q\in\mathbb H;;\overline{pq}=\bar p\bar q	偽	順
-842	四元数	p,q\in\mathbb H;;pq=qp	偽	ij
-843	四元数	\forall p,q\in\mathbb H\ pq=qp	偽	ij
-844	四元数	\exists p,q\in\mathbb H\ pq\ne qp	真	ij
-845	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=q^{-1}p^{-1}	偽	p=0 で値が無い
-846	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=p^{-1}q^{-1}	偽	順
-847	四元数	\forall q\in\mathbb H\ q\bar q=|q|^2	真	ノルム
-848	四元数	\forall q\in\mathbb H\ q^2=|q|^2	偽	i
-849	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}(qp)	真	実部
-850	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+2pq+q^2	偽	可換でない
-851	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+pq+qp+q^2	真	展開
-852	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|^2})	真	逆元
-853	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|})	偽	2 乗
-854	四元数	\forall p,q,r\in\mathbb H\ (pq)r=p(qr)	真	結合
-855	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{i,-i,j,-j,k,-k\}	偽	球面
-856	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{q\in\mathbb H\mid\operatorname{Re}q=0\land|q|=1\}	真	球面
-857	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{bi+cj+dk\mid b^2+c^2+d^2=1\}	真	球面
-858	四元数	\frac{i+j}{\sqrt2}\in\{q\in\mathbb H\mid q^2=-1\}	真	球面の点
-859	四元数	i+j\in\{q\in\mathbb H\mid q^2=-1\}	偽	(i+j)²=-2
-860	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1,-1\}	真	実数の根だけ
-861	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1\}	偽	-1
-862	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は無限集合}	真	球面
-863	四元数	\forall q\in\mathbb H\ (q^2=-1\Leftrightarrow\operatorname{Re}q=0\land|q|=1)	真	球面
-864	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow q=i\lor q=-i)	偽	j
-865	四元数	\forall q\in\mathbb H\ ((\forall p\in\mathbb H\ pq=qp)\Leftrightarrow q\in\mathbb R)	真	中心
-866	四元数	\exists q\in\mathbb H\ (q^2=-1\land q\ne i\land q\ne-i)	真	j
-867	四元数	\forall q\in\mathbb H\ q^2-2\operatorname{Re}(q)q+|q|^2=0	真	2 次式
-868	四元数	\forall q\in\mathbb H\ q^2+2\operatorname{Re}(q)q+|q|^2=0	偽	符号
-869	四元数	i^2=j^2=k^2=ijk=-1;;ij=k	真	基本の関係
-870	四元数	i^2=j^2=k^2=ijk=-1;;ij=-k	偽	基本の関係
-871	四元数	i^2=j^2=k^2=ijk=-1;;ji=-k	真	基本の関係
-872	四元数	p,q,r\in\mathbb H;;(pq)r=p(qr)	真	結合
-873	四元数	p,q\in\mathbb H;;(p+q)(p-q)=p^2-q^2	偽	可換でない
-874	四元数	p,q\in\mathbb H;;|p+q|^2+|p-q|^2=2|p|^2+2|q|^2	真	中線定理
-875	四元数	p,q\in\mathbb H;;\operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i と i
-876	四元数	\forall p,q\in\mathbb H\ (pq=0\Rightarrow p=0\lor q=0)	真	整域
-877	四元数	\forall q\in\mathbb H\ (q^2=1\Rightarrow q=1\lor q=-1)	真	実数の根
-878	四元数	\forall q\in\mathbb H\ (q^2=0\Rightarrow q=0)	真	整域
-879	四元数	\forall q\in\mathbb H\ (q^2\in\mathbb R\Rightarrow q\in\mathbb R)	偽	i
-880	四元数	\forall q\in\mathbb H\ (q=\bar q\Leftrightarrow q\in\mathbb R)	真	実数
-881	四元数	\forall q\in\mathbb H\ (\bar q=-q\Leftrightarrow\operatorname{Re}q=0)	真	純虚
-882	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q\in\mathbb R)	偽	q=i
-883	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q\in\mathbb R)	真	中心
-884	四元数	\exists p,q\in\mathbb H\ pq=-qp	真	i と j（0 でも）
-885	四元数	\exists q\in\mathbb H\ (q^2=-1\land qi=-iq)	真	j
-886	四元数	\{q\in\mathbb H\mid|q|=1\}=\{1,-1,i,-i,j,-j,k,-k\}	偽	球面
-887	四元数	\{q\in\mathbb H\mid iq=qi\}=\{a+bi\mid a,b\in\mathbb R\}	真	複素数
-888	四元数	\{q\in\mathbb H\mid iq=qi\}=\mathbb R	偽	i
-889	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は有限集合}	偽	球面
-890	四元数	\frac{1+i+j+k}2\in\{q\in\mathbb H\mid q^3=-1\}	真	6 乗根
-891	四元数	j\in\{q\in\mathbb H\mid q^2=-1\}	真	単位
-892	四元数	k\notin\{q\in\mathbb H\mid q^2=-1\}	偽	単位
-893	四元数	\forall p,q\in\mathbb H\ |p+q|\le|p|+|q|	真	三角不等式
-894	四元数	\forall p,q\in\mathbb H\ |p+q|=|p|+|q|	偽	q=−p
-895	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i·i
-896	四元数	\forall p,q\in\mathbb H\ |pq|^2=|p|^2|q|^2	真	乗法的
-897	四元数	\forall p,q\in\mathbb H\ \overline{pq}=\bar p\bar q	偽	順
-898	四元数	\forall p\in\mathbb H\ (p^2=1\Rightarrow p=1)	偽	−1
-899	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow\operatorname{Re}q=0)	真	虚の単位
-900	四元数	\forall q\in\mathbb H\ (\operatorname{Re}q=0\Rightarrow q^2=-1)	偽	長さ
-901	四元数	\forall p,q\in\mathbb H\ (pq=qp\Rightarrow p=q)	偽	実数
-902	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q=\bar q)	真	中心は実数
-903	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q=\bar q)	偽	q=i
-904	四元数	\forall p,q\in\mathbb H\ |p-q|\ge||p|-|q||	真	三角不等式
+874	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q\bar q\ne0)	真	ノルム
+875	四元数	\{q\in\mathbb H\mid q^2=-1\}\subseteq\{q\in\mathbb H\mid|q|=1\}	真	球面
+876	四元数	\{q\in\mathbb H\mid|q|=1\}\subseteq\{q\in\mathbb H\mid q^2=-1\}	偽	1
+877	四元数	p,q\in\mathbb H;;|pq|=|p||q|	真	ノルム
+878	四元数	p,q\in\mathbb H;;|p+q|=|p|+|q|	偽	三角不等式
+879	四元数	p,q\in\mathbb H;;\overline{pq}=\bar q\bar p	真	共役
+880	四元数	p,q\in\mathbb H;;\overline{pq}=\bar p\bar q	偽	順
+881	四元数	p,q\in\mathbb H;;pq=qp	偽	ij
+882	四元数	\forall p,q\in\mathbb H\ pq=qp	偽	ij
+883	四元数	\exists p,q\in\mathbb H\ pq\ne qp	真	ij
+884	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=q^{-1}p^{-1}	偽	p=0 で値が無い
+885	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=p^{-1}q^{-1}	偽	順
+886	四元数	\forall q\in\mathbb H\ q\bar q=|q|^2	真	ノルム
+887	四元数	\forall q\in\mathbb H\ q^2=|q|^2	偽	i
+888	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}(qp)	真	実部
+889	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+2pq+q^2	偽	可換でない
+890	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+pq+qp+q^2	真	展開
+891	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|^2})	真	逆元
+892	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|})	偽	2 乗
+893	四元数	\forall p,q,r\in\mathbb H\ (pq)r=p(qr)	真	結合
+894	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{i,-i,j,-j,k,-k\}	偽	球面
+895	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{q\in\mathbb H\mid\operatorname{Re}q=0\land|q|=1\}	真	球面
+896	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{bi+cj+dk\mid b^2+c^2+d^2=1\}	真	球面
+897	四元数	\frac{i+j}{\sqrt2}\in\{q\in\mathbb H\mid q^2=-1\}	真	球面の点
+898	四元数	i+j\in\{q\in\mathbb H\mid q^2=-1\}	偽	(i+j)²=-2
+899	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1,-1\}	真	実数の根だけ
+900	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1\}	偽	-1
+901	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は無限集合}	真	球面
+902	四元数	\forall q\in\mathbb H\ (q^2=-1\Leftrightarrow\operatorname{Re}q=0\land|q|=1)	真	球面
+903	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow q=i\lor q=-i)	偽	j
+904	四元数	\forall q\in\mathbb H\ ((\forall p\in\mathbb H\ pq=qp)\Leftrightarrow q\in\mathbb R)	真	中心
+905	四元数	\exists q\in\mathbb H\ (q^2=-1\land q\ne i\land q\ne-i)	真	j
+906	四元数	\forall q\in\mathbb H\ q^2-2\operatorname{Re}(q)q+|q|^2=0	真	2 次式
+907	四元数	\forall q\in\mathbb H\ q^2+2\operatorname{Re}(q)q+|q|^2=0	偽	符号
+908	四元数	i^2=j^2=k^2=ijk=-1;;ij=k	真	基本の関係
+909	四元数	i^2=j^2=k^2=ijk=-1;;ij=-k	偽	基本の関係
+910	四元数	i^2=j^2=k^2=ijk=-1;;ji=-k	真	基本の関係
+911	四元数	p,q,r\in\mathbb H;;(pq)r=p(qr)	真	結合
+912	四元数	p,q\in\mathbb H;;(p+q)(p-q)=p^2-q^2	偽	可換でない
+913	四元数	p,q\in\mathbb H;;|p+q|^2+|p-q|^2=2|p|^2+2|q|^2	真	中線定理
+914	四元数	p,q\in\mathbb H;;\operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i と i
+915	四元数	\forall p,q\in\mathbb H\ (pq=0\Rightarrow p=0\lor q=0)	真	整域
+916	四元数	\forall q\in\mathbb H\ (q^2=1\Rightarrow q=1\lor q=-1)	真	実数の根
+917	四元数	\forall q\in\mathbb H\ (q^2=0\Rightarrow q=0)	真	整域
+918	四元数	\forall q\in\mathbb H\ (q^2\in\mathbb R\Rightarrow q\in\mathbb R)	偽	i
+919	四元数	\forall q\in\mathbb H\ (q=\bar q\Leftrightarrow q\in\mathbb R)	真	実数
+920	四元数	\forall q\in\mathbb H\ (\bar q=-q\Leftrightarrow\operatorname{Re}q=0)	真	純虚
+921	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q\in\mathbb R)	偽	q=i
+922	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q\in\mathbb R)	真	中心
+923	四元数	\exists p,q\in\mathbb H\ pq=-qp	真	i と j（0 でも）
+924	四元数	\exists q\in\mathbb H\ (q^2=-1\land qi=-iq)	真	j
+925	四元数	\{q\in\mathbb H\mid|q|=1\}=\{1,-1,i,-i,j,-j,k,-k\}	偽	球面
+926	四元数	\{q\in\mathbb H\mid iq=qi\}=\{a+bi\mid a,b\in\mathbb R\}	真	複素数
+927	四元数	\{q\in\mathbb H\mid iq=qi\}=\mathbb R	偽	i
+928	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は有限集合}	偽	球面
+929	四元数	\frac{1+i+j+k}2\in\{q\in\mathbb H\mid q^3=-1\}	真	6 乗根
+930	四元数	j\in\{q\in\mathbb H\mid q^2=-1\}	真	単位
+931	四元数	k\notin\{q\in\mathbb H\mid q^2=-1\}	偽	単位
+932	四元数	\forall p,q\in\mathbb H\ |p+q|\le|p|+|q|	真	三角不等式
+933	四元数	\forall p,q\in\mathbb H\ |p+q|=|p|+|q|	偽	q=−p
+934	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i·i
+935	四元数	\forall p,q\in\mathbb H\ |pq|^2=|p|^2|q|^2	真	乗法的
+936	四元数	\forall p,q\in\mathbb H\ \overline{pq}=\bar p\bar q	偽	順
+937	四元数	\forall p\in\mathbb H\ (p^2=1\Rightarrow p=1)	偽	−1
+938	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow\operatorname{Re}q=0)	真	虚の単位
+939	四元数	\forall q\in\mathbb H\ (\operatorname{Re}q=0\Rightarrow q^2=-1)	偽	長さ
+940	四元数	\forall p,q\in\mathbb H\ (pq=qp\Rightarrow p=q)	偽	実数
+941	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q=\bar q)	真	中心は実数
+942	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q=\bar q)	偽	q=i
+943	四元数	\forall p,q\in\mathbb H\ |p-q|\ge||p|-|q||	真	三角不等式
+944	四元数	\forall q\in\mathbb H\ |\bar q|=|q|	真	共役
+945	四元数	\forall p,q\in\mathbb H\ pq-qp=0	偽	可換でない

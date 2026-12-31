@@ -135,6 +135,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     // 数の決まる方程式は、今までの図
     let settled = |n: &str| sheet.params.contains_key(n) || taken(sheet, n);
     let constants: Vec<String> = s.names().into_iter().filter(|n| !all.iter().any(|c| c.name == *n) && !settled(n) && *n != first.by && !matches!(n.as_str(), "x" | "y" | "z" | "t" | "e" | "i" | "pi")).collect();
+    // Σ・∫・lim の番号と変数は、定数でない
+    let bound = |n: &str| ["sum", "prod", "int", "lim"].iter().any(|o| line.contains(&format!("@{o}({n},")) || line.contains(&format!("@{o}({{{n}}},")));
+    let constants: Vec<String> = constants.into_iter().filter(|n| !bound(n)).collect();
     let several = line.contains('∧');
     if constants.is_empty() && !several && !crate::property_words::not_solvable(line) {
         return Ok(None);
