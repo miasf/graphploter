@@ -30,7 +30,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     while let Some((at, head)) = HEADS.iter().filter_map(|h| Some((out[from..].find(h)? + from, *h))).min() {
         from = at + head.len();
         let Some(end) = matching(&out[from - 1..]).map(|e| e + from - 1) else { continue };
-        let Some((new, stop, note)) = one(&out, head, from, end, sheet) else { continue };
+        let Some((new, stop, note)) = one(&out, head, from, end, sheet)? else { continue };
         out.replace_range(at..stop, &new);
         from = at + new.len();
         changed = true;
@@ -47,7 +47,64 @@ struct Disc {
 }
 
 /// 頭 1 つの、直した文・終わりの位置・注
-fn one(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Option<(String, usize, String)> {
+fn one(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Result<Option<(String, usize, String)>, String> {
+    let Some(found) = place(line, head, open, close, sheet) else { return Ok(None) };
+    // 分母が 0 になる点が条件に入れば、値に限りが無い
+    if let (Some(d), Some(g)) = (disc(&found.cond, &found.name, true, sheet), parse(&found.body, sheet)) {
+        if pole(&g, &d) {
+            return Err(format!("条件の中に、分母が 0 になる {} があるので、値に限りがありません（最大・最小は無い）", crate::expand::screen_name(&found.name)));
+        }
+    }
+    Ok(Some((found.text, found.stop, found.note)))
+}
+
+/// 直した所
+struct Found {
+    text: String,
+    stop: usize,
+    note: String,
+    name: String,
+    cond: String,
+    body: String,
+}
+
+/// 割り算の分母のどれかが、円板（円）の中で 0 になるか（格子から、近い所を詰める）
+fn pole(e: &Expr, disc: &Disc) -> bool {
+    let (Some(c), Some(r)) = (value(&disc.center), value(&disc.radius)) else { return false };
+    let mut below: Vec<Expr> = Vec::new();
+    fn walk(e: &Expr, out: &mut Vec<Expr>) {
+        match e {
+            Expr::Neg(a) => walk(a, out),
+            Expr::Bin(op, a, b) => {
+                walk(a, out);
+                walk(b, out);
+                if *op == BinOp::Div {
+                    out.push((**b).clone());
+                }
+            }
+            Expr::Call(_, v) => v.iter().for_each(|a| walk(a, out)),
+            _ => {}
+        }
+    }
+    walk(e, &mut below);
+    below.iter().any(|d| {
+        let size = |rho: f64, t: f64| at(d, Some(c + Complex64::from_polar(rho * r.re, t))).map_or(f64::INFINITY, |v| v.norm());
+        let radii: Vec<f64> = if disc.rim { vec![1.0] } else { (0..=24).map(|k| f64::from(k) / 24.0).collect() };
+        let start = radii.iter().flat_map(|rho| (0..96).map(move |k| (*rho, f64::from(k) * std::f64::consts::TAU / 96.0))).min_by(|a, b| size(a.0, a.1).total_cmp(&size(b.0, b.1)));
+        let Some((mut rho, mut t)) = start else { return false };
+        let (mut step, mut best) = (0.05, size(rho, t));
+        while step > 1e-12 {
+            let near = [(rho + step, t), (rho - step, t), (rho, t + step), (rho, t - step)].into_iter().filter(|p| if disc.rim { p.0 == 1.0 } else { (0.0..=1.0).contains(&p.0) });
+            match near.map(|p| (size(p.0, p.1), p)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < best) {
+                Some((v, p)) => (best, rho, t) = (v, p.0, p.1),
+                None => step *= 0.5,
+            }
+        }
+        best < 1e-9
+    })
+}
+
+fn place(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Option<Found> {
     let (var, cond) = line[open..close].split_once(';')?;
     let var = var.trim();
     let name = var.trim_matches(['{', '}']);
@@ -82,7 +139,7 @@ fn one(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Opti
     let after = close + 1 + stop;
     let up = matches!(head, "@max(" | "@sup(");
     let bound = matches!(head, "@sup(" | "@inf(");
-    let own = |new: String, note: &str| Some((new, after, format!("{} は複素数として動かしました{note}", crate::expand::screen_name(name))));
+    let own = |new: String, note: &str| Some(Found { text: new, stop: after, note: format!("{} は複素数として動かしました{note}", crate::expand::screen_name(name)), name: name.into(), cond: cond.into(), body: body.into() });
     if let Some((v, why)) = exact(body, cond, name, up, bound, sheet) {
         return own(format!(" ({v})"), &format!("。{why}"));
     }
@@ -90,6 +147,12 @@ fn one(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Opti
     let taken = |n: &str| uses(line, n) || sheet.params.contains_key(n) || sheet.lines.iter().any(|l| super::laws::left_name(l).as_deref() == Some(n));
     let mut free = ["p", "q", "u", "v", "s", "a", "b"].into_iter().filter(|n| !taken(n));
     let (p, q) = (free.next()?, free.next()?);
+    // 円の中心を原点に移す（向きを分けて探す道は、原点から見る）
+    if let Some(d) = disc(cond, name, bound, sheet).filter(|d| value(&d.center).is_some_and(|c| c.norm() > 0.0)) {
+        let sign = if d.rim { "=" } else { "<=" };
+        let moved = super::index_sets::put(body, name, &format!("({}+{p}+i{q})", text(&d.center)?))?;
+        return own(format!("{head}{p},{q}; abs({p}+i{q}){sign}{}) {moved}", text(&d.radius)?), "");
+    }
     let put = |t: &str| super::index_sets::put(t, name, &format!("({p}+i{q})"));
     own(format!("{head}{p},{q}; {}) {}", put(cond)?, put(body)?), "")
 }
@@ -301,8 +364,13 @@ impl Way<'_> {
             return Some(Aligned { turn: a.turn, sum: bin(BinOp::Add, a.sum, b.sum), size: a.size + b.size, moving: a.moving || b.moving });
         }
         // 反対向きの数どうしは、引いた数
-        if a.moving || b.moving || (a.turn + BACK) % TURN != b.turn || (a.size - b.size).abs() < 1e-9 {
+        if a.moving || b.moving || (a.turn + BACK) % TURN != b.turn {
             return None;
+        }
+        if (a.size - b.size).abs() < 1e-9 {
+            // ちょうど打ち消し合うときだけ 0
+            let same = crate::belongs::equal(&a.sum, &b.sum, &crate::eval::Params::new()) == Some(true);
+            return same.then_some(Aligned { turn: 0, sum: Expr::Num(0.0), size: 0.0, moving: false });
         }
         let (big, small) = if a.size > b.size { (a, b) } else { (b, a) };
         Some(Aligned { turn: big.turn, size: big.size - small.size, sum: bin(BinOp::Sub, big.sum, small.sum), moving: false })

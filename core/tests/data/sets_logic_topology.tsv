@@ -1,0 +1,1042 @@
+# 担当 ka3（2026-12-31）: 集合・論理・位相・関係の文の、教科書の書き方の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽。まだ決められない行は ? を付ける）<TAB> 理由
+# 答えは手計算か別の方法で決めた。同じ形の、名前・式・変数・次元を変えた真と偽を並べてある（理由の欄が空の行は、式から分かるか、隣の行と同じ計算）
+1	集合の文	\bigcup_{n\in\mathbb Z}(n,n+1)=\mathbb R\setminus\mathbb Z	真	
+2	集合の文	\bigcup_{n\in\mathbb Z}(n,n+1)=\mathbb R	偽	整数が入らない
+3	集合の文	\bigcup_{n\in\mathbb Z}[n,n+1)=\mathbb R	真	
+4	集合の文	\bigcup_{k\in\mathbb Z}[2k,2k+1]=\mathbb R	偽	
+5	集合の文	\bigcup_{k\in\mathbb Z}(2k,2k+2)=\mathbb R\setminus2\mathbb Z	真	
+6	集合の文	\bigcup_{k\in\mathbb Z}(2k,2k+2)=\mathbb R\setminus\mathbb Z	偽	1 が入る
+7	集合の文	\bigcap_{n=1}^\infty(-\frac1n,\frac1n)=\{0\}	真	
+8	集合の文	\bigcap_{n=1}^\infty(-\frac1n,\frac1n)=\emptyset	偽	
+9	集合の文	\bigcap_{n=1}^\infty(0,\frac1n)=\emptyset	真	
+10	集合の文	\bigcap_{n=1}^\infty(0,\frac1n)=\{0\}	偽	
+11	集合の文	\bigcap_{n\in\mathbb N}[0,1+\frac1n)=[0,1]	真	
+12	集合の文	\bigcap_{n\in\mathbb N}[0,1+\frac1n)=[0,1)	偽	
+13	集合の文	\bigcup_{n=1}^\infty[\frac1n,1]=(0,1]	真	
+14	集合の文	\bigcup_{n=1}^\infty[\frac1n,1]=[0,1]	偽	
+15	集合の文	\bigcup_{n=1}^\infty[-n,n]=\mathbb R	真	
+16	集合の文	\bigcap_{n=1}^\infty[n,\infty)=\emptyset	真	
+17	集合の文	\bigcap_{n=1}^\infty[n,\infty)=\{1\}	偽	
+18	集合の文	\bigcap_{r>0}(-r,r)=\{0\}	真	
+19	集合の文	\bigcap_{r>1}[-r,r]=[-1,1]	真	
+20	集合の文	\bigcap_{r>1}[-r,r]=(-1,1)	偽	
+21	集合の文	\{xy\mid x^2+y^2\le1\}=[-\frac12,\frac12]	真	
+22	集合の文	\{xy\mid x^2+y^2\le1\}=[-1,1]	偽	
+23	集合の文	\{x+y\mid x^2+y^2\le1\}=[-\sqrt2,\sqrt2]	真	
+24	集合の文	\{x+y\mid x^2+y^2\le1\}=[-2,2]	偽	
+25	集合の文	\{x+y\mid x^2+y^2<1\}=(-\sqrt2,\sqrt2)	真	
+26	集合の文	\{x+y\mid x^2+y^2<1\}=[-\sqrt2,\sqrt2]	偽	
+27	集合の文	\{ab\mid a^2+b^2\le4\}=[-2,2]	真	
+28	集合の文	\{ab\mid a^2+b^2\le4\}=[-4,4]	偽	
+29	集合の文	\{x^2\mid x\in[-1,2]\}=[0,4]	真	
+30	集合の文	\{x^2\mid x\in[-1,2]\}=[1,4]	偽	
+31	集合の文	\{x+y+z\mid x^2+y^2+z^2\le1\}=[-\sqrt3,\sqrt3]	真	
+32	集合の文	\{x+y+z\mid x^2+y^2+z^2\le1\}=[-3,3]	偽	
+33	集合の文	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x^2+y^2\le\sqrt2\}	真	x²+y² ≤ √2·√(x⁴+y⁴)
+34	集合の文	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x^2+y^2\le1\}	偽	
+35	集合の文	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x^2+y^2\le1.4\}	偽	最大は 1.41421
+36	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x^4+y^4\le1\}	真	
+37	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid |x|+|y|\le\sqrt2\}	真	
+38	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid |x|+|y|\le1\}	偽	
+39	集合の文	\{(x,y)\mid |x|+|y|\le1\}\subseteq\{(x,y)\mid x^2+y^2\le1\}	真	
+40	集合の文	\{(x,y)\mid x^6+y^6\le1\}\subseteq\{(x,y)\mid x^2+y^2\le\sqrt[3]4\}	真	2·2^{-1/3}=2^{2/3}
+41	集合の文	\{(x,y)\mid x^6+y^6\le1\}\subseteq\{(x,y)\mid x^2+y^2\le\frac32\}	偽	1.587
+42	集合の文	\{(x,y,z)\mid x^4+y^4+z^4\le1\}\subseteq\{(x,y,z)\mid x^2+y^2+z^2\le\sqrt3\}	真	
+43	集合の文	\{(x,y,z)\mid x^4+y^4+z^4\le1\}\subseteq\{(x,y,z)\mid x^2+y^2+z^2\le\sqrt2\}	偽	
+44	集合の文	f:X\to Y;;f(A\cup B)=f(A)\cup f(B)	真	
+45	集合の文	f:X\to Y;;f(A\cap B)=f(A)\cap f(B)	偽	
+46	集合の文	f:X\to Y;;f(A\cap B)\subseteq f(A)\cap f(B)	真	
+47	集合の文	f:X\to Y;;f^{-1}(A\cap B)=f^{-1}(A)\cap f^{-1}(B)	真	
+48	集合の文	f:X\to Y;;f^{-1}(Y\setminus B)=X\setminus f^{-1}(B)	真	
+49	集合の文	f:X\to Y;;A\subseteq f^{-1}(f(A))	真	
+50	集合の文	f:X\to Y;;A=f^{-1}(f(A))	偽	
+51	集合の文	f:X\to Y;;f(f^{-1}(B))\subseteq B	真	
+52	集合の文	f:X\to Y;;f(f^{-1}(B))=B	偽	
+53	集合の文	f:X\to Y;;f(A\setminus B)=f(A)\setminus f(B)	偽	
+54	集合の文	f:X\to Y;;f(A)\setminus f(B)\subseteq f(A\setminus B)	真	
+55	集合の文	f(x)=x^2;;f([-1,2])=[0,4]	真	
+56	集合の文	f(x)=x^2;;f^{-1}([1,4])=[-2,-1]\cup[1,2]	真	
+57	集合の文	f(x)=x^2;;f^{-1}([1,4])=[1,2]	偽	
+58	集合の文	f(x)=x^2;;f^{-1}(f([0,1]))=[-1,1]	真	
+59	集合の文	f(x)=x^2;;f^{-1}(f([0,1]))=[0,1]	偽	
+60	集合の文	\mathcal P(A)\cap\mathcal P(B)=\mathcal P(A\cap B)	真	
+61	集合の文	\mathcal P(A)\cup\mathcal P(B)=\mathcal P(A\cup B)	偽	
+62	集合の文	\mathcal P(A)\cup\mathcal P(B)\subseteq\mathcal P(A\cup B)	真	
+63	集合の文	A\subseteq B\Leftrightarrow\mathcal P(A)\subseteq\mathcal P(B)	真	
+64	集合の文	A\times(B\cup C)=(A\times B)\cup(A\times C)	真	
+65	集合の文	A\times(B\cap C)=(A\times B)\cap(A\times C)	真	
+66	集合の文	(A\times B)\cap(C\times D)=(A\cap C)\times(B\cap D)	真	
+67	集合の文	(A\times B)\cup(C\times D)=(A\cup C)\times(B\cup D)	偽	
+68	集合の文	A\times B=B\times A	偽	
+69	集合の文	A\times(B\setminus C)=(A\times B)\setminus(A\times C)	真	
+70	集合の文	|\mathcal P(\{1,2,3\})|=8	真	
+71	集合の文	|\mathcal P(\{1,2,3\})|=6	偽	
+72	集合の文	A\setminus(B\cup C)=(A\setminus B)\cap(A\setminus C)	真	
+73	集合の文	A\setminus(B\cup C)=(A\setminus B)\cup(A\setminus C)	偽	
+74	集合の文	A\triangle(B\triangle C)=(A\triangle B)\triangle C	真	
+75	集合の文	A\cup(B\triangle C)=(A\cup B)\triangle(A\cup C)	偽	
+76	集合の文	\bigcup_{m\in\mathbb Z}(3m,3m+3)=\mathbb R\setminus3\mathbb Z	真	
+77	集合の文	\bigcup_{m\in\mathbb Z}(3m,3m+3]=\mathbb R	真	
+78	集合の文	\bigcup_{m\in\mathbb Z}(3m,3m+2]=\mathbb R	偽	
+79	集合の文	\bigcup_{k\in\mathbb Z}(2k-1,2k+1)=\mathbb R\setminus\{2k+1\mid k\in\mathbb Z\}	真	
+80	集合の文	\bigcup_{k\in\mathbb Z}(2k-1,2k+1)=\mathbb R\setminus2\mathbb Z	偽	
+81	集合の文	\bigcup_{n\in\mathbb Z}[\frac n2,\frac{n+1}2]=\mathbb R	真	
+82	集合の文	\bigcup_{n\in\mathbb N}[n,n+1)=[1,\infty)	真	
+83	集合の文	\bigcup_{n\in\mathbb N}[n,n+1)=\mathbb R	偽	
+84	集合の文	\bigcup_{n\in\mathbb N}(n,n+1)=(1,\infty)	偽	2 が入らない
+85	集合の文	\bigcup_{n\in\mathbb N}(n,n+1)=(1,\infty)\setminus\mathbb N	真	
+86	集合の文	\mathbb R\setminus\bigcup_{n\in\mathbb Z}(n,n+1)=\mathbb Z	真	
+87	集合の文	\mathbb Z=\mathbb R\setminus\bigcup_{n\in\mathbb Z}(n,n+1)	真	
+88	集合の文	\mathbb R\setminus\mathbb Z=\bigcup_{n\in\mathbb Z}(n,n+1)	真	
+89	集合の文	\bigcup_{n\in\mathbb Z}(n,n+1)\subseteq\mathbb R\setminus\mathbb Z	真	
+90	集合の文	\bigcap_{n\in\mathbb N}(a-\frac1n,a+\frac1n)=\{a\}	真	
+91	集合の文	\bigcap_{\varepsilon>0}(a-\varepsilon,a+\varepsilon)=\{a\}	真	
+92	集合の文	\bigcap_{\varepsilon>0}(a-\varepsilon,a+\varepsilon)=\emptyset	偽	
+93	集合の文	\bigcup_{r>0}[-r,r]=\mathbb R	真	
+94	集合の文	\bigcup_{0<r<1}[-r,r]=(-1,1)	真	
+95	集合の文	\bigcup_{0<r<1}[-r,r]=[-1,1]	偽	
+96	集合の文	\bigcup_{x\in[0,1]}\{x\}=[0,1]	真	
+97	集合の文	\{x-y\mid x^2+y^2\le1\}=[-\sqrt2,\sqrt2]	真	
+98	集合の文	\{x^2+y^2\mid x+y=1\}=[\frac12,\infty)	真	
+99	集合の文	\{x^2+y^2\mid x+y=1\}=[1,\infty)	偽	
+100	集合の文	\{xy\mid x^2+y^2=1\}=[-\frac12,\frac12]	真	
+101	集合の文	\{xy\mid x^2+y^2=1\}=[0,\frac12]	偽	
+102	集合の文	\{xy\mid x^2+y^2<1\}=(-\frac12,\frac12)	真	
+103	集合の文	\{xy\mid x^2+y^2<1\}=[-\frac12,\frac12]	偽	
+104	集合の文	\{pq\mid p^2+q^2\le2\}=[-1,1]	真	
+105	集合の文	\{x^2-y^2\mid x^2+y^2\le1\}=[-1,1]	真	
+106	集合の文	\{x^2+y\mid x^2+y^2\le1\}=[-1,\frac54]	真	
+107	集合の文	\{x^2+y\mid x^2+y^2\le1\}=[-1,1]	偽	
+108	集合の文	\{xy\mid 0\le x\le1,\ 0\le y\le2\}=[0,2]	真	
+109	集合の文	\{\frac1x\mid x>1\}=(0,1)	真	
+110	集合の文	\{\frac1x\mid x>1\}=(0,1]	偽	
+111	集合の文	\{x+\frac1x\mid x>0\}=[2,\infty)	真	
+112	集合の文	\{x+\frac1x\mid x>0\}=(2,\infty)	偽	
+113	集合の文	\{(u,v)\mid u^4+v^4\le1\}\subseteq\{(u,v)\mid u^2+v^2\le\sqrt2\}	真	
+114	集合の文	\{(x,y)\mid x^4+y^4\le16\}\subseteq\{(x,y)\mid x^2+y^2\le4\sqrt2\}	真	
+115	集合の文	\{(x,y)\mid x^4+y^4\le16\}\subseteq\{(x,y)\mid x^2+y^2\le5\}	偽	5.657
+116	集合の文	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x+y\le\sqrt[4]8\}	真	2^{3/4}
+117	集合の文	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid x+y\le\frac32\}	偽	1.68
+118	集合の文	\{(x,y)\mid x^2+2y^2\le1\}\subseteq\{(x,y)\mid x+y\le\sqrt{\frac32}\}	真	
+119	集合の文	\{(x,y)\mid x^2+2y^2\le1\}\subseteq\{(x,y)\mid x+y\le1.2\}	偽	1.2247
+120	集合の文	g:X\to Y;;g(A\cup B\cup C)=g(A)\cup g(B)\cup g(C)	真	
+121	集合の文	\varphi:S\to T;;\varphi^{-1}(A\cup B)=\varphi^{-1}(A)\cup\varphi^{-1}(B)	真	
+122	集合の文	f:X\to Y;;f^{-1}(A\setminus B)=f^{-1}(A)\setminus f^{-1}(B)	真	
+123	集合の文	f:X\to Y;;f(A\cap f^{-1}(B))=f(A)\cap B	真	
+124	集合の文	f:X\to Y;;f(A\cup f^{-1}(B))=f(A)\cup B	偽	
+125	集合の文	f:X\to Y;;f(A)\subseteq B\Leftrightarrow A\subseteq f^{-1}(B)	真	
+126	集合の文	f:X\to Y;;f(A)\subseteq f(B)\Rightarrow A\subseteq B	偽	
+127	集合の文	f:X\to Y;;A\subseteq B\Rightarrow f(A)\subseteq f(B)	真	
+128	集合の文	f:X\to Y;;f(X)=Y	偽	
+129	集合の文	f:X\to Y;;f^{-1}(Y)=X	真	
+130	集合の文	f:X\to Y;;f(\emptyset)=\emptyset	真	
+131	集合の文	f:X\to Y;;f(A)=\emptyset\Rightarrow A=\emptyset	真	
+132	集合の文	f:X\to Y;;f^{-1}(B)=\emptyset\Rightarrow B=\emptyset	偽	
+133	集合の文	f(A\cap B)=f(A)\cap f(B)	偽	
+134	集合の文	f(A\cup B)=f(A)\cup f(B)	真	
+135	集合の文	f^{-1}(A\cap B)=f^{-1}(A)\cap f^{-1}(B)	真	
+136	集合の文	f\text{ は単射};;f(A\cap B)=f(A)\cap f(B)	真	
+137	集合の文	f\text{ は単射};;f^{-1}(f(A))=A	真	
+138	集合の文	f\text{ は全射};;f^{-1}(f(A))=A	偽	
+139	集合の文	f\text{ は全射};;f(f^{-1}(B))=B	真	
+140	集合の文	f\text{ は単射}\Rightarrow f(A\cap B)=f(A)\cap f(B)	真	
+141	集合の文	(g\circ f)^{-1}(C)=f^{-1}(g^{-1}(C))	真	
+142	集合の文	(g\circ f)^{-1}(C)=g^{-1}(f^{-1}(C))	偽	
+143	集合の文	(g\circ f)(A)=g(f(A))	真	
+144	集合の文	\bigcup_{n\in\mathbb Z}(n-\frac12,n+\frac12)=\mathbb R\setminus\{n+\frac12\mid n\in\mathbb Z\}	真	
+145	集合の文	\bigcup_{n\in\mathbb Z}(n-\frac12,n+\frac12)=\mathbb R\setminus\mathbb Z	偽	
+146	集合の文	\bigcup_{n\in\mathbb Z}(n-1,n+1)=\mathbb R	真	
+147	集合の文	\bigcup_{n\in\mathbb Z}[n,n+\frac12]=\mathbb R	偽	
+148	集合の文	\bigcup_{n\in\mathbb Z}(\pi n,\pi(n+1))=\mathbb R	偽	πn が入らない
+149	集合の文	\bigcup_{n\in\mathbb Z}(n,n+1]=\mathbb R\setminus\mathbb Z	偽	
+150	集合の文	\bigcup_{n\in\mathbb Z}\{n\}=\mathbb Z	真	
+151	集合の文	\bigcup_{n=0}^\infty(n,n+1)=(0,\infty)	偽	
+152	集合の文	\bigcup_{n=0}^\infty[n,n+1]=[0,\infty)	真	
+153	集合の文	\bigcup_{n=1}^\infty(\frac1{n+1},\frac1n)=(0,1)	偽	1/2 が入らない
+154	集合の文	\bigcup_{n=1}^\infty[\frac1{n+1},\frac1n]=(0,1]	真	
+155	集合の文	\bigcup_{n=1}^\infty(\frac1{n+1},\frac1n]=(0,1]	真	
+156	集合の文	\bigcap_{n=1}^\infty(a-\frac1n,b+\frac1n)=[a,b]	真	
+157	集合の文	\bigcap_{n=1}^\infty(a-\frac1n,b+\frac1n)=(a,b)	偽	
+158	集合の文	\bigcup_{n=1}^\infty[a+\frac1n,b]=(a,b]	真	
+159	集合の文	\bigcap_{n=1}^\infty(-\infty,\frac1n)=(-\infty,0]	真	
+160	集合の文	\bigcap_{n=1}^\infty(-\infty,\frac1n)=(-\infty,0)	偽	
+161	集合の文	\{ab\mid a^2+b^2=2\}=[-1,1]	真	
+162	集合の文	\{x^2y\mid x^2+y^2\le1\}=[-\frac{2\sqrt3}9,\frac{2\sqrt3}9]	真	
+163	集合の文	\{x^2y\mid x^2+y^2\le1\}=[-\frac12,\frac12]	偽	
+164	集合の文	\{xy\mid x^2+y^2\le1\}=(-\frac12,\frac12)	偽	端も値
+165	集合の文	\{xy\mid x^2+4y^2\le1\}=[-\frac14,\frac14]	真	
+166	集合の文	\{x^2+y^2\mid x^2+y^2\le1\}=[0,1]	真	
+167	集合の文	\{x^2+y^2\mid x^2+y^2\le1\}=(0,1]	偽	
+168	集合の文	\{x^2+y^2\mid x^2+y^2<1\}=[0,1)	真	
+169	集合の文	\{x^2+y^2\mid x^2+y^2<1\}=(0,1)	偽	0 が値
+170	集合の文	\{x^3+y^3\mid x^2+y^2\le1\}=[-1,1]	真	
+171	集合の文	\{xy+yz+zx\mid x^2+y^2+z^2\le1\}=[-\frac12,1]	真	
+172	集合の文	\{xy+yz+zx\mid x^2+y^2+z^2\le1\}=[-1,1]	偽	
+173	集合の文	[-\frac12,\frac12]=\{xy\mid x^2+y^2\le1\}	真	
+174	集合の文	\frac12\in\{xy\mid x^2+y^2\le1\}	真	
+175	集合の文	1\in\{xy\mid x^2+y^2\le1\}	偽	
+176	集合の文	\{xy\mid x^2+y^2\le1\}\subseteq[-1,1]	真	
+177	集合の文	\{xy\mid x^2+y^2\le1\}\subseteq[0,1]	偽	
+178	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x+y\le\sqrt2\}	真	
+179	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x+y<\sqrt2\}	偽	接する
+180	集合の文	\{(x,y)\mid x^2+y^2<1\}\subseteq\{(x,y)\mid x+y<\sqrt2\}	真	
+181	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid xy\le\frac12\}	真	
+182	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid xy\le\frac13\}	偽	
+183	集合の文	\{(x,y)\mid |x|+|y|\le1\}\subseteq\{(x,y)\mid x^4+y^4\le1\}	真	
+184	集合の文	\{(x,y)\mid x^4+y^4\le1\}\subseteq\{(x,y)\mid |x|+|y|\le\sqrt[4]8\}	真	
+185	集合の文	\{(x,y,z)\mid x^2+y^2+z^2\le1\}\subseteq\{(x,y,z)\mid |x|+|y|+|z|\le\sqrt3\}	真	
+186	集合の文	\{(x,y,z)\mid x^2+y^2+z^2\le1\}\subseteq\{(x,y,z)\mid |x|+|y|+|z|\le\frac32\}	偽	
+187	集合の文	\{(x,y,z,w)\mid x^4+y^4+z^4+w^4\le1\}\subseteq\{(x,y,z,w)\mid x^2+y^2+z^2+w^2\le2\}	真	
+188	集合の文	\{(x,y)\mid x^3+y^3=2\}\subseteq\{(x,y)\mid x+y\le2\}	真	
+189	集合の文	f:X\to Y;;f(A_1\cup A_2)=f(A_1)\cup f(A_2)	真	
+190	集合の文	f:X\to Y;;f^{-1}(\emptyset)=\emptyset	真	
+191	集合の文	f:X\to Y;;f(A)\cap f(B)=\emptyset\Rightarrow A\cap B=\emptyset	真	
+192	集合の文	f:X\to Y;;A\cap B=\emptyset\Rightarrow f(A)\cap f(B)=\emptyset	偽	
+193	集合の文	f:X\to Y;;f^{-1}(B)\subseteq f^{-1}(C)\Rightarrow B\subseteq C	偽	
+194	集合の文	f:X\to Y;;f(A)\cap B=f(A\cap f^{-1}(B))	真	
+195	集合の文	f:X\to Y;;f(f^{-1}(f(A)))=f(A)	真	
+196	集合の文	f:X\to Y;;f^{-1}(f(f^{-1}(B)))=f^{-1}(B)	真	
+197	集合の文	f:X\to Y;;f(X\setminus A)=Y\setminus f(A)	偽	
+198	集合の文	f:X\to Y;;f\text{ は全単射};;f(X\setminus A)=Y\setminus f(A)	真	
+199	集合の文	f\text{ が全射}\Rightarrow f(f^{-1}(B))=B	真	
+200	集合の文	f\text{ が単射}\Rightarrow f(f^{-1}(B))=B	偽	
+201	集合の文	f\text{ が単射}\Leftrightarrow f^{-1}(f(A))=A	偽	1 つの A だけでは
+202	集合の文	\mathcal P(A\cap B)=\mathcal P(A)\cup\mathcal P(B)	偽	
+203	集合の文	\mathcal P(A)=\mathcal P(B)\Rightarrow A=B	真	
+204	集合の文	\emptyset\in\mathcal P(A)	真	
+205	集合の文	A\in\mathcal P(A)	真	
+206	集合の文	|A\times B|=|A||B|	真?	
+207	集合の文	A\times B=\emptyset\Leftrightarrow A=\emptyset\lor B=\emptyset	真	
+208	集合の文	A\times B=\emptyset\Leftrightarrow A=\emptyset\land B=\emptyset	偽	
+209	集合の文	A\subseteq B\land C\subseteq D\Rightarrow A\times C\subseteq B\times D	真	
+210	集合の文	(A\cup B)\times C=(A\times C)\cup(B\times C)	真	
+211	集合の文	\bigcup_{n\in\mathbb Z}(2\pi n,2\pi n+\pi)=\mathbb R	偽	
+212	集合の文	\bigcup_{n\in\mathbb Z}(\pi n,\pi(n+1))=\mathbb R\setminus\{\pi n\mid n\in\mathbb Z\}	真?	
+213	集合の文	\bigcup_{n\in\mathbb Z}[1-n,2-n)=\mathbb R	真	
+214	集合の文	\bigcup_{n\in\mathbb Z}(1-n,2-n)=\mathbb R\setminus\mathbb Z	真	
+215	集合の文	\bigcup_{n=2}^\infty(n,n+1)=(2,\infty)\setminus\mathbb N	真	
+216	集合の文	\bigcup_{n=2}^\infty(n,n+1)=(1,\infty)\setminus\mathbb N	偽	
+217	集合の文	\bigcup_{n=1}^\infty(\frac1{n+1},\frac1n)=(0,1)\setminus\{\frac1n\mid n\in\mathbb N\}	真?	
+218	集合の文	\bigcup_{n\in\mathbb N}(\frac1n,1)=(0,1)	真	
+219	集合の文	\bigcup_{n\in\mathbb N}(\frac1n,1+\frac1n)=(0,2)	真	
+220	集合の文	\bigcap_{n\in\mathbb N}(-\frac1n,1)=[0,1)	真	
+221	集合の文	\bigcap_{n\in\mathbb N}(-\frac1n,1)=(0,1)	偽	
+222	集合の文	\bigcup_{\varepsilon>0}[a+\varepsilon,b-\varepsilon]=(a,b)	真	
+223	集合の文	\bigcap_{\varepsilon>0}(a-\varepsilon,b]=[a,b]	真	
+224	集合の文	\bigcap_{\varepsilon>0}(a-\varepsilon,b]=(a,b]	偽	
+225	集合の文	\bigcap_{n\in\mathbb N}[n,\infty)=\emptyset	真	
+226	集合の文	\{x^2-xy+y^2\mid x^2+y^2\le1\}=[0,\frac32]	真	
+227	集合の文	\{x^2-xy+y^2\mid x^2+y^2=1\}=[\frac12,\frac32]	真	
+228	集合の文	\{x^2-xy+y^2\mid x^2+y^2=1\}=[0,\frac32]	偽	
+229	集合の文	\{x^2+2y^2+3z^2\mid x^2+y^2+z^2=1\}=[1,3]	真	
+230	集合の文	\{x^2+2y^2+3z^2\mid x^2+y^2+z^2\le1\}=[0,3]	真	
+231	集合の文	\{x^2+2y^2+3z^2\mid x^2+y^2+z^2\le1\}=[1,3]	偽	
+232	集合の文	\{xy\mid x^2+xy+y^2\le3\}=[-3,1]	真	
+233	集合の文	\{xy\mid x^2+xy+y^2\le3\}=[-1,1]	偽	
+234	集合の文	\{x^2y^2\mid x^2+y^2\le2\}=[0,1]	真	
+235	集合の文	\{(x,y)\mid x^2+y^2\le2\}\subseteq\{(x,y)\mid x^4+y^4\le4\}	真	
+236	集合の文	\{(x,y)\mid x^2+y^2\le2\}\subseteq\{(x,y)\mid x^4+y^4\le2\}	偽	
+237	集合の文	\{(x,y)\mid 4x^2+9y^2\le36\}\subseteq\{(x,y)\mid x+y\le\sqrt{13}\}	真	
+238	集合の文	\{(x,y)\mid 4x^2+9y^2\le36\}\subseteq\{(x,y)\mid x+y\le\sqrt{12}\}	偽	
+239	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x^3+y^3\le1\}	真	
+240	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x^3-y^3\le1\}	真	
+241	集合の文	\{(x,y)\mid x^2+y^2\le1\}\subseteq\{(x,y)\mid x^3+y^2\le1\}	真	
+242	集合の文	\{(x,y,z)\mid x^2+y^2+z^2\le1\}\subseteq\{(x,y,z)\mid xy+yz+zx\le1\}	真	
+243	集合の文	\{(x,y,z)\mid x^2+y^2+z^2\le1\}\subseteq\{(x,y,z)\mid xy+yz+zx\ge0\}	偽	
+244	集合の文	h:A\to B;;h(U\cup V)=h(U)\cup h(V)	真	
+245	集合の文	h:A\to B;;h^{-1}(U\triangle V)=h^{-1}(U)\triangle h^{-1}(V)	真	
+246	集合の文	h:A\to B;;h(U\triangle V)=h(U)\triangle h(V)	偽	
+247	集合の文	f:X\to Y;;f(A)=f(B)\Rightarrow A=B	偽	
+248	集合の文	f:X\to Y;;f\text{ は単射};;f(A)=f(B)\Rightarrow A=B	真	
+249	集合の文	f:X\to Y;;f\text{ は全射};;f^{-1}(A)=f^{-1}(B)\Rightarrow A=B	真	
+250	集合の文	f:X\to Y;;f\text{ は単射};;f(A\setminus B)=f(A)\setminus f(B)	真	
+251	集合の文	f:X\to Y;;f\text{ は全射};;f(X)=Y	真	
+252	集合の文	f:X\to Y;;g:Y\to Z;;(g\circ f)(A)=g(f(A))	真	
+253	集合の文	f:X\to Y;;g:Y\to Z;;g(f(A\cap B))=g(f(A))\cap g(f(B))	偽	
+254	集合の文	f^{-1}(A)\subseteq f^{-1}(B)\Leftrightarrow A\subseteq B	偽	
+255	集合の文	\mathcal P(A)\subseteq\mathcal P(B)\Rightarrow A\subseteq B	真	
+256	集合の文	\mathcal P(A)=\mathcal P(B)\Leftrightarrow A=B	真	
+257	集合の文	\mathcal P(A)\cap\mathcal P(B)=\{\emptyset\}\Leftrightarrow A\cap B=\emptyset	真?	
+258	量化の順番	\forall\varepsilon>0\ \exists N\in\mathbb N\ \forall n\ge N\ \frac1n<\varepsilon	真	
+259	量化の順番	\exists N\in\mathbb N\ \forall\varepsilon>0\ \forall n\ge N\ \frac1n<\varepsilon	偽	
+260	量化の順番	\forall\varepsilon>0\ \forall N\in\mathbb N\ \exists n\ge N\ |(-1)^n-1|<\varepsilon	真	偶数の n
+261	量化の順番	\forall\varepsilon>0\ \exists N\in\mathbb N\ \forall n\ge N\ |(-1)^n-1|<\varepsilon	偽	
+262	量化の順番	\forall\varepsilon>0\ \forall N\in\mathbb N\ \exists n>N\ \frac1n<\varepsilon	真	
+263	量化の順番	\forall\varepsilon>0\ \forall N\in\mathbb N\ \exists n>N\ |\frac1n-1|<\varepsilon	偽	
+264	量化の順番	\forall M\in\mathbb R\ \exists n\in\mathbb N\ n>M	真	
+265	量化の順番	\exists n\in\mathbb N\ \forall M\in\mathbb R\ n>M	偽	
+266	量化の順番	\forall x\in\mathbb R\ \exists y\in\mathbb R\ x+y=0	真	
+267	量化の順番	\exists y\in\mathbb R\ \forall x\in\mathbb R\ x+y=0	偽	
+268	量化の順番	\exists y\in\mathbb R\ \forall x\in\mathbb R\ xy=0	真	
+269	量化の順番	\forall x\in\mathbb R\ \exists!y\in\mathbb R\ x+y=0	真	
+270	量化の順番	\exists!x\in\mathbb R\ x^3=8	真	
+271	量化の順番	\exists!x\in\mathbb R\ x^2=4	偽	
+272	量化の順番	\exists!x>0\ x^2=4	真	
+273	量化の順番	\exists!x\in\mathbb R\ e^x=1	真	
+274	量化の順番	\exists!x\in\mathbb R\ e^x=1+x	真	
+275	量化の順番	\exists!x\in\mathbb R\ e^x=2+x	偽	2 個
+276	量化の順番	\forall y>0\ \exists!x\in\mathbb R\ e^x=y	真	
+277	量化の順番	\forall y\in\mathbb R\ \exists!x\in\mathbb R\ x^2=y	偽	
+278	量化の順番	\forall a\ne0\ \forall b\ \exists!x\in\mathbb R\ ax+b=0	真	
+279	量化の順番	\forall a\ \forall b\ \exists!x\in\mathbb R\ ax+b=0	偽	
+280	量化の順番	\neg(\forall x\in\mathbb R\ x^2>0)\Leftrightarrow\exists x\in\mathbb R\ x^2\le0	真	
+281	量化の順番	\neg(\forall x\ P(x))\Leftrightarrow\exists x\ \neg P(x)	真	
+282	量化の順番	\neg(\forall x\ P(x))\Leftrightarrow\forall x\ \neg P(x)	偽	
+283	量化の順番	\neg(\exists x\ P(x))\Leftrightarrow\forall x\ \neg P(x)	真	
+284	量化の順番	\forall x\exists y\ P(x,y)\Rightarrow\exists y\forall x\ P(x,y)	偽	
+285	量化の順番	\exists y\forall x\ P(x,y)\Rightarrow\forall x\exists y\ P(x,y)	真	
+286	量化の順番	(P\Rightarrow Q)\Leftrightarrow(\neg Q\Rightarrow\neg P)	真	
+287	量化の順番	(P\Rightarrow Q)\Leftrightarrow(Q\Rightarrow P)	偽	
+288	量化の順番	\neg(P\Rightarrow Q)\Leftrightarrow P\land\neg Q	真	
+289	量化の順番	\neg(P\Rightarrow Q)\Leftrightarrow\neg P\land Q	偽	
+290	量化の順番	\exists x\ (P(x)\lor Q(x))\Leftrightarrow(\exists x\ P(x))\lor(\exists x\ Q(x))	真	
+291	量化の順番	\exists x\ (P(x)\land Q(x))\Leftrightarrow(\exists x\ P(x))\land(\exists x\ Q(x))	偽	
+292	量化の順番	\forall x,y\in\mathbb R\ (x^3+y^3=2\Rightarrow x+y\le2)	真	
+293	量化の順番	\forall x,y\in\mathbb R\ (x^3+y^3=2\Rightarrow x+y\le1)	偽	
+294	量化の順番	x^3+y^3=2\Rightarrow x+y\le2	真	
+295	量化の順番	x^3+y^3=2\Rightarrow x+y<2	偽	x = y = 1
+296	量化の順番	a^3+b^3=16\Rightarrow a+b\le4	真	
+297	量化の順番	a^3+b^3=16\Rightarrow a+b\le3	偽	
+298	量化の順番	x^2+y^2=1\Rightarrow x+y\le\sqrt2	真	
+299	量化の順番	x^2+y^2=1\Rightarrow x+y\le1	偽	
+300	量化の順番	|a|<1\land|b|<1\Rightarrow|\frac{a+b}{1+ab}|<1	真	
+301	量化の順番	|a|<1\land|b|<1\Rightarrow|a+b|<1	偽	
+302	量化の順番	|a|<1\land|b|<1\Rightarrow|a+b|<|1+ab|	真	
+303	量化の順番	|a|<1\land|b|<1\Rightarrow|a-b|<|1-ab|	真	
+304	量化の順番	|x|<1\land|y|<1\Rightarrow xy+1>x+y	真	
+305	量化の順番	|x|<1\land|y|<1\Rightarrow xy>x+y	偽	
+306	量化の順番	x>0\land y>0\Rightarrow\frac xy+\frac yx\ge2	真	
+307	量化の順番	x>0\land y>0\Rightarrow\frac xy+\frac yx>2	偽	
+308	量化の順番	a+b+c=0\Rightarrow a^3+b^3+c^3=3abc	真	
+309	量化の順番	a+b+c=0\Rightarrow a^3+b^3+c^3=abc	偽	
+310	量化の順番	a+b+c=0\Rightarrow ab+bc+ca\le0	真	
+311	量化の順番	x+y+z=1\Rightarrow x^2+y^2+z^2\ge\frac13	真	
+312	量化の順番	x+y+z=1\Rightarrow x^2+y^2+z^2\ge\frac12	偽	
+313	量化の順番	\forall x\in\mathbb R\ (x^2<4\Rightarrow x<2)	真	
+314	量化の順番	\forall x\in\mathbb R\ (x<2\Rightarrow x^2<4)	偽	
+315	量化の順番	\forall n\in\mathbb Z\ (2\mid n^2\Rightarrow2\mid n)	真	
+316	量化の順番	\forall n\in\mathbb Z\ (4\mid n^2\Rightarrow4\mid n)	偽	
+317	量化の順番	(\forall x\exists y\ P(x,y))\Rightarrow(\exists y\forall x\ P(x,y))	偽	
+318	量化の順番	(\exists y\forall x\ P(x,y))\Rightarrow(\forall x\exists y\ P(x,y))	真	
+319	量化の順番	\neg\forall x\exists y\ P(x,y)\Leftrightarrow\exists x\forall y\ \neg P(x,y)	真	
+320	量化の順番	\neg(\forall x\in X\ P(x))\Leftrightarrow\exists x\in X\ \neg P(x)	真	
+321	量化の順番	\forall x\ (P(x)\land Q(x))\Leftrightarrow(\forall x\ P(x))\land(\forall x\ Q(x))	真	
+322	量化の順番	\forall x\ (P(x)\lor Q(x))\Leftrightarrow(\forall x\ P(x))\lor(\forall x\ Q(x))	偽	
+323	量化の順番	\neg(\forall x\ (P(x)\Rightarrow Q(x)))\Leftrightarrow\exists x\ (P(x)\land\neg Q(x))	真	
+324	量化の順番	(\forall x\ P(x))\Rightarrow(\exists x\ P(x))	真	
+325	量化の順番	(\exists x\ P(x))\Rightarrow(\forall x\ P(x))	偽	
+326	量化の順番	\exists x\ (P(x)\Rightarrow\forall y\ P(y))	真	酒場の原理
+327	量化の順番	P\Rightarrow Q\Leftrightarrow\neg P\lor Q	真	
+328	量化の順番	\neg(P\land Q)\Leftrightarrow\neg P\lor\neg Q	真	
+329	量化の順番	\neg(P\land Q)\Leftrightarrow\neg P\land\neg Q	偽	
+330	量化の順番	P\land(P\Rightarrow Q)\Rightarrow Q	真	
+331	量化の順番	Q\land(P\Rightarrow Q)\Rightarrow P	偽	
+332	量化の順番	\forall\varepsilon>0\ \exists\delta>0\ \forall x\in\mathbb R\ (|x-2|<\delta\Rightarrow|x^2-4|<\varepsilon)	真	
+333	量化の順番	\exists\delta>0\ \forall\varepsilon>0\ \forall x\in\mathbb R\ (|x-2|<\delta\Rightarrow|x^2-4|<\varepsilon)	偽	
+334	量化の順番	\forall\varepsilon>0\ \exists\delta>0\ \forall x,y\in\mathbb R\ (|x-y|<\delta\Rightarrow|x^2-y^2|<\varepsilon)	偽	一様連続でない
+335	量化の順番	\forall\varepsilon>0\ \exists\delta>0\ \forall x,y\in\mathbb R\ (|x-y|<\delta\Rightarrow|\sin x-\sin y|<\varepsilon)	真	
+336	量化の順番	\forall\varepsilon>0\ \exists N\in\mathbb N\ \forall m,n\ge N\ |\frac1m-\frac1n|<\varepsilon	真	
+337	量化の順番	\exists\varepsilon>0\ \forall N\in\mathbb N\ \exists n\ge N\ |(-1)^n-1|\ge\varepsilon	真	
+338	量化の順番	\exists\varepsilon>0\ \forall N\in\mathbb N\ \exists n\ge N\ \frac1n\ge\varepsilon	偽	
+339	量化の順番	\exists!n\in\mathbb N\ n^2=9	真	
+340	量化の順番	\exists!n\in\mathbb Z\ n^2=9	偽	
+341	量化の順番	\exists!(x,y)\in\mathbb R^2\ (x+y=3\land x-y=1)	真	
+342	量化の順番	\exists!x\in[0,1]\ \cos x=x	真	
+343	量化の順番	\exists!x\in\mathbb R\ x^3-3x=0	偽	
+344	量化の順番	\forall y\in\mathbb R\ \exists!x\in\mathbb R\ x^5+x=y	真	
+345	量化の順番	\forall y\in\mathbb R\ \exists!x\in\mathbb R\ x^3-x=y	偽	
+346	量化の順番	\forall y\in\mathbb R\ \exists!x\in\mathbb R\ x+\sin x=y	真	
+347	量化の順番	\forall y>0\ \exists!x>0\ x^2=y	真	
+348	量化の順番	\forall y\in\mathbb R\ \exists!x\in\mathbb R\ 2x+1=y	真	
+349	量化の順番	\forall a,b\in\mathbb R\ (a^3+b^3=2\Rightarrow a+b\le2)	真	
+350	量化の順番	\forall a,b\in\mathbb R\ (a^3+b^3=2\Rightarrow a+b\le1.9)	偽	
+351	量化の順番	\forall p,q\in\mathbb R\ (p^5+q^5=2\Rightarrow p+q\le2)	真	
+352	量化の順番	\forall p,q\in\mathbb R\ (p^5+q^5=2\Rightarrow p+q\ge1)	偽	
+353	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=2\Rightarrow x+y\le2)	真	
+354	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=2\Rightarrow x^2+y^2\le2)	真	
+355	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=2\Rightarrow x^2+y^2\le\frac32)	偽	
+356	量化の順番	\forall x,y\in\mathbb R\ (x^2+xy+y^2=3\Rightarrow x+y\le2)	真	
+357	量化の順番	\forall x,y\in\mathbb R\ (x^2+xy+y^2=3\Rightarrow x+y\le\sqrt3)	偽	
+358	量化の順番	\forall x,y>0\ (x+y=2\Rightarrow xy\le1)	真	
+359	量化の順番	\forall x,y>0\ (x+y=2\Rightarrow xy\ge1)	偽	
+360	量化の順番	|a|\le1\land|b|\le1\Rightarrow|ab|\le1	真	
+361	量化の順番	|a|<1\land|b|<1\land|c|<1\Rightarrow|abc|<1	真	
+362	量化の順番	|a|<1\land|b|<1\Rightarrow a+b<1+ab	真	
+363	量化の順番	|a|<1\land|b|<1\Rightarrow a+b<ab	偽	
+364	量化の順番	0<a<1\land0<b<1\Rightarrow a+b-ab<1	真	
+365	量化の順番	a>0\land b>0\land a+b=1\Rightarrow\frac1a+\frac1b\ge4	真	
+366	量化の順番	a>0\land b>0\land a+b=1\Rightarrow\frac1a+\frac1b\ge5	偽	
+367	量化の順番	a>0\land b>0\land ab=1\Rightarrow a+b\ge2	真	
+368	量化の順番	x^2+y^2+z^2=1\Rightarrow x+y+z\le\sqrt3	真	
+369	量化の順番	x^2+y^2+z^2=1\Rightarrow x+y+z\le1	偽	
+370	量化の順番	\forall n\in\mathbb Z\ (3\mid n^2\Rightarrow3\mid n)	真	
+371	量化の順番	\forall n\in\mathbb Z\ (12\mid n^2\Rightarrow12\mid n)	偽	n = 6
+372	量化の順番	\forall x\ P(x)\Rightarrow\exists x\ P(x)	真	
+373	量化の順番	\exists x\forall y\ P(x,y)\Rightarrow\forall y\exists x\ P(x,y)	真	
+374	量化の順番	\forall y\exists x\ P(x,y)\Rightarrow\exists x\forall y\ P(x,y)	偽	
+375	量化の順番	\forall x\forall y\ P(x,y)\Leftrightarrow\forall y\forall x\ P(x,y)	真	
+376	量化の順番	\exists x\exists y\ P(x,y)\Leftrightarrow\exists y\exists x\ P(x,y)	真	
+377	量化の順番	\neg\exists x\forall y\ P(x,y)\Leftrightarrow\forall x\exists y\ \neg P(x,y)	真	
+378	量化の順番	\neg\exists x\forall y\ P(x,y)\Leftrightarrow\exists x\forall y\ \neg P(x,y)	偽	
+379	量化の順番	\exists!x\ P(x)\Rightarrow\exists x\ P(x)	真	
+380	量化の順番	\exists x\ P(x)\Rightarrow\exists!x\ P(x)	偽	
+381	量化の順番	(\forall x\ (P(x)\Rightarrow Q(x)))\land(\exists x\ P(x))\Rightarrow\exists x\ Q(x)	真	
+382	量化の順番	(\forall x\ (P(x)\Rightarrow Q(x)))\Rightarrow((\forall x\ P(x))\Rightarrow(\forall x\ Q(x)))	真	
+383	量化の順番	((\forall x\ P(x))\Rightarrow(\forall x\ Q(x)))\Rightarrow\forall x\ (P(x)\Rightarrow Q(x))	偽	
+384	量化の順番	((P\Rightarrow Q)\land(Q\Rightarrow R))\Rightarrow(P\Rightarrow R)	真	
+385	量化の順番	((P\Rightarrow Q)\Rightarrow P)\Rightarrow P	真	パース
+386	量化の順番	P\lor(Q\land R)\Leftrightarrow(P\lor Q)\land(P\lor R)	真	
+387	量化の順番	P\lor(Q\land R)\Leftrightarrow(P\lor Q)\land R	偽	
+388	量化の順番	(P\Leftrightarrow Q)\Leftrightarrow(P\Rightarrow Q)\land(Q\Rightarrow P)	真	
+389	量化の順番	\forall\varepsilon>0\ \exists N\in\mathbb N\ \forall n\ge N\ |\frac{n}{n+1}-1|<\varepsilon	真	
+390	量化の順番	\forall\varepsilon>0\ \exists N\in\mathbb N\ \forall n\ge N\ |\frac{n}{n+1}-\frac12|<\varepsilon	偽	
+391	量化の順番	\forall\varepsilon>0\ \forall N\in\mathbb N\ \exists n\ge N\ |\sin\frac{n\pi}2|<\varepsilon	真?	
+392	量化の順番	\exists N\in\mathbb N\ \forall n\ge N\ 2^n>n^2	真	
+393	量化の順番	\forall n\in\mathbb N\ 2^n>n^2	偽	n = 2
+394	量化の順番	\exists M\in\mathbb R\ \forall x\in\mathbb R\ \sin x\le M	真	
+395	量化の順番	\exists M\in\mathbb R\ \forall x\in\mathbb R\ x^2\le M	偽	
+396	量化の順番	\forall x,y\in\mathbb R\ (x<y\Rightarrow\exists q\in\mathbb Q\ x<q<y)	真	
+397	量化の順番	\forall x,y\in\mathbb R\ (x<y\Rightarrow\exists n\in\mathbb Z\ x<n<y)	偽	
+398	量化の順番	\forall a,b\in\mathbb R\ (a^3+b^3=16\Rightarrow a+b\le4)	真	
+399	量化の順番	\forall a,b\in\mathbb R\ (a^3+b^3=0\Rightarrow a+b=0)	真	
+400	量化の順番	\forall x,y\in\mathbb R\ (x^3+y^3=2\Rightarrow xy\le1)	真	
+401	量化の順番	\forall x,y\in\mathbb R\ (x^3+y^3=2\Rightarrow xy\le\frac12)	偽	
+402	量化の順番	\forall x,y\in\mathbb R\ (x^2+y^2=2\Rightarrow x^3+y^3\le2\sqrt2)	真	
+403	量化の順番	\forall x,y\in\mathbb R\ (x^2+y^2=2\Rightarrow x^3+y^3\le2)	偽	
+404	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=1\Rightarrow xy\le\frac1{\sqrt2})	真	
+405	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=1\Rightarrow xy\le\frac12)	偽	
+406	量化の順番	\forall x,y\in\mathbb R\ (x^2-xy+y^2=1\Rightarrow x+y\le2)	真	
+407	量化の順番	\forall x,y\in\mathbb R\ (x^2-xy+y^2=1\Rightarrow x+y<2)	偽	
+408	量化の順番	|a|<1\land|b|<1\Rightarrow-1<\frac{a+b}{1+ab}<1	真	
+409	量化の順番	|a|\le1\land|b|\le1\Rightarrow|a+b|\le|1+ab|	真	
+410	量化の順番	|a|>1\land|b|<1\Rightarrow|\frac{a+b}{1+ab}|<1	偽	
+411	量化の順番	a>0\land b>0\land c>0\Rightarrow(a+b)(b+c)(c+a)\ge8abc	真	
+412	量化の順番	a>0\land b>0\land c>0\Rightarrow(a+b)(b+c)(c+a)\ge9abc	偽	
+413	量化の順番	a+b+c=1\land a>0\land b>0\land c>0\Rightarrow abc\le\frac1{27}	真	
+414	量化の順番	a^2+b^2=c^2\Rightarrow|a|\le|c|	真	
+415	量化の順番	\forall m,n\in\mathbb Z\ (3\mid mn\Rightarrow3\mid m\lor3\mid n)	真	
+416	量化の順番	\forall m,n\in\mathbb Z\ (6\mid mn\Rightarrow6\mid m\lor6\mid n)	偽	
+417	量化の順番	\forall x\ (P(x)\Rightarrow Q)\Leftrightarrow((\exists x\ P(x))\Rightarrow Q)	真	
+418	量化の順番	\exists x\ (P(x)\Rightarrow Q)\Leftrightarrow((\exists x\ P(x))\Rightarrow Q)	偽	
+419	量化の順番	\exists x\ (P(x)\Rightarrow Q)\Leftrightarrow((\forall x\ P(x))\Rightarrow Q)	真	
+420	量化の順番	\forall x\ (P\lor Q(x))\Leftrightarrow P\lor\forall x\ Q(x)	真	
+421	量化の順番	\exists!x\ P(x)\Leftrightarrow\exists x\ (P(x)\land\forall y\ (P(y)\Rightarrow y=x))	真	
+422	量化の順番	\forall x\exists y\ (P(x)\land Q(y))\Leftrightarrow\exists y\forall x\ (P(x)\land Q(y))	真	
+423	量化の順番	\exists N\in\mathbb N\ \forall n\ge N\ 3^n>n^3	真	
+424	量化の順番	\exists N\in\mathbb N\ \forall n\ge N\ n^2>2^n	偽?	
+425	量化の順番	\forall x\in\mathbb R\ \forall\varepsilon>0\ \exists q\in\mathbb Q\ |x-q|<\varepsilon	真	
+426	量化の順番	\forall x\in\mathbb R\ \exists q\in\mathbb Q\ \forall\varepsilon>0\ |x-q|<\varepsilon	偽?	
+427	量化の順番	\exists\delta>0\ \forall x\in\mathbb R\ (|x|<\delta\Rightarrow x^2<0.01)	真	
+428	量化の順番	\forall x,y\in\mathbb R\ (x^3+y^3=16\Rightarrow x^2+y^2\le8)	偽	x = -100 など
+429	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=2\Rightarrow x^3+y^3\le2)	真	
+430	量化の順番	\forall x,y\in\mathbb R\ (x^4+y^4=2\Rightarrow x^3+y\le2)	偽	(1, 1) の近くで 2 を超える
+431	量化の順番	\forall x,y\in\mathbb R\ (x^3+y^3=2\Rightarrow x^2+xy+y^2\ge1)	真	
+432	量化の順番	\forall x,y\in\mathbb R\ (x^3-3xy+y^3=0\Rightarrow x+y\ge-1)	真	x+y>-1
+433	量化の順番	\forall x,y\in\mathbb R\ (y^2=x^3-x\Rightarrow x\ge-1)	真	
+434	量化の順番	\forall x,y\in\mathbb R\ (y^2=x^3-x\Rightarrow x\ge0)	偽	
+435	量化の順番	\forall x,y\in\mathbb R\ (y^2=x^3-x^2\Rightarrow x\ge1)	偽	孤立点 (0,0)
+436	量化の順番	\forall x,y\in\mathbb R\ (x^2+y^2=0\Rightarrow x+y=0)	真	
+437	量化の順番	\forall x,y,z\in\mathbb R\ (x^2+y^2+z^2=3\Rightarrow xy+yz+zx\le3)	真	
+438	量化の順番	\forall x,y,z\in\mathbb R\ (x^2+y^2+z^2=3\Rightarrow xy+yz+zx\ge-1)	偽	
+439	量化の順番	\forall x,y,z\in\mathbb R\ (x^4+y^4+z^4=3\Rightarrow x+y+z\le3)	真	
+440	量化の順番	\forall x,y,z\in\mathbb R\ (x^4+y^4+z^4=3\Rightarrow x+y+z\le2.9)	偽	
+441	位相	\overline{A\cup B}=\overline A\cup\overline B	真	
+442	位相	\overline{A\cap B}=\overline A\cap\overline B	偽	
+443	位相	\overline{A\cap B}\subseteq\overline A\cap\overline B	真	
+444	位相	\operatorname{int}(A\cap B)=\operatorname{int}A\cap\operatorname{int}B	真	
+445	位相	\operatorname{int}(A\cup B)=\operatorname{int}A\cup\operatorname{int}B	偽	
+446	位相	\operatorname{int}A\cup\operatorname{int}B\subseteq\operatorname{int}(A\cup B)	真	
+447	位相	\overline{\overline A}=\overline A	真	
+448	位相	\operatorname{int}(\operatorname{int}A)=\operatorname{int}A	真	
+449	位相	\operatorname{int}(\overline A)=\operatorname{int}A	偽	
+450	位相	\partial A=\overline A\setminus\operatorname{int}A	真	
+451	位相	\partial A=\overline A\cap\overline{A^c}	真	
+452	位相	\partial(A^c)=\partial A	真	
+453	位相	\partial(A\cup B)=\partial A\cup\partial B	偽	
+454	位相	\partial(A\cup B)\subseteq\partial A\cup\partial B	真	
+455	位相	\partial(\partial A)\subseteq\partial A	真	
+456	位相	\partial(\partial A)=\partial A	偽	A = ℚ
+457	位相	\overline{A^c}=(\operatorname{int}A)^c	真	
+458	位相	\overline{A^c}=(\overline A)^c	偽	
+459	位相	A\subseteq B\Rightarrow\overline A\subseteq\overline B	真	
+460	位相	A\subseteq B\Rightarrow\partial A\subseteq\partial B	偽	
+461	位相	\overline{(0,1)}=[0,1]	真	
+462	位相	\overline{(0,1)}=(0,1]	偽	
+463	位相	\operatorname{int}([0,1])=(0,1)	真	
+464	位相	\partial[0,1]=\{0,1\}	真	
+465	位相	\partial[0,1]=[0,1]	偽	
+466	位相	\overline{\mathbb Q}=\mathbb R	真	
+467	位相	\operatorname{int}(\mathbb Q)=\emptyset	真	
+468	位相	\partial\mathbb Q=\mathbb R	真	
+469	位相	\partial\mathbb Q=\emptyset	偽	
+470	位相	\partial\mathbb Z=\mathbb Z	真	
+471	位相	\overline{\{\frac1n\mid n\in\mathbb N\}}=\{\frac1n\mid n\in\mathbb N\}\cup\{0\}	真	
+472	位相	\overline{\{\frac1n\mid n\in\mathbb N\}}=\{\frac1n\mid n\in\mathbb N\}	偽	
+473	位相	U=(0,1);;\forall x\in U\ \exists\varepsilon>0\ (x-\varepsilon,x+\varepsilon)\subseteq U	真	
+474	位相	U=[0,1);;\forall x\in U\ \exists\varepsilon>0\ (x-\varepsilon,x+\varepsilon)\subseteq U	偽	
+475	位相	U=(0,1);;\exists\varepsilon>0\ \forall x\in U\ (x-\varepsilon,x+\varepsilon)\subseteq U	偽	順番が逆
+476	位相	U=\{x\mid x^2<2\};;\forall x\in U\ \exists\delta>0\ (x-\delta,x+\delta)\subseteq U	真	
+477	位相	\forall x\in(0,1)\ \exists r>0\ \forall y\in\mathbb R\ (|y-x|<r\Rightarrow y\in(0,1))	真	
+478	位相	\forall x\in[0,1]\ \exists r>0\ \forall y\in\mathbb R\ (|y-x|<r\Rightarrow y\in[0,1])	偽	
+479	位相	(0,1)\text{ は開集合}	真	
+480	位相	[0,1)\text{ は開集合}	偽	
+481	位相	[0,1)\text{ は閉集合}	偽	
+482	位相	[0,1]\text{ はコンパクト}	真	
+483	位相	(0,1]\text{ はコンパクト}	偽	
+484	位相	[0,\infty)\text{ はコンパクト}	偽	
+485	位相	[0,\infty)\text{ は閉集合}	真	
+486	位相	\{0\}\cup\{\frac1n\mid n\in\mathbb N\}\text{ はコンパクト}	真	
+487	位相	\{\frac1n\mid n\in\mathbb N\}\text{ はコンパクト}	偽	
+488	位相	\mathbb Q\text{ は連結}	偽	
+489	位相	(0,1)\cup(1,2)\text{ は連結}	偽	
+490	位相	(0,1]\cup(1,2)\text{ は連結}	真	
+491	位相	\{(x,y)\mid x^2-y^2=1\}\text{ は連結}	偽	
+492	位相	\{(x,y)\mid x^2+y^2=1\}\text{ は連結}	真	
+493	位相	\{(x,y)\mid x^2+y^2=1\}\text{ はコンパクト}	真	
+494	位相	\{(x,y)\mid xy=1\}\text{ は閉集合}	真	
+495	位相	\{(x,y)\mid xy=1\}\text{ はコンパクト}	偽	
+496	位相	\{(x,y)\mid x^2+y^2<1\}\text{ は閉集合}	偽	
+497	位相	\partial\{(x,y)\mid x^2+y^2<1\}=\{(x,y)\mid x^2+y^2=1\}	真	
+498	位相	\overline{\{(x,y)\mid x^2+y^2<1\}}=\{(x,y)\mid x^2+y^2\le1\}	真	
+499	位相	\overline{\{(x,y)\mid x^2+y^2<1\}}=\{(x,y)\mid x^2+y^2<1\}	偽	
+500	位相	\mathbb Q\text{ は }\mathbb R\text{ で稠密}	真	
+501	位相	\mathbb Z\text{ は }\mathbb R\text{ で稠密}	偽	
+502	位相	\overline{A\cup B\cup C}=\overline A\cup\overline B\cup\overline C	真	
+503	位相	\operatorname{cl}(A\cup B)=\operatorname{cl}(A)\cup\operatorname{cl}(B)	真	
+504	位相	\operatorname{cl}(A\cap B)=\operatorname{cl}(A)\cap\operatorname{cl}(B)	偽	
+505	位相	\operatorname{int}(A)\subseteq A	真	
+506	位相	A\subseteq\operatorname{int}(A)	偽	
+507	位相	A\subseteq\overline A	真	
+508	位相	A^\circ\subseteq A\subseteq\overline A	真	
+509	位相	(A\cap B)^\circ=A^\circ\cap B^\circ	真	
+510	位相	(A\cup B)^\circ=A^\circ\cup B^\circ	偽	
+511	位相	\overline A=A\cup\partial A	真	
+512	位相	\overline A=A\cap\partial A	偽	
+513	位相	A^\circ=A\setminus\partial A	真	
+514	位相	(A^c)^\circ=(\overline A)^c	真	
+515	位相	\operatorname{int}(X\setminus A)=X\setminus\overline A	真	
+516	位相	\overline{X\setminus A}=X\setminus\operatorname{int}(A)	真	
+517	位相	\overline{X\setminus A}=X\setminus\overline A	偽	
+518	位相	\operatorname{int}(\overline{\operatorname{int}(\overline A)})=\operatorname{int}(\overline A)	真	クラトフスキ
+519	位相	\overline{\operatorname{int}(\overline{\operatorname{int}A})}=\overline{\operatorname{int}A}	真	
+520	位相	\overline{\operatorname{int}A}=\overline A	偽	
+521	位相	\partial(A\cap B)\subseteq\partial A\cup\partial B	真	
+522	位相	\partial(A\cap B)=\partial A\cap\partial B	偽	
+523	位相	\partial\overline A\subseteq\partial A	真	
+524	位相	\partial\overline A=\partial A	偽	
+525	位相	\partial(\partial(\partial A))=\partial(\partial A)	真	
+526	位相	\partial A=\emptyset\Rightarrow\overline A=A	真	
+527	位相	\overline A=A\Leftrightarrow\partial A\subseteq A	真	
+528	位相	\operatorname{int}A=A\Leftrightarrow A\cap\partial A=\emptyset	真	
+529	位相	\overline A\cap\overline B=\emptyset\Rightarrow A\cap B=\emptyset	真	
+530	位相	A\cap B=\emptyset\Rightarrow\overline A\cap\overline B=\emptyset	偽	
+531	位相	\overline{A}\setminus\overline{B}\subseteq\overline{A\setminus B}	真	
+532	位相	\overline{A\setminus B}\subseteq\overline{A}\setminus\overline{B}	偽	
+533	位相	\overline{(0,1)\cup(1,2)}=[0,2]	真	
+534	位相	\overline{(0,1)\cup(1,2)}=[0,1)\cup(1,2]	偽	
+535	位相	\operatorname{int}([0,1]\cup\{2\})=(0,1)	真	
+536	位相	\partial((0,1)\cup(1,2))=\{0,1,2\}	真	
+537	位相	\partial((0,1)\cup(1,2))=\{0,2\}	偽	
+538	位相	\overline{\mathbb Q\cap(0,1)}=[0,1]	真	
+539	位相	\overline{\mathbb Q\cap(0,1)}=(0,1)	偽	
+540	位相	\operatorname{int}([0,1))=(0,1]	偽	
+541	位相	(0,1)=\operatorname{int}([0,1])	真	
+542	位相	[0,1)=\overline{(0,1)}	偽	
+543	位相	U=\{(x,y)\mid x^2+y^2<1\};;\forall p\in U\ \exists r>0\ \forall q\in\mathbb R^2\ (|q-p|<r\Rightarrow q\in U)	真	
+544	位相	U=\{(x,y)\mid x^2+y^2\le1\};;\forall p\in U\ \exists r>0\ \forall q\in\mathbb R^2\ (|q-p|<r\Rightarrow q\in U)	偽	
+545	位相	U=(0,\infty);;\forall x\in U\ \exists r>0\ (x-r,x+r)\subseteq U	真	
+546	位相	F=[0,1];;\forall x\in\mathbb R\setminus F\ \exists r>0\ (x-r,x+r)\cap F=\emptyset	真	
+547	位相	F=[0,1);;\forall x\in\mathbb R\setminus F\ \exists r>0\ (x-r,x+r)\cap F=\emptyset	偽	x = 1
+548	位相	\mathbb Q\text{ は開集合}	偽	
+549	位相	\mathbb Q\text{ は閉集合}	偽	
+550	位相	\mathbb Z\text{ は閉集合}	真	
+551	位相	\mathbb R\text{ は連結}	真	
+552	位相	\mathbb R\setminus\{0\}\text{ は連結}	偽	
+553	位相	\emptyset\text{ は開集合}	真	
+554	位相	\{(x,y)\mid xy>0\}\text{ は連結}	偽	
+555	位相	\{(x,y)\mid x^2+y^2\ne0\}\text{ は連結}	真	
+556	位相	\{(x,y)\mid 1<x^2+y^2<4\}\text{ は連結}	真	
+557	位相	\{(x,y)\mid 1<x^2+y^2<4\}\text{ は開集合}	真	
+558	位相	\{(x,y)\mid 1\le x^2+y^2\le4\}\text{ はコンパクト}	真	
+559	位相	\{(x,y)\mid y\ge x^2\}\text{ はコンパクト}	偽	
+560	位相	\operatorname{int}(A)\cap\operatorname{int}(B)=\emptyset\Rightarrow\operatorname{int}(A\cap B)=\emptyset	真	
+561	位相	\overline{A}\cap\overline{B}=\emptyset\Rightarrow\overline{A\cap B}=\emptyset	真	
+562	位相	\operatorname{int}(A)=\emptyset\Rightarrow\overline{A^c}=\mathbb R	真	
+563	位相	\overline{A}=\mathbb R\Leftrightarrow\operatorname{int}(A^c)=\emptyset	真	
+564	位相	\partial A=\emptyset\Leftrightarrow A=\emptyset\lor A=\mathbb R	真	ℝ は連結
+565	位相	\operatorname{int}(\partial A)=\emptyset	偽	A = ℚ
+566	位相	A\cup\partial A=\overline A	真	
+567	位相	\overline{A}=\operatorname{int}(A)\cup\partial A	真	
+568	位相	\operatorname{int}(A)\cap\partial A=\emptyset	真	
+569	位相	E=(0,1];;\overline E=[0,1]	真	
+570	位相	E=(0,1];;\operatorname{int}E=(0,1)	真	
+571	位相	E=(0,1];;\operatorname{int}E=E	偽	
+572	位相	E=(0,1];;\partial E=\{0,1\}	真	
+573	位相	A=(0,1);;B=(1,2);;\overline{A\cap B}=\overline A\cap\overline B	偽	∅ と {1}
+574	位相	A=(0,1);;B=(1,2);;\overline{A\cup B}=\overline A\cup\overline B	真	
+575	位相	A=\mathbb Q;;B=\mathbb R\setminus\mathbb Q;;\overline{A\cap B}=\overline A\cap\overline B	偽	
+576	位相	\overline{\mathbb R\setminus\mathbb Q}=\mathbb R	真	
+577	位相	\operatorname{int}(\mathbb R\setminus\mathbb Q)=\emptyset	真	
+578	位相	\overline{\{(x,y)\mid x>0,y>0\}}=\{(x,y)\mid x\ge0,y\ge0\}	真	
+579	位相	\partial\{(x,y)\mid xy>0\}=\{(x,y)\mid xy=0\}	真?	
+580	位相	\operatorname{int}\{(x,y)\mid x^2+y^2\le1\}=\{(x,y)\mid x^2+y^2<1\}	真	
+581	位相	\operatorname{int}\{(x,y)\mid y=x\}=\emptyset	真	
+582	位相	\{(x,y)\mid x^2+y^4\le1\}\text{ はコンパクト}	真	
+583	位相	\{(x,y)\mid x^2-y^4\le1\}\text{ はコンパクト}	偽	
+584	位相	\{(x,y)\mid y=x^2\}\text{ は連結}	真	
+585	位相	\{(x,y)\mid xy=0\}\text{ は連結}	真	
+586	位相	\{(x,y)\mid x\ne0\}\text{ は連結}	偽	
+587	位相	\{x\in\mathbb R\mid x^2<2\}\text{ は開集合}	真	
+588	位相	\{x\in\mathbb Q\mid x^2<2\}\text{ は開集合}	偽	
+589	位相	K=[0,1]\cup[2,3];;K\text{ はコンパクト}	真	
+590	位相	K=[0,1]\cup[2,3];;K\text{ は連結}	偽	
+591	位相	\forall x\in\mathbb R\ \forall r>0\ (x-r,x+r)\cap\mathbb Q\ne\emptyset	真	
+592	位相	\forall x\in\mathbb R\ \forall r>0\ (x-r,x+r)\cap\mathbb Z\ne\emptyset	偽	
+593	位相	\operatorname{int}(A)\cup\operatorname{int}(A^c)\cup\partial A=\mathbb R	真	
+594	位相	\operatorname{int}(A)\cup\operatorname{int}(A^c)=\mathbb R	偽	
+595	位相	\overline{A}=A\land\overline B=B\Rightarrow\overline{A\cup B}=A\cup B	真	
+596	位相	\operatorname{int}A=A\land\operatorname{int}B=B\Rightarrow\operatorname{int}(A\cap B)=A\cap B	真	
+597	位相	\operatorname{int}A=A\Leftrightarrow\overline{A^c}=A^c	真	
+598	位相	\operatorname{int}A=A\Leftrightarrow\overline{A}=A	偽	
+599	位相	\operatorname{int}A=A\land\overline A=A\Rightarrow A=\emptyset\lor A=\mathbb R	真	
+600	位相	\overline{A\triangle B}=\overline A\triangle\overline B	偽	
+601	位相	\overline A\cap\overline B=\emptyset\Rightarrow\partial(A\cup B)=\partial A\cup\partial B	真	
+602	位相	A\subseteq B\subseteq\overline A\Rightarrow\overline B=\overline A	真	
+603	位相	(\overline{A})^\circ=A^\circ	偽	
+604	位相	\overline{A^\circ}\subseteq\overline A	真	
+605	位相	\{(x,y)\mid xy\ne0\}\text{ は連結}	偽	
+606	位相	\{(x,y,z)\mid z\ne0\}\text{ は連結}	偽	
+607	位相	\{(x,y)\mid x^4+y^4\le1\}\text{ はコンパクト}	真	
+608	位相	\{(x,y)\mid x^4+y^4<1\}\text{ はコンパクト}	偽	
+609	位相	\{(x,y)\mid y\ge x^4\}\text{ は有界}	偽	
+610	位相	\operatorname{int}\{(x,y)\mid x^2+y^2=1\}=\emptyset	真	
+611	位相	\operatorname{int}\{(x,y)\mid xy=0\}=\emptyset	真	
+612	位相	\operatorname{int}\{(x,y)\mid xy\ge0\}=\emptyset	偽	
+613	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;\forall x\in\mathbb R\ (x,x)\in R	真	
+614	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x<y\};;\forall x\in\mathbb R\ (x,x)\in R	偽	
+615	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;\forall x,y\in\mathbb R\ ((x,y)\in R\Rightarrow(y,x)\in R)	偽	
+616	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;\forall x,y,z\in\mathbb R\ ((x,y)\in R\land(y,z)\in R\Rightarrow(x,z)\in R)	真	
+617	関係と写像	R=\{(x,y)\in\mathbb R^2\mid |x-y|\le1\};;\forall x,y,z\in\mathbb R\ ((x,y)\in R\land(y,z)\in R\Rightarrow(x,z)\in R)	偽	
+618	関係と写像	R=\{(x,y)\in\mathbb R^2\mid |x-y|\le1\};;\forall x,y\in\mathbb R\ ((x,y)\in R\Rightarrow(y,x)\in R)	真	
+619	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;\forall x,y\in\mathbb R\ ((x,y)\in R\land(y,x)\in R\Rightarrow x=y)	真	
+620	関係と写像	xRy\Leftrightarrow x-y\in\mathbb Z;;\forall x\in\mathbb R\ xRx	真	
+621	関係と写像	xRy\Leftrightarrow x-y\in\mathbb Z;;\forall x,y,z\in\mathbb R\ (xRy\land yRz\Rightarrow xRz)	真	
+622	関係と写像	xRy\Leftrightarrow xy>0;;\forall x\in\mathbb R\ xRx	偽	x = 0
+623	関係と写像	xRy\Leftrightarrow xy\ge0;;\forall x,y,z\in\mathbb R\ (xRy\land yRz\Rightarrow xRz)	偽	y = 0
+624	関係と写像	xRy\Leftrightarrow x^2=y^2;;\forall x,y,z\in\mathbb R\ (xRy\land yRz\Rightarrow xRz)	真	
+625	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;\forall a,b\in\mathbb Z\ (a\sim b\Rightarrow b\sim a)	真	
+626	関係と写像	a\sim b\Leftrightarrow3\mid a+b;;\forall a\in\mathbb Z\ a\sim a	偽	
+627	関係と写像	a\sim b\Leftrightarrow a\mid b;;\forall a,b\in\mathbb N\ (a\sim b\Rightarrow b\sim a)	偽	
+628	関係と写像	a\sim b\Leftrightarrow a\mid b;;\forall a,b,c\in\mathbb N\ (a\sim b\land b\sim c\Rightarrow a\sim c)	真	
+629	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;R\circ R=R	真	
+630	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x<y\};;R\circ R=R	真	稠密
+631	関係と写像	R=\{(x,y)\in\mathbb Z^2\mid x<y\};;R\circ R=R	偽	(0,1) が入らない
+632	関係と写像	R=\{(x,y)\in\mathbb Z^2\mid x\le y\};;R\circ R=R	真	
+633	関係と写像	R=\{(x,y)\in\mathbb R^2\mid y=x+1\};;R\circ R=R	偽	
+634	関係と写像	R=\{(x,y)\in\mathbb R^2\mid y=x+1\};;R\circ R=\{(x,y)\in\mathbb R^2\mid y=x+2\}	真	
+635	関係と写像	R=\{(x,y)\in\mathbb R^2\mid |x-y|\le1\};;R\circ R=\{(x,y)\in\mathbb R^2\mid |x-y|\le2\}	真	
+636	関係と写像	R=\{(x,y)\in\mathbb R^2\mid |x-y|\le1\};;R\circ R=R	偽	
+637	関係と写像	R=\{(1,2),(2,3)\};;R\circ R=\{(1,3)\}	真	
+638	関係と写像	R=\{(1,2),(2,3)\};;R\circ R=R	偽	
+639	関係と写像	R=\{(1,1),(1,2),(2,2)\};;R\circ R=R	真	
+640	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;R^{-1}=\{(x,y)\in\mathbb R^2\mid y\le x\}	真	
+641	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;R^{-1}=R	偽	
+642	関係と写像	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;R\cap R^{-1}=\{(x,x)\mid x\in\mathbb R\}	真	
+643	関係と写像	(S\circ R)^{-1}=R^{-1}\circ S^{-1}	真	
+644	関係と写像	(S\circ R)^{-1}=S^{-1}\circ R^{-1}	偽	
+645	関係と写像	T\circ(S\circ R)=(T\circ S)\circ R	真	
+646	関係と写像	S\circ R=R\circ S	偽	
+647	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;[4]=[1]	真	
+648	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;[4]=[2]	偽	
+649	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;[1]\cap[2]=\emptyset	真	
+650	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;[0]\cup[1]\cup[2]=\mathbb Z	真	
+651	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;[0]\cup[1]=\mathbb Z	偽	
+652	関係と写像	a\sim b\Leftrightarrow5\mid a-b;;[2]=\{5k+2\mid k\in\mathbb Z\}	真	
+653	関係と写像	a\sim b\Leftrightarrow5\mid a-b;;[2]=\{5k+1\mid k\in\mathbb Z\}	偽	
+654	関係と写像	a\sim b\Leftrightarrow3\mid a-b;;\forall a,b\in\mathbb Z\ (a\sim b\Leftrightarrow[a]=[b])	真	
+655	関係と写像	f(x)=x^3;;\forall y\in\mathbb R\ \exists!x\in\mathbb R\ f(x)=y	真	
+656	関係と写像	f(x)=x^2;;\forall y\in\mathbb R\ \exists!x\in\mathbb R\ f(x)=y	偽	
+657	関係と写像	f(x)=x^3;;\forall a,b\in\mathbb R\ (f(a)=f(b)\Rightarrow a=b)	真	
+658	関係と写像	f(x)=x^3-x;;\forall a,b\in\mathbb R\ (f(a)=f(b)\Rightarrow a=b)	偽	
+659	関係と写像	f(x)=x^3-x;;\forall y\in\mathbb R\ \exists x\in\mathbb R\ f(x)=y	真	
+660	関係と写像	f(x)=e^x;;\forall y\in\mathbb R\ \exists x\in\mathbb R\ f(x)=y	偽	
+661	関係と写像	f(x)=2x+1;;g(x)=\frac{x-1}2;;g\circ f=\operatorname{id}	真	
+662	関係と写像	f(x)=2x+1;;g(x)=\frac{x+1}2;;g\circ f=\operatorname{id}	偽	
+663	関係と写像	f(x)=2x+1;;g(x)=\frac{x-1}2;;\forall x\in\mathbb R\ (g(f(x))=x\land f(g(x))=x)	真	
+664	関係と写像	f(x)=x^3+1;;f^{-1}(9)=2	真	
+665	関係と写像	f(x)=x^3+1;;f^{-1}(9)=3	偽	
+666	関係と写像	f(n)=n+1;;\forall m\in\mathbb N\ \exists n\in\mathbb N\ f(n)=m	偽	m = 1
+667	関係と写像	f(n)=n+1;;\forall m\in\mathbb Z\ \exists n\in\mathbb Z\ f(n)=m	真	
+668	関係と写像	f(x,y)=(x+y,x-y);;\forall p\in\mathbb R^2\ \exists!q\in\mathbb R^2\ f(q)=p	真	
+669	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid m<n\};;R\circ R=\{(m,n)\in\mathbb Z^2\mid m+2\le n\}	真	
+670	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid m<n\};;R\circ R\subseteq R	真	
+671	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid 3\mid m-n\};;R\circ R=R	真	
+672	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid 3\mid m-n\};;R\circ R=\mathbb Z^2	偽	
+673	関係と写像	R=\{(m,n)\in\mathbb N^2\mid m\mid n\};;R\circ R=R	真	
+674	関係と写像	R=\{(x,y)\in\mathbb R^2\mid xy>0\};;R\circ R=R	真	
+675	関係と写像	R=\{(x,y)\in\mathbb R^2\mid xy=1\};;R\circ R=R	偽	
+676	関係と写像	R=\{(x,y)\in\mathbb R^2\mid xy=1\};;R=R^{-1}	真	
+677	関係と写像	R=\{(x,y)\in\mathbb R^2\mid y=2x\};;S=\{(x,y)\in\mathbb R^2\mid y=x+1\};;S\circ R=\{(x,y)\in\mathbb R^2\mid y=2x+1\}	真	
+678	関係と写像	R=\{(x,y)\in\mathbb R^2\mid y=2x\};;S=\{(x,y)\in\mathbb R^2\mid y=x+1\};;S\circ R=R\circ S	偽	
+679	関係と写像	R\circ(S\cup T)=(R\circ S)\cup(R\circ T)	真	
+680	関係と写像	R\circ(S\cap T)=(R\circ S)\cap(R\circ T)	偽	
+681	関係と写像	R\circ(S\cap T)\subseteq(R\circ S)\cap(R\circ T)	真	
+682	関係と写像	(R\cup S)^{-1}=R^{-1}\cup S^{-1}	真	
+683	関係と写像	(R^{-1})^{-1}=R	真	
+684	関係と写像	x\sim y\Leftrightarrow x-y\in\mathbb Z;;[\frac12]=[\frac32]	真	
+685	関係と写像	x\sim y\Leftrightarrow x-y\in\mathbb Z;;[\frac12]=[\frac13]	偽	
+686	関係と写像	x\sim y\Leftrightarrow x-y\in\mathbb Z;;[0]=\mathbb Z	真	
+687	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;[1]\cap[3]=\emptyset	真	
+688	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;[1]\cap[5]=\emptyset	偽	
+689	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;[0]\cup[2]=2\mathbb Z	真	
+690	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;[0]\cup[1]=2\mathbb Z	偽	
+691	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;3\in[7]	真	
+692	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;3\in[6]	偽	
+693	関係と写像	a\sim b\Leftrightarrow a\equiv b\pmod4;;\bigcup_{k=0}^3[k]=\mathbb Z	真	
+694	関係と写像	x\sim y\Leftrightarrow x^2=y^2;;[2]=\{-2,2\}	真	
+695	関係と写像	x\sim y\Leftrightarrow x^2=y^2;;[2]=\{2\}	偽	
+696	関係と写像	f(x)=x^3;;g(x)=\sqrt[3]x;;g\circ f=\operatorname{id}	真	
+697	関係と写像	f(x)=x^3;;g(x)=\sqrt[3]x;;f\circ g=\operatorname{id}_{\mathbb R}	真	
+698	関係と写像	f(x)=x^2;;g(x)=\sqrt x;;g\circ f=\operatorname{id}	偽	
+699	関係と写像	f(x)=e^x;;g(x)=\ln x;;g\circ f=\operatorname{id}	真	
+700	関係と写像	f(x)=\frac{x+1}{x-1};;f\circ f=\operatorname{id}	真	
+701	関係と写像	f(x)=3-x;;f\circ f=\operatorname{id}	真	
+702	関係と写像	f(x)=3-x;;f=f^{-1}	真	
+703	関係と写像	f(x)=2x+1;;f^{-1}(x)=\frac{x-1}2	真	
+704	関係と写像	f(x)=2x+1;;f^{-1}(x)=\frac{x+1}2	偽	
+705	関係と写像	f(x)=x^3;;\forall x,y\in\mathbb R\ (x\ne y\Rightarrow f(x)\ne f(y))	真	
+706	関係と写像	f(x)=x^2;;\forall x,y\in\mathbb R\ (x\ne y\Rightarrow f(x)\ne f(y))	偽	
+707	関係と写像	f(x)=x^2;;\forall x,y\ge0\ (f(x)=f(y)\Rightarrow x=y)	真	
+708	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid a\equiv b\pmod5\};;R\circ R=R	真	
+709	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid b=a+1\};;R\circ R=\{(a,b)\in\mathbb Z^2\mid b=a+2\}	真	
+710	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid b=a+1\};;R\circ R=R	偽	
+711	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid b=2a\};;S=\{(a,b)\in\mathbb Z^2\mid b=a+1\};;S\circ R=\{(a,b)\in\mathbb Z^2\mid b=2a+1\}	真	
+712	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid b=2a\};;S=\{(a,b)\in\mathbb Z^2\mid b=a+1\};;R\circ S=\{(a,b)\in\mathbb Z^2\mid b=2a+1\}	偽	2a + 2
+713	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid a<b\};;R\circ R\subseteq R	真	
+714	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid |a-b|\le1\};;R\circ R\subseteq R	偽	
+715	関係と写像	R=\{(a,b)\in\mathbb Z^2\mid |a-b|\le1\};;R\circ R=\{(a,b)\in\mathbb Z^2\mid |a-b|\le2\}	真	
+716	関係と写像	R=\{(a,b)\in\mathbb N^2\mid a\mid b\};;R\circ R\subseteq R	真	
+717	関係と写像	R=\{(x,y)\in\mathbb R^2\mid y=x^2\};;R\circ R=\{(x,y)\in\mathbb R^2\mid y=x^4\}	真	
+718	関係と写像	R=\{(x,y)\in\mathbb R^2\mid y=x^2\};;R=R^{-1}	偽	
+719	関係と写像	R\subseteq S\Rightarrow R^{-1}\subseteq S^{-1}	真	
+720	関係と写像	R\subseteq S\Rightarrow R\circ T\subseteq S\circ T	真	
+721	関係と写像	R\circ S\subseteq R	偽	
+722	関係と写像	(R\cap S)^{-1}=R^{-1}\cap S^{-1}	真	
+723	関係と写像	(R\circ S)^{-1}=R^{-1}\circ S^{-1}	偽	
+724	関係と写像	(R\circ S\circ T)^{-1}=T^{-1}\circ S^{-1}\circ R^{-1}	真	
+725	関係と写像	a\sim b\Leftrightarrow 7\mid a-b;;[3]=\{7k+3\mid k\in\mathbb Z\}	真	
+726	関係と写像	a\sim b\Leftrightarrow 7\mid a-b;;[3]=\{7k-4\mid k\in\mathbb Z\}	真	
+727	関係と写像	a\sim b\Leftrightarrow 7\mid a-b;;[3]\cap[10]=\emptyset	偽	
+728	関係と写像	a\sim b\Leftrightarrow 7\mid a-b;;[3]\subseteq\mathbb Z	真	
+729	関係と写像	x\sim y\Leftrightarrow x-y\in2\mathbb Z;;[0]=2\mathbb Z	真	
+730	関係と写像	x\sim y\Leftrightarrow x-y\in2\mathbb Z;;[1]=2\mathbb Z	偽	
+731	関係と写像	x\sim y\Leftrightarrow|x|=|y|;;[3]=\{3,-3\}	真	
+732	関係と写像	x\sim y\Leftrightarrow|x|=|y|;;[0]=\{0\}	真	
+733	関係と写像	x\sim y\Leftrightarrow\lfloor x\rfloor=\lfloor y\rfloor;;[\frac12]=[0,1)	真	
+734	関係と写像	f(x)=\frac1x;;f\circ f=\operatorname{id}	真	
+735	関係と写像	f(x)=\frac1x;;f=f^{-1}	真	
+736	関係と写像	f(x)=\frac{2x+1}{x-2};;f=f^{-1}	真	
+737	関係と写像	f(x)=\frac{2x+1}{x-3};;f=f^{-1}	偽	
+738	関係と写像	f(x)=-x;;f\circ f=\operatorname{id}	真	
+739	関係と写像	f(x)=x+1;;f\circ f=\operatorname{id}	偽	
+740	関係と写像	f(x)=e^x;;f^{-1}(x)=\ln x	真	
+741	関係と写像	f(x)=e^x;;f^{-1}(x)=\log_2x	偽	
+742	関係と写像	f(x)=x^3+1;;f^{-1}(x)=\sqrt[3]{x-1}	真	
+743	関係と写像	f(x)=x^2;;f^{-1}(x)=\sqrt x	偽	
+744	関係と写像	f(x)=\ln x;;g(x)=e^x;;g\circ f=\operatorname{id}	真	
+745	関係と写像	f(x)=\sqrt x;;g(x)=x^2;;g\circ f=\operatorname{id}	真	
+746	関係と写像	f(x)=\sinh x;;g(x)=\operatorname{arsinh}x;;g\circ f=\operatorname{id}	真?	
+747	関係と写像	f(x)=x^3+x;;\forall y\in\mathbb R\ \exists!x\in\mathbb R\ f(x)=y	真	
+748	関係と写像	f(x)=x^3-3x;;\forall y\in\mathbb R\ \exists!x\in\mathbb R\ f(x)=y	偽	
+749	関係と写像	f(x)=e^x;;\forall y>0\ \exists!x\in\mathbb R\ f(x)=y	真	
+750	関係と写像	f(x)=\sin x;;\forall y\in[-1,1]\ \exists x\in\mathbb R\ f(x)=y	真	
+751	関係と写像	f(x)=\sin x;;\forall y\in[-1,1]\ \exists!x\in\mathbb R\ f(x)=y	偽	
+752	関係と写像	R\circ R\subseteq R\Rightarrow R^{-1}\circ R^{-1}\subseteq R^{-1}	真	
+753	関係と写像	R\subseteq R^{-1}\Rightarrow R=R^{-1}	真	
+754	関係と写像	R\circ R\subseteq R\land R=R^{-1}\Rightarrow R\circ R=R	真	(x,y) と (y,x) から (x,x)
+755	関係と写像	R\subseteq S\land S\subseteq T\Rightarrow R\circ R\subseteq T\circ T	真	
+756	関係と写像	R\circ R^{-1}\subseteq R	偽	
+757	関係と写像	(R\cup R^{-1})^{-1}=R\cup R^{-1}	真	
+758	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid m+n\text{ は偶数}\};;R\circ R=R	真	
+759	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid 2\mid m+n\};;R\circ R=R	真	
+760	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid m+n=0\};;R\circ R=R	偽	
+761	関係と写像	R=\{(m,n)\in\mathbb Z^2\mid m+n=0\};;R\circ R=\{(m,n)\in\mathbb Z^2\mid m=n\}	真	
+762	関係と写像	R=\{(m,n)\in\mathbb N^2\mid m<n\};;R\circ R=\{(m,n)\in\mathbb N^2\mid m+1<n\}	真	
+763	関係と写像	R=\{(m,n)\in\mathbb N^2\mid n=m+1\};;R\circ R\subseteq\{(m,n)\in\mathbb N^2\mid m<n\}	真	
+764	関係と写像	a\sim b\Leftrightarrow 2\mid a+b;;[0]\cup[1]=\mathbb Z	真	
+765	関係と写像	a\sim b\Leftrightarrow 2\mid a+b;;[0]=\{2k\mid k\in\mathbb Z\}	真	
+766	関係と写像	a\sim b\Leftrightarrow 2\mid a+b;;[1]=\{2k\mid k\in\mathbb Z\}	偽	
+767	関係と写像	x\sim y\Leftrightarrow x-y\in\mathbb Q;;[0]=\mathbb Q	真	
+768	関係と写像	x\sim y\Leftrightarrow x-y\in\mathbb Q;;[\sqrt2]=\mathbb Q	偽?	
+769	関係と写像	x\sim y\Leftrightarrow\sin x=\sin y;;[0]=\{\pi k\mid k\in\mathbb Z\}	真	
+770	関係と写像	f(x)=5-2x;;f^{-1}(x)=\frac{5-x}2	真	
+771	関係と写像	f(x)=5-2x;;f^{-1}(x)=\frac{x-5}2	偽	
+772	関係と写像	f(x)=\frac{x}{x+1};;f^{-1}(x)=\frac{x}{1-x}	真	
+773	関係と写像	f(x)=\frac{x}{x+1};;f^{-1}(x)=\frac{x}{1+x}	偽	
+774	関係と写像	f(x)=2^x;;f^{-1}(x)=\log_2x	真	
+775	関係と写像	f(x)=x^2+1;;g(x)=\sqrt{x-1};;f\circ g=\operatorname{id}	真	
+776	関係と写像	f(x)=x^2+1;;g(x)=\sqrt{x-1};;g\circ f=\operatorname{id}	偽	
+777	関係と写像	f(x)=\tan x;;g(x)=\arctan x;;f\circ g=\operatorname{id}	真?	
+778	関係と写像	f(x)=\tan x;;g(x)=\arctan x;;g\circ f=\operatorname{id}	偽	tan は周期がある
+779	最大最小	\max_{|z|\le1}|e^z|=e	真	
+780	最大最小	\max_{|z|\le1}|e^z|=1	偽	
+781	最大最小	\min_{|z|\le1}|e^z|=\frac1e	真	
+782	最大最小	\max_{|z|\le2}|e^z|=e^2	真	
+783	最大最小	\max_{|z|=1}|z^2+1|=2	真	
+784	最大最小	\max_{|z|=1}|z^2+1|=1	偽	
+785	最大最小	\max_{|z|\le1}|z^2+z|=2	真	
+786	最大最小	\max_{|z|=1}|z-2|=3	真	
+787	最大最小	\min_{|z|=1}|z-2|=1	真	
+788	最大最小	\max_{|z|\le1}|\sin z|=\sinh1	真	z = i
+789	最大最小	\max_{|z|\le1}|\sin z|=\sin1	偽	
+790	最大最小	\max_{x^2+y^2=1}x^2y=\frac2{3\sqrt3}	真	
+791	最大最小	\max_{x^2+y^2=1}x^2y=\frac12	偽	
+792	最大最小	\max_{x^2+y^2=3}x^2y=2	真	
+793	最大最小	\max_{x^2+y^2=3}x^2y=3	偽	
+794	最大最小	\max_{x+y=1,\ x\ge0,\ y\ge0}x^2y=\frac4{27}	真	
+795	最大最小	\max_{x+y=1,\ x\ge0,\ y\ge0}x^2y=\frac18	偽	
+796	最大最小	\max_{x+y=3,\ x\ge0,\ y\ge0}x^2y=4	真	
+797	最大最小	\max_{x^2+y^2\le1}(x+2y)=\sqrt5	真	
+798	最大最小	\max_{x^2+y^2\le1}(x+2y)=3	偽	
+799	最大最小	\min_{x^2+y^2\le1}(x+2y)=-\sqrt5	真	
+800	最大最小	\max_{x^2+y^2+z^2=1}xyz=\frac1{3\sqrt3}	真	
+801	最大最小	\max_{x^2+y^2+z^2=1}xyz=\frac13	偽	
+802	最大最小	\min_{xy=1,\ x>0}(x+y)=2	真	
+803	最大最小	\min_{xy=1,\ x>0}(x+y)=1	偽	
+804	最大最小	\min_{x+y=1}(x^2+y^2)=\frac12	真	
+805	最大最小	\min_{x+y=1}(x^2+y^2)=1	偽	
+806	最大最小	\sup(A\cup B)=\max(\sup A,\sup B)	真	
+807	最大最小	\sup(A\cup B)=\sup A+\sup B	偽	
+808	最大最小	\sup(A+B)=\sup A+\sup B	真	
+809	最大最小	\sup(-A)=-\inf A	真	
+810	最大最小	\sup(-A)=-\sup A	偽	
+811	最大最小	\inf(A\cup B)=\min(\inf A,\inf B)	真	
+812	最大最小	\sup(A\cap B)=\min(\sup A,\sup B)	偽	
+813	最大最小	A\subseteq B\Rightarrow\sup A\le\sup B	真	
+814	最大最小	A\subseteq B\Rightarrow\inf A\le\inf B	偽	
+815	最大最小	\sup\{\frac n{n+1}\mid n\in\mathbb N\}=1	真	
+816	最大最小	\max\{\frac n{n+1}\mid n\in\mathbb N\}=1	偽	
+817	最大最小	\inf\{\frac1n\mid n\in\mathbb N\}=0	真	
+818	最大最小	\min\{\frac1n\mid n\in\mathbb N\}=0	偽	
+819	最大最小	\sup\{x\in\mathbb Q\mid x^2<2\}=\sqrt2	真	
+820	最大最小	\sup\{x\in\mathbb Q\mid x^2<2\}=\frac32	偽	
+821	最大最小	\sup\{(-1)^n(1-\frac1n)\mid n\in\mathbb N\}=1	真	
+822	最大最小	\inf\{(-1)^n(1-\frac1n)\mid n\in\mathbb N\}=0	偽	-1
+823	最大最小	\sup_{x\in\mathbb R}\frac x{1+x^2}=\frac12	真	
+824	最大最小	\sup_{x\in\mathbb R}\frac x{1+x^2}=1	偽	
+825	最大最小	\sup_{x>0}(f(x)+g(x))\le\sup_{x>0}f(x)+\sup_{x>0}g(x)	真	
+826	最大最小	\sup_{x>0}(f(x)+g(x))=\sup_{x>0}f(x)+\sup_{x>0}g(x)	偽	
+827	最大最小	f(x)=x^2-2x;;\sup f([0,3])=3	真	
+828	最大最小	f(x)=x^2-2x;;\inf f([0,3])=0	偽	-1
+829	最大最小	f(x)=x^2-2x;;\sup f([0,3])=f(\sup[0,3])	真	
+830	最大最小	f(x)=x^2-2x;;\min_{0\le x\le3}f(x)=-1	真	
+831	最大最小	\min_x\max_y(x^2-y^2)=0	真	
+832	最大最小	\max_{0\le x\le1}\min_{0\le y\le1}(x-y)^2=\frac14	偽	min は 0
+833	最大最小	\min_{0\le x\le1}\max_{0\le y\le1}(x-y)^2=\frac14	真	
+834	最大最小	\max_{|z|\le1}|\cos z|=\cosh1	真	
+835	最大最小	\max_{|z|\le1}|\cos z|=1	偽	
+836	最大最小	\max_{|z|\le2}|\sin z|=\sinh2	真	
+837	最大最小	\max_{|z|=1}|z^2-1|=2	真	
+838	最大最小	\max_{|z|\le1}|z^2-1|=2	真	
+839	最大最小	\max_{|z|\le1}|z^2-1|=1	偽	
+840	最大最小	\min_{|z|=1}|z^2+1|=0	真	
+841	最大最小	\min_{|z|=1}|z^2+1|=2	偽	
+842	最大最小	\max_{|z|=1}|z-i|=2	真	
+843	最大最小	\max_{|z|=1}|z-i|=\sqrt2	偽	
+844	最大最小	\max_{|z|\le1}|z^3+3z|=4	真	
+845	最大最小	\max_{|w|\le1}|e^{w^2}|=e	真	
+846	最大最小	\max_{|z|\le1}|e^{iz}|=e	真	
+847	最大最小	\max_{|z|\le1}|e^{iz}|=1	偽	
+848	最大最小	\max_{|z|\le1}|e^{-z^2}|=e	真	
+849	最大最小	\max_{|z|\le1}|e^{-z^2}|=1	偽	
+850	最大最小	\max_{|z|\le1}\operatorname{Re}z=1	真	
+851	最大最小	\max_{|z|\le1}\operatorname{Im}(z^2)=1	真	
+852	最大最小	\max_{|z|\le1}\operatorname{Im}(z^2)=0	偽	
+853	最大最小	\max_{|z|\le1}|\frac1{z-2}|=1	真	
+854	最大最小	\max_{|z|\le1}|\frac1{z^2-2}|=1	真	
+855	最大最小	\max_{|z-1|\le1}|z|=2	真	
+856	最大最小	\max_{|z-1|\le1}|e^z|=e^2	真	
+857	最大最小	\min_{|z|\le1}|e^{z}|=1	偽	
+858	最大最小	\max_{|z|\le1}|az+b|=|a|+|b|	真	
+859	最大最小	\sup_{|z|<1}|z^2-1|=2	真	
+860	最大最小	\sup_{|z|<1}|\sin z|=\sinh1	真	
+861	最大最小	f(z)=\sin z;;\max_{|z|\le1}|f(z)|=\sinh1	真	
+862	最大最小	f(z)=z^2-1;;\max_{|z|\le1}|f(z)|=2	真	
+863	最大最小	f(z)=z^2-1;;\max_{|z|\le1}|f(z)|=1	偽	
+864	最大最小	\max_{x^2+y^2=1}xy=\frac12	真	
+865	最大最小	\max_{x^2+y^2=1}xy^2=\frac2{3\sqrt3}	真	
+866	最大最小	\max_{x^2+y^2=1}x^3y=\frac{3\sqrt3}{16}	真	
+867	最大最小	\max_{x^2+y^2=1}x^3y=\frac13	偽	0.3248
+868	最大最小	\max_{x^2+y^2=1}(x+y)=\sqrt2	真	
+869	最大最小	\max_{x^2+y^2=1}(3x+4y)=5	真	
+870	最大最小	\max_{x^2+y^2=1}(3x+4y)=7	偽	
+871	最大最小	\min_{x^2+y^2=1}x^2y=-\frac2{3\sqrt3}	真	
+872	最大最小	\max_{a^2+b^2=2}ab^2=\frac{4\sqrt6}9	真	(2/3√3)·2√2
+873	最大最小	\max_{x^2+y^2+z^2=1}(x+y+z)=\sqrt3	真	
+874	最大最小	\max_{x^2+y^2+z^2=1}x^2yz=\frac18	真	
+875	最大最小	\max_{x^2+y^2+z^2=1}x^2yz=\frac19	偽	
+876	最大最小	\max_{x^4+y^4=1}(x^2+y^2)=\sqrt2	真	
+877	最大最小	\max_{x^4+y^4=1}(x+y)=\sqrt[4]8	真	
+878	最大最小	\max_{x+y+z=6,\ x,y,z\ge0}xyz=8	真	
+879	最大最小	\max_{x+y+z=6,\ x,y,z\ge0}xyz=9	偽	
+880	最大最小	\max_{x>0}\frac{\ln x}x=\frac1e	真	
+881	最大最小	\max_{x>0}\frac{\ln x}x=\frac12	偽	
+882	最大最小	\max_{x\in\mathbb R}xe^{-x^2}=\frac1{\sqrt{2e}}	真	
+883	最大最小	\min_{x>0}(x+\frac4x)=4	真	
+884	最大最小	\min_{x>0}(x+\frac4x)=2	偽	
+885	最大最小	\sup(A\cup B\cup C)=\max(\sup A,\sup B,\sup C)	真	
+886	最大最小	\inf(A+B)=\inf A+\inf B	真	
+887	最大最小	\sup(A-B)=\sup A-\inf B	真	
+888	最大最小	\sup(A-B)=\sup A-\sup B	偽	
+889	最大最小	\sup(2A)=2\sup A	真	
+890	最大最小	\sup(-2A)=-2\sup A	偽	
+891	最大最小	\inf(-A)=-\sup A	真	
+892	最大最小	\inf A\le\sup A	真	
+893	最大最小	\sup(A\cap B)\le\min(\sup A,\sup B)	真	
+894	最大最小	\inf(A\cap B)\ge\max(\inf A,\inf B)	真	
+895	最大最小	\sup A\le\sup B\Rightarrow A\subseteq B	偽	
+896	最大最小	A\subseteq B\Rightarrow\inf B\le\inf A\le\sup A\le\sup B	真	
+897	最大最小	f(x)=x^2;;\sup f((0,2))=4	真	
+898	最大最小	f(x)=x^2;;\max f([-1,2])=4	真	
+899	最大最小	f(x)=x^2;;\inf f((0,2))=0	真	
+900	最大最小	f(x)=\sin x;;\sup f([0,\frac\pi4])=\frac{\sqrt2}2	真	
+901	最大最小	f(x)=\sin x;;\sup f([0,\frac\pi4])=1	偽	
+902	最大最小	f(x)=x^2;;\sup f((0,2))=f(\sup(0,2))	真	
+903	最大最小	f(x)=-x;;\sup f([0,1])=f(\sup[0,1])	偽	
+904	最大最小	\sup_{x\in[0,1]}(x-x^2)=\frac14	真	
+905	最大最小	\sup\{x\mid x^2<2\}=\sqrt2	真	
+906	最大最小	\max\{x\mid x^2<2\}=\sqrt2	偽	
+907	最大最小	\sup\{x+y\mid x^2+y^2<1\}=\sqrt2	真	
+908	最大最小	\inf\{x^2+y^2\mid x+y=1\}=\frac12	真	
+909	最大最小	\sup\{\frac1m+\frac1n\mid m,n\in\mathbb N\}=2	真	
+910	最大最小	\inf\{\frac1m+\frac1n\mid m,n\in\mathbb N\}=0	真	
+911	最大最小	\sup\{\frac mn\mid m,n\in\mathbb N,\ m<n\}=1	真	
+912	最大最小	\sup\{\frac mn\mid m,n\in\mathbb N,\ m<n\}=2	偽	
+913	最大最小	\sup\{\sin n\mid n\in\mathbb N\}=1	真	
+914	最大最小	\sup\{1-\frac1{n^2}\mid n\in\mathbb N\}=1	真	
+915	最大最小	\inf\{1-\frac1{n^2}\mid n\in\mathbb N\}=0	真	
+916	最大最小	\max_{|z|\le3}|e^z|=e^3	真	
+917	最大最小	\max_{|z|\le1}|e^{2z}|=e^2	真	
+918	最大最小	\max_{|z|\le1}|e^{2z}|=e	偽	
+919	最大最小	\max_{|z|\le1}|ze^z|=e	真	
+920	最大最小	\max_{|z|\le1}|e^z+1|=e+1	真	
+921	最大最小	\max_{|z|\le1}|z^2+2z+3|=6	真	
+922	最大最小	\max_{|z|\le1}|z^2+2z+3|=5	偽	
+923	最大最小	\max_{|z|=2}|z^2-4|=8	真	
+924	最大最小	\min_{|z|=2}|z^2-4|=0	真	
+925	最大最小	\min_{|z|=2}|z^2+1|=3	真	
+926	最大最小	\min_{|z|=2}|z^2+1|=5	偽	
+927	最大最小	\max_{|z|\le1}|\cosh z|=\cosh1	真	
+928	最大最小	\max_{|z|\le1}|\sin z|^2=\sinh^21	真	
+929	最大最小	\max_{|z|=1}|z^2+z+1|=3	真	
+930	最大最小	\min_{|z|=1}|z^2+z+1|=0	真	
+931	最大最小	\max_{|z|=1}|z^2-z+1|=3	真	
+932	最大最小	\max_{|z-i|\le1}|z|=2	真	
+933	最大最小	\min_{|z-3|\le1}|z|=2	真	
+934	最大最小	\min_{|z-3|\le1}|z|=3	偽	
+935	最大最小	\max_{|z-1|=1}|z^2|=4	真	
+936	最大最小	\max_{|z|\le1}\operatorname{Re}(e^z)=e	真	
+937	最大最小	\max_{|z|\le1}\operatorname{Re}(z^3)=1	真	
+938	最大最小	\min_{|z|\le1}\operatorname{Re}(z^2)=-1	真	
+939	最大最小	\min_{|z|\le1}\operatorname{Re}(z^2)=0	偽	
+940	最大最小	\max_{|z|\le1}|z|^2=1	真	
+941	最大最小	\max_{x^2+y^2=1}xy^3=\frac{3\sqrt3}{16}	真	
+942	最大最小	\max_{x^2+y^2\le4}xy=2	真	
+943	最大最小	\max_{x^2+y^2=1}(x^4+y^4)=1	真	
+944	最大最小	\min_{x^2+y^2=1}(x^4+y^4)=\frac12	真	
+945	最大最小	\max_{x^2+y^2=1}(x^3+y^3)=1	真	
+946	最大最小	\max_{x^2+y^2=1}(x^3+y^3)=\sqrt2	偽	
+947	最大最小	\max_{x^2+4y^2=4}xy=1	真	
+948	最大最小	\max_{x^2+4y^2=4}xy=2	偽	
+949	最大最小	\max_{x^2+y^2+z^2\le1}(x+2y+2z)=3	真	
+950	最大最小	\max_{x^2+y^2+z^2\le1}(x+2y+2z)=5	偽	
+951	最大最小	\max_{x+y=1,\ x,y\ge0}xy^2=\frac4{27}	真	
+952	最大最小	\min_{x>0,y>0,xy=4}(x+y)=4	真	
+953	最大最小	\sup_{x\in\mathbb R}\arctan x=\frac\pi2	真	
+954	最大最小	\max_{x\in\mathbb R}\arctan x=\frac\pi2	偽?	「最大値（最小値）は無い」と案内する
+955	最大最小	\sup_{x\in[0,1)}x^2=1	真	
+956	最大最小	\max_{x\in[0,1)}x^2=1	偽?	「最大値（最小値）は無い」と案内する
+957	最大最小	\sup_{x\in[0,1]}(f(x)+g(x))\le\sup_{x\in[0,1]}f(x)+\sup_{x\in[0,1]}g(x)	真	
+958	最大最小	\sup_{x\in[0,1]}(f(x)-g(x))=\sup_{x\in[0,1]}f(x)-\inf_{x\in[0,1]}g(x)	偽	
+959	最大最小	\inf_{x>0}(f(x)+g(x))\ge\inf_{x>0}f(x)+\inf_{x>0}g(x)	真	
+960	最大最小	\sup_{x>0}(-f(x))=-\inf_{x>0}f(x)	真	
+961	最大最小	\sup_{x>0}2f(x)=2\sup_{x>0}f(x)	真	
+962	最大最小	\sup A<\inf B\Rightarrow A\cap B=\emptyset	真	
+963	最大最小	\inf(A\cup B)\le\inf A	真	
+964	最大最小	\sup(A+B)\le\sup A+\sup B	真	
+965	最大最小	\sup(3A)=3\sup A	真	
+966	最大最小	\max(A\cup B)=\max(\max A,\max B)	真	
+967	最大最小	\sup\{\frac{n-1}{n+1}\mid n\in\mathbb N\}=1	真	
+968	最大最小	\inf\{\frac{n-1}{n+1}\mid n\in\mathbb N\}=0	真	
+969	最大最小	\sup\{n^2-6n\mid n\in\mathbb N\}=\infty	真	
+970	最大最小	\min\{n^2-6n\mid n\in\mathbb N\}=-9	真	
+971	最大最小	\max\{x\in\mathbb Z\mid x^2\le10\}=3	真	
+972	最大最小	\sup\{x\in\mathbb R\mid x^3-x\le0\}=1	真	
+973	最大最小	f(x)=x^2-4x;;\min f([0,3])=-4	真	
+974	最大最小	f(x)=x^2-4x;;\max f([0,3])=0	真	
+975	最大最小	f(x)=x^2-4x;;f([0,3])=[-4,0]	真	
+976	最大最小	f(x)=x^2-4x;;f([0,3])=[-3,0]	偽	
+977	最大最小	f(x)=e^{-x};;\inf f([0,\infty))=0	真	
+978	最大最小	f(x)=e^{-x};;\min f([0,\infty))=0	偽?	「最大値（最小値）は無い」と案内する
+979	最大最小	\max_{|z|\le1}|e^{z}-1|=e-1	真	
+980	最大最小	\max_{|z|\le1}|e^{z}-1|=1	偽	
+981	最大最小	\max_{|z|\le2}|z^2-2z|=8	真	
+982	最大最小	\max_{|z|\le2}|z^2-2z|=0	偽	
+983	最大最小	\max_{|z|\le1}|z^4+1|=2	真	
+984	最大最小	\max_{|z|\le1}|z^4-1|=2	真	
+985	最大最小	\min_{|z|\le1}|z^4+1|=0	真	
+986	最大最小	\min_{|z|=1}|z^4+2|=1	真	
+987	最大最小	\max_{|z|=1}|z^2+iz|=2	真	
+988	最大最小	\max_{|z|=1}|2z+3i|=5	真	
+989	最大最小	\min_{|z|=1}|2z+3i|=1	真	
+990	最大最小	\min_{|z|\le1}|2z+i|=0	真	
+991	最大最小	\min_{|z|=1}|2z+i|=0	偽	1
+992	最大最小	\max_{|z|\le1}|e^{iz}+e^{-iz}|=e+\frac1e	真?	
+993	最大最小	\max_{|z|\le1}|z\sin z|=\sinh1	真	
+994	最大最小	\max_{|z|\le1}|\frac{1}{3-z}|=\frac12	真	
+995	最大最小	\min_{|z|\le1}|\frac{1}{3-z}|=\frac14	真	
+996	最大最小	\max_{|z|\le1}|\frac{z+1}{3-z}|=1	真	
+997	最大最小	\max_{|z|\le1}|\frac{z+1}{3+z}|=1	偽?	
+998	最大最小	\max_{|z-2|\le1}|z^2|=9	真	
+999	最大最小	\max_{|z-2|\le1}|z^2-1|=8	真	
+1000	最大最小	\max_{|z|\le1}|\tan z|=\tan1	真	
+1001	最大最小	\max_{|z|\le1}|\cos z-1|=\cosh1-1	真	
+1002	最大最小	\max_{|z|\le1}\operatorname{Im}(z^3)=1	真	
+1003	最大最小	\min_{|z|\le1}\operatorname{Im}(z)=-1	真	
+1004	最大最小	\sup_{|z|<2}|z^3|=8	真	
+1005	最大最小	\max_{|z|=1}|z+\frac1z|=2	真?	
+1006	最大最小	\max_{|z|=1}|z^3-z|=2	真	
+1007	最大最小	\max_{|z|=1}|z^2+z-1|=\sqrt5	真?	
+1008	最大最小	\max_{|z|=1}|z^2+z-1|=3	偽?	
+1009	最大最小	\max_{x^2+y^2=1}(x^2+xy)=\frac{1+\sqrt2}2	真	
+1010	最大最小	\max_{x^2+y^2=1}(x^2+xy)=1	偽	
+1011	最大最小	\max_{x^2+y^2=1}|x+y|=\sqrt2	真	
+1012	最大最小	\max_{x^4+y^4=1}xy=\frac{\sqrt2}2	真	
+1013	最大最小	\max_{x^4+y^4=1}xy=\frac12	偽	
+1014	最大最小	\max_{x^2+2y^2=3}xy=\frac{3\sqrt2}4	真	
+1015	最大最小	\max_{x^2+2y^2=3}x^2y=\sqrt2	真	
+1016	最大最小	\min_{x^2+2y^2=3}x^2y=-\sqrt2	真	
+1017	最大最小	\min_{x^2+2y^2=3}x^2y=0	偽	
+1018	最大最小	\max_{x^2+y^2=1}x^2y^2=\frac14	真	
+1019	最大最小	\min_{x^2+y^2=1}x^2y^2=0	真	
+1020	最大最小	\max_{x^6+y^6=2}(x+y)=2	真	
+1021	最大最小	\max_{x^2+y^2\le1}(x^2+y^2+3)=4	真	
+1022	最大最小	\max_{|x|+|y|\le1}(x+y)=1	真	
+1023	最大最小	\max_{|x|+|y|\le1}(x^2+y^2)=1	真	
+1024	最大最小	\max_{|x|+|y|\le1}(x^2+y^2)=\frac12	偽	
+1025	最大最小	\sup_{x>0}(f(x)g(x))\le\sup_{x>0}f(x)\sup_{x>0}g(x)	偽?	
+1026	最大最小	\sup_{x>0}|f(x)+g(x)|\le\sup_{x>0}|f(x)|+\sup_{x>0}|g(x)|	真?	
+1027	最大最小	\sup(A\cup B)\ge\sup A	真	
+1028	最大最小	\sup(A\cap B)=\sup A\Rightarrow A\subseteq B	偽	
+1029	最大最小	\inf A\le\inf B\land\sup B\le\sup A\Rightarrow B\subseteq A	偽	
+1030	最大最小	\max(A+B)=\max A+\max B	真	
+1031	最大最小	\min(A\cup B)=\min(\min A,\min B)	真	
+1032	最大最小	\sup\{n\mid n\in\mathbb N\}=\infty	真	
+1033	最大最小	\sup\{\frac{n^2}{n+1}\mid n\in\mathbb N\}=\infty	真	
+1034	最大最小	\sup\{\frac{n}{n+1}\mid n\in\mathbb N\}=\infty	偽	
+1035	最大最小	\inf\{-n^2\mid n\in\mathbb N\}=-\infty	真	
+1036	最大最小	f(x)=\frac1x;;\sup f([1,2])=1	真	
+1037	最大最小	f(x)=\frac1x;;\inf f([1,\infty))=0	真	
+1038	最大最小	f(x)=x^3-3x;;\max f([-2,2])=2	真	
+1039	最大最小	f(x)=x^3-3x;;\min f([0,2])=-2	真	
+1040	最大最小	f(x)=x^3-3x;;\min f([0,2])=0	偽	

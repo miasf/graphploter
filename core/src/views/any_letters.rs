@@ -11,7 +11,7 @@
 //! - 真は証明（場合が有限個になる形にして全部調べる）、偽は反例つき。どちらも言えなければ、決められないと答える
 //! - 行で決めた名前が 1 つでもあれば、ここでは見ない（今までの道）。∪・∩・⊆ だけの文は `unnamed_sets.rs`
 //! - 判定の芯は文字列だけを受ける。[`row`] は行の全部で呼ばれるので、記号を見て先に帰る
-//! - テストは `core/tests/any_letters.rs`
+//! - テストは `core/tests/sets_logic_topology.rs`
 
 use super::{Row, Shaped};
 use crate::scene::Scene;
