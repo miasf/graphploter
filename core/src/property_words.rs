@@ -22,6 +22,7 @@ use crate::parser::Expr;
 use crate::views::set_of_sets::{bare, braced, matching, outside, split};
 
 mod analysis;
+pub(crate) use analysis::not_solvable;
 mod curves;
 mod formulas;
 mod graphs;

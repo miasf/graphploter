@@ -110,6 +110,9 @@ check('包含写像', isCompanionRow(latexToText(R`\iota:\partial M\hookrightarr
 // 決めていない行列の宣言と、その仮定（ほかの等式を、どの行列でもの文と読む。core/src/matrix_letters.rs）
 for (const [latex, want] of [
   [R`A,B\in M_2(\mathbb{R})`, true],
+  [R`A,B\in SO(2)`, true],
+  [R`A\in GL_n(\mathbb{R})`, true],
+  [R`A,B\in O(n)`, true],
   [R`P\in\mathbb{R}^{2\times3}`, true],
   [R`P\in M_{2,3}(\mathbb{R}),Q\in M_2(\mathbb{C})`, true],
   [R`A^{\mathsf{T}}=A`, true],

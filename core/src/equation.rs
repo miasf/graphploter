@@ -1504,6 +1504,7 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
         }
         _ => read,
     };
+    let read = everywhere(source, params, space, read);
     let mut plot = read.map_err(|e| crate::generic::atoms::shown(&e))?;
     // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
     crate::generic::atoms::checked()?;
@@ -1531,6 +1532,46 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
         crate::expand::set_kind(k);
     }
     Ok(plot)
+}
+
+/// 図の描けない主張 $\lvert z+w\rvert=\lvert z\rvert+\lvert w\rvert$（宣言した複素数が 2 つ以上）と、コーシー・リーマンの式
+/// $u_x=v_y\land u_y=-v_x$ は、「どの点でも」の文として決まるなら、その答えに
+fn everywhere(source: &str, params: &Params, space: &Space, read: Result<Plot, String>) -> Result<Plot, String> {
+    if source.starts_with('@') && !source.starts_with("@diff(") || source.contains(['⇒', '⇔', '∨', '¬', '⦃', '∣', ';']) {
+        return read;
+    }
+    let ask = match &read {
+        Err(e) if e.starts_with("宣言 ") && e.contains("次元を") => {
+            let names: Vec<String> = e.trim_start_matches("宣言 ").split('∈').next().unwrap_or("").split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+            let given = crate::declare::given_line(source).unwrap_or_else(|| source.to_string());
+            let source = given.as_str();
+            // どの文字も左右の両方にある等式・不等式だけ（1 つの文字を決める式ではない）
+            let at = source.find(['=', '<', '>', '≤', '≥']);
+            let both = |n: &String| at.is_some_and(|at| crate::generic::uses(&source[..at], n) && crate::generic::uses(&source[at..].trim_start_matches(['=', '<', '>', '≤', '≥']), n));
+            if names.len() < 2 || !names.iter().all(both) {
+                return read;
+            }
+            names.iter().map(|n| format!("@forall({n}∈ℂ) ")).collect::<String>() + source
+        }
+        _ => {
+            let partial = (source.contains("_(x)") || source.contains("@diff(x)")) && (source.contains("_(y)") || source.contains("@diff(y)"));
+            let told = crate::expand::kind_label().is_some_and(|k| k.contains('真') || k.contains('偽')) || crate::expand::noted(&|n| n.contains("恒等式"));
+            let parts = crate::views::set_of_sets::split(source, |c| matches!(c, '∧' | ','));
+            // 片側が数だけの式 u_x=0, u_y=0 は、点を求める連立方程式
+            let claims = |p: &&str| p.split_once('=').is_some_and(|(l, r)| [l, r].iter().all(|s| s.contains(|c: char| c.is_alphabetic())));
+            if !partial || told || parts.len() < 2 || source.contains(['<', '>', '≤', '≥', '≠']) || !parts.iter().all(claims) || params.contains_key("x") || params.contains_key("y") {
+                return read;
+            }
+            format!("@forall(x) @forall(y) {}", parts.iter().map(|p| p.trim()).collect::<Vec<_>>().join("∧"))
+        }
+    };
+    let decided = |k: Option<String>| k.is_some_and(|k| k.starts_with("成り立"));
+    if crate::expand::isolated(|| compile_named(&ask, params, space).is_ok() && decided(crate::expand::kind_label())) {
+        crate::expand::clear_kind();
+        crate::expand::clear_notes();
+        return compile_named(&ask, params, space);
+    }
+    read
 }
 
 /// [`compile_with`] の、文字の元の名前を戻す前

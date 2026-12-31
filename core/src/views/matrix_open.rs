@@ -296,6 +296,50 @@ fn complement(cs: &[char], k: usize) -> Option<(String, usize)> {
 
 /// 大きさを書かないベクトルの範囲
 fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
+    let whole = unranged(line, sizes);
+    let line = whole.as_deref().unwrap_or(line);
+    // 2 つ目からの ∀・∃ も
+    match ranged_once(line, sizes) {
+        Some(t) => Some(ranged(&t, sizes).unwrap_or(t)),
+        None => whole,
+    }
+}
+
+/// 範囲を書かない `@exists(v) v≠0∧Av=3v` の v に、範囲 ℝ を補う（行列に掛かる文字だけ。後で ℝⁿ にする）
+fn unranged(line: &str, sizes: &Sizes) -> Option<String> {
+    for q in ["@forall(", "@exists("] {
+        for (at, _) in line.match_indices(q) {
+            let rest = &line[at + q.len()..];
+            let Some((v, body)) = rest.split_once(')') else { continue };
+            if v.chars().count() != 1 || !v.starts_with(|c: char| c.is_ascii_lowercase()) || without_nonzero(body, v) == body {
+                continue;
+            }
+            let t = format!("{}{q}{v}∈ℝ){body}", &line[..at]);
+            if ranged_once(&t[at..], sizes).is_some() {
+                return Some(t);
+            }
+        }
+    }
+    None
+}
+
+/// `v≠0` を除いた文（`Av≠0` の中の `v≠0` は残す）
+fn without_nonzero(body: &str, v: &str) -> String {
+    let mark = format!("{v}≠0");
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some(at) = rest.find(&mark) {
+        let before = rest[..at].chars().next_back().or(out.chars().next_back());
+        out.push_str(&rest[..at]);
+        if before.is_some_and(|c| c.is_alphanumeric() || matches!(c, ')' | '}' | '_' | '+' | '-' | '*')) {
+            out.push_str(&mark);
+        }
+        rest = &rest[at + mark.len()..];
+    }
+    out + rest
+}
+
+fn ranged_once(line: &str, sizes: &Sizes) -> Option<String> {
     let space = |n: usize| vec!["[-∞,∞]"; n].join("×");
     // 名前の直後に行列が左から掛かっている所 `A x`・`(A-4I)x`
     let acted = |body: &str, v: &str| -> Option<usize> {
@@ -311,24 +355,27 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
             sizes.of(&t).map(|s| s.1).filter(|n| *n >= 2)
         })
     };
-    // 片側だけに行列のある等式・不等式 `Av=3v`・`Ax≠0`（0 を除いた範囲のとき）
+    // 片側だけに行列のある等式 `Av=3v`・`Ax≠0`（数 x の `Ax=xA` は、どちらの側も行列）
     let vector = |body: &str, v: &str| {
         let matrix = |s: &str| s.chars().any(|c| c.is_ascii_uppercase() && sizes.of(&c.to_string()).is_some());
-        crate::views::set_of_sets::split(body, |c| matches!(c, '∧' | '∨' | '⇒' | '⇔')).iter().any(|p| match crate::views::set_of_sets::split(p, |c| matches!(c, '=' | '≠'))[..] {
-            [l, r] => matrix(l) != matrix(r) && acted(&format!(" {p}"), v).is_some(),
+        body.split(['∧', '∨', '⇒', '⇔']).any(|p| match p.split(['=', '≠']).collect::<Vec<_>>()[..] {
+            [l, r] => matrix(l) != matrix(r) && acted(&format!(" {l}"), v).or_else(|| acted(&format!(" {r}"), v)).is_some(),
             _ => false,
         })
     };
-    let heads = ["@forall(", "@exists("].into_iter().flat_map(|q| line.match_indices(q).map(move |(at, _)| (q, at)));
-    for (q, at) in heads {
+    for (q, at) in ["@forall(", "@exists("].into_iter().flat_map(|q| line.match_indices(q).map(move |(at, _)| (q, at))) {
         let rest = &line[at + q.len()..];
         let Some((v, after)) = rest.split_once('∈') else { continue };
         let single = v.chars().count() == 1 || v.starts_with("{vec_") && v.ends_with('}');
+        // 範囲を書かない ∃v (v ≠ 0 ∧ Av = 3v)
         let Some(tail) = after.strip_prefix('ℝ').filter(|t| t.starts_with([')', '∖']) && single) else { continue };
         let Some(close) = tail.find(')').filter(|_| !tail.starts_with("∖⦃(")) else { continue };
         let body = &tail[close + 1..];
         // 数 x と行列の積 Ax は行列なので、x が行列に掛かって数になる x^⊤Ax・行列の値の等式だけ
-        if !body.contains(&format!("{v}^(T)")) && !(tail.starts_with("∖⦃0⦄") && vector(body, v)) {
+        // A v = 3v の v は、0 でないと書いてあるか、両辺にあるとき
+        let rest = without_nonzero(body, v);
+        let nonzero = tail.starts_with('∖') || rest != body;
+        if !body.contains(&format!("{v}^(T)")) && !(nonzero && vector(&rest, v)) {
             continue;
         }
         if let Some(n) = acted(&format!(" {body}"), v) {

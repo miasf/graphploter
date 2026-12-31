@@ -633,8 +633,33 @@ pub(super) fn coordinates(sheet: &mut Sheet, t: &str) -> Text {
     }
 }
 
+/// 解と初期値の文 $y'=y^2\land y(0)=1$: 等式を $\land$ でつないだだけなら、1 つずつ式の計算で（文字の無い等式も）。決まらなければ None
+fn joined_equations(sheet: &mut Sheet, text: &str, x: &str, body: &str) -> Text {
+    if !text.contains('∧') || text.contains(['⇒', '⇔', '∨', '¬', '<', '>', '≠', '≤', '≥', '∈', ',']) && !text.contains("@diff(") || text.contains(['⇒', '⇔', '∨', '¬', '<', '>', '≠', '≤', '≥', '∈']) || text.contains("@forall") || text.contains("@exists") {
+        return Ok(None);
+    }
+    let pairs: Option<Vec<(String, String)>> = split(text, |c| c == '∧').iter().map(|p| bare(p).split_once('=').filter(|(_, r)| !r.contains('=')).map(|(l, r)| (l.trim().to_string(), r.trim().to_string()))).collect();
+    let Some(pairs) = pairs else { return Ok(None) };
+    let mut letters = vec![x.to_string()];
+    // 決めた関数 x(t)=c cos t の式の中の c も
+    let mut texts: Vec<String> = pairs.iter().map(|(l, r)| format!("({l})-({r})")).collect();
+    for n in Scan::new(text).map(|s| s.names()).unwrap_or_default() {
+        texts.extend(sheet.page.function(&n).map(|f| f.1));
+    }
+    for t in &texts {
+        for n in Scan::new(t).map(|s| s.names()).unwrap_or_default() {
+            if n != "e" && n != "i" && n != "pi" && sheet.page.free(&n) && !letters.contains(&n) {
+                letters.push(n);
+            }
+        }
+    }
+    let guard = [body.to_string()];
+    let found = everywhere(sheet, &pairs, &letters, if body == "0" { &[] } else { &guard })?;
+    Ok(found.filter(|t| t.starts_with(VERDICT)))
+}
+
 /// 微分方程式として解く形（$x'=\dots$ か、最も高い階の導関数の 1 次式）でない等式 $\frac{y'}{x'}=2t$・$x'^2+x^2=1$ か
-fn not_solvable(t: &str) -> bool {
+pub(crate) fn not_solvable(t: &str) -> bool {
     // 添字の付いた c'^(i)c'^(j)・g_(ij) は、テンソルの式
     let index = |c: char| c.is_ascii_alphabetic() || c == '{';
     if t.contains('@') || t.contains("_(") || t.split("'^(").skip(1).any(|r| r.trim_start().starts_with(index)) || !outside(t, |c| c == ',').is_empty() {
@@ -692,6 +717,9 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
         if logic {
             let bound = [format!("@forall({x}"), format!("@exists({x}")].iter().any(|h| text.contains(h));
             sheet.note(format!("{0} は、一覧の {0} = {1} としました", crate::expand::screen_name(&y), show(&f.body)));
+            if let Some(a) = joined_equations(sheet, &text, &x, &g)? {
+                return Ok(Some(a));
+            }
             return Ok(Some(if bound { text } else { format!("@forall({x}) ({text})") }));
         }
         let Some((l, r)) = text.split_once('=').filter(|(_, r)| !r.contains('=') && !at) else { return Ok(None) };
@@ -745,6 +773,9 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
         let Some((l, r)) = out.split_once('=') else { return Ok(None) };
         let pair = [(l.trim().to_string(), r.trim().to_string())];
         return everywhere(sheet, &pair, &[arg], &[]);
+    }
+    if let Some(a) = joined_equations(sheet, &out, &arg, "0")? {
+        return Ok(Some(a));
     }
     let bound = [format!("@forall({arg}"), format!("@exists({arg}")].iter().any(|h| out.contains(h));
     Ok(Some(if bound { out } else { format!("@forall({arg}) ({out})") }))

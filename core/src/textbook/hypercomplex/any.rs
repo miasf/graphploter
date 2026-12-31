@@ -83,6 +83,16 @@ fn declaration(line: &str) -> Option<(Vec<Letter>, Vec<String>)> {
     Some((names.into_iter().map(|name| Letter { name, ..Letter::default() }).collect(), conditions))
 }
 
+/// 宣言の行 `p,q∈ℍ` の名前
+pub(super) fn declaration_names(line: &str) -> Option<Vec<String>> {
+    declaration(line).map(|(l, _)| l.into_iter().map(|l| l.name).collect())
+}
+
+/// 値を入れて調べる四元数（簡単なものから）
+pub(super) fn fresh_trials() -> Vec<[i64; 4]> {
+    vec![[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0], [-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, -1, 0], [1, 1, 0, 0], [0, 1, 1, 0], [2, 0, 0, 0], [0, 2, 0, 0], [1, 0, 1, 0], [1, 1, 1, 1], [1, 2, 0, -1]]
+}
+
 /// 括弧の外の字 `mark` で分ける
 fn split(text: &str, mark: char) -> Vec<String> {
     let (mut depth, mut out) = (0i32, vec![String::new()]);
@@ -517,7 +527,12 @@ pub(super) fn read(line: &str, page: &Page, notes: &mut Vec<String>) -> Read {
     let (conditions, conclusion) = match parts.as_slice() {
         [c] => (Vec::new(), c.clone()),
         [p, c] => (split(bare(p), '∧'), c.clone()),
-        _ => return unsure(""),
+        _ => {
+            if let Some(t) = super::logic::read(line, page, notes)? {
+                return Ok(Some(t));
+            }
+            return unsure("");
+        }
     };
     if let [p] = conditions.as_slice() {
         match zero_product(&letters, p, &conclusion) {
@@ -527,6 +542,12 @@ pub(super) fn read(line: &str, page: &Page, notes: &mut Vec<String>) -> Read {
                 return done(format!("成り立たない（偽）。反例: {shown}"));
             }
             None => {}
+        }
+    }
+    // ⇔・∨ のある文・二重の量化は、成分の実数の文で（[`super::logic`]）
+    if written && body.contains(['⇒', '⇔', '∨', '¬', '∈', '⦃', '@']) {
+        if let Some(t) = super::logic::read(line, page, notes)? {
+            return Ok(Some(t));
         }
     }
     if letters.iter().any(|l| l.exists) && !conditions.is_empty() || !conditions.iter().all(|c| restrict(&mut letters, c)) {

@@ -37,6 +37,22 @@ pub fn term_with(text: &str, params: &Params, free: &[String]) -> Result<(Term, 
 
 /// 読んだ式から（[`term_with`] と同じ）
 pub fn expr_with(e: &crate::parser::Expr, params: &Params, free: &[String]) -> Result<(Term, Assumptions), String> {
+    let first = read_with(e, params, free);
+    if first.is_ok() || free.iter().all(|n| params.contains_key(n)) {
+        return first;
+    }
+    // 決めた関数 x(t)=A cos ωt の式の中の ω も、文字のまま残す（スライダーの文字と同じ扱い）
+    let mut own = params.clone();
+    let defs = crate::expand::current_defs();
+    let inner: Vec<&String> = free.iter().filter(|n| !params.contains_key(*n) && defs.get(n).is_none()).collect();
+    drop(defs);
+    inner.iter().for_each(|n| {
+        own.insert((*n).clone(), num_complex::Complex64::new(1.0, 0.0));
+    });
+    read_with(e, &own, free).or(first)
+}
+
+fn read_with(e: &crate::parser::Expr, params: &Params, free: &[String]) -> Result<(Term, Assumptions), String> {
     let defs = crate::expand::current_defs();
     let (r, _) = super::with_work_limit(super::DEFAULT_WORK, || {
         let mut c = super::convert::Converter::new(&defs, params);
@@ -101,9 +117,60 @@ pub(crate) fn vanishes(t: &Term) -> bool {
     if t.is_number() {
         return ball::is_zero(t, &mut Vec::new()) == Some(true);
     }
+    if let Some(low) = lowered(t) {
+        return vanishes(&low);
+    }
     let mut vars = Vec::new();
     super::solve::collect_syms(t, &mut vars);
     vars.iter().any(|x| matches!(zero_test::is_zero(t, x), zero_test::Verdict::Zero)) || super::exp_poly::zero(t)
+}
+
+/// 整数の次数のベッセル関数を、漸化式で次数 0 と 1 の値（別々の文字）の式に。無ければ None。
+/// 文字にした式が 0 なら、もとの式も 0
+fn lowered(t: &Term) -> Option<Term> {
+    use super::term::{add, call, mul, neg, pow};
+    use crate::functions::Func;
+    fn order(f: Func, n: i64, u: &Term, seen: &mut Vec<(Func, i64, Term)>) -> Term {
+        if n < 0 {
+            let up = order(f, -n, u, seen);
+            return if matches!(f, Func::BesselJ | Func::BesselY) && n % 2 != 0 { neg(up) } else { up };
+        }
+        if n < 2 {
+            let key = (f, n, u.clone());
+            let k = seen.iter().position(|s| *s == key).unwrap_or_else(|| {
+                seen.push(key);
+                seen.len() - 1
+            });
+            return Term::Sym(format!("besselǀ{k}"));
+        }
+        // F_{m+1} = ±(2m/u)F_m ± F_{m−1}（m = n − 1）
+        let (a, b) = match f {
+            Func::BesselI => (-1, 1),
+            Func::BesselK => (1, 1),
+            _ => (1, -1),
+        };
+        let step = mul(vec![Term::int(2 * a * (n - 1)), pow(u.clone(), Term::int(-1)), order(f, n - 1, u, seen)]);
+        add(vec![step, mul(vec![Term::int(b), order(f, n - 2, u, seen)])])
+    }
+    fn go(t: &Term, seen: &mut Vec<(Func, i64, Term)>) -> Term {
+        let mut all = |v: &[Term]| v.iter().map(|t| go(t, seen)).collect::<Vec<_>>();
+        match t {
+            Term::Add(v) => add(all(v)),
+            Term::Mul(v) => mul(all(v)),
+            Term::Pow(a, b) => pow(go(a, seen), go(b, seen)),
+            Term::Fn(f @ (Func::BesselJ | Func::BesselY | Func::BesselI | Func::BesselK), v) if v.len() == 2 => {
+                match v[0].as_rat().and_then(num::as_int).and_then(|n| i64::try_from(&n).ok()).filter(|n| n.abs() <= 30) {
+                    Some(n) => order(*f, n, &v[1], seen),
+                    None => t.clone(),
+                }
+            }
+            Term::Fn(f, v) => call(*f, all(v)),
+            _ => t.clone(),
+        }
+    }
+    let mut seen = Vec::new();
+    let low = go(t, &mut seen);
+    (!seen.is_empty()).then_some(low)
 }
 
 /// 式の計算だけで（簡約の段の前に）0 と示せるか

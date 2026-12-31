@@ -23,6 +23,7 @@ use crate::generic::{left_name, Scan};
 use crate::parser::{Rel, Tok};
 
 pub(crate) mod scalars;
+pub(crate) mod undeclared;
 mod vectors;
 
 /// 宣言した行列 1 つ
@@ -60,6 +61,16 @@ impl Group {
         }
     }
 
+    /// 群の名前（ほかの行が決めていれば、その集合）
+    fn name(self) -> &'static str {
+        match self {
+            Group::General => "GL",
+            Group::Special => "SL",
+            Group::Orthogonal => "O",
+            Group::Rotations => "SO",
+        }
+    }
+
     /// 宣言の行の種類の文に書く言葉
     fn said(self) -> &'static str {
         match self {
@@ -71,8 +82,7 @@ impl Group {
     }
 }
 
-/// 行列の群の文 `GL_2(ℝ)`・`{SL}_(3)(ℝ)`・`GL(2,ℝ)` を、群の名前と、行列の全体 `M_2(ℝ)` の文に。
-/// 次数だけの `O(2)`・`SO(3)` は [`crate::views::expansion`] の等方の行が読む
+/// 行列の群の文 `GL_2(ℝ)`・`{SL}_(3)(ℝ)`・`GL(2,ℝ)`・`O(2)`・`{SO}(n)` を、群の名前と、行列の全体 `M_2(ℝ)` の文に
 fn group(t: &str) -> Option<(Group, String)> {
     let (g, rest) = [("GL", Group::General), ("SL", Group::Special), ("SO", Group::Rotations), ("O", Group::Orthogonal)]
         .iter()
@@ -80,7 +90,13 @@ fn group(t: &str) -> Option<(Group, String)> {
     if rest.starts_with('_') {
         return Some((g, format!("M{rest}")));
     }
-    let (size, field) = rest.strip_prefix('(')?.strip_suffix(')')?.split_once(',')?;
+    let inside = rest.strip_prefix('(')?.strip_suffix(')')?;
+    let (size, field) = match inside.split_once(',') {
+        Some(p) => p,
+        // 次数だけの O(n)・SO(n) は、実数の行列
+        None if matches!(g, Group::Orthogonal | Group::Rotations) && (inside.bytes().all(|b| b.is_ascii_digit()) || inside.len() == 1 && inside.bytes().all(|b| b.is_ascii_lowercase())) && !inside.is_empty() => (inside, "ℝ"),
+        None => return None,
+    };
     Some((g, format!("M_{size}({field})")))
 }
 
@@ -99,20 +115,13 @@ fn belongs(line: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
     let left = s.chars(0, s.start(k));
     let (left, right) = (left.trim(), s.from(k + 1));
     let right: String = right.chars().filter(|c| !c.is_whitespace()).collect();
-    let (g, size) = match group(&right) {
-        Some((g, whole)) => {
-            let (m, field, _) = space(&sized_letters(&whole))?;
-            if field != 'ℝ' {
-                return None;
-            }
-            (g, order(&m).to_string())
-        }
-        // 次数だけの O(2)・SO(3)
-        None => {
-            let (g, rest) = right.strip_prefix("SO").map(|r| (Group::Rotations, r)).or_else(|| right.strip_prefix('O').map(|r| (Group::Orthogonal, r)))?;
-            (g, rest.strip_prefix('(')?.strip_suffix(')').filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?.to_string())
-        }
-    };
+    let (g, whole) = group(&right)?;
+    let (m, field, _) = space(&sized_letters(&whole))?;
+    let size = order(&m).to_string();
+    // 次数だけの O(n) の n は、数だけ
+    if field != 'ℝ' || known(g.name()) || !right.contains('ℝ') && !size.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
     let own = Scan::new(left)?;
     if own.outside(|t| matches!(t, Tok::Comma | Tok::Rel(_) | Tok::Sym('≠' | '⇒' | '⇔' | '∧' | '∨' | '¬'))) || matches!(own.tok(0), Some(Tok::Op(o)) if matches!(o.as_str(), "forall" | "exists")) {
         return None;
@@ -169,13 +178,15 @@ fn sized_letters(line: &str) -> String {
 
 /// 宣言の行 `A,B∈M_2(ℝ)`・`P∈M_2(ℝ),Q∈M_3(ℝ)` の文字
 fn read(line: &str) -> Option<Vec<Letter>> {
-    if !line.contains('∈') || !line.contains(['ℝ', 'ℂ', 'ℚ', 'ℤ']) || line.contains(['@', '⦃', '=', '∧', '⇒']) {
+    if !line.contains('∈') || !line.contains(['ℝ', 'ℂ', 'ℚ', 'ℤ', 'O']) || line.contains(['@', '⦃', '=', '∧', '⇒']) {
         return None;
     }
     let line = sized_letters(line.trim());
     let s = Scan::new(&line)?;
     let mut out = Vec::new();
     let mut waiting: Vec<String> = Vec::new();
+    // 次数だけの O(3)・SO(3)
+    let mut bare = false;
     let mut k = 0;
     loop {
         let Tok::Var(v) = s.tok(k)? else { return None };
@@ -188,11 +199,14 @@ fn read(line: &str) -> Option<Vec<Letter>> {
             Tok::Sym('∈') => {
                 // 空間は、括弧の外の次の , まで
                 let end = (k + 2..s.len_tokens()).find(|j| s.tok(*j) == Some(&Tok::Comma) && s.around(*j).is_empty());
-                let (text, field, group) = space(&s.chars(s.start(k + 2), end.map_or(s.len(), |e| s.start(e))))?;
+                let set = s.chars(s.start(k + 2), end.map_or(s.len(), |e| s.start(e)));
+                bare |= !set.contains(['ℝ', 'ℂ', 'ℚ', 'ℤ']);
+                let (text, field, group) = space(&set)?;
                 out.extend(waiting.drain(..).map(|name| Letter { name, space: text.clone(), field, group }));
                 match end {
                     Some(e) => k = e + 1,
-                    None => return Some(out),
+                    // Q∈O(3) だけの行は、数の行列 S と合わせて調べる今までの道（`views/expansion/isotropy.rs`）
+                    None => return Some(out).filter(|v: &Vec<Letter>| !(bare && v.len() == 1 && v[0].space.contains(|c: char| c.is_ascii_digit()))),
                 }
             }
             _ => return None,
@@ -260,7 +274,8 @@ fn declared(lines: &[&str], params: &Params) -> Vec<Letter> {
         out.retain(|m| m.name != l.name);
         out.push(l);
     }
-    out.retain(|l| !settled(&l.name));
+    // 群の名前をほかの行が決めていれば、その集合
+    out.retain(|l| !settled(&l.name) && l.group.is_none_or(|g| !settled(g.name())));
     out
 }
 
@@ -272,23 +287,52 @@ thread_local! {
     static DECLARED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// 描く行が、宣言した行列の仮定の行（`A^(2)=I`）なら、その文と文字
     static ASSUMED: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+    /// 宣言から ∀ を付けた行
+    static HEADED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 行の頭の ∀ が、書いてあったのでなく、宣言から付けたものか
+pub(crate) fn headed(source: &str) -> bool {
+    HEADED.with(|h| h.borrow().iter().any(|r| r.trim() == source.trim()))
 }
 
 /// 宣言の行を除いた式の一覧。描く行が宣言した文字の文なら、∀ を付けた文に直す。宣言が無ければ None
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    let before = rows.to_vec();
+    let out = opened(src, rows, params);
+    if !rows.is_empty() {
+        let new = rows.iter().zip(&before).filter(|(r, b)| r.starts_with("@forall(") && !b.trim_start().starts_with("@forall(")).map(|(r, _)| r.clone()).collect();
+        HEADED.with(|h| *h.borrow_mut() = new);
+    }
+    out
+}
+
+fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     ASSUMED.with(|a| a.take());
     // 行を読む中から、定義だけでもう一度呼ばれたときは、覚えたまま
     if !rows.is_empty() {
         vectors::forget();
     }
+    let lines: Vec<&str> = src.lines().collect();
+    for r in rows.iter_mut() {
+        if let Some(t) = undeclared::groups(r, &|n| lines.iter().any(|l| left_name(l).as_deref() == Some(n))) {
+            *r = t;
+        }
+        // 偏角・主値の対数のある ∀z∈ℂ (z≠0 ⇒ …) は、0 を除いた範囲の文
+        if r.contains("∈ℂ") && r.contains("≠0") && ["{Arg}", "{Log}", "arg("].iter().any(|w| r.contains(w)) {
+            if let Some(t) = crate::views::complex_sets::textbook::ranged(r) {
+                *r = t;
+            }
+        }
+    }
     if !src.contains('∈') && !rows.iter().any(|r| r.contains(['∈', '∉'])) {
+        undeclared::open(&lines, rows, params);
         return Ok(None);
     }
-    let lines: Vec<&str> = src.lines().collect();
     // 宣言の行そのもの（決めた名前の A∈M_2(ℝ) は、所属の文のまま）
     for r in rows.iter_mut() {
         let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n));
-        if read(r.trim()).is_some_and(|v| v.iter().all(|l| !settled(&l.name))) {
+        if read(r.trim()).is_some_and(|v| v.iter().all(|l| !settled(&l.name) && l.group.is_none_or(|g| !settled(g.name())))) {
             DECLARED.with(|d| *d.borrow_mut() = r.trim().to_string());
             *r = MARK.into();
         }
@@ -305,6 +349,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     // 行列の入らない行の、ベクトルの宣言
     vectors::open(&lines, rows, params, &letters.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())?;
     if letters.is_empty() {
+        undeclared::open(&lines, rows, params);
         return Ok(None);
     }
     // 文字か、その成分 A_12（字句では 1 つの名前 A12）
@@ -333,6 +378,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             break;
         }
     }
+    // 行列の値の関数 X(t)=e^(tA)（自分の行 X'(t)=AX(t) の X も開く）
+    let curves: Vec<(String, String, String)> = all
+        .iter()
+        .filter_map(|l| undeclared::curve(l))
+        .filter_map(|(x, t, body)| Some((x, t, made.iter().try_fold(body, |b, (n, v)| replaced(&b, n, &format!("({v})")))?)))
+        .filter(|(x, _, body)| !letters.iter().any(|l| l.name == *x) && letters.iter().any(|l| uses(body, &l.name)))
+        .collect();
     for (row, own) in rows.iter_mut().zip(&own) {
         // ベクトルの段が読んだ行
         if row.trim() != own {
@@ -346,9 +398,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             *row = MARK.into();
             continue;
         }
+        if let Some((x, _, body)) = undeclared::curve(own).and_then(|c| curves.iter().find(|d| d.0 == c.0)).filter(|c| lines.iter().filter(|l| l.trim() != own).all(|l| left_name(l).as_deref() != Some(&c.0))) {
+            let names: Vec<String> = letters.iter().filter(|l| uses(body, &l.name)).map(|l| crate::expand::screen_name(&l.name).to_string()).collect();
+            DECLARED.with(|d| *d.borrow_mut() = format!("{x}\n{}", names.join("、")));
+            *row = MARK.into();
+            continue;
+        }
         if read(own).is_some() || !states(&s) || own.contains('∣') {
             continue;
         }
+        let own = &curves.iter().try_fold(own.clone(), |t, c| undeclared::applied(&t, c)).unwrap_or_else(|| own.clone());
         let Some(text) = made.iter().try_fold(own.clone(), |t, (n, v)| replaced(&t, n, &format!("({v})"))) else { continue };
         let used: Vec<&Letter> = letters.iter().filter(|l| uses(&text, &l.name)).collect();
         if let Some(l) = used.iter().find(|l| assumes(own, &l.name)) {
@@ -467,6 +526,12 @@ mod tests {
         // ベクトルの宣言も一緒に
         assert_eq!(row("A∈M_2(ℝ)\nx∈[-∞,∞]×[-∞,∞]", "Ax=x"), "@forall(A∈M_2(ℝ)) @forall(x∈[-∞,∞]×[-∞,∞]) Ax=x");
         assert_eq!(row("A∈M_n(ℝ)", "@tr A=1"), "@forall(A∈M_(n)(ℝ)) @tr A=1");
+        // 行列の群
+        assert_eq!(row("A∈GL_(n)(ℝ)", "@det A>0"), "@forall(A∈M_(n)(ℝ)) (((@det A≠0))⇒(@det A>0))");
+        assert_eq!(row("A,B∈SO(2)", "@det A=1"), "@forall(A∈M_2(ℝ)) (((A^(T)A=I_2)∧(@det A=1))⇒(@det A=1))");
+        assert_eq!(row("A∈O(n)", "A∈O(n)"), MARK);
+        assert_eq!(row("A∈O(3)", "@det A=1"), "@det A=1");
+        assert_eq!(row("A,B∈O(3)\nO=⦃1,2⦄", "@det A=1"), "@det A=1");
         // 決めた名前・宣言だけの行・値の行は、そのまま
         assert_eq!(row("A∈M_2(ℝ)\nA=⟦1,2;3,4⟧", "A^(T)=A"), "A^(T)=A");
         assert_eq!(row("A=⟦1,2;3,4⟧", "A∈M_2(ℝ)"), "A∈M_2(ℝ)");
@@ -486,7 +551,7 @@ mod tests {
         assert_eq!(row("A=⟦2,1;1,1⟧", "A∉SO(2)"), "¬((A^(T)A=I_2)∧(@det A=1))");
         assert_eq!(row("A=⟦2,1;1,1⟧
 B=⟦1,3;0,1⟧", "AB^(-1)∈GL_2(ℝ)"), "@det (AB^(-1))≠0");
-        // 決めていない文字の O(2) は、等方の行が読む
+        // 1 文字だけの O(2) は、等方の行が読む
         assert_eq!(row("", "P∈O(2)"), "P∈O(2)");
         assert_eq!(row("", "A∈GL_2(ℝ)"), MARK);
     }

@@ -505,6 +505,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
                 Some(false) => "和の漸化式を見つけて、初めの番号と次の番号で確かめた。階乗の中が 0 以上になる範囲で",
                 None => "両辺を別々に計算した式が同じ",
             };
+            if let Some(k) = super::complex_letters::by_matrices(row.source, &chain.exprs, &free, row.params) {
+                return Ok(Shaped::Scene(Scene::new(k)));
+            }
             super::complex_letters::as_numbers(&free);
             format!("成り立つ（真）。両辺が決まるどの {} でも（{how}{order}{unseen}）", about.join("、"))
         };

@@ -68,14 +68,15 @@ fn replaced(text: &str, n: &str, with: &str) -> Option<String> {
 }
 
 fn read(source: &str, params: &Params) -> Option<Read> {
-    let t = source.trim();
-    if !t.starts_with(|c: char| c.is_ascii_uppercase() || c == '(') || !t.contains("^(") || t.contains(['∈', '⦃', '⇔', '⇒', '<', '>', '≠', '→']) {
+    // 頭の ∀n∈ℕ は、あってもなくても同じ
+    let t = ["n", "k", "m"].iter().find_map(|n| source.trim().strip_prefix(&format!("@forall({n}∈ℕ)"))).unwrap_or(source).trim();
+    if !t.starts_with(|c: char| c.is_ascii_uppercase() || matches!(c, '(' | '⟦')) || !t.contains("^(") || t.contains(['∈', '⦃', '⇔', '⇒', '<', '>', '≠', '→']) {
         return None;
     }
     let s = Scan::new(t)?;
     let end = match s.tok(0)? {
         Tok::Var(_) => 1,
-        Tok::LParen => s.close(0)? + 1,
+        Tok::LParen | Tok::LMat => s.close(0)? + 1,
         _ => return None,
     };
     // 指数が、決めていない文字 1 つ
@@ -108,7 +109,18 @@ fn matrix(text: &str, params: &Params, size: Option<usize>) -> Option<EMat> {
     // 単位行列 I の大きさが、式からは決まらないことがある
     let named = size.filter(|_| !known("I", params)).and_then(|n| replaced(text, "I", &unit(n)));
     let text = named.as_deref().unwrap_or(text);
-    let free: Vec<String> = Scan::new(text)?.names().into_iter().filter(|v| !known(v, params) && v != "I").collect();
+    let mut free: Vec<String> = Scan::new(text)?.names();
+    // 名前を決めた行列 J の成分の、決めていない文字
+    for k in 0.. {
+        let Some(n) = free.get(k).cloned() else { break };
+        if let Some(crate::expand::Def::Value(v)) = crate::expand::current_defs().get(&n) {
+            let mut inner = Vec::new();
+            v.collect_vars(&mut inner);
+            inner.retain(|v| !free.contains(v));
+            free.extend(inner);
+        }
+    }
+    free.retain(|v| !known(v, params) && v != "I");
     let (t, _) = vanish::term_with(text, params, &free).ok()?;
     match &t {
         Term::Matrix(r, c, _) if r == c && size.is_none_or(|n| n == *r) => EMat::of_term(&t),

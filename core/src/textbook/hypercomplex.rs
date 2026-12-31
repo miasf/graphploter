@@ -15,6 +15,7 @@
 //! - 係数が分数だけの $\mathbb R[t]/(f)$ の行は、先に `rings/numbers.rs` が答える
 
 mod any;
+mod logic;
 
 use std::cell::RefCell;
 
@@ -669,6 +670,11 @@ fn row(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let page = Page { sheet, general: RefCell::default() };
     if let Some(done) = any::read(line, &page, notes)? {
         return Ok(Some(done));
+    }
+    if line.contains('⦃') {
+        if let Some(done) = logic::read(line, &page, notes)? {
+            return Ok(Some(done));
+        }
     }
     if line.starts_with('@') && !line.contains(" in ") {
         return Ok(None);

@@ -833,7 +833,7 @@ fn indefinite(s: &Scan) -> bool {
 }
 
 /// 引数を書かない条件の行 f'=g に、引数 x を補う
-fn with_argument(text: &str, sheet: &Sheet) -> Option<String> {
+pub(super) fn with_argument(text: &str, sheet: &Sheet) -> Option<String> {
     let s = Scan::new(text)?;
     let letter = |k: usize| var(&s, k).is_some_and(|n| crate::antiderivatives::GENERAL.contains(&n.as_str()) && !settled(sheet, &n));
     if (0..s.len_tokens()).any(|k| letter(k) && s.tok(s.after_primes(k)) == Some(&Tok::LParen)) {

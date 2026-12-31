@@ -77,7 +77,8 @@ fn the_size_may_be_a_slider() {
     }
     assert!(Sets::new().slider("n", 2.5).error("@forall(A∈ℝ^(n×n)) @det A=1").contains("1 以上の整数"));
     assert!(Sets::new().slider("n", 7.0).error("@forall(A∈ℝ^(n×n)) @det A=1").contains("6×6"));
-    assert!(Sets::new().error("@forall(A∈ℝ^(k×k)) @det A=1").contains("行列の大きさ k"));
+    // 大きさが決まっていなければ、どの大きさでもの文（前は「大きさ k を決めてください」の誤り）
+    assert!(read(&[], "@forall(A∈ℝ^(k×k)) @det A=1").contains("反例（k = 2）"));
 }
 
 #[test]
@@ -88,10 +89,11 @@ fn what_cannot_be_read_or_decided_is_said_so() {
     let e = Sets::new().error("@forall(A∈ℝ^(2×3)) @det A=0");
     assert!(e.contains("正方行列"), "{e}");
     // 決められない文は、真とも偽とも言わない
-    for row in ["@forall(A∈ℝ^(2×2)) @det(e^(A))=e^(@tr A)", "@forall(A∈ℝ^(2×2)) AA^(-1)=I"] {
+    for row in ["@forall(A∈ℝ^(2×2)) @det(e^(A)+I)=e^(@tr A)+1+@tr(e^(A))", "@forall(A∈ℝ^(2×2)) AA^(-1)=I"] {
         let got = read(&[], row);
         assert!(got.contains("決められません") && !got.contains("（真）") && !got.contains("（偽）"), "{row}: {got}");
     }
+    assert!(read(&[], "@forall(A∈ℝ^(2×2)) @det(e^(A))=e^(@tr A)").contains("（真）"));
     // 逆行列の無い行列があるから決められない、と理由を言う
     assert!(read(&[], "@forall(A∈ℝ^(2×2)) AA^(-1)=I").contains("式の値が無い行列"));
     assert!(read(&[], "@forall(A∈ℝ^(2×2)) @det A≠0⇒AA^(-1)=I").contains("（真）"));

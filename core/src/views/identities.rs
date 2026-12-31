@@ -36,15 +36,37 @@ fn finite(source: &str) -> bool {
     ["@sum(", "@prod(", "@taylor"].iter().any(|m| source.contains(m)) && !source.replace("@taylor", "").contains(['∞', 'y', 'z', '≡']) && !source.contains("@int")
 }
 
+/// 名前のある特殊関数 $J_n,P_n,H_n$ など
+fn special(e: &Expr) -> bool {
+    use crate::functions::Func;
+    let hit = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Call(Func::BesselJ | Func::BesselY | Func::BesselI | Func::BesselK | Func::LegendreP | Func::HermiteH | Func::LaguerreL | Func::ChebyshevT | Func::ChebyshevU, _)));
+        None
+    });
+    hit.get()
+}
+
+/// 決めた関数の 2 つ目の行 $W(x)=1$ か。複素関数 $f(z)=z^2+3$ は、今までどおり点を求める方程式
+fn repeated(source: &str) -> bool {
+    source.contains('(') && !source.contains("(z)") && crate::expand::repeated_definition(source)
+}
+
 /// 等式の両辺（決める行・関係の 2 つある行・集合や論理のある行は None）
 fn sides(source: &str) -> Option<(Expr, Expr)> {
-    if !(source.contains('\'') || MARKS.iter().any(|m| source.contains(m)) || finite(source)) || source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈']) {
+    // J_1(x)+J_3(x)=4J_2(x)/x・P_2(x)=(3x²−1)/2 は、特殊関数についての主張。決めた関数の 2 つ目の行 W(x)=1 も
+    let claims = || {
+        let read = |s: &str| crate::parser::parse_with(s.trim(), &crate::expand::names()).ok();
+        source.split_once('=').and_then(|(l, r)| Some((read(l)?, read(r)?))).is_some_and(|(l, r)| (special(&l) || special(&r)) && !crate::expand::definition_line(&l).is_some())
+    };
+    let again = repeated(source) || source.contains('_') && claims();
+    if !(again || source.contains('\'') || MARKS.iter().any(|m| source.contains(m)) || finite(source)) || source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈']) {
         return None;
     }
     let (l, r) = source.split_once('=').filter(|(_, r)| !r.contains('='))?;
     // h(x)=…・y=… は、式を決める行。微分の付いた左辺だけを、確かめる式と読む
     let named = l.trim().chars().all(|c| c.is_alphanumeric() || "(){}_, ".contains(c));
-    if named {
+    if named && !again {
         return None;
     }
     let names = crate::expand::names();
@@ -242,7 +264,7 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         .collect();
     if verdicts.iter().all(|v| matches!(v, Zero::Always(_))) {
         // ∇・Δ だけの等式の真は、値の無い点まで言う道（`claim/vectors.rs`）へ
-        if !sums && !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) {
+        if !sums && !["@diff(", "@lim(", "'"].iter().any(|m| row.source.contains(m)) && !repeated(row.source) {
             return None;
         }
         let now = if verdicts.iter().any(|v| matches!(v, Zero::Always(true))) { "スライダーの今の値で、" } else { "" };
@@ -250,6 +272,19 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         return Some(Scene::new(format!("成り立つ（真）。{now}両辺が決まるどの {point} でも等しい（恒等式）")));
     }
     if bare {
+        return None;
+    }
+    // 特殊関数の等式は、値の誤差の幅が付けられなくても、2 つの点の値がはっきり違えば注に
+    if n == 1 && matches!(verdicts[0], Zero::Unknown) && (special(&a[0]) || special(&b[0])) && letters == ["x"] {
+        let gap = crate::diff::sub(a[0].clone(), b[0].clone());
+        let at = |x: f64| crate::eval::Program::compile_with(&gap.substitute(&|v| (v == "x").then_some(Expr::Num(x))), &[], params).ok().and_then(|p| {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            (out[0].re.is_finite() && out[0].re.abs() > 1e-6).then_some(out[0].re)
+        });
+        if let (Some(v), Some(_)) = (at(1.0), at(2.5)) {
+            crate::expand::add_note(&format!("恒等式としては偽: x = 1 で 左 − 右 = {}。図は、成り立つ点", crate::critical::num_text(v)));
+        }
         return None;
     }
     let (k, point, gap) = verdicts.into_iter().enumerate().find_map(|(k, v)| if let Zero::Never(p, d) = v { Some((k, p, d)) } else { None })?;
