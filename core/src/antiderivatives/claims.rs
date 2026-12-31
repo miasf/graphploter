@@ -65,6 +65,41 @@ fn substituted(x: &str, right: &Right) -> String {
     format!("決められません。右辺は別の文字 {u} での積分です。{u} を {x} の式に戻すと、真か偽かが分かります")
 }
 
+/// 置換積分 $\int f(g(x))g'(x)\,dx=\int f(u)\,du$: 左の関数の中 $g(x)$ が 1 通りで、右の関数の中が u だけなら、$u=g(x)$ と決まる。
+/// 右の中身に $u=g(x)$ を入れて $g'(x)$ を掛けたものと、左の中身を比べた真偽と、$g(x)$
+fn replaced(body: &str, inside: &str, u: &str, var: &str, names: &[String], params: &Params) -> Option<(bool, String)> {
+    let values = |t: &str| -> Option<Vec<String>> {
+        let s = Scan::new(t)?;
+        let mut out: Vec<String> = Vec::new();
+        for k in 0..s.len_tokens() {
+            // 外側の関数だけ（f(g(x)) の g(x) は数えない）
+            let covered = |k: usize| (0..k).any(|j| matches!(s.tok(j), Some(Tok::Var(n)) if names.contains(n)) && s.tok(s.after_primes(j)) == Some(&Tok::LParen) && s.close(s.after_primes(j)).is_some_and(|e| k < e));
+            if !matches!(s.tok(k), Some(Tok::Var(n)) if names.contains(n)) || covered(k) {
+                continue;
+            }
+            let open = s.after_primes(k);
+            let arg = s.chars(s.end(open), s.start(s.close(open)?)).trim().to_string();
+            if !out.contains(&arg) {
+                out.push(arg);
+            }
+        }
+        Some(out)
+    };
+    if values(inside)? != [u.to_string()] {
+        return None;
+    }
+    // ∫f(g(x))g'(x)dx の g'(x) は、f(g(x)) の中の関数の導関数
+    let all = values(body)?;
+    let inner = all.iter().filter(|a| a.as_str() != var).collect::<Vec<_>>();
+    let g = match (inner.as_slice(), all.as_slice()) {
+        ([g], _) => (*g).clone(),
+        ([], [g]) => g.clone(),
+        _ => return None,
+    };
+    let right = format!("({})*(@diff({}) ({g}))", crate::basis::replaced(inside, u, &format!("({g})"))?, crate::views::written(var));
+    super::formal::same(body, &right, var, names, params).map(|t| (t, g))
+}
+
 /// 等式の答え（この道で決めないなら None）
 pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<String> {
     let x = crate::expand::screen_name(var);
@@ -74,6 +109,13 @@ pub(super) fn judged(row: &Row, var: &str, body: &str, right: &Right) -> Option<
     let names = super::formal::unknown(&format!("{body}+({text})"), row.params);
     if !names.is_empty() {
         let shown = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
+        if let Right::Family(v, b) = right {
+            if let Some((truth, g)) = (v != var).then(|| replaced(body, b, &crate::views::written(v), &crate::views::written(var), &names, row.params)).flatten() {
+                let g = crate::derivatives::shown_text(&g).unwrap_or(g);
+                let u = crate::expand::screen_name(v);
+                return Some(if truth { format!("{HOLDS}。{u} = {g} と置いた置換積分（どの関数 {shown} でも）") } else { format!("{FAILS}。{u} = {g} と置いても、左右の被積分関数が同じになりません") });
+            }
+        }
         let answer = match right {
             Right::Family(v, b) => super::formal::same(body, &if v == var { b.clone() } else { super::read::renamed(b, v, var) }, var, &names, row.params),
             _ => super::formal::holds(body, text, var, &names, row.params),

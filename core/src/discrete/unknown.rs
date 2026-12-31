@@ -34,7 +34,9 @@ pub(crate) fn letter(s: &str, chains: &[Chain], params: &Params) -> Option<Strin
     // a > 0 と宣言した文字の √(a²) = a は、方程式でなく、宣言した範囲での主張
     // v² = g(v,v) は、計量の決まりの書き方
     let paired = s.replace(' ', "").contains(&format!("({x},{x})"));
-    (short && !paired && !crate::expand::is_defined(x) && !crate::high_rows::ranged(s, x, params)).then(|| x.clone())
+    // f(2)f(3)=f(6) の f は、決めていない関数
+    let function = !crate::antiderivatives::valued_letters(s, params).is_empty();
+    (short && !paired && !function && !crate::expand::is_defined(x) && !crate::high_rows::ranged(s, x, params)).then(|| x.clone())
 }
 
 pub(crate) fn row(row: &Row) -> Option<Shaped> {

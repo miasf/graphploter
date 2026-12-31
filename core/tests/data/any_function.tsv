@@ -1,0 +1,1235 @@
+# 担当 ka2（2026-12-31）: 決めていない関数・場・条件の行の公式の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽・条件）
+# 正しい式と、符号・係数・引数・端を 1 か所変えた式の対。答えは手計算で決めた。条件 = 関数や場を決める方程式と読める行・途中で値を持たない積分の行で、真とも偽とも言わない
+1	微分の公式	\frac{d}{dx}(f(x)g(x)h(x))=f'(x)g(x)h(x)+f(x)g'(x)h(x)+f(x)g(x)h'(x)	真
+2	微分の公式	\frac{d}{dx}(f(x)g(x)h(x))=f'(x)g(x)h(x)+f(x)g'(x)h(x)-f(x)g(x)h'(x)	偽
+3	微分の公式	(fg)'''=f'''g+3f''g'+3f'g''+fg'''	真
+4	微分の公式	(fg)'''=f'''g+3f''g'+2f'g''+fg'''	偽
+5	微分の公式	\frac{d}{dx}f(ax+b)=af'(ax+b)	真
+6	微分の公式	\frac{d}{dx}f(ax+b)=f'(ax+b)	偽
+7	微分の公式	\frac{d}{dx}f(ax+b)=bf'(ax+b)	偽
+8	微分の公式	\frac{d}{dx}f(-x)=-f'(-x)	真
+9	微分の公式	\frac{d}{dx}f(-x)=f'(-x)	偽
+10	微分の公式	\frac{d}{dx}f(-x)=-f'(x)	偽
+11	微分の公式	\frac{d}{dx}\frac{1}{f(x)}=-\frac{f'(x)}{f(x)^{2}}	真
+12	微分の公式	\frac{d}{dx}\frac{1}{f(x)}=\frac{f'(x)}{f(x)^{2}}	偽
+13	微分の公式	\frac{d}{dx}\frac{1}{f(x)}=-\frac{f'(x)}{f(x)}	偽
+14	微分の公式	(\frac{1}{g})'=-\frac{g'}{g^{2}}	真
+15	微分の公式	(\frac{1}{g})'=\frac{1}{g'}	偽
+16	微分の公式	\frac{d}{dx}\sqrt{f(x)}=\frac{f'(x)}{2\sqrt{f(x)}}	真
+17	微分の公式	\frac{d}{dx}\sqrt{f(x)}=\frac{f'(x)}{\sqrt{f(x)}}	偽
+18	微分の公式	\frac{d}{dx}f(x)^{n}=nf(x)^{n-1}f'(x)	真
+19	微分の公式	\frac{d}{dx}f(x)^{n}=nf(x)^{n-1}	偽
+20	微分の公式	\frac{d}{dx}f(x)^{n}=nf(x)^{n}f'(x)	偽
+21	微分の公式	\frac{d}{dx}f(g(h(x)))=f'(g(h(x)))g'(h(x))h'(x)	真
+22	微分の公式	\frac{d}{dx}f(g(h(x)))=f'(g(h(x)))g'(x)h'(x)	偽
+23	微分の公式	\frac{d^{2}}{dx^{2}}f(g(x))=f''(g(x))g'(x)^{2}+f'(g(x))g''(x)	真
+24	微分の公式	\frac{d^{2}}{dx^{2}}f(g(x))=f''(g(x))g'(x)+f'(g(x))g''(x)	偽
+25	微分の公式	\frac{d^{2}}{dx^{2}}f(g(x))=f''(g(x))g'(x)^{2}+f'(x)g''(x)	偽
+26	微分の公式	\frac{d}{dx}\arctan(f(x))=\frac{f'(x)}{1+f(x)^{2}}	真
+27	微分の公式	\frac{d}{dx}\arctan(f(x))=\frac{f'(x)}{1-f(x)^{2}}	偽
+28	微分の公式	\frac{d}{dx}(f(x)^{2}+g(x)^{2})=2f(x)f'(x)+2g(x)g'(x)	真
+29	微分の公式	\frac{d}{dx}(f(x)^{2}+g(x)^{2})=2f(x)f'(x)-2g(x)g'(x)	偽
+30	微分の公式	\frac{d}{dx}f(x)^{g(x)}=f(x)^{g(x)}(g'(x)\ln f(x)+\frac{g(x)f'(x)}{f(x)})	真
+31	微分の公式	\frac{d}{dx}f(x)^{g(x)}=g(x)f(x)^{g(x)-1}f'(x)	偽
+32	微分の公式	\frac{d}{dx}(x^{2}f(x))=2xf(x)+x^{2}f'(x)	真
+33	微分の公式	\frac{d}{dx}(x^{2}f(x))=2xf'(x)	偽
+34	微分の公式	\frac{d}{dx}(x^{2}f(x))=xf(x)+x^{2}f'(x)	偽
+35	微分の公式	\frac{d}{dx}(e^{x}f(x))=e^{x}(f(x)+f'(x))	真
+36	微分の公式	\frac{d}{dx}(e^{x}f(x))=e^{x}(f(x)-f'(x))	偽
+37	微分の公式	\frac{d}{dx}(e^{-x}f(x))=e^{-x}(f'(x)-f(x))	真
+38	微分の公式	\frac{d}{dx}(e^{-x}f(x))=e^{-x}(f'(x)+f(x))	偽
+39	微分の公式	\frac{d}{dx}f(\sin x)=f'(\sin x)\cos x	真
+40	微分の公式	\frac{d}{dx}f(\sin x)=f'(\cos x)	偽
+41	微分の公式	\frac{d}{dx}f(\sin x)=-f'(\sin x)\cos x	偽
+42	微分の公式	\frac{d}{dx}f(\frac{1}{x})=-\frac{1}{x^{2}}f'(\frac{1}{x})	真
+43	微分の公式	\frac{d}{dx}f(\frac{1}{x})=\frac{1}{x^{2}}f'(\frac{1}{x})	偽
+44	微分の公式	\frac{d}{dx}f(\ln x)=\frac{f'(\ln x)}{x}	真
+45	微分の公式	\frac{d}{dx}f(\ln x)=\frac{f'(x)}{x}	偽
+46	微分の公式	\frac{d}{dx}\ln(f(x)g(x))=\frac{f'(x)}{f(x)}+\frac{g'(x)}{g(x)}	真
+47	微分の公式	\frac{d}{dx}\ln(f(x)g(x))=\frac{f'(x)}{f(x)}-\frac{g'(x)}{g(x)}	偽
+48	微分の公式	\frac{d}{dx}\ln(f(x)g(x))=\frac{f'(x)}{f(x)}\frac{g'(x)}{g(x)}	偽
+49	微分の公式	\frac{d}{dx}(f(x)+c)=f'(x)	真
+50	微分の公式	\frac{d}{dx}(f(x)g'(x)-f'(x)g(x))=f(x)g''(x)-f''(x)g(x)	真
+51	微分の公式	\frac{d}{dx}(f(x)g'(x)-f'(x)g(x))=f(x)g''(x)+f''(x)g(x)	偽
+52	微分の公式	(f'g-fg')'=f''g-fg''	真
+53	微分の公式	(f'g-fg')'=f''g+fg''	偽
+54	微分の公式	(af-bg)'=af'-bg'	真
+55	微分の公式	(af-bg)'=af'+bg'	偽
+56	微分の公式	(\frac{f+g}{h})'=\frac{(f'+g')h-(f+g)h'}{h^{2}}	真
+57	微分の公式	(\frac{f+g}{h})'=\frac{(f'+g')h+(f+g)h'}{h^{2}}	偽
+58	微分の公式	(f^{2})'=2f	偽
+59	微分の公式	(f^{2})'=2ff'	真
+60	微分の公式	(f^{3})'=3f^{2}	偽
+61	微分の公式	(f^{3})'=3f^{2}f'	真
+62	微分の公式	(f+g)'=f'g'	偽
+63	微分の公式	(f+g)'=f'+g'	真
+64	微分の公式	(f/g)'=f'/g'	偽
+65	微分の公式	(f\circ g)'=(f'\circ g)g'	真
+66	微分の公式	(f\circ g)'=f'\circ g'	条件
+67	微分の公式	(f\circ g)'=(f'\circ g)f'	偽
+68	微分の公式	(f\circ g)'(x)=f'(g(x))g'(x)	真
+69	微分の公式	(f\circ g)'(x)=f'(g(x))f'(x)	偽
+70	微分の公式	(f\circ g\circ h)'(x)=f'(g(h(x)))g'(h(x))h'(x)	真
+71	微分の公式	(f\circ g\circ h)'(x)=f'(g(h(x)))g'(x)h'(x)	偽
+72	微分の公式	f\circ g=g\circ f	条件
+73	微分の公式	f(g(x))=g(f(x))	条件
+74	微分の公式	f(x+y)=f(x)+f(y)	条件
+75	微分の公式	f(xy)=f(x)f(y)	条件
+76	微分の公式	(f+g)(x)=f(x)g(x)	条件
+77	微分の公式	\frac{d}{dx}f^{-1}(x)=\frac{1}{f'(f^{-1}(x))}	真
+78	微分の公式	\frac{d}{dx}f^{-1}(x)=\frac{1}{f'(x)}	偽
+79	微分の公式	\frac{d}{dx}f^{-1}(x)=-\frac{f'(x)}{f(x)^{2}}	偽
+80	微分の公式	\frac{d}{dx}f^{-1}(x)=\frac{1}{f(f^{-1}(x))}	偽
+81	微分の公式	\frac{d}{dx}f^{-1}(x)=f'(f^{-1}(x))	偽
+82	微分の公式	(f^{-1})'(x)=\frac{1}{f'(f^{-1}(x))}	真
+83	微分の公式	(f^{-1})'(x)=\frac{1}{f'(x)}	偽
+84	微分の公式	(f^{-1})'(f(x))=\frac{1}{f'(x)}	真
+85	微分の公式	(f^{-1})'(f(x))=f'(x)	偽
+86	微分の公式	(g^{-1})'(y)=\frac{1}{g'(g^{-1}(y))}	真
+87	微分の公式	f(f^{-1}(x))=x	真
+88	微分の公式	f(f^{-1}(x))=1	偽
+89	微分の公式	f^{-1}(f(x))=x	真
+90	微分の公式	\frac{d^{2}}{dx^{2}}f^{-1}(x)=-\frac{f''(f^{-1}(x))}{f'(f^{-1}(x))^{3}}	真
+91	微分の公式	\frac{d^{2}}{dx^{2}}f^{-1}(x)=\frac{f''(f^{-1}(x))}{f'(f^{-1}(x))^{3}}	偽
+92	微分の公式	\forall x\in \mathbb{R}\ \frac{d}{dx}(f(x)g(x))=f'(x)g(x)+f(x)g'(x)	真
+93	微分の公式	\forall x\in \mathbb{R}\ \frac{d}{dx}(f(x)g(x))=f'(x)g(x)-f(x)g'(x)	偽
+94	微分の公式	\frac{d}{dx}\left|f(x)\right|=\frac{f(x)f'(x)}{\left|f(x)\right|}	真
+95	微分の公式	\frac{d}{dx}\left|f(x)\right|=\left|f'(x)\right|	偽
+96	微分の公式	\frac{d}{dx}\left|f(x)\right|=f'(x)	偽
+97	微分の公式	\frac{d}{dx}f(\left|x\right|)=f'(\left|x\right|)\frac{x}{\left|x\right|}	真
+98	微分の公式	\frac{d}{dx}f(\left|x\right|)=f'(\left|x\right|)	偽
+99	微分の公式	\frac{d}{dx}f(x)=f'(x)	真
+100	微分の公式	\frac{d}{dx}f(x)g(x)=f'(x)g'(x)	偽
+101	微分の公式	\frac{d}{dx}f(xy)=yf'(xy)	真
+102	微分の公式	\frac{d}{dx}f(xy)=xf'(xy)	偽
+103	微分の公式	x\frac{d}{dx}f(xy)=y\frac{d}{dy}f(xy)	真
+104	微分の公式	x\frac{d}{dx}f(xy)=-y\frac{d}{dy}f(xy)	偽
+105	微分の公式	z=f(x-y);;\frac{d}{dx}z+\frac{d}{dy}z=0	真
+106	微分の公式	z=f(x-y);;\frac{d}{dx}z-\frac{d}{dy}z=0	偽
+107	微分の公式	u(x,t)=f(x+ct);;u_{t}=cu_{x}	真
+108	微分の公式	u(x,t)=f(x+ct);;u_{t}=-cu_{x}	偽
+109	微分の公式	u(x,y)=f(x^{2}-y^{2});;yu_{x}+xu_{y}=0	真
+110	微分の公式	u(x,y)=f(x^{2}-y^{2});;yu_{x}-xu_{y}=0	偽
+111	微分の公式	u(x,t)=f(x-ct)+g(x+ct);;u_{tt}=c^{2}u_{xx}	真
+112	微分の公式	u(x,t)=f(x-ct)+g(x+ct);;u_{tt}=cu_{xx}	偽
+113	微分の公式	u(x,t)=f(x-ct)+g(x+ct);;u_{tt}=-c^{2}u_{xx}	偽
+114	微分の公式	\frac{d}{dt}f(tx,ty)=xf_{x}(tx,ty)+yf_{y}(tx,ty)	真
+115	微分の公式	\frac{d}{dt}f(tx,ty)=xf_{x}(tx,ty)-yf_{y}(tx,ty)	偽
+116	微分の公式	\frac{d}{dt}f(tx,ty)=tf_{x}(tx,ty)+tf_{y}(tx,ty)	偽
+117	微分の公式	\frac{d}{d\theta}f(r\cos\theta,r\sin\theta)=-r\sin\theta f_{x}(r\cos\theta,r\sin\theta)+r\cos\theta f_{y}(r\cos\theta,r\sin\theta)	真
+118	微分の公式	\frac{d}{d\theta}f(r\cos\theta,r\sin\theta)=r\sin\theta f_{x}(r\cos\theta,r\sin\theta)+r\cos\theta f_{y}(r\cos\theta,r\sin\theta)	偽
+119	微分の公式	f_{xxy}=f_{yxx}	真
+120	微分の公式	f_{xy}(a,b)=f_{yx}(a,b)	真
+121	微分の公式	f_{xy}(a,b)=-f_{yx}(a,b)	条件
+122	微分の公式	f_{xy}=f_{xx}	条件
+123	微分の公式	f_{xx}=f_{yy}	条件
+124	積分の公式	\int f'(x)\,dx=f(x)+C	真
+125	積分の公式	\int f'(x)\,dx=f'(x)+C	偽
+126	積分の公式	\int f(x)f'(x)\,dx=\frac{f(x)^{2}}{2}+C	真
+127	積分の公式	\int f(x)f'(x)\,dx=f(x)^{2}+C	偽
+128	積分の公式	\int \frac{f'(x)}{f(x)}\,dx=\ln\left|f(x)\right|+C	真
+129	積分の公式	\int \frac{f'(x)}{f(x)}\,dx=-\ln\left|f(x)\right|+C	偽
+130	積分の公式	\int \frac{f'(x)}{f(x)^{2}}\,dx=-\frac{1}{f(x)}+C	真
+131	積分の公式	\int \frac{f'(x)}{f(x)^{2}}\,dx=\frac{1}{f(x)}+C	偽
+132	積分の公式	\int f'(ax+b)\,dx=\frac{1}{a}f(ax+b)+C	真
+133	積分の公式	\int f'(ax+b)\,dx=af(ax+b)+C	偽
+134	積分の公式	\int f'(ax+b)\,dx=f(ax+b)+C	偽
+135	積分の公式	\int f'(x)e^{f(x)}\,dx=e^{f(x)}+C	真
+136	積分の公式	\int f'(x)e^{f(x)}\,dx=f(x)e^{f(x)}+C	偽
+137	積分の公式	\int f(x)g'(x)\,dx=f(x)g(x)-\int f'(x)g(x)\,dx	真
+138	積分の公式	\int f(x)g'(x)\,dx=f(x)g(x)+\int f'(x)g(x)\,dx	偽
+139	積分の公式	\int f(x)g(x)\,dx=\int f(x)\,dx\int g(x)\,dx	偽
+140	積分の公式	\int (f(x)+g(x))\,dx=\int f(x)\,dx+\int g(x)\,dx	真
+141	積分の公式	\int (f(x)+g(x))\,dx=\int f(x)\,dx-\int g(x)\,dx	偽
+142	積分の公式	\int xf'(x)\,dx=xf(x)-\int f(x)\,dx	真
+143	積分の公式	\int xf'(x)\,dx=xf(x)+\int f(x)\,dx	偽
+144	積分の公式	\int xf''(x)\,dx=xf'(x)-f(x)+C	真
+145	積分の公式	\int xf''(x)\,dx=xf'(x)+f(x)+C	偽
+146	積分の公式	\int \frac{f'(x)g(x)-f(x)g'(x)}{g(x)^{2}}\,dx=\frac{f(x)}{g(x)}+C	真
+147	積分の公式	\int \frac{f'(x)g(x)-f(x)g'(x)}{g(x)^{2}}\,dx=\frac{g(x)}{f(x)}+C	偽
+148	積分の公式	F'(x)=f(x);;\int f(ax+b)\,dx=\frac{1}{a}F(ax+b)+C	真
+149	積分の公式	F'(x)=f(x);;\int f(ax+b)\,dx=aF(ax+b)+C	偽
+150	積分の公式	F'(x)=f(x);;\int f(ax+b)\,dx=F(ax+b)+C	偽
+151	積分の公式	F'(x)=f(x);;\int f(x)\,dx=F(x)+C	真
+152	積分の公式	F'(x)=f(x);;\int F(x)\,dx=f(x)+C	偽
+153	積分の公式	F'(x)=f(x);;\int_{a}^{b} f(x)\,dx=F(b)-F(a)	真
+154	積分の公式	F'(x)=f(x);;\int_{a}^{b} f(x)\,dx=F(a)-F(b)	偽
+155	積分の公式	F'(x)=f(x);;\int_{a}^{b} f(x)\,dx=F(b)+F(a)	偽
+156	積分の公式	F'(x)=f(x);;\int_{a}^{b} xf(x)\,dx=bF(b)-aF(a)-\int_{a}^{b} F(x)\,dx	真
+157	積分の公式	F'(x)=f(x);;\int_{a}^{b} xf(x)\,dx=bF(b)-aF(a)+\int_{a}^{b} F(x)\,dx	偽
+158	積分の公式	F'(x)=f(x);;\frac{d}{dx}F(x^{2})=2xf(x^{2})	真
+159	積分の公式	F'(x)=f(x);;\frac{d}{dx}F(x^{2})=f(x^{2})	偽
+160	積分の公式	\int f(ax+b)\,dx=\frac{1}{a}\int f(u)\,du	真
+161	積分の公式	\int f(ax+b)\,dx=a\int f(u)\,du	偽
+162	積分の公式	u=ax+b;;\int f(ax+b)\,dx=\frac{1}{a}\int f(u)\,du	真
+163	積分の公式	u=ax+b;;\int f(ax+b)\,dx=a\int f(u)\,du	偽
+164	積分の公式	u=ax+b;;\int f(ax+b)\,dx=\int f(u)\,du	偽
+165	積分の公式	\int f(g(x))g'(x)\,dx=\int f(u)\,du	真
+166	積分の公式	\int f(g(x))g'(x)\,dx=2\int f(u)\,du	偽
+167	積分の公式	u=g(x);;\int f(g(x))g'(x)\,dx=\int f(u)\,du	真
+168	積分の公式	u=g(x);;\int f(g(x))\,dx=\int f(u)\,du	偽
+169	積分の公式	\int_{0}^{\pi} xf(\sin x)\,dx=\frac{\pi}{2}\int_{0}^{\pi} f(\sin x)\,dx	真
+170	積分の公式	\int_{0}^{\pi} xf(\sin x)\,dx=\pi\int_{0}^{\pi} f(\sin x)\,dx	偽
+171	積分の公式	\int_{0}^{\pi} xf(\sin x)\,dx=\frac{\pi}{4}\int_{0}^{\pi} f(\sin x)\,dx	偽
+172	積分の公式	\int_{0}^{\pi} xf(\cos x)\,dx=\frac{\pi}{2}\int_{0}^{\pi} f(\cos x)\,dx	偽
+173	積分の公式	\int_{0}^{\frac{\pi}{2}} f(\sin x)\,dx=\int_{0}^{\frac{\pi}{2}} f(\cos x)\,dx	真
+174	積分の公式	\int_{0}^{\frac{\pi}{2}} f(\sin x)\,dx=-\int_{0}^{\frac{\pi}{2}} f(\cos x)\,dx	偽
+175	積分の公式	\int_{0}^{\pi} f(\sin x)\,dx=\int_{0}^{\pi} f(\cos x)\,dx	偽
+176	積分の公式	\int_{0}^{\pi} f(\sin x)\,dx=2\int_{0}^{\frac{\pi}{2}} f(\sin x)\,dx	真
+177	積分の公式	\int_{0}^{\pi} f(\sin x)\,dx=\int_{0}^{\frac{\pi}{2}} f(\sin x)\,dx	偽
+178	積分の公式	\int_{0}^{2a} f(x)\,dx=\int_{0}^{a} (f(x)+f(2a-x))\,dx	真
+179	積分の公式	\int_{0}^{2a} f(x)\,dx=\int_{0}^{a} (f(x)-f(2a-x))\,dx	偽
+180	積分の公式	\int_{0}^{2a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	偽
+181	積分の公式	\int_{a}^{b} f(x+c)\,dx=\int_{a+c}^{b+c} f(x)\,dx	真
+182	積分の公式	\int_{a}^{b} f(x+c)\,dx=\int_{a-c}^{b-c} f(x)\,dx	偽
+183	積分の公式	\int_{a}^{b} f(cx)\,dx=\frac{1}{c}\int_{ac}^{bc} f(x)\,dx	真
+184	積分の公式	\int_{a}^{b} f(cx)\,dx=c\int_{ac}^{bc} f(x)\,dx	偽
+185	積分の公式	\int_{0}^{a} f(a-x)\,dx=\int_{0}^{a} f(x)\,dx	真
+186	積分の公式	\int_{0}^{a} f(a+x)\,dx=\int_{0}^{a} f(x)\,dx	偽
+187	積分の公式	\int_{0}^{1} f(x)\,dx=\frac{1}{2}\int_{-1}^{1} f(\frac{x+1}{2})\,dx	真
+188	積分の公式	\int_{0}^{1} f(x)\,dx=\int_{-1}^{1} f(\frac{x+1}{2})\,dx	偽
+189	積分の公式	\int_{a}^{b} f''(x)\,dx=f'(b)-f'(a)	真
+190	積分の公式	\int_{a}^{b} f''(x)\,dx=f(b)-f(a)	偽
+191	積分の公式	\int_{a}^{b} xf'(x)\,dx=bf(b)-af(a)-\int_{a}^{b} f(x)\,dx	真
+192	積分の公式	\int_{a}^{b} xf'(x)\,dx=bf(b)-af(a)+\int_{a}^{b} f(x)\,dx	偽
+193	積分の公式	\int_{a}^{b} xf''(x)\,dx=bf'(b)-f(b)-af'(a)+f(a)	真
+194	積分の公式	\int_{a}^{b} xf''(x)\,dx=bf'(b)-f(b)-af'(a)-f(a)	偽
+195	積分の公式	\int_{a}^{a} f(x)\,dx=0	真
+196	積分の公式	\int_{a}^{b} f(x)\,dx=0	偽
+197	積分の公式	\int_{a}^{b} f(x)\,dx=\int_{a}^{b} f(t)\,dt	真
+198	積分の公式	\int_{a}^{b} f(x)\,dx=-\int_{a}^{b} f(t)\,dt	偽
+199	積分の公式	\frac{d}{dx}\int_{g(x)}^{h(x)} f(t)\,dt=f(h(x))h'(x)-f(g(x))g'(x)	真
+200	積分の公式	\frac{d}{dx}\int_{g(x)}^{h(x)} f(t)\,dt=f(h(x))-f(g(x))	偽
+201	積分の公式	\frac{d}{dx}\int_{g(x)}^{h(x)} f(t)\,dt=f(h(x))h'(x)+f(g(x))g'(x)	偽
+202	積分の公式	\frac{d}{dx}\int_{0}^{x} (x-t)f(t)\,dt=\int_{0}^{x} f(t)\,dt	真
+203	積分の公式	\frac{d}{dx}\int_{0}^{x} (x-t)f(t)\,dt=xf(x)	偽
+204	積分の公式	\frac{d}{dx}\int_{0}^{x} (x-t)f(t)\,dt=-\int_{0}^{x} f(t)\,dt	偽
+205	積分の公式	\frac{d^{2}}{dx^{2}}\int_{0}^{x} (x-t)f(t)\,dt=f(x)	真
+206	積分の公式	\frac{d^{2}}{dx^{2}}\int_{0}^{x} (x-t)f(t)\,dt=f'(x)	偽
+207	積分の公式	\frac{d}{dx}\int_{0}^{x} f(x-t)\,dt=f(x)	真
+208	積分の公式	\frac{d}{dx}\int_{0}^{x} f(x-t)\,dt=f(0)	偽
+209	積分の公式	\frac{d}{dx}\int_{0}^{x} f(x-t)\,dt=0	偽
+210	積分の公式	\int_{0}^{x} \int_{0}^{t} f(s)\,ds\,dt=\int_{0}^{x} (x-t)f(t)\,dt	真
+211	積分の公式	\int_{0}^{x} \int_{0}^{t} f(s)\,ds\,dt=\int_{0}^{x} (t-x)f(t)\,dt	偽
+212	積分の公式	\int_{0}^{x} \int_{0}^{t} f(s)\,ds\,dt=\int_{0}^{x} xf(t)\,dt	偽
+213	積分の公式	\int_{0}^{x} f(t)g(x-t)\,dt=\int_{0}^{x} f(x-t)g(t)\,dt	真
+214	積分の公式	\int_{0}^{x} f(t)g(x-t)\,dt=\int_{0}^{x} f(t)g(t)\,dt	偽
+215	積分の公式	\int_{-1}^{1} (f'(x)+\frac{1}{x^{2}})\,dx=f(1)-f(-1)-2	条件
+216	積分の公式	\int_{-1}^{1} (f'(x)+\frac{1}{x^{2}})\,dx=f(1)-f(-1)+2	条件
+217	積分の公式	\int_{1}^{2} (f'(x)+\frac{1}{x^{2}})\,dx=f(2)-f(1)+\frac{1}{2}	真
+218	積分の公式	\int_{1}^{2} (f'(x)+\frac{1}{x^{2}})\,dx=f(2)-f(1)-\frac{1}{2}	偽
+219	積分の公式	\int_{0}^{1} \frac{f'(x)}{f(x)}\,dx=\ln f(0)-\ln f(1)	偽
+220	積分の公式	\int_{0}^{1} \frac{f'(x)}{f(x)}\,dx=\ln f(1)-\ln f(0)	真
+221	積分の公式	\int_{a}^{b} f(x)^{2}\,dx=(\int_{a}^{b} f(x)\,dx)^{2}	偽
+222	積分の公式	\int_{a}^{b} xf(x)\,dx=x\int_{a}^{b} f(x)\,dx	偽
+223	積分の公式	\int_{a}^{b} cf(x)\,dx=c\int_{a}^{b} f(x)\,dx	真
+224	積分の公式	\int_{a}^{b} \left|f(x)\right|\,dx=\left|\int_{a}^{b} f(x)\,dx\right|	偽
+225	積分の公式	\int_{0}^{1} f(x^{2})\,dx=\int_{0}^{1} f(x)\,dx	偽
+226	積分の公式	\int_{0}^{1} f(x^{2})x\,dx=\frac{1}{2}\int_{0}^{1} f(x)\,dx	真
+227	積分の公式	\int_{0}^{1} f(x^{2})x\,dx=2\int_{0}^{1} f(x)\,dx	偽
+228	積分の公式	\int_{-1}^{1} xf(x^{2})\,dx=0	真
+229	積分の公式	\int_{-1}^{1} xf(x^{2})\,dx=\int_{0}^{1} f(x)\,dx	偽
+230	積分の公式	\int_{-a}^{a} xf(x^{2})\,dx=0	真
+231	積分の公式	\int_{-a}^{a} f(x^{2})\,dx=2\int_{0}^{a} f(x^{2})\,dx	真
+232	積分の公式	\int_{-a}^{a} f(x^{2})\,dx=0	偽
+233	積分の公式	\int_{-a}^{a} (f(x)-f(-x))\,dx=0	真
+234	積分の公式	\int_{-a}^{a} (f(x)+f(-x))\,dx=0	偽
+235	積分の公式	\int_{0}^{2\pi} f(\cos x)\sin x\,dx=0	真
+236	積分の公式	\int_{0}^{\pi} f(\cos x)\sin x\,dx=0	偽
+237	積分の公式	\int_{0}^{\pi} f(\cos x)\sin x\,dx=\int_{-1}^{1} f(t)\,dt	真
+238	積分の公式	\int_{0}^{\pi} f(\cos x)\sin x\,dx=-\int_{-1}^{1} f(t)\,dt	偽
+239	積分の公式	f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+240	積分の公式	f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=0	偽
+241	積分の公式	f(-x)=-f(x);;\int_{-a}^{a} f(x)\,dx=0	真
+242	積分の公式	f(-x)=-f(x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	偽
+243	積分の公式	f(-x)=f(x);;f'(-x)=-f'(x)	真
+244	積分の公式	f(-x)=f(x);;f'(-x)=f'(x)	偽
+245	積分の公式	f(-x)=-f(x);;f'(-x)=f'(x)	真
+246	積分の公式	f(-x)=-f(x);;f'(-x)=-f'(x)	偽
+247	積分の公式	f(-x)=-f(x);;f(0)=0	真
+248	積分の公式	f(-x)=-f(x);;f(0)=1	偽
+249	積分の公式	f(-x)=f(x);;f(0)=0	条件
+250	積分の公式	f(-x)=f(x);;f'(0)=0	真
+251	積分の公式	f(-x)=-f(x);;f'(0)=0	条件
+252	積分の公式	f(-x)=f(x);;g(-x)=-g(x);;\int_{-a}^{a} f(x)g(x)\,dx=0	真
+253	積分の公式	f(-x)=f(x);;g(-x)=-g(x);;\int_{-a}^{a} f(x)g(x)\,dx=2\int_{0}^{a} f(x)g(x)\,dx	偽
+254	積分の公式	f(-x)=-f(x);;g(-x)=-g(x);;\int_{-a}^{a} f(x)g(x)\,dx=2\int_{0}^{a} f(x)g(x)\,dx	真
+255	積分の公式	f(-x)=-f(x);;g(-x)=-g(x);;\int_{-a}^{a} f(x)g(x)\,dx=0	偽
+256	積分の公式	f(x+p)=f(x);;f'(x+p)=f'(x)	真
+257	積分の公式	f(x+p)=f(x);;f'(x+p)=-f'(x)	偽
+258	積分の公式	f(x+p)=f(x);;\int_{a}^{a+p} f(x)\,dx=\int_{0}^{p} f(x)\,dx	真
+259	積分の公式	f(x+p)=f(x);;\int_{a}^{a+p} f(x)\,dx=2\int_{0}^{p} f(x)\,dx	偽
+260	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(x)-f(x-h)}{h}=f'(x)	真
+261	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(x-h)-f(x)}{h}=f'(x)	偽
+262	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(x-h)-f(x)}{h}=-f'(x)	真
+263	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+3h)-f(a+h)}{h}=2f'(a)	真
+264	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+3h)-f(a+h)}{h}=3f'(a)	偽
+265	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+h)-f(a-2h)}{h}=3f'(a)	真
+266	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+h)-f(a-2h)}{h}=-f'(a)	偽
+267	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+h^{2})-f(a)}{h}=0	真
+268	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+h^{2})-f(a)}{h}=f'(a)	偽
+269	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+h)g(a+h)-f(a)g(a)}{h}=f'(a)g(a)+f(a)g'(a)	真
+270	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(a+h)g(a+h)-f(a)g(a)}{h}=f'(a)g'(a)	偽
+271	極限・差分・ベクトル解析	\lim_{x\to a}\frac{x^{2}f(a)-a^{2}f(x)}{x-a}=2af(a)-a^{2}f'(a)	真
+272	極限・差分・ベクトル解析	\lim_{x\to a}\frac{x^{2}f(a)-a^{2}f(x)}{x-a}=2af(a)+a^{2}f'(a)	偽
+273	極限・差分・ベクトル解析	\lim_{x\to a}\frac{f(x)^{2}-f(a)^{2}}{x-a}=2f(a)f'(a)	真
+274	極限・差分・ベクトル解析	\lim_{x\to a}\frac{f(x)^{2}-f(a)^{2}}{x-a}=f'(a)^{2}	偽
+275	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{1}{h}\int_{x}^{x+h} f(t)\,dt=f(x)	真
+276	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{1}{h}\int_{x}^{x+h} f(t)\,dt=f'(x)	偽
+277	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{1}{h}\int_{x-h}^{x+h} f(t)\,dt=f(x)	偽
+278	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{1}{2h}\int_{x-h}^{x+h} f(t)\,dt=f(x)	真
+279	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(x+h)-f(x)-hf'(x)}{h^{2}}=\frac{1}{2}f''(x)	真
+280	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(x+h)-f(x)-hf'(x)}{h^{2}}=f''(x)	偽
+281	極限・差分・ベクトル解析	\lim_{n\to \infty}n(f(a+\frac{1}{n})-f(a))=f'(a)	真
+282	極限・差分・ベクトル解析	\lim_{n\to \infty}n(f(a+\frac{1}{n})-f(a))=f(a)	偽
+283	極限・差分・ベクトル解析	\lim_{n\to \infty}n(f(a+\frac{2}{n})-f(a))=f'(a)	偽
+284	極限・差分・ベクトル解析	\lim_{n\to \infty}\frac{1}{n}\sum_{k=1}^{n}f(\frac{k}{n})=\int_{0}^{1} f(x)\,dx	真
+285	極限・差分・ベクトル解析	\lim_{n\to \infty}\frac{1}{n}\sum_{k=1}^{n}f(\frac{k}{n})=\int_{0}^{2} f(x)\,dx	条件
+286	極限・差分・ベクトル解析	\lim_{x\to a}\frac{f(x)-f(a)}{g(x)-g(a)}=\frac{f'(a)}{g'(a)}	真
+287	極限・差分・ベクトル解析	\lim_{x\to a}\frac{f(x)-f(a)}{g(x)-g(a)}=\frac{f(a)}{g(a)}	偽
+288	極限・差分・ベクトル解析	\lim_{x\to a}(f(x)g(x))=f(a)g(a)	真
+289	極限・差分・ベクトル解析	\lim_{x\to a}(f(x)g(x))=f(a)+g(a)	偽
+290	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(h)-f(0)}{h}=1	条件
+291	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(h)-f(0)}{h}=f'(0)	真
+292	極限・差分・ベクトル解析	\lim_{h\to 0}\frac{f(h)-f(0)}{h}=f(0)	条件
+293	極限・差分・ベクトル解析	\lim_{y\to x}\frac{f(y)-f(x)}{y-x}=f'(x)	真
+294	極限・差分・ベクトル解析	\lim_{y\to x}\frac{f(y)-f(x)}{y-x}=f'(y)	偽
+295	極限・差分・ベクトル解析	\lim_{y\to x}\frac{f(y)-f(x)}{x-y}=f'(x)	偽
+296	極限・差分・ベクトル解析	f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{h}	真
+297	極限・差分・ベクトル解析	f'(x)=\lim_{h\to 0}\frac{f(x+h)+f(x)}{h}	条件
+298	極限・差分・ベクトル解析	\lim_{x\to a}\frac{f(x)}{g(x)}=\frac{f'(a)}{g'(a)}	偽
+299	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{x^{n}-0}{x^{n}}=1	真
+300	極限・差分・ベクトル解析	\lim_{x\to a}\frac{x^{n}-a^{n}}{x-a}=na^{n-1}	真
+301	極限・差分・ベクトル解析	\lim_{x\to a}\frac{x^{n}-a^{n}}{x-a}=na^{n}	偽
+302	極限・差分・ベクトル解析	\lim_{x\to a}\frac{x^{n}-a^{n}}{x-a}=(n-1)a^{n-1}	偽
+303	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{\sin ax}{\sin bx}=\frac{a}{b}	真
+304	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{\sin ax}{\sin bx}=\frac{b}{a}	偽
+305	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{1-\cos ax}{x^{2}}=\frac{a^{2}}{2}	真
+306	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{1-\cos ax}{x^{2}}=\frac{a}{2}	偽
+307	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{e^{ax}-e^{bx}}{x}=a-b	真
+308	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{e^{ax}-e^{bx}}{x}=a+b	偽
+309	極限・差分・ベクトル解析	\lim_{x\to 0}\frac{\sqrt{x^{2}}}{x}=1	偽
+310	極限・差分・ベクトル解析	\Delta (f(n)+g(n))=\Delta f(n)+\Delta g(n)	真
+311	極限・差分・ベクトル解析	\Delta (f(n)+g(n))=\Delta f(n)-\Delta g(n)	偽
+312	極限・差分・ベクトル解析	\Delta (cf(n))=c\Delta f(n)	真
+313	極限・差分・ベクトル解析	\Delta (cf(n))=\Delta f(n)	偽
+314	極限・差分・ベクトル解析	\Delta (cf(n))=c^{2}\Delta f(n)	偽
+315	極限・差分・ベクトル解析	\Delta^{3}f(n)=f(n+3)-3f(n+2)+3f(n+1)-f(n)	真
+316	極限・差分・ベクトル解析	\Delta^{3}f(n)=f(n+3)-3f(n+2)+3f(n+1)+f(n)	偽
+317	極限・差分・ベクトル解析	\Delta (f(n)g(n))=f(n)\Delta g(n)+g(n+1)\Delta f(n)	真
+318	極限・差分・ベクトル解析	\Delta (f(n)g(n))=f(n+1)\Delta g(n)+g(n+1)\Delta f(n)	偽
+319	極限・差分・ベクトル解析	\Delta \frac{f(n)}{g(n)}=\frac{g(n)\Delta f(n)-f(n)\Delta g(n)}{g(n)g(n+1)}	真
+320	極限・差分・ベクトル解析	\Delta \frac{f(n)}{g(n)}=\frac{g(n)\Delta f(n)-f(n)\Delta g(n)}{g(n)^{2}}	偽
+321	極限・差分・ベクトル解析	\nabla (f(n)g(n))=f(n)\nabla g(n)+g(n-1)\nabla f(n)	真
+322	極限・差分・ベクトル解析	\nabla (f(n)g(n))=f(n)\nabla g(n)+g(n)\nabla f(n)	偽
+323	極限・差分・ベクトル解析	\sum_{k=1}^{n}\Delta f(k)=f(n+1)-f(1)	真
+324	極限・差分・ベクトル解析	\sum_{k=1}^{n}\Delta f(k)=f(n)-f(1)	偽
+325	極限・差分・ベクトル解析	\sum_{k=1}^{n}\Delta f(k)=f(n+1)-f(0)	偽
+326	極限・差分・ベクトル解析	\sum_{k=1}^{n}(a_{k}-a_{k-1})=a_{n}-a_{0}	真
+327	極限・差分・ベクトル解析	\sum_{k=1}^{n}(a_{k}-a_{k-1})=a_{n}-a_{1}	偽
+328	極限・差分・ベクトル解析	\sum_{k=0}^{n}(a_{k}+b_{k})=\sum_{k=0}^{n}a_{k}+\sum_{k=0}^{n}b_{k}	真
+329	極限・差分・ベクトル解析	\sum_{k=0}^{n}(a_{k}b_{k})=(\sum_{k=0}^{n}a_{k})(\sum_{k=0}^{n}b_{k})	偽
+330	極限・差分・ベクトル解析	\sum_{k=1}^{n}f(k)=\sum_{k=1}^{n}f(n-k)	偽
+331	極限・差分・ベクトル解析	\sum_{k=1}^{n+1}f(k)=\sum_{k=1}^{n}f(k)+f(n+1)	真
+332	極限・差分・ベクトル解析	\sum_{k=1}^{n+1}f(k)=\sum_{k=1}^{n}f(k)+f(n)	偽
+333	極限・差分・ベクトル解析	\prod_{k=1}^{n}\frac{f(k+1)}{f(k)}=\frac{f(n)}{f(1)}	偽
+334	極限・差分・ベクトル解析	\sum_{k=1}^{n}f(k)=\sum_{j=1}^{n}f(j)	真
+335	極限・差分・ベクトル解析	\sum_{k=1}^{n}f(k)=nf(n)	偽
+336	極限・差分・ベクトル解析	\sum_{k=m}^{n}(f(k+1)-f(k))=f(n+1)-f(m)	真
+337	極限・差分・ベクトル解析	\sum_{k=m}^{n}(f(k+1)-f(k))=f(n+1)-f(m+1)	偽
+338	極限・差分・ベクトル解析	\sum_{k=1}^{n}k(f(k)-f(k-1))=nf(n)-\sum_{k=0}^{n-1}f(k)	真
+339	極限・差分・ベクトル解析	\sum_{k=1}^{n}k(f(k)-f(k-1))=nf(n)-\sum_{k=1}^{n}f(k)	偽
+340	極限・差分・ベクトル解析	\nabla (\mathbf{F}\cdot \mathbf{G})=(\mathbf{F}\cdot \nabla )\mathbf{G}+(\mathbf{G}\cdot \nabla )\mathbf{F}+\mathbf{F}\times (\nabla\times \mathbf{G})+\mathbf{G}\times (\nabla\times \mathbf{F})	真
+341	極限・差分・ベクトル解析	\nabla (\mathbf{F}\cdot \mathbf{G})=(\mathbf{F}\cdot \nabla )\mathbf{G}+(\mathbf{G}\cdot \nabla )\mathbf{F}+\mathbf{F}\times (\nabla\times \mathbf{G})-\mathbf{G}\times (\nabla\times \mathbf{F})	偽
+342	極限・差分・ベクトル解析	\nabla (\mathbf{F}\cdot \mathbf{G})=(\mathbf{F}\cdot \nabla )\mathbf{G}+(\mathbf{G}\cdot \nabla )\mathbf{F}	偽
+343	極限・差分・ベクトル解析	(\mathbf{F}\cdot \nabla )\mathbf{F}=\frac{1}{2}\nabla (\mathbf{F}\cdot \mathbf{F})-\mathbf{F}\times (\nabla\times \mathbf{F})	真
+344	極限・差分・ベクトル解析	(\mathbf{F}\cdot \nabla )\mathbf{F}=\frac{1}{2}\nabla (\mathbf{F}\cdot \mathbf{F})+\mathbf{F}\times (\nabla\times \mathbf{F})	偽
+345	極限・差分・ベクトル解析	(\mathbf{F}\cdot \nabla )\mathbf{F}=\nabla (\mathbf{F}\cdot \mathbf{F})-\mathbf{F}\times (\nabla\times \mathbf{F})	偽
+346	極限・差分・ベクトル解析	\nabla\times (\mathbf{F}\times \mathbf{G})=\mathbf{F}(\nabla\cdot \mathbf{G})-\mathbf{G}(\nabla\cdot \mathbf{F})+(\mathbf{G}\cdot \nabla )\mathbf{F}-(\mathbf{F}\cdot \nabla )\mathbf{G}	真
+347	極限・差分・ベクトル解析	\nabla\times (\mathbf{F}\times \mathbf{G})=\mathbf{F}(\nabla\cdot \mathbf{G})-\mathbf{G}(\nabla\cdot \mathbf{F})+(\mathbf{F}\cdot \nabla )\mathbf{G}-(\mathbf{G}\cdot \nabla )\mathbf{F}	偽
+348	極限・差分・ベクトル解析	\nabla\times (\mathbf{F}\times \mathbf{G})=\mathbf{F}(\nabla\cdot \mathbf{G})-\mathbf{G}(\nabla\cdot \mathbf{F})	偽
+349	極限・差分・ベクトル解析	\nabla\cdot (f\nabla g)=f\Delta g+\nabla f\cdot \nabla g	真
+350	極限・差分・ベクトル解析	\nabla\cdot (f\nabla g)=f\Delta g-\nabla f\cdot \nabla g	偽
+351	極限・差分・ベクトル解析	\nabla\cdot (f\nabla g-g\nabla f)=f\Delta g-g\Delta f	真
+352	極限・差分・ベクトル解析	\nabla\cdot (f\nabla g-g\nabla f)=f\Delta g+g\Delta f	偽
+353	極限・差分・ベクトル解析	\nabla\times (f\nabla g)=\nabla f\times \nabla g	真
+354	極限・差分・ベクトル解析	\nabla\times (f\nabla g)=\nabla g\times \nabla f	偽
+355	極限・差分・ベクトル解析	\nabla\times (f\nabla g)=0	条件
+356	極限・差分・ベクトル解析	\nabla\times (f\nabla f)=0	真
+357	極限・差分・ベクトル解析	\nabla (\frac{f}{g})=\frac{g\nabla f-f\nabla g}{g^{2}}	真
+358	極限・差分・ベクトル解析	\nabla (\frac{f}{g})=\frac{g\nabla f+f\nabla g}{g^{2}}	偽
+359	極限・差分・ベクトル解析	\nabla (f^{n})=nf^{n-1}\nabla f	真
+360	極限・差分・ベクトル解析	\nabla (f^{n})=nf^{n}\nabla f	偽
+361	極限・差分・ベクトル解析	\nabla (\ln f)=\frac{\nabla f}{f}	真
+362	極限・差分・ベクトル解析	\nabla (\ln f)=\nabla f	偽
+363	極限・差分・ベクトル解析	\Delta (f^{2})=2f\Delta f+2\nabla f\cdot \nabla f	真
+364	極限・差分・ベクトル解析	\Delta (f^{2})=2f\Delta f	偽
+365	極限・差分・ベクトル解析	\Delta (f^{2})=2f\Delta f+\nabla f\cdot \nabla f	偽
+366	極限・差分・ベクトル解析	\Delta (\nabla f)=\nabla (\Delta f)	真
+367	極限・差分・ベクトル解析	\Delta (\nabla f)=-\nabla (\Delta f)	偽
+368	極限・差分・ベクトル解析	\nabla\cdot (\Delta \mathbf{F})=\Delta (\nabla\cdot \mathbf{F})	真
+369	極限・差分・ベクトル解析	\nabla\cdot (\Delta \mathbf{F})=-\Delta (\nabla\cdot \mathbf{F})	偽
+370	極限・差分・ベクトル解析	\nabla\times (\nabla\times (\nabla\times \mathbf{F}))=-\Delta (\nabla\times \mathbf{F})	真
+371	極限・差分・ベクトル解析	\nabla\times (\nabla\times (\nabla\times \mathbf{F}))=\Delta (\nabla\times \mathbf{F})	偽
+372	極限・差分・ベクトル解析	\nabla\cdot (\mathbf{F}+\mathbf{G})=\nabla\cdot \mathbf{F}+\nabla\cdot \mathbf{G}	真
+373	極限・差分・ベクトル解析	\nabla\cdot (\mathbf{F}+\mathbf{G})=\nabla\cdot \mathbf{F}-\nabla\cdot \mathbf{G}	偽
+374	極限・差分・ベクトル解析	\nabla\cdot (f\mathbf{F})=\nabla f\cdot \mathbf{F}-f\nabla\cdot \mathbf{F}	偽
+375	極限・差分・ベクトル解析	\nabla (\nabla\cdot \mathbf{F})=0	条件
+376	極限・差分・ベクトル解析	\nabla (\nabla\cdot \mathbf{F})=\Delta \mathbf{F}	偽
+377	極限・差分・ベクトル解析	\nabla\cdot (\nabla f)=0	条件
+378	極限・差分・ベクトル解析	\nabla\times (\nabla\times \mathbf{F})=\nabla (\nabla\cdot \mathbf{F})+\Delta \mathbf{F}	偽
+379	極限・差分・ベクトル解析	\nabla\times (\nabla\times \mathbf{F})=-\Delta \mathbf{F}	偽
+380	極限・差分・ベクトル解析	\nabla (\mathbf{F}\cdot \mathbf{F})=2(\mathbf{F}\cdot \nabla )\mathbf{F}+2\mathbf{F}\times (\nabla\times \mathbf{F})	真
+381	極限・差分・ベクトル解析	\nabla (\mathbf{F}\cdot \mathbf{F})=2\mathbf{F}(\nabla\cdot \mathbf{F})	偽
+382	極限・差分・ベクトル解析	\nabla\cdot \mathbf{B}=0;;\nabla\cdot (f\mathbf{B})=\nabla f\cdot \mathbf{B}	真
+383	極限・差分・ベクトル解析	\nabla\cdot \mathbf{B}=0;;\nabla\cdot (f\mathbf{B})=-\nabla f\cdot \mathbf{B}	偽
+384	極限・差分・ベクトル解析	\nabla\times \mathbf{E}=0;;\nabla\times (f\mathbf{E})=\nabla f\times \mathbf{E}	真
+385	極限・差分・ベクトル解析	\nabla\times \mathbf{E}=0;;\nabla\times (f\mathbf{E})=\mathbf{E}\times \nabla f	偽
+386	極限・差分・ベクトル解析	\Delta f=0;;\Delta (f^{2})=2\nabla f\cdot \nabla f	真
+387	極限・差分・ベクトル解析	\Delta f=0;;\Delta (f^{2})=\nabla f\cdot \nabla f	偽
+388	極限・差分・ベクトル解析	\Delta f=0;;\Delta (f^{2})=0	偽
+389	極限・差分・ベクトル解析	\Delta f=0;;\Delta g=0;;\Delta (fg)=2\nabla f\cdot \nabla g	真
+390	極限・差分・ベクトル解析	\Delta f=0;;\Delta g=0;;\Delta (fg)=0	偽
+391	極限・差分・ベクトル解析	\nabla\cdot \mathbf{F}=0	条件
+392	極限・差分・ベクトル解析	\nabla\times \mathbf{F}=0	条件
+393	極限・差分・ベクトル解析	\nabla f=0	条件
+394	極限・差分・ベクトル解析	\Delta f=f	条件
+395	条件の行	f'=g;;f''=g'	真
+396	条件の行	f'=g;;f''=-g'	条件
+397	条件の行	f'=g;;(f^{2})'=2fg	真
+398	条件の行	f'=g;;(f^{2})'=2fg'	偽
+399	条件の行	f'=g;;g'=f;;(f^{2}-g^{2})'=0	真
+400	条件の行	f'=g;;g'=f;;(f^{2}+g^{2})'=0	偽
+401	条件の行	f'=g;;g'=-f;;(f^{2}+g^{2})'=0	真
+402	条件の行	f'=g;;g'=-f;;(f^{2}-g^{2})'=0	偽
+403	条件の行	f'=g;;g'=-f;;f''=-f	真
+404	条件の行	f'=g;;g'=-f;;f''=f	条件
+405	条件の行	f'(x)=g(x);;g'(x)=-f(x);;\frac{d}{dx}(f(x)^{2}+g(x)^{2})=0	真
+406	条件の行	f'(x)=g(x);;g'(x)=-f(x);;\frac{d}{dx}(f(x)^{2}+g(x)^{2})=1	偽
+407	条件の行	f''=-f;;(f^{2}+f'^{2})'=0	真
+408	条件の行	f''=-f;;(f^{2}-f'^{2})'=0	偽
+409	条件の行	f''=-f;;f''''=f	真
+410	条件の行	f''=-f;;f''''=-f	条件
+411	条件の行	f''=-f;;f'''=-f'	真
+412	条件の行	f''=-f;;f'''=f'	条件
+413	条件の行	f''(x)=-f(x);;\frac{d}{dx}(f(x)^{2}+f'(x)^{2})=0	真
+414	条件の行	f''(x)=-f(x);;\frac{d}{dx}(f(x)^{2}+f'(x)^{2})=2f(x)f'(x)	偽
+415	条件の行	f''=-f;;g''=-g;;(fg'-f'g)'=0	真
+416	条件の行	f''=-f;;g''=-g;;(fg'+f'g)'=0	偽
+417	条件の行	f''=-f;;f'=f	条件
+418	条件の行	f''=-f;;f(0)=0	条件
+419	条件の行	f'=f;;f''=f	真
+420	条件の行	f'=f;;f''=-f	条件
+421	条件の行	f'(x)=f(x);;\frac{d}{dx}(e^{-x}f(x))=0	真
+422	条件の行	f'(x)=f(x);;\frac{d}{dx}(e^{x}f(x))=0	偽
+423	条件の行	f'(x)=kf(x);;f''(x)=k^{2}f(x)	真
+424	条件の行	f'(x)=kf(x);;f''(x)=kf(x)	条件
+425	条件の行	f'(x)=2xf(x);;f''(x)=(2+4x^{2})f(x)	真
+426	条件の行	f'(x)=2xf(x);;f''(x)=4x^{2}f(x)	条件
+427	条件の行	f'(x)=2xf(x);;f''(x)=2f(x)	条件
+428	条件の行	f(0)=1;;f'=f;;f'(0)=1	真
+429	条件の行	f(0)=1;;f'=f;;f'(0)=0	偽
+430	条件の行	f(0)=1;;f'=f;;f'(0)=2	偽
+431	条件の行	f(0)=1;;f''=-f;;f''(0)=-1	真
+432	条件の行	f(0)=1;;f''=-f;;f''(0)=1	偽
+433	条件の行	f(0)=1;;\int_{0}^{a} f'(x)\,dx=f(a)-1	真
+434	条件の行	f(0)=1;;\int_{0}^{a} f'(x)\,dx=f(a)	偽
+435	条件の行	f(0)=1;;\int_{0}^{a} f'(x)\,dx=f(a)+1	偽
+436	条件の行	f(0)=0;;\lim_{h\to 0}\frac{f(h)}{h}=f'(0)	真
+437	条件の行	f(0)=0;;\lim_{h\to 0}\frac{f(h)}{h}=0	条件
+438	条件の行	f(0)=0;;\lim_{h\to 0}\frac{f(h)}{h}=f(0)	条件
+439	条件の行	f(1)=2;;f'(1)=3;;g(x)=xf(x);;g'(1)=5	真
+440	条件の行	f(1)=2;;f'(1)=3;;g(x)=xf(x);;g'(1)=3	偽
+441	条件の行	f'=g;;\int_{a}^{b} g(x)\,dx=f(b)-f(a)	真
+442	条件の行	f'=g;;\int_{a}^{b} g(x)\,dx=f(a)-f(b)	偽
+443	条件の行	f'=g;;\int_{a}^{b} f(x)\,dx=g(b)-g(a)	偽
+444	条件の行	f'=g';;(f-g)'=0	真
+445	条件の行	f'=g';;(f+g)'=0	偽
+446	条件の行	f(x+y)=f(x)f(y);;f'(x)=f'(0)+f(x)	条件
+447	条件の行	f(x+y)=f(x)+f(y);;f'(x)=f(x)	条件
+448	条件の行	f''+f=0;;(f'^{2}+f^{2})'=0	真
+449	条件の行	f''+f=0;;(f'^{2}-f^{2})'=0	偽
+450	条件の行	f''+2f'+f=0;;(e^{x}f)''=0	真
+451	条件の行	f''+2f'+f=0;;(e^{-x}f)''=0	偽
+452	条件の行	f''=f';;f'''=f''	真
+453	条件の行	f''=f';;f'''=f'	真
+454	条件の行	f''=f';;f'''=f	条件
+455	条件の行	h=fg;;h'=f'g+fg'	真
+456	条件の行	h=fg;;h'=f'g'	偽
+457	条件の行	h(x)=f(x)^{2};;h''(x)=2f'(x)^{2}+2f(x)f''(x)	真
+458	条件の行	h(x)=f(x)^{2};;h''(x)=2f'(x)^{2}	偽
+459	条件の行	W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)=f(x)g''(x)-f''(x)g(x)	真
+460	条件の行	W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)=f(x)g''(x)+f''(x)g(x)	偽
+461	条件の行	h(x)=f(2x);;h'(x)=2f'(2x)	真
+462	条件の行	h(x)=f(2x);;h'(x)=f'(2x)	偽
+463	条件の行	h(x)=f(x)+f(-x);;h(-x)=h(x)	真
+464	条件の行	h(x)=f(x)+f(-x);;h(-x)=-h(x)	偽
+465	条件の行	h(x)=\frac{f(x)-f(-x)}{2};;h(-x)=-h(x)	真
+466	条件の行	h(x)=\frac{f(x)-f(-x)}{2};;h(-x)=h(x)	偽
+467	条件の行	h(x)=f(g(x));;h'(x)=f'(g(x))g'(x)	真
+468	条件の行	h(x)=f(g(x));;h'(x)=f'(x)g'(x)	偽
+469	条件の行	g(x)=\int_{0}^{x} f(t)\,dt;;g'(x)=f(x)	真
+470	条件の行	g(x)=\int_{0}^{x} f(t)\,dt;;g'(x)=f(x)-f(0)	偽
+471	条件の行	g(x)=\int_{0}^{x} f(t)\,dt;;g(0)=0	真
+472	条件の行	g(x)=\int_{0}^{x} f(t)\,dt;;g(0)=1	偽
+473	条件の行	g(x)=\int_{0}^{x^{2}} f(t)\,dt;;g'(x)=2xf(x^{2})	真
+474	条件の行	g(x)=\int_{0}^{x^{2}} f(t)\,dt;;g'(x)=f(x^{2})	偽
+475	条件の行	a=2;;\frac{d}{dx}f(ax)=af'(ax)	真
+476	条件の行	a=2;;\frac{d}{dx}f(ax)=2f'(2x)	真
+477	条件の行	a=2;;\frac{d}{dx}f(ax)=f'(ax)	偽
+478	条件の行	a=1;;\frac{d}{dx}f(ax)=af'(ax)	真
+479	条件の行	c=3;;\Delta (cf(n))=c\Delta f(n)	真
+480	条件の行	c=3;;\Delta (cf(n))=2\Delta f(n)	偽
+481	条件の行	f=2;;f(1+2)=6	真
+482	条件の行	a=1;;b=3;;\int_{a}^{b} f'(x)\,dx=f(b)-f(a)	真
+483	条件の行	a=1;;b=3;;\int_{a}^{b} f'(x)\,dx=f(3)-f(1)	真
+484	条件の行	a=1;;b=3;;\int_{a}^{b} f'(x)\,dx=f(a)-f(b)	偽
+485	条件の行	n=3;;\frac{d}{dx}f(x)^{n}=nf(x)^{n-1}f'(x)	真
+486	条件の行	n=3;;\frac{d}{dx}f(x)^{n}=nf(x)^{n}f'(x)	偽
+487	条件の行	f'(x)=f(x)	条件
+488	条件の行	f'=f	条件
+489	条件の行	f''=-f	条件
+490	条件の行	f''(x)+f(x)=0	条件
+491	条件の行	f(x)=1+\int_{0}^{x} f(t)\,dt	条件
+492	条件の行	f(x+1)=f(x)+1	条件
+493	条件の行	f(2x)=2f(x)	条件
+494	条件の行	f'(x)=f(x)^{2}	条件
+495	条件の行	f'(x)=g(x)	条件
+496	条件の行	(xf')'=f	条件
+497	条件の行	(xf)'=x	条件
+498	条件の行	(x^{2}f')'=f	条件
+499	条件の行	(e^{x}f)'=e^{2x}	条件
+500	条件の行	\frac{d}{dx}(xf(x))=1	条件
+501	条件の行	\frac{d}{dx}(f(x)^{2})=1	条件
+502	条件の行	f'(x)=f(-x)	条件
+503	条件の行	f'(x)=f(x-1)	条件
+504	条件の行	f'(x)=2f(2x)	条件
+505	条件の行	\int_{0}^{1} f(x)\,dx=1	条件
+506	条件の行	\int_{0}^{x} f(t)\,dt=x^{2}	条件
+507	条件の行	\int_{0}^{x} f(t)\,dt=f(x)-1	条件
+508	条件の行	\int_{0}^{1} f(x)\,dx=f(1)	条件
+509	条件の行	f(0)=1	条件
+510	条件の行	f'(0)=0	条件
+511	条件の行	f(f(x))=x	条件
+512	条件の行	f(-x)=f(x)	条件
+513	条件の行	f(-x)=-f(x)	条件
+514	条件の行	f(x+2\pi)=f(x)	条件
+515	条件の行	f(x)+f(1-x)=1	条件
+516	条件の行	u_{t}=u_{xx}	条件
+517	条件の行	u_{tt}=c^{2}u_{xx}	条件
+518	条件の行	u_{xx}+u_{yy}=0	条件
+519	条件の行	f_{x}=g_{y}	条件
+520	条件の行	f'=g	条件
+521	条件の行	f'g=fg'	条件
+522	条件の行	f'g+fg'=0	条件
+523	条件の行	(fg)'=0	条件
+524	条件の行	(fg)'=1	条件
+525	条件の行	f'(x)g(x)-f(x)g'(x)=1	条件
+526	条件の行	\frac{d}{dt}(r(t)^{2}v(t))=0	条件
+527	条件の行	(pu')'+qu=0	条件
+528	条件の行	A'(t)=B(t)	条件
+529	条件の行	(A(t)B(t))'=B'(t)A(t)+B(t)A'(t)	真
+530	条件の行	(A(t)B(t))'=A'(t)B(t)+A(t)B'(t)	真
+531	条件の行	\frac{d}{dt}(A(t)^{2})=2A(t)A'(t)	真
+532	条件の行	\frac{d}{dt}(A(t)B(t))=A'(t)B(t)+A(t)B'(t)	真
+533	条件の行	f_{n}'(x)=f_{n+1}(x)	条件
+534	条件の行	f_{n}(x)=nf_{n-1}(x)	条件
+535	条件の行	a_{n+1}=2a_{n}	条件
+536	級数・積分の中の y・名前	\sum_{k=1}^{n}\sin kx=\frac{\sin\frac{nx}{2}\sin\frac{(n+1)x}{2}}{\sin\frac{x}{2}}	真
+537	級数・積分の中の y・名前	\sum_{k=1}^{n}\sin kx=\frac{\sin\frac{nx}{2}\cos\frac{(n+1)x}{2}}{\sin\frac{x}{2}}	偽
+538	級数・積分の中の y・名前	\sum_{k=0}^{n}\cos kx=\frac{\cos\frac{nx}{2}\sin\frac{(n+1)x}{2}}{\sin\frac{x}{2}}	真
+539	級数・積分の中の y・名前	\sum_{k=0}^{n}\cos kx=\frac{\sin\frac{nx}{2}\cos\frac{(n+1)x}{2}}{\sin\frac{x}{2}}	偽
+540	級数・積分の中の y・名前	\sum_{k=1}^{n}\cos(2k-1)x=\frac{\sin2nx}{2\sin x}	真
+541	級数・積分の中の y・名前	\sum_{k=1}^{n}\cos(2k-1)x=\frac{\sin2nx}{\sin x}	偽
+542	級数・積分の中の y・名前	\sum_{k=1}^{n}\cos(2k-1)x=\frac{\sin nx}{2\sin x}	偽
+543	級数・積分の中の y・名前	\sum_{k=1}^{n}\sin(2k-1)x=\frac{\sin^{2}(nx)}{\sin x}	真
+544	級数・積分の中の y・名前	\sum_{k=1}^{n}\sin(2k-1)x=\frac{\sin^{2}(nx)}{2\sin x}	偽
+545	級数・積分の中の y・名前	\frac{1}{2}+\sum_{k=1}^{n}\cos kx=\frac{\sin((n+\frac{1}{2})x)}{2\sin\frac{x}{2}}	真
+546	級数・積分の中の y・名前	1+\sum_{k=1}^{n}\cos kx=\frac{\sin((n+\frac{1}{2})x)}{2\sin\frac{x}{2}}	偽
+547	級数・積分の中の y・名前	\prod_{k=1}^{n}\cos\frac{x}{2^{k}}=\frac{\sin x}{2^{n}\sin\frac{x}{2^{n}}}	真
+548	級数・積分の中の y・名前	\prod_{k=1}^{n}\cos\frac{x}{2^{k}}=\frac{\sin x}{2^{n+1}\sin\frac{x}{2^{n}}}	偽
+549	級数・積分の中の y・名前	\prod_{k=0}^{n}\cos\frac{x}{2^{k}}=\frac{\sin x}{2^{n}\sin\frac{x}{2^{n}}}	偽
+550	級数・積分の中の y・名前	\sum_{k=0}^{n}r^{k}=\frac{1-r^{n+1}}{1-r}	真
+551	級数・積分の中の y・名前	\sum_{k=0}^{n}r^{k}=\frac{1-r^{n}}{1-r}	偽
+552	級数・積分の中の y・名前	\sum_{k=1}^{n}kr^{k-1}=\frac{1-(n+1)r^{n}+nr^{n+1}}{(1-r)^{2}}	真
+553	級数・積分の中の y・名前	\sum_{k=1}^{n}kr^{k-1}=\frac{1-(n+1)r^{n}-nr^{n+1}}{(1-r)^{2}}	偽
+554	級数・積分の中の y・名前	\sum_{k=1}^{n}\frac{1}{k(k+1)}=\frac{n}{n+1}	真
+555	級数・積分の中の y・名前	\sum_{k=1}^{n}\frac{1}{k(k+1)}=\frac{n-1}{n}	偽
+556	級数・積分の中の y・名前	\sum_{k=1}^{n}k\cdot k!=(n+1)!-1	真
+557	級数・積分の中の y・名前	\sum_{k=1}^{n}k\cdot k!=(n+1)!	偽
+558	級数・積分の中の y・名前	\prod_{k=2}^{n}(1-\frac{1}{k^{2}})=\frac{n+1}{2n}	真
+559	級数・積分の中の y・名前	\prod_{k=2}^{n}(1-\frac{1}{k^{2}})=\frac{n-1}{2n}	偽
+560	級数・積分の中の y・名前	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	真
+561	級数・積分の中の y・名前	\forall x\in [0,2\pi]\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	偽
+562	級数・積分の中の y・名前	\forall x\in [0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	偽
+563	級数・積分の中の y・名前	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{x-\pi}{2}	偽
+564	級数・積分の中の y・名前	\forall x\in (-\pi,\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	偽
+565	級数・積分の中の y・名前	\forall x\in (0,3\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	偽
+566	級数・積分の中の y・名前	\forall x\in [0,2\pi]\ \sum_{n=1}^{\infty}\frac{\cos nx}{n^{2}}=\frac{x^{2}}{4}-\frac{\pi x}{2}+\frac{\pi^{2}}{6}	真
+567	級数・積分の中の y・名前	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}\frac{\cos nx}{n^{2}}=\frac{x^{2}}{4}-\frac{\pi x}{2}+\frac{\pi^{2}}{6}	偽
+568	級数・積分の中の y・名前	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}\frac{\cos nx}{n^{2}}=\frac{x^{2}}{4}-\frac{\pi\left|x\right|}{2}+\frac{\pi^{2}}{6}	真
+569	級数・積分の中の y・名前	\forall x\in (-\pi,\pi)\ \sum_{n=1}^{\infty}(-1)^{n+1}\frac{\sin nx}{n}=\frac{x}{2}	真
+570	級数・積分の中の y・名前	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}(-1)^{n+1}\frac{\sin nx}{n}=\frac{x}{2}	偽
+571	級数・積分の中の y・名前	\forall x\in (-\pi,\pi)\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\sin nx}{n}=\frac{x}{2}	偽
+572	級数・積分の中の y・名前	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\cos nx}{n^{2}}=\frac{x^{2}}{4}-\frac{\pi^{2}}{12}	真
+573	級数・積分の中の y・名前	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\cos nx}{n^{2}}=\frac{x^{2}}{4}+\frac{\pi^{2}}{12}	偽
+574	級数・積分の中の y・名前	\forall x\in (0,\pi)\ \sum_{n=0}^{\infty}\frac{\sin(2n+1)x}{2n+1}=\frac{\pi}{4}	真
+575	級数・積分の中の y・名前	\forall x\in [0,\pi]\ \sum_{n=0}^{\infty}\frac{\sin(2n+1)x}{2n+1}=\frac{\pi}{4}	偽
+576	級数・積分の中の y・名前	\forall x\in (-\pi,\pi)\ \sum_{n=0}^{\infty}\frac{\sin(2n+1)x}{2n+1}=\frac{\pi}{4}	偽
+577	級数・積分の中の y・名前	\forall x\in (0,\pi)\ \sum_{n=1}^{\infty}\frac{\sin(2n+1)x}{2n+1}=\frac{\pi}{4}	偽
+578	級数・積分の中の y・名前	\forall x\in (0,\pi)\ \sum_{n=1}^{\infty}\frac{\sin(2n-1)x}{2n-1}=\frac{\pi}{4}	真
+579	級数・積分の中の y・名前	\forall x\in [0,\pi]\ \sum_{n=0}^{\infty}\frac{\cos(2n+1)x}{(2n+1)^{2}}=\frac{\pi}{4}(\frac{\pi}{2}-x)	真
+580	級数・積分の中の y・名前	\forall x\in [0,2\pi]\ \sum_{n=0}^{\infty}\frac{\cos(2n+1)x}{(2n+1)^{2}}=\frac{\pi}{4}(\frac{\pi}{2}-x)	偽
+581	級数・積分の中の y・名前	\forall x\in [0,2\pi]\ \sum_{n=1}^{\infty}\frac{\sin nx}{n^{3}}=\frac{x^{3}}{12}-\frac{\pi x^{2}}{4}+\frac{\pi^{2}x}{6}	真
+582	級数・積分の中の y・名前	\forall x\in [0,2\pi]\ \sum_{n=1}^{\infty}\frac{\sin nx}{n^{3}}=\frac{x^{3}}{12}+\frac{\pi x^{2}}{4}+\frac{\pi^{2}x}{6}	偽
+583	級数・積分の中の y・名前	\forall x\in (0,\pi)\ \sum_{n=1}^{\infty}\frac{\sin2nx}{n}=\frac{\pi}{2}-x	真
+584	級数・積分の中の y・名前	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin2nx}{n}=\frac{\pi}{2}-x	偽
+585	級数・積分の中の y・名前	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}\ge \frac{\pi-x}{2}	真
+586	級数・積分の中の y・名前	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}>\frac{\pi-x}{2}	偽
+587	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y\,dx=\frac{1}{3}	真
+588	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y\,dx=\frac{1}{2}	偽
+589	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y^{2}\,dx=\frac{1}{5}	真
+590	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y^{2}\,dx=\frac{1}{3}	偽
+591	級数・積分の中の y・名前	y=\sin x;;\pi\int_{0}^{\pi} y^{2}\,dx=\frac{\pi^{2}}{2}	真
+592	級数・積分の中の y・名前	y=\sin x;;\pi\int_{0}^{\pi} y^{2}\,dx=\pi^{2}	偽
+593	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} xy\,dx=\frac{1}{4}	真
+594	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} xy\,dx=\frac{1}{3}	偽
+595	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y(1-y)\,dx=\frac{2}{15}	真
+596	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y(1-y)\,dx=\frac{1}{6}	偽
+597	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y\,dx+\int_{1}^{2} y\,dx=\frac{8}{3}	真
+598	級数・積分の中の y・名前	y=x^{2};;\int_{0}^{1} y\,dx+\int_{1}^{2} y\,dx=2	偽
+599	級数・積分の中の y・名前	\frac{d}{dx}(af(x)+bg(x))=af'(x)+bg'(x)	真
+600	級数・積分の中の y・名前	f(x)=x^{2};;\frac{d}{dx}(f(x)g(x))=2xg(x)+x^{2}g'(x)	真
+601	級数・積分の中の y・名前	f(x)=x^{2};;\frac{d}{dx}(f(x)g(x))=2xg'(x)	偽
+602	級数・積分の中の y・名前	f(x)=x^{2};;f'(x)=2x	真
+603	級数・積分の中の y・名前	f(x)=x^{2};;\int_{-1}^{1} f(x)\,dx=0	偽
+604	級数・積分の中の y・名前	f(x)=x^{3};;\int_{-a}^{a} f(x)\,dx=0	真
+605	級数・積分の中の y・名前	f(x)=e^{x};;f'(x)=f(x)	真
+606	級数・積分の中の y・名前	\frac{d}{dx}(p(x)f'(x))=p'(x)f'(x)+p(x)f''(x)	真
+607	級数・積分の中の y・名前	\frac{d}{dx}(p(x)f'(x))=p(x)f''(x)	偽
+608	級数・積分の中の y・名前	\frac{d}{dx}\frac{(v(x))^{2}}{2}=v(x)v'(x)	真
+609	級数・積分の中の y・名前	\frac{d}{dx}\frac{(v(x))^{2}}{2}=v'(x)	偽
+610	級数・積分の中の y・名前	\frac{d}{dt}(mv(t))=mv'(t)	真
+611	級数・積分の中の y・名前	\frac{d}{dx}(f(x)-g(x))^{2}=2(f(x)-g(x))(f'(x)-g'(x))	真
+612	級数・積分の中の y・名前	\frac{d}{dx}(f(x)-g(x))^{2}=2(f(x)-g(x))	偽
+613	級数・積分の中の y・名前	\forall x\in \mathbb{R}\ f'(x)=f(x)	条件
+614	級数・積分の中の y・名前	f(x)>0	条件
+615	級数・積分の中の y・名前	f'(x)>0	条件
+616	条件の行の書き方	\forall x\ f(-x)=-f(x);;\int_{-a}^{a} f(x)\,dx=0	真
+617	条件の行の書き方	\forall x\in \mathbb{R}\ f(-x)=-f(x);;\int_{-a}^{a} f(x)\,dx=0	真
+618	条件の行の書き方	\forall x\in \mathbb{R}\ f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+619	条件の行の書き方	\forall x\in \mathbb{R}\ f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=0	偽
+620	条件の行の書き方	f(x)=-f(-x);;\int_{-a}^{a} f(x)\,dx=0	真
+621	条件の行の書き方	f(x)=f(-x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+622	条件の行の書き方	f(x)+f(-x)=0;;\int_{-a}^{a} f(x)\,dx=0	真
+623	条件の行の書き方	f(-x)-f(x)=0;;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+624	条件の行の書き方	f(-t)=-f(t);;\int_{-a}^{a} f(x)\,dx=0	真
+625	条件の行の書き方	g(-x)=-g(x);;\int_{-a}^{a} g(t)\,dt=0	真
+626	条件の行の書き方	g(-x)=g(x);;\int_{-a}^{a} g(t)\,dt=0	偽
+627	条件の行の書き方	g(-x)=g(x);;\int_{-1}^{1} g(t)\,dt=0	偽
+628	条件の行の書き方	g(-x)=-g(x);;\int_{-1}^{1} g(t)\,dt=0	真
+629	条件の行の書き方	f(-x)=f(x);;\int_{-1}^{1} f(x)\,dx=2\int_{0}^{1} f(x)\,dx	真
+630	条件の行の書き方	f(-x)=f(x);;\int_{-1}^{1} f(x)\,dx=\int_{0}^{1} f(x)\,dx	偽
+631	条件の行の書き方	f(-x)=-f(x);;\int_{-a}^{a} f(x)^{2}\,dx=2\int_{0}^{a} f(x)^{2}\,dx	真
+632	条件の行の書き方	f(-x)=-f(x);;\int_{-a}^{a} f(x)^{2}\,dx=0	偽
+633	条件の行の書き方	f(-x)=-f(x);;\int_{-a}^{a} f(x)^{3}\,dx=0	真
+634	条件の行の書き方	f(-x)=-f(x);;\int_{-a}^{a} xf(x)\,dx=2\int_{0}^{a} xf(x)\,dx	真
+635	条件の行の書き方	f(-x)=-f(x);;\int_{-a}^{a} xf(x)\,dx=0	偽
+636	条件の行の書き方	f(-x)=f(x);;\int_{-a}^{a} xf(x)\,dx=0	真
+637	条件の行の書き方	f(-x)=f(x);;\int_{-a}^{a} xf(x)\,dx=2\int_{0}^{a} xf(x)\,dx	偽
+638	条件の行の書き方	f(-x)=f(x);;\int_{-a}^{0} f(x)\,dx=\int_{0}^{a} f(x)\,dx	真
+639	条件の行の書き方	f(-x)=f(x);;\int_{-a}^{0} f(x)\,dx=-\int_{0}^{a} f(x)\,dx	偽
+640	条件の行の書き方	f(-x)=-f(x);;\int_{-a}^{0} f(x)\,dx=-\int_{0}^{a} f(x)\,dx	真
+641	条件の行の書き方	f(-x)=f(x);;\int_{a}^{b} f(-x)\,dx=\int_{a}^{b} f(x)\,dx	真
+642	条件の行の書き方	f(-x)=-f(x);;\int_{a}^{b} f(-x)\,dx=-\int_{a}^{b} f(x)\,dx	真
+643	条件の行の書き方	f(-x)=f(x);;\int_{a}^{b} f(x)\,dx=\int_{-b}^{-a} f(x)\,dx	真
+644	条件の行の書き方	f(-x)=f(x);;\int_{a}^{b} f(x)\,dx=-\int_{-b}^{-a} f(x)\,dx	偽
+645	条件の行の書き方	f(-x)=f(x);;g(x)=\int_{0}^{x} f(t)\,dt;;g(-x)=-g(x)	真
+646	条件の行の書き方	f(-x)=f(x);;g(x)=\int_{0}^{x} f(t)\,dt;;g(-x)=g(x)	偽
+647	条件の行の書き方	f(-x)=-f(x);;g(x)=\int_{0}^{x} f(t)\,dt;;g(-x)=g(x)	真
+648	条件の行の書き方	f(-x)=-f(x);;f''(-x)=-f''(x)	真
+649	条件の行の書き方	f(-x)=-f(x);;f''(-x)=f''(x)	偽
+650	条件の行の書き方	f(-x)=f(x);;f''(-x)=f''(x)	真
+651	条件の行の書き方	f(-x)=f(x);;f'''(0)=0	真
+652	条件の行の書き方	f(-x)=-f(x);;f''(0)=0	真
+653	条件の行の書き方	f(-x)=f(x);;f''(0)=0	条件
+654	条件の行の書き方	f(-x)=f(x);;g(-x)=g(x);;h(x)=f(x)g(x);;h(-x)=h(x)	真
+655	条件の行の書き方	f(-x)=-f(x);;g(-x)=-g(x);;h(x)=f(x)g(x);;h(-x)=h(x)	真
+656	条件の行の書き方	f(-x)=-f(x);;g(-x)=-g(x);;h(x)=f(x)g(x);;h(-x)=-h(x)	偽
+657	条件の行の書き方	f(-x)=f(x);;f(-3)=f(3)	真
+658	条件の行の書き方	f(-x)=-f(x);;f(-3)=f(3)	条件
+659	条件の行の書き方	f(-x)=-f(x);;f(-3)=-f(3)	真
+660	条件の行の書き方	f(-x)=-f(x);;f(-a)+f(a)=0	真
+661	条件の行の書き方	f(-x)=f(x);;\frac{d}{dx}f(-x)=f'(x)	真
+662	条件の行の書き方	f(-x)=f(x);;\frac{d}{dx}f(-x)=-f'(x)	偽
+663	条件の行の書き方	f(-x)=f(x);;f(-x)g(x)=f(x)g(x)	真
+664	条件の行の書き方	f(-x)=-f(x);;\lim_{h\to 0}\frac{f(h)-f(-h)}{2h}=f'(0)	真
+665	条件の行の書き方	f(x)>0;;\int_{a}^{b} \left|f(x)\right|\,dx=\int_{a}^{b} f(x)\,dx	真
+666	条件の行の書き方	f(x)>0;;\frac{d}{dx}\left|f(x)\right|=f'(x)	真
+667	条件の行の書き方	f(x)\ge 0;;\left|f(x)\right|=f(x)	真
+668	条件の行の書き方	f(x)<0;;\left|f(x)\right|=f(x)	偽
+669	条件の行の書き方	f(0)=0,f(1)=1;;\int_{0}^{1} f'(x)\,dx=1	真
+670	条件の行の書き方	f(0)=0;;f(1)=1;;\int_{0}^{1} f'(x)\,dx=1	真
+671	条件の行の書き方	f(0)=0;;f(1)=1;;\int_{0}^{1} f'(x)\,dx=0	偽
+672	条件の行の書き方	f(a)=f(b);;\int_{a}^{b} f'(x)\,dx=0	真
+673	条件の行の書き方	f(a)=f(b);;\int_{a}^{b} f'(x)\,dx=1	偽
+674	条件の行の書き方	f(a)=0;;f(b)=0;;\int_{a}^{b} f(x)f'(x)\,dx=0	真
+675	条件の行の書き方	f(a)=0;;f(b)=0;;\int_{a}^{b} xf'(x)\,dx=-\int_{a}^{b} f(x)\,dx	真
+676	条件の行の書き方	f(a)=0;;f(b)=0;;\int_{a}^{b} xf'(x)\,dx=\int_{a}^{b} f(x)\,dx	偽
+677	条件の行の書き方	f(0)=f(1)=0;;\int_{0}^{1} f'(x)\,dx=0	真
+678	条件の行の書き方	f(0)=0;;\int_{0}^{x} f'(t)\,dt=f(x)	真
+679	条件の行の書き方	f(0)=0;;\int_{0}^{x} f'(t)\,dt=f(x)-1	偽
+680	条件の行の書き方	f(0)=1;;\int_{0}^{x} f'(t)\,dt=f(x)	偽
+681	条件の行の書き方	f(0)=1;;\int_{0}^{x} f'(t)\,dt=f(x)-1	真
+682	条件の行の書き方	\int_{0}^{x} f'(t)\,dt=f(x)	偽
+683	条件の行の書き方	\int_{0}^{x} f'(t)\,dt=f(x)-f(0)	真
+684	条件の行の書き方	f(0)=0;;f'(0)=0;;\int_{0}^{x} (x-t)f''(t)\,dt=f(x)	真
+685	条件の行の書き方	f'(x)=g(x),g'(x)=f(x);;f''(x)=f(x)	真
+686	条件の行の書き方	\forall x\ f'(x)=g(x);;f''(x)=g'(x)	真
+687	条件の行の書き方	\frac{d}{dx}f(x)=g(x);;\int_{a}^{b} g(x)\,dx=f(b)-f(a)	真
+688	条件の行の書き方	\frac{d}{dx}f(x)=g(x);;\int_{a}^{b} g(x)\,dx=f(a)-f(b)	偽
+689	条件の行の書き方	f'(x)=0;;f(a)=f(b)	真
+690	条件の行の書き方	f'(x)=0;;f(a)=1	条件
+691	条件の行の書き方	f'(x)=0;;\int_{a}^{b} f'(x)\,dx=0	真
+692	条件の行の書き方	f'(x)=0;;\frac{d}{dx}f(x^{2})=0	真
+693	条件の行の書き方	f'(x)=2;;\int_{a}^{b} f'(x)\,dx=2(b-a)	真
+694	条件の行の書き方	f'(x)=2;;\int_{a}^{b} f'(x)\,dx=b-a	偽
+695	条件の行の書き方	f'(x)=2x;;f(3)-f(1)=8	真
+696	条件の行の書き方	f'(x)=2x;;f(3)-f(1)=6	偽
+697	条件の行の書き方	f'(x)=2x;;f(0)=1;;f(2)=5	真
+698	条件の行の書き方	f'(x)=2x;;f(0)=1;;f(2)=4	偽
+699	条件の行の書き方	f'(x)=g'(x);;f(b)-f(a)=g(b)-g(a)	真
+700	条件の行の書き方	f'(x)=g'(x);;f(a)=g(a)	条件
+701	条件の行の書き方	f'(x)=g(x);;h(x)=e^{f(x)};;h'(x)=g(x)h(x)	真
+702	条件の行の書き方	f'(x)=g(x);;h(x)=e^{f(x)};;h'(x)=h(x)	偽
+703	条件の行の書き方	f'(x)=f(x);;f(0)=1;;f'(0)=1	真
+704	条件の行の書き方	f'(x)=f(x);;f(0)=1;;f'(0)=0	偽
+705	条件の行の書き方	f'(x)=f(x);;g'(x)=g(x);;\frac{d}{dx}\frac{f(x)}{g(x)}=0	真
+706	条件の行の書き方	f'(x)=f(x);;g'(x)=-g(x);;\frac{d}{dx}\frac{f(x)}{g(x)}=0	偽
+707	条件の行の書き方	f'(x)=f(x);;g'(x)=-g(x);;\frac{d}{dx}(f(x)g(x))=0	真
+708	条件の行の書き方	f'(x)=-g(x);;g'(x)=f(x);;f''(x)=-f(x)	真
+709	条件の行の書き方	f'(x)=-g(x);;g'(x)=f(x);;f''(x)=f(x)	条件
+710	条件の行の書き方	f''(x)=-f(x);;f(0)=0;;f'(0)=1;;f(x)^{2}+f'(x)^{2}=1	真
+711	条件の行の書き方	f''(x)=-f(x);;f(0)=0;;f'(0)=1;;f(x)^{2}+f'(x)^{2}=2	偽
+712	条件の行の書き方	f''(x)=-k^{2}f(x);;\frac{d}{dx}(f'(x)^{2}+k^{2}f(x)^{2})=0	真
+713	条件の行の書き方	f''(x)=-k^{2}f(x);;\frac{d}{dx}(f'(x)^{2}+kf(x)^{2})=0	偽
+714	条件の行の書き方	f''(x)=f(x);;\frac{d}{dx}(f'(x)^{2}+f(x)^{2})=0	偽
+715	条件の行の書き方	f''(x)=f(x);;\frac{d}{dx}(f'(x)^{2}-f(x)^{2})=0	真
+716	条件の行の書き方	f(x+2\pi)=f(x);;f'(x+2\pi)=f'(x)	真
+717	条件の行の書き方	f(x+1)=f(x);;f(5)=f(2)	真
+718	条件の行の書き方	f(x+1)=f(x);;f(5)=f(2)+1	偽
+719	条件の行の書き方	f(x+2)=f(x);;\int_{1}^{3} f(x)\,dx=\int_{0}^{2} f(x)\,dx	真
+720	条件の行の書き方	f(x+2)=f(x);;\int_{1}^{3} f(x)\,dx=2\int_{0}^{2} f(x)\,dx	偽
+721	条件の行の書き方	\int_{-1}^{1} (f'(x)+\frac{1}{x})\,dx=f(1)-f(-1)	条件
+722	条件の行の書き方	\int_{-1}^{2} (f'(x)+\frac{1}{x})\,dx=f(2)-f(-1)+\ln2	条件
+723	条件の行の書き方	\int_{-2}^{1} (\frac{1}{x^{2}}-f'(x))\,dx=f(-2)-f(1)-\frac{3}{2}	条件
+724	条件の行の書き方	\int_{0}^{1} (f'(x)+\frac{1}{x})\,dx=f(1)-f(0)	条件
+725	条件の行の書き方	\int_{0}^{\pi} (f'(x)+\frac{1}{\cos^{2}(x)})\,dx=f(\pi)-f(0)	条件
+726	条件の行の書き方	\int_{-1}^{1} \frac{f'(x)}{x^{2}}\,dx-\int_{-1}^{1} \frac{f'(x)}{x^{2}}\,dx=0	条件
+727	条件の行の書き方	\int_{1}^{2} (f'(x)+\frac{1}{x})\,dx=f(2)-f(1)+\ln2	真
+728	条件の行の書き方	\int_{1}^{2} (f'(x)+\frac{1}{x})\,dx=f(2)-f(1)-\ln2	偽
+729	条件の行の書き方	\int_{0}^{1} (f'(x)+\sqrt{x})\,dx=f(1)-f(0)+\frac{2}{3}	真
+730	条件の行の書き方	\int_{0}^{1} (f'(x)+\sqrt{x})\,dx=f(1)-f(0)+\frac{3}{2}	偽
+731	条件の行の書き方	\int_{0}^{1} (f'(x)+\frac{1}{1+x^{2}})\,dx=f(1)-f(0)+\frac{\pi}{4}	真
+732	条件の行の書き方	\int_{0}^{1} (f'(x)+\frac{1}{1+x^{2}})\,dx=f(1)-f(0)+\frac{\pi}{2}	偽
+733	条件の行の書き方	\int_{a}^{b} (f'(x)+x^{2})\,dx=f(b)-f(a)+\frac{b^{3}-a^{3}}{3}	真
+734	条件の行の書き方	\int_{a}^{b} (f'(x)+x^{2})\,dx=f(b)-f(a)+\frac{b^{2}-a^{2}}{2}	偽
+735	条件の行の書き方	\int_{-1}^{1} (f'(x)+\left|x\right|)\,dx=f(1)-f(-1)+1	真
+736	条件の行の書き方	\int_{-1}^{1} (f'(x)+\left|x\right|)\,dx=f(1)-f(-1)	偽
+737	条件の行の書き方	\int_{a}^{b} (f'(x)+e^{x})\,dx=f(b)-f(a)+e^{b}-e^{a}	真
+738	条件の行の書き方	\int_{-1}^{1} \frac{1}{x^{2}}\,dx=-2	偽
+739	条件の行の書き方	\int_{-1}^{1} \frac{1}{x^{2}}f(0)\,dx=-2f(0)	条件
+740	条件の行の書き方	\int_{-1}^{1} f'(\frac{1}{x})\frac{1}{x^{2}}\,dx=f(-1)-f(1)	条件
+741	条件の行の書き方	\int_{-1}^{1} \frac{2x}{x^{2}}f'(\ln(x^{2}))\,dx=1	条件
+742	条件の行の書き方	\int_{1}^{2} f'(\ln x)\frac{1}{x}\,dx=f(\ln2)-f(0)	真
+743	条件の行の書き方	\int_{1}^{2} f'(\ln x)\frac{1}{x}\,dx=f(2)-f(1)	偽
+744	条件の行の書き方	\int_{0}^{\pi} f(\tan x)\frac{1}{\cos^{2}(x)}\,dx=0	条件
+745	条件の行の書き方	\int_{0}^{\frac{\pi}{4}} f(\tan x)\frac{1}{\cos^{2}(x)}\,dx=\int_{0}^{1} f(t)\,dt	真
+746	対称・逆関数・部分積分	f(2)f(3)=f(6)	条件
+747	対称・逆関数・部分積分	f(2)f(3)=6f(1)^{2}	条件
+748	対称・逆関数・部分積分	f(2)=2f(1)	条件
+749	対称・逆関数・部分積分	f(a+b)=fa+fb	真
+750	対称・逆関数・部分積分	a(b+c)=ab+ac	真
+751	対称・逆関数・部分積分	F'(x)=f(x);;\int_{0}^{1} 2xf(x^{2})\,dx=F(1)-F(0)	真
+752	対称・逆関数・部分積分	F'(x)=f(x);;\int_{0}^{1} 2xf(x^{2})\,dx=F(0)-F(1)	偽
+753	対称・逆関数・部分積分	f(1-x)=f(x);;\int_{0}^{1} xf(x)\,dx=\frac{1}{2}\int_{0}^{1} f(x)\,dx	真
+754	対称・逆関数・部分積分	f(1-x)=f(x);;\int_{0}^{1} xf(x)\,dx=\int_{0}^{1} f(x)\,dx	偽
+755	対称・逆関数・部分積分	f(2-x)=f(x);;\int_{0}^{2} f(x)\,dx=2\int_{0}^{1} f(x)\,dx	真
+756	対称・逆関数・部分積分	f(2-x)=f(x);;\int_{0}^{2} f(x)\,dx=\int_{0}^{1} f(x)\,dx	偽
+757	対称・逆関数・部分積分	f(2-x)=f(x);;f'(1)=0	真
+758	対称・逆関数・部分積分	f(2-x)=f(x);;f'(2-x)=f'(x)	偽
+759	対称・逆関数・部分積分	f(2-x)=f(x);;f'(2-x)=-f'(x)	真
+760	対称・逆関数・部分積分	f(a-x)=-f(x);;\int_{0}^{a} f(x)\,dx=0	真
+761	対称・逆関数・部分積分	f(a-x)=f(x);;\int_{0}^{a} f(x)\,dx=0	偽
+762	対称・逆関数・部分積分	f(a+x)=f(a-x);;f'(a)=0	真
+763	対称・逆関数・部分積分	f(a+x)=f(a-x);;f'(a)=1	偽
+764	対称・逆関数・部分積分	f(a+x)=f(a-x);;\int_{0}^{2a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+765	対称・逆関数・部分積分	f(a+x)=-f(a-x);;f(a)=0	真
+766	対称・逆関数・部分積分	f(a+x)=-f(a-x);;f(a)=1	偽
+767	対称・逆関数・部分積分	f(x+2)=-f(x);;f(x+4)=f(x)	真
+768	対称・逆関数・部分積分	f(x+2)=-f(x);;f(x+4)=-f(x)	条件
+769	対称・逆関数・部分積分	f(x+2)=-f(x);;\int_{0}^{4} f(x)\,dx=0	真
+770	対称・逆関数・部分積分	f(x+2)=-f(x);;\int_{0}^{4} f(x)\,dx=2\int_{0}^{2} f(x)\,dx	偽
+771	対称・逆関数・部分積分	f(x+2\pi)=f(x);;f(-x)=-f(x);;\int_{0}^{2\pi} f(x)\,dx=0	真
+772	対称・逆関数・部分積分	f(x+2\pi)=f(x);;f(-x)=f(x);;\int_{0}^{2\pi} f(x)\,dx=0	条件
+773	対称・逆関数・部分積分	f(x+2\pi)=f(x);;f(-x)=f(x);;\int_{-\pi}^{\pi} f(x)\,dx=2\int_{0}^{\pi} f(x)\,dx	真
+774	対称・逆関数・部分積分	f(x+2\pi)=f(x);;\int_{-\pi}^{\pi} f(x)\cos x\,dx=\int_{0}^{2\pi} f(x)\cos x\,dx	真
+775	対称・逆関数・部分積分	f(x+2\pi)=f(x);;\int_{-\pi}^{\pi} f(x)\cos x\,dx=\int_{0}^{2\pi} f(x)\sin x\,dx	偽
+776	対称・逆関数・部分積分	f(-x)=f(x);;\int_{-\pi}^{\pi} f(x)\sin x\,dx=0	真
+777	対称・逆関数・部分積分	f(-x)=f(x);;\int_{-\pi}^{\pi} f(x)\cos nx\,dx=2\int_{0}^{\pi} f(x)\cos nx\,dx	真
+778	対称・逆関数・部分積分	f(-x)=-f(x);;\int_{-\pi}^{\pi} f(x)\cos nx\,dx=2\int_{0}^{\pi} f(x)\cos nx\,dx	偽
+779	対称・逆関数・部分積分	f(-x)=-f(x);;\int_{-\pi}^{\pi} f(x)\sin nx\,dx=2\int_{0}^{\pi} f(x)\sin nx\,dx	真
+780	対称・逆関数・部分積分	f(-x)=-f(x);;\int_{-\pi}^{\pi} f(x)\cos nx\,dx=0	真
+781	対称・逆関数・部分積分	f(-x)=-f(x);;\int_{-\pi}^{\pi} f(x)\sin nx\,dx=0	偽
+782	対称・逆関数・部分積分	\int_{0}^{1} xf''(x)\,dx=f'(1)-f(1)+f(0)	真
+783	対称・逆関数・部分積分	\int_{0}^{1} xf''(x)\,dx=f'(1)-f(1)-f(0)	偽
+784	対称・逆関数・部分積分	\int_{0}^{1} x(1-x)f''(x)\,dx=f(0)+f(1)-2\int_{0}^{1} f(x)\,dx	真
+785	対称・逆関数・部分積分	\int_{0}^{1} x(1-x)f''(x)\,dx=f(0)+f(1)+2\int_{0}^{1} f(x)\,dx	偽
+786	対称・逆関数・部分積分	f(0)=0;;f(1)=0;;\int_{0}^{1} f(x)f''(x)\,dx=-\int_{0}^{1} f'(x)^{2}\,dx	真
+787	対称・逆関数・部分積分	\int_{0}^{1} f(x)g'(x)\,dx=f(1)g(1)-f(0)g(0)-\int_{0}^{1} f'(x)g(x)\,dx	真
+788	対称・逆関数・部分積分	\int_{0}^{1} f(x)g'(x)\,dx=f(1)g(1)-f(0)g(0)+\int_{0}^{1} f'(x)g(x)\,dx	偽
+789	対称・逆関数・部分積分	\int_{0}^{1} f(x)^{2}f'(x)\,dx=\frac{f(1)^{3}-f(0)^{3}}{3}	真
+790	対称・逆関数・部分積分	\int_{0}^{1} f(x)^{2}f'(x)\,dx=\frac{f(1)^{3}-f(0)^{3}}{2}	偽
+791	対称・逆関数・部分積分	\int_{0}^{1} f'(x)\cos(f(x))\,dx=\sin(f(1))-\sin(f(0))	真
+792	対称・逆関数・部分積分	\int_{0}^{1} f'(x)\cos(f(x))\,dx=\cos(f(1))-\cos(f(0))	偽
+793	対称・逆関数・部分積分	f(x)>0;;\int_{a}^{b} \frac{f'(x)}{f(x)}\,dx=\ln(\frac{f(b)}{f(a)})	真
+794	対称・逆関数・部分積分	f(x)>0;;\int_{a}^{b} \frac{f'(x)}{f(x)}\,dx=\ln(\frac{f(a)}{f(b)})	偽
+795	対称・逆関数・部分積分	f(x)<0;;\frac{d}{dx}\left|f(x)\right|=f'(x)	偽
+796	対称・逆関数・部分積分	f(x)<0;;\frac{d}{dx}\left|f(x)\right|=-f'(x)	真
+797	対称・逆関数・部分積分	f(x)\ge 0;;\frac{d}{dx}\sqrt{f(x)^{2}}=f'(x)	真
+798	対称・逆関数・部分積分	\int_{0}^{\pi} xf(\sin x)\cos(x)^{2}\,dx=\frac{\pi}{2}\int_{0}^{\pi} f(\sin x)\cos(x)^{2}\,dx	真
+799	対称・逆関数・部分積分	\int_{0}^{\frac{\pi}{2}} \frac{f(\sin x)}{f(\sin x)+f(\cos x)}\,dx=\frac{\pi}{4}	真
+800	対称・逆関数・部分積分	\int_{0}^{\frac{\pi}{2}} \frac{f(\sin x)}{f(\sin x)+f(\cos x)}\,dx=\frac{\pi}{2}	偽
+801	対称・逆関数・部分積分	\int_{0}^{a} \frac{f(x)}{f(x)+f(a-x)}\,dx=\frac{a}{2}	真
+802	対称・逆関数・部分積分	\int_{0}^{a} \frac{f(x)}{f(x)+f(a-x)}\,dx=a	偽
+803	対称・逆関数・部分積分	\int_{a}^{b} f(x)g(x)\,dx=\int_{a}^{c} f(x)g(x)\,dx+\int_{c}^{b} f(x)g(x)\,dx	真
+804	対称・逆関数・部分積分	\int_{a}^{b} f(x)g(x)\,dx=\int_{a}^{c} f(x)g(x)\,dx-\int_{c}^{b} f(x)g(x)\,dx	偽
+805	対称・逆関数・部分積分	\int_{a}^{b} f(x)g(x)\,dx=-\int_{b}^{a} f(x)g(x)\,dx	真
+806	対称・逆関数・部分積分	\int_{a}^{b} f(x)g(x)\,dx=\int_{b}^{a} f(x)g(x)\,dx	偽
+807	対称・逆関数・部分積分	\frac{d}{dx}\int_{a}^{x} f(t)g(t)\,dt=f(x)g(x)	真
+808	対称・逆関数・部分積分	\frac{d}{dx}\int_{a}^{x} f(t)g(t)\,dt=f(x)g(x)-f(a)g(a)	偽
+809	対称・逆関数・部分積分	\frac{d}{dx}\int_{0}^{x} f(x-t)g(t)\,dt=f(0)g(x)+\int_{0}^{x} f'(x-t)g(t)\,dt	真
+810	対称・逆関数・部分積分	\frac{d}{dx}\int_{0}^{x} f(x-t)g(t)\,dt=f(x)g(0)+\int_{0}^{x} f'(x-t)g(t)\,dt	偽
+811	対称・逆関数・部分積分	g(x)=\frac{f(x)}{x};;g'(1)=f'(1)-f(1)	真
+812	対称・逆関数・部分積分	g(x)=\frac{f(x)}{x};;g'(1)=f'(1)+f(1)	偽
+813	対称・逆関数・部分積分	g(x)=f(x^{2});;g'(3)=6f'(9)	真
+814	対称・逆関数・部分積分	g(x)=f(x^{2});;g'(3)=f'(9)	偽
+815	対称・逆関数・部分積分	g(x)=f(x^{2});;f'(1)=5;;g'(1)=10	真
+816	対称・逆関数・部分積分	g(x)=f(x^{2});;f'(1)=5;;g'(1)=5	偽
+817	対称・逆関数・部分積分	f(0)=2;;f'(0)=3;;g(x)=e^{x}f(x);;g'(0)=5	真
+818	対称・逆関数・部分積分	f(0)=2;;f'(0)=3;;g(x)=e^{x}f(x);;g'(0)=6	偽
+819	対称・逆関数・部分積分	f(2)=3;;f'(2)=4;;g(x)=\frac{1}{f(x)};;g'(2)=-\frac{4}{9}	真
+820	対称・逆関数・部分積分	f(2)=3;;f'(2)=4;;g(x)=\frac{1}{f(x)};;g'(2)=\frac{4}{9}	偽
+821	対称・逆関数・部分積分	(f^{-1})'(b)=\frac{1}{f'(f^{-1}(b))}	真
+822	対称・逆関数・部分積分	(f^{-1})'(b)=\frac{1}{f'(b)}	偽
+823	対称・逆関数・部分積分	f(1)=2;;f'(1)=3;;(f^{-1})'(2)=\frac{1}{3}	真
+824	対称・逆関数・部分積分	f(1)=2;;f'(1)=3;;(f^{-1})'(2)=3	偽
+825	対称・逆関数・部分積分	\frac{d}{dx}(f^{-1}(x))^{2}=\frac{2f^{-1}(x)}{f'(f^{-1}(x))}	真
+826	対称・逆関数・部分積分	\frac{d}{dx}(f^{-1}(x))^{2}=2f^{-1}(x)	偽
+827	対称・逆関数・部分積分	\frac{d}{dx}f(f^{-1}(x))=1	真
+828	対称・逆関数・部分積分	\frac{d}{dx}f(f^{-1}(x))=0	偽
+829	対称・逆関数・部分積分	\frac{d}{dx}f^{-1}(2x)=\frac{2}{f'(f^{-1}(2x))}	真
+830	対称・逆関数・部分積分	\frac{d}{dx}f^{-1}(2x)=\frac{1}{f'(f^{-1}(2x))}	偽
+831	対称・逆関数・部分積分	f(x)=x^{3}+x;;(f^{-1})'(2)=\frac{1}{4}	真
+832	対称・逆関数・部分積分	f(x)=x^{3}+x;;(f^{-1})'(2)=4	偽
+833	対称・逆関数・部分積分	f(x)=e^{x};;f^{-1}(1)=0	真
+834	対称・逆関数・部分積分	f(x)=e^{x};;f^{-1}(1)=1	偽
+835	対称・逆関数・部分積分	\forall x\ f'(x)=g(x);;\forall x\ g'(x)=-f(x);;\frac{d}{dx}(f(x)^{2}+g(x)^{2})=0	真
+836	対称・逆関数・部分積分	\forall x\ f'(x)=g(x);;\forall x\ g'(x)=f(x);;\frac{d}{dx}(f(x)^{2}+g(x)^{2})=0	偽
+837	対称・逆関数・部分積分	\forall x\in [0,1]\ f(x)>0;;\int_{0}^{1} \left|f(x)\right|\,dx=\int_{0}^{1} f(x)\,dx	条件
+838	対称・逆関数・部分積分	f(x+y)=f(x)f(y);;f(0)=1	条件
+839	対称・逆関数・部分積分	f(x)\le g(x);;\int_{a}^{b} f(x)\,dx=\int_{a}^{b} g(x)\,dx	条件
+840	角の読み・和と積	\sin(n+1)x=\sin nx\cos x+\cos nx\sin x	真
+841	角の読み・和と積	\cos(n+1)x+\cos(n-1)x=2\cos nx\cos x	真
+842	角の読み・和と積	\sin(2n+1)x-\sin(2n-1)x=2\cos2nx\sin x	真
+843	角の読み・和と積	\int_{0}^{\pi} \sin(n+1)x\sin nx\,dx=0	真
+844	角の読み・和と積	\int_{0}^{2\pi} \cos(n+1)x\cos nx\,dx=0	真
+845	角の読み・和と積	\frac{d}{dx}\sin(n+1)x=(n+1)\cos(n+1)x	真
+846	角の読み・和と積	\frac{d}{dx}\sin(n+1)x=\cos(n+1)x	偽
+847	角の読み・和と積	\frac{d}{dx}\sin(n+1)x=\sin(n+1)	偽
+848	角の読み・和と積	\cos(n+1)\pi=-(-1)^{n}	真
+849	角の読み・和と積	\sin(n+\frac{1}{2})\pi=(-1)^{n}	真
+850	角の読み・和と積	\sum_{k=1}^{n}\sin^{2}kx=\frac{n}{2}-\frac{\sin nx\cos(n+1)x}{2\sin x}	真
+851	角の読み・和と積	\sum_{k=1}^{n}\sin^{2}kx=\frac{n}{2}+\frac{\sin nx\cos(n+1)x}{2\sin x}	偽
+852	角の読み・和と積	\sum_{k=1}^{n}\cos^{2}kx=\frac{n}{2}+\frac{\sin nx\cos(n+1)x}{2\sin x}	真
+853	角の読み・和と積	\sum_{k=1}^{n}\cos^{2}kx=\frac{n}{2}-\frac{\sin nx\cos(n+1)x}{2\sin x}	偽
+854	角の読み・和と積	\sum_{k=1}^{n}(-1)^{k}\cos kx=-\frac{1}{2}+\frac{(-1)^{n}\cos((n+\frac{1}{2})x)}{2\cos\frac{x}{2}}	真
+855	角の読み・和と積	\sum_{k=1}^{n}(-1)^{k}\cos kx=\frac{1}{2}+\frac{(-1)^{n}\cos((n+\frac{1}{2})x)}{2\cos\frac{x}{2}}	偽
+856	角の読み・和と積	\sum_{k=0}^{n}2^{k}=2^{n+1}-1	真
+857	角の読み・和と積	\sum_{k=0}^{n}2^{k}=2^{n+1}	偽
+858	角の読み・和と積	\sum_{k=1}^{n}2^{k}=2^{n+1}-1	偽
+859	角の読み・和と積	\sum_{k=1}^{n}k2^{k}=(n-1)2^{n+1}+2	真
+860	角の読み・和と積	\sum_{k=1}^{n}k2^{k}=(n-1)2^{n+1}-2	偽
+861	角の読み・和と積	\sum_{k=1}^{n}k2^{k}=(n+1)2^{n+1}+2	偽
+862	角の読み・和と積	\sum_{k=0}^{n}x^{k}=\frac{x^{n+1}-1}{x-1}	真
+863	角の読み・和と積	\sum_{k=1}^{n}x^{k}=\frac{x^{n+1}-1}{x-1}	偽
+864	角の読み・和と積	\sum_{k=0}^{n}x^{k}=\frac{x^{n+1}+1}{x-1}	偽
+865	角の読み・和と積	\prod_{k=1}^{n}(1+\frac{1}{k})=n+1	真
+866	角の読み・和と積	\prod_{k=1}^{n}(1+\frac{1}{k})=n	偽
+867	角の読み・和と積	\prod_{k=0}^{n}(1+x^{2^{k}})=\frac{1-x^{2^{n}}}{1-x}	偽
+868	角の読み・和と積	\prod_{k=1}^{n}\cos(2^{k-1}x)=\frac{\sin(2^{n}x)}{2^{n}\sin x}	真
+869	角の読み・和と積	\prod_{k=1}^{n}\cos(2^{k-1}x)=\frac{\sin(2^{n}x)}{2^{n-1}\sin x}	偽
+870	角の読み・和と積	\sum_{k=1}^{n}\frac{1}{\cos kx\cos(k+1)x}=\frac{\tan(n+1)x-\tan x}{\sin x}	真
+871	角の読み・和と積	\sum_{k=1}^{n}\frac{1}{\cos kx\cos(k+1)x}=\frac{\tan(n+1)x+\tan x}{\sin x}	偽
+872	角の読み・和と積	\sum_{k=1}^{n}\frac{1}{(2k-1)(2k+1)}=\frac{n}{2n+1}	真
+873	角の読み・和と積	\sum_{k=1}^{n}\frac{1}{(2k-1)(2k+1)}=\frac{n}{2n-1}	偽
+874	角の読み・和と積	\sum_{k=2}^{n}\frac{1}{k(k-1)}=1-\frac{1}{n}	真
+875	角の読み・和と積	\sum_{k=1}^{n}\frac{1}{(k+1)(k+2)}=\frac{n}{n+2}	偽
+876	角の読み・和と積	\sum_{k=1}^{n}\frac{1}{(k+1)(k+2)}=\frac{n}{2(n+2)}	真
+877	角の読み・和と積	\forall x\in (-\pi,0)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=-\frac{\pi+x}{2}	真
+878	角の読み・和と積	\forall x\in (-\pi,0)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	偽
+879	角の読み・和と積	\forall x\in (-\pi,0)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi+x}{2}	偽
+880	角の読み・和と積	\forall x\in (2\pi,4\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{3\pi-x}{2}	真
+881	角の読み・和と積	\forall x\in (2\pi,4\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}=\frac{\pi-x}{2}	偽
+882	角の読み・和と積	\forall x\in (0,\frac{2\pi}{3})\ \sum_{n=1}^{\infty}\frac{\sin3nx}{n}=\frac{\pi-3x}{2}	真
+883	角の読み・和と積	\forall x\in (0,\pi)\ \sum_{n=1}^{\infty}\frac{\sin3nx}{n}=\frac{\pi-3x}{2}	偽
+884	角の読み・和と積	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}\frac{\cos nx}{n^{4}}=\frac{\pi^{4}}{90}-\frac{\pi^{2}x^{2}}{12}+\frac{\pi\left|x\right|^{3}}{12}-\frac{x^{4}}{48}	真
+885	角の読み・和と積	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}\frac{\cos nx}{n^{4}}=\frac{\pi^{4}}{90}-\frac{\pi^{2}x^{2}}{12}+\frac{\pi\left|x\right|^{3}}{12}+\frac{x^{4}}{48}	偽
+886	角の読み・和と積	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\sin nx}{n^{3}}=\frac{x^{3}}{12}-\frac{\pi^{2}x}{12}	真
+887	角の読み・和と積	\forall x\in [-\pi,\pi]\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\sin nx}{n^{3}}=\frac{x^{3}}{12}+\frac{\pi^{2}x}{12}	偽
+888	角の読み・和と積	\forall x\in [0,2\pi]\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\sin nx}{n^{3}}=\frac{x^{3}}{12}-\frac{\pi^{2}x}{12}	偽
+889	角の読み・和と積	\forall x\in [0,2\pi]\ \sum_{n=2}^{\infty}\frac{\cos nx}{n^{2}}=\frac{x^{2}}{4}-\frac{\pi x}{2}+\frac{\pi^{2}}{6}	偽
+890	角の読み・和と積	\forall x\in [0,2\pi]\ \sum_{n=0}^{\infty}\frac{\cos nx}{(n+1)^{2}}=\frac{x^{2}}{4}-\frac{\pi x}{2}+\frac{\pi^{2}}{6}	偽
+891	角の読み・和と積	\forall x\in [0,2\pi]\ \sum_{n=1}^{\infty}\frac{\cos nx}{n}=\frac{x^{2}}{4}-\frac{\pi x}{2}+\frac{\pi^{2}}{6}	偽
+892	角の読み・和と積	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\cos(n+1)x}{n^{2}}=\frac{x^{2}}{4}-\frac{\pi x}{2}+\frac{\pi^{2}}{6}	偽
+893	角の読み・和と積	\forall x\in (0,\frac{\pi}{2})\ \sum_{n=0}^{\infty}\frac{\sin(2(2n+1)x)}{2n+1}=\frac{\pi}{4}	真
+894	角の読み・和と積	\forall x\in (0,\pi)\ \sum_{n=0}^{\infty}\frac{\sin(2(2n+1)x)}{2n+1}=\frac{\pi}{4}	偽
+895	角の読み・和と積	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}(-1)^{n}\frac{\sin nx}{n}=\frac{x-\pi}{2}	偽
+896	角の読み・和と積	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}\le \frac{\pi}{2}	真
+897	角の読み・和と積	\forall x\in (0,2\pi)\ \sum_{n=1}^{\infty}\frac{\sin nx}{n}\le \frac{\pi}{4}	偽
+898	角の読み・和と積	y=\sqrt{x};;\int_{0}^{4} y\,dx=\frac{16}{3}	真
+899	角の読み・和と積	y=\sqrt{x};;\int_{0}^{4} y\,dx=4	偽
+900	角の読み・和と積	y=\sqrt{x};;\pi\int_{0}^{4} y^{2}\,dx=8\pi	真
+901	角の読み・和と積	y=\sqrt{x};;\pi\int_{0}^{4} y^{2}\,dx=4\pi	偽
+902	角の読み・和と積	y=x^{3};;\int_{-1}^{1} y\,dx=0	真
+903	角の読み・和と積	y=x^{2};;\int_{-1}^{1} y\,dx=0	偽
+904	角の読み・和と積	y=2x+1;;\int_{0}^{1} y\,dx=2	真
+905	角の読み・和と積	y=2x+1;;\int_{0}^{1} y\,dx=1	偽
+906	角の読み・和と積	y=2x+1;;\int_{0}^{1} 2\pi y\sqrt{1+4}\,dx=4\pi\sqrt{5}	真
+907	角の読み・和と積	y=x^{2};;\int_{0}^{1} (y-x)\,dx=-\frac{1}{6}	真
+908	角の読み・和と積	y=x^{2};;\int_{0}^{1} (y-x)\,dx=\frac{1}{6}	偽
+909	角の読み・和と積	y=x;;\int_{0}^{1} \int_{0}^{1} xy\,dy\,dx=\frac{1}{4}	真
+910	角の読み・和と積	y=x;;\int_{0}^{1} \int_{0}^{1} xy\,dy\,dx=\frac{1}{3}	偽
+911	角の読み・和と積	y=x^{2};;\int_{0}^{1} \int_{0}^{x} y\,dy\,dx=\frac{1}{6}	真
+912	角の読み・和と積	y=x^{2};;\int_{0}^{1} \int_{0}^{x} y\,dy\,dx=\frac{1}{10}	偽
+913	角の読み・和と積	y=e^{x};;\int_{0}^{1} y\,dx=e-1	真
+914	角の読み・和と積	y=e^{x};;\int_{0}^{1} y\,dx=e	偽
+915	角の読み・和と積	y=\sin x;;\int_{0}^{\pi} y\,dx=2	真
+916	角の読み・和と積	y=\sin x;;\int_{0}^{\pi} y\,dx=0	偽
+917	角の読み・和と積	y=3;;\int_{0}^{1} y\,dx=2	偽
+918	角の読み・和と積	y=3;;\int_{0}^{1} y\,dx=3	真
+919	角の読み・和と積	a=2;;y=ax;;\int_{0}^{1} y\,dx=1	真
+920	角の読み・和と積	a=2;;y=ax;;\int_{0}^{1} y\,dx=2	偽
+921	角の読み・和と積	y=\frac{1}{x};;\int_{1}^{2} y\,dx=\ln2	真
+922	角の読み・和と積	y=\frac{1}{x^{2}};;\int_{-1}^{1} y\,dx=-2	偽
+923	角の読み・和と積	\int f(x)g'(x)\,dx=f(x)g(x)+C	偽
+924	角の読み・和と積	\int (f'(x)g(x)+f(x)g'(x))\,dx=f(x)g(x)+C	真
+925	角の読み・和と積	\int (f'(x)g(x)-f(x)g'(x))\,dx=f(x)g(x)+C	偽
+926	角の読み・和と積	\int f'(x^{2})x\,dx=\frac{1}{2}f(x^{2})+C	真
+927	角の読み・和と積	\int f'(x^{2})x\,dx=2f(x^{2})+C	偽
+928	角の読み・和と積	\int f'(x^{2})\,dx=f(x^{2})+C	偽
+929	角の読み・和と積	\int f(x)^{n}f'(x)\,dx=\frac{f(x)^{n+1}}{n+1}+C	真
+930	角の読み・和と積	\int f(x)^{n}f'(x)\,dx=\frac{f(x)^{n+1}}{n}+C	偽
+931	角の読み・和と積	\int \frac{f'(x)}{\sqrt{f(x)}}\,dx=2\sqrt{f(x)}+C	真
+932	角の読み・和と積	\int \frac{f'(x)}{\sqrt{f(x)}}\,dx=\sqrt{f(x)}+C	偽
+933	角の読み・和と積	\int \frac{f'(x)}{1+f(x)^{2}}\,dx=\arctan(f(x))+C	真
+934	角の読み・和と積	\int \frac{f'(x)}{1+f(x)^{2}}\,dx=\ln(1+f(x)^{2})+C	偽
+935	角の読み・和と積	\int e^{x}(f(x)+f'(x))\,dx=e^{x}f(x)+C	真
+936	角の読み・和と積	\int e^{x}(f(x)-f'(x))\,dx=e^{x}f(x)+C	偽
+937	角の読み・和と積	\int x^{2}f''(x)\,dx=x^{2}f'(x)-2xf(x)+2\int f(x)\,dx	真
+938	角の読み・和と積	\int x^{2}f''(x)\,dx=x^{2}f'(x)-2xf(x)-2\int f(x)\,dx	偽
+939	角の読み・和と積	\int f(\ln x)\frac{1}{x}\,dx=\int f(u)\,du	真
+940	角の読み・和と積	\int f(\ln x)\,dx=\int f(u)\,du	偽
+941	角の読み・和と積	\int f(x^{2})x\,dx=\frac{1}{2}\int f(t)\,dt	真
+942	角の読み・和と積	\int f(x^{2})x\,dx=2\int f(t)\,dt	偽
+943	角の読み・和と積	\int f(\sin x)\cos x\,dx=\int f(t)\,dt	真
+944	角の読み・和と積	\int f(\sin x)\cos x\,dx=-\int f(t)\,dt	偽
+945	角の読み・和と積	\int f(\cos x)\sin x\,dx=-\int f(t)\,dt	真
+946	角の読み・和と積	\int f(\cos x)\sin x\,dx=\int f(t)\,dt	偽
+947	角の読み・和と積	\int f(e^{x})e^{x}\,dx=\int f(t)\,dt	真
+948	角の読み・和と積	\int f(e^{x})\,dx=\int f(t)\,dt	偽
+949	角の読み・和と積	f'(x)g(x)+f(x)g'(x)=(f(x)g(x))'	真
+950	角の読み・和と積	f'(x)g(x)-f(x)g'(x)=(f(x)g(x))'	偽
+951	角の読み・和と積	f(b)-f(a)=\int_{a}^{b} f'(x)\,dx	真
+952	角の読み・和と積	f(a)-f(b)=\int_{a}^{b} f'(x)\,dx	偽
+953	角の読み・和と積	\frac{d}{dx}(f(x)^{2}g(x))=2f(x)f'(x)g(x)+f(x)^{2}g'(x)	真
+954	角の読み・和と積	\frac{d}{dx}(f(x)^{2}g(x))=2f(x)g(x)+f(x)^{2}g'(x)	偽
+955	角の読み・和と積	\frac{d}{dx}\frac{1}{1+f(x)^{2}}=-\frac{2f(x)f'(x)}{(1+f(x)^{2})^{2}}	真
+956	角の読み・和と積	\frac{d}{dx}\frac{1}{1+f(x)^{2}}=\frac{2f(x)f'(x)}{(1+f(x)^{2})^{2}}	偽
+957	角の読み・和と積	\frac{d}{dx}f(x)^{-1}=-\frac{f'(x)}{f(x)^{2}}	真
+958	角の読み・和と積	\frac{d}{dx}f(x)^{-1}=\frac{1}{f'(x)}	偽
+959	角の読み・和と積	\frac{d}{dx}(f(2x)g(3x))=2f'(2x)g(3x)+3f(2x)g'(3x)	真
+960	角の読み・和と積	\frac{d}{dx}(f(2x)g(3x))=f'(2x)g(3x)+f(2x)g'(3x)	偽
+961	角の読み・和と積	\frac{d}{dx}f(x+f(x))=f'(x+f(x))(1+f'(x))	真
+962	角の読み・和と積	\frac{d}{dx}f(x+f(x))=f'(x+f(x))	偽
+963	角の読み・和と積	\frac{d}{dx}f(f(x))=f'(f(x))f'(x)	真
+964	角の読み・和と積	\frac{d}{dx}f(f(x))=f'(x)^{2}	偽
+965	角の読み・和と積	\frac{d}{dx}f(xg(x))=f'(xg(x))(g(x)+xg'(x))	真
+966	角の読み・和と積	\frac{d}{dx}f(xg(x))=f'(xg(x))g'(x)	偽
+967	角の読み・和と積	\frac{d}{dx}f(3)=0	真
+968	角の読み・和と積	\frac{d}{dt}f(x)=0	真
+969	角の読み・和と積	\frac{d}{dx}\int_{0}^{1} f(t)\,dt=0	真
+970	角の読み・和と積	\frac{d}{dx}\int_{0}^{1} f(t)\,dt=f(x)	偽
+971	角の読み・和と積	\frac{d}{dx}\int_{0}^{1} f(xt)\,dt=\int_{0}^{1} tf'(xt)\,dt	真
+972	角の読み・和と積	\frac{d}{dx}\int_{0}^{1} f(xt)\,dt=\int_{0}^{1} f'(xt)\,dt	偽
+973	角の読み・和と積	\frac{d}{dx}\int_{0}^{x} tf(t)\,dt=xf(x)	真
+974	角の読み・和と積	\frac{d}{dx}\int_{0}^{x} tf(t)\,dt=f(x)	偽
+975	角の読み・和と積	\frac{d}{dx}\int_{0}^{x} xf(t)\,dt=xf(x)+\int_{0}^{x} f(t)\,dt	真
+976	角の読み・和と積	\frac{d}{dx}\int_{0}^{x} xf(t)\,dt=xf(x)	偽
+977	角の読み・和と積	\frac{d}{dx}\int_{0}^{2x} f(t)\,dt=2f(2x)	真
+978	角の読み・和と積	\frac{d}{dx}\int_{0}^{2x} f(t)\,dt=f(2x)	偽
+979	角の読み・和と積	\frac{d}{dx}\int_{-x}^{x} f(t)\,dt=f(x)+f(-x)	真
+980	角の読み・和と積	\frac{d}{dx}\int_{-x}^{x} f(t)\,dt=f(x)-f(-x)	偽
+981	角の読み・和と積	\frac{d}{da}\int_{a}^{b} f(x)\,dx=-f(a)	真
+982	角の読み・和と積	\frac{d}{da}\int_{a}^{b} f(x)\,dx=f(a)	偽
+983	角の読み・和と積	\frac{d}{db}\int_{a}^{b} f(x)\,dx=f(b)	真
+984	角の読み・和と積	\frac{d}{db}\int_{a}^{b} f(x)\,dx=f(b)-f(a)	偽
+985	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{b} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	偽
+986	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{b} f(x)\,dx=\int_{0}^{a} f(x)\,dx+\int_{0}^{b} f(x)\,dx	真
+987	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{b} f(x)\,dx=\int_{0}^{a} f(x)\,dx+\int_{0}^{b} f(x)\,dx	偽
+988	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{b} f(x)\,dx=\int_{a}^{b} f(x)\,dx	真
+989	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{b} f(x)\,dx=\int_{a}^{b} f(x)\,dx	偽
+990	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(x+1)\,dx=2\int_{0}^{a} f(x+1)\,dx	偽
+991	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(x+1)\,dx=0	偽
+992	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(2x)\,dx=0	真
+993	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(x^{3})\,dx=2\int_{0}^{a} f(x^{3})\,dx	真
+994	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(x^{3})\,dx=0	真
+995	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(x^{2})\,dx=0	偽
+996	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(\sin x)\,dx=0	真
+997	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(\cos x)\,dx=0	偽
+998	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f'(x)\,dx=0	真
+999	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f'(x)\,dx=0	偽
+1000	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f'(x)\,dx=2f(a)	真
+1001	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(x)e^{x}\,dx=2\int_{0}^{a} f(x)\cosh x\,dx	真
+1002	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(x)e^{x}\,dx=2\int_{0}^{a} f(x)\sinh x\,dx	偽
+1003	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(x)e^{x}\,dx=2\int_{0}^{a} f(x)\sinh x\,dx	真
+1004	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} \frac{f(x)}{1+e^{x}}\,dx=\int_{0}^{a} f(x)\,dx	真
+1005	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} \frac{f(x)}{1+e^{x}}\,dx=2\int_{0}^{a} f(x)\,dx	偽
+1006	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} \frac{f(x)}{1+e^{x}}\,dx=\int_{0}^{a} f(x)\,dx	偽
+1007	対称・点での値・区分求積	f(-x)=-f(x);;g(-x)=g(x);;\int_{-a}^{a} f(x)g(x)\,dx=0	真
+1008	対称・点での値・区分求積	f(-x)=-f(x);;g(-x)=g(x);;\int_{-a}^{a} (f(x)+g(x))\,dx=0	偽
+1009	対称・点での値・区分求積	f(-x)=-f(x);;g(-x)=g(x);;\int_{-a}^{a} (f(x)+g(x))\,dx=2\int_{0}^{a} g(x)\,dx	真
+1010	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(f(x))\,dx=0	真
+1011	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} xf(f(x))\,dx=0	真
+1012	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(f(x))\,dx=0	偽
+1013	対称・点での値・区分求積	f(-x)=-f(x);;\int_{-a}^{a} f(x)g(x)\,dx=0	偽
+1014	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(x)g(x)\,dx=2\int_{0}^{a} f(x)g(x)\,dx	偽
+1015	対称・点での値・区分求積	f(-x)=f(x);;\int_{-a}^{a} f(x)g(x)\,dx=\int_{0}^{a} f(x)(g(x)+g(-x))\,dx	真
+1016	対称・点での値・区分求積	f(x+T)=f(x);;\int_{a}^{a+T} f(x)\,dx=\int_{0}^{T} f(x)\,dx	真
+1017	対称・点での値・区分求積	f(x+T)=f(x);;\int_{0}^{2T} f(x)\,dx=2\int_{0}^{T} f(x)\,dx	真
+1018	対称・点での値・区分求積	f(x+T)=f(x);;\int_{0}^{2T} f(x)\,dx=\int_{0}^{T} f(x)\,dx	偽
+1019	対称・点での値・区分求積	f(x+T)=f(x);;\int_{a}^{b} f(x+T)\,dx=\int_{a}^{b} f(x)\,dx	真
+1020	対称・点での値・区分求積	f(x+T)=f(x);;\int_{a}^{b} f(x)\,dx=\int_{a+T}^{b+T} f(x)\,dx	真
+1021	対称・点での値・区分求積	f(x+T)=f(x);;\int_{a}^{b} f(x)\,dx=\int_{a}^{b+T} f(x)\,dx	偽
+1022	対称・点での値・区分求積	f(x+T)=f(x);;\int_{0}^{T} f'(x)\,dx=0	真
+1023	対称・点での値・区分求積	f(x+T)=f(x);;\int_{0}^{T} f(x)\,dx=0	偽
+1024	対称・点での値・区分求積	f(x+T)=f(x);;\int_{0}^{T} f(x)f'(x)\,dx=0	真
+1025	対称・点での値・区分求積	f(x+T)=f(x);;g(x)=f(Tx);;g(x+1)=g(x)	真
+1026	対称・点での値・区分求積	f(x+T)=f(x);;g(x)=f(Tx);;g(x+T)=g(x)	偽
+1027	対称・点での値・区分求積	f(x+1)=f(x);;f'(3)=f'(0)	真
+1028	対称・点での値・区分求積	f(x+1)=f(x);;f'(3)=f'(\frac{1}{2})	条件
+1029	対称・点での値・区分求積	f(x+1)=f(x);;g(x)=f(x)^{2};;g(x+1)=g(x)	真
+1030	対称・点での値・区分求積	f(x+1)=f(x);;g(x)=xf(x);;g(x+1)=g(x)	偽
+1031	対称・点での値・区分求積	f(x+1)=f(x);;g(x)=xf(x);;g(x+1)-g(x)=f(x)	真
+1032	対称・点での値・区分求積	f(x+1)=-f(x);;g(x)=f(x)^{2};;g(x+1)=g(x)	真
+1033	対称・点での値・区分求積	f(x+1)=-f(x);;g(x)=f(x)^{3};;g(x+1)=g(x)	偽
+1034	対称・点での値・区分求積	f(0)=1;;f(1)=2;;\int_{0}^{1} f'(x)\,dx=2	偽
+1035	対称・点での値・区分求積	f(0)=1;;f(1)=2;;\int_{0}^{1} f'(x)\,dx=1	真
+1036	対称・点での値・区分求積	f(0)=1;;f(1)=2;;\int_{0}^{1} f(x)f'(x)\,dx=\frac{3}{2}	真
+1037	対称・点での値・区分求積	f(0)=1;;f(1)=2;;\int_{0}^{1} f(x)f'(x)\,dx=1	条件
+1038	対称・点での値・区分求積	f(0)=1;;f(1)=2;;\int_{0}^{1} xf'(x)\,dx=2-\int_{0}^{1} f(x)\,dx	真
+1039	対称・点での値・区分求積	f(0)=1;;f(1)=2;;\int_{0}^{1} xf'(x)\,dx=1-\int_{0}^{1} f(x)\,dx	偽
+1040	対称・点での値・区分求積	f(0)=1;;f(1)=e;;\int_{0}^{1} \frac{f'(x)}{f(x)}\,dx=1	真
+1041	対称・点での値・区分求積	f(0)=1;;f(1)=e;;\int_{0}^{1} \frac{f'(x)}{f(x)}\,dx=e-1	条件
+1042	対称・点での値・区分求積	f(1)=0;;\lim_{x\to 1}\frac{f(x)}{x-1}=f'(1)	真
+1043	対称・点での値・区分求積	f(1)=0;;\lim_{x\to 1}\frac{f(x)}{x-1}=1	条件
+1044	対称・点での値・区分求積	f(a)=0;;g(a)=0;;\lim_{x\to a}\frac{f(x)}{g(x)}=\frac{f'(a)}{g'(a)}	真
+1045	対称・点での値・区分求積	f(a)=0;;g(a)=0;;\lim_{x\to a}\frac{f(x)}{g(x)}=\frac{g'(a)}{f'(a)}	偽
+1046	対称・点での値・区分求積	f(a)=0;;f'(a)=0;;\lim_{x\to a}\frac{f(x)}{(x-a)^{2}}=\frac{f''(a)}{2}	真
+1047	対称・点での値・区分求積	f(a)=0;;f'(a)=0;;\lim_{x\to a}\frac{f(x)}{(x-a)^{2}}=f''(a)	偽
+1048	対称・点での値・区分求積	f(0)=0;;\frac{d}{dx}\int_{0}^{x} f'(t)\,dt=f'(x)	真
+1049	対称・点での値・区分求積	f(0)=0;;g(x)=f(x)^{2};;g'(0)=0	真
+1050	対称・点での値・区分求積	f(0)=1;;g(x)=f(x)^{2};;g'(0)=0	条件
+1051	対称・点での値・区分求積	f(0)=1;;g(x)=f(x)^{2};;g'(0)=2f'(0)	真
+1052	対称・点での値・区分求積	f(0)=1;;g(x)=f(x)^{2};;g'(0)=f'(0)	条件
+1053	対称・点での値・区分求積	f(0)=0;;f(-x)=f(x);;f'(0)=0	真
+1054	対称・点での値・区分求積	f(2)=5;;f(-x)=-f(x);;f(-2)=-5	真
+1055	対称・点での値・区分求積	f(2)=5;;f(-x)=-f(x);;f(-2)=5	偽
+1056	対称・点での値・区分求積	f(2)=5;;f(x+3)=f(x);;f(8)=5	真
+1057	対称・点での値・区分求積	f(2)=5;;f(x+3)=f(x);;f(8)=6	偽
+1058	対称・点での値・区分求積	f(1)=3;;f(x+2)=-f(x);;f(3)=-3	真
+1059	対称・点での値・区分求積	f(1)=3;;f(x+2)=-f(x);;f(5)=-3	偽
+1060	対称・点での値・区分求積	f(a)=b;;(f^{-1})'(b)=\frac{1}{f'(a)}	真
+1061	対称・点での値・区分求積	f(a)=b;;(f^{-1})'(b)=f'(a)	条件
+1062	対称・点での値・区分求積	f(a)=b;;(f^{-1})'(a)=\frac{1}{f'(b)}	条件
+1063	対称・点での値・区分求積	f(1)=2;;f^{-1}(2)=1	真
+1064	対称・点での値・区分求積	f(1)=2;;f^{-1}(2)=2	偽
+1065	対称・点での値・区分求積	\int_{a}^{b} f(x)\,dx+\int_{f(a)}^{f(b)} f^{-1}(y)\,dy=af(a)-bf(b)	偽
+1066	対称・点での値・区分求積	\int_{a}^{b} f(x)\,dx-\int_{f(a)}^{f(b)} f^{-1}(y)\,dy=bf(b)-af(a)	偽
+1067	対称・点での値・区分求積	\int_{a}^{b} f^{-1}(x)\,dx=f(b)-f(a)	偽
+1068	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n}\sum_{k=0}^{n-1}f(\frac{k}{n})=\int_{0}^{1} f(x)\,dx	真
+1069	対称・点での値・区分求積	\lim_{n\to \infty}\sum_{k=1}^{n}\frac{1}{n}f(\frac{k}{n})=\int_{0}^{1} f(x)\,dx	真
+1070	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n}\sum_{k=1}^{2n}f(\frac{k}{n})=\int_{0}^{2} f(x)\,dx	真
+1071	対称・点での値・区分求積	\lim_{n\to \infty}\frac{b-a}{n}\sum_{k=1}^{n}f(a+\frac{k(b-a)}{n})=\int_{a}^{b} f(x)\,dx	真
+1072	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n}\sum_{k=1}^{n}f(a+\frac{k(b-a)}{n})=\int_{a}^{b} f(x)\,dx	偽
+1073	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n}\sum_{k=n+1}^{2n}f(\frac{k}{n})=\int_{1}^{2} f(x)\,dx	真
+1074	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n^{2}}\sum_{k=1}^{n}kf(\frac{k}{n})=\int_{0}^{1} xf(x)\,dx	真
+1075	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n^{2}}\sum_{k=1}^{n}kf(\frac{k}{n})=\int_{0}^{1} f(x)\,dx	条件
+1076	対称・点での値・区分求積	\lim_{n\to \infty}\frac{1}{n}\sum_{k=1}^{n}f(\frac{k}{n})=f(1)	条件
+1077	対称・点での値・区分求積	\lim_{n\to \infty}\frac{2}{n}\sum_{k=1}^{n}f(\frac{k}{n})=\int_{0}^{1} f(x)\,dx	条件
+1078	対称・点での値・区分求積	f(x)=x^{2};;g(-x)=g(x);;\int_{-a}^{a} g(x)\,dx=2\int_{0}^{a} g(x)\,dx	真
+1079	対称・点での値・区分求積	f(x)=x^{2};;g(-x)=-g(x);;\int_{-a}^{a} f(x)+g(x)\,dx=0	偽
+1080	対称・点での値・区分求積	f(-x)=f(x);;f(0)=3;;\int_{-a}^{a} xf(x)\,dx=0	真
+1081	対称・点での値・区分求積	f(-x)=f(x);;f'(x)=g(x);;g(-x)=-g(x)	真
+1082	対称・点での値・区分求積	f(-x)=f(x);;f'(x)=g(x);;g(-x)=g(x)	条件
+1083	対称・点での値・区分求積	f(-x)=f(x);;f'(x)=g(x);;\int_{-a}^{a} g(x)\,dx=0	真
+1084	対称・点での値・区分求積	f'(x)=2x;;g'(x)=2x;;\frac{d}{dx}(f(x)-g(x))=0	真
+1085	対称・点での値・区分求積	f'(x)=g(x);;f(0)=0;;f(1)=1;;\int_{0}^{1} g(x)\,dx=1	真
+1086	対称・点での値・区分求積	f'(x)=g(x);;f(0)=0;;f(1)=1;;\int_{0}^{1} g(x)\,dx=0	偽
+1087	対称・点での値・区分求積	f'(x)=\frac{1}{x};;\frac{d}{dx}f(x^{2})=\frac{2}{x}	真
+1088	対称・点での値・区分求積	f'(x)=\frac{1}{x};;\frac{d}{dx}f(x^{2})=\frac{1}{x^{2}}	偽
+1089	対称・点での値・区分求積	f'(x)=\frac{1}{x};;f(1)-f(-1)=0	条件
+1090	対称・点での値・区分求積	f'(x)=\cos x;;f(0)=0;;f(\pi)=0	真
+1091	対称・点での値・区分求積	f'(x)=\cos x;;f(0)=0;;f(\frac{\pi}{2})=1	真
+1092	対称・点での値・区分求積	f'(x)=\cos x;;f(0)=0;;f(\frac{\pi}{2})=0	偽
+1093	対称・点での値・区分求積	f'(x)=3x^{2}-1;;f(2)-f(1)=6	真
+1094	対称・点での値・区分求積	f'(x)=3x^{2}-1;;f(2)-f(1)=7	偽
+1095	決めた関数・場の条件	g(x)=x^{2};;f'(x)=g(x);;f(1)-f(0)=\frac{1}{3}	真
+1096	決めた関数・場の条件	g(x)=x^{2};;f'(x)=g(x);;f(1)-f(0)=1	偽
+1097	決めた関数・場の条件	g(x)=x^{2};;f'(x)=g(x);;f''(x)=2x	真
+1098	決めた関数・場の条件	g(x)=x^{2};;h(x)=f(g(x));;h'(x)=2xf'(x^{2})	真
+1099	決めた関数・場の条件	g(x)=x^{2};;h(x)=f(g(x));;h'(x)=2xf'(x)	偽
+1100	決めた関数・場の条件	g(x)=x^{2};;h(x)=f(x)g(x);;h'(1)=f'(1)+2f(1)	真
+1101	決めた関数・場の条件	g(x)=x^{2};;h(x)=f(x)g(x);;h'(1)=f'(1)+f(1)	偽
+1102	決めた関数・場の条件	g(x)=x^{2};;h(x)=f(x)g(x);;h'(0)=0	真
+1103	決めた関数・場の条件	g(x)=x^{2};;h(x)=f(x)g(x);;h'(0)=1	偽
+1104	決めた関数・場の条件	g(x)=x^{2};;\int_{0}^{1} f(g(x))g'(x)\,dx=\int_{0}^{1} f(u)\,du	真
+1105	決めた関数・場の条件	g(x)=x^{2};;\int_{0}^{1} f(g(x))g'(x)\,dx=\int_{0}^{2} f(u)\,du	偽
+1106	決めた関数・場の条件	F(x)=\int_{0}^{x} f(t)\,dt;;F'(x)=f(x)	真
+1107	決めた関数・場の条件	F(x)=\int_{0}^{x} f(t)\,dt;;F'(x)=f(x)-f(0)	偽
+1108	決めた関数・場の条件	F(x)=\int_{0}^{x} f(t)\,dt;;F(0)=0	真
+1109	決めた関数・場の条件	F(x)=\int_{0}^{x} f(t)\,dt;;f(-x)=f(x);;F(-x)=-F(x)	真
+1110	決めた関数・場の条件	F(x)=\int_{0}^{x} f(t)\,dt;;f(-x)=f(x);;F(-x)=F(x)	偽
+1111	決めた関数・場の条件	F(x)=\int_{0}^{x} f(t)\,dt;;f(-x)=-f(x);;F(-x)=F(x)	真
+1112	決めた関数・場の条件	F(x)=\int_{a}^{x} f(t)\,dt;;F(b)-F(a)=\int_{a}^{b} f(t)\,dt	真
+1113	決めた関数・場の条件	F(x)=\int_{a}^{x} f(t)\,dt;;F(a)=0	真
+1114	決めた関数・場の条件	F(x)=\int_{a}^{x} f(t)\,dt;;F(0)=0	偽
+1115	決めた関数・場の条件	F(x)=\int_{0}^{x} tf(t)\,dt;;F'(x)=xf(x)	真
+1116	決めた関数・場の条件	F(x)=\int_{0}^{x} tf(t)\,dt;;F'(x)=f(x)	偽
+1117	決めた関数・場の条件	F(x)=\int_{0}^{x} (x-t)f(t)\,dt;;F''(x)=f(x)	真
+1118	決めた関数・場の条件	F(x)=\int_{0}^{x} (x-t)f(t)\,dt;;F''(x)=f'(x)	偽
+1119	決めた関数・場の条件	F(x)=\int_{0}^{x} (x-t)f(t)\,dt;;F'(0)=0	真
+1120	決めた関数・場の条件	F(x)=\int_{-x}^{x} f(t)\,dt;;F'(x)=f(x)+f(-x)	真
+1121	決めた関数・場の条件	F(x)=\int_{-x}^{x} f(t)\,dt;;F'(x)=f(x)-f(-x)	偽
+1122	決めた関数・場の条件	F(x)=\int_{-x}^{x} f(t)\,dt;;F(-x)=-F(x)	真
+1123	決めた関数・場の条件	F(x)=\int_{-x}^{x} f(t)\,dt;;F(-x)=F(x)	偽
+1124	決めた関数・場の条件	F(x)=\int_{x}^{x+1} f(t)\,dt;;F'(x)=f(x+1)-f(x)	真
+1125	決めた関数・場の条件	F(x)=\int_{x}^{x+1} f(t)\,dt;;F'(x)=f(x+1)	偽
+1126	決めた関数・場の条件	F(x)=\int_{x}^{x+1} f(t)\,dt;;f(x+1)=f(x);;F'(x)=0	真
+1127	決めた関数・場の条件	u(x)=f(x)e^{-x};;f'(x)=f(x);;u'(x)=0	真
+1128	決めた関数・場の条件	u(x)=f(x)e^{x};;f'(x)=f(x);;u'(x)=0	偽
+1129	決めた関数・場の条件	u(x)=f(x)^{2}+g(x)^{2};;f'=g;;g'=-f;;u'(x)=0	真
+1130	決めた関数・場の条件	u(x)=f(x)^{2}-g(x)^{2};;f'=g;;g'=-f;;u'(x)=0	偽
+1131	決めた関数・場の条件	W(x)=f(x)g'(x)-f'(x)g(x);;f''(x)=-f(x);;g''(x)=-g(x);;W'(x)=0	真
+1132	決めた関数・場の条件	W(x)=f(x)g'(x)+f'(x)g(x);;f''(x)=-f(x);;g''(x)=-g(x);;W'(x)=0	偽
+1133	決めた関数・場の条件	W(x)=f(x)g'(x)-f'(x)g(x);;f''(x)=q(x)f(x);;g''(x)=q(x)g(x);;W'(x)=0	真
+1134	決めた関数・場の条件	W(x)=f(x)g'(x)-f'(x)g(x);;f''(x)=-p(x)f'(x)-q(x)f(x);;g''(x)=-p(x)g'(x)-q(x)g(x);;W'(x)=-p(x)W(x)	真
+1135	決めた関数・場の条件	W(x)=f(x)g'(x)-f'(x)g(x);;f''(x)=-p(x)f'(x)-q(x)f(x);;g''(x)=-p(x)g'(x)-q(x)g(x);;W'(x)=p(x)W(x)	偽
+1136	決めた関数・場の条件	f'(x)=\frac{1}{x};;\int_{1}^{2} f'(x)\,dx=\ln2	真
+1137	決めた関数・場の条件	f'(x)=\frac{1}{x};;\int_{1}^{2} f'(x)\,dx=-\ln2	偽
+1138	決めた関数・場の条件	f'(x)=\frac{1}{x^{2}};;\int_{-1}^{1} f'(x)\,dx=-2	条件
+1139	決めた関数・場の条件	\int_{a}^{b} \left|f(x)\right|\,dx=\int_{a}^{b} \left|f(x)\right|\,dx	真
+1140	決めた関数・場の条件	\int_{a}^{b} \left|f(x)\right|\,dx=\int_{a}^{b} f(x)\,dx	偽
+1141	決めた関数・場の条件	\int_{a}^{b} \sqrt{f(x)^{2}}\,dx=\int_{a}^{b} f(x)\,dx	偽
+1142	決めた関数・場の条件	\frac{d}{dx}\sqrt{f(x)^{2}}=f'(x)	偽
+1143	決めた関数・場の条件	\int \frac{f'(x)}{f(x)}\,dx=\ln(-f(x))^{2}+C	偽
+1144	決めた関数・場の条件	f(x)<0;;\int_{a}^{b} \left|f(x)\right|\,dx=-\int_{a}^{b} f(x)\,dx	真
+1145	決めた関数・場の条件	f(x)<0;;\int_{a}^{b} \left|f(x)\right|\,dx=\int_{a}^{b} f(x)\,dx	偽
+1146	決めた関数・場の条件	f(x)>0;;\int_{a}^{b} f(x)\,dx=0	偽
+1147	決めた関数・場の条件	f(x)>0;;\frac{d}{dx}\ln f(x)=\frac{1}{f(x)}	偽
+1148	決めた関数・場の条件	f(x)>0;;g(x)>0;;\frac{d}{dx}\ln(f(x)g(x))=\frac{f'(x)}{f(x)}+\frac{g'(x)}{g(x)}	真
+1149	決めた関数・場の条件	\nabla\cdot \mathbf{B}=0;;\nabla\cdot (\mathbf{E}\times \mathbf{B})=\mathbf{B}\cdot (\nabla\times \mathbf{E})-\mathbf{E}\cdot (\nabla\times \mathbf{B})	真
+1150	決めた関数・場の条件	\nabla\cdot \mathbf{u}=0;;\nabla\times (\nabla\times \mathbf{u})=-\Delta \mathbf{u}	真
+1151	決めた関数・場の条件	\nabla\cdot \mathbf{u}=0;;\nabla\times (\nabla\times \mathbf{u})=\Delta \mathbf{u}	偽
+1152	決めた関数・場の条件	\nabla\times \mathbf{F}=0;;\nabla\times (\nabla\times \mathbf{F})=0	真
+1153	決めた関数・場の条件	\nabla\times \mathbf{F}=0;;\nabla (\nabla\cdot \mathbf{F})=\Delta \mathbf{F}	真
+1154	決めた関数・場の条件	\nabla\times \mathbf{F}=0;;\nabla (\nabla\cdot \mathbf{F})=-\Delta \mathbf{F}	偽
+1155	決めた関数・場の条件	\nabla\cdot \mathbf{u}=0;;\nabla\times \mathbf{u}=0;;\Delta \mathbf{u}=0	真
+1156	決めた関数・場の条件	\nabla\cdot \mathbf{u}=0;;\Delta \mathbf{u}=0	条件
+1157	決めた関数・場の条件	\nabla\times \mathbf{u}=0;;(\mathbf{u}\cdot \nabla )\mathbf{u}=\frac{1}{2}\nabla (\mathbf{u}\cdot \mathbf{u})	真
+1158	決めた関数・場の条件	\nabla\times \mathbf{u}=0;;(\mathbf{u}\cdot \nabla )\mathbf{u}=\nabla (\mathbf{u}\cdot \mathbf{u})	偽
+1159	決めた関数・場の条件	(\mathbf{u}\cdot \nabla )\mathbf{u}=\frac{1}{2}\nabla (\mathbf{u}\cdot \mathbf{u})	偽
+1160	決めた関数・場の条件	\Delta f=0;;\Delta g=0;;\nabla\cdot (f\nabla g-g\nabla f)=0	真
+1161	決めた関数・場の条件	\Delta f=0;;\Delta g=0;;\nabla\cdot (f\nabla g+g\nabla f)=0	偽
+1162	決めた関数・場の条件	\Delta f=kf;;\Delta (f^{2})=2kf^{2}+2\nabla f\cdot \nabla f	真
+1163	決めた関数・場の条件	\Delta f=kf;;\Delta (f^{2})=kf^{2}+2\nabla f\cdot \nabla f	偽
+1164	決めた関数・場の条件	\Delta f=0;;\Delta (\Delta (f^{2}))=\Delta (2\nabla f\cdot \nabla f)	真
+1165	決めた関数・場の条件	\nabla f=0;;\nabla (fg)=f\nabla g	真
+1166	決めた関数・場の条件	\nabla f=0;;\nabla (fg)=g\nabla g	偽
+1167	決めた関数・場の条件	\Delta f=0;;\Delta (\ln f)=-\frac{\nabla f\cdot \nabla f}{f^{2}}	真
+1168	決めた関数・場の条件	\Delta f=0;;\Delta (\ln f)=0	偽
+1169	決めた関数・場の条件	\nabla\cdot (\mathbf{F})=f;;\nabla\times (\nabla f)=0	真
+1170	決めた関数・場の条件	\nabla\cdot \mathbf{F}=f;;\nabla\cdot (g\mathbf{F})=\nabla g\cdot \mathbf{F}	条件
+1171	決めた関数・場の条件	\nabla\cdot (\mathbf{a}\times \mathbf{b})=\mathbf{b}\cdot (\nabla\times \mathbf{a})-\mathbf{a}\cdot (\nabla\times \mathbf{b})	真
+1172	決めた関数・場の条件	\Delta (f^{n})=nf^{n-1}\Delta f+n(n-1)f^{n-2}\nabla f\cdot \nabla f	真
+1173	決めた関数・場の条件	\Delta (f^{n})=nf^{n-1}\Delta f+nf^{n-2}\nabla f\cdot \nabla f	偽
+1174	決めた関数・場の条件	\nabla\cdot (f\nabla f)=f\Delta f+\nabla f\cdot \nabla f	真
+1175	決めた関数・場の条件	\nabla (\left|\mathbf{F}\right|^{2})=2(\mathbf{F}\cdot \nabla )\mathbf{F}+2\mathbf{F}\times (\nabla\times \mathbf{F})	真
+1176	決めた関数・場の条件	\nabla (\left|\mathbf{F}\right|^{2})=2(\mathbf{F}\cdot \nabla )\mathbf{F}	偽
+1177	決めた関数・場の条件	(\mathbf{F}\cdot \nabla )(fg)=f(\mathbf{F}\cdot \nabla )g+g(\mathbf{F}\cdot \nabla )f	真
+1178	決めた関数・場の条件	(\mathbf{F}\cdot \nabla )(fg)=f(\mathbf{F}\cdot \nabla )g-g(\mathbf{F}\cdot \nabla )f	偽
+1179	決めた関数・場の条件	f(-x)=f(x);;g(x)=h(f(x));;g(-x)=g(x)	真
+1180	決めた関数・場の条件	f(-x)=-f(x);;h(-x)=h(x);;g(x)=h(f(x));;g(-x)=g(x)	真
+1181	決めた関数・場の条件	f(-x)=-f(x);;h(-x)=-h(x);;g(x)=h(f(x));;g(-x)=-g(x)	真
+1182	決めた関数・場の条件	f(-x)=-f(x);;h(-x)=-h(x);;g(x)=h(f(x));;g(-x)=g(x)	偽
+1183	決めた関数・場の条件	f(-x)=-f(x);;g(x)=h(f(x));;g(-x)=g(x)	偽
+1184	決めた関数・場の条件	f(x+p)=f(x);;g(x)=h(f(x));;g(x+p)=g(x)	真
+1185	決めた関数・場の条件	\frac{d}{dx}f(f(f(x)))=f'(f(f(x)))f'(f(x))f'(x)	真
+1186	決めた関数・場の条件	\frac{d}{dx}f(f(f(x)))=f'(f(f(x)))f'(x)	偽
+1187	決めた関数・場の条件	\int_{a}^{b} f'(f(x))f'(x)\,dx=f(f(b))-f(f(a))	真
+1188	決めた関数・場の条件	\int_{a}^{b} f'(f(x))f'(x)\,dx=f(b)-f(a)	偽
+1189	名前を決める行	I=\int_{0}^{1} f(x)\,dx	条件
+1190	名前を決める行	J(u)=\int_{0}^{1} u'(x)^{2}\,dx	条件
+1191	名前を決める行	J(f)=\int_{0}^{1} f(x)^{2}\,dx	条件
+1192	名前を決める行	F(x)=\int_{0}^{x} f(t)\,dt	条件
+1193	名前を決める行	g(x)=f(x)^{2}	条件
+1194	名前を決める行	g(x)=f'(x)	条件
+1195	名前を決める行	h(x)=f(x)g(x);;k(x)=h(x)^{2}	条件
+1196	名前を決める行	a_{n}=\int_{0}^{1} f(x)x^{n}\,dx	条件
+1197	名前を決める行	a_{n}=\frac{1}{\pi}\int_{-\pi}^{\pi} f(x)\cos nx\,dx	条件
+1198	名前を決める行	c=\int_{0}^{1} f(x)\,dx	条件
+1199	名前を決める行	S(a)=\int_{0}^{a} f(x)\,dx	条件
+1200	名前を決める行	m=\lim_{h\to 0}\frac{f(a+h)-f(a)}{h}	条件
+1201	名前を決める行	f(-x)=f(x);;g(x)=f(x)+1	条件
+1202	名前を決める行	f(-x)=f(x);;g(a)=\int_{-a}^{a} f(x)\,dx	条件
+1203	名前を決める行	f(-x)=f(x);;F(x)=\int_{0}^{x} f(t)\,dt	条件
+1204	名前を決める行	f'(x)=g(x);;h(x)=f(x)g(x)	条件
+1205	名前を決める行	f(0)=1;;h(x)=f(x)e^{x}	条件
+1206	名前を決める行	f(x+1)=f(x);;g(x)=f(2x)	条件
+1207	名前を決める行	f'=g;;h=fg	条件
+1208	名前を決める行	\mathbf{E}=-\nabla \phi	条件
+1209	名前を決める行	u=\nabla\cdot \mathbf{F}	条件
+1210	名前を決める行	\nabla\cdot \mathbf{E}=rho	条件
+1211	名前を決める行	\mathbf{B}=\nabla\times \mathbf{A}	条件
+1212	名前を決める行	f(-x)=f(x);;\mathbf{B}=\nabla\times \mathbf{A}	条件
+1213	名前を決める行	\int_{0}^{1} f(x)\,dx=I	条件
+1214	名前を決める行	\int_{a}^{b} f(x)\,dx=S	条件
+1215	名前を決める行	\lim_{h\to 0}\frac{f(a+h)-f(a)}{h}=m	条件
+1216	名前を決める行	\int_{0}^{1} f(x)g(x)\,dx=c	条件
+1217	名前を決める行	y=f^{-1}(x)	条件
+1218	名前を決める行	y=\int_{0}^{x} f(t)\,dt	条件
+1219	名前を決める行	z=f(x)g(y)	条件
+1220	名前を決める行	f(0)=1;;f'(x)=f(x);;f''(x)=-f(x)	条件
+1221	名前を決める行	f'(x)=1;;f'(x)=2	条件
+1222	名前を決める行	\Delta f=g;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f	偽
+1223	名前を決める行	\Delta f=g;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f+fg	真
+1224	名前を決める行	\Delta f=g;;\Delta (\Delta f)=\Delta g	真
+1225	名前を決める行	\Delta f=g;;\nabla (\Delta f)=0	偽
+1226	名前を決める行	\Delta f=0;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f	真
+1227	名前を決める行	f:\mathbb{R}→\mathbb{R};;f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+1228	名前を決める行	f:\mathbb{R}→\mathbb{R};;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	偽
+1229	名前を決める行	f(1-x)=-f(x)	条件
+1230	名前を決める行	f(a+x)=f(a-x)	条件
+1231	名前を決める行	f(x)=x^{2};;f(-x)=f(x)	条件
+1232	名前を決める行	f(x+1)=f(x)	条件
+1233	名前を決める行	f(x+1)=f(x)+2	条件

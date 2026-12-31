@@ -1,0 +1,1233 @@
+@diff(x) (f(x)g(x)h(x))=f'(x)g(x)h(x)+f(x)g'(x)h(x)+f(x)g(x)h'(x)
+@diff(x) (f(x)g(x)h(x))=f'(x)g(x)h(x)+f(x)g'(x)h(x)-f(x)g(x)h'(x)
+(fg)'''=f'''g+3f''g'+3f'g''+fg'''
+(fg)'''=f'''g+3f''g'+2f'g''+fg'''
+@diff(x) f(ax+b)=af'(ax+b)
+@diff(x) f(ax+b)=f'(ax+b)
+@diff(x) f(ax+b)=bf'(ax+b)
+@diff(x) f(-x)=-f'(-x)
+@diff(x) f(-x)=f'(-x)
+@diff(x) f(-x)=-f'(x)
+@diff(x) ((1)/(f(x)))=-((f'(x))/(f(x)^(2)))
+@diff(x) ((1)/(f(x)))=((f'(x))/(f(x)^(2)))
+@diff(x) ((1)/(f(x)))=-((f'(x))/(f(x)))
+(((1)/(g)))'=-((g')/(g^(2)))
+(((1)/(g)))'=((1)/(g'))
+@diff(x) sqrt(f(x))=((f'(x))/(2 sqrt(f(x))))
+@diff(x) sqrt(f(x))=((f'(x))/(sqrt(f(x))))
+@diff(x) f(x)^(n)=nf(x)^(n-1)f'(x)
+@diff(x) f(x)^(n)=nf(x)^(n-1)
+@diff(x) f(x)^(n)=nf(x)^(n)f'(x)
+@diff(x) f(g(h(x)))=f'(g(h(x)))g'(h(x))h'(x)
+@diff(x) f(g(h(x)))=f'(g(h(x)))g'(x)h'(x)
+@diff(x,2) f(g(x))=f''(g(x))g'(x)^(2)+f'(g(x))g''(x)
+@diff(x,2) f(g(x))=f''(g(x))g'(x)+f'(g(x))g''(x)
+@diff(x,2) f(g(x))=f''(g(x))g'(x)^(2)+f'(x)g''(x)
+@diff(x) arctan (f(x))=((f'(x))/(1+f(x)^(2)))
+@diff(x) arctan (f(x))=((f'(x))/(1-f(x)^(2)))
+@diff(x) (f(x)^(2)+g(x)^(2))=2f(x)f'(x)+2g(x)g'(x)
+@diff(x) (f(x)^(2)+g(x)^(2))=2f(x)f'(x)-2g(x)g'(x)
+@diff(x) f(x)^(g(x))=f(x)^(g(x))(g'(x) ln f(x)+((g(x)f'(x))/(f(x))))
+@diff(x) f(x)^(g(x))=g(x)f(x)^(g(x)-1)f'(x)
+@diff(x) (x^(2)f(x))=2xf(x)+x^(2)f'(x)
+@diff(x) (x^(2)f(x))=2xf'(x)
+@diff(x) (x^(2)f(x))=xf(x)+x^(2)f'(x)
+@diff(x) (e^(x)f(x))=e^(x)(f(x)+f'(x))
+@diff(x) (e^(x)f(x))=e^(x)(f(x)-f'(x))
+@diff(x) (e^(-x)f(x))=e^(-x)(f'(x)-f(x))
+@diff(x) (e^(-x)f(x))=e^(-x)(f'(x)+f(x))
+@diff(x) f( sin x)=f'( sin x) cos x
+@diff(x) f( sin x)=f'( cos x)
+@diff(x) f( sin x)=-f'( sin x) cos x
+@diff(x) f(((1)/(x)))=-((1)/(x^(2)))f'(((1)/(x)))
+@diff(x) f(((1)/(x)))=((1)/(x^(2)))f'(((1)/(x)))
+@diff(x) f( ln x)=((f'( ln x))/(x))
+@diff(x) f( ln x)=((f'(x))/(x))
+@diff(x) ln (f(x)g(x))=((f'(x))/(f(x)))+((g'(x))/(g(x)))
+@diff(x) ln (f(x)g(x))=((f'(x))/(f(x)))-((g'(x))/(g(x)))
+@diff(x) ln (f(x)g(x))=((f'(x))/(f(x)))((g'(x))/(g(x)))
+@diff(x) (f(x)+c)=f'(x)
+@diff(x) (f(x)g'(x)-f'(x)g(x))=f(x)g''(x)-f''(x)g(x)
+@diff(x) (f(x)g'(x)-f'(x)g(x))=f(x)g''(x)+f''(x)g(x)
+(f'g-fg')'=f''g-fg''
+(f'g-fg')'=f''g+fg''
+(af-bg)'=af'-bg'
+(af-bg)'=af'+bg'
+(((f+g)/(h)))'=(((f'+g')h-(f+g)h')/(h^(2)))
+(((f+g)/(h)))'=(((f'+g')h+(f+g)h')/(h^(2)))
+(f^(2))'=2f
+(f^(2))'=2ff'
+(f^(3))'=3f^(2)
+(f^(3))'=3f^(2)f'
+(f+g)'=f'g'
+(f+g)'=f'+g'
+(f/g)'=f'/g'
+(f∘g)'=(f'∘g)g'
+(f∘g)'=f'∘g'
+(f∘g)'=(f'∘g)f'
+(f∘g)'(x)=f'(g(x))g'(x)
+(f∘g)'(x)=f'(g(x))f'(x)
+(f∘g∘h)'(x)=f'(g(h(x)))g'(h(x))h'(x)
+(f∘g∘h)'(x)=f'(g(h(x)))g'(x)h'(x)
+f∘g=g∘f
+f(g(x))=g(f(x))
+f(x+y)=f(x)+f(y)
+f(xy)=f(x)f(y)
+(f+g)(x)=f(x)g(x)
+@diff(x) f^(-1)(x)=((1)/(f'(f^(-1)(x))))
+@diff(x) f^(-1)(x)=((1)/(f'(x)))
+@diff(x) f^(-1)(x)=-((f'(x))/(f(x)^(2)))
+@diff(x) f^(-1)(x)=((1)/(f(f^(-1)(x))))
+@diff(x) f^(-1)(x)=f'(f^(-1)(x))
+(f^(-1))'(x)=((1)/(f'(f^(-1)(x))))
+(f^(-1))'(x)=((1)/(f'(x)))
+(f^(-1))'(f(x))=((1)/(f'(x)))
+(f^(-1))'(f(x))=f'(x)
+(g^(-1))'(y)=((1)/(g'(g^(-1)(y))))
+f(f^(-1)(x))=x
+f(f^(-1)(x))=1
+f^(-1)(f(x))=x
+@diff(x,2) f^(-1)(x)=-((f''(f^(-1)(x)))/(f'(f^(-1)(x))^(3)))
+@diff(x,2) f^(-1)(x)=((f''(f^(-1)(x)))/(f'(f^(-1)(x))^(3)))
+@forall(x) @diff(x) (f(x)g(x))=f'(x)g(x)+f(x)g'(x)
+@forall(x) @diff(x) (f(x)g(x))=f'(x)g(x)-f(x)g'(x)
+@diff(x) abs(f(x))=((f(x)f'(x))/(abs(f(x))))
+@diff(x) abs(f(x))= abs(f'(x))
+@diff(x) abs(f(x))=f'(x)
+@diff(x) f( abs(x))=f'( abs(x))((x)/(abs(x)))
+@diff(x) f( abs(x))=f'( abs(x))
+@diff(x) f(x)=f'(x)
+@diff(x) f(x)g(x)=f'(x)g'(x)
+@diff( x) f(xy)=yf'(xy)
+@diff( x) f(xy)=xf'(xy)
+x @diff( x) f(xy)=y @diff( y) f(xy)
+x @diff( x) f(xy)=-y @diff( y) f(xy)
+z=f(x-y) ; @diff(x) z+ @diff(y) z=0
+z=f(x-y) ; @diff(x) z- @diff(y) z=0
+u(x,t)=f(x+ct) ; u_(t)=cu_(x)
+u(x,t)=f(x+ct) ; u_(t)=-cu_(x)
+u(x,y)=f(x^(2)-y^(2)) ; yu_(x)+xu_(y)=0
+u(x,y)=f(x^(2)-y^(2)) ; yu_(x)-xu_(y)=0
+u(x,t)=f(x-ct)+g(x+ct) ; u_(tt)=c^(2)u_(xx)
+u(x,t)=f(x-ct)+g(x+ct) ; u_(tt)=cu_(xx)
+u(x,t)=f(x-ct)+g(x+ct) ; u_(tt)=-c^(2)u_(xx)
+@diff( t) f(tx,ty)=xf_(x)(tx,ty)+yf_(y)(tx,ty)
+@diff( t) f(tx,ty)=xf_(x)(tx,ty)-yf_(y)(tx,ty)
+@diff( t) f(tx,ty)=tf_(x)(tx,ty)+tf_(y)(tx,ty)
+@diff(theta) f(r cos theta ,r sin theta )=-r sin theta f_(x)(r cos theta ,r sin theta )+r cos theta f_(y)(r cos theta ,r sin theta )
+@diff(theta) f(r cos theta ,r sin theta )=r sin theta f_(x)(r cos theta ,r sin theta )+r cos theta f_(y)(r cos theta ,r sin theta )
+f_(xxy)=f_(yxx)
+f_(xy)(a,b)=f_(yx)(a,b)
+f_(xy)(a,b)=-f_(yx)(a,b)
+f_(xy)=f_(xx)
+f_(xx)=f_(yy)
+@int(x)(f'(x)) =f(x)+C
+@int(x)(f'(x)) =f'(x)+C
+@int(x)(f(x)f'(x)) =((f(x)^(2))/(2))+C
+@int(x)(f(x)f'(x)) =f(x)^(2)+C
+@int(x)(((f'(x))/(f(x)))) = ln abs(f(x))+C
+@int(x)(((f'(x))/(f(x)))) =- ln abs(f(x))+C
+@int(x)(((f'(x))/(f(x)^(2)))) =-((1)/(f(x)))+C
+@int(x)(((f'(x))/(f(x)^(2)))) =((1)/(f(x)))+C
+@int(x)(f'(ax+b)) =((1)/(a))f(ax+b)+C
+@int(x)(f'(ax+b)) =af(ax+b)+C
+@int(x)(f'(ax+b)) =f(ax+b)+C
+@int(x)(f'(x)e^(f(x))) =e^(f(x))+C
+@int(x)(f'(x)e^(f(x))) =f(x)e^(f(x))+C
+@int(x)(f(x)g'(x)) =f(x)g(x)- @int(x)(f'(x)g(x))
+@int(x)(f(x)g'(x)) =f(x)g(x)+ @int(x)(f'(x)g(x))
+@int(x)(f(x)g(x)) = @int(x)(f(x)) @int(x)(g(x))
+@int(x)((f(x)+g(x))) = @int(x)(f(x)) + @int(x)(g(x))
+@int(x)((f(x)+g(x))) = @int(x)(f(x)) - @int(x)(g(x))
+@int(x)(xf'(x)) =xf(x)- @int(x)(f(x))
+@int(x)(xf'(x)) =xf(x)+ @int(x)(f(x))
+@int(x)(xf''(x)) =xf'(x)-f(x)+C
+@int(x)(xf''(x)) =xf'(x)+f(x)+C
+@int(x)(((f'(x)g(x)-f(x)g'(x))/(g(x)^(2)))) =((f(x))/(g(x)))+C
+@int(x)(((f'(x)g(x)-f(x)g'(x))/(g(x)^(2)))) =((g(x))/(f(x)))+C
+F'(x)=f(x) ; @int(x)(f(ax+b)) =((1)/(a))F(ax+b)+C
+F'(x)=f(x) ; @int(x)(f(ax+b)) =aF(ax+b)+C
+F'(x)=f(x) ; @int(x)(f(ax+b)) =F(ax+b)+C
+F'(x)=f(x) ; @int(x)(f(x)) =F(x)+C
+F'(x)=f(x) ; @int(x)(F(x)) =f(x)+C
+F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(b)-F(a)
+F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(a)-F(b)
+F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(b)+F(a)
+F'(x)=f(x) ; @int(x,a,b)(xf(x)) =bF(b)-aF(a)- @int(x,a,b)(F(x))
+F'(x)=f(x) ; @int(x,a,b)(xf(x)) =bF(b)-aF(a)+ @int(x,a,b)(F(x))
+F'(x)=f(x) ; @diff(x) F(x^(2))=2xf(x^(2))
+F'(x)=f(x) ; @diff(x) F(x^(2))=f(x^(2))
+@int(x)(f(ax+b)) =((1)/(a)) @int(u)(f(u))
+@int(x)(f(ax+b)) =a @int(u)(f(u))
+u=ax+b ; @int(x)(f(ax+b)) =((1)/(a)) @int(u)(f(u))
+u=ax+b ; @int(x)(f(ax+b)) =a @int(u)(f(u))
+u=ax+b ; @int(x)(f(ax+b)) = @int(u)(f(u))
+@int(x)(f(g(x))g'(x)) = @int(u)(f(u))
+@int(x)(f(g(x))g'(x)) =2 @int(u)(f(u))
+u=g(x) ; @int(x)(f(g(x))g'(x)) = @int(u)(f(u))
+u=g(x) ; @int(x)(f(g(x))) = @int(u)(f(u))
+@int(x,0,pi)(xf( sin x)) =((pi)/(2)) @int(x,0,pi)(f( sin x))
+@int(x,0,pi)(xf( sin x)) = pi @int(x,0,pi)(f( sin x))
+@int(x,0,pi)(xf( sin x)) =((pi)/(4)) @int(x,0,pi)(f( sin x))
+@int(x,0,pi)(xf( cos x)) =((pi)/(2)) @int(x,0,pi)(f( cos x))
+@int(x,0,((pi)/(2)))(f( sin x)) = @int(x,0,((pi)/(2)))(f( cos x))
+@int(x,0,((pi)/(2)))(f( sin x)) =- @int(x,0,((pi)/(2)))(f( cos x))
+@int(x,0,pi)(f( sin x)) = @int(x,0,pi)(f( cos x))
+@int(x,0,pi)(f( sin x)) =2 @int(x,0,((pi)/(2)))(f( sin x))
+@int(x,0,pi)(f( sin x)) = @int(x,0,((pi)/(2)))(f( sin x))
+@int(x,0,2a)(f(x)) = @int(x,0,a)((f(x)+f(2a-x)))
+@int(x,0,2a)(f(x)) = @int(x,0,a)((f(x)-f(2a-x)))
+@int(x,0,2a)(f(x)) =2 @int(x,0,a)(f(x))
+@int(x,a,b)(f(x+c)) = @int(x,a+c,b+c)(f(x))
+@int(x,a,b)(f(x+c)) = @int(x,a-c,b-c)(f(x))
+@int(x,a,b)(f(cx)) =((1)/(c)) @int(x,ac,bc)(f(x))
+@int(x,a,b)(f(cx)) =c @int(x,ac,bc)(f(x))
+@int(x,0,a)(f(a-x)) = @int(x,0,a)(f(x))
+@int(x,0,a)(f(a+x)) = @int(x,0,a)(f(x))
+@int(x,0,1)(f(x)) =((1)/(2)) @int(x,-1,1)(f(((x+1)/(2))))
+@int(x,0,1)(f(x)) = @int(x,-1,1)(f(((x+1)/(2))))
+@int(x,a,b)(f''(x)) =f'(b)-f'(a)
+@int(x,a,b)(f''(x)) =f(b)-f(a)
+@int(x,a,b)(xf'(x)) =bf(b)-af(a)- @int(x,a,b)(f(x))
+@int(x,a,b)(xf'(x)) =bf(b)-af(a)+ @int(x,a,b)(f(x))
+@int(x,a,b)(xf''(x)) =bf'(b)-f(b)-af'(a)+f(a)
+@int(x,a,b)(xf''(x)) =bf'(b)-f(b)-af'(a)-f(a)
+@int(x,a,a)(f(x)) =0
+@int(x,a,b)(f(x)) =0
+@int(x,a,b)(f(x)) = @int(t,a,b)(f(t))
+@int(x,a,b)(f(x)) =- @int(t,a,b)(f(t))
+@diff(x) @int(t,g(x),h(x))(f(t)) =f(h(x))h'(x)-f(g(x))g'(x)
+@diff(x) @int(t,g(x),h(x))(f(t)) =f(h(x))-f(g(x))
+@diff(x) @int(t,g(x),h(x))(f(t)) =f(h(x))h'(x)+f(g(x))g'(x)
+@diff(x) @int(t,0,x)((x-t)f(t)) = @int(t,0,x)(f(t))
+@diff(x) @int(t,0,x)((x-t)f(t)) =xf(x)
+@diff(x) @int(t,0,x)((x-t)f(t)) =- @int(t,0,x)(f(t))
+@diff(x,2) @int(t,0,x)((x-t)f(t)) =f(x)
+@diff(x,2) @int(t,0,x)((x-t)f(t)) =f'(x)
+@diff(x) @int(t,0,x)(f(x-t)) =f(x)
+@diff(x) @int(t,0,x)(f(x-t)) =f(0)
+@diff(x) @int(t,0,x)(f(x-t)) =0
+@int(t,0,x)(@int(s,0,t)(f(s))) = @int(t,0,x)((x-t)f(t))
+@int(t,0,x)(@int(s,0,t)(f(s))) = @int(t,0,x)((t-x)f(t))
+@int(t,0,x)(@int(s,0,t)(f(s))) = @int(t,0,x)(xf(t))
+@int(t,0,x)(f(t)g(x-t)) = @int(t,0,x)(f(x-t)g(t))
+@int(t,0,x)(f(t)g(x-t)) = @int(t,0,x)(f(t)g(t))
+@int(x,-1,1)((f'(x)+((1)/(x^(2))))) =f(1)-f(-1)-2
+@int(x,-1,1)((f'(x)+((1)/(x^(2))))) =f(1)-f(-1)+2
+@int(x,1,2)((f'(x)+((1)/(x^(2))))) =f(2)-f(1)+((1)/(2))
+@int(x,1,2)((f'(x)+((1)/(x^(2))))) =f(2)-f(1)-((1)/(2))
+@int(x,0,1)(((f'(x))/(f(x)))) = ln f(0)- ln f(1)
+@int(x,0,1)(((f'(x))/(f(x)))) = ln f(1)- ln f(0)
+@int(x,a,b)(f(x)^(2)) =( @int(x,a,b)(f(x)) )^(2)
+@int(x,a,b)(xf(x)) =x @int(x,a,b)(f(x))
+@int(x,a,b)(cf(x)) =c @int(x,a,b)(f(x))
+@int(x,a,b)(abs(f(x))) = abs( @int(x,a,b)(f(x)) )
+@int(x,0,1)(f(x^(2))) = @int(x,0,1)(f(x))
+@int(x,0,1)(f(x^(2))x) =((1)/(2)) @int(x,0,1)(f(x))
+@int(x,0,1)(f(x^(2))x) =2 @int(x,0,1)(f(x))
+@int(x,-1,1)(xf(x^(2))) =0
+@int(x,-1,1)(xf(x^(2))) = @int(x,0,1)(f(x))
+@int(x,-a,a)(xf(x^(2))) =0
+@int(x,-a,a)(f(x^(2))) =2 @int(x,0,a)(f(x^(2)))
+@int(x,-a,a)(f(x^(2))) =0
+@int(x,-a,a)((f(x)-f(-x))) =0
+@int(x,-a,a)((f(x)+f(-x))) =0
+@int(x,0,2 pi)(f( cos x) sin x) =0
+@int(x,0,pi)(f( cos x) sin x) =0
+@int(x,0,pi)(f( cos x) sin x) = @int(t,-1,1)(f(t))
+@int(x,0,pi)(f( cos x) sin x) =- @int(t,-1,1)(f(t))
+f(-x)=f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f(-x)=f(x) ; @int(x,-a,a)(f(x)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f(-x)=f(x) ; f'(-x)=-f'(x)
+f(-x)=f(x) ; f'(-x)=f'(x)
+f(-x)=-f(x) ; f'(-x)=f'(x)
+f(-x)=-f(x) ; f'(-x)=-f'(x)
+f(-x)=-f(x) ; f(0)=0
+f(-x)=-f(x) ; f(0)=1
+f(-x)=f(x) ; f(0)=0
+f(-x)=f(x) ; f'(0)=0
+f(-x)=-f(x) ; f'(0)=0
+f(-x)=f(x) ; g(-x)=-g(x) ; @int(x,-a,a)(f(x)g(x)) =0
+f(-x)=f(x) ; g(-x)=-g(x) ; @int(x,-a,a)(f(x)g(x)) =2 @int(x,0,a)(f(x)g(x))
+f(-x)=-f(x) ; g(-x)=-g(x) ; @int(x,-a,a)(f(x)g(x)) =2 @int(x,0,a)(f(x)g(x))
+f(-x)=-f(x) ; g(-x)=-g(x) ; @int(x,-a,a)(f(x)g(x)) =0
+f(x+p)=f(x) ; f'(x+p)=f'(x)
+f(x+p)=f(x) ; f'(x+p)=-f'(x)
+f(x+p)=f(x) ; @int(x,a,a+p)(f(x)) = @int(x,0,p)(f(x))
+f(x+p)=f(x) ; @int(x,a,a+p)(f(x)) =2 @int(x,0,p)(f(x))
+@lim(h,0) ((f(x)-f(x-h))/(h))=f'(x)
+@lim(h,0) ((f(x-h)-f(x))/(h))=f'(x)
+@lim(h,0) ((f(x-h)-f(x))/(h))=-f'(x)
+@lim(h,0) ((f(a+3h)-f(a+h))/(h))=2f'(a)
+@lim(h,0) ((f(a+3h)-f(a+h))/(h))=3f'(a)
+@lim(h,0) ((f(a+h)-f(a-2h))/(h))=3f'(a)
+@lim(h,0) ((f(a+h)-f(a-2h))/(h))=-f'(a)
+@lim(h,0) ((f(a+h^(2))-f(a))/(h))=0
+@lim(h,0) ((f(a+h^(2))-f(a))/(h))=f'(a)
+@lim(h,0) ((f(a+h)g(a+h)-f(a)g(a))/(h))=f'(a)g(a)+f(a)g'(a)
+@lim(h,0) ((f(a+h)g(a+h)-f(a)g(a))/(h))=f'(a)g'(a)
+@lim(x,a) ((x^(2)f(a)-a^(2)f(x))/(x-a))=2af(a)-a^(2)f'(a)
+@lim(x,a) ((x^(2)f(a)-a^(2)f(x))/(x-a))=2af(a)+a^(2)f'(a)
+@lim(x,a) ((f(x)^(2)-f(a)^(2))/(x-a))=2f(a)f'(a)
+@lim(x,a) ((f(x)^(2)-f(a)^(2))/(x-a))=f'(a)^(2)
+@lim(h,0) ((1)/(h)) @int(t,x,x+h)(f(t)) =f(x)
+@lim(h,0) ((1)/(h)) @int(t,x,x+h)(f(t)) =f'(x)
+@lim(h,0) ((1)/(h)) @int(t,x-h,x+h)(f(t)) =f(x)
+@lim(h,0) ((1)/(2h)) @int(t,x-h,x+h)(f(t)) =f(x)
+@lim(h,0) ((f(x+h)-f(x)-hf'(x))/(h^(2)))=((1)/(2))f''(x)
+@lim(h,0) ((f(x+h)-f(x)-hf'(x))/(h^(2)))=f''(x)
+@lim(n,∞) n(f(a+((1)/(n)))-f(a))=f'(a)
+@lim(n,∞) n(f(a+((1)/(n)))-f(a))=f(a)
+@lim(n,∞) n(f(a+((2)/(n)))-f(a))=f'(a)
+@lim(n,∞) ((1)/(n)) @sum(k,1,n) f(((k)/(n)))= @int(x,0,1)(f(x))
+@lim(n,∞) ((1)/(n)) @sum(k,1,n) f(((k)/(n)))= @int(x,0,2)(f(x))
+@lim(x,a) ((f(x)-f(a))/(g(x)-g(a)))=((f'(a))/(g'(a)))
+@lim(x,a) ((f(x)-f(a))/(g(x)-g(a)))=((f(a))/(g(a)))
+@lim(x,a) (f(x)g(x))=f(a)g(a)
+@lim(x,a) (f(x)g(x))=f(a)+g(a)
+@lim(h,0) ((f(h)-f(0))/(h))=1
+@lim(h,0) ((f(h)-f(0))/(h))=f'(0)
+@lim(h,0) ((f(h)-f(0))/(h))=f(0)
+@lim(y,x) ((f(y)-f(x))/(y-x))=f'(x)
+@lim(y,x) ((f(y)-f(x))/(y-x))=f'(y)
+@lim(y,x) ((f(y)-f(x))/(x-y))=f'(x)
+f'(x)= @lim(h,0) ((f(x+h)-f(x))/(h))
+f'(x)= @lim(h,0) ((f(x+h)+f(x))/(h))
+@lim(x,a) ((f(x))/(g(x)))=((f'(a))/(g'(a)))
+@lim(x,0) ((x^(n)-0)/(x^(n)))=1
+@lim(x,a) ((x^(n)-a^(n))/(x-a))=na^(n-1)
+@lim(x,a) ((x^(n)-a^(n))/(x-a))=na^(n)
+@lim(x,a) ((x^(n)-a^(n))/(x-a))=(n-1)a^(n-1)
+@lim(x,0) ((sin ax)/(sin bx))=((a)/(b))
+@lim(x,0) ((sin ax)/(sin bx))=((b)/(a))
+@lim(x,0) ((1- cos ax)/(x^(2)))=((a^(2))/(2))
+@lim(x,0) ((1- cos ax)/(x^(2)))=((a)/(2))
+@lim(x,0) ((e^(ax)-e^(bx))/(x))=a-b
+@lim(x,0) ((e^(ax)-e^(bx))/(x))=a+b
+@lim(x,0) ((sqrt(x^(2)))/(x))=1
+@lap (f(n)+g(n))= @lap f(n)+ @lap g(n)
+@lap (f(n)+g(n))= @lap f(n)- @lap g(n)
+@lap (cf(n))=c @lap f(n)
+@lap (cf(n))= @lap f(n)
+@lap (cf(n))=c^(2) @lap f(n)
+@findiff(3) f(n)=f(n+3)-3f(n+2)+3f(n+1)-f(n)
+@findiff(3) f(n)=f(n+3)-3f(n+2)+3f(n+1)+f(n)
+@lap (f(n)g(n))=f(n) @lap g(n)+g(n+1) @lap f(n)
+@lap (f(n)g(n))=f(n+1) @lap g(n)+g(n+1) @lap f(n)
+@lap ((f(n))/(g(n)))=((g(n) @lap f(n)-f(n) @lap g(n))/(g(n)g(n+1)))
+@lap ((f(n))/(g(n)))=((g(n) @lap f(n)-f(n) @lap g(n))/(g(n)^(2)))
+@grad (f(n)g(n))=f(n) @grad g(n)+g(n-1) @grad f(n)
+@grad (f(n)g(n))=f(n) @grad g(n)+g(n) @grad f(n)
+@sum(k,1,n) @lap f(k)=f(n+1)-f(1)
+@sum(k,1,n) @lap f(k)=f(n)-f(1)
+@sum(k,1,n) @lap f(k)=f(n+1)-f(0)
+@sum(k,1,n) (a_(k)-a_(k-1))=a_(n)-a_0
+@sum(k,1,n) (a_(k)-a_(k-1))=a_(n)-a_1
+@sum(k,0,n) (a_(k)+b_(k))= @sum(k,0,n) a_(k)+ @sum(k,0,n) b_(k)
+@sum(k,0,n) (a_(k)b_(k))=( @sum(k,0,n) a_(k))( @sum(k,0,n) b_(k))
+@sum(k,1,n) f(k)= @sum(k,1,n) f(n-k)
+@sum(k,1,n+1) f(k)= @sum(k,1,n) f(k)+f(n+1)
+@sum(k,1,n+1) f(k)= @sum(k,1,n) f(k)+f(n)
+@prod(k,1,n) ((f(k+1))/(f(k)))=((f(n))/(f(1)))
+@sum(k,1,n) f(k)= @sum(j,1,n) f(j)
+@sum(k,1,n) f(k)=nf(n)
+@sum(k,m,n) (f(k+1)-f(k))=f(n+1)-f(m)
+@sum(k,m,n) (f(k+1)-f(k))=f(n+1)-f(m+1)
+@sum(k,1,n) k(f(k)-f(k-1))=nf(n)- @sum(k,0,n-1) f(k)
+@sum(k,1,n) k(f(k)-f(k-1))=nf(n)- @sum(k,1,n) f(k)
+@grad ( {vec_F} * {vec_G} )=( {vec_F} * @grad ) {vec_G} +( {vec_G} * @grad ) {vec_F} + {vec_F} ×( @rot {vec_G} )+ {vec_G} ×( @rot {vec_F} )
+@grad ( {vec_F} * {vec_G} )=( {vec_F} * @grad ) {vec_G} +( {vec_G} * @grad ) {vec_F} + {vec_F} ×( @rot {vec_G} )- {vec_G} ×( @rot {vec_F} )
+@grad ( {vec_F} * {vec_G} )=( {vec_F} * @grad ) {vec_G} +( {vec_G} * @grad ) {vec_F}
+( {vec_F} * @grad ) {vec_F} =((1)/(2)) @grad ( {vec_F} * {vec_F} )- {vec_F} ×( @rot {vec_F} )
+( {vec_F} * @grad ) {vec_F} =((1)/(2)) @grad ( {vec_F} * {vec_F} )+ {vec_F} ×( @rot {vec_F} )
+( {vec_F} * @grad ) {vec_F} = @grad ( {vec_F} * {vec_F} )- {vec_F} ×( @rot {vec_F} )
+@rot ( {vec_F} × {vec_G} )= {vec_F} ( @div {vec_G} )- {vec_G} ( @div {vec_F} )+( {vec_G} * @grad ) {vec_F} -( {vec_F} * @grad ) {vec_G}
+@rot ( {vec_F} × {vec_G} )= {vec_F} ( @div {vec_G} )- {vec_G} ( @div {vec_F} )+( {vec_F} * @grad ) {vec_G} -( {vec_G} * @grad ) {vec_F}
+@rot ( {vec_F} × {vec_G} )= {vec_F} ( @div {vec_G} )- {vec_G} ( @div {vec_F} )
+@div (f @grad g)=f @lap g+ @grad f* @grad g
+@div (f @grad g)=f @lap g- @grad f* @grad g
+@div (f @grad g-g @grad f)=f @lap g-g @lap f
+@div (f @grad g-g @grad f)=f @lap g+g @lap f
+@rot (f @grad g)= @grad f× @grad g
+@rot (f @grad g)= @grad g× @grad f
+@rot (f @grad g)=0
+@rot (f @grad f)=0
+@grad (((f)/(g)))=((g @grad f-f @grad g)/(g^(2)))
+@grad (((f)/(g)))=((g @grad f+f @grad g)/(g^(2)))
+@grad (f^(n))=nf^(n-1) @grad f
+@grad (f^(n))=nf^(n) @grad f
+@grad ( ln f)=((@grad f)/(f))
+@grad ( ln f)= @grad f
+@lap (f^(2))=2f @lap f+2 @grad f* @grad f
+@lap (f^(2))=2f @lap f
+@lap (f^(2))=2f @lap f+ @grad f* @grad f
+@lap ( @grad f)= @grad ( @lap f)
+@lap ( @grad f)=- @grad ( @lap f)
+@div ( @lap {vec_F} )= @lap ( @div {vec_F} )
+@div ( @lap {vec_F} )=- @lap ( @div {vec_F} )
+@rot ( @rot ( @rot {vec_F} ))=- @lap ( @rot {vec_F} )
+@rot ( @rot ( @rot {vec_F} ))= @lap ( @rot {vec_F} )
+@div ( {vec_F} + {vec_G} )= @div {vec_F} + @div {vec_G}
+@div ( {vec_F} + {vec_G} )= @div {vec_F} - @div {vec_G}
+@div (f {vec_F} )= @grad f* {vec_F} -f @div {vec_F}
+@grad ( @div {vec_F} )=0
+@grad ( @div {vec_F} )= @lap {vec_F}
+@div ( @grad f)=0
+@rot ( @rot {vec_F} )= @grad ( @div {vec_F} )+ @lap {vec_F}
+@rot ( @rot {vec_F} )=- @lap {vec_F}
+@grad ( {vec_F} * {vec_F} )=2( {vec_F} * @grad ) {vec_F} +2 {vec_F} ×( @rot {vec_F} )
+@grad ( {vec_F} * {vec_F} )=2 {vec_F} ( @div {vec_F} )
+@div {vec_B} =0 ; @div (f {vec_B} )= @grad f* {vec_B}
+@div {vec_B} =0 ; @div (f {vec_B} )=- @grad f* {vec_B}
+@rot {vec_E} =0 ; @rot (f {vec_E} )= @grad f× {vec_E}
+@rot {vec_E} =0 ; @rot (f {vec_E} )= {vec_E} × @grad f
+@lap f=0 ; @lap (f^(2))=2 @grad f* @grad f
+@lap f=0 ; @lap (f^(2))= @grad f* @grad f
+@lap f=0 ; @lap (f^(2))=0
+@lap f=0 ; @lap g=0 ; @lap (fg)=2 @grad f* @grad g
+@lap f=0 ; @lap g=0 ; @lap (fg)=0
+@div {vec_F} =0
+@rot {vec_F} =0
+@grad f=0
+@lap f=f
+f'=g ; f''=g'
+f'=g ; f''=-g'
+f'=g ; (f^(2))'=2fg
+f'=g ; (f^(2))'=2fg'
+f'=g ; g'=f ; (f^(2)-g^(2))'=0
+f'=g ; g'=f ; (f^(2)+g^(2))'=0
+f'=g ; g'=-f ; (f^(2)+g^(2))'=0
+f'=g ; g'=-f ; (f^(2)-g^(2))'=0
+f'=g ; g'=-f ; f''=-f
+f'=g ; g'=-f ; f''=f
+f'(x)=g(x) ; g'(x)=-f(x) ; @diff(x) (f(x)^(2)+g(x)^(2))=0
+f'(x)=g(x) ; g'(x)=-f(x) ; @diff(x) (f(x)^(2)+g(x)^(2))=1
+f''=-f ; (f^(2)+f'^(2))'=0
+f''=-f ; (f^(2)-f'^(2))'=0
+f''=-f ; f''''=f
+f''=-f ; f''''=-f
+f''=-f ; f'''=-f'
+f''=-f ; f'''=f'
+f''(x)=-f(x) ; @diff(x) (f(x)^(2)+f'(x)^(2))=0
+f''(x)=-f(x) ; @diff(x) (f(x)^(2)+f'(x)^(2))=2f(x)f'(x)
+f''=-f ; g''=-g ; (fg'-f'g)'=0
+f''=-f ; g''=-g ; (fg'+f'g)'=0
+f''=-f ; f'=f
+f''=-f ; f(0)=0
+f'=f ; f''=f
+f'=f ; f''=-f
+f'(x)=f(x) ; @diff(x) (e^(-x)f(x))=0
+f'(x)=f(x) ; @diff(x) (e^(x)f(x))=0
+f'(x)=kf(x) ; f''(x)=k^(2)f(x)
+f'(x)=kf(x) ; f''(x)=kf(x)
+f'(x)=2xf(x) ; f''(x)=(2+4x^(2))f(x)
+f'(x)=2xf(x) ; f''(x)=4x^(2)f(x)
+f'(x)=2xf(x) ; f''(x)=2f(x)
+f(0)=1 ; f'=f ; f'(0)=1
+f(0)=1 ; f'=f ; f'(0)=0
+f(0)=1 ; f'=f ; f'(0)=2
+f(0)=1 ; f''=-f ; f''(0)=-1
+f(0)=1 ; f''=-f ; f''(0)=1
+f(0)=1 ; @int(x,0,a)(f'(x)) =f(a)-1
+f(0)=1 ; @int(x,0,a)(f'(x)) =f(a)
+f(0)=1 ; @int(x,0,a)(f'(x)) =f(a)+1
+f(0)=0 ; @lim(h,0) ((f(h))/(h))=f'(0)
+f(0)=0 ; @lim(h,0) ((f(h))/(h))=0
+f(0)=0 ; @lim(h,0) ((f(h))/(h))=f(0)
+f(1)=2 ; f'(1)=3 ; g(x)=xf(x) ; g'(1)=5
+f(1)=2 ; f'(1)=3 ; g(x)=xf(x) ; g'(1)=3
+f'=g ; @int(x,a,b)(g(x)) =f(b)-f(a)
+f'=g ; @int(x,a,b)(g(x)) =f(a)-f(b)
+f'=g ; @int(x,a,b)(f(x)) =g(b)-g(a)
+f'=g' ; (f-g)'=0
+f'=g' ; (f+g)'=0
+f(x+y)=f(x)f(y) ; f'(x)=f'(0)+f(x)
+f(x+y)=f(x)+f(y) ; f'(x)=f(x)
+f''+f=0 ; (f'^(2)+f^(2))'=0
+f''+f=0 ; (f'^(2)-f^(2))'=0
+f''+2f'+f=0 ; (e^(x)f)''=0
+f''+2f'+f=0 ; (e^(-x)f)''=0
+f''=f' ; f'''=f''
+f''=f' ; f'''=f'
+f''=f' ; f'''=f
+h=fg ; h'=f'g+fg'
+h=fg ; h'=f'g'
+h(x)=f(x)^(2) ; h''(x)=2f'(x)^(2)+2f(x)f''(x)
+h(x)=f(x)^(2) ; h''(x)=2f'(x)^(2)
+W(x)=f(x)g'(x)-f'(x)g(x) ; W'(x)=f(x)g''(x)-f''(x)g(x)
+W(x)=f(x)g'(x)-f'(x)g(x) ; W'(x)=f(x)g''(x)+f''(x)g(x)
+h(x)=f(2x) ; h'(x)=2f'(2x)
+h(x)=f(2x) ; h'(x)=f'(2x)
+h(x)=f(x)+f(-x) ; h(-x)=h(x)
+h(x)=f(x)+f(-x) ; h(-x)=-h(x)
+h(x)=((f(x)-f(-x))/(2)) ; h(-x)=-h(x)
+h(x)=((f(x)-f(-x))/(2)) ; h(-x)=h(x)
+h(x)=f(g(x)) ; h'(x)=f'(g(x))g'(x)
+h(x)=f(g(x)) ; h'(x)=f'(x)g'(x)
+g(x)= @int(t,0,x)(f(t)) ; g'(x)=f(x)
+g(x)= @int(t,0,x)(f(t)) ; g'(x)=f(x)-f(0)
+g(x)= @int(t,0,x)(f(t)) ; g(0)=0
+g(x)= @int(t,0,x)(f(t)) ; g(0)=1
+g(x)= @int(t,0,x^(2))(f(t)) ; g'(x)=2xf(x^(2))
+g(x)= @int(t,0,x^(2))(f(t)) ; g'(x)=f(x^(2))
+a=2 ; @diff(x) f(ax)=af'(ax)
+a=2 ; @diff(x) f(ax)=2f'(2x)
+a=2 ; @diff(x) f(ax)=f'(ax)
+a=1 ; @diff(x) f(ax)=af'(ax)
+c=3 ; @lap (cf(n))=c @lap f(n)
+c=3 ; @lap (cf(n))=2 @lap f(n)
+f=2 ; f(1+2)=6
+a=1 ; b=3 ; @int(x,a,b)(f'(x)) =f(b)-f(a)
+a=1 ; b=3 ; @int(x,a,b)(f'(x)) =f(3)-f(1)
+a=1 ; b=3 ; @int(x,a,b)(f'(x)) =f(a)-f(b)
+n=3 ; @diff(x) f(x)^(n)=nf(x)^(n-1)f'(x)
+n=3 ; @diff(x) f(x)^(n)=nf(x)^(n)f'(x)
+f'(x)=f(x)
+f'=f
+f''=-f
+f''(x)+f(x)=0
+f(x)=1+ @int(t,0,x)(f(t))
+f(x+1)=f(x)+1
+f(2x)=2f(x)
+f'(x)=f(x)^(2)
+f'(x)=g(x)
+(xf')'=f
+(xf)'=x
+(x^(2)f')'=f
+(e^(x)f)'=e^(2x)
+@diff(x) (xf(x))=1
+@diff(x) (f(x)^(2))=1
+f'(x)=f(-x)
+f'(x)=f(x-1)
+f'(x)=2f(2x)
+@int(x,0,1)(f(x)) =1
+@int(t,0,x)(f(t)) =x^(2)
+@int(t,0,x)(f(t)) =f(x)-1
+@int(x,0,1)(f(x)) =f(1)
+f(0)=1
+f'(0)=0
+f(f(x))=x
+f(-x)=f(x)
+f(-x)=-f(x)
+f(x+2 pi )=f(x)
+f(x)+f(1-x)=1
+u_(t)=u_(xx)
+u_(tt)=c^(2)u_(xx)
+u_(xx)+u_(yy)=0
+f_(x)=g_(y)
+f'=g
+f'g=fg'
+f'g+fg'=0
+(fg)'=0
+(fg)'=1
+f'(x)g(x)-f(x)g'(x)=1
+@diff(t) (r(t)^(2)v(t))=0
+(pu')'+qu=0
+A'(t)=B(t)
+(A(t)B(t))'=B'(t)A(t)+B(t)A'(t)
+(A(t)B(t))'=A'(t)B(t)+A(t)B'(t)
+@diff(t) (A(t)^(2))=2A(t)A'(t)
+@diff(t) (A(t)B(t))=A'(t)B(t)+A(t)B'(t)
+f_(n)'(x)=f_(n+1)(x)
+f_(n)(x)=nf_(n-1)(x)
+a_(n+1)=2a_(n)
+@sum(k,1,n) sin kx=((sin ((nx)/(2)) sin (((n+1)x)/(2)))/(sin ((x)/(2))))
+@sum(k,1,n) sin kx=((sin ((nx)/(2)) cos (((n+1)x)/(2)))/(sin ((x)/(2))))
+@sum(k,0,n) cos kx=((cos ((nx)/(2)) sin (((n+1)x)/(2)))/(sin ((x)/(2))))
+@sum(k,0,n) cos kx=((sin ((nx)/(2)) cos (((n+1)x)/(2)))/(sin ((x)/(2))))
+@sum(k,1,n) cos (2k-1)x=((sin 2nx)/(2 sin x))
+@sum(k,1,n) cos (2k-1)x=((sin 2nx)/(sin x))
+@sum(k,1,n) cos (2k-1)x=((sin nx)/(2 sin x))
+@sum(k,1,n) sin (2k-1)x=((sin ^(2)(nx))/(sin x))
+@sum(k,1,n) sin (2k-1)x=((sin ^(2)(nx))/(2 sin x))
+((1)/(2))+ @sum(k,1,n) cos kx=((sin ((n+((1)/(2)))x))/(2 sin ((x)/(2))))
+1+ @sum(k,1,n) cos kx=((sin ((n+((1)/(2)))x))/(2 sin ((x)/(2))))
+@prod(k,1,n) cos ((x)/(2^(k)))=((sin x)/(2^(n) sin ((x)/(2^(n)))))
+@prod(k,1,n) cos ((x)/(2^(k)))=((sin x)/(2^(n+1) sin ((x)/(2^(n)))))
+@prod(k,0,n) cos ((x)/(2^(k)))=((sin x)/(2^(n) sin ((x)/(2^(n)))))
+@sum(k,0,n) r^(k)=((1-r^(n+1))/(1-r))
+@sum(k,0,n) r^(k)=((1-r^(n))/(1-r))
+@sum(k,1,n) kr^(k-1)=((1-(n+1)r^(n)+nr^(n+1))/((1-r)^(2)))
+@sum(k,1,n) kr^(k-1)=((1-(n+1)r^(n)-nr^(n+1))/((1-r)^(2)))
+@sum(k,1,n) ((1)/(k(k+1)))=((n)/(n+1))
+@sum(k,1,n) ((1)/(k(k+1)))=((n-1)/(n))
+@sum(k,1,n) k*k!=(n+1)!-1
+@sum(k,1,n) k*k!=(n+1)!
+@prod(k,2,n) (1-((1)/(k^(2))))=((n+1)/(2n))
+@prod(k,2,n) (1-((1)/(k^(2))))=((n-1)/(2n))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x,0,2 pi) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x∈[0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))=((x- pi)/(2))
+@forall(x∈(- pi,pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x∈(0,3 pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x,0,2 pi) @sum(n,1,∞) ((cos nx)/(n^(2)))=((x^(2))/(4))-((pi x)/(2))+((pi ^(2))/(6))
+@forall(x,- pi,pi) @sum(n,1,∞) ((cos nx)/(n^(2)))=((x^(2))/(4))-((pi x)/(2))+((pi ^(2))/(6))
+@forall(x,- pi,pi) @sum(n,1,∞) ((cos nx)/(n^(2)))=((x^(2))/(4))-((pi abs(x))/(2))+((pi ^(2))/(6))
+@forall(x∈(- pi,pi)) @sum(n,1,∞) (-1)^(n+1)((sin nx)/(n))=((x)/(2))
+@forall(x,- pi,pi) @sum(n,1,∞) (-1)^(n+1)((sin nx)/(n))=((x)/(2))
+@forall(x∈(- pi,pi)) @sum(n,1,∞) (-1)^(n)((sin nx)/(n))=((x)/(2))
+@forall(x,- pi,pi) @sum(n,1,∞) (-1)^(n)((cos nx)/(n^(2)))=((x^(2))/(4))-((pi ^(2))/(12))
+@forall(x,- pi,pi) @sum(n,1,∞) (-1)^(n)((cos nx)/(n^(2)))=((x^(2))/(4))+((pi ^(2))/(12))
+@forall(x∈(0,pi)) @sum(n,0,∞) ((sin (2n+1)x)/(2n+1))=((pi)/(4))
+@forall(x,0,pi) @sum(n,0,∞) ((sin (2n+1)x)/(2n+1))=((pi)/(4))
+@forall(x∈(- pi,pi)) @sum(n,0,∞) ((sin (2n+1)x)/(2n+1))=((pi)/(4))
+@forall(x∈(0,pi)) @sum(n,1,∞) ((sin (2n+1)x)/(2n+1))=((pi)/(4))
+@forall(x∈(0,pi)) @sum(n,1,∞) ((sin (2n-1)x)/(2n-1))=((pi)/(4))
+@forall(x,0,pi) @sum(n,0,∞) ((cos (2n+1)x)/((2n+1)^(2)))=((pi)/(4))(((pi)/(2))-x)
+@forall(x,0,2 pi) @sum(n,0,∞) ((cos (2n+1)x)/((2n+1)^(2)))=((pi)/(4))(((pi)/(2))-x)
+@forall(x,0,2 pi) @sum(n,1,∞) ((sin nx)/(n^(3)))=((x^(3))/(12))-((pi x^(2))/(4))+((pi ^(2)x)/(6))
+@forall(x,0,2 pi) @sum(n,1,∞) ((sin nx)/(n^(3)))=((x^(3))/(12))+((pi x^(2))/(4))+((pi ^(2)x)/(6))
+@forall(x∈(0,pi)) @sum(n,1,∞) ((sin 2nx)/(n))=((pi)/(2))-x
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin 2nx)/(n))=((pi)/(2))-x
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))>=((pi -x)/(2))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))>((pi -x)/(2))
+y=x^(2) ; @int(x,0,1)(y) =((1)/(3))
+y=x^(2) ; @int(x,0,1)(y) =((1)/(2))
+y=x^(2) ; @int(x,0,1)(y^(2)) =((1)/(5))
+y=x^(2) ; @int(x,0,1)(y^(2)) =((1)/(3))
+y= sin x ; pi @int(x,0,pi)(y^(2)) =((pi ^(2))/(2))
+y= sin x ; pi @int(x,0,pi)(y^(2)) = pi ^(2)
+y=x^(2) ; @int(x,0,1)(xy) =((1)/(4))
+y=x^(2) ; @int(x,0,1)(xy) =((1)/(3))
+y=x^(2) ; @int(x,0,1)(y(1-y)) =((2)/(15))
+y=x^(2) ; @int(x,0,1)(y(1-y)) =((1)/(6))
+y=x^(2) ; @int(x,0,1)(y) + @int(x,1,2)(y) =((8)/(3))
+y=x^(2) ; @int(x,0,1)(y) + @int(x,1,2)(y) =2
+@diff(x) (af(x)+bg(x))=af'(x)+bg'(x)
+f(x)=x^(2) ; @diff(x) (f(x)g(x))=2xg(x)+x^(2)g'(x)
+f(x)=x^(2) ; @diff(x) (f(x)g(x))=2xg'(x)
+f(x)=x^(2) ; f'(x)=2x
+f(x)=x^(2) ; @int(x,-1,1)(f(x)) =0
+f(x)=x^(3) ; @int(x,-a,a)(f(x)) =0
+f(x)=e^(x) ; f'(x)=f(x)
+@diff(x) (p(x)f'(x))=p'(x)f'(x)+p(x)f''(x)
+@diff(x) (p(x)f'(x))=p(x)f''(x)
+@diff(x) (((v(x))^(2))/(2))=v(x)v'(x)
+@diff(x) (((v(x))^(2))/(2))=v'(x)
+@diff(t) (mv(t))=mv'(t)
+@diff(x) (f(x)-g(x))^(2)=2(f(x)-g(x))(f'(x)-g'(x))
+@diff(x) (f(x)-g(x))^(2)=2(f(x)-g(x))
+@forall(x) f'(x)=f(x)
+f(x)>0
+f'(x)>0
+@forall(x) f(-x)=-f(x) ; @int(x,-a,a)(f(x)) =0
+@forall(x) f(-x)=-f(x) ; @int(x,-a,a)(f(x)) =0
+@forall(x) f(-x)=f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+@forall(x) f(-x)=f(x) ; @int(x,-a,a)(f(x)) =0
+f(x)=-f(-x) ; @int(x,-a,a)(f(x)) =0
+f(x)=f(-x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f(x)+f(-x)=0 ; @int(x,-a,a)(f(x)) =0
+f(-x)-f(x)=0 ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f(-t)=-f(t) ; @int(x,-a,a)(f(x)) =0
+g(-x)=-g(x) ; @int(t,-a,a)(g(t)) =0
+g(-x)=g(x) ; @int(t,-a,a)(g(t)) =0
+g(-x)=g(x) ; @int(t,-1,1)(g(t)) =0
+g(-x)=-g(x) ; @int(t,-1,1)(g(t)) =0
+f(-x)=f(x) ; @int(x,-1,1)(f(x)) =2 @int(x,0,1)(f(x))
+f(-x)=f(x) ; @int(x,-1,1)(f(x)) = @int(x,0,1)(f(x))
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)^(2)) =2 @int(x,0,a)(f(x)^(2))
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)^(2)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)^(3)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(xf(x)) =2 @int(x,0,a)(xf(x))
+f(-x)=-f(x) ; @int(x,-a,a)(xf(x)) =0
+f(-x)=f(x) ; @int(x,-a,a)(xf(x)) =0
+f(-x)=f(x) ; @int(x,-a,a)(xf(x)) =2 @int(x,0,a)(xf(x))
+f(-x)=f(x) ; @int(x,-a,0)(f(x)) = @int(x,0,a)(f(x))
+f(-x)=f(x) ; @int(x,-a,0)(f(x)) =- @int(x,0,a)(f(x))
+f(-x)=-f(x) ; @int(x,-a,0)(f(x)) =- @int(x,0,a)(f(x))
+f(-x)=f(x) ; @int(x,a,b)(f(-x)) = @int(x,a,b)(f(x))
+f(-x)=-f(x) ; @int(x,a,b)(f(-x)) =- @int(x,a,b)(f(x))
+f(-x)=f(x) ; @int(x,a,b)(f(x)) = @int(x,-b,-a)(f(x))
+f(-x)=f(x) ; @int(x,a,b)(f(x)) =- @int(x,-b,-a)(f(x))
+f(-x)=f(x) ; g(x)= @int(t,0,x)(f(t)) ; g(-x)=-g(x)
+f(-x)=f(x) ; g(x)= @int(t,0,x)(f(t)) ; g(-x)=g(x)
+f(-x)=-f(x) ; g(x)= @int(t,0,x)(f(t)) ; g(-x)=g(x)
+f(-x)=-f(x) ; f''(-x)=-f''(x)
+f(-x)=-f(x) ; f''(-x)=f''(x)
+f(-x)=f(x) ; f''(-x)=f''(x)
+f(-x)=f(x) ; f'''(0)=0
+f(-x)=-f(x) ; f''(0)=0
+f(-x)=f(x) ; f''(0)=0
+f(-x)=f(x) ; g(-x)=g(x) ; h(x)=f(x)g(x) ; h(-x)=h(x)
+f(-x)=-f(x) ; g(-x)=-g(x) ; h(x)=f(x)g(x) ; h(-x)=h(x)
+f(-x)=-f(x) ; g(-x)=-g(x) ; h(x)=f(x)g(x) ; h(-x)=-h(x)
+f(-x)=f(x) ; f(-3)=f(3)
+f(-x)=-f(x) ; f(-3)=f(3)
+f(-x)=-f(x) ; f(-3)=-f(3)
+f(-x)=-f(x) ; f(-a)+f(a)=0
+f(-x)=f(x) ; @diff(x) f(-x)=f'(x)
+f(-x)=f(x) ; @diff(x) f(-x)=-f'(x)
+f(-x)=f(x) ; f(-x)g(x)=f(x)g(x)
+f(-x)=-f(x) ; @lim(h,0) ((f(h)-f(-h))/(2h))=f'(0)
+f(x)>0 ; @int(x,a,b)(abs(f(x))) = @int(x,a,b)(f(x))
+f(x)>0 ; @diff(x) abs(f(x))=f'(x)
+f(x)>=0 ; abs(f(x))=f(x)
+f(x)<0 ; abs(f(x))=f(x)
+f(0)=0,f(1)=1 ; @int(x,0,1)(f'(x)) =1
+f(0)=0 ; f(1)=1 ; @int(x,0,1)(f'(x)) =1
+f(0)=0 ; f(1)=1 ; @int(x,0,1)(f'(x)) =0
+f(a)=f(b) ; @int(x,a,b)(f'(x)) =0
+f(a)=f(b) ; @int(x,a,b)(f'(x)) =1
+f(a)=0 ; f(b)=0 ; @int(x,a,b)(f(x)f'(x)) =0
+f(a)=0 ; f(b)=0 ; @int(x,a,b)(xf'(x)) =- @int(x,a,b)(f(x))
+f(a)=0 ; f(b)=0 ; @int(x,a,b)(xf'(x)) = @int(x,a,b)(f(x))
+f(0)=f(1)=0 ; @int(x,0,1)(f'(x)) =0
+f(0)=0 ; @int(t,0,x)(f'(t)) =f(x)
+f(0)=0 ; @int(t,0,x)(f'(t)) =f(x)-1
+f(0)=1 ; @int(t,0,x)(f'(t)) =f(x)
+f(0)=1 ; @int(t,0,x)(f'(t)) =f(x)-1
+@int(t,0,x)(f'(t)) =f(x)
+@int(t,0,x)(f'(t)) =f(x)-f(0)
+f(0)=0 ; f'(0)=0 ; @int(t,0,x)((x-t)f''(t)) =f(x)
+f'(x)=g(x),g'(x)=f(x) ; f''(x)=f(x)
+@forall(x) f'(x)=g(x) ; f''(x)=g'(x)
+@diff(x) f(x)=g(x) ; @int(x,a,b)(g(x)) =f(b)-f(a)
+@diff(x) f(x)=g(x) ; @int(x,a,b)(g(x)) =f(a)-f(b)
+f'(x)=0 ; f(a)=f(b)
+f'(x)=0 ; f(a)=1
+f'(x)=0 ; @int(x,a,b)(f'(x)) =0
+f'(x)=0 ; @diff(x) f(x^(2))=0
+f'(x)=2 ; @int(x,a,b)(f'(x)) =2(b-a)
+f'(x)=2 ; @int(x,a,b)(f'(x)) =b-a
+f'(x)=2x ; f(3)-f(1)=8
+f'(x)=2x ; f(3)-f(1)=6
+f'(x)=2x ; f(0)=1 ; f(2)=5
+f'(x)=2x ; f(0)=1 ; f(2)=4
+f'(x)=g'(x) ; f(b)-f(a)=g(b)-g(a)
+f'(x)=g'(x) ; f(a)=g(a)
+f'(x)=g(x) ; h(x)=e^(f(x)) ; h'(x)=g(x)h(x)
+f'(x)=g(x) ; h(x)=e^(f(x)) ; h'(x)=h(x)
+f'(x)=f(x) ; f(0)=1 ; f'(0)=1
+f'(x)=f(x) ; f(0)=1 ; f'(0)=0
+f'(x)=f(x) ; g'(x)=g(x) ; @diff(x) ((f(x))/(g(x)))=0
+f'(x)=f(x) ; g'(x)=-g(x) ; @diff(x) ((f(x))/(g(x)))=0
+f'(x)=f(x) ; g'(x)=-g(x) ; @diff(x) (f(x)g(x))=0
+f'(x)=-g(x) ; g'(x)=f(x) ; f''(x)=-f(x)
+f'(x)=-g(x) ; g'(x)=f(x) ; f''(x)=f(x)
+f''(x)=-f(x) ; f(0)=0 ; f'(0)=1 ; f(x)^(2)+f'(x)^(2)=1
+f''(x)=-f(x) ; f(0)=0 ; f'(0)=1 ; f(x)^(2)+f'(x)^(2)=2
+f''(x)=-k^(2)f(x) ; @diff(x) (f'(x)^(2)+k^(2)f(x)^(2))=0
+f''(x)=-k^(2)f(x) ; @diff(x) (f'(x)^(2)+kf(x)^(2))=0
+f''(x)=f(x) ; @diff(x) (f'(x)^(2)+f(x)^(2))=0
+f''(x)=f(x) ; @diff(x) (f'(x)^(2)-f(x)^(2))=0
+f(x+2 pi )=f(x) ; f'(x+2 pi )=f'(x)
+f(x+1)=f(x) ; f(5)=f(2)
+f(x+1)=f(x) ; f(5)=f(2)+1
+f(x+2)=f(x) ; @int(x,1,3)(f(x)) = @int(x,0,2)(f(x))
+f(x+2)=f(x) ; @int(x,1,3)(f(x)) =2 @int(x,0,2)(f(x))
+@int(x,-1,1)((f'(x)+((1)/(x)))) =f(1)-f(-1)
+@int(x,-1,2)((f'(x)+((1)/(x)))) =f(2)-f(-1)+ ln 2
+@int(x,-2,1)((((1)/(x^(2)))-f'(x))) =f(-2)-f(1)-((3)/(2))
+@int(x,0,1)((f'(x)+((1)/(x)))) =f(1)-f(0)
+@int(x,0,pi)((f'(x)+((1)/(cos ^(2)(x))))) =f( pi )-f(0)
+@int(x,-1,1)(((f'(x))/(x^(2)))) - @int(x,-1,1)(((f'(x))/(x^(2)))) =0
+@int(x,1,2)((f'(x)+((1)/(x)))) =f(2)-f(1)+ ln 2
+@int(x,1,2)((f'(x)+((1)/(x)))) =f(2)-f(1)- ln 2
+@int(x,0,1)((f'(x)+ sqrt(x))) =f(1)-f(0)+((2)/(3))
+@int(x,0,1)((f'(x)+ sqrt(x))) =f(1)-f(0)+((3)/(2))
+@int(x,0,1)((f'(x)+((1)/(1+x^(2))))) =f(1)-f(0)+((pi)/(4))
+@int(x,0,1)((f'(x)+((1)/(1+x^(2))))) =f(1)-f(0)+((pi)/(2))
+@int(x,a,b)((f'(x)+x^(2))) =f(b)-f(a)+((b^(3)-a^(3))/(3))
+@int(x,a,b)((f'(x)+x^(2))) =f(b)-f(a)+((b^(2)-a^(2))/(2))
+@int(x,-1,1)((f'(x)+ abs(x))) =f(1)-f(-1)+1
+@int(x,-1,1)((f'(x)+ abs(x))) =f(1)-f(-1)
+@int(x,a,b)((f'(x)+e^(x))) =f(b)-f(a)+e^(b)-e^(a)
+@int(x,-1,1)(((1)/(x^(2)))) =-2
+@int(x,-1,1)(((1)/(x^(2)))f(0)) =-2f(0)
+@int(x,-1,1)(f'(((1)/(x)))((1)/(x^(2)))) =f(-1)-f(1)
+@int(x,-1,1)(((2x)/(x^(2)))f'( ln (x^(2)))) =1
+@int(x,1,2)(f'( ln x)((1)/(x))) =f( ln 2)-f(0)
+@int(x,1,2)(f'( ln x)((1)/(x))) =f(2)-f(1)
+@int(x,0,pi)(f( tan x)((1)/(cos ^(2)(x)))) =0
+@int(x,0,((pi)/(4)))(f( tan x)((1)/(cos ^(2)(x)))) = @int(t,0,1)(f(t))
+f(2)f(3)=f(6)
+f(2)f(3)=6f(1)^(2)
+f(2)=2f(1)
+f(a+b)=fa+fb
+a(b+c)=ab+ac
+F'(x)=f(x) ; @int(x,0,1)(2xf(x^(2))) =F(1)-F(0)
+F'(x)=f(x) ; @int(x,0,1)(2xf(x^(2))) =F(0)-F(1)
+f(1-x)=f(x) ; @int(x,0,1)(xf(x)) =((1)/(2)) @int(x,0,1)(f(x))
+f(1-x)=f(x) ; @int(x,0,1)(xf(x)) = @int(x,0,1)(f(x))
+f(2-x)=f(x) ; @int(x,0,2)(f(x)) =2 @int(x,0,1)(f(x))
+f(2-x)=f(x) ; @int(x,0,2)(f(x)) = @int(x,0,1)(f(x))
+f(2-x)=f(x) ; f'(1)=0
+f(2-x)=f(x) ; f'(2-x)=f'(x)
+f(2-x)=f(x) ; f'(2-x)=-f'(x)
+f(a-x)=-f(x) ; @int(x,0,a)(f(x)) =0
+f(a-x)=f(x) ; @int(x,0,a)(f(x)) =0
+f(a+x)=f(a-x) ; f'(a)=0
+f(a+x)=f(a-x) ; f'(a)=1
+f(a+x)=f(a-x) ; @int(x,0,2a)(f(x)) =2 @int(x,0,a)(f(x))
+f(a+x)=-f(a-x) ; f(a)=0
+f(a+x)=-f(a-x) ; f(a)=1
+f(x+2)=-f(x) ; f(x+4)=f(x)
+f(x+2)=-f(x) ; f(x+4)=-f(x)
+f(x+2)=-f(x) ; @int(x,0,4)(f(x)) =0
+f(x+2)=-f(x) ; @int(x,0,4)(f(x)) =2 @int(x,0,2)(f(x))
+f(x+2 pi )=f(x) ; f(-x)=-f(x) ; @int(x,0,2 pi)(f(x)) =0
+f(x+2 pi )=f(x) ; f(-x)=f(x) ; @int(x,0,2 pi)(f(x)) =0
+f(x+2 pi )=f(x) ; f(-x)=f(x) ; @int(x,- pi,pi)(f(x)) =2 @int(x,0,pi)(f(x))
+f(x+2 pi )=f(x) ; @int(x,- pi,pi)(f(x) cos x) = @int(x,0,2 pi)(f(x) cos x)
+f(x+2 pi )=f(x) ; @int(x,- pi,pi)(f(x) cos x) = @int(x,0,2 pi)(f(x) sin x)
+f(-x)=f(x) ; @int(x,- pi,pi)(f(x) sin x) =0
+f(-x)=f(x) ; @int(x,- pi,pi)(f(x) cos nx) =2 @int(x,0,pi)(f(x) cos nx)
+f(-x)=-f(x) ; @int(x,- pi,pi)(f(x) cos nx) =2 @int(x,0,pi)(f(x) cos nx)
+f(-x)=-f(x) ; @int(x,- pi,pi)(f(x) sin nx) =2 @int(x,0,pi)(f(x) sin nx)
+f(-x)=-f(x) ; @int(x,- pi,pi)(f(x) cos nx) =0
+f(-x)=-f(x) ; @int(x,- pi,pi)(f(x) sin nx) =0
+@int(x,0,1)(xf''(x)) =f'(1)-f(1)+f(0)
+@int(x,0,1)(xf''(x)) =f'(1)-f(1)-f(0)
+@int(x,0,1)(x(1-x)f''(x)) =f(0)+f(1)-2 @int(x,0,1)(f(x))
+@int(x,0,1)(x(1-x)f''(x)) =f(0)+f(1)+2 @int(x,0,1)(f(x))
+f(0)=0 ; f(1)=0 ; @int(x,0,1)(f(x)f''(x)) =- @int(x,0,1)(f'(x)^(2))
+@int(x,0,1)(f(x)g'(x)) =f(1)g(1)-f(0)g(0)- @int(x,0,1)(f'(x)g(x))
+@int(x,0,1)(f(x)g'(x)) =f(1)g(1)-f(0)g(0)+ @int(x,0,1)(f'(x)g(x))
+@int(x,0,1)(f(x)^(2)f'(x)) =((f(1)^(3)-f(0)^(3))/(3))
+@int(x,0,1)(f(x)^(2)f'(x)) =((f(1)^(3)-f(0)^(3))/(2))
+@int(x,0,1)(f'(x) cos (f(x))) = sin (f(1))- sin (f(0))
+@int(x,0,1)(f'(x) cos (f(x))) = cos (f(1))- cos (f(0))
+f(x)>0 ; @int(x,a,b)(((f'(x))/(f(x)))) = ln (((f(b))/(f(a))))
+f(x)>0 ; @int(x,a,b)(((f'(x))/(f(x)))) = ln (((f(a))/(f(b))))
+f(x)<0 ; @diff(x) abs(f(x))=f'(x)
+f(x)<0 ; @diff(x) abs(f(x))=-f'(x)
+f(x)>=0 ; @diff(x) sqrt(f(x)^(2))=f'(x)
+@int(x,0,pi)(xf( sin x) cos (x)^(2)) =((pi)/(2)) @int(x,0,pi)(f( sin x) cos (x)^(2))
+@int(x,0,((pi)/(2)))(((f( sin x))/(f( sin x)+f( cos x)))) =((pi)/(4))
+@int(x,0,((pi)/(2)))(((f( sin x))/(f( sin x)+f( cos x)))) =((pi)/(2))
+@int(x,0,a)(((f(x))/(f(x)+f(a-x)))) =((a)/(2))
+@int(x,0,a)(((f(x))/(f(x)+f(a-x)))) =a
+@int(x,a,b)(f(x)g(x)) = @int(x,a,c)(f(x)g(x)) + @int(x,c,b)(f(x)g(x))
+@int(x,a,b)(f(x)g(x)) = @int(x,a,c)(f(x)g(x)) - @int(x,c,b)(f(x)g(x))
+@int(x,a,b)(f(x)g(x)) =- @int(x,b,a)(f(x)g(x))
+@int(x,a,b)(f(x)g(x)) = @int(x,b,a)(f(x)g(x))
+@diff(x) @int(t,a,x)(f(t)g(t)) =f(x)g(x)
+@diff(x) @int(t,a,x)(f(t)g(t)) =f(x)g(x)-f(a)g(a)
+@diff(x) @int(t,0,x)(f(x-t)g(t)) =f(0)g(x)+ @int(t,0,x)(f'(x-t)g(t))
+@diff(x) @int(t,0,x)(f(x-t)g(t)) =f(x)g(0)+ @int(t,0,x)(f'(x-t)g(t))
+g(x)=((f(x))/(x)) ; g'(1)=f'(1)-f(1)
+g(x)=((f(x))/(x)) ; g'(1)=f'(1)+f(1)
+g(x)=f(x^(2)) ; g'(3)=6f'(9)
+g(x)=f(x^(2)) ; g'(3)=f'(9)
+g(x)=f(x^(2)) ; f'(1)=5 ; g'(1)=10
+g(x)=f(x^(2)) ; f'(1)=5 ; g'(1)=5
+f(0)=2 ; f'(0)=3 ; g(x)=e^(x)f(x) ; g'(0)=5
+f(0)=2 ; f'(0)=3 ; g(x)=e^(x)f(x) ; g'(0)=6
+f(2)=3 ; f'(2)=4 ; g(x)=((1)/(f(x))) ; g'(2)=-((4)/(9))
+f(2)=3 ; f'(2)=4 ; g(x)=((1)/(f(x))) ; g'(2)=((4)/(9))
+(f^(-1))'(b)=((1)/(f'(f^(-1)(b))))
+(f^(-1))'(b)=((1)/(f'(b)))
+f(1)=2 ; f'(1)=3 ; (f^(-1))'(2)=((1)/(3))
+f(1)=2 ; f'(1)=3 ; (f^(-1))'(2)=3
+@diff(x) (f^(-1)(x))^(2)=((2f^(-1)(x))/(f'(f^(-1)(x))))
+@diff(x) (f^(-1)(x))^(2)=2f^(-1)(x)
+@diff(x) f(f^(-1)(x))=1
+@diff(x) f(f^(-1)(x))=0
+@diff(x) f^(-1)(2x)=((2)/(f'(f^(-1)(2x))))
+@diff(x) f^(-1)(2x)=((1)/(f'(f^(-1)(2x))))
+f(x)=x^(3)+x ; (f^(-1))'(2)=((1)/(4))
+f(x)=x^(3)+x ; (f^(-1))'(2)=4
+f(x)=e^(x) ; f^(-1)(1)=0
+f(x)=e^(x) ; f^(-1)(1)=1
+@forall(x) f'(x)=g(x) ; @forall(x) g'(x)=-f(x) ; @diff(x) (f(x)^(2)+g(x)^(2))=0
+@forall(x) f'(x)=g(x) ; @forall(x) g'(x)=f(x) ; @diff(x) (f(x)^(2)+g(x)^(2))=0
+@forall(x,0,1) f(x)>0 ; @int(x,0,1)(abs(f(x))) = @int(x,0,1)(f(x))
+f(x+y)=f(x)f(y) ; f(0)=1
+f(x)<=g(x) ; @int(x,a,b)(f(x)) = @int(x,a,b)(g(x))
+sin (n+1)x= sin nx cos x+ cos nx sin x
+cos (n+1)x+ cos (n-1)x=2 cos nx cos x
+sin (2n+1)x- sin (2n-1)x=2 cos 2nx sin x
+@int(x,0,pi)(sin (n+1)x sin nx) =0
+@int(x,0,2 pi)(cos (n+1)x cos nx) =0
+@diff(x) sin (n+1)x=(n+1) cos (n+1)x
+@diff(x) sin (n+1)x= cos (n+1)x
+@diff(x) sin (n+1)x= sin (n+1)
+cos (n+1) pi =-(-1)^(n)
+sin (n+((1)/(2))) pi =(-1)^(n)
+@sum(k,1,n) sin ^(2)kx=((n)/(2))-((sin nx cos (n+1)x)/(2 sin x))
+@sum(k,1,n) sin ^(2)kx=((n)/(2))+((sin nx cos (n+1)x)/(2 sin x))
+@sum(k,1,n) cos ^(2)kx=((n)/(2))+((sin nx cos (n+1)x)/(2 sin x))
+@sum(k,1,n) cos ^(2)kx=((n)/(2))-((sin nx cos (n+1)x)/(2 sin x))
+@sum(k,1,n) (-1)^(k) cos kx=-((1)/(2))+(((-1)^(n) cos ((n+((1)/(2)))x))/(2 cos ((x)/(2))))
+@sum(k,1,n) (-1)^(k) cos kx=((1)/(2))+(((-1)^(n) cos ((n+((1)/(2)))x))/(2 cos ((x)/(2))))
+@sum(k,0,n) 2^(k)=2^(n+1)-1
+@sum(k,0,n) 2^(k)=2^(n+1)
+@sum(k,1,n) 2^(k)=2^(n+1)-1
+@sum(k,1,n) k2^(k)=(n-1)2^(n+1)+2
+@sum(k,1,n) k2^(k)=(n-1)2^(n+1)-2
+@sum(k,1,n) k2^(k)=(n+1)2^(n+1)+2
+@sum(k,0,n) x^(k)=((x^(n+1)-1)/(x-1))
+@sum(k,1,n) x^(k)=((x^(n+1)-1)/(x-1))
+@sum(k,0,n) x^(k)=((x^(n+1)+1)/(x-1))
+@prod(k,1,n) (1+((1)/(k)))=n+1
+@prod(k,1,n) (1+((1)/(k)))=n
+@prod(k,0,n) (1+x^(2^(k)))=((1-x^(2^(n)))/(1-x))
+@prod(k,1,n) cos (2^(k-1)x)=((sin (2^(n)x))/(2^(n) sin x))
+@prod(k,1,n) cos (2^(k-1)x)=((sin (2^(n)x))/(2^(n-1) sin x))
+@sum(k,1,n) ((1)/(cos kx cos (k+1)x))=((tan (n+1)x- tan x)/(sin x))
+@sum(k,1,n) ((1)/(cos kx cos (k+1)x))=((tan (n+1)x+ tan x)/(sin x))
+@sum(k,1,n) ((1)/((2k-1)(2k+1)))=((n)/(2n+1))
+@sum(k,1,n) ((1)/((2k-1)(2k+1)))=((n)/(2n-1))
+@sum(k,2,n) ((1)/(k(k-1)))=1-((1)/(n))
+@sum(k,1,n) ((1)/((k+1)(k+2)))=((n)/(n+2))
+@sum(k,1,n) ((1)/((k+1)(k+2)))=((n)/(2(n+2)))
+@forall(x∈(- pi,0)) @sum(n,1,∞) ((sin nx)/(n))=-((pi +x)/(2))
+@forall(x∈(- pi,0)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x∈(- pi,0)) @sum(n,1,∞) ((sin nx)/(n))=((pi +x)/(2))
+@forall(x∈(2 pi,4 pi)) @sum(n,1,∞) ((sin nx)/(n))=((3 pi -x)/(2))
+@forall(x∈(2 pi,4 pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))
+@forall(x∈(0,((2 pi)/(3)))) @sum(n,1,∞) ((sin 3nx)/(n))=((pi -3x)/(2))
+@forall(x∈(0,pi)) @sum(n,1,∞) ((sin 3nx)/(n))=((pi -3x)/(2))
+@forall(x,- pi,pi) @sum(n,1,∞) ((cos nx)/(n^(4)))=((pi ^(4))/(90))-((pi ^(2)x^(2))/(12))+((pi abs(x)^(3))/(12))-((x^(4))/(48))
+@forall(x,- pi,pi) @sum(n,1,∞) ((cos nx)/(n^(4)))=((pi ^(4))/(90))-((pi ^(2)x^(2))/(12))+((pi abs(x)^(3))/(12))+((x^(4))/(48))
+@forall(x,- pi,pi) @sum(n,1,∞) (-1)^(n)((sin nx)/(n^(3)))=((x^(3))/(12))-((pi ^(2)x)/(12))
+@forall(x,- pi,pi) @sum(n,1,∞) (-1)^(n)((sin nx)/(n^(3)))=((x^(3))/(12))+((pi ^(2)x)/(12))
+@forall(x,0,2 pi) @sum(n,1,∞) (-1)^(n)((sin nx)/(n^(3)))=((x^(3))/(12))-((pi ^(2)x)/(12))
+@forall(x,0,2 pi) @sum(n,2,∞) ((cos nx)/(n^(2)))=((x^(2))/(4))-((pi x)/(2))+((pi ^(2))/(6))
+@forall(x,0,2 pi) @sum(n,0,∞) ((cos nx)/((n+1)^(2)))=((x^(2))/(4))-((pi x)/(2))+((pi ^(2))/(6))
+@forall(x,0,2 pi) @sum(n,1,∞) ((cos nx)/(n))=((x^(2))/(4))-((pi x)/(2))+((pi ^(2))/(6))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((cos (n+1)x)/(n^(2)))=((x^(2))/(4))-((pi x)/(2))+((pi ^(2))/(6))
+@forall(x∈(0,((pi)/(2)))) @sum(n,0,∞) ((sin (2(2n+1)x))/(2n+1))=((pi)/(4))
+@forall(x∈(0,pi)) @sum(n,0,∞) ((sin (2(2n+1)x))/(2n+1))=((pi)/(4))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) (-1)^(n)((sin nx)/(n))=((x- pi)/(2))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))<=((pi)/(2))
+@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))<=((pi)/(4))
+y= sqrt(x) ; @int(x,0,4)(y) =((16)/(3))
+y= sqrt(x) ; @int(x,0,4)(y) =4
+y= sqrt(x) ; pi @int(x,0,4)(y^(2)) =8 pi
+y= sqrt(x) ; pi @int(x,0,4)(y^(2)) =4 pi
+y=x^(3) ; @int(x,-1,1)(y) =0
+y=x^(2) ; @int(x,-1,1)(y) =0
+y=2x+1 ; @int(x,0,1)(y) =2
+y=2x+1 ; @int(x,0,1)(y) =1
+y=2x+1 ; @int(x,0,1)(2 pi y sqrt(1+4)) =4 pi sqrt(5)
+y=x^(2) ; @int(x,0,1)((y-x)) =-((1)/(6))
+y=x^(2) ; @int(x,0,1)((y-x)) =((1)/(6))
+y=x ; @int(x,0,1)(@int(y,0,1)(xy)) =((1)/(4))
+y=x ; @int(x,0,1)(@int(y,0,1)(xy)) =((1)/(3))
+y=x^(2) ; @int(x,0,1)(@int(y,0,x)(y)) =((1)/(6))
+y=x^(2) ; @int(x,0,1)(@int(y,0,x)(y)) =((1)/(10))
+y=e^(x) ; @int(x,0,1)(y) =e-1
+y=e^(x) ; @int(x,0,1)(y) =e
+y= sin x ; @int(x,0,pi)(y) =2
+y= sin x ; @int(x,0,pi)(y) =0
+y=3 ; @int(x,0,1)(y) =2
+y=3 ; @int(x,0,1)(y) =3
+a=2 ; y=ax ; @int(x,0,1)(y) =1
+a=2 ; y=ax ; @int(x,0,1)(y) =2
+y=((1)/(x)) ; @int(x,1,2)(y) = ln 2
+y=((1)/(x^(2))) ; @int(x,-1,1)(y) =-2
+@int(x)(f(x)g'(x)) =f(x)g(x)+C
+@int(x)((f'(x)g(x)+f(x)g'(x))) =f(x)g(x)+C
+@int(x)((f'(x)g(x)-f(x)g'(x))) =f(x)g(x)+C
+@int(x)(f'(x^(2))x) =((1)/(2))f(x^(2))+C
+@int(x)(f'(x^(2))x) =2f(x^(2))+C
+@int(x)(f'(x^(2))) =f(x^(2))+C
+@int(x)(f(x)^(n)f'(x)) =((f(x)^(n+1))/(n+1))+C
+@int(x)(f(x)^(n)f'(x)) =((f(x)^(n+1))/(n))+C
+@int(x)(((f'(x))/(sqrt(f(x))))) =2 sqrt(f(x))+C
+@int(x)(((f'(x))/(sqrt(f(x))))) = sqrt(f(x))+C
+@int(x)(((f'(x))/(1+f(x)^(2)))) = arctan (f(x))+C
+@int(x)(((f'(x))/(1+f(x)^(2)))) = ln (1+f(x)^(2))+C
+@int(x)(e^(x)(f(x)+f'(x))) =e^(x)f(x)+C
+@int(x)(e^(x)(f(x)-f'(x))) =e^(x)f(x)+C
+@int(x)(x^(2)f''(x)) =x^(2)f'(x)-2xf(x)+2 @int(x)(f(x))
+@int(x)(x^(2)f''(x)) =x^(2)f'(x)-2xf(x)-2 @int(x)(f(x))
+@int(x)(f( ln x)((1)/(x))) = @int(u)(f(u))
+@int(x)(f( ln x)) = @int(u)(f(u))
+@int(x)(f(x^(2))x) =((1)/(2)) @int(t)(f(t))
+@int(x)(f(x^(2))x) =2 @int(t)(f(t))
+@int(x)(f( sin x) cos x) = @int(t)(f(t))
+@int(x)(f( sin x) cos x) =- @int(t)(f(t))
+@int(x)(f( cos x) sin x) =- @int(t)(f(t))
+@int(x)(f( cos x) sin x) = @int(t)(f(t))
+@int(x)(f(e^(x))e^(x)) = @int(t)(f(t))
+@int(x)(f(e^(x))) = @int(t)(f(t))
+f'(x)g(x)+f(x)g'(x)=(f(x)g(x))'
+f'(x)g(x)-f(x)g'(x)=(f(x)g(x))'
+f(b)-f(a)= @int(x,a,b)(f'(x))
+f(a)-f(b)= @int(x,a,b)(f'(x))
+@diff(x) (f(x)^(2)g(x))=2f(x)f'(x)g(x)+f(x)^(2)g'(x)
+@diff(x) (f(x)^(2)g(x))=2f(x)g(x)+f(x)^(2)g'(x)
+@diff(x) ((1)/(1+f(x)^(2)))=-((2f(x)f'(x))/((1+f(x)^(2))^(2)))
+@diff(x) ((1)/(1+f(x)^(2)))=((2f(x)f'(x))/((1+f(x)^(2))^(2)))
+@diff(x) f(x)^(-1)=-((f'(x))/(f(x)^(2)))
+@diff(x) f(x)^(-1)=((1)/(f'(x)))
+@diff(x) (f(2x)g(3x))=2f'(2x)g(3x)+3f(2x)g'(3x)
+@diff(x) (f(2x)g(3x))=f'(2x)g(3x)+f(2x)g'(3x)
+@diff(x) f(x+f(x))=f'(x+f(x))(1+f'(x))
+@diff(x) f(x+f(x))=f'(x+f(x))
+@diff(x) f(f(x))=f'(f(x))f'(x)
+@diff(x) f(f(x))=f'(x)^(2)
+@diff(x) f(xg(x))=f'(xg(x))(g(x)+xg'(x))
+@diff(x) f(xg(x))=f'(xg(x))g'(x)
+@diff(x) f(3)=0
+@diff( t) f(x)=0
+@diff(x) @int(t,0,1)(f(t)) =0
+@diff(x) @int(t,0,1)(f(t)) =f(x)
+@diff(x) @int(t,0,1)(f(xt)) = @int(t,0,1)(tf'(xt))
+@diff(x) @int(t,0,1)(f(xt)) = @int(t,0,1)(f'(xt))
+@diff(x) @int(t,0,x)(tf(t)) =xf(x)
+@diff(x) @int(t,0,x)(tf(t)) =f(x)
+@diff(x) @int(t,0,x)(xf(t)) =xf(x)+ @int(t,0,x)(f(t))
+@diff(x) @int(t,0,x)(xf(t)) =xf(x)
+@diff(x) @int(t,0,2x)(f(t)) =2f(2x)
+@diff(x) @int(t,0,2x)(f(t)) =f(2x)
+@diff(x) @int(t,-x,x)(f(t)) =f(x)+f(-x)
+@diff(x) @int(t,-x,x)(f(t)) =f(x)-f(-x)
+@diff(a) @int(x,a,b)(f(x)) =-f(a)
+@diff(a) @int(x,a,b)(f(x)) =f(a)
+@diff(b) @int(x,a,b)(f(x)) =f(b)
+@diff(b) @int(x,a,b)(f(x)) =f(b)-f(a)
+f(-x)=f(x) ; @int(x,-a,b)(f(x)) =2 @int(x,0,a)(f(x))
+f(-x)=f(x) ; @int(x,-a,b)(f(x)) = @int(x,0,a)(f(x)) + @int(x,0,b)(f(x))
+f(-x)=-f(x) ; @int(x,-a,b)(f(x)) = @int(x,0,a)(f(x)) + @int(x,0,b)(f(x))
+f(-x)=-f(x) ; @int(x,-a,b)(f(x)) = @int(x,a,b)(f(x))
+f(-x)=f(x) ; @int(x,-a,b)(f(x)) = @int(x,a,b)(f(x))
+f(-x)=f(x) ; @int(x,-a,a)(f(x+1)) =2 @int(x,0,a)(f(x+1))
+f(-x)=-f(x) ; @int(x,-a,a)(f(x+1)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f(2x)) =0
+f(-x)=f(x) ; @int(x,-a,a)(f(x^(3))) =2 @int(x,0,a)(f(x^(3)))
+f(-x)=-f(x) ; @int(x,-a,a)(f(x^(3))) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f(x^(2))) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f( sin x)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f( cos x)) =0
+f(-x)=f(x) ; @int(x,-a,a)(f'(x)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f'(x)) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f'(x)) =2f(a)
+f(-x)=f(x) ; @int(x,-a,a)(f(x)e^(x)) =2 @int(x,0,a)(f(x) cosh x)
+f(-x)=f(x) ; @int(x,-a,a)(f(x)e^(x)) =2 @int(x,0,a)(f(x) sinh x)
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)e^(x)) =2 @int(x,0,a)(f(x) sinh x)
+f(-x)=f(x) ; @int(x,-a,a)(((f(x))/(1+e^(x)))) = @int(x,0,a)(f(x))
+f(-x)=f(x) ; @int(x,-a,a)(((f(x))/(1+e^(x)))) =2 @int(x,0,a)(f(x))
+f(-x)=-f(x) ; @int(x,-a,a)(((f(x))/(1+e^(x)))) = @int(x,0,a)(f(x))
+f(-x)=-f(x) ; g(-x)=g(x) ; @int(x,-a,a)(f(x)g(x)) =0
+f(-x)=-f(x) ; g(-x)=g(x) ; @int(x,-a,a)((f(x)+g(x))) =0
+f(-x)=-f(x) ; g(-x)=g(x) ; @int(x,-a,a)((f(x)+g(x))) =2 @int(x,0,a)(g(x))
+f(-x)=-f(x) ; @int(x,-a,a)(f(f(x))) =0
+f(-x)=f(x) ; @int(x,-a,a)(xf(f(x))) =0
+f(-x)=f(x) ; @int(x,-a,a)(f(f(x))) =0
+f(-x)=-f(x) ; @int(x,-a,a)(f(x)g(x)) =0
+f(-x)=f(x) ; @int(x,-a,a)(f(x)g(x)) =2 @int(x,0,a)(f(x)g(x))
+f(-x)=f(x) ; @int(x,-a,a)(f(x)g(x)) = @int(x,0,a)(f(x)(g(x)+g(-x)))
+f(x+T)=f(x) ; @int(x,a,a+T)(f(x)) = @int(x,0,T)(f(x))
+f(x+T)=f(x) ; @int(x,0,2T)(f(x)) =2 @int(x,0,T)(f(x))
+f(x+T)=f(x) ; @int(x,0,2T)(f(x)) = @int(x,0,T)(f(x))
+f(x+T)=f(x) ; @int(x,a,b)(f(x+T)) = @int(x,a,b)(f(x))
+f(x+T)=f(x) ; @int(x,a,b)(f(x)) = @int(x,a+T,b+T)(f(x))
+f(x+T)=f(x) ; @int(x,a,b)(f(x)) = @int(x,a,b+T)(f(x))
+f(x+T)=f(x) ; @int(x,0,T)(f'(x)) =0
+f(x+T)=f(x) ; @int(x,0,T)(f(x)) =0
+f(x+T)=f(x) ; @int(x,0,T)(f(x)f'(x)) =0
+f(x+T)=f(x) ; g(x)=f(Tx) ; g(x+1)=g(x)
+f(x+T)=f(x) ; g(x)=f(Tx) ; g(x+T)=g(x)
+f(x+1)=f(x) ; f'(3)=f'(0)
+f(x+1)=f(x) ; f'(3)=f'(((1)/(2)))
+f(x+1)=f(x) ; g(x)=f(x)^(2) ; g(x+1)=g(x)
+f(x+1)=f(x) ; g(x)=xf(x) ; g(x+1)=g(x)
+f(x+1)=f(x) ; g(x)=xf(x) ; g(x+1)-g(x)=f(x)
+f(x+1)=-f(x) ; g(x)=f(x)^(2) ; g(x+1)=g(x)
+f(x+1)=-f(x) ; g(x)=f(x)^(3) ; g(x+1)=g(x)
+f(0)=1 ; f(1)=2 ; @int(x,0,1)(f'(x)) =2
+f(0)=1 ; f(1)=2 ; @int(x,0,1)(f'(x)) =1
+f(0)=1 ; f(1)=2 ; @int(x,0,1)(f(x)f'(x)) =((3)/(2))
+f(0)=1 ; f(1)=2 ; @int(x,0,1)(f(x)f'(x)) =1
+f(0)=1 ; f(1)=2 ; @int(x,0,1)(xf'(x)) =2- @int(x,0,1)(f(x))
+f(0)=1 ; f(1)=2 ; @int(x,0,1)(xf'(x)) =1- @int(x,0,1)(f(x))
+f(0)=1 ; f(1)=e ; @int(x,0,1)(((f'(x))/(f(x)))) =1
+f(0)=1 ; f(1)=e ; @int(x,0,1)(((f'(x))/(f(x)))) =e-1
+f(1)=0 ; @lim(x,1) ((f(x))/(x-1))=f'(1)
+f(1)=0 ; @lim(x,1) ((f(x))/(x-1))=1
+f(a)=0 ; g(a)=0 ; @lim(x,a) ((f(x))/(g(x)))=((f'(a))/(g'(a)))
+f(a)=0 ; g(a)=0 ; @lim(x,a) ((f(x))/(g(x)))=((g'(a))/(f'(a)))
+f(a)=0 ; f'(a)=0 ; @lim(x,a) ((f(x))/((x-a)^(2)))=((f''(a))/(2))
+f(a)=0 ; f'(a)=0 ; @lim(x,a) ((f(x))/((x-a)^(2)))=f''(a)
+f(0)=0 ; @diff(x) @int(t,0,x)(f'(t)) =f'(x)
+f(0)=0 ; g(x)=f(x)^(2) ; g'(0)=0
+f(0)=1 ; g(x)=f(x)^(2) ; g'(0)=0
+f(0)=1 ; g(x)=f(x)^(2) ; g'(0)=2f'(0)
+f(0)=1 ; g(x)=f(x)^(2) ; g'(0)=f'(0)
+f(0)=0 ; f(-x)=f(x) ; f'(0)=0
+f(2)=5 ; f(-x)=-f(x) ; f(-2)=-5
+f(2)=5 ; f(-x)=-f(x) ; f(-2)=5
+f(2)=5 ; f(x+3)=f(x) ; f(8)=5
+f(2)=5 ; f(x+3)=f(x) ; f(8)=6
+f(1)=3 ; f(x+2)=-f(x) ; f(3)=-3
+f(1)=3 ; f(x+2)=-f(x) ; f(5)=-3
+f(a)=b ; (f^(-1))'(b)=((1)/(f'(a)))
+f(a)=b ; (f^(-1))'(b)=f'(a)
+f(a)=b ; (f^(-1))'(a)=((1)/(f'(b)))
+f(1)=2 ; f^(-1)(2)=1
+f(1)=2 ; f^(-1)(2)=2
+@int(x,a,b)(f(x)) + @int(y,f(a),f(b))(f^(-1)(y)) =af(a)-bf(b)
+@int(x,a,b)(f(x)) - @int(y,f(a),f(b))(f^(-1)(y)) =bf(b)-af(a)
+@int(x,a,b)(f^(-1)(x)) =f(b)-f(a)
+@lim(n,∞) ((1)/(n)) @sum(k,0,n-1) f(((k)/(n)))= @int(x,0,1)(f(x))
+@lim(n,∞) @sum(k,1,n) ((1)/(n))f(((k)/(n)))= @int(x,0,1)(f(x))
+@lim(n,∞) ((1)/(n)) @sum(k,1,2n) f(((k)/(n)))= @int(x,0,2)(f(x))
+@lim(n,∞) ((b-a)/(n)) @sum(k,1,n) f(a+((k(b-a))/(n)))= @int(x,a,b)(f(x))
+@lim(n,∞) ((1)/(n)) @sum(k,1,n) f(a+((k(b-a))/(n)))= @int(x,a,b)(f(x))
+@lim(n,∞) ((1)/(n)) @sum(k,n+1,2n) f(((k)/(n)))= @int(x,1,2)(f(x))
+@lim(n,∞) ((1)/(n^(2))) @sum(k,1,n) kf(((k)/(n)))= @int(x,0,1)(xf(x))
+@lim(n,∞) ((1)/(n^(2))) @sum(k,1,n) kf(((k)/(n)))= @int(x,0,1)(f(x))
+@lim(n,∞) ((1)/(n)) @sum(k,1,n) f(((k)/(n)))=f(1)
+@lim(n,∞) ((2)/(n)) @sum(k,1,n) f(((k)/(n)))= @int(x,0,1)(f(x))
+f(x)=x^(2) ; g(-x)=g(x) ; @int(x,-a,a)(g(x)) =2 @int(x,0,a)(g(x))
+f(x)=x^(2) ; g(-x)=-g(x) ; @int(x,-a,a)(f(x)+g(x)) =0
+f(-x)=f(x) ; f(0)=3 ; @int(x,-a,a)(xf(x)) =0
+f(-x)=f(x) ; f'(x)=g(x) ; g(-x)=-g(x)
+f(-x)=f(x) ; f'(x)=g(x) ; g(-x)=g(x)
+f(-x)=f(x) ; f'(x)=g(x) ; @int(x,-a,a)(g(x)) =0
+f'(x)=2x ; g'(x)=2x ; @diff(x) (f(x)-g(x))=0
+f'(x)=g(x) ; f(0)=0 ; f(1)=1 ; @int(x,0,1)(g(x)) =1
+f'(x)=g(x) ; f(0)=0 ; f(1)=1 ; @int(x,0,1)(g(x)) =0
+f'(x)=((1)/(x)) ; @diff(x) f(x^(2))=((2)/(x))
+f'(x)=((1)/(x)) ; @diff(x) f(x^(2))=((1)/(x^(2)))
+f'(x)=((1)/(x)) ; f(1)-f(-1)=0
+f'(x)= cos x ; f(0)=0 ; f( pi )=0
+f'(x)= cos x ; f(0)=0 ; f(((pi)/(2)))=1
+f'(x)= cos x ; f(0)=0 ; f(((pi)/(2)))=0
+f'(x)=3x^(2)-1 ; f(2)-f(1)=6
+f'(x)=3x^(2)-1 ; f(2)-f(1)=7
+g(x)=x^(2) ; f'(x)=g(x) ; f(1)-f(0)=((1)/(3))
+g(x)=x^(2) ; f'(x)=g(x) ; f(1)-f(0)=1
+g(x)=x^(2) ; f'(x)=g(x) ; f''(x)=2x
+g(x)=x^(2) ; h(x)=f(g(x)) ; h'(x)=2xf'(x^(2))
+g(x)=x^(2) ; h(x)=f(g(x)) ; h'(x)=2xf'(x)
+g(x)=x^(2) ; h(x)=f(x)g(x) ; h'(1)=f'(1)+2f(1)
+g(x)=x^(2) ; h(x)=f(x)g(x) ; h'(1)=f'(1)+f(1)
+g(x)=x^(2) ; h(x)=f(x)g(x) ; h'(0)=0
+g(x)=x^(2) ; h(x)=f(x)g(x) ; h'(0)=1
+g(x)=x^(2) ; @int(x,0,1)(f(g(x))g'(x)) = @int(u,0,1)(f(u))
+g(x)=x^(2) ; @int(x,0,1)(f(g(x))g'(x)) = @int(u,0,2)(f(u))
+F(x)= @int(t,0,x)(f(t)) ; F'(x)=f(x)
+F(x)= @int(t,0,x)(f(t)) ; F'(x)=f(x)-f(0)
+F(x)= @int(t,0,x)(f(t)) ; F(0)=0
+F(x)= @int(t,0,x)(f(t)) ; f(-x)=f(x) ; F(-x)=-F(x)
+F(x)= @int(t,0,x)(f(t)) ; f(-x)=f(x) ; F(-x)=F(x)
+F(x)= @int(t,0,x)(f(t)) ; f(-x)=-f(x) ; F(-x)=F(x)
+F(x)= @int(t,a,x)(f(t)) ; F(b)-F(a)= @int(t,a,b)(f(t))
+F(x)= @int(t,a,x)(f(t)) ; F(a)=0
+F(x)= @int(t,a,x)(f(t)) ; F(0)=0
+F(x)= @int(t,0,x)(tf(t)) ; F'(x)=xf(x)
+F(x)= @int(t,0,x)(tf(t)) ; F'(x)=f(x)
+F(x)= @int(t,0,x)((x-t)f(t)) ; F''(x)=f(x)
+F(x)= @int(t,0,x)((x-t)f(t)) ; F''(x)=f'(x)
+F(x)= @int(t,0,x)((x-t)f(t)) ; F'(0)=0
+F(x)= @int(t,-x,x)(f(t)) ; F'(x)=f(x)+f(-x)
+F(x)= @int(t,-x,x)(f(t)) ; F'(x)=f(x)-f(-x)
+F(x)= @int(t,-x,x)(f(t)) ; F(-x)=-F(x)
+F(x)= @int(t,-x,x)(f(t)) ; F(-x)=F(x)
+F(x)= @int(t,x,x+1)(f(t)) ; F'(x)=f(x+1)-f(x)
+F(x)= @int(t,x,x+1)(f(t)) ; F'(x)=f(x+1)
+F(x)= @int(t,x,x+1)(f(t)) ; f(x+1)=f(x) ; F'(x)=0
+u(x)=f(x)e^(-x) ; f'(x)=f(x) ; u'(x)=0
+u(x)=f(x)e^(x) ; f'(x)=f(x) ; u'(x)=0
+u(x)=f(x)^(2)+g(x)^(2) ; f'=g ; g'=-f ; u'(x)=0
+u(x)=f(x)^(2)-g(x)^(2) ; f'=g ; g'=-f ; u'(x)=0
+W(x)=f(x)g'(x)-f'(x)g(x) ; f''(x)=-f(x) ; g''(x)=-g(x) ; W'(x)=0
+W(x)=f(x)g'(x)+f'(x)g(x) ; f''(x)=-f(x) ; g''(x)=-g(x) ; W'(x)=0
+W(x)=f(x)g'(x)-f'(x)g(x) ; f''(x)=q(x)f(x) ; g''(x)=q(x)g(x) ; W'(x)=0
+W(x)=f(x)g'(x)-f'(x)g(x) ; f''(x)=-p(x)f'(x)-q(x)f(x) ; g''(x)=-p(x)g'(x)-q(x)g(x) ; W'(x)=-p(x)W(x)
+W(x)=f(x)g'(x)-f'(x)g(x) ; f''(x)=-p(x)f'(x)-q(x)f(x) ; g''(x)=-p(x)g'(x)-q(x)g(x) ; W'(x)=p(x)W(x)
+f'(x)=((1)/(x)) ; @int(x,1,2)(f'(x)) = ln 2
+f'(x)=((1)/(x)) ; @int(x,1,2)(f'(x)) =- ln 2
+f'(x)=((1)/(x^(2))) ; @int(x,-1,1)(f'(x)) =-2
+@int(x,a,b)(abs(f(x))) = @int(x,a,b)(abs(f(x)))
+@int(x,a,b)(abs(f(x))) = @int(x,a,b)(f(x))
+@int(x,a,b)(sqrt(f(x)^(2))) = @int(x,a,b)(f(x))
+@diff(x) sqrt(f(x)^(2))=f'(x)
+@int(x)(((f'(x))/(f(x)))) = ln (-f(x))^(2)+C
+f(x)<0 ; @int(x,a,b)(abs(f(x))) =- @int(x,a,b)(f(x))
+f(x)<0 ; @int(x,a,b)(abs(f(x))) = @int(x,a,b)(f(x))
+f(x)>0 ; @int(x,a,b)(f(x)) =0
+f(x)>0 ; @diff(x) ln f(x)=((1)/(f(x)))
+f(x)>0 ; g(x)>0 ; @diff(x) ln (f(x)g(x))=((f'(x))/(f(x)))+((g'(x))/(g(x)))
+@div {vec_B} =0 ; @div ( {vec_E} × {vec_B} )= {vec_B} *( @rot {vec_E} )- {vec_E} *( @rot {vec_B} )
+@div {vec_u} =0 ; @rot ( @rot {vec_u} )=- @lap {vec_u}
+@div {vec_u} =0 ; @rot ( @rot {vec_u} )= @lap {vec_u}
+@rot {vec_F} =0 ; @rot ( @rot {vec_F} )=0
+@rot {vec_F} =0 ; @grad ( @div {vec_F} )= @lap {vec_F}
+@rot {vec_F} =0 ; @grad ( @div {vec_F} )=- @lap {vec_F}
+@div {vec_u} =0 ; @rot {vec_u} =0 ; @lap {vec_u} =0
+@div {vec_u} =0 ; @lap {vec_u} =0
+@rot {vec_u} =0 ; ( {vec_u} * @grad ) {vec_u} =((1)/(2)) @grad ( {vec_u} * {vec_u} )
+@rot {vec_u} =0 ; ( {vec_u} * @grad ) {vec_u} = @grad ( {vec_u} * {vec_u} )
+( {vec_u} * @grad ) {vec_u} =((1)/(2)) @grad ( {vec_u} * {vec_u} )
+@lap f=0 ; @lap g=0 ; @div (f @grad g-g @grad f)=0
+@lap f=0 ; @lap g=0 ; @div (f @grad g+g @grad f)=0
+@lap f=kf ; @lap (f^(2))=2kf^(2)+2 @grad f* @grad f
+@lap f=kf ; @lap (f^(2))=kf^(2)+2 @grad f* @grad f
+@lap f=0 ; @lap ( @lap (f^(2)))= @lap (2 @grad f* @grad f)
+@grad f=0 ; @grad (fg)=f @grad g
+@grad f=0 ; @grad (fg)=g @grad g
+@lap f=0 ; @lap ( ln f)=-((@grad f* @grad f)/(f^(2)))
+@lap f=0 ; @lap ( ln f)=0
+@div ( {vec_F} )=f ; @rot ( @grad f)=0
+@div {vec_F} =f ; @div (g {vec_F} )= @grad g* {vec_F}
+@div ( {vec_a} × {vec_b} )= {vec_b} *( @rot {vec_a} )- {vec_a} *( @rot {vec_b} )
+@lap (f^(n))=nf^(n-1) @lap f+n(n-1)f^(n-2) @grad f* @grad f
+@lap (f^(n))=nf^(n-1) @lap f+nf^(n-2) @grad f* @grad f
+@div (f @grad f)=f @lap f+ @grad f* @grad f
+@grad ( abs( {vec_F} )^(2))=2( {vec_F} * @grad ) {vec_F} +2 {vec_F} ×( @rot {vec_F} )
+@grad ( abs( {vec_F} )^(2))=2( {vec_F} * @grad ) {vec_F}
+( {vec_F} * @grad )(fg)=f( {vec_F} * @grad )g+g( {vec_F} * @grad )f
+( {vec_F} * @grad )(fg)=f( {vec_F} * @grad )g-g( {vec_F} * @grad )f
+f(-x)=f(x) ; g(x)=h(f(x)) ; g(-x)=g(x)
+f(-x)=-f(x) ; h(-x)=h(x) ; g(x)=h(f(x)) ; g(-x)=g(x)
+f(-x)=-f(x) ; h(-x)=-h(x) ; g(x)=h(f(x)) ; g(-x)=-g(x)
+f(-x)=-f(x) ; h(-x)=-h(x) ; g(x)=h(f(x)) ; g(-x)=g(x)
+f(-x)=-f(x) ; g(x)=h(f(x)) ; g(-x)=g(x)
+f(x+p)=f(x) ; g(x)=h(f(x)) ; g(x+p)=g(x)
+@diff(x) f(f(f(x)))=f'(f(f(x)))f'(f(x))f'(x)
+@diff(x) f(f(f(x)))=f'(f(f(x)))f'(x)
+@int(x,a,b)(f'(f(x))f'(x)) =f(f(b))-f(f(a))
+@int(x,a,b)(f'(f(x))f'(x)) =f(b)-f(a)
+I= @int(x,0,1)(f(x))
+J(u)= @int(x,0,1)(u'(x)^(2))
+J(f)= @int(x,0,1)(f(x)^(2))
+F(x)= @int(t,0,x)(f(t))
+g(x)=f(x)^(2)
+g(x)=f'(x)
+h(x)=f(x)g(x) ; k(x)=h(x)^(2)
+a_(n)= @int(x,0,1)(f(x)x^(n))
+a_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) cos nx)
+c= @int(x,0,1)(f(x))
+S(a)= @int(x,0,a)(f(x))
+m= @lim(h,0) ((f(a+h)-f(a))/(h))
+f(-x)=f(x) ; g(x)=f(x)+1
+f(-x)=f(x) ; g(a)= @int(x,-a,a)(f(x))
+f(-x)=f(x) ; F(x)= @int(t,0,x)(f(t))
+f'(x)=g(x) ; h(x)=f(x)g(x)
+f(0)=1 ; h(x)=f(x)e^(x)
+f(x+1)=f(x) ; g(x)=f(2x)
+f'=g ; h=fg
+{vec_E} =- @grad phi
+u= @div {vec_F}
+@div {vec_E} =rho
+{vec_B} = @rot {vec_A}
+f(-x)=f(x) ; {vec_B} = @rot {vec_A}
+@int(x,0,1)(f(x)) =I
+@int(x,a,b)(f(x)) =S
+@lim(h,0) ((f(a+h)-f(a))/(h))=m
+@int(x,0,1)(f(x)g(x)) =c
+y=f^(-1)(x)
+y= @int(t,0,x)(f(t))
+z=f(x)g(y)
+f(0)=1 ; f'(x)=f(x) ; f''(x)=-f(x)
+f'(x)=1 ; f'(x)=2
+@lap f=g ; @div (f @grad f)= @grad f* @grad f
+@lap f=g ; @div (f @grad f)= @grad f* @grad f+fg
+@lap f=g ; @lap ( @lap f)= @lap g
+@lap f=g ; @grad ( @lap f)=0
+@lap f=0 ; @div (f @grad f)= @grad f* @grad f
+f:ℝ→ℝ ; f(-x)=f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f:ℝ→ℝ ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f(1-x)=-f(x)
+f(a+x)=f(a-x)
+f(x)=x^(2) ; f(-x)=f(x)
+f(x+1)=f(x)
+f(x+1)=f(x)+2

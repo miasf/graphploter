@@ -79,6 +79,7 @@ mod formal;
 mod formula;
 mod functional;
 mod held;
+mod held_rows;
 pub(crate) mod induced;
 mod letters;
 mod matrix;
@@ -482,6 +483,14 @@ pub(crate) fn report(source: &str, params: &crate::eval::Params, work: u64) -> O
         Ok(operators::Read::Answer(a)) => shown(a),
         Ok(operators::Read::Instead(t)) => crate::exact::evaluate_with(&t, params, work),
     })
+}
+
+/// 式の文 `ax+b` の、地の文に書く形（読めなければ None）
+pub(crate) fn shown_text(text: &str) -> Option<String> {
+    let e = crate::parser::parse(text).ok()?;
+    let mut free = Vec::new();
+    e.collect_vars(&mut free);
+    show::term_text(&crate::exact::vanish::expr_with(&e, &Default::default(), &free).ok()?.0)
 }
 
 /// 点の文の、地の文に書く形（−π/2。スライダー 1 つなら、その名前）

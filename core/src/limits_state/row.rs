@@ -82,6 +82,10 @@ pub(super) fn open(old: &Result<Plot, String>) -> bool {
 
 /// 今までの道の結果 `old` を受けて、決まらなかった行に値の状態の答えを付ける。文字の残る等式でまだ決まらなければ、文字のまま計算する
 pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -> Result<Plot, String> {
+    // 決めていない関数の値 f(0) は、数ではない
+    if source.contains('=') && !crate::antiderivatives::valued_letters(source, params).is_empty() {
+        return old;
+    }
     let out = settle_line(source, params, old);
     let out = super::root_sums::settle(source, params, super::loops::settle(source, params, out));
     // 漸化式の極限・1 本の道・上限の文など、値を使わない決め方（[`crate::claim::proofs`]）
