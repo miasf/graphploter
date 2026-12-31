@@ -713,6 +713,24 @@ fn kept<T>(source: &str, f: impl FnOnce(&Kept) -> T) -> Option<T> {
     MEMORY.with(|m| m.borrow().as_ref().filter(|k| k.row.trim() == source.trim()).map(f))
 }
 
+/// 引数を書かない公式 $(uv)'=u'v+uv'$ で、関数の名前として読む文字
+pub(crate) const GENERAL: [&str; 12] = ["f", "g", "h", "F", "G", "H", "phi", "varphi", "psi", "u", "v", "w"];
+
+/// 関数の呼び出し $f(\dots)$・$f'(\dots)$ の形で使っている、決めていない関数かもしれない文字
+pub(crate) fn general_names(text: &str) -> Vec<String> {
+    formal::called(text)
+}
+
+/// どの（微分できる）関数でも $l=r$ か。決められなければ None
+pub(crate) fn general(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params) -> Option<bool> {
+    formal::equal(l, r, names, params)
+}
+
+/// 具体的な関数（原始関数で渡す）を入れた両辺の式
+pub(crate) fn general_filled(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, primitive: &dyn Fn(&str) -> Option<crate::parser::Expr>) -> Option<(crate::parser::Expr, crate::parser::Expr)> {
+    formal::filled(l, r, names, params, primitive)
+}
+
 /// 決めていない関数の呼び出し f(x) があるか
 pub(crate) fn unknown_functions(text: &str, params: &Params) -> bool {
     !formal::unknown(text, params).is_empty()

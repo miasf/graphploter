@@ -20,7 +20,7 @@ fn slope(e: &Expr, x: &str, params: &Params) -> Option<Expr> {
 }
 
 fn put(e: &Expr, v: &str, to: &Expr) -> Expr {
-    e.substitute(&|n| (n == v).then(|| to.clone()))
+    crate::bound::put(e, v, to)
 }
 
 /// 節が 1 つでも `f` に当たるか
@@ -64,7 +64,10 @@ fn derived(e: &Expr, x: &str, params: &Params) -> Option<Expr> {
             let [lo, hi] = &args[..] else { return None };
             // 入れ子の束縛の文字が端に出れば、入れた式と混ざる
             let mixed = any(body, &|b| matches!(b, Expr::Binder { op, var, .. } if op != "diff" && (lo.uses_var(var) || hi.uses_var(var) || var == x)));
-            if var == x || mixed || !smooth(body, params) {
+            if var == x {
+                return derived(&crate::bound::renamed(e, &[x.to_string()]), x, params);
+            }
+            if mixed || !smooth(body, params) {
                 return None;
             }
             // 積分の無い中身は、先に開く（中の微分の印の文字と、端の式が混ざらない）
@@ -162,7 +165,7 @@ pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Expr> {
         let new = match n {
             Expr::Binder { op, var, args, body } if op == "lim" => {
                 let end = args.first().filter(|a| args.len() == 1 && a.infinity_sign() == Some(1))?;
-                let body = inlined(body, 0);
+                let body = crate::bound::renamed(&inlined(body, 0), std::slice::from_ref(var));
                 let new = to_the_end(&body, var, end).filter(|_| body.uses_var(var) && integral(&body))?;
                 changed.set(true);
                 return Some(new);

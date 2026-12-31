@@ -118,7 +118,7 @@ fn statements_about_sequences_and_dots() {
     }
     // 決めていない関数 f(x) を、文字 f と x の積と読まない
     assert!(Sets::new().set("line=true").read("@lim(x,a) f(x)=f(a)").is_err());
-    assert!(Sets::new().set("line=true").read("@int(x,a,b)(f(x))=f(b)-f(a)").is_err());
+    assert!(Sets::new().set("line=true").read("@int(x,a,b)(f(x))=f(b)-f(a)").is_ok_and(|l| l.starts_with("一般には成り立たない（偽）")));
     // 媒介変数 t だけの等式は、どの t でも成り立つと示せるときだけ
     assert!(said(&["{vec_r}(t)=(cos t,sin t)", "abs({vec_r}'(t))=1"]).contains("（真）"));
     assert!(said(&["f(x)=x^2", "f(t+1)-f(t)=2t+1"]).contains("（真）"));

@@ -13,15 +13,28 @@ pub(super) const WHY: &str = "端の動く積分の導関数を、微積分学�
 
 pub(super) fn opened(f: &Formula, params: &Params) -> Option<Formula> {
     let (hit, refused) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+    // ∀ の文字の範囲
+    let (mut ranges, mut at) = (Vec::new(), f);
+    while let Formula::Quant { exists: false, var, range, body } = at {
+        ranges.push((var.as_str(), range.as_deref()));
+        at = body;
+    }
+    let range = |v: &str| ranges.iter().rev().find(|r| r.0 == v).and_then(|r| r.1);
     let g = f.rewrite_exprs(&|e| {
         // 開く積分が、どれも滑らかか
         let _ = e.rewrite(&|n| {
-            let (v, inside, order) = match n {
-                Expr::Binder { op, var, body, .. } if op == "diff" => (var.clone(), leibniz::inlined(body, 0), 1),
-                Expr::Apply { name, primes, .. } if *primes > 0 => leibniz::defined(name).map(|(v, b)| (v, leibniz::inlined(&b, 0), usize::from(*primes)))?,
+            let (v, inside, order, range) = match n {
+                Expr::Binder { op, var, body, .. } if op == "diff" => (var.clone(), leibniz::inlined(body, 0), 1, range(var)),
+                Expr::Apply { name, primes, args } if *primes > 0 => {
+                    let own = match &args[..] {
+                        [Expr::Var(w)] => range(w),
+                        _ => None,
+                    };
+                    leibniz::defined(name).map(|(v, b)| (v, leibniz::inlined(&b, 0), usize::from(*primes), own))?
+                }
                 _ => return None,
             };
-            if leibniz::integral(&inside) && !leibniz::laid(&inside, params).is_some_and(|g| super::monotone::smooth(&g, &v, None, params)) {
+            if leibniz::integral(&inside) && !leibniz::laid(&inside, params).is_some_and(|g| super::monotone::smooth(&g, &v, range, params)) {
                 refused.set(true);
             }
             // 折れる中身の積分は、1 回だけ微分できる
@@ -39,7 +52,7 @@ pub(super) fn opened(f: &Formula, params: &Params) -> Option<Formula> {
 }
 
 /// 式の値（文字は `at` のとおり）
-fn value(e: &Expr, at: &[(&str, f64)], params: &Params) -> Option<f64> {
+pub(super) fn value(e: &Expr, at: &[(&str, f64)], params: &Params) -> Option<f64> {
     let put = e.substitute(&|n| at.iter().find(|a| a.0 == n).map(|a| Expr::Num(a.1)));
     let open = crate::expand::expand(&put, params).ok()?;
     let program = crate::eval::Program::compile_with(&open, &[], params).ok()?;

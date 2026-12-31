@@ -2471,6 +2471,20 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     中身が跳ぶ点では、その積分は微分できない。$\frac d{dx}\int_0^x\lfloor t\rfloor dt=\lfloor x\rfloor$ は $x=0$ を反例に偽
   - **折れ目のある関数の文**（$|u|$・$\operatorname{sgn}u$・場合分け。`core/src/judge/kinks.rs`）: $\forall x\ne0\ \frac d{dx}|x|=\frac x{|x|}$・$\forall x\ \frac d{dx}(x|x|)=2|x|$ は、折れ目で範囲を分けて式のまま比べる。
     左右の導関数が違う点が範囲に入れば、その点を反例に偽。定積分 $\int_{-\pi}^\pi\operatorname{sgn}(x)\sin nx\,dx$・$\int_{-\infty}^\infty f\,dx$（$f$ は $|x|\le1$ などの条件で決めた密度）も、折れ目で区切った積分の和にして比べる
+  - **文字の入った積分の文**: 端の入れ替え $\int_a^bf=-\int_b^af$・区間の加法性（`core/src/judge/chained.rs`）、母数での微分 $I(a)=\int_0^\infty e^{-ax}dx$ の $I'(a)=-\frac1{a^2}$、
+    $\forall a\ne0\ \int_{-\infty}^\infty\frac{dx}{x^2+a^2}=\frac\pi{|a|}$（正と負に分ける。`half_lines.rs`）、$\lim_{x\to\infty}\int_0^x\frac{\sin t}t\,dt=\frac\pi2$（広義積分の閉じた形で）。
+    端の間に極が入りうる $\forall a,b\in\mathbb R\ \int_a^b\frac{dx}{x^2}=\dots$ は、発散する組を反例に偽
+  - **決めていない関数の微分の公式**（`core/src/derivatives/any_function.rs`）: $f,g$ を決める行が無いときの $(fg)'=f'g+fg'$・$\left(\frac fg\right)'=\frac{f'g-fg'}{g^2}$・$\frac d{dx}f(g(x))=f'(g(x))g'(x)$・$\frac{d^2}{dx^2}f(2x)=4f''(2x)$・
+    $\frac{\partial^2}{\partial t^2}f(x-2t)=4\frac{\partial^2}{\partial x^2}f(x-2t)$ は、値と導関数を互いに関係の無い文字とみなして微分し、どの（必要な回数だけ微分できる）関数でも等しいかを答える。等しくなければ $f(s)=s^2$ などを入れた反例を書く。
+    $u(x,t)=f(x-2t)+g(x+2t)$・$z=f(x^2+y^2)$ の行の下の $u_{tt}=4u_{xx}$・$y\frac{\partial z}{\partial x}=x\frac{\partial z}{\partial y}$ も同じ。$f'(x)=2f(x)$ のような、関数を求める方程式には真偽を言わない
+    定積分は、$f=\Phi'$ となる関数 $\Phi$ を置いて $\int_a^bc\,g'(t)f(g(t))\,dt=c(\Phi(g(b))-\Phi(g(a)))$ と計算する: 端の入れ替え・区間の加法性・線形性・$\int_a^bf'(x)\,dx=f(b)-f(a)$・
+    $\frac d{dx}\int_0^{x^2}f(t)\,dt=2xf(x^2)$・置換積分・$\int_0^1f(1-x)\,dx=\int_0^1f(x)\,dx$・$\iint_{[0,1]^2}f(x)g(y)\,dxdy$。積の残る部分積分は、端の文字 $b$ で微分して 0 になり、$b=a$ でも等しいことから。
+    $\int_{-a}^af(x)\,dx=0$・$f(0)=0$・$\sum_{k=1}^nf(k)=\dots$ の $f(\cdot)$ を、数 $f$ との積とは読まない（括弧の無い $f$ もある $f(a+b)=fa+fb$ は数の文字）。決めていない $H(x)$ は階段関数
+    差分 $\Delta f(n)=f(n+1)-f(n)$・$\Delta(f(n)g(n))=f(n+1)\Delta g(n)+g(n)\Delta f(n)$・$\sum_{k=a}^{b-1}\Delta f(k)=f(b)-f(a)$・部分和分は、決めていない数列の等式として番号の帰納法で（`core/src/discrete/any_sequence.rs`）。
+    $f,g$ のほかの名前も、行の中で $p(x)$・$p(0)$ の形でだけ使っていれば関数（$a(b+c)=ab+ac$ の a は数の文字）
+  - **初めの段を先に書いた関数の列**（`core/src/one_line_rules.rs`）: $T_0(x)=1,\ T_1(x)=x,\ T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)$ の 1 行は、段の式を先に書いた行と同じ
+  - **グラフの行の関数の値**: $y(x)=x^2$（$y=x^2$ も）の行が 1 本だけで、微分方程式の行が無ければ、ほかの行の $y(3)$・$y'(1)$・$\int_0^1y(x)\,dx$・$\forall x\ y(-x)=y(x)$ はその関数の値。
+    $z(x,y)=\dots$ の $z(1,2)$ も。束縛されていない座標の入る $y(1-y)$・$y(x+1)$ は、今までどおり積
   - **端で発散する積分** $\int_0^1\frac{dt}{\sqrt{t(1-t)}}=\pi$・$\int_a^b(t-a)^p(b-t)^qdt$ は、ガンマ関数の閉じた形で比べる（`core/src/exact/special_integrals.rs`）。閉じた形が無く、端の近くの丸めで桁が足りないときは、少しの差で偽とせず「決められません」と答える
     （$\frac d{dt}\int_t^{2t}x^2\,dx = 7t^2$。スライダー $t=2$ なら 28）
   - **複素積分**（文書 6 の Z1）: $dz$ の積分で、積分記号の下に複素平面の経路を書くと $\int_C f(z)\,dz = \int_a^b f(\gamma(t))\,\gamma'(t)\,dt$ を計算する
@@ -5326,6 +5340,7 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
   - **剰余の集合を台に** `G=\mathbb Z/n\mathbb Z`（文書 42 の ST4。`textbook/residue_sets.rs`。サンプルは「合同式と剰余」）: `\forall a\in G`・`\{a\in G\mid\exists b\in G\ ab=1\}`・`|G|`・`H=\{ka\mid a\in G\}`・`H\subseteq G`・`G^\times` を、
     代表元 0〜n−1 で全部調べる。`G` を動く文字の入った等号は、類が同じこと（差が n の倍数）。n はスライダーでもよい。束縛も角括弧も無い `2\cdot3=0` は、ふつうの整数の文のまま。
     代表元の選び方で値が変わるもの（割り算・大小・類の指数・2 つの法の混ざり）は、理由を言って断る
+    指数だけに出る番号 $\exists k\in\mathbb Z\ a=3^k$・$\exists g\,\forall a\,\exists k\ a=g^k$（原始根）は、くり返しの 1 周分を調べて決める
   - **類の計算** `[2]+[3]=[1]`・`[3]^2=[1]`・`3[3]-[1]=[0]`・`\exists a\in\mathbb Z,\ [3][a]=[1]`（文書 42。`textbook/class_sums.rs`）: 数の関係の行があれば、代表元で計算して同じ類かを答える。
     代表元を取りかえても同じ類になると示せるときだけ（足し算・引き算は条件が差 $x-y$ だけで決まる関係、掛け算・べきは $x\equiv y\pmod n$ と整数）。示せなければ、理由を言って断る。
     整数の文字は、$n$ 通りの余りの全部を調べて真偽を決める

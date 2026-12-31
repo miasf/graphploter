@@ -682,6 +682,31 @@ fn big_scope(toks: &[Token], close: &[usize], k: usize) -> Option<(Vec<String>, 
     Some((names, head + 1, until(toks, close, end + 1, &stop)))
 }
 
+/// 文字 `v` に式 `to` を入れる。中の ∫・Σ などの束縛された文字が `to` の文字と同じなら、先に別の名前に替える
+/// （$g(x)=\int_0^x(x-t)f(t)\,dt$ の $g(-t)$ は $\int_0^{-t}(-t-s)f(s)\,ds$）
+pub(crate) fn put(e: &Expr, v: &str, to: &Expr) -> Expr {
+    let mut names = Vec::new();
+    to.collect_vars(&mut names);
+    renamed(e, &names).substitute(&|n| (n == v).then(|| to.clone()))
+}
+
+/// 束縛された文字のうち `names` にあるものを、式に無い名前（後ろに ′）に替えた式
+pub(crate) fn renamed(e: &Expr, names: &[String]) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Binder { op, var, args, body } = x else { return None };
+        if !crate::parser::binds(op) || !names.contains(var) {
+            return None;
+        }
+        let body = renamed(body, names);
+        let mut fresh = format!("{var}′");
+        while names.contains(&fresh) || body.uses_var(&fresh) {
+            fresh.push('′');
+        }
+        let body = body.substitute(&|n| (n == var).then(|| Expr::Var(fresh.clone())));
+        Some(Expr::Binder { op: op.clone(), var: fresh, args: args.iter().map(|a| renamed(a, names)).collect(), body: Box::new(body) })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -74,8 +74,31 @@ pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -
                 let part = Expr::Binder { op: op.clone(), var: var.clone(), args: vec![lo.clone(), hi.clone()], body: body.clone() };
                 !body.uses_var(v) && matches!(crate::expand::expand(&part, params), Ok(Expr::Num(n)) if n.is_finite())
             };
+            // 端の文字の範囲の中だけで滑らかな $\int_1^x\frac{dt}t$（$x>0$）。決まった端は、範囲の中か、そこから先の積分が収束する端（$\int_0^x\frac{\sin t}t\,dt$）
+            let within = |lo: &Expr, hi: &Expr, settled: &dyn Fn(&Expr, &Expr) -> bool| {
+                let c = match (lo, hi) {
+                    (c, Expr::Var(w)) | (Expr::Var(w), c) if w == v && !c.uses_var(v) && !fixed(c) => c,
+                    _ => return false,
+                };
+                let Some(SetE::Interval { lo: p, hi: q, lo_open, hi_open }) = range else { return false };
+                let side = |a: &Expr, b: &Expr| crate::belongs::order(a, b, params);
+                let (Some(low), Some(high)) = (side(p, c), side(c, q)) else { return false };
+                let inside = (low < 0 || low == 0 && !lo_open) && (high < 0 || high == 0 && !hi_open);
+                // 開いた端から始まる積分は、範囲の中の 1 点まで収束すればよい
+                let middle = || {
+                    let sum = |a: &Expr, d: f64| Expr::Bin(BinOp::Add, Box::new(a.clone()), Box::new(Expr::Num(d)));
+                    match (fixed(p), fixed(q)) {
+                        (false, false) => Some(Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Add, Box::new(p.clone()), Box::new(q.clone()))), Box::new(Expr::Num(2.0)))),
+                        (false, true) => Some(sum(p, 1.0)),
+                        (true, false) => Some(sum(q, -1.0)),
+                        _ => None,
+                    }
+                };
+                let edge = low == 0 && high < 0 || high == 0 && low < 0;
+                (inside || edge && middle().is_some_and(|m| settled(c, &m))) && smooth(body, var, range, params)
+            };
             // 上端で微分できるには、中身は連続なら足りる（$\int_0^x|t-1|dt$）
-            continuous(body, var, params)
+            (continuous(body, var, params) || within(&args[0], &args[1], &settled))
                 && go(body)
                 && (fixed(&args[0]) || go(&args[0])) && (fixed(&args[1]) || go(&args[1]))
                 && (!fixed(&args[0]) || settled(&args[0], &Expr::Num(0.0))) && (!fixed(&args[1]) || settled(&Expr::Num(0.0), &args[1]))

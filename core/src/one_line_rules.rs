@@ -5,6 +5,7 @@
 //! | `a_1=2, a_(n+1)=3a_(n)`（初項が先。連立の波括弧も同じ文になる） | `a_(n+1)=3a_(n),a_1=2` |
 //! | `a_(n+2)=a_(n+1)+a_(n), a_1=a_2=1` | `a_(n+2)=a_(n+1)+a_(n),a_1=1,a_2=1` |
 //! | `a_1=1, a_(n)=2a_(n-1),n>=2`（初項の次の番号から） | `a_(n)=2a_(n-1),a_1=1` |
+//! | `T_0(x)=1, T_1(x)=x, T_(n+1)(x)=…`（関数の列。初めの段が先） | `T_(n+1)(x)=…, T_0(x)=1, T_1(x)=x` |
 //! | `@fracpart(a_(n)) =(2n+1)`（$\{a_n\}=\{2n+1\}$ の波括弧。a を決める行がほかに無いとき） | `a_(n)=2n+1` |
 //! | `{varepsilon}_123=1`（符号の記号 $\varepsilon_{ijk}$ の値） | `(1)={varepsilon}_123` |
 //! | 点 $a=(1,2,3)$ ・$\vec a=(1,2,3)$ があるときの `a_2=2`・`{vec_a}_(2)=2`（[`component`]） | `(2)=a_2` |
@@ -112,6 +113,54 @@ fn ordered(line: &str, params: &Params) -> Option<String> {
     (now != line.trim()).then_some(now)
 }
 
+/// 関数の列 $T_0(x)=1,\ T_1(x)=x,\ T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)$ を、段の式・初めの段の順に（段の式が先の行は [`crate::views::steps`] が読む）
+fn ordered_functions(line: &str) -> Option<String> {
+    if !line.contains("_(") || !line.contains(',') || line.trim_start().starts_with('@') {
+        return None;
+    }
+    let called = |s: &Scan, k: usize| s.tok(k) == Some(&Tok::LParen) && s.close(k).is_some_and(|e| s.tok(e + 1) == Some(&Tok::Rel(Rel::Eq)));
+    let (mut rules, mut first, mut ranges) = (Vec::new(), Vec::new(), Vec::new());
+    for p in &crate::views::split_args(line)? {
+        let text = p.text.trim();
+        let s = Scan::new(text)?;
+        if let Some((name, k, next)) = term(&s, 0) {
+            if !called(&s, next) {
+                return None;
+            }
+            first.push((name, k, format!("_{k}{}", s.from(next).trim())));
+            continue;
+        }
+        match (s.tok(0), s.tok(1), s.tok(2), s.tok(3)) {
+            (Some(Tok::Var(name)), Some(Tok::Sub), Some(Tok::LParen), Some(Tok::Var(n))) => {
+                let close = s.close(2)?;
+                let shift = match (s.tok(4), s.tok(5)) {
+                    _ if close == 4 => 0,
+                    (Some(Tok::Plus), Some(Tok::Num(d))) if close == 6 && d.fract() == 0.0 => *d as i64,
+                    _ => return None,
+                };
+                if !called(&s, close + 1) {
+                    return None;
+                }
+                rules.push((name.clone(), n.clone(), shift, text.to_string()));
+            }
+            _ => ranges.push(text.to_string()),
+        }
+    }
+    let [(name, n, shift, text)] = rules.as_slice() else { return None };
+    let written = crate::generic::body::written(name);
+    if first.is_empty() || first.iter().any(|f| f.0 != *name) || !text.split_once('=')?.1.contains(&format!("{written}_")) {
+        return None;
+    }
+    first.sort_by_key(|f| f.1);
+    let last = first.last()?.1;
+    let joined = first.windows(2).all(|w| w[1].1 == w[0].1 + 1);
+    if !joined || !ranges.iter().all(|r| from(r, n).is_some_and(|k| k + shift == last + 1)) {
+        return None;
+    }
+    let now = std::iter::once(text.clone()).chain(first.iter().map(|f| format!("{written}{}", f.2))).collect::<Vec<_>>().join(", ");
+    (now != line.trim()).then_some(now)
+}
+
 /// $\{a_n\}=\{2n+1\}$: 数列を波括弧で書いた行
 fn braced(line: &str, lines: &[&str]) -> Option<String> {
     let (left, right) = line.trim().strip_prefix("@fracpart(")?.split_once('=')?;
@@ -143,7 +192,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         return None;
     }
     let lines: Vec<&str> = src.lines().collect();
-    let one = |l: &str| if hint(l) { ordered(l, params).or_else(|| braced(l, &lines)).or_else(|| sign(l, &lines, params)) } else { None };
+    let one = |l: &str| if hint(l) { ordered(l, params).or_else(|| ordered_functions(l)).or_else(|| braced(l, &lines)).or_else(|| sign(l, &lines, params)) } else { None };
     let mut changed = false;
     let out: Vec<String> = lines.iter().map(|l| one(l).inspect(|_| changed = true).unwrap_or_else(|| l.to_string())).collect();
     for r in rows.iter_mut() {

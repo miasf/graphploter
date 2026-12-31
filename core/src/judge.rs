@@ -62,6 +62,8 @@ mod sequences;
 mod stirling;
 
 mod families;
+mod chained;
+mod half_lines;
 pub(crate) mod kinks;
 mod moving_ends;
 mod arguments;
@@ -825,12 +827,13 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 20] = [
+const SIMPLER: [(Simpler, &str, bool); 21] = [
     (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
     (inverse_hyperbolic, "arsinh・arcosh・artanh を、対数の式に直して比べました", false),
     (moving_ends::opened, moving_ends::WHY, true),
     (kinks::split, kinks::WHY, true),
     (kinks::parted, kinks::WHY, true),
+    (half_lines::split, half_lines::WHY, true),
     (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
     (larger::split, larger::WHY, true),
@@ -888,6 +891,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     }
     if crate::expand::isolated(|| signs::constant(f, params)) {
         crate::expand::add_note(signs::LEVEL);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if crate::expand::isolated(|| chained::proved(f, params)) {
+        crate::expand::add_note(chained::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     let sure = !rounded_numbers(f);

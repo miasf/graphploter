@@ -311,6 +311,9 @@ impl<'a> World<'a> {
             let after = &t[end + 1..];
             let Some((v, over)) = head.split_once('∈') else { return Ok(format!("{}{}", &t[..end + 1], prefixed(&self.statement(after, env)?))) };
             let mut inside: Env = env.iter().filter(|x| x.0 != v.trim()).cloned().collect();
+            // 指数だけに出る番号 $\exists k\in\mathbb Z\ a=g^k$ は、くり返しの 1 周分
+            let around = exponent_range(v.trim(), over.trim(), after, &inside, self.sheet);
+            let over = around.as_deref().unwrap_or(over);
             let over = match self.set(over, env)? {
                 Some(c) => {
                     inside.extend(split(v, |c| c == ',').iter().map(|v| (v.to_string(), c.n.clone())));
@@ -436,6 +439,39 @@ fn valued(c: Classes) -> Classes {
         Some(text) => Classes { n: c.n, text },
         None => c,
     }
+}
+
+/// 法 n の類の指数だけに出る番号 `v` の、調べればよい範囲。$g^1,\dots,g^n$ に $g$ の（1 乗からの）べきが全部現れる。
+/// 負の番号もある ℤ は、類の文字がどれも単元 $(\mathbb Z/n\mathbb Z)^\times$ の元のときだけ（$g^0,\dots,g^{n-1}$）
+fn exponent_range(v: &str, over: &str, after: &str, env: &Env, sheet: &Sheet) -> Option<String> {
+    const MOST: u64 = 400;
+    let whole = match over {
+        "ℤ" => true,
+        "ℕ" => false,
+        _ => return None,
+    };
+    let n = &env.first()?.1;
+    let size = settled(n, sheet).filter(|k| (2..=MOST).contains(k) && env.iter().all(|x| x.1 == *n))?;
+    // どの使い方も、類の文字か、法と互いに素な数の `^(v)`
+    let power = format!("^({v})");
+    let unit = |t: &str| {
+        let digits: String = t.chars().rev().take_while(char::is_ascii_digit).collect::<Vec<_>>().into_iter().rev().collect();
+        let before = t[..t.len() - digits.len()].chars().last();
+        digits.parse::<u64>().is_ok_and(|b| crate::arith::gcd(b, size) == 1) && before != Some('.')
+    };
+    let bases = after.match_indices(&power).all(|(at, _)| {
+        let before = after[..at].trim_end();
+        unit(before) || before.chars().last().is_some_and(|c| env.iter().any(|x| x.0 == c.to_string()))
+    });
+    if !bases || !after.contains(&power) || uses(&after.replace(&power, ""), v) {
+        return None;
+    }
+    if whole {
+        let line = sheet.lines.iter().find(|l| l.contains(after.trim()))?;
+        let units = env.iter().all(|x| line.split(&format!("({}∈", x.0)).nth(1).is_some_and(|r| r.split(") ").next().is_some_and(|s| s.trim_end_matches(')').ends_with("^(×"))));
+        return units.then(|| format!("⦃{}⦄", (0..size).map(|k| k.to_string()).collect::<Vec<_>>().join(",")));
+    }
+    Some(format!("⦃{}⦄", (1..=size).map(|k| k.to_string()).collect::<Vec<_>>().join(",")))
 }
 
 /// 量化の後ろの文（続けて書いた文と 1 字あける）

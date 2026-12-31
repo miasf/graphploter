@@ -39,17 +39,23 @@ fn all(var: String, range: Option<Box<SetE>>, body: Formula) -> Formula {
     Formula::Quant { exists: false, var, range, body: Box::new(body) }
 }
 
-/// 右辺の引数に式を入れる。中の Σ・∫ の変数が、入れる式の文字とぶつかるなら None
+/// 右辺の引数に式を入れる。中の Σ・∫ の変数が、入れる式の文字とぶつかるなら、先に別の名前に替える。場合分けの条件のある式は None
 fn put(body: &Expr, params: &[String], args: &[Expr]) -> Option<Expr> {
-    let clash = Cell::new(false);
+    let (clash, closed) = (Cell::new(false), Cell::new(false));
     body.rewrite(&|x| {
         if let Expr::Binder { var, body, .. } = x {
             clash.set(clash.get() || params.iter().zip(args).any(|(p, a)| a.uses_var(var) && body.uses_var(p)));
         }
-        clash.set(clash.get() || matches!(x, Expr::Cond(_)));
+        closed.set(closed.get() || matches!(x, Expr::Cond(_)));
         None
     });
-    (!clash.get()).then(|| body.substitute(&|v| params.iter().position(|p| p == v).map(|k| args[k].clone())))
+    if closed.get() {
+        return None;
+    }
+    let mut names = Vec::new();
+    args.iter().for_each(|a| a.collect_vars(&mut names));
+    let body = &if clash.get() { crate::bound::renamed(body, &names) } else { body.clone() };
+    Some(body.substitute(&|v| params.iter().position(|p| p == v).map(|k| args[k].clone())))
 }
 
 /// 自作の関数の呼び出しと、番号の式で決まる数列の項を開く
@@ -64,6 +70,14 @@ pub(crate) fn opened(e: &Expr) -> Expr {
                     Some(Def::Function { args: ps, body }) if ps.len() == args.len() && !args.iter().any(|a| matches!(a, Expr::Tuple(_))) => put(body, ps, args),
                     _ => None,
                 },
+                // 漸化式で決めた多項式の列 $T_3(x)$ は、展開した式に
+                Expr::Op { op, args } if op == crate::parser::INDEXED && matches!(args.get(1), Some(Expr::Num(k)) if k.fract() == 0.0 && (0.0..=12.0).contains(k)) => {
+                    let named = args.iter().skip(2).all(|a| matches!(a, Expr::Var(_)));
+                    if !named {
+                        return None;
+                    }
+                    crate::expand::isolated(|| crate::expand::expand(x, &crate::eval::Params::new())).ok().filter(|e| e != x)
+                }
                 Expr::Index { name, index } => {
                     let (var, body) = defs.seq(name)?.explicit()?;
                     put(body, &[var.to_string()], std::slice::from_ref(&**index))

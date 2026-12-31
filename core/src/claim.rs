@@ -950,6 +950,45 @@ fn plain_term(e: &Expr, params: &Params) -> Option<crate::exact::term::Term> {
     crate::exact::with_work_limit(RECHECK_WORK, || crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok()).0
 }
 
+/// 端の動く積分の極限・導関数を開いた両辺の値と、差の符号。開くものが無いか、決まらなければ None
+fn opened_sides(l: &Expr, r: &Expr, params: &Params) -> Option<(crate::exact::term::Term, crate::exact::term::Term, i32)> {
+    let open = [l, r].map(|e| crate::views::leibniz::opened(e, params));
+    if open.iter().all(Option::is_none) {
+        return None;
+    }
+    let closed = |e: &Expr| crate::exact::special_integrals::opened(e, params).or_else(|| crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok());
+    crate::exact::with_work_limit(RECHECK_WORK, || {
+        let (p, q) = (closed(open[0].as_ref().unwrap_or(l))?, closed(open[1].as_ref().unwrap_or(r))?);
+        let gap = crate::exact::term::sub(p.clone(), q.clone());
+        let sign = if gap.is_zero() || crate::limits_state::shown_zero(&gap) { 0 } else { crate::exact::values::real_sign(&gap)? };
+        Some((p, q, sign))
+    })
+    .0
+}
+
+/// $\lim_{x\to\infty}\int_0^x\frac{\sin t}t\,dt=\frac\pi2$ のように、端の動く積分の極限の等式。ゆっくり収束する積分は、x を大きくした数値では
+/// 極限が決まらないので、広義積分の閉じた形で比べる
+pub(crate) fn far_end_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    if !source.contains("@lim(") || source.contains(['⦃', ';']) || ["@forall(", "@exists("].iter().any(|h| source.contains(h)) {
+        return None;
+    }
+    let Ok(crate::parser::Formula::Chain(c)) = crate::parser::parse_formula(source, &crate::expand::names()) else { return None };
+    let ([l, r], [crate::parser::Rel::Eq]) = (&c.exprs[..], &c.rels[..]) else { return None };
+    let far = |e: &Expr| matches!(e, Expr::Binder { op, args, .. } if op == "lim" && args.first().is_some_and(|a| a.infinity_sign().is_some()));
+    if !far(l) && !far(r) {
+        return None;
+    }
+    let (p, q, sign) = crate::expand::isolated(|| opened_sides(l, r, params))?;
+    let kind = if sign == 0 {
+        "成り立つ（真）（極限を広義積分に直して、閉じた形で比べました）".to_string()
+    } else {
+        let show = |t: &crate::exact::term::Term| crate::complex_rows::number(t).map(|z| value_text(z, 6));
+        format!("成り立たない（偽）（左 {}、右 {}）", show(&p)?, show(&q)?)
+    };
+    crate::expand::set_kind(kind);
+    Some(Ok(Plot::Multi(Vec::new())))
+}
+
 /// 標本からの値の入った両辺（探した最大・見積もった極限）を、書いた式のまま、厳密の道だけで比べる
 fn as_written(link: &Link, params: &Params) -> Option<(std::cmp::Ordering, Option<f64>)> {
     let [l, r] = link.exact.as_ref()?;
@@ -967,19 +1006,8 @@ fn as_written(link: &Link, params: &Params) -> Option<(std::cmp::Ordering, Optio
         }
     }
     // $\lim_{x\to\infty}\int_0^xf\,dt$ は、開いて閉じた形にしてから
-    let closed = |e: &Expr| {
-        let open = crate::views::leibniz::opened(e, params);
-        let e = open.as_ref().unwrap_or(e);
-        crate::exact::special_integrals::opened(e, params).or_else(|| crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok())
-    };
-    if [l, r].into_iter().any(|e| crate::views::leibniz::opened(e, params).is_some()) {
-        let sign = crate::exact::with_work_limit(RECHECK_WORK, || {
-            let gap = crate::exact::term::sub(closed(l)?, closed(r)?);
-            if gap.is_zero() || crate::limits_state::shown_zero(&gap) { Some(0) } else { crate::exact::values::real_sign(&gap) }
-        });
-        if let Some(s) = sign.0 {
-            return Some((s.cmp(&0), None));
-        }
+    if let Some((_, _, s)) = opened_sides(l, r, params) {
+        return Some((s.cmp(&0), None));
     }
     // ±∞ へ行く極限・和も
     use crate::limits_state::{eval, State};

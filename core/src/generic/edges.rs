@@ -5,6 +5,8 @@
 //!   引数が 2 つでない $e(x+1)$・$e^x$ は、今までどおり。含意などの $i(x,y)=\dots$ も同じ（虚数単位でなく、この行の関数）
 //! - 波形の入力 $x(t)=\dots$（BA9。前は「変数 t は使えません」の誤りの行）: 0・1 の演算の行かほかの関数の定義が $x(t-2)$ のように使っていれば、x とすぐ後ろの
 //!   括弧は、座標との積でなく、この行の関数の呼び出し。括弧の無い x は、今までどおり座標
+//! - グラフの行 $y=x^2$・$z=x^2+y^2$（画面は $y(x)=x^2$ もこの形で送る）が 1 本だけで、微分方程式の行が無ければ、$y(3)$・$\int_0^1y(x)\,dx$・$z(1,2)$ は
+//!   その行の関数の値（[`graphs`]）。引数に、束縛されていない座標のある $y(1-y)$・$y(x+1)$ は、積のまま
 
 use super::body::Scan;
 use super::{Template, World, MARK};
@@ -100,12 +102,99 @@ fn verified(line: &str, known: &[(char, String)]) -> Option<String> {
     Some(out)
 }
 
+/// グラフの行 `y=g(x)`・`z=g(x,y)` の、名前・引数・右辺。同じ文字の行が 2 本あれば、どちらの値か決まらないので除く
+fn graphs(src: &str, params: &Params) -> Vec<(char, Vec<&'static str>, String)> {
+    let lines: Vec<&str> = src.lines().map(str::trim).collect();
+    [('y', vec!["x"]), ('z', vec!["x", "y"])]
+        .into_iter()
+        .filter_map(|(name, args)| {
+            let mut found = lines.iter().filter_map(|l| {
+                let at = l.find('=')?;
+                let left: String = l[..at].chars().filter(|c| *c != ' ').collect();
+                let own = left == name.to_string() || left == format!("{name}({})", args.join(","));
+                own.then(|| l[at + 1..].trim().to_string())
+            });
+            let body = found.next().filter(|_| found.next().is_none())?;
+            // 点・リスト・範囲つきの行・集合・関係のある行は、1 つの値の関数ではない
+            if params.contains_key(name.to_string().as_str()) || body.contains(['=', '<', '>', '≤', '≥', '≠', '[', '⟦', '⦃', ';', '\'', '∧', '∨', '±', '∓', '∈']) || crate::views::split_args(&body)?.len() != 1 {
+                return None;
+            }
+            let scan = Scan::new(&body)?;
+            let names = scan.names();
+            let free = |c: &str| names.iter().any(|n| n == c);
+            let others = ["x", "y", "z"].iter().any(|c| !args.contains(c) && free(c));
+            (!others && args.iter().any(|a| free(a))).then_some((name, args, body))
+        })
+        .collect()
+}
+
+/// グラフの行の関数の値 `y(3)`・`@int(x,0,1)(y(x))`・`z(1,2)` を、隠れた名前の呼び出しに
+fn values(line: &str, graphs: &[(char, Vec<&'static str>, String)]) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let bound = |c: char| ["@forall(", "@exists(", "@unique(", "@int(", "@lim(", "@sum(", "@prod(", "@max(", "@min(", "@sup(", "@inf(", "@diff("].iter().any(|h| {
+        line.match_indices(h).any(|(at, _)| {
+            let rest = line[at + h.len()..].trim_start();
+            rest.starts_with(c) && !rest[1..].starts_with(|n: char| n.is_alphanumeric() || n == '_')
+        })
+    });
+    let mut out = String::new();
+    for (k, c) in chars.iter().enumerate() {
+        let own = graphs.iter().find(|g| g.0 == *c).filter(|_| single(&chars, k) && !bound(*c));
+        let called = own.and_then(|(_, args, _)| {
+            let open = (k + 1..chars.len()).find(|j| !matches!(chars[*j], ' ' | '\'')).filter(|j| chars[*j] == '(')?;
+            let end = crate::views::matching(&chars, open)?;
+            let inner: String = chars[open + 1..end].iter().collect();
+            let count = crate::views::split_args(&inner)?.len();
+            let names = Scan::new(&inner)?.names();
+            let loose = names.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") && !bound(n.chars().next().unwrap_or(' ')));
+            (!inner.trim().is_empty() && count == args.len() && !loose).then_some(())
+        });
+        match called {
+            Some(()) => out.push_str(&format!("{{{c}{MARK}}}")),
+            None => out.push(*c),
+        }
+    }
+    out
+}
+
+/// グラフの行の値を使う行があれば、書き直した一覧（関数の行を足す）
+fn valued(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    let all = || src.lines().chain(rows.iter().map(String::as_str)).map(str::trim);
+    if !all().any(|l| l.contains("y(") || l.contains("z(") || l.contains("y (") || l.contains("z (") || l.contains("'(")) {
+        return None;
+    }
+    // 微分方程式の行があれば、y(0)=1 は条件
+    let graphs: Vec<_> = graphs(src, params).into_iter().filter(|g| !all().any(|l| moving(l).contains(&g.0))).collect();
+    let own = |l: &str| head(l).is_some_and(|(n, args, _)| graphs.iter().any(|g| n == g.0.to_string() && args == g.1));
+    let put = |l: &str| if own(l) { l.to_string() } else { values(l, &graphs) };
+    let mut new: Vec<String> = src.lines().map(put).collect();
+    let read: Vec<String> = rows.iter().map(|r| put(r)).collect();
+    let mut hit = false;
+    for (name, args, body) in &graphs {
+        let hidden = format!("{{{name}{MARK}}}");
+        // もう書き直した一覧（関数の行のある一覧）は、そのまま
+        let done = src.lines().any(|l| l.starts_with(&format!("{hidden}(")) && l.contains('='));
+        if !done && new.iter().chain(&read).any(|l| l.contains(&hidden)) {
+            new.push(format!("{hidden}({})={body}", args.join(",")));
+            hit = true;
+        }
+    }
+    if !hit {
+        return None;
+    }
+    rows.clone_from_slice(&read);
+    Some(new.join("\n"))
+}
+
 fn is_edge_row(line: &str) -> bool {
     head(line).is_some_and(|(n, args, _)| n == "e" && args.len() == 2 && args[0] != args[1] && !args.contains(&"e"))
 }
 
 /// 式の一覧と、これから読む行を書き直す（当てはまる行が無ければ None）
 pub(super) fn rewrite(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
+    if let Some(new) = valued(src, rows, params) {
+        return Some(rewrite(&new, rows, params).unwrap_or(new));
+    }
     WHOLE.with(|w| w.borrow_mut().clear());
     let known: Vec<(char, String)> = src.lines().map(str::trim).filter(|l| signal(l, params).is_some()).filter_map(head).filter_map(|(n, args, _)| Some((n.chars().next()?, args.first()?.to_string()))).collect();
     if !known.is_empty() && src.lines().chain(rows.iter().map(String::as_str)).any(|l| verified(l, &known).is_some()) {

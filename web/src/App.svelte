@@ -5686,7 +5686,9 @@
     // 別の行の方程式の初期条件（文書 33 の TI7）: 図形は描かず、どの行に使ったかを言う
     const owner = odeOwner(item)
     const loose = owner || odeUses.has(item.id) ? null : looseCondition(item.latex)
-    if (owner || (loose && !items.some((it) => it !== item && loose.includes(defNameOf(it) ?? '')))) {
+    // y(x)=x^2・y=x^2 の行があれば、y(0)=0 はその関数の値の等式
+    const graphed = (it: PlotItem) => /^\s*([xyz])\s*(?:\([^()=]*\))?\s*=/.exec(it.latex.replace(/\\(?:left|right|,|;|!)/g, ''))?.[1]
+    if (owner || (loose && !items.some((it) => it !== item && (loose.includes(defNameOf(it) ?? '') || loose.includes(graphed(it) ?? ''))))) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
       target.removePlot(item.id)
       dropVolume(item.id)

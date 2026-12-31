@@ -89,7 +89,7 @@ fn judged(f: &Formula, params: &Params, any: bool, hit: &std::cell::Cell<bool>) 
     }
     let page = Page { letters, params };
     // 母数の文字の残った積分・和は、閉じた形に。番号を動く文字は、この直しをした文だけで受ける
-    let sides: Vec<Expr> = c.exprs.iter().map(|e| match page.families(e) {
+    let sides: Vec<Expr> = c.exprs.iter().map(|e| match page.families(e).or_else(|| Some(page.rates(e)).filter(|x| x != e)) {
         Some(e) => {
             hit.set(true);
             e
@@ -177,6 +177,36 @@ fn is_e(e: &Expr) -> bool {
     matches!(e, Expr::Const(Constant::E))
 }
 
+/// $\sqrt{1+u^2}$
+fn hypotenuse(u: &Expr) -> Expr {
+    call(Func::Sqrt, op(BinOp::Add, Expr::Num(1.0), op(BinOp::Pow, u.clone(), Expr::Num(2.0))))
+}
+
+/// 逆三角関数の値の整数倍 $k\arccos x$ の、$k$（2 以上）と角
+fn several(e: &Expr) -> Option<(usize, &Expr)> {
+    let whole = |k: &Expr| matches!(k, Expr::Num(v) if v.fract() == 0.0 && (2.0..=16.0).contains(v)).then(|| if let Expr::Num(v) = k { *v as usize } else { 0 });
+    let angle = |a: &Expr| matches!(a, Expr::Call(Func::Asin | Func::Acos | Func::Atan, _));
+    match e {
+        Expr::Bin(BinOp::Mul, k, a) if angle(a) => Some((whole(k)?, a)),
+        Expr::Bin(BinOp::Mul, a, k) if angle(a) => Some((whole(k)?, a)),
+        _ => None,
+    }
+}
+
+/// $\cos kA=T_k(\cos A)$・$\sin kA=\sin A\,U_{k-1}(\cos A)$
+fn multiple(cosine: bool, k: usize, angle: &Expr) -> Expr {
+    let c = call(Func::Cos, angle.clone());
+    let twice = op(BinOp::Mul, Expr::Num(2.0), c.clone());
+    // T₀, T₁ か U₀, U₁ から、2c·P_j − P_{j−1}
+    let (mut p, mut q) = (Expr::Num(1.0), if cosine { c } else { twice.clone() });
+    for _ in 1..(if cosine { k } else { k - 1 }) {
+        let next = op(BinOp::Sub, op(BinOp::Mul, twice.clone(), q.clone()), p);
+        p = q;
+        q = next;
+    }
+    if cosine { q } else { op(BinOp::Mul, call(Func::Sin, angle.clone()), q) }
+}
+
 impl Page<'_> {
     fn letter(&self, n: &str) -> Option<&Letter> {
         self.letters.iter().find(|l| l.name == n)
@@ -184,6 +214,7 @@ impl Page<'_> {
 
     /// 積分・無限和・番号までの和の、母数の文字を残した閉じた形（[`super::families`]）
     fn families(&self, e: &Expr) -> Option<Expr> {
+        let e = &self.rates(e);
         let e = &super::induction::opened(e);
         let hit = std::cell::Cell::new(false);
         e.rewrite(&|x| {
@@ -194,6 +225,10 @@ impl Page<'_> {
         if !hit.get() || self.fixed(e) {
             return None;
         }
+        self.closed(e)
+    }
+
+    fn closed(&self, e: &Expr) -> Option<Expr> {
         let counts = |e: &Expr| match e {
             Expr::Num(v) => v.fract() == 0.0 && *v >= 0.0,
             Expr::Var(n) => self.letter(n).is_some_and(|l| l.whole && l.low.0 >= 0.0),
@@ -201,6 +236,44 @@ impl Page<'_> {
         };
         let ask = super::families::Ask { positive: &|e| self.positive(e), nonzero: &|e| self.nonzero(e), real: &|e| self.real(e), same: &|a, b| self.equal(a, b), counts: &counts };
         super::families::closed(e, &ask)
+    }
+
+    /// 母数の積分の導関数 $I'(a)$・$\frac d{da}\int_0^\infty e^{-ax}dx$ を、閉じた形 $\frac1a$ の導関数に。範囲の端が開いているときだけ
+    /// （閉じた端の外では、閉じた形が変わるかもしれない）
+    fn rates(&self, e: &Expr) -> Expr {
+        e.rewrite(&|x| {
+            let (w, body, times) = match x {
+                Expr::Apply { name, primes, args } if *primes > 0 => {
+                    let [Expr::Var(w)] = &args[..] else { return None };
+                    let (v, body) = crate::views::leibniz::defined(name)?;
+                    (w.clone(), crate::bound::put(&body, &v, &Expr::Var(w.clone())), usize::from(*primes))
+                }
+                Expr::Binder { op, var, args, body } if op == "diff" && crate::views::leibniz::integral(&crate::views::leibniz::inlined(body, 0)) => {
+                    let times = match &args[..] {
+                        [] => 1,
+                        [Expr::Num(k)] if (1.0..=8.0).contains(k) && k.fract() == 0.0 => *k as usize,
+                        _ => return None,
+                    };
+                    (var.clone(), (**body).clone(), times)
+                }
+                _ => return None,
+            };
+            let l = self.letter(&w)?;
+            if l.whole || !(l.low.1 && l.high.1) {
+                return None;
+            }
+            let shape = self.closed(&super::induction::opened(&body))?;
+            let left = std::cell::Cell::new(false);
+            shape.rewrite(&|x| {
+                left.set(left.get() || matches!(x, Expr::Binder { .. }));
+                None
+            });
+            if left.get() {
+                return None;
+            }
+            let shape = crate::expand::expand(&shape, self.params).ok()?;
+            (0..times).try_fold(shape, |g, _| crate::diff::diff(&g, &w).ok())
+        })
     }
 
     /// 式の計算で同じか（文字の正・整数を使う）
@@ -347,6 +420,16 @@ impl Page<'_> {
                 (Func::Sin, Expr::Call(Func::Asin, u)) | (Func::Cos, Expr::Call(Func::Acos, u)) | (Func::Tan, Expr::Call(Func::Atan, u)) => self.opened(&u[0]),
                 (Func::Cos, Expr::Call(Func::Asin, u)) | (Func::Sin, Expr::Call(Func::Acos, u)) => {
                     call(Func::Sqrt, op(BinOp::Sub, Expr::Num(1.0), op(BinOp::Pow, self.opened(&u[0]), Expr::Num(2.0))))
+                }
+                (Func::Cos, Expr::Call(Func::Atan, u)) => op(BinOp::Div, Expr::Num(1.0), hypotenuse(&self.opened(&u[0]))),
+                (Func::Sin, Expr::Call(Func::Atan, u)) => {
+                    let u = self.opened(&u[0]);
+                    op(BinOp::Div, u.clone(), hypotenuse(&u))
+                }
+                // cos(3 arccos x) = 4x³ − 3x
+                (Func::Cos | Func::Sin, u) if several(u).is_some() => {
+                    let Some((k, angle)) = several(u) else { return e.clone() };
+                    self.opened(&multiple(*f == Func::Cos, k, angle))
                 }
                 (Func::Acos, u) => op(BinOp::Sub, op(BinOp::Div, Expr::Const(Constant::Pi), Expr::Num(2.0)), call(Func::Asin, self.opened(u))),
                 (Func::Tan, u) => {

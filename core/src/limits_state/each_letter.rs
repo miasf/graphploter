@@ -395,6 +395,80 @@ pub(crate) fn shown(f: &Formula, params: &Params) -> bool {
     some.get() && all.get() && crate::judge::holes::decide(f, params).is_none() && over_letters(&letters, l, r, params).is_some_and(|t| t.starts_with("成り立つ（真）"))
 }
 
+/// 範囲の中の文字の値で、積分の発散する組と、その辺の番号。式の計算は、端の間の極を見ない
+/// （$\int_a^b\frac{dx}{x^2}=\frac1a-\frac1b$ は、$a<0<b$ で成り立たない）ので、端が離れた組・中身の数をはさむ組を試す
+fn divergent(letters: &[Letter], sides: [&Expr; 2], params: &Params) -> Option<(String, usize)> {
+    // 多重積分・領域の積分は、端の間の極よりも計算の重さのほうが問題になる
+    let nested = Cell::new(false);
+    for e in sides {
+        e.rewrite(&|x| {
+            let inner = |b: &Expr| {
+                let hit = Cell::new(false);
+                b.rewrite(&|y| {
+                    hit.set(hit.get() || matches!(y, Expr::Binder { op, .. } if op == "int"));
+                    None
+                });
+                hit.get()
+            };
+            nested.set(nested.get() || matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, body, .. } if op == "int" && inner(body)));
+            None
+        });
+    }
+    if nested.get() {
+        return None;
+    }
+    let marks = RefCell::new(vec![0.0]);
+    for e in sides {
+        e.rewrite(&|x| {
+            if let Expr::Num(v) = x {
+                let mut m = marks.borrow_mut();
+                if v.abs() < 1e3 && !m.contains(v) && m.len() < 4 {
+                    m.push(*v);
+                }
+            }
+            None
+        });
+    }
+    let mut tries = vec![-10.0, -1.0, 1.0, 10.0];
+    for m in marks.into_inner() {
+        for v in [m - 0.5, m + 0.5, -m - 0.5, -m + 0.5] {
+            if !tries.contains(&v) {
+                tries.push(v);
+            }
+        }
+    }
+    let own: Vec<Vec<f64>> = letters.iter().map(|l| {
+        let end = |e: &End, far: f64| e.as_ref().map_or(Some(far), |e| crate::complex_rows::number(&e.0).map(|c| c.re));
+        let (Some(lo), Some(hi)) = (end(&l.lo, f64::NEG_INFINITY), end(&l.hi, f64::INFINITY)) else { return Vec::new() };
+        if l.whole {
+            return tries.iter().map(|v| v.round()).filter(|v| lo < *v && *v < hi).collect();
+        }
+        let mut v: Vec<f64> = tries.iter().copied().filter(|v| lo < *v && *v < hi).collect();
+        if lo.is_finite() && hi.is_finite() {
+            v.extend([0.125, 0.5, 0.875].map(|t| lo + (hi - lo) * t));
+        }
+        v
+    }).collect();
+    let count = own.iter().map(Vec::len).try_fold(1usize, usize::checked_mul)?;
+    // 組が多いときは、とびとびに
+    const MOST: usize = 160;
+    let step = count.div_ceil(MOST).max(1);
+    (0..count).step_by(if step > 1 { step | 1 } else { 1 }).find_map(|k| {
+        let mut k = k;
+        let at: Vec<(&str, f64)> = letters.iter().zip(&own).map(|(l, v)| {
+            let x = v[k % v.len()];
+            k /= v.len();
+            (l.name.as_str(), x)
+        }).collect();
+        let side = sides.iter().position(|e| {
+            let put = e.substitute(&|n| at.iter().find(|a| a.0 == n).map(|a| Expr::Num(a.1)));
+            matches!(crate::expand::isolated(|| crate::expand::expand(&put, params)), Err(why) if why.contains("発散します"))
+        })?;
+        let told = at.iter().map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
+        Some((told, side + 1))
+    })
+}
+
 /// 文字の符号だけを使った、両辺の比べ
 fn over_letters(letters: &[Letter], l: &Expr, r: &Expr, params: &Params) -> Option<String> {
     let defs = crate::expand::current_defs();
@@ -538,6 +612,9 @@ fn over_letters(letters: &[Letter], l: &Expr, r: &Expr, params: &Params) -> Opti
     let zero = crate::exact::vanish::decide(&crate::exact::commands::expand(&super::families::level(&gap)), &asm, &[], &Params::new());
     if !agreed || !matches!(zero, crate::exact::vanish::Zero::Always(false)) {
         return None;
+    }
+    if let Some((told, side)) = divergent(letters, [&l, &r], params) {
+        return Some(format!("成り立たない（偽）。反例: {told}（この値では、{side} つ目の辺の積分が発散します）"));
     }
     let names = letters.iter().map(|l| crate::expand::screen_name(&l.name)).collect::<Vec<_>>().join("、");
     Some(format!("成り立つ（真）。範囲のどの {names} でも（積分を、{names} を残した式で計算した）"))

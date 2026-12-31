@@ -138,11 +138,61 @@ pub(crate) fn antiderivative(row: &Row) -> Option<String> {
     (good > 0).then(|| format!("調べた {good} 組の値では、右辺の微分が被積分関数と同じ（すべてで同じかは決められません）"))
 }
 
+/// 決めていない関数の呼び出し $f(k)$ を、数列の項 $f_k$ の書き方に。無ければ None
+fn as_sequences(row: &Row) -> Option<String> {
+    use crate::parser::Tok;
+    let s = crate::generic::Scan::new(row.source).filter(|_| row.source.contains('='))?;
+    let mut names = crate::antiderivatives::general_names(row.source);
+    // φ(12)=4 は、オイラーの関数
+    names.retain(|n| n != "phi");
+    // f(a+b)=fa+fb のように、括弧の無い f もあれば数の文字
+    names.retain(|n| !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n) && s.tok(s.after_primes(k)) != Some(&Tok::LParen)));
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let Some(Tok::Var(n)) = s.tok(k) else { continue };
+        if names.contains(n) && s.tok(k + 1) == Some(&Tok::LParen) && !row.params.contains_key(n) && !crate::expand::is_defined(n) {
+            out += &s.chars(from, s.end(k));
+            out.push('_');
+            from = s.end(k);
+        }
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
+/// 答えの文の、数列の書き方 $f_2=7$ を $f(2)=7$ に
+fn as_calls(kind: &str, names: &[String]) -> String {
+    names.iter().fold(kind.replace("どの数列", "どの関数"), |text, n| {
+        let mut parts = text.split(&format!("{}_", crate::expand::screen_name(n))).map(String::from).collect::<Vec<_>>();
+        for p in parts.iter_mut().skip(1) {
+            let digits = p.chars().take_while(char::is_ascii_digit).count();
+            *p = format!("({}){}", &p[..digits], &p[digits..]);
+        }
+        parts.join(&crate::expand::screen_name(n))
+    })
+}
+
+/// 決めていない関数の案内
+fn undefined(row: &Row) -> String {
+    let names: Vec<String> = crate::antiderivatives::general_names(row.source).into_iter().filter(|n| !row.params.contains_key(n) && !crate::expand::is_defined(n)).map(|n| crate::expand::screen_name(&n)).collect();
+    format!("{0} が決まっていません。{1}(x) = … の行を足してください", names.join("・"), names.first().map_or("f", |n| n))
+}
+
 /// [`equation`] を試す。文字に数を入れて比べた後は、その文字を「使ったスライダー」に残さない（`Q(a) = e^{aB}` の a）
 fn tried(row: &Row, own: bool) -> Result<Shaped, String> {
     let out = equation(row, own);
     crate::expand::keep_params(row.params);
     if let Ok(Shaped::Scene(_)) = &out {
+        // 決めていない関数の値 f(k) は、番号ごとに別の値。積 f·k と読んだ答え（Σf(k)=f(1)n(n+1)/2 は真）を出さない
+        if let Some(text) = as_sequences(row) {
+            return match super::any_sequence::row(&Row { source: &text, ..*row }) {
+                Some(Shaped::Scene(mut s)) => {
+                    s.kind = as_calls(&s.kind, &crate::antiderivatives::general_names(row.source));
+                    Ok(Shaped::Scene(s))
+                }
+                Some(shaped) => Ok(shaped),
+                None => Err(undefined(row)),
+            };
+        }
         if let Some(name) = unreadable_name(row.source) {
             return Err(format!("{0} を決めた行 {0} = … を読めないので、この式が正しいかは決められません", crate::expand::screen_name(&name)));
         }

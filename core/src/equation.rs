@@ -1978,7 +1978,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
     }
     // 極限で確かめる主張（漸近等価・一様収束・収束の矢印）と、集合の包含の主張（文書 21 の RD14・D20・D23）。
     // どちらも今までの道では読めなかった行（@asymp・@unif・@tends、括弧の外の ⊆ など）だけを受ける
-    if let Some(p) = crate::claim::limit_claim_row(source, params) {
+    if let Some(p) = crate::claim::limit_claim_row(source, params).or_else(|| crate::claim::far_end_row(source, params)) {
         return p;
     }
     // 主値の対数の入った、複素数の文字の等式 e^(Log z) = z

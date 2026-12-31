@@ -8946,10 +8946,41 @@ impl<'a> Expander<'a> {
         }
         match found {
             Some(Err(e)) => Err(e),
+            // $e^{x^2}$ と $e^{-x^2}$ の積のように、途中の値があふれる中身は、式を簡単にしてから
+            Some(Ok((_, true, true))) if !pv && self.simpler_inside(var, body).is_some_and(|b| matches!(self.closed_integral_value(var, lo, hi, &b, pv), Some(Ok((_, a, b))) if !(a && b))) => {
+                let b = self.simpler_inside(var, body).unwrap_or_else(|| body.clone());
+                match self.closed_integral_value(var, lo, hi, &b, pv) {
+                    Some(Ok((v, _, _))) => Ok(Some(v)),
+                    _ => Ok(None),
+                }
+            }
             Some(Ok((_, true, true))) => Err("積分が収束しないようです（∞ までの積分が発散する・とても遅く 0 に近づく・範囲の中に中身が定義されない所がある）".to_string()),
             Some(Ok((v, _, _))) => Ok(Some(v)),
             None => Ok(None),
         }
+    }
+
+    /// 積分の中身を、式の計算で簡単にしたもの（指数の和をまとめる）。変わらなければ None
+    fn simpler_inside(&self, var: &str, body: &Expr) -> Option<Expr> {
+        const WORK: u64 = 400_000;
+        let grown = |e: &Expr| {
+            let hit = std::cell::Cell::new(false);
+            e.rewrite(&|x| {
+                hit.set(hit.get() || matches!(x, Expr::Call(Func::Exp, _)) || matches!(x, Expr::Bin(BinOp::Pow, a, k) if matches!(**a, Expr::Const(crate::parser::Constant::E)) && k.uses_var(var)));
+                None
+            });
+            hit.get()
+        };
+        if !grown(body) {
+            return None;
+        }
+        let e = crate::exact::with_work_limit(WORK, || {
+            let mut c = crate::exact::convert::Converter::new(self.defs, self.params);
+            let t = c.with_letters(&[var.to_string()], &[], body).ok()?;
+            crate::judge::closed::expr(&crate::exact::commands::expand(&t))
+        })
+        .0?;
+        (e != *body).then_some(e)
     }
 
     /// 関数 `name` の本体に積分があるか（呼んでいる関数の中は見ない）

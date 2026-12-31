@@ -216,17 +216,100 @@ fn sample(name: usize, k: i64, trial: usize) -> f64 {
     if trial % 2 == 1 && (k + name as i64).rem_euclid(3) == 0 { -f64::from(v) } else { f64::from(v) }
 }
 
-/// 行の答え。決めていない数列の、番号の文字の入った和・積の等式でなければ None
+/// 差分 $\Delta a_n$・$\Delta^2a_n$・$\nabla a_n$・$\Delta(a_nb_n)$ を、定義の $a_{n+1}-a_n$・$a_n-a_{n-1}$ に開いた文。差分が無い・動く番号が 1 つに決まらなければ None
+fn differences(text: &str) -> Option<String> {
+    use crate::parser::Tok;
+    let mut now = text.to_string();
+    for turn in 0..12 {
+        let s = crate::generic::Scan::new(&now)?;
+        // 内側の差分から
+        let found = (0..s.len_tokens()).rev().find_map(|k| match s.tok(k) {
+            Some(Tok::Op(o)) if matches!(o.as_str(), "lap" | "findiff" | "backdiff" | "grad") => Some((k, o.clone())),
+            _ => None,
+        });
+        let Some((at, op)) = found else { return (turn > 0).then_some(now) };
+        let (times, from) = if matches!(op.as_str(), "findiff" | "backdiff") {
+            let Some(Tok::Num(m)) = s.tok(at + 2) else { return None };
+            if s.close(at + 1) != Some(at + 3) || m.fract() != 0.0 || !(1.0..=5.0).contains(m) {
+                return None;
+            }
+            (*m as usize, at + 4)
+        } else {
+            (1, at + 1)
+        };
+        // 相手: a_(n) か (…)
+        let open = match s.tok(from)? {
+            Tok::Var(_) if s.tok(from + 1) == Some(&Tok::Sub) => from + 2,
+            Tok::LParen => from,
+            _ => return None,
+        };
+        let end = s.close(open)?;
+        let mut letters: Vec<&String> = (open..end).filter_map(|k| if let Some(Tok::Var(v)) = s.tok(k) { Some(v) } else { None }).filter(|v| matches!(v.as_str(), "i" | "j" | "k" | "l" | "m" | "n")).collect();
+        letters.sort();
+        letters.dedup();
+        let [v] = letters.as_slice() else { return None };
+        let step = if matches!(op.as_str(), "lap" | "findiff") { "+1" } else { "-1" };
+        let mut body = format!("({})", s.chars(s.start(from), s.end(end)));
+        for _ in 0..times {
+            let moved = crate::basis::replaced(&body, v, &format!("({v}{step})"))?;
+            body = if step == "+1" { format!("({moved}-{body})") } else { format!("({body}-{moved})") };
+        }
+        now = format!("{}{body}{}", s.chars(0, s.start(at)), s.chars(s.end(end), s.len()));
+    }
+    None
+}
+
+/// 和の下の端 $a$ と上の端の文字 $b$ が、項の番号と和の端にだけ現れる等式で、$a$ を 1 にした両辺と $b$。数列は何でもよいので、番号を全部ずらしても同じ
+fn from_one(l: &Expr, r: &Expr, whole: &[String], params: &Params) -> Option<(Expr, Expr, String, String)> {
+    let [p, q] = whole else { return None };
+    let low = RefCell::new(Vec::new());
+    let bare = |e: &Expr| {
+        fn strip(e: &Expr, params: &Params, low: &RefCell<Vec<String>>) -> Expr {
+            e.rewrite(&|x| match x {
+                _ if term(x, params).is_some() => Some(Expr::Num(0.0)),
+                Expr::Binder { op, args, body, .. } if op == "sum" => {
+                    if let Some(Expr::Var(v)) = args.first() {
+                        low.borrow_mut().push(v.clone());
+                    }
+                    Some(strip(body, params, low))
+                }
+                _ => None,
+            })
+        }
+        strip(e, params, &low)
+    };
+    let mut left = Vec::new();
+    [bare(l), bare(r)].iter().for_each(|e| e.collect_vars(&mut left));
+    let sums = RefCell::new(Vec::new());
+    [l, r].iter().for_each(|e| {
+        e.rewrite(&|x| {
+            if let Expr::Binder { var, .. } = x {
+                sums.borrow_mut().push(var.clone());
+            }
+            None
+        });
+    });
+    let low = low.into_inner();
+    let a = low.first()?;
+    if low.iter().any(|v| v != a) || ![p, q].contains(&a) || left.iter().any(|v| v == p || v == q || sums.borrow().contains(v)) {
+        return None;
+    }
+    let one = Expr::Num(1.0);
+    Some((put(l, a, &one), put(r, a, &one), a.clone(), if a == p { q.clone() } else { p.clone() }))
+}
+
+/// 行の答え。決めていない数列の、番号の文字の入った和・積・差分の等式でなければ None
 pub(super) fn row(row: &Row) -> Option<Shaped> {
-    let s = row.source;
-    if !s.contains('=') || !s.contains("_(") || !["@sum(", "@prod(", "…"].iter().any(|w| s.contains(w)) || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;∞".contains(c)) {
+    let differences = ["@lap", "@findiff", "@backdiff", "@grad"].iter().any(|w| row.source.contains(w)).then(|| differences(row.source)).flatten();
+    let s = differences.as_deref().unwrap_or(row.source);
+    if !s.contains('=') || !s.contains("_(") || differences.is_none() && !["@sum(", "@prod(", "…"].iter().any(|w| s.contains(w)) || s.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;∞".contains(c)) {
         return None;
     }
     let chains = crate::parser::parse_system_with(s, &crate::expand::names()).ok()?;
     let ([chain], params) = (chains.as_slice(), row.params) else { return None };
     let ([l, r], [Rel::Eq]) = (chain.exprs.as_slice(), chain.rels.as_slice()) else { return None };
     // S_n = Σ a_k は、S の定義
-    if matches!(l, Expr::Var(_) | Expr::Index { .. } | Expr::Apply { .. }) {
+    if differences.is_none() && matches!(l, Expr::Var(_) | Expr::Index { .. } | Expr::Apply { .. }) {
         return None;
     }
     let mut names = sequences(l, params);
@@ -269,6 +352,31 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
             let rest = if rest.is_empty() { String::new() } else { format!("、どの {}", rest.join("、")) };
             let n = title(n);
             return say(format!("成り立つ（真）。どの数列 {all}{rest} と {from} 以上のどの整数 {n} でも（{n} を 1 つ増やしたときに増える分が両辺で同じで、{n} = {from} でも同じ）"));
+        }
+    }
+    if let Some((l, r, a, b)) = from_one(l, r, &whole, params) {
+        if let Some(from) = induction(&l, &r, &b, &free, params) {
+            let (a, b) = (title(&a), title(&b));
+            let when = match from - 1 {
+                0 => format!("{b} ≧ {a}"),
+                k if k > 0 => format!("{b} ≧ {a} + {k}"),
+                k => format!("{b} ≧ {a} − {}", -k),
+            };
+            return say(format!("成り立つ（真）。どの数列 {all} とどの整数 {a}、{b} （{when}）でも（{b} を 1 つ増やしたときに増える分が両辺で同じで、いちばん小さい {b} でも同じ）"));
+        }
+    }
+    // Δa_n=a_{n+1}-a_n のような、和の無い等式
+    if let ([n], true) = (whole.as_slice(), differences.is_some()) {
+        if let (Some(a), Some(b)) = (letters_for_terms(l, n, params), letters_for_terms(r, n, params)) {
+            let mut names = free.clone();
+            a.collect_vars(&mut names);
+            b.collect_vars(&mut names);
+            names.sort();
+            names.dedup();
+            names.retain(|x| !params.contains_key(x));
+            if proved(&a, &b, &names, std::slice::from_ref(n), params) {
+                return say(format!("成り立つ（真）。どの数列 {all} とどの整数 {} でも（差分を定義の式に開くと、両辺が同じ）", title(n)));
+            }
         }
     }
     // 数を入れて比べる
