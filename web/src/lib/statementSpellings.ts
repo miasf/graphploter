@@ -146,6 +146,9 @@ function residueLists(latex: string): string {
 
 export function statementSpellings(latex: string): string {
   let out = fonts(latex)
+  // a_n\longrightarrow1\quad\text{as }n\to\infty は a_n\to1\ (n\to\infty)（\overset・\underset・\xrightarrow の付いた矢印はそのまま）
+  if (out.includes('\\longrightarrow') && !/\\(?:overset|underset|stackrel|xrightarrow)(?![A-Za-z])/.test(out)) out = out.replace(/\\longrightarrow(?![A-Za-z])/g, '\\to ')
+  out = out.replace(/(\\to(?![A-Za-z])(?:(?!\\to(?![A-Za-z])).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|~|,|\s)*\\(?:text|mathrm|textrm)\s*\{\s*as\s*\}\s*(?:\\[,;:! ]\s*)*(n\s*\\to\s*\\infty)\s*$/, '$1\\ ($2)')
   if (out.includes('\\equiv')) out = residueLists(moduli(out))
   if (out.includes('\\forall')) out = conditionHeads(out)
   // p\equiv\pm1\pmod6 は、どちらかに合同

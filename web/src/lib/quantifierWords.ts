@@ -148,6 +148,9 @@ export function quantifierWords(latex: string): string {
     if (!arrow.test(near!) && !arrow.test(end!) && near && end && whole(near) && whole(end) && /の/.test(when[0])) return quantifierWords(`${near}\\Rightarrow ${end}`)
   }
   if (!/[\u3040-\u30ff\u4e00-\u9fff]|\\(?:text|textrm|textnormal|mbox|mathrm)/.test(latex)) return latex
+  // 「if A then B」
+  const then = /^\s*\\(?:text|textrm|mbox)\s*\{\s*if\s*\}([\s\S]+?)\\(?:text|textrm|mbox)\s*\{\s*,?\s*then\s*\}([\s\S]+)$/i.exec(latex)
+  if (then && whole(then[1]) && whole(then[2])) return quantifierWords(`${trimmed(then[1])}\\Rightarrow ${trimmed(then[2])}`)
   const list = withNouns(pieces(latex))
   if (list === null) return latex
   const has = (...kinds: Kind[]) => list.some((p) => p.kind !== null && kinds.includes(p.kind))

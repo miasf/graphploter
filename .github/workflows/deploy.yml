@@ -68,11 +68,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.tested == ''
     runs-on: ubuntu-latest
-    # テストの実行ファイルが 611 個になり、1 台ではディスクが足りない（2027-01-01）。4 台に分ける（.github/test-part.sh）
+    # テストの実行ファイルが 611 個になり、1 台ではディスクが足りない（2027-01-01）。5 台に分ける（.github/test-part.sh）
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
 
@@ -109,7 +109,7 @@ jobs:
 
       - name: Rust のテスト（受け持ちの分）
         # 手元と同じ fasttest（release と同じ最適化の強さで LTO を切った版。core/Cargo.toml）・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
-        run: bash ../.github/test-part.sh ${{ matrix.part }} 4
+        run: bash ../.github/test-part.sh ${{ matrix.part }} 5
         working-directory: core
 
       - name: 計算の芯（core/fieldnum）のテスト

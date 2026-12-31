@@ -12,6 +12,7 @@ import { propositionArrows } from './propositionArrows.ts'
 import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
 import { derivativeSpellings } from './derivativeSpellings.ts'
 import { statementSpellings } from './statementSpellings.ts'
+import { trailingRange } from './trailingRange.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { bookOperators } from './bookOperators.ts'
 import { keepsBraces, unboundedRow } from './unboundedText.ts'
@@ -3443,8 +3444,11 @@ class Converter {
       const spaced = SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~'
       while (SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~') this.i++
       const sep = this.toks[this.i]
-      if (sep === ',' || sep === ':' || sep === '\\colon') {
+      // ∃x∈ℝ ∣ x²=2 の縦棒は「…となる」
+      if (sep === ',' || sep === ':' || sep === '\\colon' || (sep === '\\mid' && name !== 'forall')) {
         this.i++
+        // コンマで並べた範囲 ∀a>0,b>0 は、∀a>0 ∀b>0
+        if (sep === ',' && name !== 'nexists' && !unique && furtherHead(this.toks, this.i, vs)) this.toks = [...this.toks.slice(0, this.i), t, ...this.toks.slice(this.i)]
       } else if (this.i < this.toks.length) {
         // 区切りの無い形 ∃a∈[0,1] \left( 中身 \right)（括弧が行の終わりまでなら、括弧を外す）。空白 \, \quad だけの区切りも認める
         const body = bracketSpan(this.toks, this.i, ['('])
@@ -7957,6 +7961,46 @@ function inSubscript(toks: Token[], v: string): boolean {
   })
 }
 
+/** 添字までの 1 つの名前の終わり */
+function nameEndAt(toks: Token[], j: number): number | null {
+  const t = toks[j] ?? ''
+  if (!/^[A-Za-z]$/.test(t) && !(isNameCommand(t.slice(1)) && t.startsWith('\\')) && !PARAM_GREEK.has(t)) return null
+  if (toks[j + 1] !== '_') return j + 1
+  if (toks[j + 2] !== '{') return j + 3
+  const close = toks.indexOf('}', j + 2)
+  return close < 0 ? null : close + 1
+}
+
+/**
+ * コンマで並べた次の範囲か: `\forall a>0,b>0\ \frac{a+b}2\ge\sqrt{ab}`・`\forall x\in\mathbb R,\ y\in\mathbb R,\ x+y=y+x` の b・y。
+ * まだ束縛していない名前と範囲があり、その後ろに、その名前を使う文が続くときだけ（`\forall x>0,\ y>0` の y>0 は本文）
+ */
+function furtherHead(toks: Token[], from: number, bound: string[]): boolean {
+  const skip = (j: number) => {
+    while (SPACES.has(toks[j] ?? '') || toks[j] === '~') j++
+    return j
+  }
+  const start = skip(from)
+  const end = nameEndAt(toks, start)
+  if (end === null) return false
+  const name = toks.slice(start, end)
+  if (bound.includes(new Converter(name).run().replace(/\s+/g, ''))) return false
+  const at = skip(end)
+  let next: number | undefined
+  if (toks[at] === '\\in') {
+    const real = toks.slice(at + 1).join('').startsWith('\\mathbbR') ? 3 : toks.slice(at + 1).join('').startsWith('\\mathbb{R}') ? 5 : 0
+    next = setRangeEnd(toks, at + 1, false)?.end ?? (real > 0 ? at + real : bracketSpan(toks, at + 1)?.next)
+  } else if (COMPARISONS[toks[at]]) next = comparedRange(toks, start)?.end
+  if (next === undefined || next >= toks.length) return false
+  const sep = toks[next]
+  if (!SPACES.has(sep) && ![',', ':', '\\colon', '(', '\\left', '~'].includes(sep) && !QUANTIFIERS.has(sep) && !NAMED_AFTER_RANGE.test(sep)) return false
+  let body = skip(next)
+  if ([',', ':', '\\colon'].includes(toks[body])) body = skip(body + 1)
+  const rest = toks.slice(body)
+  if (rest.length === 0 || STATEMENT_SIGNS.has(rest[0]) || MEMBER_SIGNS.has(rest[0]) || COMPARISONS[rest[0]] || rest[0] === '=') return false
+  return rest.includes(name[0]) && rest.some((t) => t === '=' || COMPARISONS[t] || STATEMENT_SIGNS.has(t) || MEMBER_SIGNS.has(t))
+}
+
 /**
  * 範囲を書かない量化の頭 `\forall x,`・`\exists y (…)`・`\forall x,y:` なら、変数の並びの終わりの位置（文書 33 の TI14）。
  * 並びの続きか本文の始まりかは、名前の次の字句で決める: `\exists y, x=y^2` の x は、次が = なので本文。
@@ -7968,15 +8012,7 @@ function bareHead(toks: Token[], from: number): number | null {
     while (SPACES.has(toks[j] ?? '') || toks[j] === '~') j++
     return j
   }
-  /** 添字までの 1 つの名前の終わり */
-  const nameEnd = (j: number): number | null => {
-    const t = toks[j] ?? ''
-    if (!/^[A-Za-z]$/.test(t) && !(isNameCommand(t.slice(1)) && t.startsWith('\\')) && !PARAM_GREEK.has(t)) return null
-    if (toks[j + 1] !== '_') return j + 1
-    if (toks[j + 2] !== '{') return j + 3
-    const close = toks.indexOf('}', j + 2)
-    return close < 0 ? null : close + 1
-  }
+  const nameEnd = (j: number) => nameEndAt(toks, j)
   const names: string[] = []
   // ここまでの名前の並びの終わり
   let head: number | null = null
@@ -12437,7 +12473,7 @@ export function latexToText(latex: string): string {
   if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(latex)))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(latex))))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
@@ -12684,7 +12720,7 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(latex)))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(latex))))
     const row = riemannSphere(planar)
     const text = sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark))
     setTextCache.set(latex, text)
@@ -13143,12 +13179,30 @@ function bareQuantifiers(latex: string): string {
   return latex.replace(/(?:\\left)?\((\s*\\(?:forall|exists|nexists)(?![A-Za-z])(?:[^()\\]|\\(?!left|right)[A-Za-z]+|\\[,;! ])*?)(?:\\right)?\)(?=\s*(?:\\[,;! ]\s*)*(?:\\left)?\()/g, '$1\\,')
 }
 
+/** 括弧の開き閉じがそろっているか */
+function evenBrackets(s: string): boolean {
+  let depth = 0
+  for (const c of s.replace(/\\[{}]/g, (m) => m[1])) {
+    if ('({['.includes(c)) depth++
+    if (')}]'.includes(c) && --depth < 0) return false
+  }
+  return depth === 0
+}
+
 /** 条件の後ろに書いた量化 {s | f(x) ≥ f(a)+s(x−a) (∀x)} を、条件の前に（範囲が無ければ実数。文書 41 の CG2） */
 function trailingQuantifier(latex: string): string {
   if (!/\\(?:forall|exists)/.test(latex)) return latex
   // 行の終わりの T_{ijk}=T_{jik}\ (\forall i,j,k) も、前に書いた \forall i,j,k,\ T_{ijk}=T_{jik} と同じ
   const last = /^((?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*[=<>](?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*?|(?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*\\(?:[lg]eq?|neq?)(?![A-Za-z])(?:(?!\\forall|\\exists|\\mid(?![A-Za-z])).)*?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*(?:\\left)?\(\s*(\\forall(?![A-Za-z])\s*(?:(?!\\forall|\\exists)[^()])+?)\s*(?:\\right)?\)\s*$/.exec(latex)
   if (last !== null && !last[1].includes('\\{')) return `${last[2]},\\ ${last[1]}`
+  // 括弧の無い x^2\ge0,\ \forall x\in\mathbb R・|x+y|\le|x|+|y|\quad\forall x,y\in\mathbb R。範囲を書かない \forall x は計算エンジンが読む（set_writings/quadratic.rs）
+  const plain = /^((?:(?!\\(?:forall|exists|nexists|to|text|Rightarrow|implies|iff|Leftrightarrow)(?![A-Za-z])|\\\{).)*?)((?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*)(\\forall(?![A-Za-z])\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?(?:\s*,\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?)*\s*(?:\\in(?![A-Za-z])|[<>]|\\(?:[lg]eq?|neq?)(?![A-Za-z]))(?:(?!\\(?:forall|exists|Rightarrow|implies|iff|land|lor|in|notin)(?![A-Za-z])|[=<>]|\\(?:[lg]eq?|neq?)(?![A-Za-z])).)+)$/.exec(latex)
+  if (plain !== null && !/\\top(?![A-Za-z])|\^\s*\{?\s*T/.test(plain[1]) && /[=<>]|\\(?:[lg]eq?|neq?|in|notin|subseteq|subset|mid|equiv)(?![A-Za-z])/.test(plain[1]) && evenBrackets(plain[1])) return `${plain[3]},\\ ${plain[1]}`
+  // 集合の条件の後ろ \{a\mid a\ge x\ \forall x\in S\}
+  latex = latex.replace(
+    /(\\mid(?![A-Za-z]))((?:(?!\\mid|\\forall|\\exists|\\\{|\\\}|,).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*(\\forall(?![A-Za-z])\s*(?:[A-Za-z]|\\[a-z]+)(?:_(?:\w|\{\w+\}))?(?:\s*,\s*[A-Za-z])*\s*(?:\\in(?![A-Za-z])|[<>]|\\(?:[lg]eq?|neq?)(?![A-Za-z]))(?:(?!\\(?:forall|exists|Rightarrow|implies|iff|land|lor|mid|in|notin)(?![A-Za-z])|\\[{}]|[=<>]|\\(?:[lg]eq?|neq?)(?![A-Za-z])).)+?)\s*(?=(?:\\right)?\\(?:\}|rbrace))/g,
+    (all, bar, body, head) => (evenBrackets(body) && evenBrackets(head) ? `${bar} ${head},${body}` : all),
+  )
   return latex.replace(
     /(\\mid(?![A-Za-z]))((?:(?!\\mid|\\forall|\\exists|\\\{|\\\}).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|\s)*(?:\\left)?\(\s*(\\(?:forall|exists)(?![A-Za-z])\s*)((?:[^(),[\]]|\[[^\]]*\])*?)\s*(?:\\right)?\)\s*(?=(?:\\right)?\\(?:\}|rbrace))/g,
     (_, bar, body, q, range) => `${bar} ${q}${/\\in(?![A-Za-z])|[<>]|\\[lg]eq?(?![A-Za-z])/.test(range) ? range : `${range}\\in\\mathbb{R}`},${body}`,
@@ -13187,7 +13241,7 @@ function nearestInteger(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(nearestInteger(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(tensorRankNames(statementSpellings(normalizeExternalLatex(latex)))))))))
+  latex = derivativeSpellings(nearestInteger(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(trailingRange(tensorRankNames(statementSpellings(normalizeExternalLatex(latex))))))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior
@@ -15508,7 +15562,7 @@ export interface ParamCondition {
 export function paramConditions(latex: string): ParamCondition[] | null {
   if (!/[<>]|\\(?:le|ge|lt|gt|leq|geq|leqslant|geqslant|leqq|geqq|in)(?![A-Za-z])/.test(latex)) return null
   // 言葉で書いた文「任意の ε>0 に対して…」は、文字の範囲の行ではない
-  if (quantifierWords(latex) !== latex) return null
+  if (quantifierWords(trailingRange(latex)) !== latex) return null
   let toks: Token[]
   try {
     toks = tokenize(latex)

@@ -49,6 +49,25 @@ check('max は今までどおり', latexToSetText('\\max\\left\\{1,2\\right\\}')
 for (const gap of ['', '\\,', ',', ' '])
   check(`∀ の範囲の後ろ「${gap}」`, latexToSetText(`\\forall a\\in\\mathbb R${gap}\\operatorname{Cont}\\left(f,a\\right)`).replace(/\s+/g, ' ').trim(), '@forall(a) {Cont} (f,a)')
 check('区間の後ろ', latexToSetText('\\exists a\\in\\left[0,1\\right)\\operatorname{Cont}\\left(f,a\\right)').replace(/\s+/g, ' ').trim(), '@exists(a∈[0,1)) {Cont} (f,a)')
+// コンマで並べた範囲 ∀a>0,b>0 は、∀a>0 ∀b>0（後ろの文が、その名前を使うときだけ）
+for (const [latex, text] of [
+  ['\\forall a>0,b>0\\ a+b>0', '@forall(a∈(0,∞)) @forall(b∈(0,∞)) a+b>0'],
+  ['\\forall x\\in\\mathbb R,\\ y\\in\\mathbb R,\\ x+y=y+x', '@forall(x) @forall(y) x+y=y+x'],
+  ['\\forall x\\ge0,y\\ge0,z\\ge0\\ x+y+z\\ge0', '@forall(x∈[0,∞)) @forall(y∈[0,∞)) @forall(z∈[0,∞)) x+y+z>=0'],
+  ['\\exists x>0,y>0\\ x+y=1', '@exists(x∈(0,∞)) @exists(y∈(0,∞)) x+y=1'],
+  ['\\forall x\\in A,y\\in B\\ x\\le y', '@forall(x∈A) @forall(y∈B) x<=y'],
+  // 後ろに置いた ∀（括弧の無いもの）・∃ の後の縦棒・英語の if … then
+  ['x^2\\ge0,\\ \\forall x\\in\\mathbb R', '@forall(x) x^(2)>=0'],
+  ['|x+y|\\le|x|+|y|\\quad\\forall x,y\\in\\mathbb R', '@forall(x) @forall(y) abs(x+y)<= abs(x)+ abs(y)'],
+  ['3\\mid n^3-n,\\ \\forall n\\in\\mathbb Z', '@forall(n∈ℤ) 3∣n^(3)-n'],
+  ['\\{a\\mid a\\ge x\\ \\forall x\\in S\\}', '⦃a∣@forall(x∈S) a>=x⦄'],
+  ['\\exists x\\in\\mathbb R\\mid x^2=2', '@exists(x) x^(2)=2'],
+  ['\\text{if }x>0\\text{ then }x+1>1', 'x>0⇒x+1>1'],
+  // 本文
+  ['\\forall x>0,\\ y>0', '@forall(x∈(0,∞)) y>0'],
+  ['\\forall x>0,\\ x+1>0', '@forall(x∈(0,∞)) x+1>0'],
+  ['\\forall x>0,\\ y>0\\Rightarrow x+y>0', '@forall(x∈(0,∞)) y>0⇒x+y>0'],
+]) check(latex, latexToSetText(latex).replace(/\s+/g, ' ').trim(), text)
 check('否定', latexToSetText('\\forall a\\in\\mathbb R\\lnot\\mathrm{Cont}\\left(f,a\\right)').replace(/\s+/g, ' ').trim(), '@forall(a) ¬ Cont (f,a)')
 
 const names: [string, string | null][] = [

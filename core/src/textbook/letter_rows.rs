@@ -1,0 +1,99 @@
+//! 文字の残る式で決めた名前を、∀・∃ の文の中で開く。
+//!
+//! $\bar x=\frac{x_1+x_2+x_3}3$ の下の $\forall x_1,x_2,x_3\in\mathbb R\ (x_1-\bar x)+(x_2-\bar x)+(x_3-\bar x)=0$ や、$m=\frac{a+b}2$ の下の
+//! $\forall a,b\in\mathbb R\ m-a=b-m$ の $\bar x$・$m$ は、右辺の文字で決まる量。右辺の値が決まらない行は、値を持つ定義として
+//! 読まれないので、名前のままでは「決めていない定数」になる（$m$ がどの値でも成り立たない、と読むと誤り）
+
+use super::{Read, Sheet};
+use crate::views::set_of_sets::{name_of, outside};
+
+/// 行 `名前=数の式`
+fn definition(line: &str) -> Option<(String, String)> {
+    let (left, right) = line.split_once('=')?;
+    let name = name_of(left).filter(|n| crate::expand::definable(n) && crate::equation::coord_index(n).is_none())?;
+    outside(right, |c| "=<>≤≥≠∈∉⊆⊂⊇⊃⊊⊋∧∨¬⇒⇔∼⦃,".contains(c)).is_empty().then(|| (name, right.trim().to_string()))
+}
+
+/// 式の文字
+fn letters(text: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    crate::parser::parse(text).ok()?.collect_vars(&mut out);
+    Some(out)
+}
+
+thread_local! {
+    /// 一覧に `名前=…` の行がある名前
+    static WRITTEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 名前に行があるか。行があるのに値も式も入らなかった名前を、「決めていない定数」と読まないため（[`crate::judge`] の constants）
+pub(crate) fn has_row(name: &str) -> bool {
+    WRITTEN.with(|w| w.borrow().iter().any(|n| n == name))
+}
+
+pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    let t = line.trim();
+    // 定義だけを入れ直す仮の行 `0` では、覚えた名前を消さない
+    if t != "0" {
+        let names = sheet.others.iter().filter(|l| l.trim() != t).filter_map(|l| name_of(l.split_once('=')?.0)).collect();
+        WRITTEN.with(|w| *w.borrow_mut() = names);
+    }
+    let quantified = ["@forall(", "@exists("].iter().any(|q| t.starts_with(q));
+    // ∀ の無い $(x_1-m)^2+(x_2-m)^2=\frac{(x_1-x_2)^2}2$ は、名前の定義でない等式・不等式だけ
+    if !quantified && (outside(t, |c| "=<>≤≥≠".contains(c)).is_empty() || definition(t).is_some() || crate::parser::definition_head(t).is_some()) {
+        return Ok(None);
+    }
+    // 名前を渡していない書き方の標本平均 `conj(x)=…`（z・w の共役は、いつも共役）
+    let mean = |l: &String| {
+        let (left, by) = l.split_once('=')?;
+        let v = left.trim().strip_prefix("conj(")?.strip_suffix(')')?.trim().to_string();
+        let known = letters(by)?;
+        (name_of(&v).is_some() && !matches!(v.as_str(), "z" | "w" | "i") && !known.contains(&v) && known.iter().any(|k| !sheet.params.contains_key(k))).then(|| (format!("conj({v})"), format!("({})", by.trim())))
+    };
+    let with_means = sheet.others.iter().filter(|l| l.trim() != t).filter_map(mean).fold(t.to_string(), |s, (from, to)| s.replace(&from, &to));
+    let rows: Vec<(String, String, Vec<String>)> = sheet
+        .others
+        .iter()
+        .filter(|l| l.trim() != t)
+        .filter_map(|l| definition(l))
+        .filter(|(n, _)| !sheet.params.contains_key(n))
+        .filter_map(|(n, by)| letters(&by).map(|v| (n, by, v)))
+        .collect();
+    // 右辺をたどると、値の決まっていない文字に着くか
+    fn open(name: &str, rows: &[(String, String, Vec<String>)], sheet: &Sheet, depth: usize) -> bool {
+        rows.iter().find(|r| r.0 == name).is_some_and(|r| depth < 8 && r.2.iter().any(|v| if rows.iter().any(|q| q.0 == *v) { open(v, rows, sheet, depth + 1) } else { !sheet.params.contains_key(v) }))
+    }
+    // 行列・組・集合で決めた文字の入った行 $L^T\eta L$ は開かない（右辺が数の式のときだけ）
+    fn number(name: &str, rows: &[(String, String, Vec<String>)], sheet: &Sheet, depth: usize) -> bool {
+        if sheet.params.contains_key(name) {
+            return true;
+        }
+        if let Some(r) = rows.iter().find(|r| r.0 == name) {
+            return depth < 8 && !r.1.contains(['⟦', '@', '∣', '[']) && r.2.iter().all(|v| number(v, rows, sheet, depth + 1));
+        }
+        let written = crate::generic::body::written(name);
+        let told = |l: &String| [name, written.as_str()].iter().any(|n| l.trim_start().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with(['=', '∈', ','])));
+        !matches!(name, "I" | "E" | "O") && !sheet.others.iter().any(told)
+    }
+    let (mut out, mut used) = (with_means, Vec::new());
+    for _ in 0..8 {
+        let names = crate::generic::Scan::new(&out).map_or_else(Vec::new, |s| s.names());
+        let Some((name, by, _)) = rows.iter().find(|r| names.contains(&r.0) && !["@forall(", "@exists("].iter().any(|q| out.contains(&format!("{q}{}", crate::generic::body::written(&r.0)))) && open(&r.0, &rows, sheet, 0) && number(&r.0, &rows, sheet, 0)) else { break };
+        // 自分に戻る行 $a=b+1,\ b=a$ は開かない
+        if used.contains(name) {
+            return Ok(None);
+        }
+        let Some(next) = crate::basis::replaced(&out, name, &format!("({by})")) else { break };
+        used.push(name.clone());
+        out = next;
+    }
+    if out == t {
+        return Ok(None);
+    }
+    // 座標の残る式は、図の描ける行のまま（開いても、決まっていない文字が残って描けない）
+    if !quantified && crate::generic::Scan::new(&out).is_none_or(|s| s.names().iter().any(|n| crate::equation::coord_index(n).is_some())) {
+        return Ok(None);
+    }
+    super::depends(&out, used);
+    Ok(Some(out))
+}

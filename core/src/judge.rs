@@ -36,6 +36,7 @@ pub(crate) mod regions;
 pub(crate) mod residues;
 mod calculus;
 mod compact;
+mod constants;
 mod convex;
 pub(crate) mod climbing;
 pub(crate) mod creative;
@@ -262,6 +263,12 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
     } else if !early && matches!(out, Some(Err(_))) {
         // 動くベクトルの番号つきの成分 u_i のように、成分に直さないと読めない文
         if let Some(p @ Ok(_)) = apart(|| matrices::row(source, params, false)) {
+            return Some(p);
+        }
+    }
+    // 決めていない定数の残る文
+    if out.is_none() {
+        if let Some(p) = apart(|| constants::row(source, params)) {
             return Some(p);
         }
     }
