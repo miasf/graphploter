@@ -1765,6 +1765,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 座標を式で決めた行 $x=r\cos\theta,\ y=r\sin\theta$ の下の $\frac{\partial(x,y)}{\partial(r,\theta)}=r$・$\frac{\partial x}{\partial r}$ と、記号で書いたフーリエ変換
     $\mathcal F[f](\xi)$（$e^{-2\pi ix\xi}$。$\omega$・$k$ なら $e^{-i\omega x}$。使った約束は注に出る）・$\mathcal F^{-1}[g](x)$（`coordinate_rows.rs`）
   - 多項式の $\gcd(x^2-1,x^3-1)=x-1$・$\operatorname{lcm}$（最高次の係数は 1。`polynomial_gcd.rs`）
+  - 係数に文字のある 1 次の不定方程式 $\forall a,b\in\mathbb Z\ \exists x,y\in\mathbb Z\ ax+by=\gcd(a,b)$ は、「$\gcd(a,b)$ が右辺を割り切るか」に直して決める（`judge/bezout.rs`）。仮定 $\gcd(a,b)=1\Rightarrow\dots$ も使う
+  - 整数の環のイデアル $(4)+(6)=(2)$・$(4)\cap(6)=(12)$・$(2)+(3)=\mathbb Z$・$(6)\subseteq(2)$（`textbook/ideals.rs`）。$(1)+(2)=(3)$ のように数の計算として真の行は、数のまま
+  - 部分和で決めた数列 $a_n=\sum_{k=1}^n\frac1{k^2}$ の極限・$\varepsilon$–$N$ の文・コーシー列の定義（`exact/partial_sums.rs`）。$a_{n+1}-a_n$ は部分和を打ち消してから
   - 曲面の行が 1 本だけなら、$EG-F^2=\dots$・$\frac{LN-M^2}{EG-F^2}$ の $E,F,G$・$L,M,N$ を、その曲面の第一・第二基本量と読む（行で決めた名前が優先）
   - 第 2 種スターリング数は $\left\{{n\atop k}\right\}$・`{n\brace k}`・`Bmatrix` のどれでも（`web/src/lib/stirlingBraces.ts`）
 - **数列と極限・集合の、教科書の書き方のままの行**（答えを確かめた 485 行の表は `core/tests/data/orders_limits_and_sets.tsv`。テストは `core/tests/orders_limits_and_sets.rs`）

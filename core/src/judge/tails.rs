@@ -69,6 +69,10 @@ fn cauchy(f: &Formula, params: &Params) -> Option<bool> {
     if let Some(whole) = eventual(a, m, params) {
         return Some(whole.is_some());
     }
+    // 部分和の数列は、級数の収束・発散で
+    if let Some(found) = super::limit_forms::series(a, m, params) {
+        return Some(matches!(found, crate::exact::limit::Lim::Value(_)));
+    }
     // 周期のある因子（$(-1)^n$・$\cos\pi n$・$\sin\frac{n\pi}2$）は、番号を余りで分けて、部分列の極限どうしを比べる
     let period = period(a, m).filter(|p| *p > 1)?;
     let mut first: Option<Term> = None;

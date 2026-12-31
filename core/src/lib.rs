@@ -11498,14 +11498,14 @@ fn never_equal(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx, dims:
 
 /// 値が丸めの誤差で 0 から揺れる恒等式（$x^2-1=(x-1)(x+1)$・$\frac{x^2-1}{x-1}=x+1$）か。両辺の大きさに比べてどこでも小さい式だけを、式の計算で確かめる
 fn rounded_identity(sides: Option<&[parser::Expr; 2]>, prog: &eval::Program, ctx: &Ctx, dims: usize) -> bool {
-    /// 丸めの誤差とみなす、両辺の大きさとの比
+    /// 丸めの誤差とみなす、両辺の大きさとの比（差の大きさそのものでは見ない: 恒等式の両辺は [`claim::out_of_scale`] が 10¹⁵ 倍している）
     const NOISE: f64 = 1e-9;
     let Some(sides) = sides else { return false };
     let (dom, n) = (ctx.dom, 5);
     let at = |a: usize, k: usize| if a < dims { dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + [0.37, 0.61, 0.29][a]) / n as f64 } else { 0.0 };
     let pts: Vec<[f64; 3]> = (0..n * n * if dims > 2 { n } else { 1 }).map(|k| [at(0, k % n), at(1, k / n % n), at(2, k / (n * n))]).collect();
     let gaps = system::values_of(prog)(&pts);
-    if !gaps.iter().any(|v| v.is_finite()) || gaps.iter().any(|v| v.abs() > 1e-3) {
+    if !gaps.iter().any(|v| v.is_finite()) {
         return false;
     }
     let shown = ctx.space.shown();

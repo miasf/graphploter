@@ -141,6 +141,17 @@ fn below(v: &Term) -> Option<f64> {
     [1.0, 0.1, 0.01, 0.001, 0.0001, 1e-5, 1e-6].into_iter().find(|b| *b < 0.999 * size)
 }
 
+/// 部分和 $\sum_{k=1}^n$ の残る式の、$n\to\infty$ の極限（級数の値で）
+pub(super) fn series(e: &Expr, n: &str, params: &Params) -> Option<Lim> {
+    use crate::limits_state::{eval, State};
+    let held = Expr::Binder { op: "lim".into(), var: n.into(), args: vec![Expr::Num(f64::INFINITY)], body: Box::new(e.clone()) };
+    match eval::of_expr(&held, params, eval::LIGHT_WORK).0.ok()? {
+        State::Value(v) => Some(Lim::Value(v)),
+        State::Infinite(up) => Some(if up { Lim::PlusInf } else { Lim::MinusInf }),
+        _ => None,
+    }
+}
+
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     let Formula::Quant { exists: false, var: e, range: outer, body } = f else { return None };
     let Formula::Quant { exists: true, var: d, range: near, body } = &**body else { return None };
@@ -165,7 +176,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     let mut c = Converter::new(&defs, params);
     let own = vec![(x.clone(), Term::Sym(x.clone()))];
     let written = g;
-    let g = c.term_with(own, written).ok()?;
+    let g = c.term_with(own, written).ok();
     let point = match &way.to {
         Some(a) if a.uses_var(e) || a.uses_var(d) => return None,
         Some(a) => Point::Finite(c.term(a).ok()?),
@@ -174,7 +185,8 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<Answer> {
     };
     let side = if way.to.is_some() { way.side } else { 0 };
     // 反例の ε は、極限の大きさより小さい数（K は、極限より大きい数）
-    let (truth, bound) = match (limit(&g, x, &point, side).ok()?, far) {
+    let found = g.and_then(|g| limit(&g, x, &point, side).ok()).or_else(|| if whole && way.to.is_none() && way.side > 0 { series(written, x, params) } else { None })?;
+    let (truth, bound) = match (found, far) {
         (Lim::Value(v), false) => match &point {
             _ if !zero(&v)? => (false, Some(below(&v)?)),
             // 点そのものも条件に入る: g(a) も 0。g(a) が決まらなければ（0/0 など）答えない

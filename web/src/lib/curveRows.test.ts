@@ -65,6 +65,11 @@ for (const [rows, at, want] of [
   [[R`y=x^2`, R`\int_0^1\int_0^xy\,dy\,dx`], 1, []],
   [[R`y=x^2`, R`x=\int_0^1y\,dx`], 1, []],
   [[R`y=x^2`, R`y=x^3`, R`\int_0^1y\,dx`], 2, []],
+  // 座標を式で決めた行の下の関数行列式
+  [[R`x=r\cos\theta`, R`y=r\sin\theta`, R`\forall r,\theta\ \frac{\partial(x,y)}{\partial(r,\theta)}=r`], 2, [0, 1]],
+  [[R`x=r\cos\theta`, R`y=r\sin\theta`, R`\frac{\partial x}{\partial r}=\cos\theta`], 2, [0]],
+  [[R`x=r\cos\theta`, R`x=r\sin\theta`, R`\frac{\partial x}{\partial r}=\cos\theta`], 2, []],
+  [[R`x=1`, R`y=x^2`, R`\frac{\partial(x,y)}{\partial(r,\theta)}=r`], 2, []],
 ] as [string[], number, number[]][])
   check(rows.join(' ; '), pick(rows, at), want)
 

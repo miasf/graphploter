@@ -73,7 +73,8 @@ fn jacobian(line: &str, sides: &[(&'static str, String)], params: &Params) -> Op
         let rest = &now[end + 1..];
         let k = end + 1 + (rest.len() - rest.trim_start().len());
         let Some(name) = COORDINATES.into_iter().find(|c| now[k..].starts_with(c) && !now[k + 1..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '(' | '^' | '\''))) else { continue };
-        if COORDINATES.contains(&var.as_str()) {
+        // 時刻 t での微分は、動く点・微分方程式の行の読み（generic/dependent.rs）
+        if COORDINATES.contains(&var.as_str()) || var == "t" {
             continue;
         }
         if let Some(r) = right(name, &[&var]) {

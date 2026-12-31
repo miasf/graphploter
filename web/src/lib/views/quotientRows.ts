@@ -77,9 +77,10 @@ const SHAPE = /^[^=<>∣@∀∃⦃]*∈\s*(?:[ℝℂℚℤ]\^\([^()]*×[^()]*\)|
 /** 形の宣言を使いうる行か（LaTeX）: 図の命令・Σ・行列の名前の並び */
 const SHAPED = /\\operatorname\{(?:network|contractionorder)\}|\\sum|^[A-Z(\\][A-Za-z0-9_{}^\\() ]*[A-Z)}]$/
 
-/** 決めていない行列の宣言 A,B∈M_2(ℝ)・P∈M_(2,3)(ℝ),Q∈ℝ^(2×2)・A,B∈SO(2)・A∈GL_(n)(ℝ) と、その行列の仮定 A^(T)=A・Q^(T)Q=I・A^(2)=I（core/src/matrix_letters.rs） */
+/** 決めていない行列の宣言 A,B∈M_2(ℝ)・P∈M_(2,3)(ℝ),Q∈ℝ^(2×2)・A,B∈SO(2)・A∈GL_(n)(ℝ)・A∈SL(2,ℝ) と、その行列の仮定 A^(T)=A・Q^(T)Q=I・A^(2)=I（core/src/matrix_letters.rs） */
 const NAME = String.raw`(?:[A-Z](?:_\d+)?|\{\w+\})`
-const SPACE = String.raw`(?:\{?S?O\}?\(\w\)|[GS]L_(?:\w|\(\w\))\(ℝ\)|M_(?:\w|\(\w+(?:,\w+)?\))\([ℝℂℚℤ]\)|[ℝℂℚℤ]\^\(\w+×\w+\))`
+const GROUP = String.raw`\{?(?:S?O|[GS]L)\}?`
+const SPACE = String.raw`(?:\{?S?O\}?\(\w\)|${GROUP}_(?:\w|\(\w\))\([ℝℂ]\)|${GROUP}\(\w,[ℝℂ]\)|M_(?:\w|\(\w+(?:,\w+)?\))\([ℝℂℚℤ]\)|[ℝℂℚℤ]\^\(\w+×\w+\))`
 const MATRICES = new RegExp(`^${NAME}(?:,${NAME})*∈${SPACE}(?:,${NAME}(?:,${NAME})*∈${SPACE})*$`)
 const ASSUMED = new RegExp(`^(${NAME})(?:\\^\\(T\\)=-?\\1|=\\1\\^\\(T\\)|\\^\\(T\\)\\1=I|\\1\\^\\(T\\)=I|\\^\\(2\\)=(?:\\1|I|O))$`)
 

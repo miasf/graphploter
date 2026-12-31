@@ -124,7 +124,7 @@ fn decided(name: &str, page: &Page) -> bool {
             let r = r.trim_start();
             let of_name = r.starts_with('(') && matching(r).is_some_and(|e| {
                 let inner = r[1..e].trim();
-                r[e + 1..].trim_start().starts_with('=') && name_of(inner).is_some() && dimension(inner, page).is_none()
+                r[e + 1..].trim_start().starts_with('=') && split(inner, |c| c == ',').iter().all(|n| name_of(n.trim()).is_some()) && dimension(inner, page).is_none()
             });
             r.starts_with('=') || r.starts_with(":=") || l.starts_with("d ") || of_name
         })

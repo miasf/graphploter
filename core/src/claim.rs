@@ -593,7 +593,12 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                         b.re = a.re - d;
                     }
                 }
-                let (a, b) = (&a, &b);
+                // 数値で見積もった極限・積分の細かいずれ（0 を 2.2·10⁻¹³ と書く）は、式の計算の値があればそちらで
+                let precise = |v: C, j: usize| {
+                    let exact = || crate::complex_rows::number(&crate::exact::term_in(&link.exact.as_ref()?[j], params, &[])?).filter(|w| (w - v).norm() <= 1e-6 * (1.0 + v.norm()));
+                    if link.estimated() { exact().unwrap_or(v) } else { v }
+                };
+                let (a, b) = (&precise(a, 0), &precise(b, 1));
                 let (ta, tb) = pair_text(*a, *b);
                 let gap = gap.map_or(String::new(), |d| format!("、差 {}", tiny_text(d)));
                 let allowed = if link.rel == Rel::Approx { format!("、許す差 {}", short(tol.unwrap_or(1e-3 * a.norm().max(b.norm())))) } else { String::new() };

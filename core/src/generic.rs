@@ -793,6 +793,7 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let src = sized.as_ref().map_or(src, |m| m.0.as_str());
     let placed = crate::textbook::coordinate_rows::open(src, rows, params);
     let src = placed.as_ref().map_or(src, |m| m.0.as_str());
+    let generated = crate::textbook::ideals::open(rows);
     let mapped = crate::textbook::class_maps::open(src, rows, params);
     let src = mapped.as_ref().map_or(src, |m| m.0.as_str());
     let divided = crate::views::quotient::sheet::open(src, rows, params)?;
@@ -815,6 +816,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     }
     if let Some(name) = sized.as_ref().and_then(|m| m.1) {
         crate::expand::add_note(&format!("長さで測りました（{} {}", crate::expand::screen_name(name.trim_matches(['{', '}'])), crate::textbook::letter_measures::NOTE));
+    }
+    if generated {
+        crate::expand::add_note(crate::textbook::ideals::NOTE);
     }
     if mapped.is_some_and(|m| m.1) {
         crate::expand::add_note(crate::textbook::class_maps::NOTE);

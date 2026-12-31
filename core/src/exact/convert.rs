@@ -2582,6 +2582,8 @@ fn seqlimit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
 /// 部分和の極限 $\lim_{N\to\infty}\sum_{n=1}^Na_n$ を、無限級数 $\sum_{n=1}^\infty a_n$ に（級数の和の定義）。部分和を決めた関数 $S(N,x)$ は開く。
 /// $N$ が、和の上の端のほかに残れば None
 pub(crate) fn endless_sums(defs: &crate::expand::Defs, var: &str, body: &Expr) -> Option<Expr> {
+    let sequences = super::partial_sums::opened(defs, var, body);
+    let body = sequences.as_ref().unwrap_or(body);
     // S(N,-1) を、定義の右辺に
     let opened = body.rewrite(&|e| {
         let Expr::Apply { name, primes: 0, args } = e else { return None };
@@ -2594,7 +2596,7 @@ pub(crate) fn endless_sums(defs: &crate::expand::Defs, var: &str, body: &Expr) -
     let out = opened.rewrite(&|e| {
         let Expr::Binder { op, var: n, args, body } = e else { return None };
         let [lo, hi] = args.as_slice() else { return None };
-        let partial = matches!(op.as_str(), "sum" | "prod") && n != var && !lo.uses_var(var) && matches!(hi, Expr::Var(h) if h == var) && !body.uses_var(var);
+        let partial = matches!(op.as_str(), "sum" | "prod") && n != var && !lo.uses_var(var) && hi.uses_var(var) && crate::judge::index_form(hi, var).is_some_and(|(s, _)| s == 1) && !body.uses_var(var);
         partial.then(|| Expr::Binder { op: op.clone(), var: n.clone(), args: vec![lo.clone(), Expr::Num(f64::INFINITY)], body: body.clone() })
     });
     (out != opened && !out.uses_var(var)).then_some(out)

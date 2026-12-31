@@ -44,6 +44,7 @@
 //! | [`quantities`] | 直径・集合どうしの距離・振れ幅・関数の内積（文書 36 の RG4） |
 //! | [`class_maps`] | 剰余類の群の間の写像 $f:\mathbb Z\to\mathbb Z/n\mathbb Z$ の値・核・像・逆像 |
 //! | [`coordinate_rows`] | $x=r\cos\theta$ の行の下の $\frac{\partial(x,y)}{\partial(r,\theta)}$、記号のフーリエ変換 $\mathcal F[f](\xi)$ |
+//! | [`ideals`] | 整数の環のイデアル $(4)+(6)=(2)$・$(4)\cap(6)=(12)$ |
 //! | [`kernel_ranges`] | 行列の核・像を動く $\forall v\in\ker A$・$\exists y\in\operatorname{im}A$ |
 //! | [`polynomial_gcd`] | 多項式の $\gcd(x^2-1,x^3-1)=x-1$・$\operatorname{lcm}$ |
 //! | [`letter_measures`] | 文字の入った集合の長さ $\forall a>0\ \mu([0,a])=a$・$\mu(A+t)$・$\mu(cA)$ |
@@ -99,6 +100,7 @@ mod arc_products;
 mod bounded_solutions;
 pub(crate) mod class_maps;
 pub(crate) mod coordinate_rows;
+pub(crate) mod ideals;
 pub(crate) mod kernel_ranges;
 pub(crate) mod letter_measures;
 mod finite_groups;

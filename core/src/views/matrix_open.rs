@@ -358,10 +358,8 @@ fn ranged_once(line: &str, sizes: &Sizes) -> Option<String> {
     // 片側だけに行列のある等式 `Av=3v`・`Ax≠0`（数 x の `Ax=xA` は、どちらの側も行列）
     let vector = |body: &str, v: &str| {
         let matrix = |s: &str| s.chars().any(|c| c.is_ascii_uppercase() && sizes.of(&c.to_string()).is_some());
-        body.split(['∧', '∨', '⇒', '⇔']).any(|p| match p.split(['=', '≠']).collect::<Vec<_>>()[..] {
-            [l, r] => matrix(l) != matrix(r) && acted(&format!(" {l}"), v).or_else(|| acted(&format!(" {r}"), v)).is_some(),
-            _ => false,
-        })
+        // 集合の中の文 {λ∣∃v≠0 Av=λv}={1,3} では、閉じ括弧の後にも等号がある
+        body.split(['∧', '∨', '⇒', '⇔']).any(|p| p.split(['=', '≠']).collect::<Vec<_>>().windows(2).any(|w| matrix(w[0]) != matrix(w[1]) && w.iter().any(|s| acted(&format!(" {s}"), v).is_some())))
     };
     for (q, at) in ["@forall(", "@exists("].into_iter().flat_map(|q| line.match_indices(q).map(move |(at, _)| (q, at))) {
         let rest = &line[at + q.len()..];

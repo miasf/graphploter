@@ -97,9 +97,34 @@ function closing(s: string, open: number): number {
   return -1
 }
 
+/** 座標を式で決めた行 x=r cos θ・y=r sin θ の下の関数行列式 `@jacobianof((x,y),r,theta)`・`@diff(r) x` が使う座標
+ * （読む側は core/src/textbook/coordinate_rows.rs） */
+function changedCoordinates(source: string | null): string[] {
+  if (source === null) return []
+  const letter = (v: string) => v.trim().replace(/^\{|\}$/g, '')
+  const out = new Set<string>()
+  for (const m of source.matchAll(/@jacobianof\(\(([^()]*)\),([^()]*)\)/g)) {
+    const top = m[1].split(',').map((s) => s.trim())
+    if (top.every((c) => /^[xyz]$/.test(c)) && !m[2].split(',').some((v) => /^[xyz]$/.test(letter(v)))) for (const c of top) out.add(c)
+  }
+  for (const m of source.matchAll(/@diff\(([^(),]+)(?:,\d+)?\)\s*([xyz])(?![\w{(^'])/g)) if (!/^[xyzt]$/.test(letter(m[1]))) out.add(m[2])
+  return [...out]
+}
+
+/** 座標の行 x=r cos θ（右辺に座標が無く、文字がある）の番号。同じ座標の行が 2 本あれば渡さない */
+function coordinateRows(rows: (string | null)[], at: number, names: string[]): number[] {
+  return names.flatMap((name) => {
+    const found = rows.map((_, k) => k).filter((k) => {
+      const s = k === at ? null : sides(rows[k])
+      return s !== null && s[0] === name && !hasLetter(s[1], 'xyz') && /[A-Za-z]/.test(s[1])
+    })
+    return found.length === 1 ? found : []
+  })
+}
+
 /** ほかの行の y の導関数・値を書いた行か（微分方程式の行は除く） */
 export function readsCurve(source: string | null): boolean {
-  return source !== null && ((DERIVATIVE.test(source) && (!RELATION.test(source) || evaluated(source))) || (valueLetters(source).length > 0 && !equationOfMotion(source)))
+  return source !== null && (changedCoordinates(source).length > 0 || (DERIVATIVE.test(source) && (!RELATION.test(source) || evaluated(source))) || (valueLetters(source).length > 0 && !equationOfMotion(source)))
 }
 
 /** 微分方程式の行か */
@@ -131,6 +156,8 @@ export function curveRowsFor(rows: (string | null)[], at: number): number[] {
     return near === undefined || !/(?<![A-Za-z_{@])y'|@diff\(x(?:,\d+)?\)\s*y(?![\w{(^'])/.test(own!) ? [] : [near]
   }
   if (!readsCurve(own)) return []
+  const coordinates = coordinateRows(rows, at, changedCoordinates(own))
+  if (coordinates.length > 0) return coordinates
   // 微分方程式があれば、y(0)=1・y'(0)=1 はその条件
   if (RELATION.test(own!) && rows.some(equationOfMotion)) return []
   // y(3)・z(1,2) は、y=g(x)・z=g(x,y) の行が 1 本だけのとき、その値

@@ -23,6 +23,9 @@ fn fails(rows: &[&str]) {
 
 #[test]
 fn lengths_with_letters() {
+    // m を写像と決めた一覧では、m(A) は像
+    let k = kind(&["m(u,v)=(u,v,uv)", "m([0,1]×[0,1])"]);
+    assert!(!k.contains("長さで測りました") && !k.contains("面積で測りました"), "{k}");
     holds(&["@forall(a∈(0,∞)) mu ([0,a])=a"]);
     fails(&["@forall(a∈(0,∞)) mu ([0,a])=a^(2)"]);
     holds(&["@forall(a) @forall(b) a<b⇒ {lambda} ([a,b])=b-a"]);

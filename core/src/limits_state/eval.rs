@@ -58,12 +58,23 @@ pub(crate) fn of_expr(e: &Expr, params: &Params, work: u64) -> (Result<State, St
     let (out, _) = crate::exact::with_work_limit(work, || {
         let mut r = Reader::new(&defs, params);
         let e = &crate::views::with_members(&defs, params, e);
+        // 部分和で決めた数列 a_n の極限は、右辺に開いて
+        let e = &e.rewrite(&|e| match e {
+            Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") && matches!(args.as_slice(), [to] if to.infinity_sign() == Some(1)) => {
+                crate::exact::partial_sums::opened(&defs, var, body).map(|b| Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(b) })
+            }
+            _ => None,
+        });
         // 決めた部分和の極限 lim_{N→∞} S(N,1) は、級数の状態で
         let series = match e {
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") && matches!(args.as_slice(), [to] if to.infinity_sign() == Some(1)) => crate::exact::convert::endless_sums(&defs, var, body),
             _ => None,
         };
-        let s = r.state(series.as_ref().unwrap_or(e));
+        // 級数どうしの ∞ − ∞ は、極限の値を決めない（$\sum_{k=1}^{n+2}k-\sum_{k=1}^nk\to\infty$）
+        let s = match series.map(|x| r.state(&x)) {
+            Some(Ok(State::Cancels)) | None => r.state(e),
+            Some(s) => s,
+        };
         let s = if crate::exact::exhausted() { Err(Stop::TimeUp) } else { s };
         (s, r.notes)
     });
@@ -344,8 +355,11 @@ impl<'a> Reader<'a> {
         // 番号を使う漸化式の項は、一般項に。集中する核・相似変換の極限
         let general = if args.first().is_some_and(|t| t.infinity_sign() == Some(1)) { crate::exact::limit_methods::with_general_terms(&mut self.c, var, body) } else { None };
         let body = general.as_ref().unwrap_or(body);
-        if let Some(Ok(v)) = crate::exact::limit_methods::limit_of(&mut self.c, var, args, body) {
-            return Ok(State::Value(v));
+        match crate::exact::limit_methods::limit_of(&mut self.c, var, args, body) {
+            Some(Ok(v)) => return Ok(State::Value(v)),
+            Some(Err(Stop::NotExist(why))) if why.starts_with("+∞") => return Ok(State::Infinite(true)),
+            Some(Err(Stop::NotExist(why))) if why.starts_with("−∞") => return Ok(State::Infinite(false)),
+            _ => {}
         }
         let main = crate::views::landau::theorems::main_part(var, args, body, self.c.params);
         let body = main.as_ref().unwrap_or(body);

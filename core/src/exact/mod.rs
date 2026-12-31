@@ -57,6 +57,7 @@ pub mod kinks;
 pub mod latex;
 pub mod limit;
 pub(crate) mod limit_methods;
+pub(crate) mod partial_sums;
 pub(crate) mod mellin;
 pub(crate) mod series_methods;
 pub mod logic_json;

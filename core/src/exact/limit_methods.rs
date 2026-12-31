@@ -6,6 +6,7 @@
 //!   $A_n\to\infty$（分数のほうは $A_n/B_n\to\infty$）と、$h_n$ × 核の全体の積分が有限の値に近づくことを確かめる。$g$ は $[a,b]$ で連続
 //! - **相似変換**（[`scaled`]）: 条件が大きさ $r$ の同次式 $q(x-c)\le Cr^d$ の領域の上の積分は、$x=c+ru$ と置くと
 //!   $r^n\int_{q(u)\le C}f(c+ru)\,du$。$f$ が多項式なら $r$ の多項式になり、連続なだけでも $r\to0$ で $r^n\lvert D_1\rvert(f(c)+o(1))$
+//! - **部分和どうしの差** $a_{n+1}-a_n$（[`super::partial_sums`]）
 //! - **番号を使う漸化式**（[`general_term`]）: $a_m=R(m)a_{m-1}+S(m)$ の一般項は、$P(m)=\prod R$ として
 //!   $a_m=P(m)\left(a_{k_0}+\sum\frac{S(j)}{P(j)}\right)$。積と和が閉じた形になるときだけ。はじめの項を漸化式から計算した値と比べて確かめる
 
@@ -37,6 +38,13 @@ pub(crate) fn limit_of(c: &mut Converter, var: &str, args: &[Expr], body: &Expr)
     };
     if to.infinity_sign() == Some(1) {
         if let Some(open) = with_general_terms(c, var, body) {
+            return Some(c.term(&Expr::Binder { op: "lim".into(), var: var.into(), args: args.to_vec(), body: Box::new(open) }));
+        }
+        // 部分和どうしの差 a_(n+1)−a_n
+        if let Some(found) = super::partial_sums::telescoped(c, var, body) {
+            return Some(found);
+        }
+        if let Some(open) = super::partial_sums::opened(c.context().0, var, body) {
             return Some(c.term(&Expr::Binder { op: "lim".into(), var: var.into(), args: args.to_vec(), body: Box::new(open) }));
         }
     }
