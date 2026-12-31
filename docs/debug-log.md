@@ -22,6 +22,9 @@
   - $\forall N\,\exists n\ge N\ |\sin\frac{n\pi}2|<\varepsilon$・$\forall x\,\exists q\in\mathbb Q\,\forall\varepsilon>0\ |x-q|<\varepsilon$（偽）・$\exists N\,\forall n\ge N\ n^2>2^n$（偽）
   - $\bigcup_{n\in\mathbb Z}(\pi n,\pi(n+1))=\mathbb R\setminus\{\pi n\}$（見えている範囲だけ）・$\bigcup_n(\frac1{n+1},\frac1n)=(0,1)\setminus\{\frac1n\}$・$\partial\{xy>0\}=\{xy=0\}$（調べた点だけ）
   - $\sup_x|f(x)+g(x)|\le\dots$・$\sup_x f(x)g(x)$: 決めていない関数の絶対値・積・$|A\times B|=|A||B|$・$\mathcal P(A)\cap\mathcal P(B)=\{\emptyset\}$・$\sinh$ と $\operatorname{arsinh}$・$\tan$ と $\arctan$ の合成・無理数の類 $[\sqrt2]=\mathbb Q$
+  - 区切りの空白の無い $\forall yP(x,y)$（$\forall y\ P(x,y)$ なら読める）: 案内の誤りになる
+- **途中で入れて直した後退**: 同値類 $[a]$ を整数の全体の類と読む道が、商 $X/{\sim}=\{[1],[2],[3]\}$（$X$ は有限集合）を偽と言った。商の中の類・点の類・決めた集合の上の類には使わない。
+  1 行ずつ流す `row_digest` の前後比べでは見つからず（前の行の決めごとが要る）、全体のテストで見つかった
 
 ## 2026-12-30 近似の値から真・偽を言い切る所の洗い出し（担当 ap1）
 
