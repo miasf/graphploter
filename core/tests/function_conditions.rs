@@ -166,8 +166,7 @@ fn undecided_rows_are_not_judged() {
     for rows in [
         &["f(0)=1", "f'(x)=f(x)", "f''(x)=-f(x)"][..],
         &["@int(x)(2xe^(x^(2)))= @int(u)(e^(u))"],
-        &["@int(x)(f(ax+b))=((1)/(a)) @int(u)(f(u))"],
-        &["@lap f=0", "@div (f @grad f)= @grad f* @grad f"],
+        &["f(x)<=g(x)", "@int(x,0,1)(f(x)) = @int(x,0,1)(g(x))"],
         &["@lim(x,a) f(x)=f(a)"],
         &["f'(x)=g(x)"],
     ] {

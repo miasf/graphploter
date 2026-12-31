@@ -417,6 +417,17 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
     let (le, re) = (read(&power(l)?)?, read(&power(r)?)?);
     let mine = |n: &String| scalars.contains(n) || vectors.contains(n);
     let laws: Vec<(String, Law)> = sheet.lines.iter().filter(|l| l.trim() != line.trim()).filter_map(|l| law(l.trim(), &read)).filter(|l| mine(&l.0)).collect();
+    // Δf=g の g も、場
+    for (_, law) in &laws {
+        let mut right = Vec::new();
+        if let Law::Laplace(e) = law {
+            e.collect_vars(&mut right);
+        }
+        right.retain(|n| SCALARS.contains(&n.as_str()) && free(&n) && !scalars.contains(n));
+        right.sort();
+        right.dedup();
+        scalars.extend(right);
+    }
     let world = World { params: sheet.params, scalars, vectors, jets: RefCell::default(), laws };
     let (a, b) = (world.eval(&le)?, world.eval(&re)?);
     let zero = |t: &Term| t.is_zero() || crate::exact::commands::expand(t).is_zero() || matches!(vanish::decide(t, &Default::default(), &[], sheet.params), Zero::Always(_));

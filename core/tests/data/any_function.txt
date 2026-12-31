@@ -1186,3 +1186,43 @@ f(x+p)=f(x) ; g(x)=h(f(x)) ; g(x+p)=g(x)
 @diff(x) f(f(f(x)))=f'(f(f(x)))f'(x)
 @int(x,a,b)(f'(f(x))f'(x)) =f(f(b))-f(f(a))
 @int(x,a,b)(f'(f(x))f'(x)) =f(b)-f(a)
+I= @int(x,0,1)(f(x))
+J(u)= @int(x,0,1)(u'(x)^(2))
+J(f)= @int(x,0,1)(f(x)^(2))
+F(x)= @int(t,0,x)(f(t))
+g(x)=f(x)^(2)
+g(x)=f'(x)
+h(x)=f(x)g(x) ; k(x)=h(x)^(2)
+a_(n)= @int(x,0,1)(f(x)x^(n))
+a_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) cos nx)
+c= @int(x,0,1)(f(x))
+S(a)= @int(x,0,a)(f(x))
+m= @lim(h,0) ((f(a+h)-f(a))/(h))
+f(-x)=f(x) ; g(x)=f(x)+1
+f(-x)=f(x) ; g(a)= @int(x,-a,a)(f(x))
+f(-x)=f(x) ; F(x)= @int(t,0,x)(f(t))
+f'(x)=g(x) ; h(x)=f(x)g(x)
+f(0)=1 ; h(x)=f(x)e^(x)
+f(x+1)=f(x) ; g(x)=f(2x)
+f'=g ; h=fg
+{vec_E} =- @grad phi
+u= @div {vec_F}
+@div {vec_E} =rho
+{vec_B} = @rot {vec_A}
+f(-x)=f(x) ; {vec_B} = @rot {vec_A}
+@int(x,0,1)(f(x)) =I
+@int(x,a,b)(f(x)) =S
+@lim(h,0) ((f(a+h)-f(a))/(h))=m
+@int(x,0,1)(f(x)g(x)) =c
+y=f^(-1)(x)
+y= @int(t,0,x)(f(t))
+z=f(x)g(y)
+f(0)=1 ; f'(x)=f(x) ; f''(x)=-f(x)
+f'(x)=1 ; f'(x)=2
+@lap f=g ; @div (f @grad f)= @grad f* @grad f
+@lap f=g ; @div (f @grad f)= @grad f* @grad f+fg
+@lap f=g ; @lap ( @lap f)= @lap g
+@lap f=g ; @grad ( @lap f)=0
+@lap f=0 ; @div (f @grad f)= @grad f* @grad f
+f:ℝ→ℝ ; f(-x)=f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))
+f:ℝ→ℝ ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))

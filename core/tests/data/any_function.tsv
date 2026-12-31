@@ -1188,3 +1188,43 @@
 1186	決めた関数・場の条件	\frac{d}{dx}f(f(f(x)))=f'(f(f(x)))f'(x)	偽
 1187	決めた関数・場の条件	\int_{a}^{b} f'(f(x))f'(x)\,dx=f(f(b))-f(f(a))	真
 1188	決めた関数・場の条件	\int_{a}^{b} f'(f(x))f'(x)\,dx=f(b)-f(a)	偽
+1189	名前を決める行	I=\int_{0}^{1} f(x)\,dx	条件
+1190	名前を決める行	J(u)=\int_{0}^{1} u'(x)^{2}\,dx	条件
+1191	名前を決める行	J(f)=\int_{0}^{1} f(x)^{2}\,dx	条件
+1192	名前を決める行	F(x)=\int_{0}^{x} f(t)\,dt	条件
+1193	名前を決める行	g(x)=f(x)^{2}	条件
+1194	名前を決める行	g(x)=f'(x)	条件
+1195	名前を決める行	h(x)=f(x)g(x);;k(x)=h(x)^{2}	条件
+1196	名前を決める行	a_{n}=\int_{0}^{1} f(x)x^{n}\,dx	条件
+1197	名前を決める行	a_{n}=\frac{1}{\pi}\int_{-\pi}^{\pi} f(x)\cos nx\,dx	条件
+1198	名前を決める行	c=\int_{0}^{1} f(x)\,dx	条件
+1199	名前を決める行	S(a)=\int_{0}^{a} f(x)\,dx	条件
+1200	名前を決める行	m=\lim_{h\to 0}\frac{f(a+h)-f(a)}{h}	条件
+1201	名前を決める行	f(-x)=f(x);;g(x)=f(x)+1	条件
+1202	名前を決める行	f(-x)=f(x);;g(a)=\int_{-a}^{a} f(x)\,dx	条件
+1203	名前を決める行	f(-x)=f(x);;F(x)=\int_{0}^{x} f(t)\,dt	条件
+1204	名前を決める行	f'(x)=g(x);;h(x)=f(x)g(x)	条件
+1205	名前を決める行	f(0)=1;;h(x)=f(x)e^{x}	条件
+1206	名前を決める行	f(x+1)=f(x);;g(x)=f(2x)	条件
+1207	名前を決める行	f'=g;;h=fg	条件
+1208	名前を決める行	\mathbf{E}=-\nabla \phi	条件
+1209	名前を決める行	u=\nabla\cdot \mathbf{F}	条件
+1210	名前を決める行	\nabla\cdot \mathbf{E}=rho	条件
+1211	名前を決める行	\mathbf{B}=\nabla\times \mathbf{A}	条件
+1212	名前を決める行	f(-x)=f(x);;\mathbf{B}=\nabla\times \mathbf{A}	条件
+1213	名前を決める行	\int_{0}^{1} f(x)\,dx=I	条件
+1214	名前を決める行	\int_{a}^{b} f(x)\,dx=S	条件
+1215	名前を決める行	\lim_{h\to 0}\frac{f(a+h)-f(a)}{h}=m	条件
+1216	名前を決める行	\int_{0}^{1} f(x)g(x)\,dx=c	条件
+1217	名前を決める行	y=f^{-1}(x)	条件
+1218	名前を決める行	y=\int_{0}^{x} f(t)\,dt	条件
+1219	名前を決める行	z=f(x)g(y)	条件
+1220	名前を決める行	f(0)=1;;f'(x)=f(x);;f''(x)=-f(x)	条件
+1221	名前を決める行	f'(x)=1;;f'(x)=2	条件
+1222	名前を決める行	\Delta f=g;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f	偽
+1223	名前を決める行	\Delta f=g;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f+fg	真
+1224	名前を決める行	\Delta f=g;;\Delta (\Delta f)=\Delta g	真
+1225	名前を決める行	\Delta f=g;;\nabla (\Delta f)=0	偽
+1226	名前を決める行	\Delta f=0;;\nabla\cdot (f\nabla f)=\nabla f\cdot \nabla f	真
+1227	名前を決める行	f:\mathbb{R}→\mathbb{R};;f(-x)=f(x);;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	真
+1228	名前を決める行	f:\mathbb{R}→\mathbb{R};;\int_{-a}^{a} f(x)\,dx=2\int_{0}^{a} f(x)\,dx	偽

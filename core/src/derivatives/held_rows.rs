@@ -101,6 +101,11 @@ fn relation(parts: &[&str], own: &str) -> bool {
     point_letter(arg) && has(own) && !parts[1..].iter().any(|p| has(p))
 }
 
+/// 両辺が同じ関数の値 1 つずつの等式 $f(x)=-f(-x)$・$f(a)=f(b)$ か
+pub(super) fn relates(sides: &[&str]) -> bool {
+    relation(sides, "")
+}
+
 /// 一覧の行 `lines` を、定義などのふつうの行と、条件に分ける。`own` は読む行
 pub(super) fn split(lines: &[String], own: &str) -> (Vec<String>, Facts) {
     let (mut kept, mut out) = (Vec::new(), Facts::default());
