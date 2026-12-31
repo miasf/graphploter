@@ -1754,7 +1754,15 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - $\exists x,y\in\mathbb N\ x^2-61y^2=1$・$\min\{x\in\mathbb N\mid\exists y\in\mathbb N\ x^2-7y^2=1\}=8$ は連分数の周期から（`pell.rs`）。オイラーの定理 $\gcd(a,n)=1\Rightarrow a^{\varphi(n)}\equiv1\pmod n$ とフェルマーの小定理は、文の形から（`arithmetic.rs`）
   - $\forall a,b\in\mathbb Q\ (a+b\sqrt2=0\Rightarrow a=0\land b=0)$ は、根号の $\mathbb Q$ の上の 1 次独立で有理数の文に（`field_basis.rs`）。$\exists a,b\in\mathbb Z\ \forall x\ x^4+1=(x^2+ax+1)(x^2+bx+1)$ は係数を比べる（`identities.rs`）
   - $|\{(a,b,c)\in\mathbb N_0^3\mid a+2b+3c=6\}|=7$ は、動く範囲を右辺までに縮めて数える（`core/src/textbook/bounded_solutions.rs`）。写像 $f:\mathbb Z/6\mathbb Z\to\mathbb Z/6\mathbb Z,\ f(x)=2x$ の行の下の
-    $\ker f=\{0,3\}$・$|\ker f||\operatorname{Im}f|=6$ は、元を並べた集合に（`finite_groups.rs`）
+    $\ker f=\{0,3\}$・$|\ker f||\operatorname{Im}f|=6$ は、元を並べた集合に
+  - **剰余類への写像** $f:\mathbb Z\to\mathbb Z/4\mathbb Z,\ f(n)=\bar n$（$n\mapsto\bar n$・$[n]$・$f:G\to G$・宣言と式を別の行に書いた形も）の下の $f(5)=\bar1$・$\forall a,b\in\mathbb Z\ f(ab)=f(a)f(b)$・$(g\circ f)(7)=\bar1$ は、行き先の群の中の等号で比べる。
+    $\ker f=4\mathbb Z$・$\operatorname{im}f$・$f^{-1}(\{0\})$・$f(\mathbb Z)$ は集合に開く。整数の間の写像 $f(n)=3n$ の $f(\mathbb Z)=3\mathbb Z$・$\ker f=\{0\}$ も（`class_maps.rs`）
+  - **有限体** $\mathbb F_p$（$p$ は素数）の写像 $f:\mathbb F_7\to\mathbb F_7,\ f(x)=x^2$・個数 $\#\{(x,y)\in\mathbb F_5^2\mid x^2+y^2=1\}=4$・
+    $\forall(x,y)\in\mathbb F_3^2$・$\prod_{a\in\mathbb F_7\setminus\{0\}}a=-1$・多項式の行 $p(x)=\dots$ の下の $\exists a\in\mathbb F_7\ p(a)=0$ は、法 $p$ の中の等号で判定する
+  - 行列の核・像を動く $\forall v\in\ker A\ Av=0$・$\exists v\in\ker(A-2I)\ v\ne0$・$\forall y\in\operatorname{im}A\ y\cdot u=0$ は、$\mathbb R^n$ のベクトルを動く文に。宣言した写像 $T:\mathbb R^2\to\mathbb R^2$ の核・像も同じ（`kernel_ranges.rs`）
+  - **文字の入った集合の長さ・面積** $\forall a>0\ \mu([0,a])=a$・$\forall a,b>0\ \mu([0,a]\times[0,b])=ab$・$\lim_n\mu([0,\frac1n])=0$ と、
+    平行移動・拡大 $\forall t\in\mathbb R\ \mu(A+t)=\mu(A)$・$\forall c>0\ \mu(cA)=c\mu(A)$（`letter_measures.rs`。$\mu$ を決めた行があれば、その測度のまま）
+  - 曲面の行が 1 本だけなら、$EG-F^2=\dots$・$\frac{LN-M^2}{EG-F^2}$ の $E,F,G$・$L,M,N$ を、その曲面の第一・第二基本量と読む（行で決めた名前が優先）
   - 第 2 種スターリング数は $\left\{{n\atop k}\right\}$・`{n\brace k}`・`Bmatrix` のどれでも（`web/src/lib/stirlingBraces.ts`）
 - **数列と極限・集合の、教科書の書き方のままの行**（答えを確かめた 485 行の表は `core/tests/data/orders_limits_and_sets.tsv`。テストは `core/tests/orders_limits_and_sets.rs`）
   - 底が無理数の等比との比べ $\forall n\ge1\ F_n\le\left(\frac{1+\sqrt5}2\right)^{n-1}$ は、漸化式の係数が 0 以上なことを使う強い帰納法で（`core/src/judge/growth_bounds.rs`）。

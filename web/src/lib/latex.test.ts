@@ -2534,6 +2534,8 @@ check('弧長の分数', latexToText(String.raw`\oint_{|z|=2}\frac{|dz|}{|z-1|^2
 for (const [src, want] of [
   [String.raw`\sum_{x\in\mathbb F_5}x^2`, '@residue((@sumset(x;0<=x<=4)x^(2));5)'],
   [String.raw`\sum_{x\in\mathbb{F}_{7}^{\times}}\frac1x=0`, '@residue((@sumset(x;1<=x<=6)((1)/(x)));(0);7)'],
+  [String.raw`\prod_{a\in\mathbb F_7\setminus\{0\}}a=-1`, '@residue((@prodset(a;1<=a<=6)a);(-1);7)'],
+  [String.raw`\sum_{a\in\mathbb Z/6\mathbb Z\setminus\{0\}}a=3`, '@residue((@sumset(a;1<=a<=5)a);(3);6)'],
   [String.raw`\sum_{x\in\mathbb Z/6\mathbb Z}x`, '@residue((@sumset(x;0<=x<=5)x);6)'],
   [String.raw`\sum_{x\in\left(\mathbb Z/8\mathbb Z\right)^\times}x`, '@residue((@sumset(x;1<=x<=8,gcd(x,8)=1)x);8)'],
   [String.raw`\sum_{k\in\mathbb Z}\frac1{1+k^2}`, '@sumset(k;k∈ℤ)((1)/(1+k^(2)))'],

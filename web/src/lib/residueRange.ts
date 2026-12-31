@@ -6,8 +6,10 @@
 const RING = String.raw`\\mathbb\s*(?:\{\s*Z\s*\}|Z)\s*\/\s*(?:\{\s*)?(\d+)\s*(?:\}\s*)?\\mathbb\s*(?:\{\s*Z\s*\}|Z)`
 const UNITS = String.raw`\s*\^\s*(?:\{\s*)?(?:\\times|\\ast|\*)(?:\s*\})?`
 const FIELD = String.raw`\\mathbb\s*(?:\{\s*F\s*\}|F)\s*_\s*(?:\{\s*(\d+)\s*\}|(\d))`
+/** 0 を除いた `\setminus\{0\}` */
+const NONZERO = String.raw`\s*(?:\\setminus|\\smallsetminus|\\backslash)\s*(?:\\left)?\\\{\s*0\s*(?:\\right)?\\\}`
 const MEMBER = new RegExp(
-  String.raw`([a-z](?:\s*,\s*[a-z])*)\s*\\in\s*(?:${FIELD}(?!\d|\s*(?:\\left)?\[)(${UNITS})?|(?:\\left)?\(\s*${RING}\s*(?:\\right)?\)(${UNITS})|${RING})`,
+  String.raw`([a-z](?:\s*,\s*[a-z])*)\s*\\in\s*(?:${FIELD}(?!\d|\s*(?:\\left)?\[)(${UNITS}|${NONZERO})?|(?:\\left)?\(\s*${RING}\s*(?:\\right)?\)(${UNITS})|${RING}(${NONZERO})?)`,
   'g',
 )
 
@@ -47,13 +49,13 @@ export function residueSums(latex: string): { sides: string[]; modulus: number }
     const open = m.index + m[0].length - 1
     const end = close(latex, open)
     if (end < 0) return null
-    const inside = latex.slice(open + 1, end).replace(MEMBER, (all, names: string, f1, f2, funits, z1, zunits, z2) => {
+    const inside = latex.slice(open + 1, end).replace(MEMBER, (all, names: string, f1, f2, funits, z1, zunits, z2, znonzero) => {
       const n = Number(f1 ?? f2 ?? z1 ?? z2)
       const field = (f1 ?? f2) !== undefined
       if (!(n >= 2 && n <= 100000) || (field && !prime(n))) return all
       moduli.add(n)
-      if ((funits ?? zunits) === undefined) return `0\\le ${names}\\le ${n - 1}`
-      if (prime(n)) return `1\\le ${names}\\le ${n - 1}`
+      if ((funits ?? zunits ?? znonzero) === undefined) return `0\\le ${names}\\le ${n - 1}`
+      if (znonzero !== undefined || prime(n)) return `1\\le ${names}\\le ${n - 1}`
       return [`1\\le ${names}\\le ${n}`, ...names.split(',').map((v) => `\\gcd(${v.trim()},${n})=1`)].join(',')
     })
     out += latex.slice(from, open + 1) + inside

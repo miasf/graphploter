@@ -8316,6 +8316,10 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
       // 回転の全体 SO(2)。後ろの (2) は、O(2) と同じく中身の頭に残る（core/src/views/expansion/isotropy.rs が読む）
       special = true
       at = group(at + 1)
+    } else if (mapSet(toks, at) !== null) {
+      // 核・像 \ker f・\operatorname{im}(f)・\ker(A-2I)
+      special = true
+      at = mapSet(toks, at) as number
     } else if (/^\d+$/.test(t)) {
       // 0=∅ と決めたグラフの、集合としての数 ∀x∈3（文書 31 の LF7）
       special = true
@@ -8350,6 +8354,20 @@ function setRangeEnd(toks: Token[], k: number, pair: boolean): { end: number; op
     operators.push(next)
     at = skip(next + 1)
   }
+}
+
+/** toks[at] から、写像・行列の核か像 \ker f・\ker(A-2I)・\operatorname{im}f・\mathrm{Im}(f) が続いていれば、その名前か括弧までの終わりの位置 */
+function mapSet(toks: Token[], at: number): number | null {
+  let j = at + 1
+  if (toks[at] === '\\operatorname' || toks[at] === '\\mathrm') {
+    const word = /^\{(ker|Ker|im|Im|ran|range|Range)\}/.exec(toks.slice(j, j + 9).join(''))
+    if (!word) return null
+    j += toks.slice(j, j + 9).indexOf('}') + 1
+  } else if (toks[at] !== '\\ker' && toks[at] !== '\\Im') return null
+  while (SPACES.has(toks[j] ?? '')) j++
+  const group = bracketSpan(toks, j, ['('])
+  if (group) return isStatement(group.inner) ? null : group.next
+  return /^[A-Za-z]$/.test(toks[j] ?? '') || isNameCommand((toks[j] ?? '').slice(1)) ? j + 1 : null
 }
 
 /** toks[at] から、倍数の集合 6ℤ・2ℤ+1・1+2ℤ・nℤ が続いていれば、その終わりの位置（ℤ/6ℤ の形は [`residueClasses`]） */

@@ -786,9 +786,15 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let named = crate::derivatives::names(src, rows, params);
     let src = named.as_deref().unwrap_or(src);
     // 商の間の写像・位数・ℂ の商・組から作る数（views/quotient/sheet.rs）
-    // 剰余類の群の間の写像の核・像（textbook/finite_groups.rs）
-    let kernels = crate::textbook::finite_groups::open(src, rows);
-    let src = kernels.as_deref().unwrap_or(src);
+    // 剰余類の群の間の写像の値・核・像（textbook/class_maps.rs）
+    let ranged = crate::textbook::kernel_ranges::open(src, rows);
+    let src = ranged.as_deref().unwrap_or(src);
+    let sized = crate::textbook::letter_measures::open(src, rows, params);
+    let src = sized.as_ref().map_or(src, |m| m.0.as_str());
+    let placed = crate::textbook::coordinate_rows::open(src, rows, params);
+    let src = placed.as_ref().map_or(src, |m| m.0.as_str());
+    let mapped = crate::textbook::class_maps::open(src, rows, params);
+    let src = mapped.as_ref().map_or(src, |m| m.0.as_str());
     let divided = crate::views::quotient::sheet::open(src, rows, params)?;
     let src = divided.as_deref().unwrap_or(src);
     // 変数の属する所の宣言 (z,w)∈ℂ²（declare.rs）: 定義の表ができてから、描く行を実の座標の式に
@@ -804,6 +810,15 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
         (done, None) => done?,
     }
     own.iter().flat_map(|o| &o.notes).for_each(|n| crate::expand::add_note(n));
+    if let Some(note) = placed.as_ref().and_then(|m| m.1.as_ref()) {
+        crate::expand::add_note(note);
+    }
+    if let Some(name) = sized.as_ref().and_then(|m| m.1) {
+        crate::expand::add_note(&format!("長さで測りました（{} {}", crate::expand::screen_name(name.trim_matches(['{', '}'])), crate::textbook::letter_measures::NOTE));
+    }
+    if mapped.is_some_and(|m| m.1) {
+        crate::expand::add_note(crate::textbook::class_maps::NOTE);
+    }
     if let Some(c) = &chances {
         c.notes.iter().for_each(|n| crate::expand::add_note(n));
         also(Vec::new(), c.uses.clone());

@@ -1293,6 +1293,14 @@ impl<'a> Converter<'a> {
 
     /// 場合分け [`crate::functions::piece_index`] で選ばれる値の式。数だけの条件の符号が、どれも厳密に決まるときだけ
     fn chosen_piece<'e>(&mut self, args: &'e [Expr]) -> Option<&'e Expr> {
+        // 条件の余裕の小数（10⁻⁹）は、選んだ値の正確さに関わらない
+        let decimal = (self.decimal, self.literal_decimal);
+        let chosen = self.piece_by_signs(args);
+        (self.decimal, self.literal_decimal) = decimal;
+        chosen
+    }
+
+    fn piece_by_signs<'e>(&mut self, args: &'e [Expr]) -> Option<&'e Expr> {
         let whole = |e: &Expr| if let Expr::Num(v) = e { Some(*v as usize) } else { None };
         let mut pos = 0;
         while pos + 2 < args.len() {

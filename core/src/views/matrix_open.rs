@@ -311,8 +311,16 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
             sizes.of(&t).map(|s| s.1).filter(|n| *n >= 2)
         })
     };
-    for q in ["@forall(", "@exists("] {
-        let Some(at) = line.find(q) else { continue };
+    // 片側だけに行列のある等式・不等式 `Av=3v`・`Ax≠0`（0 を除いた範囲のとき）
+    let vector = |body: &str, v: &str| {
+        let matrix = |s: &str| s.chars().any(|c| c.is_ascii_uppercase() && sizes.of(&c.to_string()).is_some());
+        crate::views::set_of_sets::split(body, |c| matches!(c, '∧' | '∨' | '⇒' | '⇔')).iter().any(|p| match crate::views::set_of_sets::split(p, |c| matches!(c, '=' | '≠'))[..] {
+            [l, r] => matrix(l) != matrix(r) && acted(&format!(" {p}"), v).is_some(),
+            _ => false,
+        })
+    };
+    let heads = ["@forall(", "@exists("].into_iter().flat_map(|q| line.match_indices(q).map(move |(at, _)| (q, at)));
+    for (q, at) in heads {
         let rest = &line[at + q.len()..];
         let Some((v, after)) = rest.split_once('∈') else { continue };
         let single = v.chars().count() == 1 || v.starts_with("{vec_") && v.ends_with('}');
@@ -320,10 +328,10 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
         let Some(close) = tail.find(')').filter(|_| !tail.starts_with("∖⦃(")) else { continue };
         let body = &tail[close + 1..];
         // 数 x と行列の積 Ax は行列なので、x が行列に掛かって数になる x^⊤Ax・行列の値の等式だけ
-        if !body.contains(&format!("{v}^(T)")) {
+        if !body.contains(&format!("{v}^(T)")) && !(tail.starts_with("∖⦃0⦄") && vector(body, v)) {
             continue;
         }
-        if let Some(n) = acted(body, v) {
+        if let Some(n) = acted(&format!(" {body}"), v) {
             return Some(format!("{}{q}{v}∈{}{tail}", &line[..at], space(n)));
         }
     }
@@ -345,7 +353,7 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
 
 /// 行と定義の行を読み替える。直した定義の行（変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    const MARKS: [&str; 12] = ["{cond}", ",op)", ",F)", "{sigma}_", "nullity", "{kappa}", "{diag}", "p_(", "{mu_", "⊙", "⦄", "@forall("];
+    const MARKS: [&str; 13] = ["{cond}", ",op)", ",F)", "{sigma}_", "nullity", "{kappa}", "{diag}", "p_(", "{mu_", "⊙", "⦄", "@forall(", "@exists("];
     let marked = |l: &str| MARKS.iter().any(|m| l.contains(m));
     let all = || src.lines().chain(rows.iter().map(String::as_str));
     // 行列が 1 つも無い頁は、すぐ帰る
@@ -395,6 +403,10 @@ mod tests {
         assert_eq!(opened(a, "⦃(1,1)⦄^(⟂)"), "@span((1,1))^(⟂)");
         assert_eq!(opened(a, "V=⦃v∣Av=4v⦄"), "V=⦃v∣(v∈[-∞,∞]×[-∞,∞])∧(Av=4v)⦄");
         assert_eq!(opened(a, "@forall(x∈ℝ∖⦃0⦄) x^(T)Ax>0"), "@forall(x∈[-∞,∞]×[-∞,∞]∖⦃0⦄) x^(T)Ax>0");
+        assert_eq!(opened(a, "@exists(v∈ℝ∖⦃0⦄) Av=4v"), "@exists(v∈[-∞,∞]×[-∞,∞]∖⦃0⦄) Av=4v");
+        assert_eq!(opened(a, "@exists( {lambda} ∈ℝ) @exists(v∈ℝ∖⦃0⦄) Av= {lambda} v"), "@exists( {lambda} ∈ℝ) @exists(v∈[-∞,∞]×[-∞,∞]∖⦃0⦄) Av= {lambda} v");
+        assert_eq!(opened(a, "@forall(x∈ℝ∖⦃0⦄) Ax=xA"), "@forall(x∈ℝ∖⦃0⦄) Ax=xA");
+        assert_eq!(opened(a, "@forall(x∈ℝ) Ax=xA"), "@forall(x∈ℝ) Ax=xA");
         assert_eq!(opened(a, "@lpnorm(A,F)=2"), "sqrt(@tr((A)^(†)(A)))=2");
         assert_eq!(opened(a, "f(A)=@lpnorm(A,F)^(2)"), "f(A)=@lpnorm(A,F)^(2)");
         assert_eq!(opened(a, "@forall(x∈ℝ∖⦃0⦄) x^(2)>0"), "@forall(x∈ℝ∖⦃0⦄) x^(2)>0");

@@ -10031,7 +10031,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Implicit { prog, from: None, sides: Some(s), .. } if never_equal(s, prog, ctx, 3).is_some() => {
             b.kind = never_equal(s, prog, ctx, 3).unwrap_or_default();
         }
-        P::Implicit { prog, from: None, sides, .. } if identically_zero_3d(prog, dom) => {
+        P::Implicit { prog, from: None, sides, .. } if identically_zero_3d(prog, dom) || rounded_identity(sides.as_deref(), prog, ctx, 3) => {
             b.kind = if sides.as_deref().is_some_and(|s| cancelled_at(s, prog, ctx, grid_3d(dom))) { CANCELLED_KIND } else { IDENTITY_3D_KIND }.into();
             b.gpu3d_off = Some(String::new());
         }
@@ -10948,7 +10948,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = never_equal(s, prog, ctx, 2).unwrap_or_default();
         }
         // 恒等式（√x = √x・(x − 1)/(x − 1) = 1）: 定義される所の全体が解なので、領域として塗る（#206）
-        P::Implicit { prog, from: None, sides, .. } if identically_zero_2d(prog, dom) => {
+        P::Implicit { prog, from: None, sides, .. } if identically_zero_2d(prog, dom) || rounded_identity(sides.as_deref(), prog, ctx, 2) => {
             // f64 で 0 に見えても、高い精度では 0 でない（10²⁰ + y = 10²⁰ + x² の桁落ち。文書 21 の RD9）: 恒等式とせず、形は描かない
             // （f64 の値がどこでも 0 なので、曲線の点を作れない。描くのは文書 22）
             if sides.as_deref().is_some_and(|s| cancelled_2d(s, prog, ctx)) {
@@ -11494,6 +11494,26 @@ fn never_equal(sides: &[parser::Expr; 2], prog: &eval::Program, ctx: &Ctx, dims:
     // 差の向き（F = 左 − 右 か 右 − 左）は、式を立てた所による
     let sign = [1.0, -1.0].into_iter().find(|s| difference(*s))?;
     Some(format!("成り立たない（偽）。どの点でも、左辺 − 右辺 = {}", critical::num_text(gap * sign)))
+}
+
+/// 値が丸めの誤差で 0 から揺れる恒等式（$x^2-1=(x-1)(x+1)$・$\frac{x^2-1}{x-1}=x+1$）か。両辺の大きさに比べてどこでも小さい式だけを、式の計算で確かめる
+fn rounded_identity(sides: Option<&[parser::Expr; 2]>, prog: &eval::Program, ctx: &Ctx, dims: usize) -> bool {
+    /// 丸めの誤差とみなす、両辺の大きさとの比
+    const NOISE: f64 = 1e-9;
+    let Some(sides) = sides else { return false };
+    let (dom, n) = (ctx.dom, 5);
+    let at = |a: usize, k: usize| if a < dims { dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + [0.37, 0.61, 0.29][a]) / n as f64 } else { 0.0 };
+    let pts: Vec<[f64; 3]> = (0..n * n * if dims > 2 { n } else { 1 }).map(|k| [at(0, k % n), at(1, k / n % n), at(2, k / (n * n))]).collect();
+    let gaps = system::values_of(prog)(&pts);
+    if !gaps.iter().any(|v| v.is_finite()) || gaps.iter().any(|v| v.abs() > 1e-3) {
+        return false;
+    }
+    let shown = ctx.space.shown();
+    let vars: Vec<&str> = shown.iter().map(String::as_str).collect();
+    let params = ctx.space.with_hidden(ctx.params);
+    let Ok(side) = eval::Program::compile_with(&sides[0], &vars, &params) else { return false };
+    let small = |(v, l): (&f64, f64)| !v.is_finite() || !l.is_finite() || v.abs() <= NOISE * (1.0 + l.abs());
+    gaps.iter().zip(system::values_of(&side)(&pts)).all(small) && discrete::letters::proved(&sides[0], &sides[1], &shown[..], &[], &params)
 }
 
 /// 桁落ちで f64 の値がどこでも 0 になる陰関数の種類（文書 21 の RD9）

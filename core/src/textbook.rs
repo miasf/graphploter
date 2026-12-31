@@ -37,6 +37,10 @@
 //! | [`gluings`] | 別の行で決めたはり合わせの商 $X/{\sim}$（文書 42 の ST7） |
 //! | [`partitions`]・[`descents`] | 分割から決まる関係と、商の写像 $q(x)=[x]$・商の上の写像 $\bar f([x])=f(x)$（文書 42 の ST7） |
 //! | [`quantities`] | 直径・集合どうしの距離・振れ幅・関数の内積（文書 36 の RG4） |
+//! | [`class_maps`] | 剰余類の群の間の写像 $f:\mathbb Z\to\mathbb Z/n\mathbb Z$ の値・核・像・逆像 |
+//! | [`coordinate_rows`] | $x=r\cos\theta$ の行の下の $\frac{\partial(x,y)}{\partial(r,\theta)}$、記号のフーリエ変換 $\mathcal F[f](\xi)$ |
+//! | [`kernel_ranges`] | 行列の核・像を動く $\forall v\in\ker A$・$\exists y\in\operatorname{im}A$ |
+//! | [`letter_measures`] | 文字の入った集合の長さ $\forall a>0\ \mu([0,a])=a$・$\mu(A+t)$・$\mu(cA)$ |
 //! | [`residue_sets`] | 剰余の集合 $G=\mathbb Z/n\mathbb Z$ を動く文・部分集合・個数（文書 42 の ST4） |
 //! | [`layers`] | 層ケーキの積分 $\int_a^b\mu(\{f>t\})\,dt$（文書 36 の RG4） |
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
@@ -87,7 +91,11 @@ mod figures;
 mod again;
 mod arc_products;
 mod bounded_solutions;
-pub(crate) mod finite_groups;
+pub(crate) mod class_maps;
+pub(crate) mod coordinate_rows;
+pub(crate) mod kernel_ranges;
+pub(crate) mod letter_measures;
+mod finite_groups;
 pub(crate) mod braces;
 mod captures;
 pub(crate) mod class_sums;

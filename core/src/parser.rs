@@ -1366,8 +1366,8 @@ fn read_tokens(src: &str) -> Result<Vec<Token>, ParseError> {
                 let digits: String = chars[ds..i].iter().collect();
                 match out.last_mut() {
                     Some(Token { tok: Tok::Var(v), .. }) if !digits.is_empty() && v.chars().count() == 1 => {
-                        // w₁ は w と同じ座標（4次元目）
-                        if !(v == "w" && digits == "1") {
+                        // w₁ は w と同じ座標（4次元目）。w が ∀w∈ℝ² などで動く点なら、その 1 番目の成分
+                        if !(v == "w" && digits == "1") || point_w(&chars) {
                             v.push_str(&digits);
                         }
                     }
@@ -3716,6 +3716,19 @@ const GREEK_COEFFICIENTS: [&str; 24] = [
     "Gamma", "Delta", "Lambda", "Omega", "Phi", "ell", "hbar",
 ];
 
+/// w が量化の頭で点として動くか（`(w∈[-∞,∞]×[-∞,∞])`・`(w∈ℝ^(2))`）
+fn point_w(chars: &[char]) -> bool {
+    chars.windows(3).enumerate().filter(|(_, c)| *c == ['(', 'w', '∈']).any(|(k, _)| {
+        let mut depth = 0;
+        let set = chars[k..].iter().take_while(|c| {
+            depth += i32::from(matches!(c, '(' | '[' | '⦃')) - i32::from(matches!(c, ')' | ']' | '⦄'));
+            depth > 0
+        });
+        let set: Vec<char> = set.copied().collect();
+        set.contains(&'×') || set.windows(3).any(|c| c == ['ℝ', '^', '('])
+    })
+}
+
 /// 英字の名前がギリシャ文字か（添字の名前 `k_alpha` の見分け）
 pub(crate) fn is_greek_letter(name: &str) -> bool {
     GREEK_COEFFICIENTS.contains(&name) || (name.len() > 1 && is_coordinate_letter(name))
@@ -5864,6 +5877,14 @@ mod tests {
         assert_eq!(parse("sinx").unwrap(), a);
         assert!(matches!(parse("sinh(x)").unwrap(), Expr::Call(Func::Sinh, _)));
         assert!(matches!(parse("sin^2 x").unwrap(), Expr::Bin(BinOp::Pow, _, _)));
+    }
+
+    #[test]
+    fn components_of_a_moving_w() {
+        assert_eq!(parse("@forall(w∈[-∞,∞]×[-∞,∞]) w_1+w_2=w_2+w_1").map(|_| ()), parse("@forall(u∈[-∞,∞]×[-∞,∞]) u_1+u_2=u_2+u_1").map(|_| ()));
+        let read = |t: &str| super::point_w(&t.chars().collect::<Vec<_>>());
+        assert!(read("@forall(w∈[-∞,∞]×[-∞,∞]) w_1=0") && read("@exists(w∈ℝ^(3)) w_1=0"));
+        assert!(!read("w_1+x=0") && !read("@forall(w∈ℝ) w_1=0") && !read("@forall(w∈(0,∞)) x^(2)×w_1=0"));
     }
 
     #[test]

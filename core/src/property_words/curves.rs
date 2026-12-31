@@ -7,6 +7,7 @@
 //! | $\kappa(0)$・$\tau(0)$・$\forall t\ \kappa(t)=\dots$・$K(1,0)=\dots$（名前を略す） | 一覧に曲線・曲面の行が 1 本だけなら、その量 |
 //! | $K_X(u,v)$・$K(X)$（$X(u,v)=(\dots)$） | $\frac{LN-M^2}{EG-F^2}$ |
 //! | $H_X(u,v)$・$H(X)$ | $\frac{EN-2FM+GL}{2(EG-F^2)}$（法線は $X_u\times X_v$ の向き） |
+//! | $EG-F^2$・$\frac{LN-M^2}{EG-F^2}$（曲面の行が 1 本だけ） | $E=X_u\cdot X_u$ など、第一・第二基本量 |
 //! | $K_f(x,y)$・$H_f(x,y)$（$f(x,y)$ は数） | グラフ $(x,y,f(x,y))$ の量 |
 //!
 //! 引数の無い $\kappa(c)$ は、曲線の文字のままの式（等式なら、どの $t$ でも）。$H_f$ は、ほかの段がヘッセ行列と読むので、グラフの平均曲率は
@@ -35,7 +36,7 @@ fn quantity(name: &str) -> Option<(Quantity, &'static str)> {
 
 /// この段が見る字の並びがあるか
 pub(super) fn about(l: &str) -> bool {
-    ["{tau}", "{kappa_", "{tau_", "H_(", "{kappa}_", "{kappa} (", "{kappa}(", "tau_(", "tau (", "tau(", "K_(", "K(", "H("].iter().any(|h| l.contains(h))
+    ["EG", "LN", "{tau}", "{kappa_", "{tau_", "H_(", "{kappa}_", "{kappa} (", "{kappa}(", "tau_(", "tau (", "tau(", "K_(", "K(", "H("].iter().any(|h| l.contains(h))
 }
 
 /// 名前の付いた曲線・曲面の、量の式。引数 `at` が無ければ、決めた行の文字で
@@ -87,6 +88,50 @@ fn formula(sheet: &Sheet, q: Quantity, name: &str, at: Option<Vec<String>>) -> O
     }
 }
 
+/// 第一・第二基本量 $E,F,G$・$L,M,N$ を使う等式（曲面の行が 1 本だけで、どの字も決めていないとき）
+fn forms(sheet: &mut Sheet, t: &str) -> Option<String> {
+    let s = Scan::new(t).filter(|_| t.contains('=') && !t.contains(['@', '⦃', '∈']))?;
+    let used: Vec<(usize, char)> = (0..s.len_tokens()).filter_map(|k| match s.tok(k) {
+        Some(Tok::Var(v)) if matches!(v.as_str(), "E" | "F" | "G" | "L" | "M" | "N") && s.tok(k + 1) != Some(&Tok::LParen) => v.chars().next().map(|c| (k, c)),
+        _ => None,
+    }).collect();
+    let has = |c: char| used.iter().any(|u| u.1 == c);
+    // EG−F²・LN−M² の形（E だけの行は、名前 E の定義）
+    if !(has('E') && has('G') || has('L') && has('M') && has('N')) || used.iter().any(|u| { let n = u.1.to_string(); sheet.page.taken(&n) || sheet.page.function(&n).is_some() || sheet.bound(&n).is_some() }) {
+        return None;
+    }
+    let name = only(sheet, Quantity::Gauss, 2)?;
+    let (args, _) = sheet.page.function(&name)?;
+    let args = args.clone();
+    // ほかの文字は、曲面の 2 つの文字だけ
+    if (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if !args.contains(v) && !used.iter().any(|u| u.0 == k))) {
+        return None;
+    }
+    let f = crate::views::written(&name);
+    let p = args.iter().map(|a| crate::views::written(a)).collect::<Vec<_>>();
+    let d = |k: &str| format!("{f}_({k})({})", p.join(","));
+    let (u, v) = (d(&p[0]), d(&p[1]));
+    let second = |i: usize, j: usize| format!("(({}*({u}×{v}))/(abs({u}×{v})))", d(&format!("{}{}", p[i], p[j])));
+    let mut out = String::new();
+    let mut from = 0;
+    for (k, c) in &used {
+        out += &s.chars(from, s.start(*k));
+        out += &match c {
+            'E' => format!("({u}*{u})"),
+            'F' => format!("({u}*{v})"),
+            'G' => format!("({v}*{v})"),
+            'L' => second(0, 0),
+            'M' => second(0, 1),
+            _ => second(1, 1),
+        };
+        from = s.end(*k);
+    }
+    out += &s.from(used.last()?.0 + 1);
+    let shown = show(&name);
+    sheet.note(&format!("E, F, G・L, M, N は、{shown} の第一・第二基本量と読みました（E = {shown}_{0}·{shown}_{0} など）", p[0]));
+    Some(out)
+}
+
 /// 名前を略した $\kappa(0)$・$K(1,0)$ の、曲線・曲面。引数の数と成分の数が合う行が 1 本だけのとき
 fn only(sheet: &Sheet, q: Quantity, args: usize) -> Option<String> {
     let mut found: Vec<String> = sheet.page.lines.iter().filter_map(|l| crate::parser::definition_head(l)).map(|h| h.0).filter(|n| {
@@ -102,6 +147,9 @@ fn only(sheet: &Sheet, q: Quantity, args: usize) -> Option<String> {
 
 /// 行の中の短い書き方を、定義の式に
 pub(super) fn read(sheet: &mut Sheet, t: &str) -> Option<String> {
+    if let Some(x) = forms(sheet, t) {
+        return Some(x);
+    }
     if !about(t) {
         return None;
     }
