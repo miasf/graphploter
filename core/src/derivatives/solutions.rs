@@ -139,6 +139,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if constants.is_empty() && !several && !crate::property_words::not_solvable(line) {
         return Ok(None);
     }
+    // 決めた関数 f(x)=x² だけの等式は、図と「恒等式としては偽」の注（`views/identities.rs`）
+    if constants.is_empty() && !several && used.iter().all(|c| c.line.split('=').next().is_some_and(|h| h.contains('('))) {
+        return Ok(None);
+    }
     // 決めた式に無い文字（求める定数 k・作用素 D・δ・命令 S(f)）があれば、解の確かめではない
     let known = |n: &str| told.iter().any(|c| c.by == n || Scan::new(&c.body).is_some_and(|b| b.uses(n).next().is_some()));
     // 決めた式に無い定数 b の y''-(a+b)y'+aby=0 は、どの b でも成り立つときだけ答える（作用素 D や、求める k かもしれない）

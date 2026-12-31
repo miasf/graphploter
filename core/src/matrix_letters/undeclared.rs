@@ -126,6 +126,11 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
     if lines.iter().copied().chain([own]).any(|l| free.iter().any(|n| super::assumes(l, n))) {
         return None;
     }
+    // 仮定の行 N² = 0・A³ = I の下の行も
+    let given = |l: &str| l.split_once('=').is_some_and(|(a, b)| matches!(b.trim(), "0" | "O" | "I" | "-I") && free.iter().any(|n| crate::generic::uses(a, n)));
+    if others().any(|l| given(l)) {
+        return None;
+    }
     // 微分だけの項 dU/dt = A(t)U・関数の形 U(t) の U は、求める関数か、ほかの行の解
     let sought = |n: &String| {
         s.uses(n).any(|k| {
