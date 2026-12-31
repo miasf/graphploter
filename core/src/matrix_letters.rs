@@ -215,10 +215,27 @@ thread_local! {
     static DECLARED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// 描く行が、宣言した行列の仮定の行（`A^(2)=I`）なら、その文と文字
     static ASSUMED: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+    /// 宣言から ∀ を付けた行
+    static HEADED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 行の頭の ∀ が、書いてあったのでなく、宣言から付けたものか
+pub(crate) fn headed(source: &str) -> bool {
+    HEADED.with(|h| h.borrow().iter().any(|r| r.trim() == source.trim()))
 }
 
 /// 宣言の行を除いた式の一覧。描く行が宣言した文字の文なら、∀ を付けた文に直す。宣言が無ければ None
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
+    let before = rows.to_vec();
+    let out = opened(src, rows, params);
+    if !rows.is_empty() {
+        let new = rows.iter().zip(&before).filter(|(r, b)| r.starts_with("@forall(") && !b.trim_start().starts_with("@forall(")).map(|(r, _)| r.clone()).collect();
+        HEADED.with(|h| *h.borrow_mut() = new);
+    }
+    out
+}
+
+fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     ASSUMED.with(|a| a.take());
     // 行を読む中から、定義だけでもう一度呼ばれたときは、覚えたまま
     if !rows.is_empty() {

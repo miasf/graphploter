@@ -273,6 +273,11 @@ fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Pl
     out
 }
 
+/// 倍精度で書けない桁の数 $1.00000000000000001$ があるか（式にすると丸まる）
+fn long_literal(source: &str) -> bool {
+    source.split(|c: char| !c.is_ascii_digit() && c != '.').any(|n| n.bytes().filter(u8::is_ascii_digit).count() > 15)
+}
+
 /// $\forall x\in\dots\ (l=r)$ の等式が、式のまま 0 と示せるか（$J_0'=-J_1$ など。$\Rightarrow$ の右の等式が、条件なしで成り立つときも）
 fn exact_identity(f: &Formula, params: &Params) -> bool {
     use crate::exact::vanish::{self, Zero};
@@ -309,7 +314,7 @@ fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot,
                 return report(Answer::Known(false, at.into_iter().map(|(v, x)| (v, told(&Given::Exact(x)))).collect()), &used, params);
             }
             // 特殊関数・微分のある等式は、式のまま簡約して 0 になるか
-            None if exact_identity(&f, params) => Answer::Known(true, Vec::new()),
+            None if !long_literal(source) && exact_identity(&f, params) => Answer::Known(true, Vec::new()),
             None => answer,
         },
         known => known,

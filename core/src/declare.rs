@@ -471,12 +471,18 @@ pub(crate) fn original_line(source: &str) -> Option<String> {
     WRITTEN.with(|w| w.borrow().iter().find(|x| x.0 == source).map(|x| x.1.clone()))
 }
 
-/// 宣言の行 `A,B∈ℝ` が、文字 `n` を宣言しているか
+/// 宣言の行 `A,B∈ℝ`・`A∈M_2(ℝ),c∈ℝ` が、文字 `n` を数の集合の文字と宣言しているか
 pub(crate) fn mentions(line: &str, n: &str) -> bool {
-    line.split('∈').rev().skip(1).any(|left| {
-        // 前の宣言の集合が残る `ℝ,B`
-        left.split(',').any(|v| v.trim() == n)
-    }) && !line.contains(['@', '⦃', '=', '⇒'])
+    if line.contains(['@', '⦃', '=', '⇒']) {
+        return false;
+    }
+    let parts: Vec<&str> = line.split('∈').collect();
+    parts.windows(2).any(|w| {
+        // `M_n(ℝ),c` の M_n(ℝ) は前の宣言の集合
+        let set = w[1].trim();
+        let number = set.starts_with(['ℝ', 'ℂ', 'ℚ', 'ℤ', 'ℕ', '[', '(']) && !set.starts_with("ℝ^") && !set.starts_with("ℂ^");
+        number && w[0].split(',').any(|v| v.trim() == n)
+    })
 }
 
 /// 書き直した行の、画面が渡した文（[`everywhere`](crate::equation) が ∀ の文にするとき）

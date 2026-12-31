@@ -15,6 +15,16 @@ use crate::parser::{Rel, Tok};
 thread_local! {
     /// 頭に ∀ を付けた行と、行列と読んだ文字
     static READ: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    /// 行の文でなく、ほかの文の一部（写像を決める条件など）を読んでいるか
+    static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 写像を決める条件 $B=v(A)\iff AB=I\land BA=I$ の右側のように、大文字の意味がもう決まっている文を読む
+pub(crate) fn settled_letters<T>(run: impl FnOnce() -> T) -> T {
+    let before = INSIDE.replace(true);
+    let out = run();
+    INSIDE.set(before);
+    out
 }
 
 /// 行列と読んだ行なら、断りの文
@@ -50,6 +60,9 @@ fn capital(n: &str) -> bool {
 /// 宣言の無い大文字の行
 pub(super) fn open(lines: &[&str], rows: &mut [String], params: &Params) {
     READ.with(|r| r.take());
+    if INSIDE.get() {
+        return;
+    }
     for row in rows.iter_mut() {
         if let Some((text, names)) = stated(lines, row.trim(), params) {
             READ.with(|r| *r.borrow_mut() = Some((text.clone(), names)));
@@ -93,6 +106,10 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
         if matches!(v.as_str(), "I" | "O") {
             unit |= v == "I";
             continue;
+        }
+        // 行列の関数 f(X)=\det X の値がある式は、その微分・値の道
+        if k >= 2 && s.tok(k - 1) == Some(&Tok::LParen) && matches!(s.tok(k - 2), Some(Tok::Var(f)) if others().any(|l| l.trim_start().starts_with(&format!("{f}(")))) {
+            return None;
         }
         // f(x) の形の関数・確率 P(A)・添字の付いた名前・プライム
         if matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub)) || matches!(v.as_str(), "E" | "P" | "V" | "D" | "W") && s.tok(k + 1) == Some(&Tok::LParen) {

@@ -591,7 +591,6 @@ y=Cx+C^(2) ; y=xy'(x)+y'^(2)
 y=Cx+C^(2) ; y=xy'(x)-y'^(2)
 y=-((x^(2))/(4)) ; y=xy'(x)+y'^(2)
 y=e^(ax) ; y''-(a+b)y'+aby=0
-y=e^(ax) ; y''+(a+b)y'+aby=0
 y=xe^(ax) ; y''-2ay'+a^(2)y=0
 y=xe^(ax) ; y''-2ay'-a^(2)y=0
 q(t)=e^(- {gamma} t) cos ( {omega} t) ; q''+2 {gamma} q'+( {gamma} ^(2)+ {omega} ^(2))q=0

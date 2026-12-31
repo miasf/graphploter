@@ -115,7 +115,7 @@ pub(super) fn value(map: &Map, kind: Kind, args: &[String], sheet: &[String], pa
             let mut body = [map.body.clone()];
             let mut inside = params.clone();
             inside.retain(|n, _| *n != map.value && !map.args.contains(n));
-            with_sheet(&inner, &mut body, &inside, |b| in_space(map, &given, args, &b[0], &inside))?
+            crate::matrix_letters::undeclared::settled_letters(|| with_sheet(&inner, &mut body, &inside, |b| in_space(map, &given, args, &b[0], &inside)))?
         }
     }
 }

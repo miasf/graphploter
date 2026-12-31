@@ -139,6 +139,13 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if constants.is_empty() && !several && !crate::property_words::not_solvable(line) {
         return Ok(None);
     }
+    // 決めた式に無い文字（求める定数 k・作用素 D・δ・命令 S(f)）があれば、解の確かめではない
+    let known = |n: &str| told.iter().any(|c| c.by == n || Scan::new(&c.body).is_some_and(|b| b.uses(n).next().is_some()));
+    // 決めた式に無い定数 b の y''-(a+b)y'+aby=0 は、どの b でも成り立つときだけ答える（作用素 D や、求める k かもしれない）
+    let stray = constants.iter().any(|n| !known(n));
+    if constants.iter().any(|n| !known(n) && !n.starts_with(|c: char| c.is_ascii_lowercase()) || moves(&s, n)) || line.contains('δ') || line.contains("{delta}") {
+        return Ok(None);
+    }
     let Some(names) = Scan::new(&text).map(|t| t.names()) else { return Ok(None) };
     let letters: Vec<String> = std::iter::once(first.by.clone()).chain(names.into_iter().filter(|n| *n != first.by && !settled(n) && !matches!(n.as_str(), "e" | "i" | "pi"))).collect();
     let bodies: Vec<String> = told.iter().map(|c| c.body.clone()).collect();
@@ -162,6 +169,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         }
     }
     let kind = match broken {
+        Some(_) if stray => return Ok(None),
         Some(why) => format!("成り立たない（偽）。一覧の {shown} は、この式を満たしません。{why}"),
         None if open => return Ok(None),
         None => format!("成り立つ（真）。一覧の {shown} を入れると、値が決まるどの {} でも左右が等しくなります", letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、")),
@@ -205,7 +213,7 @@ fn field(l: &str) -> Option<Field> {
 /// 片側が数だけの $u_x=0,\ u_y=0$ は点を求める連立方程式なので、読まない
 pub(super) fn partial(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let line = line.trim();
-    if !line.contains('=') || !line.contains("_(") && !line.contains("@diff(") || line.contains(|c| LOGIC.contains(c)) || line.starts_with("@forall") {
+    if !line.contains('=') || !line.contains("_(") && !line.contains("@diff(") || line.contains(|c| LOGIC.contains(c)) || line.starts_with("@forall") || defining(line, sheet) {
         return Ok(None);
     }
     let given: Vec<Field> = sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line && !l.contains(|c| LOGIC.contains(c))).filter_map(field).collect();
@@ -283,6 +291,10 @@ pub(super) fn partial(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let letters: Vec<String> = first.args.iter().chain(&constants).cloned().collect();
+    // {mle}(f) のような命令の名前は、定数でない
+    if constants.iter().any(|n| crate::expand::screen_name(n).chars().filter(|c| c.is_alphabetic()).count() > 1 && !n.contains('_')) {
+        return Ok(None);
+    }
     let extra = |t: &str| Scan::new(t).is_none_or(|s| s.names().iter().any(|n| !letters.contains(n) && !settled(n)));
     if sides.iter().any(|(_, t)| extra(t)) {
         return Ok(None);

@@ -208,6 +208,10 @@ fn member(line: &str, sheet: &Sheet) -> Option<String> {
     let digits = rest.chars().take_while(char::is_ascii_digit).count();
     let x = rest.get(digits..)?.trim().strip_prefix('(')?.strip_suffix(')')?.trim();
     let own = sheet.lines.iter().any(|l| l.trim_start().starts_with(&format!("{head}_(")) && l.contains('=') && l.trim() != line);
+    // この行も一覧に入っていれば、「P_2 の定義」と、族の式と合うかの注（今までの道）
+    if sheet.others.iter().any(|l| l.trim() == line) {
+        return None;
+    }
     // 族の行が無ければ、T_1(x)=x は T_1 を決める行
     if digits == 0 || head.chars().count() != 1 || x.chars().count() != 1 || !own || sheet.params.contains_key(x) {
         return None;

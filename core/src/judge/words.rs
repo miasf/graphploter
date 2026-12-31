@@ -2064,10 +2064,28 @@ pub(crate) fn heads(f: &Formula, params: &crate::eval::Params) -> Option<(Letter
     let size = match fixed {
         Some(n) if (1..=4).contains(&n) => Size::Fixed(n),
         Some(_) => return None,
-        None if crate::expand::is_defined(&size) => return None,
+        // 整数でないスライダーは、大きさにならない
+        None if crate::expand::is_defined(&size) || params.contains_key(&size) => return None,
         None => Size::Letter(size),
     };
     Some((letters, size, f.clone()))
+}
+
+/// 決めていない行列の文字だけの逆行列 $A^{-1}$・$(AB)^{-1}$ があるか（零行列を入れると、値が無い）
+fn inverts(f: &Formula, letters: &Letters) -> bool {
+    let hit = Cell::new(false);
+    fn bare(e: &Expr, letters: &Letters) -> bool {
+        match e {
+            Expr::Var(n) => letters.matrices.contains(n),
+            Expr::Bin(BinOp::Mul, a, b) => bare(a, letters) && bare(b, letters),
+            _ => false,
+        }
+    }
+    let _ = f.rewrite_exprs(&|e| {
+        hit.set(hit.get() || matches!(e, Expr::Bin(BinOp::Pow, a, k) if whole(k).is_some_and(|k| k < 0) && bare(a, letters)));
+        None
+    });
+    hit.get()
 }
 
 /// 逆行列・指数関数・微分・極限のある文（成分に直すと式が大きくなる）
@@ -2151,6 +2169,15 @@ pub(crate) fn row(source: &str, f: &Formula, params: &crate::eval::Params, late:
     letters.numbers.extend(loose);
     let face = || letters.matrices.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
     let answer = told(&body, &letters, &size, params, true, refute);
+    // 書いてある ∀A∈M_2(ℝ) は、逆行列の無い A も入るので、値の無いことを言う今までの道へ
+    if matches!((&answer, &size), (Some(t), Size::Fixed(_)) if t.truth && t.partial) && !crate::matrix_letters::headed(source) {
+        // 仮定の無い等式なら、逆行列の無い A で値が無いことは、もう分かっている
+        if matches!(body, Formula::Chain(_)) && inverts(&body, &letters) {
+            crate::expand::set_kind("真か偽か、この方法では決められません（式の値が無い行列（逆行列の無い行列など）があるので、すべてで成り立つとは言えません）".into());
+            return Some(Ok(crate::equation::Plot::Multi(Vec::new())));
+        }
+        return None;
+    }
     let mut kind = match (&answer, &size) {
         (Some(t), _) if t.truth => {
             let both = if t.partial { "両辺が決まる" } else { "" };

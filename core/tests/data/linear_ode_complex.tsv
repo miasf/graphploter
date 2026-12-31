@@ -62,7 +62,7 @@
 59	文字	X=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX	真	方向微分
 60	文字	X=\begin{pmatrix}1&2\\3&4\end{pmatrix};;H=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\lim_{t\to0}\frac{(X+tH)^2-X^2}t=2XH	偽	可換でない
 61	文字	\forall A,B\in M_2(\mathbb R)\ (A+B)^2=A^2+2AB+B^2	偽	可換でない
-62	文字	\forall A,B\in M_2(\mathbb R)\ (AB)^{-1}=B^{-1}A^{-1}	真	両辺が決まるとき
+62	文字	\forall A,B\in M_2(\mathbb R)\ (AB)^{-1}=B^{-1}A^{-1}	真?	逆行列の無い A・B も範囲に入る
 63	文字	\forall A,B\in M_2(\mathbb R)\ \operatorname{tr}(AB)=\operatorname{tr}(BA)	真	巡回
 64	文字	\forall A,B,C\in M_2(\mathbb R)\ \operatorname{tr}(ABC)=\operatorname{tr}(BCA)	真	巡回
 65	文字	\forall A,B,C\in M_2(\mathbb R)\ \operatorname{tr}(ABC)=\operatorname{tr}(ACB)	偽	巡回でない
@@ -513,8 +513,8 @@
 508	微分方程式	W(f,g)=fg'-f'g;;W(e^x,e^{2x})=-e^{3x}	偽	符号
 509	微分方程式	W(e^x,xe^x)=e^{2x}	真	標準の記号
 510	微分方程式	W(e^x,xe^x)=xe^{2x}	偽	標準の記号
-511	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=f(x)g'(x)-f'(x)g(x);;W(x)=1	真	関数の行
-512	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=1	真	行列式
+511	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=f(x)g'(x)-f'(x)g(x);;W(x)=1	真?	関数の行
+512	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=1	真?	行列式
 513	微分方程式	f(x)=\cos x;;g(x)=\sin x;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W(x)=0	偽?	独立
 514	微分方程式	f(x)=x;;g(x)=x^2;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W'(x)=\frac2xW(x)	真	アーベル W=x²
 515	微分方程式	f(x)=x;;g(x)=x^2;;W(x)=\begin{vmatrix}f(x)&g(x)\\f'(x)&g'(x)\end{vmatrix};;W'(x)=-\frac2xW(x)	恒等式でない	符号
@@ -596,317 +596,316 @@
 591	微分方程式	y(x)=Cx+C^2;;y(x)=xy'(x)-y'(x)^2	偽	符号
 592	微分方程式	y(x)=-\frac{x^2}4;;y(x)=xy'(x)+y'(x)^2	真	クレーローの特異解
 593	微分方程式	y=e^{ax};;y''-(a+b)y'+aby=0	真	特性方程式
-594	微分方程式	y=e^{ax};;y''+(a+b)y'+aby=0	偽	符号
-595	微分方程式	y=xe^{ax};;y''-2ay'+a^2y=0	真	重解
-596	微分方程式	y=xe^{ax};;y''-2ay'-a^2y=0	偽	符号
-597	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+(\gamma^2+\omega^2)q=0	真	減衰振動
-598	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+\omega^2q=0	偽	振動数
-599	微分方程式	x(t)=e^t;;y(t)=e^t;;x'=y\land y'=x	真	連立
-600	微分方程式	x(t)=e^{-t};;y(t)=-e^{-t};;x'=y\land y'=x	真	連立
-601	微分方程式	x(t)=e^{2t};;y(t)=e^t;;x'=y\land y'=x	偽	連立
-602	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}t\\1\end{pmatrix};;x'(t)=Ax(t)	真	ジョルダンの解
-603	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}1\\t\end{pmatrix};;x'(t)=Ax(t)	偽	入れ替え
-604	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&t\\0&1\end{pmatrix}	真	行列の指数
-605	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	t が落ちる
-606	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+X(t)B	真	シルベスター
-607	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+BX(t)	偽	積の順
-608	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X(0)=C	真	初期値
-609	微分方程式	A\in M_n(\mathbb R);;X(t)=e^{tA};;X''(t)=A^2X(t)	真	2 階
-610	微分方程式	A\in M_n(\mathbb R);;A^T=-A;;X(t)=e^{tA};;X(t)^TX(t)=I	真	交代行列の指数は直交
-611	微分方程式	A\in M_n(\mathbb R);;A^T=A;;X(t)=e^{tA};;X(t)^TX(t)=I	偽	対称
-612	微分方程式	W(x,x^2,x^3)=2x^3	真	3 つの関数
-613	微分方程式	W(x,x^2,x^3)=x^3	偽	3 つの関数
-614	微分方程式	W(1,x,x^2)=2	真	多項式
-615	微分方程式	W(\sin x,2\sin x)=0	真	従属
-616	微分方程式	W(\sin x,\cos x)=0	偽	独立
-617	微分方程式	W(e^{ax},e^{bx})=(b-a)e^{(a+b)x}	真	文字の指数
-618	微分方程式	W(e^{ax},e^{bx})=(a-b)e^{(a+b)x}	偽	符号
-619	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-pW	真	アーベル・名前違い
-620	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-qW	偽	q でない
-621	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)+p(x)W(x)=0	真	移項した形
-622	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)-p(x)W(x)=0	偽	符号
-623	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)-J_{n+1}(x))	真	微分
-624	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)+J_{n+1}(x))	偽	微分
-625	微分方程式	xJ_n'(x)=nJ_n(x)-xJ_{n+1}(x)	真	微分
-626	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n-1}(x)	真	べきを掛けた
-627	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n+1}(x)	偽	番号
-628	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2-n^2)J_n(x)=0	真	方程式
-629	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2+n^2)J_n(x)=0	偽	符号
-630	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)-nP_{n-1}(x)	真	ボネ
-631	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)+nP_{n-1}(x)	偽	符号
-632	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n(n+1)P_n(x)=0	真	ルジャンドル
-633	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n^2P_n(x)=0	偽	固有値
-634	微分方程式	P_{n+1}'(x)-P_{n-1}'(x)=(2n+1)P_n(x)	真	漸化式
-635	微分方程式	H_{n+1}(x)=2xH_n(x)-2nH_{n-1}(x)	真	漸化式
-636	微分方程式	H_n'(x)=2nH_{n-1}(x)	真	微分
-637	微分方程式	H_n'(x)=nH_{n-1}(x)	偽	2 が落ちる
-638	微分方程式	H_n''(x)-2xH_n'(x)+2nH_n(x)=0	真	エルミート
-639	微分方程式	\forall n\in\mathbb N\ H_n''(x)-2xH_n'(x)+nH_n(x)=0	偽	固有値
-640	微分方程式	xL_n''(x)+(1-x)L_n'(x)+nL_n(x)=0	真	ラゲール
-641	微分方程式	xL_n''(x)+(1-x)L_n'(x)-nL_n(x)=0	偽	符号
-642	微分方程式	(1-x^2)T_n''(x)-xT_n'(x)+n^2T_n(x)=0	真	チェビシェフ
-643	微分方程式	T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)	真	漸化式
-644	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-\infty}^\infty H_m(x)H_n(x)e^{-x^2}\,dx=0\right)	真	直交
-645	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=1\right)	偽	直交
-646	微分方程式	m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=0	真	量化なし
-647	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=1	真	ラゲール
-648	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=n	偽	ラゲール
-649	微分方程式	J_1'(x)=J_0(x)-\frac{J_1(x)}x	真	番号が数
-650	微分方程式	J_1'(x)=J_0(x)+\frac{J_1(x)}x	恒等式でない	符号
-651	微分方程式	\forall x>0\ J_0''(x)+\frac1xJ_0'(x)+J_0(x)=0	真	方程式
-652	微分方程式	y(x)=\int_0^xe^{-a(x-s)}f(s)\,ds;;y'+ay=f(x)\land y(0)=0	真	初期値つき
-653	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=f(x)	真	くり返しの積分
-654	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=xf(x)	偽	くり返しの積分
-655	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=f(t)	真	定数変化法
-656	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=\omega f(t)	偽	係数
-657	微分方程式	y(t)=\int_0^t\sinh(t-s)g(s)\,ds;;y''(t)-y(t)=g(t)	真	双曲線
-658	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)-sg(0)-g'(0)	真	和
-659	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)+sg(0)+g'(0)	偽	符号
-660	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-s^2f(0)-sf'(0)-f''(0)	真	3 階
-661	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-f(0)-sf'(0)-s^2f''(0)	偽	3 階
-662	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s-a)^2}	真	変換
-663	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s+a)^2}	偽	符号
-664	微分方程式	\mathcal L[\sin\omega t](s)=\frac{\omega}{s^2+\omega^2}	真	変換
-665	微分方程式	\mathcal L[\sin\omega t](s)=\frac{s}{s^2+\omega^2}	偽	変換
-666	微分方程式	W(f,g)=fg'-f'g;;W(x^2,x^3)=x^4	真	関数の行
-667	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1-\ln x	真	名前違い
-668	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1+\ln x	偽	名前違い
-669	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+9y=0	解	重根
-670	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+8y=0	解でない	係数違い
-671	微分方程式	y=\tan x;;y'=1+y^2	解	リッカチ
-672	微分方程式	y=\tan x;;y'=1-y^2	解でない	符号
-673	微分方程式	y=x^2;;x^2y''-2xy'+2y=0	解	オイラー
-674	微分方程式	y=x^2;;x^2y''-2xy'+3y=0	解でない	係数違い
-675	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=c^2u_{xx}	真	波動方程式
-676	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=cu_{xx}	偽	c と c²
-677	微分方程式	u(x,t)=e^{-k^2t}\sin kx;;u_t=u_{xx}	真	熱方程式
-678	微分方程式	u(x,t)=e^{-kt}\sin kx;;u_t=u_{xx}	偽	k と k²
-679	微分方程式	\mathcal L[t^2](s)=\frac{2}{s^3}	真	t^n
-680	微分方程式	\mathcal L[t^2](s)=\frac{1}{s^3}	偽	2!
-681	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s-a)^2}	真	ずらし
-682	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s+a)^2}	偽	符号
-683	微分方程式	u(x,t)=\sin kx\cos ckt;;u_{tt}=c^2u_{xx}\land u(x,t)=\sin kx\cos ckt	真	定義どおり
-684	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=D\frac{\partial^2u}{\partial x^2}	真	拡散方程式
-685	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=-D\frac{\partial^2u}{\partial x^2}	偽	符号
-686	微分方程式	u(x,y)=\sinh ky\sin kx;;u_{xx}+u_{yy}=0	真	ラプラス方程式
-687	微分方程式	u(x,y)=\cosh ky\sin 2kx;;u_{xx}+u_{yy}=0	偽	k²−4k²
-688	微分方程式	v(s,t)=e^{as+bt};;v_{st}=ab\,v	真	混合の偏微分
-689	微分方程式	v(s,t)=e^{as+bt};;v_{st}=(a+b)v	偽	ab と a+b
-690	微分方程式	\psi(x,t)=Ae^{i(kx-\omega t)};;i\psi_t=\omega\psi	真?	平面波
-691	微分方程式	y(x)=\frac{1}{C-x};;y'(x)=y(x)^2	解	変数分離
-692	微分方程式	y(x)=\frac{1}{C+x};;y'(x)=y(x)^2	解でない	符号
-693	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)-m^2y(x)=0	真	オイラー
-694	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)+m^2y(x)=0	偽	符号
-695	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1-\frac{y(x)}{K}\right)	真	ロジスティック
-696	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1+\frac{y(x)}{K}\right)	偽	符号
-697	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=-y(t)\land y'(t)=x(t)	真	回転
-698	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=y(t)\land y'(t)=x(t)	偽	符号
-699	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=I	真	指数関数
-700	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=-AX(t)	偽	符号
-701	微分方程式	\int_{-1}^1P_2(x)P_3(x)dx=0	真	直交
-702	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac25	真	2/(2n+1)
-703	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac23	偽	2/(2n+1)
-704	微分方程式	\int_{-\infty}^\infty H_1(x)H_3(x)e^{-x^2}dx=0	真	直交
-705	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=8\sqrt\pi	真	2^n n! √π
-706	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=4\sqrt\pi	偽	2^n n! √π
-707	微分方程式	y(x)=Ce^{-x};;y'(x)+y(x)=0\land y(0)=1	偽	C=1 だけ
-708	微分方程式	y(x)=\sqrt x;;2y(x)y'(x)=1	解	x>0
-709	微分方程式	y(x)=\ln|x|;;xy'(x)=1	解	x≠0
-710	微分方程式	y(x)=\ln|x|;;xy'(x)=-1	解でない	符号
-711	微分方程式	y(x)=a^x;;y'(x)=y(x)\ln a	真	a>0
-712	微分方程式	y(x)=a^x;;y'(x)=xa^{x-1}	偽	べきの微分ではない
-713	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega^2y(x)=0	真	位相つき
-714	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega y(x)=0	偽	ω と ω²
-715	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=x	解	曲線族
-716	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=-x	解でない	符号
-717	微分方程式	y(x)=J_1(x);;x^2y''(x)+xy'(x)+(x^2-1)y(x)=0	解	ν=1
-718	微分方程式	J_n'(x)=\frac{J_{n-1}(x)-J_{n+1}(x)}{2}	真	漸化式
-719	微分方程式	J_n'(x)=\frac{J_{n-1}(x)+J_{n+1}(x)}{2}	偽	符号
-720	微分方程式	I_n'(x)=\frac{I_{n-1}(x)+I_{n+1}(x)}{2}	真	変形ベッセル
-721	微分方程式	I_n'(x)=\frac{I_{n-1}(x)-I_{n+1}(x)}{2}	偽	変形ベッセル
+594	微分方程式	y=xe^{ax};;y''-2ay'+a^2y=0	真	重解
+595	微分方程式	y=xe^{ax};;y''-2ay'-a^2y=0	偽	符号
+596	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+(\gamma^2+\omega^2)q=0	真	減衰振動
+597	微分方程式	q(t)=e^{-\gamma t}\cos(\omega t);;q''+2\gamma q'+\omega^2q=0	偽	振動数
+598	微分方程式	x(t)=e^t;;y(t)=e^t;;x'=y\land y'=x	真	連立
+599	微分方程式	x(t)=e^{-t};;y(t)=-e^{-t};;x'=y\land y'=x	真	連立
+600	微分方程式	x(t)=e^{2t};;y(t)=e^t;;x'=y\land y'=x	偽	連立
+601	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}t\\1\end{pmatrix};;x'(t)=Ax(t)	真	ジョルダンの解
+602	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;x(t)=e^{2t}\begin{pmatrix}1\\t\end{pmatrix};;x'(t)=Ax(t)	偽	入れ替え
+603	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&t\\0&1\end{pmatrix}	真	行列の指数
+604	微分方程式	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;e^{tA}=e^{2t}\begin{pmatrix}1&1\\0&1\end{pmatrix}	偽	t が落ちる
+605	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+X(t)B	真	シルベスター
+606	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X'(t)=AX(t)+BX(t)	偽	積の順
+607	微分方程式	A,B,C\in M_n(\mathbb R);;X(t)=e^{tA}Ce^{tB};;X(0)=C	真	初期値
+608	微分方程式	A\in M_n(\mathbb R);;X(t)=e^{tA};;X''(t)=A^2X(t)	真	2 階
+609	微分方程式	A\in M_n(\mathbb R);;A^T=-A;;X(t)=e^{tA};;X(t)^TX(t)=I	真	交代行列の指数は直交
+610	微分方程式	A\in M_n(\mathbb R);;A^T=A;;X(t)=e^{tA};;X(t)^TX(t)=I	偽	対称
+611	微分方程式	W(x,x^2,x^3)=2x^3	真	3 つの関数
+612	微分方程式	W(x,x^2,x^3)=x^3	偽	3 つの関数
+613	微分方程式	W(1,x,x^2)=2	真	多項式
+614	微分方程式	W(\sin x,2\sin x)=0	真	従属
+615	微分方程式	W(\sin x,\cos x)=0	偽	独立
+616	微分方程式	W(e^{ax},e^{bx})=(b-a)e^{(a+b)x}	真	文字の指数
+617	微分方程式	W(e^{ax},e^{bx})=(a-b)e^{(a+b)x}	偽	符号
+618	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-pW	真	アーベル・名前違い
+619	微分方程式	u''=-pu'-qu;;v''=-pv'-qv;;W=uv'-u'v;;W'=-qW	偽	q でない
+620	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)+p(x)W(x)=0	真	移項した形
+621	微分方程式	f''(x)+p(x)f'(x)+q(x)f(x)=0;;g''(x)+p(x)g'(x)+q(x)g(x)=0;;W(x)=f(x)g'(x)-f'(x)g(x);;W'(x)-p(x)W(x)=0	偽	符号
+622	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)-J_{n+1}(x))	真	微分
+623	微分方程式	J_n'(x)=\frac12(J_{n-1}(x)+J_{n+1}(x))	偽	微分
+624	微分方程式	xJ_n'(x)=nJ_n(x)-xJ_{n+1}(x)	真	微分
+625	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n-1}(x)	真	べきを掛けた
+626	微分方程式	\frac{d}{dx}(x^nJ_n(x))=x^nJ_{n+1}(x)	偽	番号
+627	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2-n^2)J_n(x)=0	真	方程式
+628	微分方程式	x^2J_n''(x)+xJ_n'(x)+(x^2+n^2)J_n(x)=0	偽	符号
+629	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)-nP_{n-1}(x)	真	ボネ
+630	微分方程式	(n+1)P_{n+1}(x)=(2n+1)xP_n(x)+nP_{n-1}(x)	偽	符号
+631	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n(n+1)P_n(x)=0	真	ルジャンドル
+632	微分方程式	(1-x^2)P_n''(x)-2xP_n'(x)+n^2P_n(x)=0	偽	固有値
+633	微分方程式	P_{n+1}'(x)-P_{n-1}'(x)=(2n+1)P_n(x)	真	漸化式
+634	微分方程式	H_{n+1}(x)=2xH_n(x)-2nH_{n-1}(x)	真	漸化式
+635	微分方程式	H_n'(x)=2nH_{n-1}(x)	真	微分
+636	微分方程式	H_n'(x)=nH_{n-1}(x)	偽	2 が落ちる
+637	微分方程式	H_n''(x)-2xH_n'(x)+2nH_n(x)=0	真	エルミート
+638	微分方程式	\forall n\in\mathbb N\ H_n''(x)-2xH_n'(x)+nH_n(x)=0	偽	固有値
+639	微分方程式	xL_n''(x)+(1-x)L_n'(x)+nL_n(x)=0	真	ラゲール
+640	微分方程式	xL_n''(x)+(1-x)L_n'(x)-nL_n(x)=0	偽	符号
+641	微分方程式	(1-x^2)T_n''(x)-xT_n'(x)+n^2T_n(x)=0	真	チェビシェフ
+642	微分方程式	T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)	真	漸化式
+643	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-\infty}^\infty H_m(x)H_n(x)e^{-x^2}\,dx=0\right)	真	直交
+644	微分方程式	\forall m,n\in\mathbb N\left(m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=1\right)	偽	直交
+645	微分方程式	m\ne n\Rightarrow\int_{-1}^1P_m(x)P_n(x)\,dx=0	真	量化なし
+646	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=1	真	ラゲール
+647	微分方程式	\int_0^\infty L_n(x)^2e^{-x}\,dx=n	偽	ラゲール
+648	微分方程式	J_1'(x)=J_0(x)-\frac{J_1(x)}x	真	番号が数
+649	微分方程式	J_1'(x)=J_0(x)+\frac{J_1(x)}x	恒等式でない	符号
+650	微分方程式	\forall x>0\ J_0''(x)+\frac1xJ_0'(x)+J_0(x)=0	真	方程式
+651	微分方程式	y(x)=\int_0^xe^{-a(x-s)}f(s)\,ds;;y'+ay=f(x)\land y(0)=0	真	初期値つき
+652	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=f(x)	真	くり返しの積分
+653	微分方程式	y(x)=\int_0^x(x-s)f(s)\,ds;;y''(x)=xf(x)	偽	くり返しの積分
+654	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=f(t)	真	定数変化法
+655	微分方程式	y(t)=\frac1\omega\int_0^t\sin(\omega(t-s))f(s)\,ds;;y''(t)+\omega^2y(t)=\omega f(t)	偽	係数
+656	微分方程式	y(t)=\int_0^t\sinh(t-s)g(s)\,ds;;y''(t)-y(t)=g(t)	真	双曲線
+657	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)-sg(0)-g'(0)	真	和
+658	微分方程式	\mathcal L[g''](s)+\mathcal L[g](s)=(s^2+1)\mathcal L[g](s)+sg(0)+g'(0)	偽	符号
+659	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-s^2f(0)-sf'(0)-f''(0)	真	3 階
+660	微分方程式	\mathcal L[f'''](s)=s^3\mathcal L[f](s)-f(0)-sf'(0)-s^2f''(0)	偽	3 階
+661	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s-a)^2}	真	変換
+662	微分方程式	\mathcal L[te^{at}](s)=\frac1{(s+a)^2}	偽	符号
+663	微分方程式	\mathcal L[\sin\omega t](s)=\frac{\omega}{s^2+\omega^2}	真	変換
+664	微分方程式	\mathcal L[\sin\omega t](s)=\frac{s}{s^2+\omega^2}	偽	変換
+665	微分方程式	W(f,g)=fg'-f'g;;W(x^2,x^3)=x^4	真	関数の行
+666	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1-\ln x	真	名前違い
+667	微分方程式	W(u,v)=uv'-vu';;W(x,\ln x)=1+\ln x	偽	名前違い
+668	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+9y=0	解	重根
+669	微分方程式	y=(C_1+C_2x)e^{3x};;y''-6y'+8y=0	解でない	係数違い
+670	微分方程式	y=\tan x;;y'=1+y^2	解	リッカチ
+671	微分方程式	y=\tan x;;y'=1-y^2	解でない	符号
+672	微分方程式	y=x^2;;x^2y''-2xy'+2y=0	解	オイラー
+673	微分方程式	y=x^2;;x^2y''-2xy'+3y=0	解でない	係数違い
+674	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=c^2u_{xx}	真	波動方程式
+675	微分方程式	u(x,t)=\sin x\cos ct;;u_{tt}=cu_{xx}	偽	c と c²
+676	微分方程式	u(x,t)=e^{-k^2t}\sin kx;;u_t=u_{xx}	真	熱方程式
+677	微分方程式	u(x,t)=e^{-kt}\sin kx;;u_t=u_{xx}	偽	k と k²
+678	微分方程式	\mathcal L[t^2](s)=\frac{2}{s^3}	真	t^n
+679	微分方程式	\mathcal L[t^2](s)=\frac{1}{s^3}	偽	2!
+680	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s-a)^2}	真	ずらし
+681	微分方程式	\mathcal L[te^{at}](s)=\frac{1}{(s+a)^2}	偽	符号
+682	微分方程式	u(x,t)=\sin kx\cos ckt;;u_{tt}=c^2u_{xx}\land u(x,t)=\sin kx\cos ckt	真	定義どおり
+683	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=D\frac{\partial^2u}{\partial x^2}	真	拡散方程式
+684	微分方程式	u(x,t)=Ae^{-Dk^2t}\cos kx;;\frac{\partial u}{\partial t}=-D\frac{\partial^2u}{\partial x^2}	偽	符号
+685	微分方程式	u(x,y)=\sinh ky\sin kx;;u_{xx}+u_{yy}=0	真	ラプラス方程式
+686	微分方程式	u(x,y)=\cosh ky\sin 2kx;;u_{xx}+u_{yy}=0	偽	k²−4k²
+687	微分方程式	v(s,t)=e^{as+bt};;v_{st}=ab\,v	真	混合の偏微分
+688	微分方程式	v(s,t)=e^{as+bt};;v_{st}=(a+b)v	偽	ab と a+b
+689	微分方程式	\psi(x,t)=Ae^{i(kx-\omega t)};;i\psi_t=\omega\psi	真?	平面波
+690	微分方程式	y(x)=\frac{1}{C-x};;y'(x)=y(x)^2	解	変数分離
+691	微分方程式	y(x)=\frac{1}{C+x};;y'(x)=y(x)^2	解でない	符号
+692	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)-m^2y(x)=0	真	オイラー
+693	微分方程式	y(x)=x^m;;x^2y''(x)+xy'(x)+m^2y(x)=0	偽	符号
+694	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1-\frac{y(x)}{K}\right)	真	ロジスティック
+695	微分方程式	y(x)=\frac{K}{1+Ce^{-rx}};;y'(x)=ry(x)\left(1+\frac{y(x)}{K}\right)	偽	符号
+696	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=-y(t)\land y'(t)=x(t)	真	回転
+697	微分方程式	x(t)=a\cos t;;y(t)=a\sin t;;x'(t)=y(t)\land y'(t)=x(t)	偽	符号
+698	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=AX(t)\land X(0)=I	真	指数関数
+699	微分方程式	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;X(t)=e^{tA};;X'(t)=-AX(t)	偽	符号
+700	微分方程式	\int_{-1}^1P_2(x)P_3(x)dx=0	真	直交
+701	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac25	真	2/(2n+1)
+702	微分方程式	\int_{-1}^1P_2(x)^2dx=\frac23	偽	2/(2n+1)
+703	微分方程式	\int_{-\infty}^\infty H_1(x)H_3(x)e^{-x^2}dx=0	真	直交
+704	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=8\sqrt\pi	真	2^n n! √π
+705	微分方程式	\int_{-\infty}^\infty H_2(x)^2e^{-x^2}dx=4\sqrt\pi	偽	2^n n! √π
+706	微分方程式	y(x)=Ce^{-x};;y'(x)+y(x)=0\land y(0)=1	偽	C=1 だけ
+707	微分方程式	y(x)=\sqrt x;;2y(x)y'(x)=1	解	x>0
+708	微分方程式	y(x)=\ln|x|;;xy'(x)=1	解	x≠0
+709	微分方程式	y(x)=\ln|x|;;xy'(x)=-1	解でない	符号
+710	微分方程式	y(x)=a^x;;y'(x)=y(x)\ln a	真	a>0
+711	微分方程式	y(x)=a^x;;y'(x)=xa^{x-1}	偽	べきの微分ではない
+712	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega^2y(x)=0	真	位相つき
+713	微分方程式	y(x)=\sin(\omega x+\phi);;y''(x)+\omega y(x)=0	偽	ω と ω²
+714	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=x	解	曲線族
+715	微分方程式	y(x)=\sqrt{x^2+C};;y(x)y'(x)=-x	解でない	符号
+716	微分方程式	y(x)=J_1(x);;x^2y''(x)+xy'(x)+(x^2-1)y(x)=0	解	ν=1
+717	微分方程式	J_n'(x)=\frac{J_{n-1}(x)-J_{n+1}(x)}{2}	真	漸化式
+718	微分方程式	J_n'(x)=\frac{J_{n-1}(x)+J_{n+1}(x)}{2}	偽	符号
+719	微分方程式	I_n'(x)=\frac{I_{n-1}(x)+I_{n+1}(x)}{2}	真	変形ベッセル
+720	微分方程式	I_n'(x)=\frac{I_{n-1}(x)-I_{n+1}(x)}{2}	偽	変形ベッセル
 # 複素数
-722	複素数	\forall z\in\mathbb C\ ||z|-1|\le|z-1|	真	三角不等式
-723	複素数	\forall z\in\mathbb C\ ||z|-1|\ge|z-1|	偽	z=i
-724	複素数	z,w\in\mathbb C;;zw=wz	真	可換
-725	複素数	z,w\in\mathbb C;;|zw|=|z||w|	真	絶対値
-726	複素数	z,w\in\mathbb C;;|z+w|=|z|+|w|	偽	三角不等式
-727	複素数	\forall z,w\in\mathbb C\ |zw|=|z||w|	真	絶対値
-728	複素数	\forall z,w\in\mathbb C\ |z+w|\le|z|+|w|	真	三角不等式
-729	複素数	\forall z,w\in\mathbb C\ |z+w|=|z|+|w|	偽	w=-z
-730	複素数	\forall z,w\in\mathbb C\ ||z|-|w||\le|z-w|	真	三角不等式
-731	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar z\bar w	真	共役
-732	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar zw	偽	共役
-733	複素数	\forall z\in\mathbb C\ z\bar z=|z|^2	真	共役
-734	複素数	\forall z\in\mathbb C\ z^2=|z|^2	偽	z=i
-735	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(z\bar w)+|w|^2	真	展開
-736	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(zw)+|w|^2	偽	共役が無い
-737	複素数	\forall z,w\in\mathbb C\ |z+w|^2+|z-w|^2=2|z|^2+2|w|^2	真	中線定理
-738	複素数	\forall z,w\in\mathbb C\ (z\ne0\land w\ne0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	偽	z=w=-1
-739	複素数	\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	z=w=-1
-740	複素数	z=-1;;w=-1;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	0 と 2π
-741	複素数	z=i;;w=-1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	-3π/4 と 5π/4
-742	複素数	z=i;;w=1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	真	3π/4
-743	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w+2\pi k	真	2π の倍数の差
-744	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\bar z=-\operatorname{Arg}z	偽	z=-1 で π と -π
-745	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Log}(zw)=\operatorname{Log}z+\operatorname{Log}w	偽	z=w=-1
-746	複素数	\forall z\in\mathbb C\setminus\{0\}\ e^{\operatorname{Log}z}=z	真	対数
-747	複素数	\forall z\in\mathbb C\ \operatorname{Log}e^z=z	偽	z=2πi
-748	複素数	\forall z,w\in\mathbb C\ \sqrt{zw}=\sqrt z\sqrt w	偽	z=w=-1
-749	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{i\operatorname{Arg}z}	真	極形式
-750	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{-i\operatorname{Arg}z}	偽	共役
-751	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=\frac1z)	真	単位円
-752	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=z)	偽	z=i
-753	複素数	\forall z\in\mathbb C\ |e^z|=e^{|z|}	偽	z=i
-754	複素数	\forall z\in\mathbb C\ |e^z|=e^{\operatorname{Re}z}	真	指数
-755	複素数	\forall z\in\mathbb C\ |\sin z|\le1	偽	z=i·2
-756	複素数	\forall z\in\mathbb C\ (z^2\in\mathbb R\Rightarrow z\in\mathbb R)	偽	z=i
-757	複素数	\forall z\in\mathbb C\ (z=\bar z\Leftrightarrow z\in\mathbb R)	真	実数
-758	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	真	コーシー・リーマン
-759	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=v_x	偽	符号
-760	複素数	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	コーシー・リーマン
-761	複素数	u(x,y)=x^2+y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	u_y
-762	複素数	u=e^x\cos y;;v=e^x\sin y;;u_x=v_y\land u_y=-v_x	真	e^z
-763	複素数	u=e^x\cos y;;v=e^x\sin y;;u_{xx}+u_{yy}=0	真	調和
-764	複素数	u=x^2+y^2;;u_{xx}+u_{yy}=0	偽	4
-765	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽?	微分できない
-766	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=1	真	留数
-767	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\frac1{2\pi i}\oint_{|z|=1}f(z)\,dz	真	定義の式
-768	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\oint_{|z|=1}f(z)\,dz	偽	2πi
-769	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(z^2f(z))	真	2 位の極
-770	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}_{z=i}f(z)=\lim_{z\to i}(z-i)f(z)	真	1 位の極
-771	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=\frac1{2i}	真	1 位の極
-772	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=-\frac1{2i}	偽	符号
-773	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	真	商
-774	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w	偽	主値
-775	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	偽	符号
-776	複素数	\forall z\in\mathbb C\setminus\{0\}\ \exists n\in\mathbb Z\ \operatorname{Arg}z^3=3\operatorname{Arg}z+2n\pi	真	累乗
-777	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\operatorname{Arg}z^2=2\operatorname{Arg}z)	偽	z=-1
-778	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow z=|z|e^{i\operatorname{Arg}z})	真	極形式
-779	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|^2})	真	逆数
-780	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|})	偽	2 乗
-781	複素数	\forall z,w\in\mathbb C\ (zw=0\Rightarrow z=0\lor w=0)	真	整域
-782	複素数	\forall z,w\in\mathbb C\ (z^2=w^2\Rightarrow z=w)	偽	符号
-783	複素数	\forall z,w\in\mathbb C\ (|z|=|w|\Rightarrow z=w\lor z=-w)	偽	i と 1
-784	複素数	\forall z,w\in\mathbb C\ (z^2+w^2=0\Rightarrow z=0\land w=0)	偽	1 と i
-785	複素数	\forall z,w\in\mathbb C\ (|z|^2+|w|^2=0\Rightarrow z=0\land w=0)	真	絶対値
-786	複素数	a,b\in\mathbb C;;|a-b|\ge||a|-|b||	真	三角不等式
-787	複素数	a,b\in\mathbb C;;|a-b|\le||a|-|b||	偽	三角不等式
-788	複素数	z,w\in\mathbb C;;|z-w|=|z|-|w|	偽	三角不等式
-789	複素数	z,w\in\mathbb C;;\overline{z+w}=\bar z+\bar w	真	共役
-790	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i と i
-791	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w-\operatorname{Im}z\operatorname{Im}w	真	積
-792	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	偽	微分できない
-793	複素数	f(z)=z^3;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	真	微分できる
-794	複素数	f(z)=z^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	真	正則
-795	複素数	f(z)=|z|^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	0 だけ
-796	複素数	f(z)=\operatorname{Re}z;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	微分できない
-797	複素数	f(z)=z^3;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y,\ u_y=-v_x	真	コンマ
-798	複素数	f(z)=\bar z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	偽	共役
-799	複素数	u=\ln\sqrt{x^2+y^2};;u_{xx}+u_{yy}=0	真	調和
-800	複素数	u=x^3-3xy^2;;v=3x^2y-y^3;;u_x=v_y\land u_y=-v_x	真	z³
-801	複素数	u=x^3-3xy^2;;v=3x^2y+y^3;;u_x=v_y\land u_y=-v_x	偽	符号
-802	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+|w|^2	偽	交差項
-803	複素数	\forall z\in\mathbb C\ (|z|=2\Rightarrow\bar z=\frac1z)	偽	4/z
-804	複素数	\forall z\in\mathbb C\ e^{\bar z}=\overline{e^z}	真	実係数
-805	複素数	\operatorname{Arg}(-1)=\pi	真	主値
-806	複素数	\operatorname{Arg}((-1)(-1))=\operatorname{Arg}(-1)+\operatorname{Arg}(-1)	偽	0 と 2π
-807	複素数	\operatorname{Log}(-1)=i\pi	真	主値
-808	複素数	\operatorname{Log}(i^3)=3\operatorname{Log}i	偽	−πi/2 と 3πi/2
-809	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}(z^2)=2\operatorname{Arg}z	偽	z=−1
-810	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=0	偽	e^z の 1 次の係数
-811	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(zf(z))	偽	位数違い
-812	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac{1}{2!}\lim_{z\to0}\frac{d^2}{dz^2}(z^3f(z))	真	3 位の極
-813	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac12	偽	−1/2
-814	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=1	真	コーシー
-815	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=0	偽	コーシー
-816	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=0	真	留数の和 0
-817	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=2\pi i	偽	留数の和 0
-818	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y-y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	z³
-819	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y+y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	符号
-820	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i·i
-821	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(z\bar w)=\operatorname{Re}(\bar zw)	真	共役
-822	複素数	\forall z,w\in\mathbb C\ \operatorname{Im}(z\bar w)=\operatorname{Im}(\bar zw)	偽	符号
-823	複素数	\forall z\in\mathbb C\ z\bar z\in\mathbb R	真	|z|²
-824	複素数	\forall z\in\mathbb C\ z^2\in\mathbb R	偽	1+i
-825	複素数	\forall z\in\mathbb C\ (z=-\bar z\Leftrightarrow z\in\mathbb R)	偽	純虚数
-826	複素数	\forall z\in\mathbb C\ |\operatorname{Re}z|\le|z|	真	x²≦x²+y²
-827	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|	偽	z=i
-828	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|+|\operatorname{Im}z|	真	三角不等式
-829	複素数	\exists z\in\mathbb C\ (z^2=\bar z\land z\ne0\land z\ne1)	真	ω
-830	複素数	\forall z\in\mathbb C\ (z^3=1\Rightarrow z=1)	偽	ω
-831	複素数	\forall z\in\mathbb C\ (z^3=1\land z\ne1\Rightarrow z^2+z+1=0)	真	因数分解
-832	複素数	\forall z,w\in\mathbb C\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	主値
-833	複素数	\forall z,w\in\mathbb C\ (\operatorname{Re}z>0\land\operatorname{Re}w>0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	真?	和が (−π,π)
-834	複素数	\forall z,w\in\mathbb C\ (zw)^{1/2}=z^{1/2}w^{1/2}	偽	主値
-835	複素数	\forall z\in\mathbb C\ \sqrt{z^2}=z	偽	z=−1
+721	複素数	\forall z\in\mathbb C\ ||z|-1|\le|z-1|	真	三角不等式
+722	複素数	\forall z\in\mathbb C\ ||z|-1|\ge|z-1|	偽	z=i
+723	複素数	z,w\in\mathbb C;;zw=wz	真	可換
+724	複素数	z,w\in\mathbb C;;|zw|=|z||w|	真	絶対値
+725	複素数	z,w\in\mathbb C;;|z+w|=|z|+|w|	偽	三角不等式
+726	複素数	\forall z,w\in\mathbb C\ |zw|=|z||w|	真	絶対値
+727	複素数	\forall z,w\in\mathbb C\ |z+w|\le|z|+|w|	真	三角不等式
+728	複素数	\forall z,w\in\mathbb C\ |z+w|=|z|+|w|	偽	w=-z
+729	複素数	\forall z,w\in\mathbb C\ ||z|-|w||\le|z-w|	真	三角不等式
+730	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar z\bar w	真	共役
+731	複素数	\forall z,w\in\mathbb C\ \overline{zw}=\bar zw	偽	共役
+732	複素数	\forall z\in\mathbb C\ z\bar z=|z|^2	真	共役
+733	複素数	\forall z\in\mathbb C\ z^2=|z|^2	偽	z=i
+734	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(z\bar w)+|w|^2	真	展開
+735	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+2\operatorname{Re}(zw)+|w|^2	偽	共役が無い
+736	複素数	\forall z,w\in\mathbb C\ |z+w|^2+|z-w|^2=2|z|^2+2|w|^2	真	中線定理
+737	複素数	\forall z,w\in\mathbb C\ (z\ne0\land w\ne0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	偽	z=w=-1
+738	複素数	\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	z=w=-1
+739	複素数	z=-1;;w=-1;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	0 と 2π
+740	複素数	z=i;;w=-1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	-3π/4 と 5π/4
+741	複素数	z=i;;w=1+i;;\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	真	3π/4
+742	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w+2\pi k	真	2π の倍数の差
+743	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\bar z=-\operatorname{Arg}z	偽	z=-1 で π と -π
+744	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Log}(zw)=\operatorname{Log}z+\operatorname{Log}w	偽	z=w=-1
+745	複素数	\forall z\in\mathbb C\setminus\{0\}\ e^{\operatorname{Log}z}=z	真	対数
+746	複素数	\forall z\in\mathbb C\ \operatorname{Log}e^z=z	偽	z=2πi
+747	複素数	\forall z,w\in\mathbb C\ \sqrt{zw}=\sqrt z\sqrt w	偽	z=w=-1
+748	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{i\operatorname{Arg}z}	真	極形式
+749	複素数	\forall z\in\mathbb C\setminus\{0\}\ z=|z|e^{-i\operatorname{Arg}z}	偽	共役
+750	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=\frac1z)	真	単位円
+751	複素数	\forall z\in\mathbb C\ (|z|=1\Rightarrow\bar z=z)	偽	z=i
+752	複素数	\forall z\in\mathbb C\ |e^z|=e^{|z|}	偽	z=i
+753	複素数	\forall z\in\mathbb C\ |e^z|=e^{\operatorname{Re}z}	真	指数
+754	複素数	\forall z\in\mathbb C\ |\sin z|\le1	偽	z=i·2
+755	複素数	\forall z\in\mathbb C\ (z^2\in\mathbb R\Rightarrow z\in\mathbb R)	偽	z=i
+756	複素数	\forall z\in\mathbb C\ (z=\bar z\Leftrightarrow z\in\mathbb R)	真	実数
+757	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	真	コーシー・リーマン
+758	複素数	f(z)=z^2;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=v_x	偽	符号
+759	複素数	u(x,y)=x^2-y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	コーシー・リーマン
+760	複素数	u(x,y)=x^2+y^2;;v(x,y)=2xy;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	u_y
+761	複素数	u=e^x\cos y;;v=e^x\sin y;;u_x=v_y\land u_y=-v_x	真	e^z
+762	複素数	u=e^x\cos y;;v=e^x\sin y;;u_{xx}+u_{yy}=0	真	調和
+763	複素数	u=x^2+y^2;;u_{xx}+u_{yy}=0	偽	4
+764	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽?	微分できない
+765	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=1	真	留数
+766	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\frac1{2\pi i}\oint_{|z|=1}f(z)\,dz	真	定義の式
+767	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\oint_{|z|=1}f(z)\,dz	偽	2πi
+768	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(z^2f(z))	真	2 位の極
+769	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}_{z=i}f(z)=\lim_{z\to i}(z-i)f(z)	真	1 位の極
+770	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=\frac1{2i}	真	1 位の極
+771	複素数	f(z)=\frac{1}{z^2+1};;\operatorname{Res}(f,i)=-\frac1{2i}	偽	符号
+772	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	真	商
+773	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \operatorname{Arg}\frac zw=\operatorname{Arg}z-\operatorname{Arg}w	偽	主値
+774	複素数	\forall z,w\in\mathbb C\setminus\{0\}\ \exists k\in\mathbb Z\ \operatorname{Arg}(zw)=\operatorname{Arg}z-\operatorname{Arg}w+2\pi k	偽	符号
+775	複素数	\forall z\in\mathbb C\setminus\{0\}\ \exists n\in\mathbb Z\ \operatorname{Arg}z^3=3\operatorname{Arg}z+2n\pi	真	累乗
+776	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\operatorname{Arg}z^2=2\operatorname{Arg}z)	偽	z=-1
+777	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow z=|z|e^{i\operatorname{Arg}z})	真	極形式
+778	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|^2})	真	逆数
+779	複素数	\forall z\in\mathbb C\ (z\ne0\Rightarrow\frac1z=\frac{\bar z}{|z|})	偽	2 乗
+780	複素数	\forall z,w\in\mathbb C\ (zw=0\Rightarrow z=0\lor w=0)	真	整域
+781	複素数	\forall z,w\in\mathbb C\ (z^2=w^2\Rightarrow z=w)	偽	符号
+782	複素数	\forall z,w\in\mathbb C\ (|z|=|w|\Rightarrow z=w\lor z=-w)	偽	i と 1
+783	複素数	\forall z,w\in\mathbb C\ (z^2+w^2=0\Rightarrow z=0\land w=0)	偽	1 と i
+784	複素数	\forall z,w\in\mathbb C\ (|z|^2+|w|^2=0\Rightarrow z=0\land w=0)	真	絶対値
+785	複素数	a,b\in\mathbb C;;|a-b|\ge||a|-|b||	真	三角不等式
+786	複素数	a,b\in\mathbb C;;|a-b|\le||a|-|b||	偽	三角不等式
+787	複素数	z,w\in\mathbb C;;|z-w|=|z|-|w|	偽	三角不等式
+788	複素数	z,w\in\mathbb C;;\overline{z+w}=\bar z+\bar w	真	共役
+789	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i と i
+790	複素数	z,w\in\mathbb C;;\operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w-\operatorname{Im}z\operatorname{Im}w	真	積
+791	複素数	f(z)=\bar z;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	偽	微分できない
+792	複素数	f(z)=z^3;;\exists c\in\mathbb C\ \lim_{h\to0}\frac{f(i+h)-f(i)}h=c	真	微分できる
+793	複素数	f(z)=z^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	真	正則
+794	複素数	f(z)=|z|^2;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	0 だけ
+795	複素数	f(z)=\operatorname{Re}z;;\forall z\in\mathbb C\ \exists c\in\mathbb C\ \lim_{h\to0}\frac{f(z+h)-f(z)}h=c	偽	微分できない
+796	複素数	f(z)=z^3;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y,\ u_y=-v_x	真	コンマ
+797	複素数	f(z)=\bar z;;u(x,y)=\operatorname{Re}f(x+iy);;v(x,y)=\operatorname{Im}f(x+iy);;u_x=v_y\land u_y=-v_x	偽	共役
+798	複素数	u=\ln\sqrt{x^2+y^2};;u_{xx}+u_{yy}=0	真	調和
+799	複素数	u=x^3-3xy^2;;v=3x^2y-y^3;;u_x=v_y\land u_y=-v_x	真	z³
+800	複素数	u=x^3-3xy^2;;v=3x^2y+y^3;;u_x=v_y\land u_y=-v_x	偽	符号
+801	複素数	\forall z,w\in\mathbb C\ |z+w|^2=|z|^2+|w|^2	偽	交差項
+802	複素数	\forall z\in\mathbb C\ (|z|=2\Rightarrow\bar z=\frac1z)	偽	4/z
+803	複素数	\forall z\in\mathbb C\ e^{\bar z}=\overline{e^z}	真	実係数
+804	複素数	\operatorname{Arg}(-1)=\pi	真	主値
+805	複素数	\operatorname{Arg}((-1)(-1))=\operatorname{Arg}(-1)+\operatorname{Arg}(-1)	偽	0 と 2π
+806	複素数	\operatorname{Log}(-1)=i\pi	真	主値
+807	複素数	\operatorname{Log}(i^3)=3\operatorname{Log}i	偽	−πi/2 と 3πi/2
+808	複素数	\forall z\in\mathbb C\setminus\{0\}\ \operatorname{Arg}(z^2)=2\operatorname{Arg}z	偽	z=−1
+809	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=0	偽	e^z の 1 次の係数
+810	複素数	f(z)=\frac{e^z}{z^2};;\operatorname{Res}_{z=0}f(z)=\lim_{z\to0}\frac{d}{dz}(zf(z))	偽	位数違い
+811	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac{1}{2!}\lim_{z\to0}\frac{d^2}{dz^2}(z^3f(z))	真	3 位の極
+812	複素数	f(z)=\frac{\cos z}{z^3};;\operatorname{Res}_{z=0}f(z)=\frac12	偽	−1/2
+813	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=1	真	コーシー
+814	複素数	\frac{1}{2\pi i}\oint_{|z|=1}\frac{e^z}{z}dz=0	偽	コーシー
+815	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=0	真	留数の和 0
+816	複素数	\oint_{|z|=2}\frac{dz}{z^2+1}=2\pi i	偽	留数の和 0
+817	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y-y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	z³
+818	複素数	u(x,y)=x^3-3xy^2;;v(x,y)=3x^2y+y^3;;\frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}\land\frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	偽	符号
+819	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(zw)=\operatorname{Re}z\operatorname{Re}w	偽	i·i
+820	複素数	\forall z,w\in\mathbb C\ \operatorname{Re}(z\bar w)=\operatorname{Re}(\bar zw)	真	共役
+821	複素数	\forall z,w\in\mathbb C\ \operatorname{Im}(z\bar w)=\operatorname{Im}(\bar zw)	偽	符号
+822	複素数	\forall z\in\mathbb C\ z\bar z\in\mathbb R	真	|z|²
+823	複素数	\forall z\in\mathbb C\ z^2\in\mathbb R	偽	1+i
+824	複素数	\forall z\in\mathbb C\ (z=-\bar z\Leftrightarrow z\in\mathbb R)	偽	純虚数
+825	複素数	\forall z\in\mathbb C\ |\operatorname{Re}z|\le|z|	真	x²≦x²+y²
+826	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|	偽	z=i
+827	複素数	\forall z\in\mathbb C\ |z|\le|\operatorname{Re}z|+|\operatorname{Im}z|	真	三角不等式
+828	複素数	\exists z\in\mathbb C\ (z^2=\bar z\land z\ne0\land z\ne1)	真	ω
+829	複素数	\forall z\in\mathbb C\ (z^3=1\Rightarrow z=1)	偽	ω
+830	複素数	\forall z\in\mathbb C\ (z^3=1\land z\ne1\Rightarrow z^2+z+1=0)	真	因数分解
+831	複素数	\forall z,w\in\mathbb C\ \operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w	偽	主値
+832	複素数	\forall z,w\in\mathbb C\ (\operatorname{Re}z>0\land\operatorname{Re}w>0\Rightarrow\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w)	真?	和が (−π,π)
+833	複素数	\forall z,w\in\mathbb C\ (zw)^{1/2}=z^{1/2}w^{1/2}	偽	主値
+834	複素数	\forall z\in\mathbb C\ \sqrt{z^2}=z	偽	z=−1
 # 四元数
-836	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q\bar q\ne0)	真	ノルム
-837	四元数	\{q\in\mathbb H\mid q^2=-1\}\subseteq\{q\in\mathbb H\mid|q|=1\}	真	球面
-838	四元数	\{q\in\mathbb H\mid|q|=1\}\subseteq\{q\in\mathbb H\mid q^2=-1\}	偽	1
-839	四元数	p,q\in\mathbb H;;|pq|=|p||q|	真	ノルム
-840	四元数	p,q\in\mathbb H;;|p+q|=|p|+|q|	偽	三角不等式
-841	四元数	p,q\in\mathbb H;;\overline{pq}=\bar q\bar p	真	共役
-842	四元数	p,q\in\mathbb H;;\overline{pq}=\bar p\bar q	偽	順
-843	四元数	p,q\in\mathbb H;;pq=qp	偽	ij
-844	四元数	\forall p,q\in\mathbb H\ pq=qp	偽	ij
-845	四元数	\exists p,q\in\mathbb H\ pq\ne qp	真	ij
-846	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=q^{-1}p^{-1}	偽	p=0 で値が無い
-847	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=p^{-1}q^{-1}	偽	順
-848	四元数	\forall q\in\mathbb H\ q\bar q=|q|^2	真	ノルム
-849	四元数	\forall q\in\mathbb H\ q^2=|q|^2	偽	i
-850	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}(qp)	真	実部
-851	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+2pq+q^2	偽	可換でない
-852	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+pq+qp+q^2	真	展開
-853	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|^2})	真	逆元
-854	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|})	偽	2 乗
-855	四元数	\forall p,q,r\in\mathbb H\ (pq)r=p(qr)	真	結合
-856	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{i,-i,j,-j,k,-k\}	偽	球面
-857	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{q\in\mathbb H\mid\operatorname{Re}q=0\land|q|=1\}	真	球面
-858	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{bi+cj+dk\mid b^2+c^2+d^2=1\}	真	球面
-859	四元数	\frac{i+j}{\sqrt2}\in\{q\in\mathbb H\mid q^2=-1\}	真	球面の点
-860	四元数	i+j\in\{q\in\mathbb H\mid q^2=-1\}	偽	(i+j)²=-2
-861	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1,-1\}	真	実数の根だけ
-862	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1\}	偽	-1
-863	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は無限集合}	真	球面
-864	四元数	\forall q\in\mathbb H\ (q^2=-1\Leftrightarrow\operatorname{Re}q=0\land|q|=1)	真	球面
-865	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow q=i\lor q=-i)	偽	j
-866	四元数	\forall q\in\mathbb H\ ((\forall p\in\mathbb H\ pq=qp)\Leftrightarrow q\in\mathbb R)	真	中心
-867	四元数	\exists q\in\mathbb H\ (q^2=-1\land q\ne i\land q\ne-i)	真	j
-868	四元数	\forall q\in\mathbb H\ q^2-2\operatorname{Re}(q)q+|q|^2=0	真	2 次式
-869	四元数	\forall q\in\mathbb H\ q^2+2\operatorname{Re}(q)q+|q|^2=0	偽	符号
-870	四元数	i^2=j^2=k^2=ijk=-1;;ij=k	真	基本の関係
-871	四元数	i^2=j^2=k^2=ijk=-1;;ij=-k	偽	基本の関係
-872	四元数	i^2=j^2=k^2=ijk=-1;;ji=-k	真	基本の関係
-873	四元数	p,q,r\in\mathbb H;;(pq)r=p(qr)	真	結合
-874	四元数	p,q\in\mathbb H;;(p+q)(p-q)=p^2-q^2	偽	可換でない
-875	四元数	p,q\in\mathbb H;;|p+q|^2+|p-q|^2=2|p|^2+2|q|^2	真	中線定理
-876	四元数	p,q\in\mathbb H;;\operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i と i
-877	四元数	\forall p,q\in\mathbb H\ (pq=0\Rightarrow p=0\lor q=0)	真	整域
-878	四元数	\forall q\in\mathbb H\ (q^2=1\Rightarrow q=1\lor q=-1)	真	実数の根
-879	四元数	\forall q\in\mathbb H\ (q^2=0\Rightarrow q=0)	真	整域
-880	四元数	\forall q\in\mathbb H\ (q^2\in\mathbb R\Rightarrow q\in\mathbb R)	偽	i
-881	四元数	\forall q\in\mathbb H\ (q=\bar q\Leftrightarrow q\in\mathbb R)	真	実数
-882	四元数	\forall q\in\mathbb H\ (\bar q=-q\Leftrightarrow\operatorname{Re}q=0)	真	純虚
-883	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q\in\mathbb R)	偽	q=i
-884	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q\in\mathbb R)	真	中心
-885	四元数	\exists p,q\in\mathbb H\ pq=-qp	真	i と j（0 でも）
-886	四元数	\exists q\in\mathbb H\ (q^2=-1\land qi=-iq)	真	j
-887	四元数	\{q\in\mathbb H\mid|q|=1\}=\{1,-1,i,-i,j,-j,k,-k\}	偽	球面
-888	四元数	\{q\in\mathbb H\mid iq=qi\}=\{a+bi\mid a,b\in\mathbb R\}	真	複素数
-889	四元数	\{q\in\mathbb H\mid iq=qi\}=\mathbb R	偽	i
-890	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は有限集合}	偽	球面
-891	四元数	\frac{1+i+j+k}2\in\{q\in\mathbb H\mid q^3=-1\}	真	6 乗根
-892	四元数	j\in\{q\in\mathbb H\mid q^2=-1\}	真	単位
-893	四元数	k\notin\{q\in\mathbb H\mid q^2=-1\}	偽	単位
-894	四元数	\forall p,q\in\mathbb H\ |p+q|\le|p|+|q|	真	三角不等式
-895	四元数	\forall p,q\in\mathbb H\ |p+q|=|p|+|q|	偽	q=−p
-896	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i·i
-897	四元数	\forall p,q\in\mathbb H\ |pq|^2=|p|^2|q|^2	真	乗法的
-898	四元数	\forall p,q\in\mathbb H\ \overline{pq}=\bar p\bar q	偽	順
-899	四元数	\forall p\in\mathbb H\ (p^2=1\Rightarrow p=1)	偽	−1
-900	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow\operatorname{Re}q=0)	真	虚の単位
-901	四元数	\forall q\in\mathbb H\ (\operatorname{Re}q=0\Rightarrow q^2=-1)	偽	長さ
-902	四元数	\forall p,q\in\mathbb H\ (pq=qp\Rightarrow p=q)	偽	実数
-903	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q=\bar q)	真	中心は実数
-904	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q=\bar q)	偽	q=i
-905	四元数	\forall p,q\in\mathbb H\ |p-q|\ge||p|-|q||	真	三角不等式
+835	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q\bar q\ne0)	真	ノルム
+836	四元数	\{q\in\mathbb H\mid q^2=-1\}\subseteq\{q\in\mathbb H\mid|q|=1\}	真	球面
+837	四元数	\{q\in\mathbb H\mid|q|=1\}\subseteq\{q\in\mathbb H\mid q^2=-1\}	偽	1
+838	四元数	p,q\in\mathbb H;;|pq|=|p||q|	真	ノルム
+839	四元数	p,q\in\mathbb H;;|p+q|=|p|+|q|	偽	三角不等式
+840	四元数	p,q\in\mathbb H;;\overline{pq}=\bar q\bar p	真	共役
+841	四元数	p,q\in\mathbb H;;\overline{pq}=\bar p\bar q	偽	順
+842	四元数	p,q\in\mathbb H;;pq=qp	偽	ij
+843	四元数	\forall p,q\in\mathbb H\ pq=qp	偽	ij
+844	四元数	\exists p,q\in\mathbb H\ pq\ne qp	真	ij
+845	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=q^{-1}p^{-1}	偽	p=0 で値が無い
+846	四元数	\forall p,q\in\mathbb H\ (pq)^{-1}=p^{-1}q^{-1}	偽	順
+847	四元数	\forall q\in\mathbb H\ q\bar q=|q|^2	真	ノルム
+848	四元数	\forall q\in\mathbb H\ q^2=|q|^2	偽	i
+849	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}(qp)	真	実部
+850	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+2pq+q^2	偽	可換でない
+851	四元数	\forall p,q\in\mathbb H\ (p+q)^2=p^2+pq+qp+q^2	真	展開
+852	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|^2})	真	逆元
+853	四元数	\forall q\in\mathbb H\ (q\ne0\Rightarrow q^{-1}=\frac{\bar q}{|q|})	偽	2 乗
+854	四元数	\forall p,q,r\in\mathbb H\ (pq)r=p(qr)	真	結合
+855	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{i,-i,j,-j,k,-k\}	偽	球面
+856	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{q\in\mathbb H\mid\operatorname{Re}q=0\land|q|=1\}	真	球面
+857	四元数	\{q\in\mathbb H\mid q^2=-1\}=\{bi+cj+dk\mid b^2+c^2+d^2=1\}	真	球面
+858	四元数	\frac{i+j}{\sqrt2}\in\{q\in\mathbb H\mid q^2=-1\}	真	球面の点
+859	四元数	i+j\in\{q\in\mathbb H\mid q^2=-1\}	偽	(i+j)²=-2
+860	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1,-1\}	真	実数の根だけ
+861	四元数	\{q\in\mathbb H\mid q^2=1\}=\{1\}	偽	-1
+862	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は無限集合}	真	球面
+863	四元数	\forall q\in\mathbb H\ (q^2=-1\Leftrightarrow\operatorname{Re}q=0\land|q|=1)	真	球面
+864	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow q=i\lor q=-i)	偽	j
+865	四元数	\forall q\in\mathbb H\ ((\forall p\in\mathbb H\ pq=qp)\Leftrightarrow q\in\mathbb R)	真	中心
+866	四元数	\exists q\in\mathbb H\ (q^2=-1\land q\ne i\land q\ne-i)	真	j
+867	四元数	\forall q\in\mathbb H\ q^2-2\operatorname{Re}(q)q+|q|^2=0	真	2 次式
+868	四元数	\forall q\in\mathbb H\ q^2+2\operatorname{Re}(q)q+|q|^2=0	偽	符号
+869	四元数	i^2=j^2=k^2=ijk=-1;;ij=k	真	基本の関係
+870	四元数	i^2=j^2=k^2=ijk=-1;;ij=-k	偽	基本の関係
+871	四元数	i^2=j^2=k^2=ijk=-1;;ji=-k	真	基本の関係
+872	四元数	p,q,r\in\mathbb H;;(pq)r=p(qr)	真	結合
+873	四元数	p,q\in\mathbb H;;(p+q)(p-q)=p^2-q^2	偽	可換でない
+874	四元数	p,q\in\mathbb H;;|p+q|^2+|p-q|^2=2|p|^2+2|q|^2	真	中線定理
+875	四元数	p,q\in\mathbb H;;\operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i と i
+876	四元数	\forall p,q\in\mathbb H\ (pq=0\Rightarrow p=0\lor q=0)	真	整域
+877	四元数	\forall q\in\mathbb H\ (q^2=1\Rightarrow q=1\lor q=-1)	真	実数の根
+878	四元数	\forall q\in\mathbb H\ (q^2=0\Rightarrow q=0)	真	整域
+879	四元数	\forall q\in\mathbb H\ (q^2\in\mathbb R\Rightarrow q\in\mathbb R)	偽	i
+880	四元数	\forall q\in\mathbb H\ (q=\bar q\Leftrightarrow q\in\mathbb R)	真	実数
+881	四元数	\forall q\in\mathbb H\ (\bar q=-q\Leftrightarrow\operatorname{Re}q=0)	真	純虚
+882	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q\in\mathbb R)	偽	q=i
+883	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q\in\mathbb R)	真	中心
+884	四元数	\exists p,q\in\mathbb H\ pq=-qp	真	i と j（0 でも）
+885	四元数	\exists q\in\mathbb H\ (q^2=-1\land qi=-iq)	真	j
+886	四元数	\{q\in\mathbb H\mid|q|=1\}=\{1,-1,i,-i,j,-j,k,-k\}	偽	球面
+887	四元数	\{q\in\mathbb H\mid iq=qi\}=\{a+bi\mid a,b\in\mathbb R\}	真	複素数
+888	四元数	\{q\in\mathbb H\mid iq=qi\}=\mathbb R	偽	i
+889	四元数	\{q\in\mathbb H\mid q^2=-1\}\text{ は有限集合}	偽	球面
+890	四元数	\frac{1+i+j+k}2\in\{q\in\mathbb H\mid q^3=-1\}	真	6 乗根
+891	四元数	j\in\{q\in\mathbb H\mid q^2=-1\}	真	単位
+892	四元数	k\notin\{q\in\mathbb H\mid q^2=-1\}	偽	単位
+893	四元数	\forall p,q\in\mathbb H\ |p+q|\le|p|+|q|	真	三角不等式
+894	四元数	\forall p,q\in\mathbb H\ |p+q|=|p|+|q|	偽	q=−p
+895	四元数	\forall p,q\in\mathbb H\ \operatorname{Re}(pq)=\operatorname{Re}p\operatorname{Re}q	偽	i·i
+896	四元数	\forall p,q\in\mathbb H\ |pq|^2=|p|^2|q|^2	真	乗法的
+897	四元数	\forall p,q\in\mathbb H\ \overline{pq}=\bar p\bar q	偽	順
+898	四元数	\forall p\in\mathbb H\ (p^2=1\Rightarrow p=1)	偽	−1
+899	四元数	\forall q\in\mathbb H\ (q^2=-1\Rightarrow\operatorname{Re}q=0)	真	虚の単位
+900	四元数	\forall q\in\mathbb H\ (\operatorname{Re}q=0\Rightarrow q^2=-1)	偽	長さ
+901	四元数	\forall p,q\in\mathbb H\ (pq=qp\Rightarrow p=q)	偽	実数
+902	四元数	\forall q\in\mathbb H\ (iq=qi\land jq=qj\Rightarrow q=\bar q)	真	中心は実数
+903	四元数	\forall q\in\mathbb H\ (iq=qi\Rightarrow q=\bar q)	偽	q=i
+904	四元数	\forall p,q\in\mathbb H\ |p-q|\ge||p|-|q||	真	三角不等式
