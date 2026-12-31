@@ -19,6 +19,7 @@ mod claims;
 mod domain;
 mod figure;
 mod formal;
+mod held;
 mod named;
 mod parts;
 mod read;
@@ -729,12 +730,22 @@ pub(crate) fn general_names(text: &str) -> Vec<String> {
 }
 
 /// どの（微分できる）関数でも $l=r$ か。決められなければ None
-/// （`rules` は、条件の行 $f''(x)=-f(x)$）
-pub(crate) fn general(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, rules: &[Rule]) -> Option<bool> {
-    formal::equal(l, r, names, params, rules)
+/// （`held` は、条件の行 $f''(x)=-f(x)$・$f(-x)=f(x)$・$f(0)=1$）
+pub(crate) fn general(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, held: &Held) -> Option<bool> {
+    formal::equal(l, r, names, params, held)
 }
 
-pub(crate) use formal::Rule;
+/// 定積分の中に、区間の途中で中身が値を持たないものがあるか（決めていない関数の行）
+pub(crate) fn crossing(e: &crate::parser::Expr, params: &Params, held: &Held) -> bool {
+    formal::crossing(e, params, held)
+}
+
+/// 条件の行と両立しない等式か
+pub(crate) fn excluded(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, held: &Held) -> bool {
+    formal::excluded(l, r, names, params, held)
+}
+
+pub(crate) use held::{Held, Rule, Turn};
 
 /// 式が、決めていない関数の値を使っているか
 pub(crate) fn mentions(e: &crate::parser::Expr, names: &[String]) -> bool {
@@ -747,8 +758,16 @@ pub(crate) fn mentions(e: &crate::parser::Expr, names: &[String]) -> bool {
 }
 
 /// 具体的な関数（原始関数で渡す）を入れた両辺の式
-pub(crate) fn general_filled(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, primitive: &dyn Fn(&str, usize) -> Option<crate::parser::Expr>) -> Option<(crate::parser::Expr, crate::parser::Expr)> {
-    formal::filled(l, r, names, params, primitive)
+pub(crate) fn general_filled(l: &crate::parser::Expr, r: &crate::parser::Expr, names: &[String], params: &Params, held: &Held, primitive: &dyn Fn(&str, usize) -> Option<crate::parser::Expr>) -> Option<(crate::parser::Expr, crate::parser::Expr)> {
+    formal::filled(l, r, names, params, held, primitive)
+}
+
+/// 値の形 $f(0)$・$f(x)$ でだけ使っている、決めていない関数の名前。数の文字 f と 0 の積と読んで、方程式の解や真偽を言ってはいけない行の見分けに使う。
+/// $f(a+b)=fa+fb$ の f（括弧の無い所がある）は数の文字。φ・ψ は、組み込みの関数の名前でもあるので除く
+pub(crate) fn valued_letters(text: &str, params: &Params) -> Vec<String> {
+    let mut out = formal::unknown(text, params);
+    out.retain(|n| !matches!(n.as_str(), "phi" | "varphi" | "psi") && formal::like_function_of(text, n));
+    out
 }
 
 /// 決めていない関数の呼び出し f(x) があるか

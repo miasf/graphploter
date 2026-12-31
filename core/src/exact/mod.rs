@@ -363,6 +363,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Err(e) = crate::depth::check(source) {
         return Report { outcome: Outcome::NotFound(e), ..evaluate_plain("", params, work_limit) };
     }
+    // 決めていない関数の等式 f(2)=2f(1) を、数 f の方程式と読まない
+    if source.contains('=') && !source.starts_with('@') && !crate::antiderivatives::valued_letters(source, params).is_empty() {
+        return Report { outcome: Outcome::NotFound("関数の式が決まっていないので、値は決まりません".into()), ..evaluate_plain("", params, work_limit) };
+    }
     // 大きさが文字の行列（文書 37 の LN2）
     if let Some(rep) = crate::family::report(source) {
         return rep;

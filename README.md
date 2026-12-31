@@ -2476,18 +2476,26 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     端の間に極が入りうる $\forall a,b\in\mathbb R\ \int_a^b\frac{dx}{x^2}=\dots$ は、発散する組を反例に偽
   - **決めていない関数の微分の公式**（`core/src/derivatives/any_function.rs`）: $f,g$ を決める行が無いときの $(fg)'=f'g+fg'$・$\left(\frac fg\right)'=\frac{f'g-fg'}{g^2}$・$\frac d{dx}f(g(x))=f'(g(x))g'(x)$・$\frac{d^2}{dx^2}f(2x)=4f''(2x)$・
     $\frac{\partial^2}{\partial t^2}f(x-2t)=4\frac{\partial^2}{\partial x^2}f(x-2t)$ は、値と導関数を互いに関係の無い文字とみなして微分し、どの（必要な回数だけ微分できる）関数でも等しいかを答える。等しくなければ $f(s)=s^2$ などを入れた反例を書く。
-    $u(x,t)=f(x-2t)+g(x+2t)$・$z=f(x^2+y^2)$ の行の下の $u_{tt}=4u_{xx}$・$y\frac{\partial z}{\partial x}=x\frac{\partial z}{\partial y}$ も同じ。$f'(x)=2f(x)$ のような、関数を求める方程式には真偽を言わない
+    $u(x,t)=f(x-2t)+g(x+2t)$・$z=f(x^2+y^2)$ の行の下の $u_{tt}=4u_{xx}$・$y\frac{\partial z}{\partial x}=x\frac{\partial z}{\partial y}$ も同じ。$f'(x)=2f(x)$ のような、関数を求める方程式には真偽を言わない。
+    $(fg)'=0$・$\int_0^1f(x)\,dx=1$・$\int_0^1f(x)\,dx=f(1)$ のように、片側に関数が無い等式と数の点での値だけの等式も、公式でなく「f への条件です」と答える（$\int_{-a}^af(x)\,dx=0$ は、奇関数の公式を条件なしで書いたものとして反例を書く）
     定積分は、$f=\Phi'$ となる関数 $\Phi$ を置いて $\int_a^bc\,g'(t)f(g(t))\,dt=c(\Phi(g(b))-\Phi(g(a)))$ と計算する: 端の入れ替え・区間の加法性・線形性・$\int_a^bf'(x)\,dx=f(b)-f(a)$・
     $\frac d{dx}\int_0^{x^2}f(t)\,dt=2xf(x^2)$・置換積分・$\int_0^1f(1-x)\,dx=\int_0^1f(x)\,dx$・$\iint_{[0,1]^2}f(x)g(y)\,dxdy$。積の残る部分積分は、端の文字 $b$ で微分して 0 になり、$b=a$ でも等しいことから。
+    残った積分は、部分積分で導関数の階を下げてそろえ、区間のまん中での折り返し・向きの反転・区間のつなぎを試す: $\int_0^\pi xf(\sin x)\,dx=\frac\pi2\int_0^\pi f(\sin x)\,dx$・$\int_0^{\pi/2}f(\sin x)\,dx=\int_0^{\pi/2}f(\cos x)\,dx$・
+    $\int_0^a\frac{f(x)}{f(x)+f(a-x)}dx=\frac a2$・$\int_0^xf(t)g(x-t)\,dt=\int_0^xf(x-t)g(t)\,dt$・$\int_0^1x(1-x)f''(x)\,dx=f(0)+f(1)-2\int_0^1f(x)\,dx$。区分求積 $\lim_{n\to\infty}\frac1n\sum_{k=1}^nf\left(\frac kn\right)=\int_0^1f(x)\,dx$ と $\lim_{n\to\infty}n\left(f\left(a+\frac1n\right)-f(a)\right)=f'(a)$ も。
+    $\int_{-1}^1\left(f'(x)+\frac1{x^2}\right)dx$ のように、区間の途中で中身が値を持たない積分は、原始関数の端の差で計算せず「決められません」と答える
+  - **決めていない関数の逆関数**: $\frac d{dx}f^{-1}(x)=\frac1{f'(f^{-1}(x))}$・$(f^{-1})'(f(x))=\frac1{f'(x)}$・$f(1)=2,\ f'(1)=3$ の行の下の $(f^{-1})'(2)=\frac13$。$f^{-1}(x)$ は $\frac1{f(x)}$ でなく逆関数と読む
     $\int_{-a}^af(x)\,dx=0$・$f(0)=0$・$\sum_{k=1}^nf(k)=\dots$ の $f(\cdot)$ を、数 $f$ との積とは読まない（括弧の無い $f$ もある $f(a+b)=fa+fb$ は数の文字）。決めていない $H(x)$ は階段関数
     差分 $\Delta f(n)=f(n+1)-f(n)$・$\Delta(f(n)g(n))=f(n+1)\Delta g(n)+g(n)\Delta f(n)$・$\sum_{k=a}^{b-1}\Delta f(k)=f(b)-f(a)$・部分和分は、決めていない数列の等式として番号の帰納法で（`core/src/discrete/any_sequence.rs`）。
     $f,g$ のほかの名前も、行の中で $p(x)$・$p(0)$ の形でだけ使っていれば関数（$a(b+c)=ab+ac$ の a は数の文字）
   - **決めていない場と多変数の関数の公式**（`core/src/derivatives/any_field.rs`・`any_function.rs`）: $\nabla(fg)=f\nabla g+g\nabla f$・$\Delta(fg)=f\Delta g+2\nabla f\cdot\nabla g+g\Delta f$・$\nabla\cdot(f\mathbf F)$・$\nabla\times(\nabla\times\mathbf F)$・
     $\nabla\cdot(\mathbf F\times\mathbf G)$ は、3 変数の決めていない成分で計算して比べる。$\frac d{dt}f(x(t),y(t))=f_xx'+f_yy'$・$f_{xy}=f_{yx}$・$\frac d{dx}\int_0^{x}f(x,t)\,dt=f(x,x)+\int_0^x\frac{\partial f}{\partial x}dt$、
-    差の商の極限 $\lim_{h\to0}\frac{f(a+h)-f(a-h)}{2h}=f'(a)$ も同じ。等しくなければ反例の関数を書く。$\Delta f=0$・$u_x=v_y$ のような、関数を求める方程式には真偽を言わない
+    差の商の極限 $\lim_{h\to0}\frac{f(a+h)-f(a-h)}{2h}=f'(a)$ も同じ。$(\mathbf F\cdot\nabla)\mathbf G$ の入った $\nabla(\mathbf F\cdot\mathbf G)$・$\nabla\times(\mathbf F\times\mathbf G)$ の公式も。等しくなければ反例の関数を書く。$\Delta f=0$・$u_x=v_y$ のような、関数を求める方程式には真偽を言わない
   - **決めていない関数の条件の行**: $f'=g$・$g'=-f$ の下の $(f^2+g^2)'=0$、$f''(x)=-f(x)$ の下の $\frac d{dx}(f(x)^2+f'(x)^2)=0$、$F'(x)=f(x)$ の下の $\int f(g(x))g'(x)\,dx=F(g(x))+C$ は、条件で導関数を書き直してから比べる。
-    $f(0)=1$・$\Delta f=0$ のように書き直しに使えない条件があるときは、「一般には偽」と言わない。$(f\circ g)'=(f'\circ g)g'$・$(f(ax+b))'=af'(ax+b)$ は $x$ での微分。
-    $\int2xe^{x^2}dx=\int e^u\,du$ のように別の文字で書いた積分は、$u$ と $x$ の関係が無いので決めない
+    使える条件は、導関数の式のほかに、対称 $f(-x)=\pm f(x)$・$f(c-x)=\pm f(x)$・周期 $f(x+p)=\pm f(x)$、点での値 $f(0)=1$・$f(a)=f(b)=0$・$f'(1)=3$、符号 $f(x)>0$、式で決めた関数 $g(x)=xf(x)$、
+    場の条件 $\nabla\cdot\mathbf B=0$・$\nabla\times\mathbf E=0$・$\Delta f=kf$（`core/src/antiderivatives/held.rs`・`core/src/derivatives/held_rows.rs`）。$\forall x\in\mathbb R$ を付けて書いても、引数を書かない $f'=g$・$h=fg$ でも同じ。
+    例: $f(-x)=f(x)$ の下の $\int_{-a}^af(x)\,dx=2\int_0^af(x)\,dx$・$f'(-x)=-f'(x)$・$f'(0)=0$、$f(x+p)=f(x)$ の下の $\int_a^{a+p}f(x)\,dx=\int_0^pf(x)\,dx$、$f(0)=f(1)=0$ の下の $\int_0^1f(x)f'(x)\,dx=0$。反例の関数も、条件を満たすもの（$\cos s$・$1+\cos\frac{2\pi s}p$ など）にする。
+    読めない条件（$f(x+y)=f(x)f(y)$・$\forall x\in[0,1]$ の条件・$f(x)\le g(x)$）があるときは、「一般には偽」と言わない。$(f\circ g)'=(f'\circ g)g'$・$(f(ax+b))'=af'(ax+b)$ は $x$ での微分。
+    別の文字で書いた $\int f(ax+b)\,dx=\frac1a\int f(u)\,du$・$\int f(g(x))g'(x)\,dx=\int f(u)\,du$ は、関数の中どうしを見て $u=ax+b$・$u=g(x)$ と決まる。$\int2xe^{x^2}dx=\int e^u\,du$ のように決まらないものは、$u$ と $x$ の関係が無いので決めない
   - **文字・積分の入った極限の等式**: $\lim_{x\to a}\frac{x^n-a^n}{x-a}=na^{n-1}$・$\lim_{x\to0}\frac1x\int_0^x\cos t^2dt=1$・$\lim_{h\to0}\frac1h(f(x+h)-f(x))=f'(x)$ は、通分してから分子と分母を微分する（ロピタルの定理）。
     $|x|$・$\lfloor x\rfloor$ や、その点で $0$ になる分母・$\ln0$ があれば、代入では決めない。動く指数の $a^x$ の $a$ は正の数。並び $2+4+\cdots+2^n$・$1+4+\cdots+n^2$ は、最後の項の形で等比か等差かを決める
   - **初めの段を先に書いた関数の列**（`core/src/one_line_rules.rs`）: $T_0(x)=1,\ T_1(x)=x,\ T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)$ の 1 行は、段の式を先に書いた行と同じ
