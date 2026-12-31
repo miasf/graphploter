@@ -44,6 +44,9 @@ pub(super) struct Given<'a> {
     pub words: Vec<(String, Word)>,
 }
 
+/// 宣言が無くても写像と読む文字
+const MAPS: [&str; 9] = ["f", "g", "h", "phi", "varphi", "psi", "pi", "sigma", "tau"];
+
 struct Page<'a> {
     given: &'a Given<'a>,
     sets: Vec<String>,
@@ -73,7 +76,9 @@ fn lower(n: &str) -> bool {
 
 impl Page<'_> {
     fn map(&mut self, n: &str) -> Option<usize> {
-        if !lower(n) || (self.given.known)(n) {
+        // 宣言の無い n(A)・μ(A)・p(A) は、個数・測度・確率のことが多い
+        let said = self.given.declared.iter().any(|d| d.0 == n) || self.given.words.iter().any(|w| w.0 == n);
+        if !lower(n) || (self.given.known)(n) || !said && !MAPS.contains(&n.trim_matches(['{', '}'])) {
             return None;
         }
         Some(self.maps.iter().position(|m| m == n).unwrap_or_else(|| {

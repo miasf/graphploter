@@ -255,6 +255,9 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool) -> Option<Found> {
             break;
         }
     }
+    if broken.is_some() && !t.iter().any(|t| matches!(t, T::Sign('∘' | '∪' | '∩' | '⊆' | '⊂' | '⊇' | '⊃'))) {
+        return None;
+    }
     let mut notes = Vec::new();
     if let Some(s) = &broken {
         let list = |k: usize| {

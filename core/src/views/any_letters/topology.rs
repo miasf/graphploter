@@ -37,6 +37,8 @@ struct Page {
     inner: Vec<S>,
     /// 位相の記号（上線のほか）・補集合の記号・上線があるか
     marked: bool,
+    /// ∂ のほかの位相の記号・上線があるか
+    more: bool,
     complement: bool,
     bar: bool,
 }
@@ -137,6 +139,7 @@ impl Page {
                 not(self.post(r, known, room)?)
             }
             T::Word(w @ ("@cl" | "conj" | "{cl}" | "@interior" | "{int}" | "@ext")) => {
+                self.more = true;
                 let a = self.post(r, known, room)?;
                 match w {
                     "@cl" | "conj" => {
@@ -167,6 +170,7 @@ impl Page {
                 }
                 Some(T::Circle) => {
                     self.marked = true;
+                    self.more = true;
                     a = self.interior(a);
                 }
                 _ => return Some(a),
@@ -478,6 +482,10 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool, room: &dyn Fn(&str) 
     }
     // B = ∂A は B を決める行で、A = ∂A∪D は自分を使う定義の誤り
     if matches!((&f, &r.atoms[..]), (F::Atom(_), [Atom::Same(S::Name(_), _)])) {
+        return None;
+    }
+    // ∂M = ∅・∂∂M = ∅ は、縁の無い図形・向きつきの境界の話のこともあるので、M を決める行を待つ
+    if !page.more && matches!((&f, &r.atoms[..]), (F::Atom(_), [Atom::Same(_, S::Empty)])) {
         return None;
     }
     let settled = |closed: bool| {

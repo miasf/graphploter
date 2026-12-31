@@ -150,6 +150,18 @@ fn defined_names_keep_their_meaning() {
     assert!(!k.contains("（真）") && !k.contains("（偽）"), "{k}");
 }
 
+/// 決めていない文字でも、ほかの読み方のある行は、どの集合でもの文にしない
+#[test]
+fn other_readings_are_left_alone() {
+    // 縁の無い図形・個数・行列の逆
+    for row in ["∂M=∅", "∂(∂M)=∅", "n(A∪B)=n(A)", "A^(-1)=B", "mu(A∪B)=mu(A)"] {
+        let k = answer(&[row], &[]);
+        assert!(!k.contains("（偽）") && !k.contains("（真）"), "{row}: {k}");
+    }
+    // 宣言があれば、どの文字でも写像
+    says(&["n:X→Y", "n(A∪B)=n(A)∪n(B)"], &["（真）"]);
+}
+
 /// ℝ の連結性を使う文は、全体を ℝ と書いたときだけ真と言う
 #[test]
 fn connected_spaces_are_named() {
@@ -174,7 +186,7 @@ fn values_on_complex_discs() {
     ] {
         let mut own = [row.to_string()];
         let _defs = graph_core::generic::install("", &mut own, &Params::new()).unwrap();
-        let v = graph_core::equation::eval_constant_with(&own[0], &Params::new()).unwrap_or_else(|| panic!("{row}: 値が無い（{}）", own[0])).0;
+        let v = graph_core::equation::eval_constant_with(&own[0], &Params::new()).unwrap_or_else(|e| panic!("{row}: 値が無い（{}。{e:?}）", own[0])).0;
         // Im e^z の最大は e^{cos t} sin(sin t) の最大（t を細かく並べて求めた値）
         let want = if row.contains("Im(e") { (0..100_000).map(|k| f64::from(k) * 1e-4).map(|t| t.cos().exp() * t.sin().sin()).fold(0.0, f64::max) } else { want };
         assert!((v - want).abs() < 1e-6 * want.max(1.0), "{row}: {v}（正しくは {want}）");
