@@ -24,6 +24,48 @@ pub(crate) struct Rule {
     pub body: Expr,
 }
 
+/// 分数 $\frac{N}{D}$ にまとめた分子と分母（$\frac1h(f(x+h)-f(x))$・$\frac{f(x+h)}h-\frac{f(x)}h$ も）
+fn fraction(e: &Expr) -> (Expr, Expr) {
+    use crate::diff::{add, mul, sub};
+    use crate::parser::BinOp;
+    let one = || Expr::Num(1.0);
+    match e {
+        Expr::Bin(BinOp::Div, a, b) => {
+            let ((p, q), (r, s)) = (fraction(a), fraction(b));
+            (mul(p, s), mul(q, r))
+        }
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let ((p, q), (r, s)) = (fraction(a), fraction(b));
+            (mul(p, r), mul(q, s))
+        }
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let ((p, q), (r, s)) = (fraction(a), fraction(b));
+            let join = |x, y| if *op == BinOp::Add { add(x, y) } else { sub(x, y) };
+            if q == s { (join(p, r), q) } else { (join(mul(p, s.clone()), mul(r, q.clone())), mul(q, s)) }
+        }
+        Expr::Neg(a) => {
+            let (p, q) = fraction(a);
+            (Expr::Neg(Box::new(p)), q)
+        }
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let times = match &**k {
+                Expr::Num(k) => Some(*k),
+                Expr::Neg(k) => if let Expr::Num(k) = &**k { Some(-k) } else { None },
+                _ => None,
+            };
+            match times.filter(|k| k.fract() == 0.0 && *k != 0.0) {
+                Some(k) => {
+                    let (p, q) = fraction(a);
+                    let raise = |e: Expr| if e == one() { e } else { crate::diff::pow(e, Expr::Num(k.abs())) };
+                    if k > 0.0 { (raise(p), raise(q)) } else { (raise(q), raise(p)) }
+                }
+                None => (e.clone(), one()),
+            }
+        }
+        e => (e.clone(), one()),
+    }
+}
+
 struct Jet {
     name: String,
     /// 引数ごとの、微分した回数
@@ -177,8 +219,9 @@ impl Jets<'_> {
                 self.slopes.borrow_mut().push((symbol.clone(), t));
                 Some(Expr::Var(symbol))
             }
-            Expr::Binder { op, var, args, body } if op == "lim" && args.len() == 1 && self.lift > 0 => {
-                let Some(t) = self.limit(var, &args[0], body) else {
+            Expr::Binder { op, var, args, body } if op == "lim" && self.lift > 0 => {
+                // 片側の極限も、滑らかな式なら同じ値
+                let Some(t) = args.first().and_then(|to| self.limit(var, to, body)) else {
                     self.stuck.set(true);
                     return None;
                 };
@@ -205,6 +248,54 @@ impl Jets<'_> {
         })
     }
 
+    /// `own` を `to` にしても、式が微分できる値のままか（代入とロピタルの定理を使ってよい形）。
+    /// $\lfloor x\rfloor$・$|x|$ と、その点で 0 になる分母・$\ln0$・$\sqrt0$ があれば false
+    fn regular(&self, e: &Expr, own: &str, to: &Expr) -> bool {
+        use crate::functions::Func;
+        use crate::parser::BinOp;
+        let vanishes = |e: &Expr| {
+            let value = self.term(e).and_then(|t| self.moved(&t, own, to)).map(|t| crate::exact::commands::expand(&t));
+            value.is_none_or(|t| t.is_zero() || t.has_division_by_zero() || matches!(vanish::decide(&t, &Default::default(), &[], self.params), Zero::Always(_)))
+        };
+        let whole = |e: &Expr| matches!(e, Expr::Num(k) if *k >= 0.0 && k.fract() == 0.0);
+        let entire = |f: &Func| matches!(f, Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Atan);
+        let ok = std::cell::Cell::new(true);
+        e.rewrite(&|x| {
+            let fine = match x {
+                Expr::Bin(BinOp::Div, _, b) => !vanishes(b),
+                Expr::Bin(BinOp::Pow, b, k) => whole(k) || !vanishes(b),
+                Expr::Call(f, args) if entire(f) => args.len() == 1,
+                Expr::Call(Func::Ln | Func::Sqrt, args) => args.len() == 1 && !vanishes(&args[0]),
+                Expr::Call(Func::Tan, args) => args.len() == 1 && !vanishes(&Expr::Call(Func::Cos, args.clone())),
+                // 積分の中は、どこでも滑らかな式だけ
+                Expr::Binder { op, var, args, body } if op == "int" && args.len() == 2 => {
+                    let smooth = std::cell::Cell::new(true);
+                    body.rewrite(&|y| {
+                        smooth.set(smooth.get() && match y {
+                            Expr::Bin(BinOp::Div, _, b) => !b.uses_var(var),
+                            Expr::Bin(BinOp::Pow, b, k) => whole(k) || !b.uses_var(var) && !k.uses_var(var) || matches!(&**b, Expr::Const(_)),
+                            Expr::Call(f, _) => entire(f),
+                            Expr::Op { op, .. } => op == PARTIAL,
+                            Expr::Binder { .. } => false,
+                            _ => true,
+                        });
+                        None
+                    });
+                    ok.set(ok.get() && smooth.get() && args.iter().all(|a| self.regular(a, own, to)));
+                    return Some(Expr::Num(0.0));
+                }
+                Expr::Call(..) => false,
+                Expr::Binder { op, .. } => op == "diff",
+                Expr::Op { op, .. } => op == PARTIAL,
+                Expr::Cond { .. } => false,
+                _ => true,
+            };
+            ok.set(ok.get() && fine);
+            None
+        });
+        ok.get()
+    }
+
     /// 極限 $\lim_{h\to c}\frac{N(h)}{D(h)}$（関数はどれも、必要な回数だけ微分できる）: 分母が 0 でなければ代入した値。
     /// 分母も分子も 0 なら、両方を微分して同じことをくり返す（ロピタルの定理）
     fn limit(&self, var: &str, to: &Expr, body: &Expr) -> Option<Term> {
@@ -215,10 +306,11 @@ impl Jets<'_> {
         // 外の文字と混ざらない名前で
         let own = format!("{var}ǀl");
         let body = crate::bound::put(body, var, &Expr::Var(own.clone()));
-        let (top, bottom) = match &body {
-            Expr::Bin(crate::parser::BinOp::Div, a, b) => (self.term(a)?, self.term(b)?),
-            e => (self.term(e)?, Term::int(1)),
-        };
+        let (top, bottom) = fraction(&body);
+        if !self.regular(&top, &own, to) || !self.regular(&bottom, &own, to) {
+            return None;
+        }
+        let (top, bottom) = (self.term(&top)?, self.term(&bottom)?);
         let at = |t: &Term| Some(crate::exact::commands::expand(&self.moved(t, &own, to)?));
         let nothing = |t: &Term| t.is_zero() || matches!(vanish::decide(t, &Default::default(), &[], self.params), Zero::Always(_));
         let (mut top, mut bottom) = (top, bottom);
@@ -252,8 +344,8 @@ impl Jets<'_> {
     /// 文字 `mark` の式 `t` の、`lo` から `hi` までの積分
     fn integrate(&self, t: &Term, lo: &Expr, hi: &Expr, mark: &str) -> Option<Term> {
         let t = crate::exact::commands::expand(t);
-        if t.is_zero() {
-            return Some(t);
+        if t.is_zero() || lo == hi {
+            return Some(Term::int(0));
         }
         let mut names = Vec::new();
         crate::exact::solve::collect_syms(&t, &mut names);
@@ -299,10 +391,11 @@ impl Jets<'_> {
                 out.push(mul(vec![rest, sub(self.term(hi)?, self.term(lo)?)]));
                 return Some(add(out));
             }
-            let whole = crate::exact::integrate::antiderivative(&rest, mark).ok()??;
-            let end = |e: &Expr| self.term(e).map(|v| crate::exact::diff::subst(&whole, mark, &v));
-            out.push(sub(end(hi)?, end(lo)?));
-            return Some(add(out));
+            if let Some(whole) = crate::exact::integrate::antiderivative(&rest, mark).ok()? {
+                let end = |e: &Expr| self.term(e).map(|v| crate::exact::diff::subst(&whole, mark, &v));
+                out.push(sub(end(hi)?, end(lo)?));
+                return Some(add(out));
+            }
         }
         // 1 次にならない残りは、中身の全体を 1 つの文字に（部分積分は、端の文字で微分して確かめる）
         let found = self.bounds.borrow().iter().find(|b| b.1 == t && b.2 == *lo && b.3 == *hi && b.4 == mark).map(|b| b.0.clone());

@@ -1100,6 +1100,27 @@ fn end_index(rule: &Rule, end: &Expr, written: &str) -> Result<JEnd, String> {
     found.ok_or_else(|| format!("最後の項 {} から、項の数が決まりません（項がどれも同じです）", show::plain(end)))
 }
 
+/// 2 つの項を等差と読んだ窓を、等比・べきに読み直して、最後の項に合う規則
+fn by_the_end(rule: &Rule, end: &Expr, written: &str) -> Option<(Rule, JEnd)> {
+    let ratio = |a: &Q, d: &Q| a.add(*d)?.div(*a).filter(|r| r.to_f64() > 0.0 && *r != Q::ONE);
+    let geometric = |a: &Q, d: &Q| Some(Family::Geom { a: *a, r: ratio(a, d)? });
+    let power = |a: &Q, d: &Q| {
+        let p = ratio(a, d)?.to_f64().log2();
+        (p.fract() == 0.0 && p.abs() <= 6.0).then_some(Family::Power { c: *a, p: p as i32 })
+    };
+    let readings: [&dyn Fn(&Q, &Q) -> Option<Family>; 2] = [&geometric, &power];
+    let found = readings.into_iter().find_map(|read| {
+        let mut other = rule.clone();
+        for w in &mut other.windows {
+            if let Win::Fam(Family::Arith { a, d }) = w {
+                *w = Win::Fam(read(a, d)?);
+            }
+        }
+        end_index(&other, end, written).ok().map(|j| (other, j))
+    });
+    found
+}
+
 /// 和の文字（項に使われていない名前）
 fn free_name(used: &[String], candidates: &[&str]) -> String {
     candidates.iter().find(|c| !used.iter().any(|u| u == *c)).copied().unwrap_or(candidates[0]).to_string()
@@ -1313,7 +1334,16 @@ fn finish(chain: &Chain, mut rule: Rule, written: &str) -> Result<Built, String>
     let end = match &chain.end {
         None => None,
         Some(e) => {
-            let j = end_index(&rule, &e.expr, written)?;
+            let j = match end_index(&rule, &e.expr, written) {
+                Ok(j) => j,
+                // 書いた項が 2 つだけの 2, 4, …, 2^n・1, 4, …, n² は、最後の項の形で決める
+                Err(why) if m == 2 => {
+                    let (other, j) = by_the_end(&rule, &e.expr, written).ok_or(why)?;
+                    rule = other;
+                    j
+                }
+                Err(why) => return Err(why),
+            };
             if let JEnd::Num(j) = j {
                 if j < m as i64 - 1 {
                     return Err(format!("最後の項 {} は、書いた項より前の項です（並び {written}）", show::plain(&e.expr)));

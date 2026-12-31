@@ -87,11 +87,27 @@ pub(super) fn undecided(line: &str, sheet: &Sheet) -> Option<String> {
             return None;
         }
     }
-    let said = with_definitions(sheet, || {
+    let judged = |line: &str| with_definitions(sheet, || {
         let calc = Calc::new(sheet.params, BTreeSet::new());
         let sides = line.split('=').map(|t| read(t.trim(), &calc).ok()).collect::<Option<Vec<_>>>()?;
         Some(verdict(&calc, &sides, &[]))
-    })?;
+    });
+    let said = judged(line)?;
+    // 動く指数 a^x の a は正の数（負の数の a^x は実数でない）。正の値だけで偽でなければ、答えない
+    let bases: BTreeSet<String> = (0..n).filter(|k| s.tok(*k) == Some(&Tok::Caret) && *k > 0).filter_map(|k| {
+        let Some(Tok::Var(v)) = s.tok(k - 1) else { return None };
+        let moving = match s.close(k + 1).filter(|_| s.tok(k + 1) == Some(&Tok::LParen)) {
+            Some(end) => (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if bound.contains(v))),
+            None => matches!(s.tok(k + 1), Some(Tok::Var(v)) if bound.contains(v)),
+        };
+        (moving && free.contains(v)).then(|| v.clone())
+    }).collect();
+    if said.starts_with("成り立たない（偽）") && !bases.is_empty() {
+        let positive = bases.iter().try_fold(line.to_string(), |t, v| crate::basis::replaced(&t, v, &format!("({v}^(2))")))?;
+        if !judged(&positive)?.starts_with("成り立たない（偽）") {
+            return None;
+        }
+    }
     said.starts_with("成り立たない（偽）").then(|| answer(Answer { kind: format!("{said}（値を決めていない文字 {} は、どの実数でもよいと見ました）", free.into_iter().collect::<Vec<_>>().join(", ")), latex: String::new() }))
 }
 

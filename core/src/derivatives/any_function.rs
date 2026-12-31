@@ -635,7 +635,42 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(judged(line, sheet, notes, &mut false))
 }
 
+/// 決めていない関数の無い、文字の入った極限 $\lim_{x\to a}\frac{x^n-a^n}{x-a}=na^{n-1}$・$\lim_{x\to0}\frac1x\int_0^x\cos t^2dt=1$。
+/// 分子と分母を微分して求め、真のときだけ答える
+fn limit_of_known(line: &str, sheet: &Sheet) -> Option<String> {
+    if line.matches("@lim(").count() != 1 || line.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;⟦[∞|\'".contains(c)) || line.contains("@forall") || line.contains("@diff(") {
+        return None;
+    }
+    let s = Scan::new(line)?;
+    // f(x+h) を、数 f との積とは読まない
+    if s.names().iter().any(|n| taken(sheet, n)) || line.contains("@int(") && !definite(&s) || !crate::antiderivatives::general_names(line).is_empty() {
+        return None;
+    }
+    // 文字の無い lim sin x/x=1 は、今までの道が答える
+    let letters = s.names().into_iter().filter(|n| !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(_))) && var(&s, k + 2).as_ref() == Some(n))).count();
+    if letters == 0 && !line.contains("@int(") {
+        return None;
+    }
+    let (l, r) = line.split_once('=').filter(|(_, r)| !r.contains('='))?;
+    let read = |t: &str| crate::parser::parse(t).ok();
+    let (l, r) = (read(l)?, read(r)?);
+    let limit = |e: &Expr| matches!(e, Expr::Binder { op, .. } if op == "lim");
+    if !limit(&l) && !limit(&r) {
+        return None;
+    }
+    let kind = match crate::antiderivatives::general(&l, &r, &[], &Params::new(), &[])? {
+        true if letters == 0 => "成り立つ（真）。分子と分母を微分して求めた極限が、もう一方の辺と等しい",
+        true => "成り立つ（真）。分子と分母を微分して求めた極限が、もう一方の辺と同じ式（両辺が決まる所で）",
+        false if letters == 0 => "成り立たない（偽）。分子と分母を微分して求めた極限が、もう一方の辺と違う",
+        false => return None,
+    };
+    Some(answer(Answer { kind: kind.into(), latex: String::new() }))
+}
+
 fn judged(line: &str, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) -> Option<String> {
+    if let Some(a) = limit_of_known(line.trim(), sheet) {
+        return Some(a);
+    }
     let mut rest = line.trim();
     if !rest.contains('=') || !rest.contains(['\'', '_']) && !rest.contains("@diff(") && !rest.contains("@int") && !rest.contains("@lim(") || rest.starts_with("@arrow") {
         return None;
