@@ -139,7 +139,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     }
     // その文字で微分しているなら、整数の番号でない
     let ints: Vec<String> = whole(&free).into_iter().filter(|n| !sides.iter().any(|e| super::letters::differentiates(e, n))).collect();
-    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params) || same(&p[0], &p[1], &free, params));
+    let proved = sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params) || same(&p[0], &p[1], &free, params) || transformed(&p[0], &p[1], &free, params));
     if !proved && !(complex || angles || moving || worked) {
         return None;
     }
@@ -153,12 +153,40 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
                 _ => title(n),
             });
         }
+        if let Some(k) = by_matrices(sides, &free, params) {
+            return Some(Shaped::Scene(Scene::new(k)));
+        }
         as_numbers(&free);
         format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", about.join("、"))
     } else {
         format!("調べた {good} 組の値では成り立つ（すべてで成り立つかは決められません）")
     };
     Some(Shaped::Scene(Scene::new(kind)))
+}
+
+/// ラプラス変換・逆変換のある等式 $\mathcal L[e^{at}\cos bt](s)=\frac{s-a}{(s-a)^2+b^2}$: 変換を式のまま計算した差が 0 か
+fn transformed(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
+    use crate::exact::vanish::{self, Zero};
+    let hit = std::cell::Cell::new(false);
+    [a, b].iter().for_each(|e| {
+        let _ = e.rewrite(&|x| {
+            hit.set(hit.get() || matches!(x, Expr::Binder { op, .. } if op == "laplace" || op == "ilaplace"));
+            None
+        });
+    });
+    hit.get() && vanish::expr_with(&crate::diff::sub(a.clone(), b.clone()), params, free).is_ok_and(|(t, asm)| matches!(vanish::decide(&t, &asm, &[], params), Zero::Always(_)))
+}
+
+/// 決めていない大文字を数と読めば成り立つが、行列と読むと崩れる等式（$(A+B)^2=A^2+2AB+B^2$）: どちらと書いていないので、「真」とは言わない
+pub(super) fn by_matrices(sides: &[Expr], free: &[String], params: &Params) -> Option<String> {
+    let (capital, others): (Vec<String>, Vec<String>) = free.iter().cloned().partition(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_uppercase()));
+    if capital.len() < 2 {
+        return None;
+    }
+    let at = crate::judge::words::broken(sides, &capital, &others, params)?;
+    let names = capital.join("・");
+    let list = capital.join(",");
+    Some(format!("{names} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での反例: {at}）。{list} ∈ ℝ か {list} ∈ M_n(ℝ) の行を足すと、真か偽かを答えます"))
 }
 
 /// 決めていない大文字が 2 つ以上あれば、数と読んだと断る（$(A+B)^2=A^2+2AB+B^2$ は、行列では成り立つとは限らない）

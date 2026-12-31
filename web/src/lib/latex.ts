@@ -3467,7 +3467,8 @@ class Converter {
     }
     // アクセントを付けた 1 文字 \hat{x}（元の文字とは別の名前）
     if (isAccentCommand(name)) {
-      const inner = this.rawGroup().trim()
+      // 太字・矢印のベクトルに付けた \hat{\mathbf x} は \hat x と同じ名前
+      const inner = this.rawGroup().trim().replace(/^\\(?:mathbf|boldsymbol|bm|vec)(?:\{([A-Za-z])\}|([A-Za-z]))$/, '$1$2')
       // 除く行・列の番号 A_{\hat1\hat j}（文書 35 の DT1）
       if (name === 'hat' && /^\d$/.test(inner)) {
         this.out += ` {hat_${inner}} `
@@ -7857,7 +7858,7 @@ let matrixStatement = false
 /** 量化の記号 */
 const QUANTIFIERS = new Set(['\\forall', '\\exists', '\\nexists'])
 /** 範囲のすぐ後ろに、区切りも空白も無しで続けてよい字句: 名前を付けた文 `\forall a\in\mathbb R\operatorname{Cont}(f,a)`・否定（文書 31 の LF8。数式欄は空白を入れない） */
-const NAMED_AFTER_RANGE = /^\\(?:operatorname|mathrm|text|lnot|neg)$/
+const NAMED_AFTER_RANGE = /^\\(?:operatorname|mathrm|text|lnot|neg|int|iint|oint|sum|prod|lim|frac|dfrac|sqrt|det|sin|cos|tan|exp|ln|log)$/
 const COMPARISONS: Record<string, '>' | '≥' | '<' | '≤' | '≠'> = {
   '>': '>', '\\gt': '>', '\\ge': '≥', '\\geq': '≥', '\\geqq': '≥', '\\geqslant': '≥',
   '<': '<', '\\lt': '<', '\\le': '≤', '\\leq': '≤', '\\leqq': '≤', '\\leqslant': '≤', '\\ne': '≠', '\\neq': '≠',
@@ -8069,7 +8070,7 @@ function comparedRange(toks: Token[], from: number): { at: number; rel: '>' | '�
   /** 区切り無しで続く文 ∀n≥N |a_n−L|<ε の始まりか: 絶対値の縦棒か空白で、この先の括弧の外に関係がある（文書 33 の TS2） */
   const sized = (j: number) => toks[j] === '\\left' && ['|', '\\vert', '\\lvert'].includes(toks[j + 1])
   const opens = (k: number) => {
-    if (!sized(k) && !['|', '\\vert', '\\lvert'].includes(toks[k]) && !SPACES.has(toks[k])) return false
+    if (!sized(k) && !['|', '\\vert', '\\lvert', '\\int', '\\oint', '\\sum', '\\prod', '\\lim'].includes(toks[k]) && !SPACES.has(toks[k])) return false
     let depth = 0
     for (let j = k; j < toks.length; j++) {
       const t = toks[j]

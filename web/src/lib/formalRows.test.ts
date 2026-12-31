@@ -16,6 +16,11 @@ for (const [rows, at, want] of [
   [[R`\nabla\cdot\mathbf F=0`, R`\nabla\cdot(f\mathbf F)=\nabla f\cdot\mathbf F`], 1, [0]],
   [[R`f_t=f_{xx}`, R`\frac{\partial}{\partial t}f(x,t)^2=2f(x,t)f_{xx}(x,t)`], 1, [0]],
   [[R`\Delta f=0`, R`\Delta f=0`], 1, []],
+  // アーベルの公式: W の式の中の f・g の条件も
+  [[R`f''=-pf'-qf`, R`g''=-pg'-qg`, R`W=fg'-f'g`, R`W'=-pW`], 3, [0, 1]],
+  [[R`f''(x)+p(x)f'(x)+q(x)f(x)=0`, R`W(x)=f(x)g'(x)-f'(x)g(x)`, R`W'(x)+p(x)W(x)=0`], 2, [0]],
+  [[R`u''=-pu'-qu`, R`W=uv'-u'v`, R`W'=-pW`], 2, [0]],
+  [[R`f''=-f`, R`W=gh'-g'h`, R`W'=0`], 2, []],
 ] as [string[], number, number[]][]) {
   const got = JSON.stringify(pick(rows, at))
   if (got !== JSON.stringify(want)) {

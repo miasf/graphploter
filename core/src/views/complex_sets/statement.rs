@@ -702,6 +702,15 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     let f = spread(&super::written(|| crate::parser::parse_formula(source, &crate::expand::names())).ok()?);
     // u = Re f(x + iy) の偏微分 u_x は、微分した後の値
     let f = judge::unfolds::partials(&f, params);
+    // 絶対値の中の絶対値・2πk だけ違う偏角・向きによる極限（[`super::textbook`]）
+    let f = match super::textbook::read(&f, params) {
+        Some(super::textbook::Read::Known(t, at, how)) => {
+            crate::expand::add_note(how);
+            return judge::report(Answer::Known(t, at), &crate::expand::reached_by(&f, params), params);
+        }
+        Some(super::textbook::Read::Same(g)) => g,
+        None => f,
+    };
     // 決めた関数の中の虚数単位（$f(x)=e^{ix}$ の $f(x+y)=f(x)f(y)$）
     let inside = f.rewrite_exprs(&|e| matches!(e, Expr::Apply { primes: 0, .. }).then(|| crate::expand::expand(e, params).ok()).flatten().filter(crate::parser::uses_i));
     let f = if judge::quantified(&f) && !mentions(&f) && !region::mentions_i(&f) && region::mentions_i(&inside) { inside } else { f };

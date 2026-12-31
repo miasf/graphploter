@@ -3,12 +3,13 @@
 
 import { perText } from '../perText.ts'
 
-const NAME = String.raw`(?:[fghFGH]|\{(?:phi|varphi|psi)\})`
+const NAME = String.raw`(?:[fghuvFGH]|\{(?:phi|varphi|psi)\})`
 const tight = perText((s) => s.replace(/\s+/g, ''))
 const FIELD = String.raw`(?:[fghFGH]|\{(?:phi|varphi|psi)\}|\{vec_\w+\})`
-/** f''(x)=…・f''=…・@diff(x,2)f(x)=…・f_(t)=…・@diff(t)f=…・@lap f=… */
+/** f''(x)=…・f''(x)+p(x)f'(x)+q(x)f(x)=0・f''=…・@diff(x,2)f(x)=…・f_(t)=…・@diff(t)f=…・@lap f=… */
 const CONDITIONS = [
   new RegExp(String.raw`^(${NAME})''+(?:\([xt]\))?=[^=<>≤≥≠∈]+$`),
+  new RegExp(String.raw`^(${NAME})''+(?:\([xt]\))?[+-][^=<>≤≥≠∈]+=0$`),
   new RegExp(String.raw`^@diff\([xt],\d\)(${NAME})(?:\([xt]\))?=[^=<>≤≥≠∈]+$`),
   new RegExp(String.raw`^(${NAME})_\([xyzt]+\)(?:\([xyzt,]+\))?=[^=<>≤≥≠∈]+$`),
   new RegExp(String.raw`^@diff\([xyzt](?:,\d)?\)(${NAME})(?:\([xyzt](?:,[xyzt])+\))?=[^=<>≤≥≠∈]+$`),
@@ -32,7 +33,10 @@ export function formalRowsFor(rows: (string | null)[], at: number): number[] {
   const own = rows[at] ?? null
   // 条件の行そのものは、微分方程式の図のまま
   if (own === null || !own.includes('=') || !/'|@diff|@int|@lap|@grad|@div|@rot/.test(own) || condition(own) !== null) return []
-  const text = tight(own)
+  // 行の使う名前を決めた行 W=fg'-f'g の、右辺の中の関数も
+  const written = rows.map((r, k) => (r === null || k === at || r.includes('\n') || condition(r) !== null ? null : /^([A-Za-z]|\{\w+\})(?:\([a-z]\))?=([^=<>≤≥≠∈]+)$/.exec(tight(r))))
+  let text = tight(own)
+  for (const m of written) if (m && mentions(text, m[1])) text += ` ${m[2]}`
   const defined = (name: string) => rows.some((r) => r !== null && new RegExp(String.raw`^${name.replace(/[{}]/g, '\\$&')}(?:\([^()=]*\))?=`).test(tight(r)))
   return rows.flatMap((r, k) => {
     const c = r === null || k === at || r.includes('\n') ? null : condition(r)

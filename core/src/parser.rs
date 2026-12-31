@@ -3251,7 +3251,13 @@ impl Parser<'_> {
             // 行列の演算子は、括弧が無ければ直後の 1 つに掛かる（det A・dim ker A。sin x と同じ読み方）
             Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit" | "deg") && *self.peek() != Tok::LParen => {
                 let start = self.i;
-                let body = self.power()?;
+                let mut body = self.power()?;
+                // tr AB・det A^{T}B: 間を空けずに並べた大文字は、行列の積
+                if matches!(name.as_str(), "det" | "tr" | "rank" | "ker" | "im") {
+                    while self.joined_matrix(&body) {
+                        body = Expr::Bin(BinOp::Mul, Box::new(body), Box::new(self.power()?));
+                    }
+                }
                 // det A (2 − bᵀA⁻¹b): 行列の名前の後の括弧の中が数なら、det はその前まで（文書 37 の LN9）
                 if let ("det" | "rank", Expr::Apply { name: m, primes: 0, args }) = (name.as_str(), &body) {
                     if let ([factor], true) = (args.as_slice(), crate::expand::is_factor_name(m)) {
@@ -3287,7 +3293,21 @@ impl Parser<'_> {
             }
             Some(OpKind::Func) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
-                let args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                let mut args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+                // ker (A − λI)² は、累乗した行列の核（部分空間の累乗は無い）
+                if let ("ker" | "im", [m], Tok::Caret) = (name.as_str(), args.as_slice(), self.peek()) {
+                    let m = m.clone();
+                    self.next();
+                    let paren = *self.peek() == Tok::LParen;
+                    if paren {
+                        self.next();
+                    }
+                    let k = if paren { self.expr()? } else { self.power()? };
+                    if paren {
+                        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                    }
+                    args = vec![Expr::Bin(BinOp::Pow, Box::new(m), Box::new(k))];
+                }
                 // 列を並べた det(a_1, a_2) は、その列の行列の行列式（文書 35 の DT2）
                 if name == "det" && args.len() > 1 {
                     return Ok(Expr::Op { op: name, args: vec![Expr::Matrix { rows: 1, cols: args.len(), items: args }] });
@@ -3296,6 +3316,26 @@ impl Parser<'_> {
             }
             None => err(format!("@{name} という演算子はありません"), pos),
         }
+    }
+
+    /// 行列の名前（か、その累乗・転置・積）の後ろに、間を空けずに大文字の名前が続くか
+    fn joined_matrix(&self, body: &Expr) -> bool {
+        let capital = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase()) && !crate::expand::is_slider(n) && (!crate::expand::is_defined(n) || crate::views::matrix_language::is_number(&Expr::Var(n.into())) != Some(true));
+        let mut e = body;
+        let ends = loop {
+            match e {
+                Expr::Var(n) => break capital(n),
+                Expr::Bin(BinOp::Pow, a, _) => e = a,
+                Expr::Bin(BinOp::Mul, _, b) => e = b,
+                _ => break false,
+            }
+        };
+        let close = |t: &Token| match &t.tok {
+            Tok::RParen => Some(t.pos + 1),
+            Tok::Var(n) if n.len() == 1 => Some(t.pos + 1),
+            _ => None,
+        };
+        ends && matches!(self.peek(), Tok::Var(n) if capital(n)) && self.i > 0 && close(&self.toks[self.i - 1]) == Some(self.toks[self.i].pos)
     }
 
     /// 多変数の極限 `@mlim((x, y), (a, b)) 中身`（`@mlim` は読んだ後。文書 2 の X0）。左の組は変数の名前 2〜3 個（D8・D15）、

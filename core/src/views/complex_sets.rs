@@ -20,6 +20,7 @@ mod ideals;
 mod moduli;
 pub(crate) mod region;
 pub(crate) mod statement;
+pub(crate) mod textbook;
 pub(crate) mod zeros;
 
 use std::cell::{Cell, RefCell};

@@ -92,11 +92,13 @@ mod values;
 mod periodic_sums;
 mod waves;
 mod weighted;
+pub(crate) mod words;
 pub(crate) mod whole;
 mod limit_forms;
 mod linear_forms;
 mod memberships;
 mod linear_systems;
+mod linear_unknowns;
 pub(crate) mod whole_points;
 
 pub(crate) use build::{put_set, POWER_SET};
@@ -271,6 +273,28 @@ fn apart(run: impl FnOnce() -> Option<Result<Plot, String>>) -> Option<Result<Pl
     out
 }
 
+/// $\forall x\in\dots\ (l=r)$ の等式が、式のまま 0 と示せるか（$J_0'=-J_1$ など。$\Rightarrow$ の右の等式が、条件なしで成り立つときも）
+fn exact_identity(f: &Formula, params: &Params) -> bool {
+    use crate::exact::vanish::{self, Zero};
+    let (mut f, mut names) = (f, Vec::new());
+    while let Formula::Quant { exists: false, var, body, .. } = f {
+        names.push(var.clone());
+        f = body;
+    }
+    while let Formula::Implies(_, b) = f {
+        f = b;
+    }
+    let Formula::Chain(c) = f else { return false };
+    !names.is_empty() && c.rels.iter().all(|r| *r == crate::parser::Rel::Eq) && c.exprs.windows(2).all(|w| {
+        let gap = crate::diff::sub(w[0].clone(), w[1].clone());
+        let opened = crate::expand::isolated(|| {
+            let (v, near) = crate::expand::expand_exactly(&gap, params);
+            v.ok().filter(|_| !near)
+        });
+        opened.and_then(|e| vanish::expr_with(&e, params, &names).ok()).is_some_and(|(t, a)| matches!(vanish::decide(&t, &a, &[], params), Zero::Always(_)))
+    })
+}
+
 fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
     let f = written(source, params, stated)?;
     let first = decide(&f, params);
@@ -284,6 +308,8 @@ fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot,
                 crate::expand::add_note(&format!("この値では、{} つ目の辺に値がありません", side + 1));
                 return report(Answer::Known(false, at.into_iter().map(|(v, x)| (v, told(&Given::Exact(x)))).collect()), &used, params);
             }
+            // 特殊関数・微分のある等式は、式のまま簡約して 0 になるか
+            None if exact_identity(&f, params) => Answer::Known(true, Vec::new()),
             None => answer,
         },
         known => known,
@@ -602,6 +628,20 @@ pub(crate) fn settled(name: &str, params: &Params) -> bool {
             e.collect_vars(&mut vars);
             vars.iter().all(|n| params.contains_key(n))
         })
+}
+
+/// 実数の文字だけの文の真偽（四元数の文を成分に直したものなど）
+pub(crate) fn real_truth(f: &Formula, params: &Params) -> Option<bool> {
+    let by_entries = matrices::truth(f, params).map(|t| t.0);
+    by_entries.or_else(|| match crate::expand::isolated(|| decide(f, params)) {
+        Some((Answer::Known(t, _), _)) => Some(t),
+        _ => None,
+    })
+}
+
+/// 式が、文字 `name` について 1 次の同次式か
+pub(crate) fn linear_in(e: &crate::parser::Expr, name: &str) -> bool {
+    linear_unknowns::linear(e, name)
 }
 
 /// 論理の記号だけをたどって、∀・∃ があるか

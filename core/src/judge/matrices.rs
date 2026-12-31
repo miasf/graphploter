@@ -468,6 +468,9 @@ impl<'a> Reader<'a> {
                     }
                 }
                 if (r, c) == (1, 1) {
+                    if let Ok(Expr::Matrix { items, .. }) = self.open(x) {
+                        out.push(items[0].clone());
+                    }
                     out.extend([op("det", x.clone()), op("tr", x.clone()), bin(BinOp::Div, num(1.0), op("det", x.clone()))]);
                 }
             }
@@ -847,7 +850,7 @@ fn chosen(n: usize, k: usize) -> Vec<Vec<usize>> {
 
 /// 展開した両辺が行列・ベクトルなら、行と列の数と、成分の組。0・O は零行列、$cI$ は単位行列の c 倍。どちらも数なら None
 #[allow(clippy::type_complexity)]
-fn paired(a: &Expr, b: &Expr, params: &Params) -> Result<Option<(usize, usize, Vec<(Expr, Expr)>)>, String> {
+pub(super) fn paired(a: &Expr, b: &Expr, params: &Params) -> Result<Option<(usize, usize, Vec<(Expr, Expr)>)>, String> {
     let other = |e: &Expr, m: &Mat| -> Result<Vec<Expr>, String> {
         let zero = matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && notation(n, params));
         if zero {
@@ -916,7 +919,7 @@ fn readable(f: &Formula, params: &Params) -> bool {
 // ---------------------------------------------------------------------------
 
 /// 入れてみる値（簡単なものから）。成分は行の順
-fn pool((r, c): (usize, usize)) -> Vec<Vec<Rat>> {
+pub(super) fn pool((r, c): (usize, usize)) -> Vec<Vec<Rat>> {
     let of = |v: Vec<i64>| -> Vec<Rat> { v.into_iter().map(Rat::from).collect() };
     let made = |f: &dyn Fn(usize, usize) -> i64| of((0..r * c).map(|k| f(k / c, k % c)).collect());
     let part = |a: i64, b: i64| Rat::from(Int::from(a)) / Rat::from(Int::from(b));
@@ -976,7 +979,7 @@ fn shown(v: &Rat) -> String {
 }
 
 /// 値の文: 行列は [[1, 2], [3, 4]]、点は (1, 2)
-fn told((r, c): (usize, usize), v: &[Rat]) -> String {
+pub(super) fn told((r, c): (usize, usize), v: &[Rat]) -> String {
     let line = |v: &[Rat]| v.iter().map(shown).collect::<Vec<_>>().join(", ");
     match (r, c) {
         (1, 1) => shown(&v[0]),
@@ -985,7 +988,7 @@ fn told((r, c): (usize, usize), v: &[Rat]) -> String {
     }
 }
 
-fn valued((r, c): (usize, usize), v: &[Rat]) -> Expr {
+pub(super) fn valued((r, c): (usize, usize), v: &[Rat]) -> Expr {
     built(r, c, v.iter().map(digits::written).collect())
 }
 
@@ -1164,6 +1167,11 @@ impl<'a> Search<'a> {
 
 /// 文の答え
 fn decide(f: &Formula, params: &Params) -> Result<Found, String> {
+    // ∃! の行列: 1 次方程式の解の個数・2 つの解
+    if let Some((truth, at, how)) = super::linear_unknowns::unique(f, params) {
+        return Ok(Found { truth: Some(truth), at, how: Some(how), why: None });
+    }
+    let f = &super::linear_unknowns::by_units(f, params);
     let heads = heads(f, params)?;
     let mut why = None;
     let mut found = Found { truth: None, at: Vec::new(), how: None, why: None };
@@ -1392,12 +1400,31 @@ pub(crate) fn row(source: &str, params: &Params, first: bool) -> Option<Result<P
         return None;
     }
     let f = digits::restored(source, &f);
+    if over {
+        if let Some(p) = super::words::row(source, &f, params, false) {
+            return Some(p);
+        }
+    }
     let f = if over { super::matrix_entries::unrolled(&f) } else { f };
     if let Some(done) = asked(&f, over, params) {
         return done;
     }
     crate::views::note_sliders(source, params);
-    formula_row(&f, params)
+    let out = formula_row(&f, params);
+    // 成分の式では決まらない文は、語の計算で
+    if over && crate::expand::kind_label().is_some_and(|k| k.starts_with("真か偽か")) {
+        if let Some(p) = super::words::row(source, &f, params, true) {
+            return Some(p);
+        }
+    }
+    out
+}
+
+/// 大きさ n を数にした文の真偽（大きさを決めない文を、小さい n で調べる）
+pub(crate) fn sized(f: &Formula, n: &str, value: usize, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    let mut own = params.clone();
+    own.insert(n.into(), num_complex::Complex64::new(value as f64, 0.0));
+    truth(&super::matrix_entries::unrolled(f), &own)
 }
 
 /// 決めていない名前のある文なら、その答え（行列を動く文なら誤り、ほかは受けない）

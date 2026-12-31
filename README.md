@@ -2488,6 +2488,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **決めていない関数の条件の行**: $f'=g$・$g'=-f$ の下の $(f^2+g^2)'=0$、$f''(x)=-f(x)$ の下の $\frac d{dx}(f(x)^2+f'(x)^2)=0$、$F'(x)=f(x)$ の下の $\int f(g(x))g'(x)\,dx=F(g(x))+C$ は、条件で導関数を書き直してから比べる。
     $f(0)=1$・$\Delta f=0$ のように書き直しに使えない条件があるときは、「一般には偽」と言わない。$(f\circ g)'=(f'\circ g)g'$・$(f(ax+b))'=af'(ax+b)$ は $x$ での微分。
     $\int2xe^{x^2}dx=\int e^u\,du$ のように別の文字で書いた積分は、$u$ と $x$ の関係が無いので決めない
+  - **決めた式が微分方程式の解か**（`core/src/derivatives/solutions.rs`）: $y=A\cos\omega t+B\sin\omega t$ の下の $\frac{d^2y}{dt^2}=-\omega^2y$、$x(t)=x_0e^{-kt}$ の下の $x'(t)=-kx(t)\land x(0)=x_0$、
+    $u(x,t)=\sin kx\cos ckt$ の下の $u_{tt}=c^2u_{xx}$ のように、値を決めていない定数が残る行は、式を入れて左右の差が 0 かで真か偽かを答える（連立・$X(t)=e^{tA}$ の $X'=AX$ も）。
+    定数変化法の $y(x)=\int_0^x\sin(x-s)f(s)\,ds$ と $y''+y=f(x)$ は、どの連続な $f$ でもか。数だけで決まる方程式 1 つの行は解曲線の図のままで、ほかの行の式がその解かを注に書く
+  - **ロンスキー行列式**（`core/src/derivatives/function_slots.rs`）: $W(f,g)=fg'-f'g$・$W=\det\begin{pmatrix}f&g\\f'&g'\end{pmatrix}$ と、条件の行 $f''=-pf'-qf$・$g''=-pg'-qg$ の下のアーベルの公式 $W'=-pW$。
+    決めていない $f$ のラプラス変換 $\mathcal L[f'](s)=s\mathcal L[f](s)-f(0)$ も
+  - **番号の付いた特殊関数の公式**（`core/src/derivatives/index_families.rs`）: $J_n$・$Y_n$・$I_n$・$K_n$・$P_n$・$H_n$・$L_n$・$T_n$ の漸化式・微分方程式と、$\int_{-1}^1P_mP_n\,dx$・$\int_{-\infty}^\infty H_mH_ne^{-x^2}dx$ の直交性を、番号が文字のまま確かめる
   - **文字・積分の入った極限の等式**: $\lim_{x\to a}\frac{x^n-a^n}{x-a}=na^{n-1}$・$\lim_{x\to0}\frac1x\int_0^x\cos t^2dt=1$・$\lim_{h\to0}\frac1h(f(x+h)-f(x))=f'(x)$ は、通分してから分子と分母を微分する（ロピタルの定理）。
     $|x|$・$\lfloor x\rfloor$ や、その点で $0$ になる分母・$\ln0$ があれば、代入では決めない。動く指数の $a^x$ の $a$ は正の数。並び $2+4+\cdots+2^n$・$1+4+\cdots+n^2$ は、最後の項の形で等比か等差かを決める
   - **初めの段を先に書いた関数の列**（`core/src/one_line_rules.rs`）: $T_0(x)=1,\ T_1(x)=x,\ T_{n+1}(x)=2xT_n(x)-T_{n-1}(x)$ の 1 行は、段の式を先に書いた行と同じ
@@ -2727,6 +2733,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
         $\forall n\in\mathbb N\ \det\begin{pmatrix}O&I_n\\I_n&O\end{pmatrix}=(-1)^n$・$\exists n\in\mathbb N\ (\dots)$。大きさで答えが変わる $\operatorname{tr}\begin{pmatrix}A&O\\O&I\end{pmatrix}=\operatorname{tr}A+1$ は、変わる例を言う
       - 回数が文字の累乗 $\begin{pmatrix}I&I\\O&I\end{pmatrix}^k=\begin{pmatrix}I&kI\\O&I\end{pmatrix}$・$\begin{pmatrix}A&O\\O&A\end{pmatrix}^k=\begin{pmatrix}A^k&O\\O&A^k\end{pmatrix}$（帰納法で。頭の $\forall k\in\mathbb N$ は、あってもなくてもよい。`core/src/views/block_powers.rs`）
       - 成分の式で書いたブロック行列 $\left(\begin{cases}A_{ij}&i\le2,\ j\le2\\1&i=j\\0&\text{otherwise}\end{cases}\right)_{1\le i,j\le4}$: 当てはまらない場合の $A_{13}$ は読まない（`core/src/textbook/settled_cases.rs`）
+    - **大きさを決めない行列の文** $A,B\in M_n(\mathbb R)$（`core/src/judge/words.rs`）: 積の順を保った計算で、どの大きさでも成り立つかを決める（$(A+B)^2=A^2+AB+BA+B^2$・$\operatorname{tr}AB=\operatorname{tr}BA$・
+      $\det(I+AB)=\det(I+BA)$・$\frac d{dt}e^{tA}=Ae^{tA}$・$\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX$・$A^2=A\Rightarrow\operatorname{tr}A=\operatorname{rank}A$ など）。偽なら 2 次か 3 次の反例を書く。どちらもできなければ「決められません」
+    - **宣言の無い大文字**（`core/src/matrix_letters/undeclared.rs`）: $\operatorname{tr}$・$\det$・$\operatorname{rank}$・転置・単位行列 $I$ のある行と、一覧に行列の行がある図では、行列と読む。どちらとも書いていない $(A+B)^2=A^2+2AB+B^2$ のように、
+      数なら成り立ち、行列なら成り立たない式には、真とも偽とも言わず、行列での反例と、足せばよい宣言（$A,B\in\mathbb R$ か $A,B\in M_n(\mathbb R)$）を書く
+    - **1 つだけある行列** $\exists!B\ AB=I$・$\exists!X\in M_2(\mathbb R)\ XA=B$（`core/src/judge/linear_unknowns.rs`）: 1 次方程式の解が無いか、1 つか、無数にあるかで決める
     - 決めていない行列の宣言 $A,B\in M_2(\mathbb R)$・$P\in\mathbb R^{2\times3}$（`core/src/matrix_letters.rs`）: A・B の入ったほかの等式・含意は「どの A・B でも」の文として、真か、反例の行列を言う
       （$AB=BA$ は偽、$\operatorname{tr}(AB)=\operatorname{tr}(BA)$ は真）。$S=A+B$ のように宣言した行列で決めた名前も使える。
       $\operatorname{tr}(A^{\mathsf T}A)=\sum_{i=1}^2\sum_{j=1}^2A_{ij}^2$・$\forall i,j\in\{1,2\}\ (AB)_{ij}=\sum_kA_{ik}B_{kj}$ のように成分の番号で書いてもよい。
@@ -2935,7 +2946,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     | `i^2=j^2=k^2=ijk=-1` | 四元数。この行がある一覧では $i$ は虚数単位でない。`i=e_2e_3` のように決めれば、クリフォード代数の中で確かめる |
     | `p=1+2i+3j`・`pq=qp` | $j$・$k$ のある、数と単位の和（係数が数なら単位が 2 つ以上、文字なら 3 つ）で決めた名前は四元数（$p,q\in\mathbb H$ の行はあってもなくてもよい）。数の無い $2i+3j$ はベクトルかもしれないので決めない |
     | `q=\frac{1+j}{\sqrt2}`・`q=\cos\theta+\mathbf n\sin\theta` | $\mathbb H$ と書いていない四元数の値（`core/src/textbook/quaternion_rows.rs`）。数とベクトルの和・$e^{\theta\mathbf n}$か、名前が p・q で、単位の無い項と $j$ のある和（$k$ だけなら、ほかの行に $q\dots q^{-1}$・$\bar q$・$\lvert q\rvert$ があるとき）。決めた行に、$x\mapsto qxq^{-1}$ の軸と角を書く。決めていない $\mathbf n$ は長さ 1 のどの向きも。$p=2k+1$・$a=1+k$ の $k$ は数の文字のまま |
-    | `p,q\in\mathbb H` だけ書いた行の `pq=qp`・`\overline{pq}=\bar q\,\bar p`・`\forall p,q\in\mathbb H\ |pq|=|p||q|` | 値を決めていない一般の四元数（`core/src/textbook/hypercomplex/any.rs`）。成分 4 つの実数の文字として、積の順番を変えずに計算する。偽なら反例の $p,q$ を書く。逆元の入った $\forall$ の文は、$q=0$ が範囲に入っていれば偽。$z,w,\zeta$ だけの $\mathbb H$ は上半平面 |
+    | `p,q\in\mathbb H` だけ書いた行の `pq=qp`・`\overline{pq}=\bar q\,\bar p`・`\forall p,q\in\mathbb H\ |pq|=|p||q|` | 値を決めていない一般の四元数（`core/src/textbook/hypercomplex/any.rs`）。$\Leftrightarrow$・$\lor$ のある文と、集合の等式 $\{q\in\mathbb H\mid q^2=-1\}=\{q\in\mathbb H\mid\operatorname{Re}q=0\land|q|=1\}$ も、成分の条件に直して決める（`logic.rs`）。成分 4 つの実数の文字として、積の順番を変えずに計算する。偽なら反例の $p,q$ を書く。逆元の入った $\forall$ の文は、$q=0$ が範囲に入っていれば偽。$z,w,\zeta$ だけの $\mathbb H$ は上半平面 |
     | $\gamma_0=\begin{pmatrix}\cdots\end{pmatrix}$ などを行で決めた一覧の `\gamma_\mu\gamma_\nu+\gamma_\nu\gamma_\mu=2g_{\mu\nu}I` | 決まりではなく、行列の積を番号の組ごとに計算して確かめる |
   - **行列式の定義式**（文書 35 の DT1。`core/src/permutation.rs`・`core/src/textbook/permutations.rs`・`core/src/textbook/entries.rs`・`core/src/views/permutation.rs`）
     - 置換: $\sigma=\begin{pmatrix}1&2&3\\2&1&3\end{pmatrix}$・$\sigma=(1\ 2\ 3)$（番号の間は空白 `\ `。巡回の書き方は $s=(1\ 2)$ のようにどの名前でもよく、名前の無い $(1\ 2)(2\ 3)$ も置換の積）・場合分けの $\sigma(k)=\dots$。

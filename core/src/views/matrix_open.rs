@@ -296,6 +296,50 @@ fn complement(cs: &[char], k: usize) -> Option<(String, usize)> {
 
 /// 大きさを書かないベクトルの範囲
 fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
+    let whole = unranged(line, sizes);
+    let line = whole.as_deref().unwrap_or(line);
+    // 2 つ目からの ∀・∃ も
+    match ranged_once(line, sizes) {
+        Some(t) => Some(ranged(&t, sizes).unwrap_or(t)),
+        None => whole,
+    }
+}
+
+/// 範囲を書かない `@exists(v) v≠0∧Av=3v` の v に、範囲 ℝ を補う（行列に掛かる文字だけ。後で ℝⁿ にする）
+fn unranged(line: &str, sizes: &Sizes) -> Option<String> {
+    for q in ["@forall(", "@exists("] {
+        for (at, _) in line.match_indices(q) {
+            let rest = &line[at + q.len()..];
+            let Some((v, body)) = rest.split_once(')') else { continue };
+            if v.chars().count() != 1 || !v.starts_with(|c: char| c.is_ascii_lowercase()) || without_nonzero(body, v) == body {
+                continue;
+            }
+            let t = format!("{}{q}{v}∈ℝ){body}", &line[..at]);
+            if ranged_once(&t[at..], sizes).is_some() {
+                return Some(t);
+            }
+        }
+    }
+    None
+}
+
+/// `v≠0` を除いた文（`Av≠0` の中の `v≠0` は残す）
+fn without_nonzero(body: &str, v: &str) -> String {
+    let mark = format!("{v}≠0");
+    let mut out = String::new();
+    let mut rest = body;
+    while let Some(at) = rest.find(&mark) {
+        let before = rest[..at].chars().next_back().or(out.chars().next_back());
+        out.push_str(&rest[..at]);
+        if before.is_some_and(|c| c.is_alphanumeric() || matches!(c, ')' | '}' | '_' | '+' | '-' | '*')) {
+            out.push_str(&mark);
+        }
+        rest = &rest[at + mark.len()..];
+    }
+    out + rest
+}
+
+fn ranged_once(line: &str, sizes: &Sizes) -> Option<String> {
     let space = |n: usize| vec!["[-∞,∞]"; n].join("×");
     // 名前の直後に行列が左から掛かっている所 `A x`・`(A-4I)x`
     let acted = |body: &str, v: &str| -> Option<usize> {
@@ -311,16 +355,19 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
             sizes.of(&t).map(|s| s.1).filter(|n| *n >= 2)
         })
     };
-    for q in ["@forall(", "@exists("] {
-        let Some(at) = line.find(q) else { continue };
+    for (q, at) in ["@forall(", "@exists("].into_iter().flat_map(|q| line.match_indices(q).map(move |(at, _)| (q, at))) {
         let rest = &line[at + q.len()..];
         let Some((v, after)) = rest.split_once('∈') else { continue };
         let single = v.chars().count() == 1 || v.starts_with("{vec_") && v.ends_with('}');
+        // 範囲を書かない ∃v (v ≠ 0 ∧ Av = 3v)
         let Some(tail) = after.strip_prefix('ℝ').filter(|t| t.starts_with([')', '∖']) && single) else { continue };
         let Some(close) = tail.find(')').filter(|_| !tail.starts_with("∖⦃(")) else { continue };
         let body = &tail[close + 1..];
         // 数 x と行列の積 Ax は行列なので、x が行列に掛かって数になる x^⊤Ax・行列の値の等式だけ
-        if !body.contains(&format!("{v}^(T)")) {
+        // A v = 3v の v は、0 でないと書いてあるか、両辺にあるとき
+        let rest = without_nonzero(body, v);
+        let nonzero = tail.starts_with('∖') || rest != body;
+        if !body.contains(&format!("{v}^(T)")) && !(nonzero && rest.contains(['=', '≠'])) {
             continue;
         }
         if let Some(n) = acted(body, v) {
@@ -345,7 +392,7 @@ fn ranged(line: &str, sizes: &Sizes) -> Option<String> {
 
 /// 行と定義の行を読み替える。直した定義の行（変わらなければ None）
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    const MARKS: [&str; 12] = ["{cond}", ",op)", ",F)", "{sigma}_", "nullity", "{kappa}", "{diag}", "p_(", "{mu_", "⊙", "⦄", "@forall("];
+    const MARKS: [&str; 13] = ["{cond}", ",op)", ",F)", "{sigma}_", "nullity", "{kappa}", "{diag}", "p_(", "{mu_", "⊙", "⦄", "@forall(", "@exists("];
     let marked = |l: &str| MARKS.iter().any(|m| l.contains(m));
     let all = || src.lines().chain(rows.iter().map(String::as_str));
     // 行列が 1 つも無い頁は、すぐ帰る

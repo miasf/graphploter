@@ -100,6 +100,17 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
             let den = mul(vec![n.clone(), pow(t.clone(), add(vec![n, Term::int(-1)]))]);
             mul(vec![diff(&args[0], x)?, pow(den, Term::int(-1))])
         }
+        // ベッセル関数の変数での微分（次数は x によらない）
+        Term::Fn(f @ (Func::BesselJ | Func::BesselY | Func::BesselI | Func::BesselK), args) if args.len() == 2 && !has(&args[0], x) => {
+            let at = |k: i64| call(*f, vec![add(vec![args[0].clone(), Term::int(k)]), args[1].clone()]);
+            let (low, high) = (at(-1), at(1));
+            let both = match f {
+                Func::BesselI => add(vec![low, high]),
+                Func::BesselK => neg(add(vec![low, high])),
+                _ => add(vec![low, neg(high)]),
+            };
+            mul(vec![Term::rat(1, 2), both, diff(&args[1], x)?])
+        }
         Term::Fn(f, args) => {
             let [u] = args.as_slice() else { return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))) };
             let du = diff(u, x)?;

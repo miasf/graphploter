@@ -22,6 +22,7 @@ use crate::generic::{left_name, Scan};
 use crate::parser::{Rel, Tok};
 
 pub(crate) mod scalars;
+pub(crate) mod undeclared;
 mod vectors;
 
 /// 宣言した行列 1 つ
@@ -183,10 +184,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     if !rows.is_empty() {
         vectors::forget();
     }
+    let lines: Vec<&str> = src.lines().collect();
+    for r in rows.iter_mut() {
+        if let Some(t) = undeclared::groups(r, &|n| lines.iter().any(|l| left_name(l).as_deref() == Some(n))) {
+            *r = t;
+        }
+        // 偏角・主値の対数のある ∀z∈ℂ (z≠0 ⇒ …) は、0 を除いた範囲の文
+        if r.contains("∈ℂ") && r.contains("≠0") && ["{Arg}", "{Log}", "arg("].iter().any(|w| r.contains(w)) {
+            if let Some(t) = crate::views::complex_sets::textbook::ranged(r) {
+                *r = t;
+            }
+        }
+    }
     if !src.contains('∈') && !rows.iter().any(|r| r.contains('∈')) {
+        undeclared::open(&lines, rows, params);
         return Ok(None);
     }
-    let lines: Vec<&str> = src.lines().collect();
     // 宣言の行そのもの（決めた名前の A∈M_2(ℝ) は、所属の文のまま）
     for r in rows.iter_mut() {
         let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n));
@@ -201,6 +214,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     // 行列の入らない行の、ベクトルの宣言
     vectors::open(&lines, rows, params, &letters.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())?;
     if letters.is_empty() {
+        undeclared::open(&lines, rows, params);
         return Ok(None);
     }
     // 文字か、その成分 A_12（字句では 1 つの名前 A12）
@@ -229,6 +243,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             break;
         }
     }
+    // 行列の値の関数 X(t)=e^(tA)（自分の行 X'(t)=AX(t) の X も開く）
+    let curves: Vec<(String, String, String)> = all
+        .iter()
+        .filter_map(|l| undeclared::curve(l))
+        .filter_map(|(x, t, body)| Some((x, t, made.iter().try_fold(body, |b, (n, v)| replaced(&b, n, &format!("({v})")))?)))
+        .filter(|(x, _, body)| !letters.iter().any(|l| l.name == *x) && letters.iter().any(|l| uses(body, &l.name)))
+        .collect();
     for (row, own) in rows.iter_mut().zip(&own) {
         // ベクトルの段が読んだ行
         if row.trim() != own {
@@ -242,9 +263,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
             *row = MARK.into();
             continue;
         }
+        if let Some((x, _, body)) = undeclared::curve(own).and_then(|c| curves.iter().find(|d| d.0 == c.0)).filter(|c| lines.iter().filter(|l| l.trim() != own).all(|l| left_name(l).as_deref() != Some(&c.0))) {
+            let names: Vec<String> = letters.iter().filter(|l| uses(body, &l.name)).map(|l| crate::expand::screen_name(&l.name).to_string()).collect();
+            DECLARED.with(|d| *d.borrow_mut() = format!("{x}\n{}", names.join("、")));
+            *row = MARK.into();
+            continue;
+        }
         if read(own).is_some() || !states(&s) || own.contains('∣') {
             continue;
         }
+        let own = &curves.iter().try_fold(own.clone(), |t, c| undeclared::applied(&t, c)).unwrap_or_else(|| own.clone());
         let Some(text) = made.iter().try_fold(own.clone(), |t, (n, v)| replaced(&t, n, &format!("({v})"))) else { continue };
         let used: Vec<&Letter> = letters.iter().filter(|l| uses(&text, &l.name)).collect();
         if let Some(l) = used.iter().find(|l| assumes(own, &l.name)) {
