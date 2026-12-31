@@ -85,6 +85,7 @@ mod subgroups;
 mod tails;
 mod triangles;
 mod turns;
+mod two_sums;
 mod instances;
 mod signs;
 mod unique;
@@ -92,8 +93,11 @@ mod values;
 mod periodic_sums;
 mod waves;
 mod weighted;
+mod zero_powers;
 pub(crate) mod whole;
 mod limit_forms;
+mod letter_limits;
+mod letter_series;
 mod linear_forms;
 mod memberships;
 mod linear_systems;
@@ -134,6 +138,19 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
             crate::expand::add_note(&note);
         }
         return out;
+    }
+    // 条件を前に書いた、文字の極限・級数の文
+    if let Some(full) = letter_series::generalized(source, params) {
+        let before = crate::expand::kind_label();
+        let out = statement_row(&full, params);
+        if matches!(out, Some(Ok(_))) && crate::expand::kind_label().is_some_and(|k| k.contains("（真）") || k.contains("（偽）")) {
+            crate::expand::add_note("条件の文字は、どの値でもと読みました");
+            return out;
+        }
+        match before {
+            Some(k) => crate::expand::set_kind(k),
+            None => crate::expand::clear_kind(),
+        }
     }
     // 関数どうしの計算 (f+g)(x) は、点ごとの値 f(x)+g(x)
     if let Some(full) = arguments::pointwise(source) {
@@ -829,13 +846,17 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 22] = [
+const SIMPLER: [(Simpler, &str, bool); 26] = [
     (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
     (inverse_hyperbolic, "arsinh・arcosh・artanh を、対数の式に直して比べました", false),
     (moving_ends::opened, moving_ends::WHY, true),
     (kinks::split, kinks::WHY, true),
     (kinks::parted, kinks::WHY, true),
     (half_lines::split, half_lines::WHY, true),
+    (letter_series::premise, "", true),
+    (letter_limits::orders, letter_limits::ORDERS, true),
+    (letter_limits::tails, letter_limits::TAILS, true),
+    (zero_powers::split, zero_powers::WHY, true),
     (periodic_sums::read, periodic_sums::WHY, true),
     (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
@@ -856,6 +877,56 @@ const SIMPLER: [(Simpler, &str, bool); 22] = [
 
 /// [`triangles::shown`] で示したときの注
 const THREE_LENGTHS: &str = "3 つの絶対値のうち 1 つは、残り 2 つの和なので、その 3 通りの、0 以上の数の不等式を確かめました";
+
+/// 範囲を書いていない等式の、文字ごとの範囲を補って示せるか: 無限級数は $\lvert z\rvert<1$（z は項の比）、ほかの実数の文字は、実数全体か正の数。
+/// 示せた範囲の文を返す
+pub(crate) fn within_ranges(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> Option<String> {
+    let sides: &[Expr] = &sides.iter().map(letter_series::from_conditions).collect::<Vec<_>>();
+    let equal = Formula::Chain(crate::parser::Chain { exprs: sides.to_vec(), rels: vec![Rel::Eq; sides.len() - 1], pos: vec![0; sides.len()] });
+    let ray = |lo: f64, open: bool| SetE::Interval { lo: Expr::Num(lo), hi: Expr::Num(f64::INFINITY), lo_open: open, hi_open: true };
+    // 級数の項の比 z = c x^m の |z| < 1 から、|x| < r
+    let radius = |x: &str| -> Option<Expr> {
+        let found = std::cell::RefCell::new(None);
+        for e in sides {
+            let _ = e.rewrite(&|b| {
+                if let Expr::Binder { op, var, args, body } = b {
+                    if op == "sum" && args.len() == 2 && args[1].infinity_sign() == Some(1) && found.borrow().is_none() {
+                        *found.borrow_mut() = letter_series::growth(var, &args[0], body).filter(|(z, _)| z.uses_var(x)).and_then(|(z, _)| letter_series::reach(&z, x));
+                    }
+                }
+                None
+            });
+        }
+        found.into_inner()
+    };
+    let mut ways: Vec<Vec<(Option<SetE>, String)>> = Vec::new();
+    for x in free {
+        let name = crate::expand::screen_name(x);
+        ways.push(if whole.contains(x) {
+            let from = |k: f64| (Some(SetE::Inter(Box::new(SetE::Numbers('ℤ')), Box::new(ray(k, false)))), format!("整数 {name} ≧ {k}"));
+            vec![from(0.0), from(1.0)]
+        } else if let Some(r) = radius(x) {
+            let shown = crate::discrete::shown(rational(&r).map(|r| r.to_f64().value())?);
+            vec![(Some(SetE::Interval { lo: Expr::Neg(Box::new(r.clone())), hi: r, lo_open: true, hi_open: true }), format!("|{name}| < {shown}"))]
+        } else {
+            vec![(Some(SetE::Numbers('ℝ')), format!("実数 {name}")), (Some(ray(0.0, true)), format!("{name} > 0"))]
+        });
+    }
+    let total: usize = ways.iter().map(Vec::len).product();
+    if total > 16 {
+        return None;
+    }
+    (0..total).find_map(|k| {
+        let mut rest = k;
+        let picked: Vec<&(Option<SetE>, String)> = ways.iter().map(|w| {
+            let one = &w[rest % w.len()];
+            rest /= w.len();
+            one
+        }).collect();
+        let f = free.iter().zip(&picked).rev().fold(equal.clone(), |f, (x, w)| Formula::Quant { exists: false, var: x.clone(), range: w.0.clone().map(Box::new), body: Box::new(f) });
+        matches!(formulas::decide(&f, params), Some(Answer::Known(true, _))).then(|| picked.iter().map(|w| w.1.clone()).collect::<Vec<_>>().join("、"))
+    })
+}
 
 /// ∀ と条件の下が等式 1 つの文か
 fn equation(f: &Formula) -> bool {
@@ -1003,6 +1074,11 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     if transcendental || limit_forms::powers(f) {
         // 極限の定義の文は、極限の正確な値で
         if let Some(known) = limit_forms::decide(f, params) {
+            return Some((known, reached()));
+        }
+        // 文字を残した定義の文は、文字を残した極限で
+        if let Some(known @ Answer::Known(..)) = letter_limits::tails(f, params).and_then(|g| formulas::decide(&g, params)) {
+            crate::expand::add_note(letter_limits::TAILS);
             return Some((known, reached()));
         }
     }
@@ -1374,13 +1450,22 @@ fn sums_in(f: &Formula) -> bool {
 /// $\forall n\in\mathbb N\ \sum_{k=0}^n\binom nk=2^n$: 番号と実数を動く ∀ の中の、和の等式
 fn summed(f: &Formula, params: &Params) -> bool {
     let (mut free, mut whole) = (Vec::new(), Vec::new());
+    // 番号の範囲の、下の端
+    let mut first = f64::NEG_INFINITY;
     let mut now = f;
     loop {
         match now {
             Formula::Quant { exists: false, var, range, body } => {
                 match range.as_deref() {
                     None | Some(SetE::Numbers('ℝ') | SetE::Interval { .. }) => {}
-                    Some(r) if integers_only(r) => whole.push(var.clone()),
+                    Some(r) if integers_only(r) => {
+                        whole.push(var.clone());
+                        first = match r {
+                            SetE::Numbers('ℕ') => 1.0,
+                            SetE::Inter(_, b) => if let SetE::Interval { lo: Expr::Num(v), .. } = &**b { *v } else { f64::NEG_INFINITY },
+                            _ => f64::NEG_INFINITY,
+                        };
+                    }
                     _ => return false,
                 }
                 if free.contains(var) || crate::expand::is_defined(var) {
@@ -1397,6 +1482,7 @@ fn summed(f: &Formula, params: &Params) -> bool {
                     creative::same(&p[0], &p[1], &free, &whole, &sure, params)
                         || climbing::proved(&p[0], &p[1], &free, &whole, &sure, params)
                         || creative::proved(&p[0], &p[1], &free, &whole, true, &sure, params).is_some_and(|p| p.needs.is_empty())
+                        || two_sums::proved(&p[0], &p[1], &free, &whole, first, &sure, params)
                         || stirling::same(&p[0], &p[1], &whole, &sure, params)
                         || past_the_end(f, &p[0], &p[1], &free, &whole, params)
                         || term_by_term(f, &p[0], &p[1], &free, &whole, params)

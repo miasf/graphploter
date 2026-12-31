@@ -1,0 +1,447 @@
+# 担当 ka1（2026-12-31）: 文字の入った級数・無限積・極限と、決めていない数列の和の、教科書の書き方の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽）<TAB> 理由（まだ決められない行は、分野の終わりに「未決」）
+1	級数	\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom{1/2}nx^n=\sqrt{1+x}\right)	真	二項級数 a = 1/2
+2	級数	\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom{1/2}nx^n=\sqrt{1-x}\right)	偽	x の符号
+3	級数	\forall a\in\mathbb R\,\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom anx^n=(1+x)^a\right)	真	二項級数
+4	級数	\forall a\in\mathbb R\,\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom anx^n=(1-x)^a\right)	偽	a = 1
+5	級数	\forall a\in\mathbb R\,\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom an(-x)^n=(1-x)^a\right)	真	−x を入れる
+6	級数	\forall a\in\mathbb R\,\forall x\in(-1,1)\left(\sum_{n=1}^\infty\binom anx^n=(1+x)^a\right)	偽	n = 0 の項が無い
+7	級数	\forall a\in\mathbb R\,\forall x\in(-1,1)\left(\sum_{n=1}^\infty\binom anx^n=(1+x)^a-1\right)	真	n = 0 の項は 1
+8	級数	\sum_{n\ge0}\binom anx^n=(1+x)^a	真	|x| < 1 で
+9	級数	\sum_{n\ge0}\binom anx^n=(1-x)^a	偽	a = 1
+10	級数	\forall t\in\left(-\frac12,\frac12\right)\left(\sum_{k=0}^\infty\binom{-1/2}k(-2t)^k=\frac1{\sqrt{1-2t}}\right)	真	a = −1/2、−2t
+11	級数	\forall x\in\left(-\frac14,\frac14\right)\left(\sum_{n=0}^\infty\binom{2n}nx^n=\frac1{\sqrt{1-4x}}\right)	真	中央の二項係数
+12	級数	\forall x\in\left(-\frac14,\frac14\right)\left(\sum_{n=0}^\infty\binom{2n}nx^n=\frac1{\sqrt{1+4x}}\right)	偽	x の符号
+13	級数	\forall x\in\left(-\frac14,\frac14\right)\left(\sum_{n=0}^\infty\binom{2n}nx^n=\frac1{1-4x}\right)	偽	根号が無い
+14	級数	\sum_{n\ge0}\binom{2n}nx^n=\frac1{\sqrt{1-4x}}	真	|x| < 1/4 で
+15	級数	\forall x\in\left(-\frac12,\frac12\right)\left(\sum_{n=0}^\infty\binom{2n}nx^n=\frac1{\sqrt{1-4x}}\right)	偽	x = 1/3 で発散
+16	級数	\forall x\in(-1,1)\left(\sum_{n=0}^\infty\frac{\binom{2n}n}{4^n}x^{2n}=\frac1{\sqrt{1-x^2}}\right)	真	x²/4 を入れる
+17	級数	\forall x\in(-1,1)\left(\sum_{n=0}^\infty\frac{\binom{2n}n}{4^n}x^{2n}=\frac1{\sqrt{1+x^2}}\right)	偽	符号
+18	級数	\forall x\in\left(0,\frac14\right)\left(\sum_{n=0}^\infty\frac1{n+1}\binom{2n}nx^n=\frac{1-\sqrt{1-4x}}{2x}\right)	真	カタラン数の母関数
+19	級数	\forall x\in\left(0,\frac14\right)\left(\sum_{n=0}^\infty\frac1{n+1}\binom{2n}nx^n=\frac{1-\sqrt{1-4x}}{x}\right)	偽	2 倍
+20	級数	\forall k\in\mathbb N_0\,\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom{n+k}kx^n=\frac1{(1-x)^{k+1}}\right)	真	負の二項級数
+21	級数	\forall k\in\mathbb N_0\,\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom{n+k}kx^n=\frac1{(1-x)^k}\right)	偽	k = 0 で 1/(1−x) と 1
+22	級数	\forall k\in\mathbb N_0\,\forall x\in(-1,1)\left(\sum_{n=k}^\infty\binom nkx^n=\frac{x^k}{(1-x)^{k+1}}\right)	真	番号をずらす
+23	級数	\forall k\in\mathbb N_0\,\forall x\in(-1,1)\left(\sum_{n=k}^\infty\binom nkx^n=\frac1{(1-x)^{k+1}}\right)	偽	x^k が無い
+24	級数	\forall a>0\left(\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)-\frac1{2a^2}\right)	真	コタンジェントの部分分数展開
+25	級数	\forall a>0\left(\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)+\frac1{2a^2}\right)	偽	符号（n = 0 から足した値）
+26	級数	\forall a>0\left(\sum_{n=0}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)+\frac1{2a^2}\right)	真	n = 0 の項 1/a²
+27	級数	\forall a>0\left(\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac{\pi a\coth(\pi a)-1}{2a^2}\right)	真	通分した形
+28	級数	\forall c>0\left(\sum_{k=1}^\infty\frac1{k^2+c^2}=\frac\pi{2c}\tanh(\pi c)-\frac1{2c^2}\right)	偽	coth と tanh
+29	級数	\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)-\frac1{2a^2}	真	a ≠ 0
+30	級数	\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi a\coth(\pi a)-\frac1{a^2}	偽	2 倍
+31	級数	\forall a>0\left(\sum_{n=-\infty}^\infty\frac1{n^2+a^2}=\frac\pi a\coth(\pi a)\right)	真	両側の和
+32	級数	\forall a>0\left(\sum_{n=-\infty}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)\right)	偽	半分
+33	級数	\forall a>0\left(\sum_{n=1}^\infty\frac{(-1)^n}{n^2+a^2}=\frac\pi{2a\sinh(\pi a)}-\frac1{2a^2}\right)	真	交代
+34	級数	\forall a>0\left(\sum_{n=1}^\infty\frac{(-1)^n}{n^2+a^2}=\frac\pi{2a\cosh(\pi a)}-\frac1{2a^2}\right)	偽	sinh と cosh
+35	級数	\forall a\in(0,1)\left(\sum_{n=1}^\infty\frac1{n^2-a^2}=\frac1{2a^2}-\frac\pi{2a}\cot(\pi a)\right)	真	コタンジェント
+36	級数	\forall a\in(0,1)\left(\sum_{n=1}^\infty\frac1{n^2-a^2}=\frac1{2a^2}+\frac\pi{2a}\cot(\pi a)\right)	偽	符号
+37	級数	\forall k\in\mathbb N\left(\sum_{n=1}^\infty\frac1{n(n+k)}=\frac1k\sum_{j=1}^k\frac1j\right)	真	部分分数
+38	級数	\forall k\in\mathbb N\left(\sum_{n=1}^\infty\frac1{n(n+k)}=\sum_{j=1}^k\frac1j\right)	偽	k = 2: 3/4 と 3/2
+39	級数	\sum_{n=1}^\infty\frac1{n(n+k)}=\frac1k\sum_{j=1}^k\frac1j	真	k は番号
+40	級数	\sum_{n=1}^\infty\frac1{n(n+k)}=\frac1{k^2}	偽	k = 2: 3/4 と 1/4
+41	級数	\forall k\in\mathbb N\left(\sum_{n=1}^\infty\frac1{(n+k)(n+k+1)}=\frac1{k+1}\right)	真	望遠鏡和
+42	級数	\forall k\in\mathbb N\left(\sum_{n=1}^\infty\frac1{(n+k)(n+k+1)}=\frac1k\right)	偽	初めの番号
+43	級数	\forall a>0\left(\sum_{n=0}^\infty\frac1{(n+a)(n+a+1)}=\frac1a\right)	真	実数の a
+44	級数	\forall a>0\left(\sum_{n=0}^\infty\frac1{(n+a)(n+a+1)}=\frac1{a+1}\right)	偽	初めの番号
+45	級数	\sum_{n=1}^\infty\frac1{n(n+3)}=\frac{11}{18}	真	k = 3
+46	級数	\sum_{n=1}^\infty\frac1{n(n+3)}=\frac{11}6	偽	1/3 が無い
+47	級数	\forall r\in(-1,1)\,\forall a\in\mathbb R\left(\sum_{n=0}^\infty ar^n=\frac a{1-r}\right)	真	等比級数
+48	級数	\forall r\in(-1,1)\,\forall a\in\mathbb R\left(\sum_{n=1}^\infty ar^n=\frac a{1-r}\right)	偽	初めの番号
+49	級数	\forall r\in(-1,1)\left(\sum_{n=1}^\infty nr^{n-1}=\frac1{(1-r)^2}\right)	真	微分
+50	級数	\forall r\in(-1,1)\left(\sum_{n=1}^\infty nr^n=\frac1{(1-r)^2}\right)	偽	r = 0
+51	級数	\forall x\in[-1,1]\left(\sum_{n=0}^\infty\frac{(-1)^n}{2n+1}x^{2n+1}=\arctan x\right)	真	端も収束する
+52	級数	\forall x\in\mathbb R\left(\sum_{n=0}^\infty\frac{(-1)^n}{2n+1}x^{2n+1}=\arctan x\right)	偽	x = 2 で発散
+53	級数	\forall x\in[-1,1)\left(\sum_{n=1}^\infty\frac{x^n}n=-\ln(1-x)\right)	真	x = −1 も
+54	級数	\forall x\in[-1,1)\left(\sum_{n=1}^\infty\frac{x^n}n=\ln(1-x)\right)	偽	符号
+55	級数	\forall x\in\mathbb R\left(\sum_{n=0}^\infty\frac{x^{2n}}{(2n)!}=\cosh x\right)	真	偶数の番号
+56	級数	\forall x\in\mathbb R\left(\sum_{n=0}^\infty\frac{x^{2n}}{(2n)!}=\cos x\right)	偽	符号
+57	級数	\forall s>0\left(\sum_{n=0}^\infty e^{-ns}=\frac1{1-e^{-s}}\right)	真	公比 e^{-s}
+58	級数	\forall s>0\left(\sum_{n=0}^\infty e^{-ns}=\frac1{e^s-1}\right)	偽	n = 1 から足した値
+59	級数	\forall s>0\left(\sum_{n=1}^\infty e^{-ns}=\frac1{e^s-1}\right)	真	プランク分布
+60	級数	\forall\lambda>0\left(\sum_{k=0}^\infty k\frac{\lambda^ke^{-\lambda}}{k!}=\lambda\right)	真	ポアソン分布の平均
+61	級数	\forall\lambda>0\left(\sum_{k=0}^\infty k^2\frac{\lambda^ke^{-\lambda}}{k!}=\lambda^2\right)	偽	λ² + λ
+62	有限和	\forall n\in\mathbb N_0\left(\sum_{k=0}^n(-1)^k\binom nk=0^n\right)	真	0^0 = 1
+63	有限和	\forall n\in\mathbb N_0\left(\sum_{k=0}^n(-1)^k\binom nk=1^n\right)	偽	n = 1
+64	有限和	\forall n\in\mathbb N\left(\sum_{k=0}^n(-1)^k\binom nk=0^n\right)	真	n ≧ 1 は 0
+65	有限和	\sum_{k=0}^n(-1)^k\binom nk=0^n	真	0^0 = 1
+66	有限和	\sum_{k=0}^n(-1)^k\binom nk=0	偽	n = 0
+67	有限和	\sum_k(-1)^k\binom nk=0^n	真	端を略した形
+68	有限和	\sum_k(-1)^k\binom nk=2^n	偽	n = 1
+69	有限和	\sum_k\binom nk=2^n	真	端を略した形
+70	有限和	\sum_k\binom nkx^k=(1+x)^n	真	二項定理
+71	有限和	\sum_k\binom nkx^k=(1-x)^n	偽	符号
+72	有限和	\forall n\in\mathbb N_0\,\forall x\in\mathbb R\left(\sum_{k=0}^n\binom nkx^k(1-x)^{n-k}=1\right)	真	二項定理
+73	有限和・未決	\forall n\in\mathbb N_0\,\forall m\in\mathbb N_0\left(\sum_{k=0}^m(-1)^k\binom nk=(-1)^m\binom{n-1}m\right)	真	n = 0 では C(−1, m) = (−1)^m
+74	有限和	\forall n\in\mathbb N\left(\sum_{k=1}^n\frac{(-1)^{k+1}}k\binom nk=\sum_{k=1}^n\frac1k\right)	真	調和数
+75	有限和	\forall n\in\mathbb N\left(\sum_{k=1}^n\frac{(-1)^k}k\binom nk=\sum_{k=1}^n\frac1k\right)	偽	符号
+76	無限積	\forall x\in\mathbb R\setminus\{0\}\left(\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2\pi^2}\right)=\frac{\sin x}x\right)	真	オイラーの積
+77	無限積	\forall x\in\mathbb R\setminus\{0\}\left(\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2\pi^2}\right)=\frac{\cos x}x\right)	偽	sin
+78	無限積	\forall x>0\left(\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2\pi^2}\right)=\frac{\sin x}x\right)	真	範囲だけ変える
+79	無限積	\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2\pi^2}\right)=\frac{\sin x}x	真	x ≠ 0
+80	無限積	\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2}\right)=\frac{\sin\pi x}{\pi x}	真	πx を入れる
+81	無限積	\forall x\in\mathbb R\left(\sin\pi x=\pi x\prod_{n=1}^\infty\left(1-\frac{x^2}{n^2}\right)\right)	真	分母を払った形
+82	無限積	\forall x\in\mathbb R\left(\sin\pi x=x\prod_{n=1}^\infty\left(1-\frac{x^2}{n^2}\right)\right)	偽	π
+83	無限積	\forall x>0\left(\prod_{k=1}^\infty\left(1+\frac{x^2}{k^2\pi^2}\right)=\frac{\sinh x}x\right)	真	x を ix に
+84	無限積	\forall x>0\left(\prod_{k=1}^\infty\left(1+\frac{x^2}{k^2\pi^2}\right)=\frac{\sin x}x\right)	偽	sinh
+85	無限積	\forall x\in\mathbb R\left(\prod_{k=1}^\infty\left(1-\frac{4x^2}{(2k-1)^2\pi^2}\right)=\cos x\right)	真	cos の積
+86	無限積	\forall x\in\mathbb R\left(\prod_{k=1}^\infty\left(1-\frac{x^2}{(2k-1)^2\pi^2}\right)=\cos x\right)	偽	cos(x/2)
+87	無限積	\forall x\in\mathbb R\left(\prod_{k=1}^\infty\left(1-\frac{x^2}{(2k-1)^2\pi^2}\right)=\cos\frac x2\right)	真	x/2 を入れる
+88	無限積	\forall x>0\left(\prod_{k=1}^\infty\cos\frac x{2^k}=\frac{\sin x}x\right)	真	倍角の公式
+89	無限積	\forall x>0\left(\prod_{k=1}^\infty\cos\frac x{2^k}=\frac{\sin 2x}{2x}\right)	偽	k = 0 から掛けた値
+90	無限積	\forall x\in(-1,1)\left(\prod_{k=0}^\infty\left(1+x^{2^k}\right)=\frac1{1-x}\right)	真	2 進の展開
+91	無限積	\forall x\in(-1,1)\left(\prod_{k=0}^\infty\left(1+x^{2^k}\right)=\frac1{1+x}\right)	偽	符号
+92	数列の和	\sum_{i=1}^m\sum_{j=1}^na_ib_j=\left(\sum_{i=1}^ma_i\right)\left(\sum_{j=1}^nb_j\right)	真	分配法則
+93	数列の和	\sum_{i=1}^m\sum_{j=1}^na_ib_j=\sum_{i=1}^ma_i+\sum_{j=1}^nb_j	偽	積でなく和
+94	数列の和	\sum_{i=1}^m\sum_{j=1}^na_ib_j=\sum_{j=1}^n\sum_{i=1}^ma_ib_j	真	順番の入れ替え
+95	数列の和	\sum_{i=1}^n\sum_{j=1}^na_ib_j=\sum_{i=1}^na_i\sum_{j=1}^nb_j	真	端が同じ
+96	数列の和	\sum_{i=1}^n\sum_{j=1}^na_ib_j=\sum_{i=1}^na_ib_i	偽	n = 2
+97	数列の和	\sum_{i=1}^n\sum_{j=1}^n(a_i+b_j)=n\sum_{i=1}^na_i+n\sum_{j=1}^nb_j	真	n 回ずつ
+98	数列の和	\sum_{i=1}^n\sum_{j=1}^n(a_i+b_j)=\sum_{i=1}^na_i+\sum_{j=1}^nb_j	偽	n = 2
+99	数列の和	\sum_{i=1}^m\sum_{j=1}^n(a_i+b_j)=n\sum_{i=1}^ma_i+m\sum_{j=1}^nb_j	真	個数が違う
+100	数列の和	\sum_{i=1}^m\sum_{j=1}^n(a_i+b_j)=m\sum_{i=1}^ma_i+n\sum_{j=1}^nb_j	偽	個数を取り違える
+101	数列の和	\sum_{i=1}^n\sum_{j=i}^na_ib_j=\sum_{j=1}^n\sum_{i=1}^ja_ib_j	真	三角の和の入れ替え
+102	数列の和	\sum_{i=1}^n\sum_{j=i}^na_ib_j=\sum_{j=1}^n\sum_{i=j}^na_ib_j	偽	三角の向き
+103	数列の和	\sum_{i=1}^n\sum_{j=1}^ia_ib_j=\sum_{j=1}^n\sum_{i=j}^na_ib_j	真	下の三角
+104	数列の和	\sum_{i=0}^n\sum_{j=0}^{n-i}a_ib_j=\sum_{k=0}^n\sum_{i=0}^ka_ib_{k-i}	真	斜めに足す（コーシー積）
+105	数列の和	\sum_{i=0}^n\sum_{j=0}^{n-i}a_ib_j=\sum_{k=0}^n\sum_{i=0}^ka_ib_k	偽	番号
+106	数列の和	\sum_{1\le i\le j\le n}a_ia_j=\frac12\left(\left(\sum_{k=1}^na_k\right)^2+\sum_{k=1}^na_k^2\right)	真	対角も入る
+107	数列の和	\sum_{1\le i\le j\le n}a_ia_j=\frac12\left(\left(\sum_{k=1}^na_k\right)^2-\sum_{k=1}^na_k^2\right)	偽	対角
+108	数列の和	\sum_{1\le i<j\le n}a_ia_j=\frac12\left(\left(\sum_{k=1}^na_k\right)^2-\sum_{k=1}^na_k^2\right)	真	対角は入らない
+109	数列の和	\left(\sum_{k=1}^na_k\right)^2=\sum_{k=1}^na_k^2+2\sum_{1\le i<j\le n}a_ia_j	真	2 乗の展開
+110	数列の和	\left(\sum_{k=1}^na_k\right)^2=\sum_{k=1}^na_k^2+\sum_{1\le i<j\le n}a_ia_j	偽	2 倍
+111	数列の和	\left(\sum_{k=1}^na_k\right)^2=\sum_{i=1}^n\sum_{j=1}^na_ia_j	真	2 重の和
+112	数列の和	\left(\sum_{k=1}^na_k\right)^2=\sum_{k=1}^na_k^2	偽	n = 2
+113	数列の和	\sum_{k=1}^na_k=\sum_{k=1}^na_{n+1-k}	真	逆の順番
+114	数列の和	\sum_{k=1}^na_k=\sum_{k=1}^na_{n-k}	偽	番号のずれ
+115	数列の和	\sum_{k=0}^na_k=\sum_{k=0}^na_{n-k}	真	0 から
+116	数列の和	\sum_{k=0}^na_kb_{n-k}=\sum_{k=0}^na_{n-k}b_k	真	畳み込みの交換
+117	数列の和	\sum_{k=0}^na_kb_{n-k}=\sum_{k=0}^na_kb_k	偽	n = 1
+118	数列の和	\sum_{k=m}^na_k=\sum_{k=m}^na_{m+n-k}	真	下の端も文字
+119	数列の和	\sum_{k=m}^na_k=\sum_{k=m}^na_{n-k}	偽	番号のずれ
+120	数列の和	\sum_{k=1}^na_k=\sum_{k=0}^{n-1}a_{k+1}	真	番号の置き換え
+121	数列の和	\sum_{k=1}^na_k=\sum_{k=0}^{n-1}a_k	偽	番号のずれ
+122	数列の和	\sum_{k=1}^{2n}a_k=\sum_{k=1}^na_{2k-1}+\sum_{k=1}^na_{2k}	真	奇数と偶数
+123	数列の和	\sum_{k=1}^{2n}a_k=\sum_{k=1}^na_{2k+1}+\sum_{k=1}^na_{2k}	偽	番号のずれ
+124	数列の和	\sum_{k=1}^{2n}(-1)^ka_k=\sum_{k=1}^na_{2k}-\sum_{k=1}^na_{2k-1}	真	交代和
+125	数列の和	\sum_{k=1}^na_k(b_{k+1}-b_k)=a_{n+1}b_{n+1}-a_1b_1-\sum_{k=1}^nb_{k+1}(a_{k+1}-a_k)	真	部分和分
+126	数列の和	\sum_{k=1}^na_k(b_{k+1}-b_k)=a_{n+1}b_{n+1}-a_1b_1-\sum_{k=1}^nb_k(a_{k+1}-a_k)	偽	b の番号
+127	数列の和	\sum_{k=1}^n\left(a_k-\frac1n\sum_{j=1}^na_j\right)^2=\sum_{k=1}^na_k^2-\frac1n\left(\sum_{k=1}^na_k\right)^2	真	分散
+128	数列の和	\sum_{k=1}^n\left(a_k-\frac1n\sum_{j=1}^na_j\right)^2=\sum_{k=1}^na_k^2-\left(\sum_{k=1}^na_k\right)^2	偽	1/n
+129	数列の和	\sum_{k=1}^n\left(a_k-\frac1n\sum_{j=1}^na_j\right)=0	真	偏差の和
+130	数列の和	\left(\sum_{k=1}^na_k^2\right)\left(\sum_{k=1}^nb_k^2\right)-\left(\sum_{k=1}^na_kb_k\right)^2=\sum_{1\le i<j\le n}(a_ib_j-a_jb_i)^2	真	ラグランジュの恒等式
+131	数列の和	\left(\sum_{k=1}^na_k^2\right)\left(\sum_{k=1}^nb_k^2\right)-\left(\sum_{k=1}^na_kb_k\right)^2=\sum_{1\le i<j\le n}(a_ib_j+a_jb_i)^2	偽	符号
+132	数列の和	\sum_{i=1}^m\sum_{j=1}^na_{ij}=\sum_{j=1}^n\sum_{i=1}^ma_{ij}	真	行列の成分の和
+133	数列の和	\sum_{i=1}^m\sum_{j=1}^na_{ij}=\sum_{j=1}^n\sum_{i=1}^ma_{ji}	偽	転置（m ≠ n）
+134	数列の和	\sum_{i=1}^n\sum_{j=1}^ia_{i,j}=\sum_{j=1}^n\sum_{i=j}^na_{i,j}	真	番号 2 つの三角の和
+135	数列の和	\sum_{i=1}^n\sum_{j=1}^ia_{i,j}=\sum_{j=1}^n\sum_{i=1}^ja_{i,j}	偽	三角の向き
+136	数列の和	\sum_{k=1}^n(ca_k+db_k)=c\sum_{k=1}^na_k+d\sum_{k=1}^nb_k	真	線形性
+137	数列の和	\sum_{k=1}^na_kb_k=\left(\sum_{k=1}^na_k\right)\left(\sum_{k=1}^nb_k\right)	偽	n = 2
+138	数列の和	\sum_{k=1}^n\sum_{j=1}^ka_j=\sum_{j=1}^n(n+1-j)a_j	真	和の和
+139	数列の和	\sum_{k=1}^n\sum_{j=1}^ka_j=\sum_{j=1}^n(n-j)a_j	偽	個数のずれ
+140	数列の和	\sum_{k=1}^{n}a_k=\sum_{k=1}^{m}a_k+\sum_{k=m+1}^{n}a_k	真	途中で分ける
+141	数列の和	\sum_{k=1}^{n}a_k=\sum_{k=1}^{m}a_k+\sum_{k=m}^{n}a_k	偽	a_m を 2 回数える
+142	数列の積	\ln\prod_{k=1}^na_k=\sum_{k=1}^n\ln a_k	真	a_k > 0 のとき
+143	数列の積	\ln\prod_{k=1}^na_k=\prod_{k=1}^n\ln a_k	偽	積でなく和
+144	数列の積	\ln\sum_{k=1}^na_k=\sum_{k=1}^n\ln a_k	偽	a_1 = a_2 = 1
+145	数列の積	\log_2\prod_{k=1}^nx_k=\sum_{k=1}^n\log_2x_k	真	底 2
+146	数列の積	\prod_{k=1}^na_kb_k=\left(\prod_{k=1}^na_k\right)\left(\prod_{k=1}^nb_k\right)	真	積を分ける
+147	数列の積	\prod_{k=1}^n(a_k+b_k)=\prod_{k=1}^na_k+\prod_{k=1}^nb_k	偽	n = 2
+148	数列の積	\prod_{k=1}^nca_k=c^n\prod_{k=1}^na_k	真	n 個の c
+149	数列の積	\prod_{k=1}^nca_k=c\prod_{k=1}^na_k	偽	n = 2
+150	数列の積	\prod_{k=1}^n\frac{a_{k+1}}{a_k}=\frac{a_{n+1}}{a_1}	真	望遠鏡積
+151	数列の積	\prod_{k=1}^n\frac{a_{k+1}}{a_k}=\frac{a_n}{a_1}	偽	番号のずれ
+152	数列の積	\prod_{k=1}^ne^{a_k}=e^{\sum_{k=1}^na_k}	真	指数法則
+153	数列の積	\prod_{k=1}^ne^{a_k}=e^{\prod_{k=1}^na_k}	偽	n = 2
+154	数列の積	\prod_{k=1}^na_k^2=\left(\prod_{k=1}^na_k\right)^2	真	2 乗
+155	数列の積	\prod_{k=1}^na_k=\prod_{k=1}^na_{n+1-k}	真	逆の順番
+156	数列の積	\exp\left(\sum_{k=1}^n\ln a_k\right)=\prod_{k=1}^na_k	真	a_k > 0 のとき
+157	極限	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)\right)	真	大きい方が残る
+158	極限	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\min(a,b)\right)	偽	小さい方
+159	極限	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=a+b\right)	偽	a = b = 1
+160	極限	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\left(a^n+b^n\right)^{\frac1n}=\max\{a,b\}\right)	真	書き方を変える
+161	極限	\forall a,b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)\right)	真	文字をまとめて
+162	極限	\forall a\ge b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=a\right)	真	大小の条件
+163	極限	\forall a\ge b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=b\right)	偽	a = 2, b = 1
+164	極限	\forall a>0\,\forall b>0\,\forall c>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n+c^n}=\max(a,b,c)\right)	真	3 つ
+165	極限	\forall a>0\,\forall b>0\,\forall c>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n+c^n}=\max(a,b)\right)	偽	c が大きい
+166	極限	\forall p>0\,\forall q>0\left(\lim_{n\to\infty}\sqrt[n]{2p^n+3q^n}=\max(p,q)\right)	真	係数は 1 に近づく
+167	極限	\forall p>0\,\forall q>0\left(\lim_{n\to\infty}\sqrt[n]{2p^n+3q^n}=\max(2p,3q)\right)	偽	係数
+168	極限	\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)	真	a, b > 0
+169	極限	\lim_{n\to\infty}\sqrt[n]{2^n+3^n}=3	真	数
+170	極限	\lim_{n\to\infty}\sqrt[n]{2^n+3^n}=5	偽	数
+171	極限	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{1/x}=\sqrt{ab}\right)	真	相乗平均
+172	極限	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{1/x}=\frac{a+b}2\right)	偽	相加平均
+173	極限	\lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{1/x}=\sqrt{ab}	真	a, b > 0
+174	極限	\lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{1/x}=ab	偽	2 乗
+175	極限	\forall a>0\,\forall b>0\,\forall c>0\left(\lim_{x\to0}\left(\frac{a^x+b^x+c^x}3\right)^{\frac1x}=\sqrt[3]{abc}\right)	真	3 つ
+176	極限	\forall a>0\,\forall b>0\,\forall c>0\left(\lim_{x\to0}\left(\frac{a^x+b^x+c^x}3\right)^{\frac1x}=\sqrt{abc}\right)	偽	立方根
+177	極限	\forall a>0\,\forall b>0\left(\lim_{x\to\infty}\left(\frac{a^x+b^x}2\right)^{1/x}=\max(a,b)\right)	真	べき平均
+178	極限	\forall a>0\,\forall b>0\left(\lim_{x\to-\infty}\left(\frac{a^x+b^x}2\right)^{1/x}=\min(a,b)\right)	真	べき平均
+179	極限	\forall a>0\,\forall b>0\left(\lim_{x\to-\infty}\left(\frac{a^x+b^x}2\right)^{1/x}=\max(a,b)\right)	偽	べき平均
+180	極限	\forall a>0\,\forall b>0\left(\lim_{x\to0}\frac{a^x-b^x}x=\ln\frac ab\right)	真	微分係数
+181	極限	\forall a>0\,\forall b>0\left(\lim_{x\to0}\frac{a^x-b^x}x=\ln(ab)\right)	偽	商
+182	極限	\forall a>0\left(\lim_{n\to\infty}n\left(\sqrt[n]a-1\right)=\ln a\right)	真	対数の定義
+183	極限	\forall a>0\left(\lim_{n\to\infty}n\left(\sqrt[n]a-1\right)=a\right)	偽	a = 1: 0
+184	極限	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\lim_{n\to\infty}\left(1+\frac an\right)^{bn}=e^{ab}\right)	真	指数
+185	極限	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\lim_{n\to\infty}\left(1+\frac an\right)^{bn}=e^{a+b}\right)	偽	積
+186	極限	\forall a>b>0\left(\lim_{n\to\infty}\frac{a^n-b^n}{a^n+b^n}=1\right)	真	大きい方で割る
+187	極限	\forall a>b>0\left(\lim_{n\to\infty}\frac{a^n-b^n}{a^n+b^n}=0\right)	偽	1
+188	極限	\forall a>0\left(\lim_{n\to\infty}\sqrt[n]a=1\right)	真	べき根
+189	極限	\forall a\ge0\left(\lim_{n\to\infty}\sqrt[n]a=1\right)	偽	a = 0
+190	極限	\forall k\in\mathbb N\left(\lim_{n\to\infty}\frac{\binom nk}{n^k}=\frac1{k!}\right)	真	二項係数の大きさ
+191	極限	\forall k\in\mathbb N\left(\lim_{n\to\infty}\frac{\binom nk}{n^k}=1\right)	偽	k = 2
+192	極限	\forall p>0\left(\lim_{n\to\infty}\frac1{n^{p+1}}\sum_{k=1}^nk^p=\frac1{p+1}\right)	真	区分求積
+193	極限	\forall p>0\left(\lim_{n\to\infty}\frac1{n^{p+1}}\sum_{k=1}^nk^p=\frac1p\right)	偽	p = 1
+194	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\lim_{n\to\infty}\sup_{k\ge n}a_k=1	真	定義の式
+195	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\lim_{n\to\infty}\sup_{k\ge n}a_k=-1	偽	下極限の値
+196	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\lim_{n\to\infty}\inf_{k\ge n}a_k=-1	真	下極限
+197	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\limsup_{n\to\infty}a_n=\lim_{n\to\infty}\sup_{k\ge n}a_k	真	定義
+198	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\liminf_{n\to\infty}a_n=\lim_{n\to\infty}\sup_{k\ge n}a_k	偽	−1 と 1
+199	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\limsup_{n\to\infty}a_n=\inf_{n\ge1}\sup_{k\ge n}a_k	真	inf sup の形
+200	上極限	a_n=(-1)^n\left(1+\frac1n\right);;\inf_{n\ge1}\sup_{k\ge n}a_k=2	偽	1
+201	上極限・未決	a_n=(-1)^n\left(1+\frac1n\right);;\sup_{k\ge3}a_k=\frac54	真	k = 4
+202	上極限・未決	a_n=(-1)^n\left(1+\frac1n\right);;\sup_{k\ge3}a_k=\frac43	偽	k = 3 は負
+203	上極限	b_n=\sin\frac{n\pi}3;;\lim_{n\to\infty}\sup_{k\ge n}b_k=\frac{\sqrt3}2	真	周期 6
+204	上極限	b_n=\sin\frac{n\pi}3;;\lim_{n\to\infty}\sup_{k\ge n}b_k=1	偽	1 にはならない
+205	上極限	b_n=\sin\frac{n\pi}3;;\lim_{n\to\infty}\inf_{k\ge n}b_k=-\frac{\sqrt3}2	真	周期 6
+206	上極限	\lim_{n\to\infty}\sup_{k\ge n}\frac{(-1)^kk}{k+1}=1	真	名前を付けない
+207	上極限	\lim_{n\to\infty}\sup_{k\ge n}\frac{(-1)^kk}{k+1}=0	偽	1
+208	上極限	\lim_{n\to\infty}\inf_{k\ge n}\frac{(-1)^kk}{k+1}=-1	真	名前を付けない
+209	上極限	\lim_{n\to\infty}\sup_{k\ge n}\frac1k=0	真	収束する列
+210	上極限	\lim_{n\to\infty}\left(\sup_{k\ge n}(-1)^k-\inf_{k\ge n}(-1)^k\right)=2	真	振動の幅
+211	上極限	\lim_{n\to\infty}\left(\sup_{k\ge n}(-1)^k-\inf_{k\ge n}(-1)^k\right)=0	偽	収束しない
+212	上極限	\forall c>0\left(\lim_{n\to\infty}\sup_{k\ge n}\left(c(-1)^k+\frac1k\right)=c\right)	真	文字の入った列
+213	上極限	\forall c\in\mathbb R\left(\lim_{n\to\infty}\sup_{k\ge n}\left(c(-1)^k+\frac1k\right)=c\right)	偽	c < 0 では |c|
+214	上極限	\forall c\in\mathbb R\left(\limsup_{n\to\infty}c(-1)^n=|c|\right)	真	大きさ
+215	イプシロン	\forall c\in\mathbb R\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{cn}{n+1}-c\right|<\varepsilon\right)	真	|c|/(n+1)
+216	イプシロン	\forall c\in\mathbb R\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\frac{cn}{n+1}-1\right|<\varepsilon\right)	偽	c = 0
+217	イプシロン	\forall r\in(-1,1)\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(|r^n|<\varepsilon\right)	真	等比数列
+218	イプシロン	\forall r\in[-1,1)\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(|r^n|<\varepsilon\right)	偽	r = −1
+219	イプシロン	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall r\in(-1,1)\,\forall n\ge N\left(|r^n|<\varepsilon\right)	偽	一様でない
+220	イプシロン	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall r\in\left[0,\frac12\right]\,\forall n\ge N\left(r^n<\varepsilon\right)	真	範囲の中では一様
+221	イプシロン	\forall a>0\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\sqrt[n]a-1\right|<\varepsilon\right)	真	べき根
+222	イプシロン	\forall a>0\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\sqrt[n]a-a\right|<\varepsilon\right)	偽	a = 2
+223	イプシロン	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\sum_{k=1}^n\frac1{k(k+1)}-1\right|<\varepsilon\right)	真	1/(n+1)
+224	イプシロン	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\left(\left|\sum_{k=1}^n\frac1{k(k+1)}-2\right|<\varepsilon\right)	偽	1
+225	イプシロン	\exists N\in\mathbb N\,\forall\varepsilon>0\,\forall n\ge N\left(\frac1n<\varepsilon\right)	偽	順番
+226	自分の例	\forall p\in\mathbb R\,\forall t\in(-1,1)\left(\sum_{k=0}^\infty\binom pkt^k=(1+t)^p\right)	真	名前を変えた二項級数
+227	自分の例	\forall p\in\mathbb R\,\forall t\in(-1,1)\left(\sum_{k=0}^\infty\binom pkt^k=(1+t)^{p+1}\right)	偽	指数
+228	自分の例	\forall a\in\mathbb R\,\forall x\in\left(-\frac12,\frac12\right)\left(\sum_{n=0}^\infty\binom an2^nx^n=(1+2x)^a\right)	真	2x を入れる
+229	自分の例	\forall a\in\mathbb R\,\forall x\in\left(-\frac12,\frac12\right)\left(\sum_{n=0}^\infty\binom an2^nx^n=(1+x)^{2a}\right)	偽	a = 1: 1 + 2x と 1 + 2x + x²
+230	自分の例	\forall x\in(-1,1)\left(\sum_{n=0}^\infty(n+1)(n+2)x^n=\frac2{(1-x)^3}\right)	真	2 階の導関数
+231	自分の例	\forall x\in(-1,1)\left(\sum_{n=0}^\infty(n+1)(n+2)x^n=\frac1{(1-x)^3}\right)	偽	x = 0 で 2 と 1
+232	自分の例	\forall a>0\left(\sum_{n=0}^\infty\frac1{(n+a)(n+a+2)}=\frac12\left(\frac1a+\frac1{a+1}\right)\right)	真	根の差 2
+233	自分の例	\forall a>0\left(\sum_{n=0}^\infty\frac1{(n+a)(n+a+2)}=\frac1a+\frac1{a+1}\right)	偽	1/2 が無い
+234	自分の例	\forall a>0\left(\sum_{n=0}^\infty\frac1{(n+a)(n+a+1)(n+a+2)}=\frac1{2a(a+1)}\right)	真	3 つの因子
+235	自分の例	\forall a>0\left(\sum_{n=0}^\infty\frac1{(n+a)(n+a+1)(n+a+2)}=\frac1{a(a+1)}\right)	偽	1/2 が無い
+236	自分の例	\forall m\in\mathbb N\left(\sum_{k=1}^\infty\frac m{k(k+m)}=\sum_{j=1}^m\frac1j\right)	真	分母を払った形
+237	自分の例	\forall m\in\mathbb N\left(\sum_{k=1}^\infty\frac m{k(k+m)}=\sum_{j=1}^{m+1}\frac1j\right)	偽	m = 1: 1 と 3/2
+238	自分の例	\forall b>0\left(\sum_{n=1}^\infty\frac{2b}{n^2+b^2}=\pi\coth(\pi b)-\frac1b\right)	真	2b を掛けた形
+239	自分の例	\forall b>0\left(\sum_{n=1}^\infty\frac{2b}{n^2+b^2}=\pi\coth(\pi b)+\frac1b\right)	偽	符号
+240	自分の例	\forall a>0\left(\sum_{n=1}^\infty\frac1{4n^2+a^2}=\frac\pi{4a}\coth\frac{\pi a}2-\frac1{2a^2}\right)	真	2n
+241	自分の例	\forall a>0\left(\sum_{n=1}^\infty\frac1{4n^2+a^2}=\frac\pi{4a}\coth(\pi a)-\frac1{2a^2}\right)	偽	角の半分
+242	自分の例	\forall z\in(-1,1)\left(\sum_{n=0}^\infty\binom{n+2}2z^n=\frac1{(1-z)^3}\right)	真	重複組合せ
+243	自分の例	\forall z\in(-1,1)\left(\sum_{n=0}^\infty\binom{n+2}2z^n=\frac1{(1-z)^2}\right)	偽	指数
+244	自分の例	\forall r\in\mathbb N\,\forall x\in(-1,1)\left(\sum_{k=0}^\infty\binom{-r}k(-x)^k=\frac1{(1-x)^r}\right)	真	負の二項係数
+245	自分の例	\forall r\in\mathbb N\,\forall x\in(-1,1)\left(\sum_{k=0}^\infty\binom{-r}kx^k=\frac1{(1-x)^r}\right)	偽	符号
+246	自分の例	\forall x>0\left(\prod_{n=1}^\infty\left(1+\frac{x^2}{n^2}\right)=\frac{\sinh\pi x}{\pi x}\right)	真	双曲線
+247	自分の例	\forall x>0\left(\prod_{n=1}^\infty\left(1+\frac{x^2}{n^2}\right)=\frac{\sinh x}{x}\right)	偽	π
+248	自分の例	\forall y>0\left(\prod_{n=2}^\infty\left(1-\frac{y^2}{n^2\pi^2}\right)=\frac{\sin y}{y\left(1-\frac{y^2}{\pi^2}\right)}\right)	偽	y = π で右辺に値が無い
+249	自分の例	\forall y\in(0,\pi)\left(\prod_{n=2}^\infty\left(1-\frac{y^2}{n^2\pi^2}\right)=\frac{\sin y}{y\left(1-\frac{y^2}{\pi^2}\right)}\right)	真	n = 1 の因子で割る
+250	自分の例	\forall u\in(-1,1)\left(\prod_{n=1}^\infty\left(1+u^{2^n}\right)=\frac1{1-u^2}\right)	真	n = 1 から
+251	自分の例	\forall u\in(-1,1)\left(\prod_{n=1}^\infty\left(1+u^{2^n}\right)=\frac1{1-u}\right)	偽	n = 0 から掛けた値
+252	自分の例	\sum_{p=1}^r\sum_{q=1}^sx_py_q=\left(\sum_{q=1}^sy_q\right)\left(\sum_{p=1}^rx_p\right)	真	名前を変える
+253	自分の例	\sum_{p=1}^r\sum_{q=1}^sx_py_q=\sum_{p=1}^rx_py_p	偽	二重の和
+254	自分の例	\sum_{i=1}^l\sum_{j=1}^m\sum_{k=1}^na_ib_jc_k=\left(\sum_{i=1}^la_i\right)\left(\sum_{j=1}^mb_j\right)\left(\sum_{k=1}^nc_k\right)	真	3 重の和
+255	自分の例	\sum_{i=1}^l\sum_{j=1}^m\sum_{k=1}^na_ib_jc_k=\left(\sum_{i=1}^la_i\right)\left(\sum_{j=1}^mb_j\right)\left(\sum_{k=1}^nc_k\right)^2	偽	2 乗
+256	自分の例	\sum_{j=1}^n\sum_{i=1}^{j-1}a_ib_j=\sum_{i=1}^{n-1}\sum_{j=i+1}^na_ib_j	真	真の三角
+257	自分の例	\sum_{j=1}^n\sum_{i=1}^{j-1}a_ib_j=\sum_{i=1}^{n-1}\sum_{j=i}^na_ib_j	偽	対角
+258	自分の例	\sum_{1\le i<j\le n}(a_i+a_j)=(n-1)\sum_{k=1}^na_k	真	組の数
+259	自分の例	\sum_{1\le i<j\le n}(a_i+a_j)=n\sum_{k=1}^na_k	偽	n = 2
+260	自分の例	\sum_{i=1}^n\sum_{j=1}^n(a_i-a_j)^2=2n\sum_{k=1}^na_k^2-2\left(\sum_{k=1}^na_k\right)^2	真	差の 2 乗の和
+261	自分の例	\sum_{i=1}^n\sum_{j=1}^n(a_i-a_j)^2=2n\sum_{k=1}^na_k^2	偽	n = 2
+262	自分の例	\sum_{k=0}^{2n}c_k=\sum_{k=0}^nc_{2k}+\sum_{k=1}^nc_{2k-1}	真	0 から
+263	自分の例	\sum_{k=1}^{3n}a_k=\sum_{k=1}^n(a_{3k-2}+a_{3k-1}+a_{3k})	真	3 つずつ
+264	自分の例	\sum_{k=1}^{3n}a_k=\sum_{k=1}^n(a_{3k-1}+a_{3k}+a_{3k+1})	偽	番号のずれ
+265	自分の例	\sum_{k=1}^n(n+1-k)a_k=\sum_{j=1}^n\sum_{k=1}^ja_k	真	部分和の和
+266	自分の例	\prod_{i=1}^m\prod_{j=1}^na_ib_j=\left(\prod_{i=1}^ma_i\right)^n\left(\prod_{j=1}^nb_j\right)^m	真	二重の積
+267	自分の例	\prod_{i=1}^m\prod_{j=1}^na_ib_j=\left(\prod_{i=1}^ma_i\right)^m\left(\prod_{j=1}^nb_j\right)^n	偽	個数
+268	自分の例	\ln\prod_{k=1}^n\frac{a_k}{b_k}=\sum_{k=1}^n\ln a_k-\sum_{k=1}^n\ln b_k	真	商の対数
+269	自分の例	\ln\prod_{k=1}^n\frac{a_k}{b_k}=\sum_{k=1}^n\ln a_k+\sum_{k=1}^n\ln b_k	偽	符号
+270	自分の例	\sqrt[n]{\prod_{k=1}^na_k}=\exp\left(\frac1n\sum_{k=1}^n\ln a_k\right)	真	相乗平均
+271	自分の例	\sqrt[n]{\prod_{k=1}^na_k}=\frac1n\sum_{k=1}^na_k	偽	相加平均
+272	自分の例	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\frac{a^{n+1}+b^{n+1}}{a^n+b^n}=\max(a,b)\right)	真	隣どうしの比
+273	自分の例	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\frac{a^{n+1}+b^{n+1}}{a^n+b^n}=a+b\right)	偽	a = b = 1
+274	自分の例	\forall u>v>0\left(\lim_{n\to\infty}\frac{u^n}{u^n+v^n}=1\right)	真	大きい方
+275	自分の例	\forall u>v>0\left(\lim_{n\to\infty}\frac{u^n}{u^n+v^n}=\frac12\right)	偽	u = 2, v = 1
+276	自分の例	\forall 0<a<b\left(\lim_{n\to\infty}(a^n+b^n)^{1/n}=b\right)	真	小さい順の条件
+277	自分の例	\forall 0<a<b\left(\lim_{n\to\infty}(a^n+b^n)^{1/n}=a\right)	偽	小さい順の条件
+278	自分の例	\forall p>0\left(\lim_{x\to0}\frac{p^x-1}x=\ln p\right)	真	微分係数
+279	自分の例	\forall p>0\left(\lim_{x\to0}\frac{p^x-1}x=p\right)	偽	p = 1
+280	自分の例	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+2b^x}3\right)^{1/x}=\sqrt[3]{ab^2}\right)	真	重みの付いた平均
+281	自分の例	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+2b^x}3\right)^{1/x}=\sqrt[3]{a^2b}\right)	偽	重み
+282	自分の例	\forall r\in(-1,1)\left(\lim_{n\to\infty}r^n=0\right)	真	等比数列
+283	自分の例	\forall r\in(-1,1]\left(\lim_{n\to\infty}r^n=0\right)	偽	r = 1
+284	自分の例	\limsup_{k\to\infty}\sin\frac{k\pi}3=\frac{\sqrt3}2	真	番号の文字 k
+285	自分の例	\limsup_{k\to\infty}\sin\frac{k\pi}3=1	偽	番号の文字 k
+286	自分の例	\limsup_{m\to\infty}\cos\frac{2\pi m}5=1	真	番号の文字 m
+287	自分の例	\liminf_{m\to\infty}\cos\frac{2\pi m}5=-1	偽	−cos(π/5)
+288	自分の例	\limsup_{x\to\infty}\sin x=1	真	実数の変数
+289	自分の例	c_m=(-1)^m\frac m{m+2};;\lim_{N\to\infty}\sup_{m\ge N}c_m=1	真	名前を変える
+290	自分の例	c_m=(-1)^m\frac m{m+2};;\lim_{N\to\infty}\sup_{m\ge N}c_m=-1	偽	名前を変える
+291	自分の例	c_m=(-1)^m\frac m{m+2};;\lim_{N\to\infty}\left(\sup_{m\ge N}c_m+\inf_{m\ge N}c_m\right)=0	真	和
+292	自分の例	c_m=(-1)^m\frac m{m+2};;\lim_{N\to\infty}\left(\sup_{m\ge N}c_m+\inf_{m\ge N}c_m\right)=2	偽	和
+293	自分の例	\forall c>0\,\forall\varepsilon>0\,\exists M\in\mathbb N\,\forall m\ge M\left(\left|\frac c{m}\right|<\varepsilon\right)	真	c/m
+294	自分の例	\forall c>0\,\forall\varepsilon>0\,\exists M\in\mathbb N\,\forall m\ge M\left(\left|\frac{cm}{m+1}\right|<\varepsilon\right)	偽	c に近づく
+295	自分の例	\sum_k(-1)^k\binom mk2^{m-k}=1	真	(2 − 1)^m
+296	自分の例	\sum_k\binom mkk=m2^{m-1}	真	二項分布の平均
+297	自分の例	\sum_k\binom mkk=m2^m	偽	m = 1
+298	教科書の形	\forall x\in(-1,1)\left(\sum_{n=0}^{\infty}x^n=\frac1{1-x}\right)	真	等比級数
+299	教科書の形	\sum_{n=0}^\infty x^n=\frac1{1-x}	真	|x| < 1
+300	教科書の形	\forall x\in\mathbb R\left(\sum_{n=0}^{\infty}x^n=\frac1{1-x}\right)	偽	x = 2
+301	教科書の形	\forall|x|<1\left(\sum_{n=1}^\infty nx^n=\frac x{(1-x)^2}\right)	真	絶対値の範囲
+302	教科書の形	|x|<1\Rightarrow\sum_{n=0}^\infty\binom anx^n=(1+x)^a	真	条件を前に
+303	教科書の形	\forall x\left(|x|<1\Rightarrow\sum_{n=0}^\infty(-1)^nx^n=\frac1{1+x}\right)	真	条件を中に
+304	教科書の形	\forall x\left(|x|<1\Rightarrow\sum_{n=0}^\infty(-1)^nx^n=\frac1{1-x}\right)	偽	符号
+305	教科書の形	\sum_{n=0}^\infty\binom{2n}n\left(\frac x4\right)^n=\frac1{\sqrt{1-x}}	真	x/4
+306	教科書の形	\sum_{n=0}^\infty\frac{(2n)!}{(n!)^2}x^n=\frac1{\sqrt{1-4x}}	真	階乗で書く
+307	教科書の形	\forall x\in\left(-\frac14,\frac14\right)\left(\sum_{n=0}^\infty\frac{(2n)!}{(n!)^2}x^n=\frac1{\sqrt{1-4x}}\right)	真	階乗で書く
+308	教科書の形	\forall x\in\left(-\frac14,\frac14\right)\left(\sum_{n=0}^\infty\frac{(2n)!}{(n!)^2}x^n=\sqrt{1-4x}\right)	偽	逆数
+309	教科書の形	\forall x\in(-1,1)\left(\sum_{n=0}^\infty\binom{-\frac12}n(-x^2)^n=\frac1{\sqrt{1-x^2}}\right)	真	−x² を入れる
+310	教科書の形	f(x)=\sum_{n=0}^\infty\binom{2n}nx^n;;\forall x\in\left(-\frac14,\frac14\right)\left(f(x)=\frac1{\sqrt{1-4x}}\right)	真	関数にする
+311	教科書の形	f(x)=\sum_{n=0}^\infty\binom{2n}nx^n;;\forall x\in\left(-\frac14,\frac14\right)\left(f(x)^2=\frac1{1-4x}\right)	真	2 乗
+312	教科書の形	f(x)=\sum_{n=0}^\infty\binom{2n}nx^n;;\forall x\in\left(-\frac14,\frac14\right)\left(f(x)^2=\frac1{1+4x}\right)	偽	2 乗
+313	教科書の形	f(a)=\sum_{n=1}^\infty\frac1{n^2+a^2};;\forall a>0\left(f(a)=\frac{\pi a\coth\pi a-1}{2a^2}\right)	真	関数にする
+314	教科書の形	\sum_{n=1}^\infty\frac1{n^2}+\sum_{n=1}^\infty\frac1{n(n+1)}=\frac{\pi^2}6+1	真	数
+315	教科書の形	\forall a\ne0\left(\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)-\frac1{2a^2}\right)	真	負の a も
+316	教科書の形	\forall a\ne0\left(\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi{2|a|}\coth(\pi a)-\frac1{2a^2}\right)	偽	a = −1
+317	教科書の形	\sum_{n\in\mathbb Z}\frac1{n^2+a^2}=\frac\pi a\coth\pi a	真	a ≠ 0
+318	教科書の形	\sum_{n\in\mathbb Z}\frac1{(n+a)^2}=\frac{\pi^2}{\sin^2\pi a}	真	a は整数でない
+319	教科書の形	\forall a\in(0,1)\left(\sum_{n=-\infty}^\infty\frac1{(n+a)^2}=\frac{\pi^2}{\sin^2\pi a}\right)	真	2 位の極
+320	教科書の形	\forall a\in(0,1)\left(\sum_{n=-\infty}^\infty\frac1{(n+a)^2}=\frac{\pi^2}{\cos^2\pi a}\right)	偽	sin
+321	教科書の形	\forall x\in(0,1)\left(\frac1x+\sum_{n=1}^\infty\frac{2x}{x^2-n^2}=\pi\cot\pi x\right)	真	部分分数展開
+322	教科書の形	\forall x\in(0,1)\left(\frac1x+\sum_{n=1}^\infty\frac{2x}{x^2-n^2}=\pi\tan\pi x\right)	偽	cot
+323	教科書の形	\forall x\in(0,1)\left(\frac1x+2x\sum_{n=1}^\infty\frac{(-1)^n}{x^2-n^2}=\frac\pi{\sin\pi x}\right)	真	交代
+324	教科書の形	\forall x\in(0,1)\left(\frac1x+2x\sum_{n=1}^\infty\frac{(-1)^n}{x^2-n^2}=\frac\pi{\cos\pi x}\right)	偽	sin
+325	教科書の形	\prod_{n=1}^\infty\left(1-\frac{x^2}{n^2\pi^2}\right)=\frac{\sin x}x	真	番号の文字 n
+326	教科書の形	\sin x=x\prod_{n=1}^\infty\left(1-\frac{x^2}{n^2\pi^2}\right)	真	分母を払う
+327	教科書の形	\forall x\in\mathbb R\left(\sin x=x\prod_{n=1}^\infty\left(1-\frac{x^2}{n^2\pi^2}\right)\right)	真	分母を払う
+328	教科書の形	\forall x\in\mathbb R\left(\sinh x=x\prod_{n=1}^\infty\left(1+\frac{x^2}{n^2\pi^2}\right)\right)	真	双曲線
+329	教科書の形	\forall x\in\mathbb R\left(\sinh x=x\prod_{n=1}^\infty\left(1-\frac{x^2}{n^2\pi^2}\right)\right)	偽	符号
+330	教科書の形	\cos x=\prod_{n=1}^\infty\left(1-\frac{4x^2}{(2n-1)^2\pi^2}\right)	真	cos
+331	教科書の形	\cos x=\prod_{n=0}^\infty\left(1-\frac{x^2}{\left(n+\frac12\right)^2\pi^2}\right)	真	半整数
+332	教科書の形	\prod_{n=2}^\infty\left(1-\frac1{n^2}\right)=\frac12	真	数
+333	数列の形	\left(\sum_{i=1}^na_i\right)\left(\sum_{j=1}^nb_j\right)=\sum_{i=1}^n\sum_{j=1}^na_ib_j	真	左右を入れ替える
+334	数列の形	\sum_{i,j=1}^na_ib_j=\left(\sum_{i=1}^na_i\right)\left(\sum_{j=1}^nb_j\right)	真	番号をまとめて
+335	数列の形	\sum_{1\le i,j\le n}a_ib_j=\left(\sum_{i=1}^na_i\right)\left(\sum_{j=1}^nb_j\right)	真	番号をまとめて
+336	数列の形	\sum_{1\le i,j\le n}a_ib_j=\sum_{i=1}^na_ib_i	偽	対角だけ
+337	数列の形	\sum_{i<j}a_ia_j=\frac12\left(\left(\sum_{i=1}^na_i\right)^2-\sum_{i=1}^na_i^2\right)	真	端を略した形
+338	数列の形	\sum_{i=1}^n\sum_{j=1}^ma_{ij}=\sum_{j=1}^m\sum_{i=1}^na_{ij}	真	行列の成分
+339	数列の形	\sum_{i=1}^n\sum_{j=1}^na_{ij}=\sum_{i=1}^n\sum_{j=1}^na_{ji}	真	正方形なら同じ
+340	数列の形	\sum_{j=1}^n\sum_{i=1}^ja_{ij}=\sum_{i=1}^n\sum_{j=i}^na_{ij}	真	三角
+341	数列の形	\sum_{i\le j}a_{ij}=\sum_{i=1}^n\sum_{j=i}^na_{ij}	真	端を略した形
+342	数列の形	\sum_{0\le i\le j\le n}a_ib_j=\sum_{j=0}^n\sum_{i=0}^ja_ib_j	真	0 から
+343	数列の形	\sum_{1\le i<j<k\le n}a_ia_ja_k=\frac16\left(\left(\sum_ia_i\right)^3-3\sum_ia_i\sum_ia_i^2+2\sum_ia_i^3\right)	真	端を略した形
+344	数列の形	\sum_{1\le i<j<k\le n}a_ia_ja_k=\frac16\left(\left(\sum_{i=1}^na_i\right)^3-3\left(\sum_{i=1}^na_i\right)\left(\sum_{i=1}^na_i^2\right)+2\sum_{i=1}^na_i^3\right)	真	3 次の基本対称式
+345	数列の形	\sum_{1\le i<j<k\le n}a_ia_ja_k=\frac16\left(\sum_{i=1}^na_i\right)^3	偽	n = 3
+346	数列の形	\sum_{k=1}^n(a_k-a_{k-1})=a_n-a_0	真	望遠鏡和
+347	数列の形・未決	\sum_{k=1}^na_{\sigma(k)}=\sum_{k=1}^na_k	真	置換
+348	数列の形	\sum_{k=1}^n\overline a=n\overline a	真	定数の和
+349	数列の形・未決	\bar a=\frac1n\sum_{k=1}^na_k;;\sum_{k=1}^n(a_k-\bar a)=0	真	平均を名前にする
+350	数列の形	S_n=\sum_{k=1}^na_k;;S_n-S_{n-1}=a_n	真	部分和を名前にする
+351	数列の形	S_n=\sum_{k=1}^na_k;;S_{n+1}-S_n=a_n	偽	部分和を名前にする
+352	数列の形	S_n=\sum_{k=1}^na_k;;\sum_{k=1}^nS_k=\sum_{k=1}^n(n+1-k)a_k	真	部分和の和
+353	数列の形	\prod_{k=1}^na_k\prod_{k=1}^nb_k=\prod_{k=1}^na_kb_k	真	左右を入れ替える
+354	数列の形	\prod_{k=1}^n\frac{a_k}{a_{k+1}}=\frac{a_1}{a_{n+1}}	真	望遠鏡積
+355	数列の形	\ln\left(\prod_{k=1}^na_k\right)=\sum_{k=1}^n\ln a_k	真	括弧
+356	数列の形	\log\prod_{k=1}^na_k=\sum_{k=1}^n\log a_k	真	log
+357	数列の形	\log\prod_{k=1}^na_k=\sum_{k=1}^na_k	偽	log
+358	数列の形	\prod_{k=1}^na^{b_k}=a^{\sum_{k=1}^nb_k}	真	a > 0
+359	数列の形	\prod_{k=1}^nka_k=n!\prod_{k=1}^na_k	真	階乗
+360	数列の形	\prod_{k=1}^nka_k=n\prod_{k=1}^na_k	偽	階乗
+361	数列の形	\left|\prod_{k=1}^na_k\right|=\prod_{k=1}^n|a_k|	真	絶対値
+362	極限の形	\forall a,b>0,\ \lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max\{a,b\}	真	区切りの書き方
+363	極限の形	\forall a,b>0,\ \lim_{n\to\infty}(a^n+b^n)^{1/n}=\max(a,b)	真	1/n 乗
+364	極限の形	0<a\le b\Rightarrow\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=b	真	条件を前に
+365	極限の形	0<a\le b\Rightarrow\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=a	偽	条件を前に
+366	極限の形	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{\frac1x}=\sqrt{ab}\right)	真	分数の指数
+367	極限の形	\forall a>0\,\forall b>0\left(\lim_{x\to0^+}\left(\frac{a^x+b^x}2\right)^{\frac1x}=\sqrt{ab}\right)	真	右から
+368	極限の形	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\left(\frac{\sqrt[n]a+\sqrt[n]b}2\right)^n=\sqrt{ab}\right)	真	n 乗根の平均
+369	極限の形	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\left(\frac{\sqrt[n]a+\sqrt[n]b}2\right)^n=\frac{a+b}2\right)	偽	n 乗根の平均
+370	極限の形	\forall a>0\left(\lim_{h\to0}\frac{a^h-1}h=\ln a\right)	真	h
+371	極限の形	\forall a\in\mathbb R\left(\lim_{n\to\infty}\left(1+\frac an\right)^n=e^a\right)	真	指数関数
+372	極限の形	\forall a\in\mathbb R\left(\lim_{n\to\infty}\left(1+\frac an\right)^n=e^{-a}\right)	偽	符号
+373	極限の形	\forall a>1\left(\lim_{n\to\infty}\frac n{a^n}=0\right)	真	指数の方が速い
+374	極限の形	\forall a>1\,\forall k\in\mathbb N\left(\lim_{n\to\infty}\frac{n^k}{a^n}=0\right)	真	指数の方が速い
+375	極限の形	\forall a>0\,\forall k\in\mathbb N\left(\lim_{n\to\infty}\frac{n^k}{a^n}=0\right)	偽	a = 1/2
+376	極限の形	\forall a\in\mathbb R\left(\lim_{n\to\infty}\frac{a^n}{n!}=0\right)	真	階乗の方が速い
+377	極限の形	\forall a\in\mathbb R\left(\lim_{n\to\infty}\frac{a^n}{n!}=1\right)	偽	0
+378	極限の形	\forall p>0\left(\lim_{n\to\infty}\frac{\ln n}{n^p}=0\right)	真	べきの方が速い
+379	極限の形	\forall a>0\,\forall b>0\left(\lim_{x\to0}\frac{\sin ax}{\sin bx}=\frac ab\right)	真	sin
+380	極限の形	\forall a>0\,\forall b>0\left(\lim_{x\to0}\frac{\sin ax}{\sin bx}=\frac ba\right)	偽	sin
+381	極限の形	\forall a\in\mathbb R\left(\lim_{x\to0}\frac{(1+x)^a-1}x=a\right)	真	べきの微分
+382	極限の形	\forall a\in\mathbb R\left(\lim_{x\to0}\frac{(1+x)^a-1}x=1\right)	偽	べきの微分
+383	極限の形	\forall r>1\left(\lim_{n\to\infty}\frac{r^n-1}{r^n+1}=1\right)	真	主な項
+384	極限の形	\forall r>0\left(\lim_{n\to\infty}\frac{r^n-1}{r^n+1}=1\right)	偽	r = 1/2 で −1
+385	極限の形	\forall a>0\,\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n>N\left(\left|\frac an\right|<\varepsilon\right)	真	n > N
+386	極限の形	\forall a\in\mathbb R\,\forall\varepsilon>0\,\exists N\,\forall n\ge N\left(\left|\left(1+\frac an\right)^n-e^a\right|<\varepsilon\right)	真	範囲を略した N
+387	極限の形	\forall a\in\mathbb R\,\forall\varepsilon>0\,\exists N\,\forall n\ge N\left(\left|\left(1+\frac an\right)^n-e^{2a}\right|<\varepsilon\right)	偽	e^a
+388	極限の形	\limsup_{n\to\infty}(-1)^n=1\land\liminf_{n\to\infty}(-1)^n=-1	真	両方
+389	極限の形	\limsup_{n\to\infty}a_n=\lim_{n\to\infty}\sup_{k\ge n}a_k	真	上極限の定義
+390	極限の形	\liminf_{n\to\infty}a_n=\lim_{n\to\infty}\inf_{k\ge n}a_k	真	下極限の定義
+391	極限の形	\limsup_{n\to\infty}a_n=\inf_{n\ge1}\sup_{k\ge n}a_k	真	上極限の定義
+392	極限の形	\limsup_{n\to\infty}a_n=\lim_{n\to\infty}\inf_{k\ge n}a_k	偽	a_n = (−1)^n
+393	極限の形	\limsup_{n\to\infty}(-a_n)=-\liminf_{n\to\infty}a_n	真	符号
+394	境目	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)\right)	偽	負の数
+395	境目	\forall a\in\mathbb R\left(\sum_{n=1}^\infty\frac1{n^2+a^2}=\frac\pi{2a}\coth(\pi a)-\frac1{2a^2}\right)	偽	a = 0 で右辺に値が無い
+396	境目	\forall a>0\left(\sum_{n=1}^\infty\frac1{n^2-a^2}=\frac1{2a^2}-\frac\pi{2a}\cot(\pi a)\right)	偽	a = 1 で分母が 0
+397	境目	\forall k\in\mathbb N_0\,\forall x\in\mathbb R\left(\sum_{n=0}^\infty\binom{n+k}kx^n=\frac1{(1-x)^{k+1}}\right)	偽	x = 2 で発散
+398	境目	\forall x\in\left[-\frac14,\frac14\right)\left(\sum_{n=0}^\infty\binom{2n}nx^n=\frac1{\sqrt{1-4x}}\right)	真	x = −1/4 でも収束する
+399	境目	\forall x\in\left[-\frac14,\frac14\right]\left(\sum_{n=0}^\infty\binom{2n}nx^n=\frac1{\sqrt{1-4x}}\right)	偽	x = 1/4 で発散
+400	境目	\forall a>0\,\forall x\in[-1,1)\left(\sum_{n=0}^\infty\binom anx^n=(1+x)^a\right)	真	x = −1 では 0
+401	境目	\forall k\in\mathbb N\left(\sum_{n=0}^\infty\frac1{(n+k)(n+k+1)}=\frac1k\right)	真	番号の k
+402	境目	\forall k\in\mathbb N_0\left(\sum_{n=0}^\infty\frac1{(n+k)(n+k+1)}=\frac1k\right)	偽	k = 0 で値が無い
+403	境目	\forall x\in\mathbb R\left(\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2\pi^2}\right)=\frac{\sin x}x\right)	偽	x = 0 で右辺に値が無い
+404	境目	\forall x\in\mathbb R\left(\prod_{k=0}^\infty(1+x^{2^k})=\frac1{1-x}\right)	偽	x = 2 で発散
+405	数列の変化	\sum_{k=1}^na_k=\sum_{k=1}^{n-1}a_k+a_n	真	最後の項を分ける
+406	数列の変化	\sum_{k=0}^na_k=a_0+\sum_{k=1}^na_k	真	初めの項を分ける
+407	数列の変化	\sum_{k=1}^{2n}a_k=2\sum_{k=1}^na_k	偽	n = 1
+408	数列の変化	\prod_{k=1}^n\sqrt{a_k}=\sqrt{\prod_{k=1}^na_k}	真	a_k > 0
+409	数列の変化	\prod_{k=1}^n(-a_k)=(-1)^n\prod_{k=1}^na_k	真	符号
+410	数列の変化	\prod_{k=1}^n(-a_k)=\prod_{k=1}^na_k	偽	n = 1
+411	数列の変化	\prod_{k=1}^n(-a_k)=-\prod_{k=1}^na_k	偽	n = 2
+412	数列の変化	\left(\sum_{i=0}^na_i\right)\left(\sum_{j=0}^nb_j\right)=\sum_{k=0}^n\sum_{i=0}^ka_ib_{k-i}	偽	k が 2n まで要る
+413	数列の変化	\left(\sum_{i=0}^na_i\right)\left(\sum_{j=0}^nb_j\right)=\sum_{k=0}^{2n}\sum_{\substack{i+j=k\\0\le i,j\le n}}a_ib_j	真	斜めに足す
+414	数列の変化	\sum_{k=1}^nk(a_k-a_{k+1})=\sum_{k=1}^na_k-na_{n+1}	真	部分和分
+415	数列の変化	\sum_{k=1}^nk(a_k-a_{k+1})=\sum_{k=1}^na_k-na_n	偽	番号のずれ
+416	数列の変化	\sum_{i=1}^l\sum_{j=1}^m\sum_{k=1}^na_{ij}b_{jk}=\sum_{j=1}^m\left(\sum_{i=1}^la_{ij}\right)\left(\sum_{k=1}^nb_{jk}\right)	真	行列の積の成分の和
+417	数列の変化	\sum_{i=1}^l\sum_{j=1}^m\sum_{k=1}^na_{ij}b_{jk}=\sum_{j=1}^m\left(\sum_{i=1}^la_{ij}\right)\left(\sum_{k=1}^nb_{kj}\right)	偽	番号の順
+418	数列の変化	\sum_{i=1}^n\sum_{j=1}^na_{ij}b_{ji}=\sum_{i=1}^n\sum_{j=1}^nb_{ij}a_{ji}	真	tr AB = tr BA
+419	数列の変化	\sum_{i=1}^n\sum_{j=1}^na_{ij}b_{ji}=\sum_{i=1}^n\sum_{j=1}^na_{ij}b_{ij}	偽	転置
+420	数列の変化	\frac1n\sum_{k=1}^n(a_k-m)^2=\frac1n\sum_{k=1}^na_k^2-\frac{2m}n\sum_{k=1}^na_k+m^2	真	文字 m は数
+421	数列の変化	\sum_{i=1}^n\sum_{j=1}^n|a_i-a_j|=2\sum_{1\le i<j\le n}|a_i-a_j|	真	対称な 2 重の和
+422	数列の変化	\sum_{i=1}^n\sum_{j=1}^n|a_i-a_j|=\sum_{1\le i<j\le n}|a_i-a_j|	偽	2 倍
+423	極限の変化	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}n\left(\sqrt[n]a-\sqrt[n]b\right)=\ln\frac ab\right)	真	対数
+424	極限の変化	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}n\left(\sqrt[n]a-\sqrt[n]b\right)=a-b\right)	偽	対数
+425	極限の変化	\forall a\in\mathbb R\left(\lim_{x\to0}(1+ax)^{1/x}=e^a\right)	真	指数関数
+426	極限の変化	\forall a>0\left(\lim_{x\to0}(1+ax)^{1/x}=e^{1/a}\right)	偽	a = 2
+427	極限の変化	\forall a\in\mathbb R\,\forall b\in\mathbb R\left(\lim_{n\to\infty}\left(1+\frac an+\frac b{n^2}\right)^n=e^a\right)	真	2 次の項は効かない
+428	極限の変化	\forall a\in\mathbb R\left(\lim_{x\to0}(\cos ax)^{1/x^2}=e^{-a^2/2}\right)	真	cos
+429	極限の変化	\forall a\in\mathbb R\left(\lim_{x\to0}(\cos ax)^{1/x^2}=e^{-a^2}\right)	偽	1/2
+430	極限の変化	\forall a\in\mathbb R\left(\lim_{x\to0}\frac{1-\cos ax}{x^2}=\frac{a^2}2\right)	真	cos
+431	極限の変化	\forall a\in\mathbb R\left(\lim_{n\to\infty}\left(\sqrt{n^2+an}-n\right)=\frac a2\right)	真	根号の差
+432	極限の変化	\forall a\in\mathbb R\left(\lim_{n\to\infty}\left(\sqrt{n^2+an}-n\right)=a\right)	偽	根号の差
+433	極限の変化	\forall a,b\in\mathbb R\,\forall c>0\left(\lim_{n\to\infty}\frac{an+b}{cn+1}=\frac ac\right)	真	主な項の比
+434	極限の変化	\forall a,b\in\mathbb R\,\forall c>0\left(\lim_{n\to\infty}\frac{an+b}{cn+1}=\frac bc\right)	偽	主な項の比
+435	極限の変化	\forall a>0\left(\lim_{n\to\infty}\frac{a^n}{1+a^n}=1\right)	偽	a = 1 で 1/2
+436	極限の変化	\forall a\in(0,1)\left(\lim_{n\to\infty}\frac{a^n}{1+a^n}=0\right)	真	0 に近づく
+437	極限の変化	\forall a>1\left(\lim_{n\to\infty}\frac{a^n}{1+a^n}=1\right)	真	1 に近づく
+438	極限の変化	\forall a>1\,\forall K>0\,\exists N\in\mathbb N\,\forall n\ge N\left(a^n>K\right)	真	限りなく大きくなる
+439	極限の変化	\forall a>0\,\forall K>0\,\exists N\in\mathbb N\,\forall n\ge N\left(a^n>K\right)	偽	a = 1
+440	極限の変化	\forall c\in\mathbb R\left(\liminf_{n\to\infty}\left(c(-1)^n+\frac1n\right)=-|c|\right)	真	下極限
+441	極限の変化	\forall c\in\mathbb R\left(\liminf_{n\to\infty}\left(c(-1)^n+\frac1n\right)=c\right)	偽	c = 1
+442	極限の変化	\forall a>0\,\forall b>0\left(\limsup_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)\right)	真	極限があれば上極限も同じ
+443	極限の変化	\forall r\in(0,1)\left(\lim_{n\to\infty}\sum_{k=0}^nr^k=\frac1{1-r}\right)	真	部分和の極限
+444	極限の変化	\forall r\in(0,1)\left(\lim_{n\to\infty}\sum_{k=0}^nr^k=\frac r{1-r}\right)	偽	初めの番号
+445	極限の変化	\forall x\in\mathbb R\left(\lim_{n\to\infty}\sum_{k=0}^n\frac{x^k}{k!}=e^x\right)	真	部分和の極限
+446	極限の変化	\forall x\in\left(-\frac14,\frac14\right)\left(\lim_{N\to\infty}\sum_{n=0}^N\binom{2n}nx^n=\frac1{\sqrt{1-4x}}\right)	真	部分和の極限

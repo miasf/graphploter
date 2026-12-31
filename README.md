@@ -2135,7 +2135,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     等差でない並びと、始まりを書かない偶数は、決めつけずに書き方を聞く
   - 数列の文: $S_{n+1}-S_n=n+1$・$1+2+\cdots+n=\frac{n(n+1)}2$ の真偽。もう決めた数列をもう一度書いた行 $S_n=\frac{n(n+1)}2$ は、前の行と同じ数列かを答える（値には前の行を使う）
   - 決めていない数列の等式 $\sum_{k=1}^n(a_k+b_k)=\sum_{k=1}^na_k+\sum_{k=1}^nb_k$・$\sum_{k=1}^n(a_{k+1}-a_k)=a_{n+1}-a_1$: どの数列でも成り立つかを、$n$ を 1 つ進めたときの増え方で示すか、
-    反例（$n$ と項の値）で答える（`core/src/discrete/any_sequence.rs`）。数列が片側だけの行は、数列を決める条件かもしれないので答えない
+    反例（$n$ と項の値）で答える（`core/src/discrete/any_sequence.rs`）。数列が片側だけの行は、数列を決める条件かもしれないので、どの数列でも成り立つと示せるとき
+    （$\sum_{k=1}^n(a_k-\frac1n\sum_{j=1}^na_j)=0$）だけ答える
+  - 決めていない数列の、重なった和・条件で書いた和・積（`core/src/discrete/index_sums.rs`）: $\sum_{i=1}^m\sum_{j=1}^na_ib_j=\left(\sum_{i=1}^ma_i\right)\left(\sum_{j=1}^nb_j\right)$・
+    $\sum_{i=1}^n\sum_{j=i}^na_ib_j=\sum_{j=1}^n\sum_{i=1}^ja_ib_j$・$\sum_{k=1}^na_k=\sum_{k=1}^na_{n+1-k}$・$\left(\sum_ka_k\right)^2=\sum_ka_k^2+2\sum_{1\le i<j\le n}a_ia_j$・$\sum_{k=1}^{2n}a_k=\sum_{k=1}^n(a_{2k-1}+a_{2k})$ を、
+    項の積（$a_pb_q$）に掛かる係数が、番号の大小のどの場合でも両辺で同じことから示す。積 $\prod_ka_kb_k=\prod_ka_k\prod_kb_k$ は両辺の対数で比べる。
+    $\ln\prod_ka_k=\sum_k\ln a_k$ のように対数・根号のある式は「どの項も正の」数列で真と答える。$a_{ij}$・$a_{i,j}$ は番号 2 つの項
   - 文字の入った極限の等式 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$・$\lim_{n\to\infty}(1+\frac an)^n=e^a$ も、積分・微分の等式と同じに真偽を答える。
     範囲を限れば成り立つ $\sum_{n=0}^\infty ar^n=\frac a{1-r}$・$\lim_{n\to\infty}a^n=0$ は「−1 < r < 1 のとき」と範囲を、$\lim_{n\to\infty}\sqrt[n]a=1$ は例外 $a=0$ を言う
   - 直交性 $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の $m,n$（$j,k,l$ も）は整数の名前。$\int_0^{2\pi}\cos mx\cos nx\,dx=0$ は例外 $m=\pm n$ を言う。
@@ -2498,6 +2503,17 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\sin(x)x$・$\sin(2)x$・$\sin(a+b)x$ と、$\cdot$ を書いた $\sin(n+1)\cdot x$ は積のまま。
   - **三角関数の和と積の公式**（`core/src/judge/climbing.rs`）: $\frac12+\sum_{k=1}^n\cos kx=\frac{\sin(n+\frac12)x}{2\sin\frac x2}$・$\prod_{k=1}^n\cos\frac x{2^k}=\frac{\sin x}{2^n\sin\frac x{2^n}}$・$\sum_{k=0}^nr^k\cos kx=\dots$ は、番号の帰納法で（初めの番号の値と、番号を 1 増やしたときの差を、文字のまま比べる）。
     番号と座標の入った公式 $\cos(n+1)x+\cos(n-1)x=2\cos nx\cos x$ は、文字のまま等しいと示せたときだけ真と答え、ほかは、今までどおり $n$ が決まっていないという案内。
+  - **文字の入った級数と無限積**（`core/src/judge/letter_series.rs`。答えを確かめた表は `core/tests/data/letters_in_series.tsv`）: $\forall a\in\mathbb R\,\forall x\in(-1,1)\ \sum_{n=0}^\infty\binom anx^n=(1+x)^a$・
+    $\sum_{n\ge0}\binom{2n}nx^n=\frac1{\sqrt{1-4x}}$・$\sum_{n=0}^\infty\binom{n+k}kx^n=\frac1{(1-x)^{k+1}}$ は、隣どうしの項の比から閉じた形にする。$\sum_{n=1}^\infty\frac1{n^2+a^2}$ は全部の整数の上の和（留数）から、
+    $\sum_{n=1}^\infty\frac1{n(n+k)}$ は部分分数の望遠鏡和で。無限積は $\prod\left(1\pm\frac{x^2}{k^2\pi^2}\right)$・$\prod\cos$・$\prod(1+x^{2^k})$ の形。
+    $\forall$ の範囲を書かなければ、収束する範囲（$|x|<\frac14$ など）や正の数を補って示し、答えに範囲を書く。範囲の中に発散する点があれば、その点を反例にして偽。
+    $x$ だけの等式は、恒等式と示せたときだけ真と答え、ほかは今までどおり $x$ の方程式。
+  - **文字の入った極限**（`core/src/judge/letter_limits.rs`）: $\forall a,b>0\ \lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)$ は $c\,n^p\lambda^n$ の主な部分を追い、$\forall a,b>0\ \lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{1/x}=\sqrt{ab}$ は級数に展開して求める。
+    $\forall r\in(-1,1)\,\forall\varepsilon>0\,\exists N\,\forall n\ge N\ |r^n|<\varepsilon$ のような定義の文も、文字を残した極限で決める。$\forall c\ \limsup_{n\to\infty}c(-1)^n=|c|$ は番号の偶奇に分ける。
+  - 上極限・下極限の $\limsup_{k\to\infty}$ は、変数が $i,j,k,l,m,n,N,K,M$ なら番号の列（$\limsup_{k\to\infty}\sin\frac{k\pi}3=\frac{\sqrt3}2$）、ほかは実数の変数（$\limsup_{x\to\infty}\sin x=1$）。
+    定義の式 $\lim_{n\to\infty}\sup_{k\ge n}a_k$ も同じ。$\lim_{n\to\infty}\left(\sup_{k\ge n}a_k-\inf_{k\ge n}a_k\right)$ は上極限と下極限の差。
+  - 番号の範囲を略した $\sum_k(-1)^k\binom nk=0^n$ は、二項係数が 0 でない $k=0,\dots,n$ の和と読む（注を付ける）。$0^0=1$。
+  - 量化の頭に大小を続けた $\forall a>b>0$・$\forall0<a<b$・$\forall n\ge m\ge1$ は、$\forall b>0\,\forall a>b$ と 1 文字ずつ読む。
   - **フーリエ級数の閉じた形**（`core/src/judge/periodic_sums.rs`）: $\forall x\in(0,2\pi)\ \sum_{n=1}^\infty\frac{\sin nx}n=\frac{\pi-x}2$・$\forall x\in[-\pi,\pi]\ \frac{\pi^2}3+4\sum_{n=1}^\infty\frac{(-1)^n}{n^2}\cos nx=x^2$ は、和を 1 周期の中の多項式（ベルヌーイ多項式）に直して比べる。奇数の番号だけの和（矩形波）と $(-1)^n$ の付いた和も。
     範囲が周期の境目をまたげば境目で分け、$\sum\frac{\sin nx}n$ のように跳ぶ点では和の値 $0$ で比べる（$\frac4\pi\sum_{k=0}^\infty\frac{\sin(2k+1)x}{2k+1}=\operatorname{sgn}x$ は $x=0$ でも真）。
   - **端で発散する積分** $\int_0^1\frac{dt}{\sqrt{t(1-t)}}=\pi$・$\int_a^b(t-a)^p(b-t)^qdt$ は、ガンマ関数の閉じた形で比べる（`core/src/exact/special_integrals.rs`）。閉じた形が無く、端の近くの丸めで桁が足りないときは、少しの差で偽とせず「決められません」と答える

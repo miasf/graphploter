@@ -69,6 +69,11 @@ pub(crate) fn counts(var: &str, body: &Expr) -> bool {
     found.get()
 }
 
+/// 上極限・下極限の、番号と読む文字。$\limsup_{k\to\infty}\sin\frac{k\pi}3=\frac{\sqrt3}2$ の k は、実数でなく番号
+pub(crate) fn numbered(var: &str) -> bool {
+    matches!(var, "i" | "j" | "k" | "l" | "m" | "n" | "N" | "K" | "M")
+}
+
 /// 端が整数でないときの注の頭
 const BETWEEN: &str = "端が整数でないので、";
 

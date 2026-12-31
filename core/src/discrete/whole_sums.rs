@@ -126,6 +126,8 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
             let about = free.iter().map(|n| format!("{} {}", if complex(n) { "複素数" } else { "実数" }, title(n))).collect::<Vec<_>>().join("・");
             format!("成り立つ（真）。どの項も値を持つどの {about} でも（ℤ の上の和を留数で閉じた形にして、文字のまま比べた）{how}")
         }
+        // 文字の範囲を補って（$\sum_{n\in\mathbb Z}\frac1{n^2+a^2}=\frac\pi a\coth\pi a$ は a > 0）
+        None if !free.iter().any(complex) => super::letters::ranged(&[left.clone(), right.clone()], &free, &[], row.params).map(|k| k + how).unwrap_or_else(|| format!("調べた {seen} 個の値では成り立つ（すべてで成り立つかは決められません）{how}")),
         None => format!("調べた {seen} 個の値では成り立つ（すべてで成り立つかは決められません）{how}"),
     };
     Some(Shaped::Scene(Scene::new(kind)))

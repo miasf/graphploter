@@ -299,7 +299,7 @@ impl Expander<'_> {
             p.used_params().iter().for_each(|p| note_param(p));
         }
         let sign = if sup { 1.0 } else { -1.0 };
-        let sequence = target == f64::INFINITY && var == "n";
+        let sequence = target == f64::INFINITY && super::ends::numbered(var);
         if sequence {
             // n 乗根 |a_n|^{1/n} は、式の増え方から正確に（数で見ると、1/n の n 乗根は 1.0006 ほどまでしか近づかない。文書 33 の TS4）
             if sup {
