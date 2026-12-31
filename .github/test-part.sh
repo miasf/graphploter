@@ -19,5 +19,9 @@ echo "テスト $(wc -l <<< "$all") 個のうち $(wc -l <<< "$mine") 個（$par
 args=()
 while read -r name; do args+=(--test "$name"); done <<< "$mine"
 # テストの実行ファイルを 4 つ同時に組み立てると、メモリが足りずに実行機が通信切れになることがある（2027-01-01）
-cargo nextest run --cargo-profile fasttest --build-jobs 3 --no-fail-fast "${args[@]}"
+cargo nextest run --cargo-profile fasttest --build-jobs 3 --no-run "${args[@]}"
+# テスト 1 つのメモリは 7 GB まで。使い切るテストがあると、実行機ごと通信切れになって記録も残らない（2027-01-01、4 台目が 2 回続けて）。
+# 上限があれば、そのテストだけが名前つきで不合格になる
+ulimit -v 7000000
+cargo nextest run --cargo-profile fasttest --no-fail-fast "${args[@]}"
 df -h /
