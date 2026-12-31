@@ -24,6 +24,35 @@ struct Curve {
 
 const LOGIC: &str = "⇔⇒∨¬∈⦃∣≠<>≤≥;⟦[∪∩∀∃";
 
+/// 行の文を、画面の字に近く: `{omega}` は ω、`T_(a)` は T_a
+fn written(line: &str) -> String {
+    let text = crate::generic::atoms::shown(line);
+    let (mut out, mut rest) = (String::new(), text.as_str());
+    while let Some((before, after)) = rest.split_once('{') {
+        let Some((name, tail)) = after.split_once('}') else { break };
+        out += before.trim_end_matches(' ');
+        if before.ends_with(' ') && before.trim_end().ends_with(|c: char| c.is_alphabetic()) {
+            out.push(' ');
+        }
+        out += &crate::expand::screen_name(name);
+        rest = tail.strip_prefix(' ').unwrap_or(tail);
+    }
+    out += rest;
+    let c: Vec<char> = out.chars().collect();
+    let mut plain = String::new();
+    let mut k = 0;
+    while k < c.len() {
+        if let ['_', '(', a, ')', ..] = c[k..] {
+            plain.extend(['_', a]);
+            k += 4;
+        } else {
+            plain.push(c[k]);
+            k += 1;
+        }
+    }
+    plain
+}
+
 /// 文字 `n` の微分があるか
 fn moves(s: &Scan, n: &str) -> bool {
     s.uses(n).any(|k| {
@@ -108,7 +137,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         text = t;
     }
     let told: Vec<&Curve> = all.iter().filter(|c| s.uses(&c.name).next().is_some()).collect();
-    let shown = told.iter().map(|c| crate::generic::atoms::shown(&c.line)).collect::<Vec<_>>().join("、");
+    let shown = told.iter().map(|c| written(&c.line)).collect::<Vec<_>>().join("、");
     // 番号が文字の特殊関数 y=J_n(x)
     if let Some(t) = super::index_families::read(&text, sheet, &mut Vec::new())? {
         super::remember(told.iter().map(|c| c.name.clone()).collect());
@@ -460,7 +489,7 @@ fn variation(line: &str, used: &[&Curve], sheet: &Sheet) -> Option<String> {
         plain == Some(true)
     };
     let name = crate::expand::screen_name(&f);
-    let shown = crate::generic::atoms::shown(&c.line);
+    let shown = written(&c.line);
     let kind = if same {
         format!("成り立つ（真）。一覧の {shown} は、連続などんな {name} でも、この方程式を満たします（積分の端と中身を、分けて微分して確かめました）")
     } else {

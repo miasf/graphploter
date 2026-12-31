@@ -143,6 +143,9 @@ fn letters_stay_letters() {
     ] {
         assert_eq!(truth(&[y], eq), Some(want), "{y}; {eq}: {}", read(&[y], eq));
     }
+    // 答えの文は、画面の字で
+    let k = read(&["T(t)=T_(a)+Ce^(- {lambda} t)"], "T'(t)=- {lambda} (T(t)-T_(a))");
+    assert!(k.contains("（真）") && k.contains("λ") && k.contains("T_a") && !k.contains(['{', '}']), "{k}");
     // 数の決まる方程式は、今までどおり解の図と注
     let k = read(&["y=e^(2x)"], "y'=2y");
     assert!(k.contains("解曲線") && k.contains("この方程式の解です"), "{k}");
