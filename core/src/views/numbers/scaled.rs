@@ -505,6 +505,15 @@ pub(super) fn claim(line: &str, known: &Known) -> Option<Claim> {
     Some(Claim { line: line.into(), label: set.label, ..set })
 }
 
+/// 文の中の伸ばした集合 `4ℤ` を、条件で書いた集合に書き直した文（無いか、読めなければ None）
+pub(crate) fn opened_sets(text: &str, params: &crate::eval::Params) -> Option<String> {
+    if !text.contains(SETS) {
+        return None;
+    }
+    let (space, settings) = (crate::equation::Space::standard(), Settings::default());
+    opened(&blank(params, &space, &settings), text).ok().flatten()
+}
+
 /// 関係の定義の行 `x ∼ y ⇔ x-y ∈ 3ℤ`・伸ばした集合を動く和の定義 `f(n)=@sumset(z; z∈ℤ @gauss(i) , abs(z)<=n) 1` の中の集合を、条件で書いた集合に
 /// （[`crate::expand::Defs::parse`] から。文書 30 の NX3・文書 44）
 pub(crate) fn relations(lines: Vec<String>, params: &crate::eval::Params) -> Vec<String> {

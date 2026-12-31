@@ -625,6 +625,88 @@ fn solve_kernel(h: &Term, k: &Term, x: &str, budget: &Budget, depth: u32) -> Res
     Ok(out)
 }
 
+/// 負の数・$\pm i$ の底 b の、1 周する肩の数と 1 ごとに進む向き（$-3$ は 2、$i$ は 4）。ほかの底は None
+fn turning(b: &Term) -> Option<(i64, i64)> {
+    if sign(b) == Some(-1) {
+        return Some((2, 1));
+    }
+    let i = Term::Atom(Atom::I);
+    if *b == i { Some((4, 1)) } else if *b == neg(i) { Some((4, -1)) } else { None }
+}
+
+/// u の大きさと、偏角（1 周を 4 とする）。実数か $\pm i$ だけ。0 なら None
+fn quarter_turns(u: &Term) -> Result<Option<(Term, i64)>, Stop> {
+    let i = Term::Atom(Atom::I);
+    Ok(match sign(u) {
+        Some(1) => Some((u.clone(), 0)),
+        Some(-1) => Some((neg(u.clone()), 2)),
+        Some(_) => None,
+        None if *u == i => Some((Term::one(), 1)),
+        None if *u == neg(i) => Some((Term::one(), 3)),
+        None => return Err(nf("符号が決まりません")),
+    })
+}
+
+/// 大きさ size が 1 か（どちらとも決まらなければ Err）
+fn on_unit_circle(size: &Term) -> Result<bool, Stop> {
+    if add(vec![size.clone(), Term::int(-1)]).is_zero() {
+        return Ok(true);
+    }
+    if approx(size).is_some_and(|v| (v - 1.0).abs() > 1e-9) { Ok(false) } else { Err(nf("大きさが決まりません")) }
+}
+
+/// $e^{i(ax+c)}=u$ の実数の解 $ax+c=\arg u+2\pi n$（$i^n=1$ は $e^{i\pi n/2}=1$ と同じ）。大きさが 1 でない u には無い
+fn around_circle(e: &Term, u: &Term, x: &str) -> Result<Solutions, Stop> {
+    let turned = mul(vec![neg(Term::Atom(Atom::I)), e.clone()]);
+    let (a, c) = linear_term(&turned, x).ok_or_else(|| nf("肩が x の 1 次式の i 倍でありません"))?;
+    let Some((size, quarter)) = quarter_turns(u)? else { return Ok(Solutions::none()) };
+    if !on_unit_circle(&size)? {
+        return Ok(Solutions::none());
+    }
+    let pi = Term::Atom(Atom::Pi);
+    let size = if sign(&a) == Some(-1) { neg(a.clone()) } else { a.clone() };
+    let angle = mul(vec![Term::rat(quarter, 2), pi.clone()]);
+    let family = (term::div(add(vec![angle, neg(c)]), a), term::div(mul(vec![Term::int(2), pi]), size), NRange::default());
+    Ok(Solutions { families: vec![family], ..Solutions::default() })
+}
+
+/// $(-1)^{e(x)}=u$・$(-2)^{e(x)}=u$・$i^{e(x)}=u$ の実数の解。底の偏角が $\frac{2\pi}m$ なので、肩 t の値 $\lvert b\rvert^te^{2\pi it/m}$ は、
+/// $\lvert b\rvert^t=\lvert u\rvert$ で、偏角が合うときだけ u になる（$(-1)^n=1$ は n が偶数、$(-2)^n=4$ は $n=2$）
+fn turned_powers(b: &Term, e: &Term, u: &Term, x: &str, budget: &Budget, depth: u32) -> Result<Solutions, Stop> {
+    let (around, way) = turning(b).ok_or_else(|| nf("底の偏角が決まりません"))?;
+    let Some((size, quarter)) = quarter_turns(u)? else { return Ok(Solutions::none()) };
+    let steps = 4 / around;
+    if quarter % steps != 0 {
+        return Ok(Solutions::none());
+    }
+    let first = (way * quarter / steps).rem_euclid(around);
+    let radius = if around == 2 { neg(b.clone()) } else { Term::one() };
+    if (add(vec![radius.clone(), Term::int(-1)])).is_zero() {
+        if !on_unit_circle(&size)? {
+            return Ok(Solutions::none());
+        }
+        // a x + c = first + around·n
+        let (a, c) = linear_term(e, x).ok_or_else(|| nf("肩が x の 1 次式でありません"))?;
+        let size = if sign(&a) == Some(-1) { neg(a.clone()) } else { a.clone() };
+        let family = (term::div(add(vec![Term::int(first), neg(c)]), a), term::div(Term::int(around), size), NRange::default());
+        return Ok(Solutions { families: vec![family], ..Solutions::default() });
+    }
+    // |b|^t = |u| の t はただ 1 つ。整数でなければ、値は実数でない
+    let (r, s) = (approx(&radius).ok_or_else(|| nf("値が決まりません"))?, approx(&size).ok_or_else(|| nf("値が決まりません"))?);
+    let t = s.ln() / r.ln();
+    let k = t.round();
+    if !(t.is_finite() && k.abs() < 4096.0) {
+        return Err(nf("大きさが決まりません"));
+    }
+    if (t - k).abs() > 1e-9 * (1.0 + k.abs()) || (k as i64).rem_euclid(around) != first {
+        return Ok(Solutions::none());
+    }
+    if !add(vec![pow(radius, Term::int(k as i64)), neg(size)]).is_zero() {
+        return Err(nf("大きさが決まりません"));
+    }
+    solve_zero(&add(vec![e.clone(), Term::int(-(k as i64))]), x, budget, depth + 1)
+}
+
 /// 核 k = u（u は数の式）を x について解く
 fn invert(k: &Term, u: &Term, x: &str, budget: &Budget, depth: u32) -> Result<Solutions, Stop> {
     match k {
@@ -638,6 +720,8 @@ fn invert(k: &Term, u: &Term, x: &str, budget: &Budget, depth: u32) -> Result<So
             let target = pow(u.clone(), inv);
             solve_zero(&add(vec![(**g).clone(), neg(target)]), x, budget, depth + 1)
         }
+        Term::Pow(b, e) if !contains(b, x) && turning(b).is_some() => turned_powers(b, e, u, x, budget, depth),
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) && term::has_i(e) => around_circle(e, u, x),
         // a^{e(x)} = u → e(x) = ln u / ln a（u > 0）
         Term::Pow(b, e) if !contains(b, x) => {
             if sign(u) != Some(1) {
@@ -1273,7 +1357,9 @@ pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> Stri
     if !s.points.is_empty() {
         items.push(points_latex(&s.points, st));
     }
-    let n = Term::Sym("n".into());
+    // 一般解の番号の文字（n の方程式の答えは n = 2k）
+    let name = if x == "n" { "k" } else { "n" };
+    let n = Term::Sym(name.into());
     // n の範囲のある族があれば、族ごとに範囲を書く（#340）
     let each = s.families.iter().any(|f| !f.2.is_all());
     let sep = if s.points.is_empty() && s.families.len() == 1 { "\\quad" } else { "\\ " };
@@ -1281,25 +1367,25 @@ pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> Stri
         // 底を先に（2n + 1/6 でなく 1/6 + 2n）
         let pn = super::latex::to_latex(&mul(vec![p.clone(), n.clone()]), st);
         let t = if b.is_zero() { pn } else { format!("{}+{pn}", super::latex::to_latex(b, st)) };
-        items.push(if each { format!("{t}{sep}{}", range_latex(r)) } else { t });
+        items.push(if each { format!("{t}{sep}{}", range_latex(r, name)) } else { t });
     }
-    let tail = if s.families.is_empty() || each { String::new() } else { "\\quad\\left(n\\in\\mathbb{Z}\\right)".into() };
+    let tail = if s.families.is_empty() || each { String::new() } else { format!("\\quad\\left({name}\\in\\mathbb{{Z}}\\right)") };
     format!("{x}={}{tail}", items.join(",\\ "))
 }
 
 /// 族の n の範囲の LaTeX（$\left(n\in\mathbb{Z},\ n\ge 0\right)$）
-fn range_latex(r: &NRange) -> String {
-    let mut parts = vec!["n\\in\\mathbb{Z}".to_string()];
+fn range_latex(r: &NRange, n: &str) -> String {
+    let mut parts = vec![format!("{n}\\in\\mathbb{{Z}}")];
     match (r.lo, r.hi) {
-        (Some(l), Some(h)) => parts.push(format!("{l}\\le n\\le {h}")),
-        (Some(l), None) => parts.push(format!("n\\ge {l}")),
-        (None, Some(h)) => parts.push(format!("n\\le {h}")),
+        (Some(l), Some(h)) => parts.push(format!("{l}\\le {n}\\le {h}")),
+        (Some(l), None) => parts.push(format!("{n}\\ge {l}")),
+        (None, Some(h)) => parts.push(format!("{n}\\le {h}")),
         (None, None) => {}
     }
     match r.except.as_slice() {
         [] => {}
-        [e] => parts.push(format!("n\\ne {e}")),
-        es => parts.push(format!("n\\notin\\left\\{{{}\\right\\}}", es.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(",\\ "))),
+        [e] => parts.push(format!("{n}\\ne {e}")),
+        es => parts.push(format!("{n}\\notin\\left\\{{{}\\right\\}}", es.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(",\\ "))),
     }
     format!("\\left({}\\right)", parts.join(",\\ "))
 }

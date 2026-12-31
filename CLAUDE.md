@@ -52,7 +52,7 @@
   （cargo test は 147 個の実行ファイルを 1 つずつ順に流し、長いテストの間ほかが待っていた。流す時間が 275〜330 秒 → 120〜135 秒。2026-12-16）。
   通った数・飛ばした数（ignore）は最後の `Summary` の行（`N tests run: N passed, M skipped`）。落ちたものの出力は最後にまとめて出る。
   1 つの実行ファイルだけ: `cargo nextest run --cargo-profile fasttest -E 'binary(exact)'`、名前で: `cargo nextest run --cargo-profile fasttest 名前の一部`。
-  `cargo test --profile fasttest` でも今までどおり通る（CI は cargo test。nextest は doc テストを流さないが、core の doc テストは 0 個）
+  `cargo test --profile fasttest` でも今までどおり通る（nextest は doc テストを流さないが、core の doc テストは 0 個）
 
 ## 知っている揺れ
 
@@ -71,7 +71,7 @@
   `cargo test --profile fasttest --test X 名前`）、全体（`cargo nextest run --cargo-profile fasttest`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
   マージの後に本体でもう一度全体を流す。**手元の CPU が作業者の組み立てで埋まっているときは、全体を手元で流さずにクラウドへ出す**:
   ブランチを `git push origin <ブランチ>` すると `.github/workflows/test.yml` が GitHub Actions で core（nextest）と web（`--fast` の WASM・check・test）を流す
-  （公開はしない。結果は `gh run list --branch <ブランチ>`。2027-01-03 の締め切りに向けて 2026-12-16 に利用者と決めた）。本線への push は今までどおり deploy.yml
+  （公開はしない。core のテストは `.github/test-part.sh` で 3 台に分ける。結果は `gh run list --branch <ブランチ>`。2027-01-03 の締め切りに向けて 2026-12-16 に利用者と決めた）。本線への push は今までどおり deploy.yml
 - 時間で描き方を変える所（`mesh.rs` の `base_ms`）があるので、2 つのメッシュを比べるテストは `graph_core::mesh::set_fixed_timing(true)` を立てる
 - `npm run test:gpu` は手元の Chrome と GPU を使うので、**同時に 2 つ流さない**（2026-12-11 に 2 人の作業者が同時に流し、G3 の `complex.cjs` で何も出さずに止まった）。
   流す前に、ほかの作業ツリーの test:gpu が動いていないかを確かめる（PowerShell: `Get-CimInstance Win32_Process -Filter "name='node.exe'" | ? CommandLine -match 'gpu-'`）。

@@ -792,6 +792,14 @@ impl<'a> Solver<'a> {
             }
             return;
         }
+        // $(-1)^x$・$(-2)^x$ は、ほとんどの x で実数の値が無いが、整数の x にはある。「値の無い区間」と言うと、その点の値まで無いことになる
+        // （$\{n\in\mathbb Z\mid(-1)^n=1\}$ が空集合になっていた）
+        if let Expr::Bin(BinOp::Pow, a, b) = e {
+            if b.uses_var(self.var) && !a.uses_var(self.var) && self.value(a, lo).v <= 0.0 {
+                *out = out.combine(&Cut::uniform(lo, hi, Unknown), |x| self.tol(x), |a, _| if a == Undef { Undef } else { Unknown });
+                return;
+            }
+        }
         let mut need = |u: &Expr, ok: &dyn Fn(Sign) -> bool| {
             let s = self.signs(u, lo, hi).map(|s| if s == Unknown { Unknown } else if ok(s) { Pos } else { Undef });
             *out = out.combine(&s, |x| self.tol(x), |a, b| if a == Undef || b == Undef { Undef } else if a == Unknown || b == Unknown { Unknown } else { Pos });

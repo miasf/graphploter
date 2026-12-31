@@ -25,6 +25,7 @@ mod eval;
 mod factor_claims;
 mod folds;
 pub(crate) mod grid;
+mod isomorphism;
 pub(crate) mod numbers;
 mod polys;
 mod rational_polys;
@@ -758,7 +759,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let whole = renamed.clone();
     let src = whole.as_deref().unwrap_or(src);
-    let stirred = |l: &str| ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
+    let stirred = |l: &str| l.contains(['≅', '≇']) && l.contains("@gauss(") || ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
     }
@@ -793,6 +794,24 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         }
     }
     let turn = |line: &str, again: bool| -> Result<Option<String>, String> {
+        // 環の同型・ℤ[i]/(α)・𝔽₄（元の数の文も）
+        let known = |n: &str| sheet.page.text(n).map(String::from);
+        let head = definition(line).filter(|_| !again && !line.contains(['≅', '≇']));
+        if let Some(told) = isomorphism::read(head.as_ref().map_or(line, |d| d.1), params, &known) {
+            let name = head.as_ref().map(|d| d.0.clone());
+            match told {
+                isomorphism::Told::Text(t, notes) if name.is_none() => {
+                    READ.with(|r| r.borrow_mut().push((t.clone(), Vec::new(), notes)));
+                    return Ok(Some(t));
+                }
+                isomorphism::Told::Kind(kind, notes, ring) => {
+                    let kind = name.as_ref().map_or(kind.clone(), |n| format!("{} = {kind}", crate::expand::screen_name(n)));
+                    let picture = ring.map(|r| Picture::Whole(Rc::new(r)));
+                    return Ok(Some(remember(line, Shown { kind, notes, defines: name, uses: Vec::new(), picture }, Vec::new())));
+                }
+                isomorphism::Told::Text(..) => {}
+            }
+        }
         let answer = sheet.answer(line, again)?;
         let uses = sheet.page.used.borrow().clone();
         Ok(match answer {

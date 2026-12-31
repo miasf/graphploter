@@ -22,6 +22,11 @@ concurrency:
 jobs:
   rust-test:
     runs-on: ubuntu-latest
+    # テストの実行ファイルが 611 個になり、1 台ではディスクが足りない（2027-01-01）。3 台に分ける（.github/test-part.sh）
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -57,20 +62,15 @@ jobs:
         run: cargo build --profile fasttest --lib
         working-directory: core
 
-      - name: 本体のテスト版を先に組み立てる
-        # 本体のテスト版（9 GB）と、ほかのテスト約 500 個の組み立てが重なると、実行機が通信切れになる
-        # （2026-12-29、直近の失敗 6 回がどれもこの重なりの途中）。テスト版だけを先に作る
-        run: cargo nextest run --cargo-profile fasttest --lib --no-run
-        working-directory: core
-
-      - name: Rust のテスト
-        # 手元と同じ fasttest・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
-        run: cargo nextest run --cargo-profile fasttest --no-fail-fast
+      - name: Rust のテスト（受け持ちの分）
+        # 手元と同じ fasttest（release と同じ最適化の強さで LTO を切った版。core/Cargo.toml）・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
+        run: bash ../.github/test-part.sh ${{ matrix.part }} 3
         working-directory: core
 
       - name: 計算の芯（core/fieldnum）のテスト
         # 分野ごとの見方の純粋な関数（docs/plan-field-features.md の D11）。core のテストには入らない
         # デバッグ情報は使わない（ディスクを食う）
+        if: matrix.part == 1
         run: CARGO_PROFILE_DEV_DEBUG=0 cargo test
         working-directory: core/fieldnum
 

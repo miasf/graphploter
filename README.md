@@ -2234,6 +2234,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   `h\in\mathbb{C}` は複素数・`h\in\mathbb{R}` は実数の $h$（$\frac{\bar h}h$ は、実数なら 1、複素数なら極限なし）。`x\ne a`・`(u,v)\to(a,a),\ u\ne v` は、分母が 0 になる所を除く条件。
   $f(x+ih)$ のように $ih$ と書いた $h$ は、虚軸の向きの実数の刻みと読む（$\lim_{h\to0}\frac{\operatorname{Im}f(x+ih)}h=f'(x)$）。
   矢印を略した `\lim_n a_n`・`\lim_{n}`（下が文字 1 つだけ）は $n \to \infty$。
+  **負の数・$i$・$e^{ix}$ のべきの方程式** `(-1)^n=1`（$n=2k$）・`i^n=1`（$n=4k$）・`(-2)^n=4`（$n=2$）・`e^{ix}=-1`（$x=\pi+2\pi n$）は、偏角から実数の解を全部求める。
+  `\{n\in\mathbb Z\mid(-1)^n=1\}=2\mathbb Z`・`\{n\mid i^n=1\}\subseteq2\mathbb Z` は整数の合同式に直して決める（`exact/solve.rs`・`judge/presburger.rs`）。
   上極限・下極限 `\limsup_{n\to\infty}(-1)^n\left(1+\frac1n\right)`・`\liminf`（`\overline{\lim}`・`\underline{\lim}`・`\varlimsup` も。下付きは `\lim` と同じ）は、
   数列なら末尾の上限 $s_N = \max_{N \le k \le 4N} a_k$ を $N = 2^j$ で並べて今の極限と同じ外挿で（外挿が決まらなければ $k \le 16384$ までの上限）、
   関数なら近づく先の穴あきの近傍の上限を狭めて求める（下極限は下限。文書 21 の RD14）。集合の列でも同じ書き方で、極限 `\lim_{n\to\infty}A_n` は上極限と下極限が等しいときだけ決まる（$[0,1-\frac1n]$ の極限は $[0,1)$。等しくなければ「極限はありません」）。`A_\infty` は、自分で定義していなければその略記（`core/src/set_limit.rs`）。
@@ -5459,6 +5461,9 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     $\frac{\lfloor10^n\sqrt3\rfloor}{10^n}$ のような切り捨ての列も、はさみうちで正確に決める
   - **多項式の剰余環** `R=\mathbb R[X]/(X^2+1)`（`views/quotient/ring.rs`。係数は ℝ・ℚ・ℤ・ℂ）: `[X]^2=[-1]`・`[X^3]=[-X]`・`\forall a,b,c,d\in\mathbb R,\ [a+bX][c+dX]=[(ac-bd)+(ad+bc)X]`。
     偽なら両辺の余りが出る。`[X^5+3X]` だけの行は余り。剰余環が 2 つ以上あれば `[X]_R`
+  - **環の同型**（`core/src/rings/isomorphism.rs`）: `\mathbb Z[i]/(2+i)\cong\mathbb F_5`・`\mathbb R[x]/(x^2+1)\cong\mathbb C`・`\mathbb Q[x]/(x^2-8)\cong\mathbb Q(\sqrt2)`・`\mathbb F_4\not\cong\mathbb Z/4\mathbb Z`。
+    両辺を分けられるだけ積に分けて（$\mathbb Z[i]/(5)$ なら $\mathbb F_5\times\mathbb F_5$）比べ、偽なら違う所を言う。$\mathbb Z[x]/(3,x^2+1)$・$\mathbb Z[\sqrt{-5}]/(2,1+\sqrt{-5})$ も読む。
+    元の数 `|\mathbb Z[i]/(2+i)|=5`・`|\mathbb Z[i]/(a+bi)|=a^2+b^2` も。`\mathbb F_9` だけの行は、どの多項式で作れるかを出す。3 次以上の数体どうしが同じ体かは、まだ調べられない
   - **商へ（文書 13 の QT1）**: 同値類を 1 点に潰す = 貼り合わせる。欄「円周・トーラスと商空間」「辺の貼り合わせと商空間」（文書 1 の U1）のサンプル「商 ℝ/ℤ → 円周」・「商 ℝ²/ℤ² → トーラス」・「商 メビウスの帯」へ。
     どれも貼り具合 $s$（0 で平ら、1 で貼り終わり。▶ で動く）で、同じ類の点（赤）が 1 点に重なっていく。
     ℝ/ℤ は $x-y\in\mathbb Z$ の関係の図・類 $[a]$（$a$ のスライダー）・⚙「類ごとに塗る」の縞と、区間 $[0,1]$ の両端 $0\sim1$ を貼って円にする曲線。

@@ -1690,6 +1690,8 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
             Ok(pass(text, defines))
         }
         Shaped::Rewrite(text) => {
+            // ∀n∈{1,2} n∈4ℤ を並べた文などに残った 4ℤ は、今までの道の読める形に
+            let text = numbers::opened(&text, params).unwrap_or(text);
             overlay(Scene::default());
             Ok(pass(text, defines))
         }

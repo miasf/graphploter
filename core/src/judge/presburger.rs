@@ -19,11 +19,16 @@
 //!    場合に分ければ、条件は「整数だけ」（[`Cond::Pos`] など）と「$u$ だけ」（[`Cond::Real`]）に離れる
 //! 3. $u$ は、下の端と上の端の組を全部比べて消す（フーリエ・モツキンの消去）。整数は上と同じ
 //!
+//! # 1 のべき根のべき
+//!
+//! $(-1)^L$・$i^L$・$e^{2\pi iL/m}$ の等式は、偏角（1 周を 1 とする）の差が整数になることなので、割り切りの条件になる（[`Reader::turn`]）。
+//! $i^n=1\Leftrightarrow4\mid n$。$(-1)^L$ は、L の偶奇で分けて $\pm1$ の値としても使う（$\lfloor\tfrac n2\rfloor=\tfrac{2n-1+(-1)^n}4$）
+//!
 //! 整数の計算だけで、丸めは無い。桁があふれるか、場合が増えすぎれば決めない
 
 use crate::eval::Params;
 use crate::functions::Func;
-use crate::parser::{BinOp, Expr, Formula, Rel, SetE};
+use crate::parser::{BinOp, Constant, Expr, Formula, Rel, SetE};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 場合の数・1 回に作る条件の数の限り
@@ -560,6 +565,9 @@ impl Reader<'_> {
                 if p.of.is_empty() && q.of.is_empty() && q.c >= 0 {
                     return one(Lin::num(p.c.checked_pow(u32::try_from(q.c).ok()?)?));
                 }
+                if p.of.is_empty() && p.c == -1 && self.parts(q).1.of.is_empty() {
+                    return Some(vec![(Cond::div(2, q.clone(), true), Lin::num(1), 1), (Cond::div(2, q.add(1)?, true), Lin::num(-1), 1)]);
+                }
                 (q.of.is_empty() && q.c == 1).then(|| vec![(Cond::True, p.clone(), 1)])
             }
             Expr::Call(Func::Mod, v) => {
@@ -643,8 +651,66 @@ impl Reader<'_> {
         trimmed(out)
     }
 
+    /// 絶対値 1 の数 $e^{2\pi iL/d}$ の (L, d)。整数の 1 次式の肩の $(-1)^L$・$i^L$・$e^{i\pi\cdots}$ と、その積・商・符号
+    fn turn(&self, e: &Expr) -> Option<(Lin, i128)> {
+        let joined = |a: (Lin, i128), b: (Lin, i128), s: i128| Some((a.0.times(b.1)?.plus(&b.0.times(s.checked_mul(a.1)?)?)?, a.1.checked_mul(b.1)?));
+        match e {
+            Expr::Num(v) if *v == 1.0 => Some((Lin::num(0), 1)),
+            Expr::Num(v) if *v == -1.0 => Some((Lin::num(1), 2)),
+            Expr::Const(Constant::I) => Some((Lin::num(1), 4)),
+            Expr::Neg(a) => joined(self.turn(a)?, (Lin::num(1), 2), 1),
+            Expr::Bin(BinOp::Mul, a, b) => joined(self.turn(a)?, self.turn(b)?, 1),
+            Expr::Bin(BinOp::Div, a, b) => joined(self.turn(a)?, self.turn(b)?, -1),
+            Expr::Bin(BinOp::Pow, a, b) if **a == Expr::Const(Constant::E) => self.half_turns(b),
+            Expr::Call(Func::Exp, v) => self.half_turns(v.first()?),
+            Expr::Bin(BinOp::Pow, a, b) => {
+                let (base, d) = self.turn(a)?;
+                // 整数の肩だけ（$(e^{2\pi i})^{1/2}$ は主値の取り方で変わる）
+                let [(Cond::True, k, 1)] = &self.cases(b)?[..] else { return None };
+                (base.of.is_empty() && self.parts(k).1.of.is_empty()).then_some(())?;
+                Some((k.times(base.c)?, d))
+            }
+            _ => None,
+        }
+    }
+
+    /// 肩 $i\pi\cdot\frac Ld$ の、1 周を 1 とした偏角 $\frac L{2d}$
+    fn half_turns(&self, e: &Expr) -> Option<(Lin, i128)> {
+        /// 積の因子（割るほうは false）
+        fn factors<'e>(e: &'e Expr, up: bool, out: &mut Vec<(&'e Expr, bool)>) {
+            match e {
+                Expr::Bin(op @ (BinOp::Mul | BinOp::Div), a, b) => {
+                    factors(a, up, out);
+                    factors(b, up == (*op == BinOp::Mul), out);
+                }
+                _ => out.push((e, up)),
+            }
+        }
+        match e {
+            Expr::Neg(a) => self.half_turns(a).and_then(|(l, d)| Some((l.times(-1)?, d))),
+            Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+                let ((l, d), (m, k)) = (self.half_turns(a)?, self.half_turns(b)?);
+                Some((l.times(k)?.plus(&m.times(if *op == BinOp::Add { d } else { -d })?)?, d.checked_mul(k)?))
+            }
+            _ => {
+                let mut v = Vec::new();
+                factors(e, true, &mut v);
+                for unit in [Constant::I, Constant::Pi] {
+                    let at = v.iter().position(|(e, up)| *up && **e == Expr::Const(unit))?;
+                    v.remove(at);
+                }
+                let rest = v.into_iter().fold(Expr::Num(1.0), |a, (b, up)| Expr::Bin(if up { BinOp::Mul } else { BinOp::Div }, Box::new(a), Box::new(b.clone())));
+                let [(Cond::True, l, d)] = &self.cases(&rest)?[..] else { return None };
+                self.parts(l).1.of.is_empty().then_some((l.clone(), d.checked_mul(2)?))
+            }
+        }
+    }
+
     /// `yes` でなければ、否定（値の場合分けは重なりも漏れも無いので、場合ごとに否定すればよい）
     fn compare(&self, a: &Expr, r: Rel, b: &Expr, yes: bool) -> Option<Cond> {
+        if let (Rel::Eq, Some((l, d)), Some((m, k))) = (r, self.turn(a), self.turn(b)) {
+            return self.multiple(d.checked_mul(k)?, &l.times(k)?.plus(&m.times(-d)?)?, yes);
+        }
         let gap = self.cases(&Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())))?;
         let one = |(g, l, _): (Cond, Lin, i128)| {
             let c = match r {
@@ -743,7 +809,15 @@ impl Reader<'_> {
             SetE::Builder { point: Expr::Var(v), cond } => {
                 let mut parts = Vec::new();
                 crate::relation::conjuncts(cond, &mut parts);
-                parts.iter().any(|c| matches!(c, Formula::In(Expr::Var(w), s) if w == v && self.whole(s)))
+                parts.iter().any(|c| match c {
+                    Formula::In(Expr::Var(w), s) => w == v && self.whole(s),
+                    // $4\mathbb Z+1$ は $\frac{v-1}4\in\mathbb Z$。ずれと間が整数なら、元は整数
+                    Formula::In(Expr::Bin(BinOp::Div, top, m), s) => {
+                        let integer = |e: &Expr| !e.uses_var(v) && self.cases(e).is_some_and(|c| c.iter().all(|c| c.2 == 1));
+                        matches!(&**top, Expr::Bin(BinOp::Sub, w, a) if matches!(&**w, Expr::Var(w) if w == v) && integer(a)) && integer(m) && self.whole(s)
+                    }
+                    _ => false,
+                })
             }
             SetE::Empty => true,
             _ => false,

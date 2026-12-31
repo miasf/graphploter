@@ -159,10 +159,12 @@ impl Reader<'_> {
             let mut rest = Vec::new();
             let mut whole = None;
             let mut never = false;
+            let mut integer = None;
             for l in clause {
                 if let Some(yes) = whole_number(&l, var) {
                     never |= whole.is_some_and(|w| w != yes);
                     whole = Some(yes);
+                    integer = Some(l);
                     continue;
                 }
                 let side = |e: &Expr| super::sets::expanded(e, self.params).ok().filter(|e| Program::compile_with(e, &[var], self.params).is_ok());
@@ -170,6 +172,10 @@ impl Reader<'_> {
             }
             if never {
                 continue;
+            }
+            // $(-1)^n=1$・$n^n=1$ は、間の実数では値が無いので、整数を 1 つずつ
+            if let (Some(true), Some(l)) = (whole, integer.filter(|_| self.turning(&rest, var))) {
+                rest.push(l);
             }
             let far = self.dom.is_some() || self.same_far_away(&rest, var);
             let mut set = self.within(line_set::solve_all(&[rest], var, self.params, self.dom));
@@ -183,6 +189,31 @@ impl Reader<'_> {
             out = out.zip(&part, LineSet::union);
         }
         Some(out)
+    }
+
+    /// `var` の入った肩を持つべきで、底が負か 0 になりうるものがあるか（ほかの 1 次の条件の範囲で）
+    fn turning(&self, clause: &[Lit], var: &str) -> bool {
+        let bases = std::cell::RefCell::new(Vec::new());
+        for e in clause.iter().flat_map(|l| [&l.l, &l.r]) {
+            e.rewrite(&|x| {
+                if let Expr::Bin(BinOp::Pow, a, b) = x {
+                    if b.uses_var(var) {
+                        bases.borrow_mut().push((**a).clone());
+                    }
+                }
+                None
+            });
+        }
+        bases.into_inner().into_iter().any(|a| {
+            if !a.uses_var(var) {
+                return !super::sets::numbers(std::slice::from_ref(&a), self.params).is_some_and(|v| v[0] > 0.0);
+            }
+            let straight = |e: &Expr| matches!(e, Expr::Var(_)) || !e.uses_var(var);
+            let mut near: Vec<Lit> = clause.iter().filter(|l| straight(&l.l) && straight(&l.r)).cloned().collect();
+            near.push(Lit { l: a, op: Op::Le, r: Expr::Num(0.0) });
+            let set = line_set::solve_all(&[near], var, self.params, self.dom);
+            !(set.complete && set.spans.is_empty())
+        })
     }
 
     /// 解く範囲（±[`line_set::image::FAR`]）の外でも、条件の真偽が変わらないと言えるか。係数の大きくない多項式・分数式は根がその中にある。

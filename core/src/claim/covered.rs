@@ -222,6 +222,17 @@ fn all(names: &[String], body: Formula) -> Formula {
 /// 点を式で書いた集合の、（点の式, 動く文字, 条件）
 fn written(s: &SetE, params: &Params) -> Option<(Expr, Vec<String>, Formula)> {
     let SetE::Builder { point, cond } = s else { return None };
+    // 等間隔の点 $\{k\mid\frac{k-a}m\in\mathbb Z\}$（$m\mathbb Z+a$ の読み）は $mj+a$
+    if let (Expr::Var(k), Formula::In(Expr::Bin(BinOp::Div, top, m), z @ SetE::Numbers('ℤ' | 'ℕ'))) = (point, &**cond) {
+        if let Expr::Bin(BinOp::Sub, v, a) = &**top {
+            let nonzero = matches!(**m, Expr::Num(v) if v != 0.0);
+            if matches!(&**v, Expr::Var(n) if n == k) && !a.uses_var(k) && nonzero {
+                let j = Expr::Var(k.clone());
+                let at = Expr::Bin(BinOp::Add, Box::new(Expr::Bin(BinOp::Mul, m.clone(), Box::new(j.clone()))), a.clone());
+                return Some((at, vec![k.clone()], Formula::In(j, z.clone())));
+            }
+        }
+    }
     let single = |e: &Expr| matches!(e, Expr::Var(_));
     let bare = if let Expr::Tuple(v) = point { v.iter().all(single) } else { single(point) };
     let mut names = Vec::new();
@@ -249,17 +260,42 @@ fn same_points(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
     d.iter().all(|f| c.contains(f) || matches!(f, Formula::Chain(_)) && crate::judge::tried(&all(&a, given(f)), params) == Some(true)).then_some(true)
 }
 
+/// 条件に $n\in\mathbb Z$・$n\in\mathbb N$ のある文字の、その範囲（和集合なら、どちらにもあるときの整数の全体）
+fn whole(n: &str, cond: &Formula, params: &Params) -> Option<SetE> {
+    match cond {
+        Formula::In(Expr::Var(v), s) if v == n => match normal(s, params, 0) {
+            s @ SetE::Numbers('ℤ' | 'ℕ') => Some(s),
+            SetE::Builder { point: Expr::Var(w), cond } => whole(&w, &cond, params),
+            _ => None,
+        },
+        Formula::And(v) => v.iter().find_map(|f| whole(n, f, params)),
+        Formula::Or(v) => v.iter().all(|f| whole(n, f, params).is_some()).then_some(SetE::Numbers('ℤ')),
+        _ => None,
+    }
+}
+
+/// $\forall$ 文字 (cond ⇒ then) を決める。整数の条件のある文字は、整数を動く文に（$\{n\in\mathbb Z\mid i^n=1\}\subseteq4\mathbb Z$）
+fn follows(names: &[String], cond: Formula, then: Formula, params: &Params) -> Option<bool> {
+    let ranges: Vec<Option<SetE>> = names.iter().map(|n| whole(n, &cond, params)).collect();
+    let body = Formula::Implies(Box::new(cond), Box::new(then));
+    if ranges.iter().any(Option::is_some) {
+        let over = names.iter().zip(&ranges).rev().fold(body.clone(), |body, (n, r)| Formula::Quant { exists: false, var: n.clone(), range: r.clone().map(Box::new), body: Box::new(body) });
+        if let Some(t) = crate::judge::tried(&over, params) {
+            return Some(t);
+        }
+    }
+    crate::judge::tried(&all(names, body), params)
+}
+
 fn by_statement(x: &SetE, y: &SetE, params: &Params) -> Option<bool> {
     // 式で書いた点の集合 {(cos t, sin t) ∣ t ∈ [0, 2π]} は、文字を動かす
     if let Some((point, names, cond)) = written(x, params) {
-        let body = Formula::Implies(Box::new(cond), Box::new(member(&point, y, 0)?));
-        return crate::judge::tried(&all(&names, body), params);
+        return follows(&names, cond, member(&point, y, 0)?, params);
     }
     let dim = crate::logic::arity(x, &crate::expand::set_def).ok().filter(|d| (1..=8).contains(d))?;
     let names: Vec<String> = ["x′", "y′", "z′", "w′", "s′", "u′", "v′", "p′"][..dim].iter().map(|n| n.to_string()).collect();
     let point = if dim == 1 { Expr::Var(names[0].clone()) } else { Expr::Tuple(names.iter().map(|n| Expr::Var(n.clone())).collect()) };
-    let body = Formula::Implies(Box::new(member(&point, x, 0)?), Box::new(member(&point, y, 0)?));
-    crate::judge::tried(&all(&names, body), params)
+    follows(&names, member(&point, x, 0)?, member(&point, y, 0)?, params)
 }
 
 /// $p\in s$ の文（像・逆像は定義で開く。閉包などが残れば None）

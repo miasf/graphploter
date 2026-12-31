@@ -22,7 +22,7 @@ pub(crate) mod elements;
 pub(crate) mod extensions;
 pub(super) mod scaled;
 mod strips;
-pub(crate) use scaled::{plane_lattice, relations};
+pub(crate) use scaled::{opened_sets as opened, plane_lattice, relations};
 
 /// 根号の数の文の厳密値（複素数も）。根号と有理数だけで書けなければ None
 pub(crate) fn radical(text: &str, params: &crate::eval::Params) -> Option<crate::exact::radical_field::Rad> {
