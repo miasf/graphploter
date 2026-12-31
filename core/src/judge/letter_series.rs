@@ -636,7 +636,12 @@ fn rational(k: &str, lo: &Expr, body: &Expr, from_zero: &Expr, ask: &Ask) -> Opt
         return None;
     }
     let at = |j: i64| put(body, k, &n(j as f64));
-    let turned = put(body, k, &neg(Expr::Var(k.into())));
+    // $t_{c-k}=t_k$ となる c（$k^2+a^2$ は 0、$(2k+1)^2+a^2$ は −1、$(2k-1)^2+a^2$ は 1）
+    let middle = below.iter().find_map(|e| match quadratic(e, k) {
+        Some([_, b, a]) if !is(&a, 0.0) => integer(&neg(div(b, a))).filter(|c| (-1..=1).contains(c)),
+        _ => None,
+    }).unwrap_or(0);
+    let turned = put(body, k, &sub(n(middle as f64), Expr::Var(k.into())));
     let even = || {
         // k は整数（(−1)^{−k} = (−1)^k）
         let gap = sub(body.clone(), turned.clone());
@@ -647,8 +652,11 @@ fn rational(k: &str, lo: &Expr, body: &Expr, from_zero: &Expr, ask: &Ask) -> Opt
     if let Some(lo) = integer(lo).filter(|lo| (0..=12).contains(lo)) {
         if below.iter().all(|e| never_zero(e, k, ask)) && even() {
             if let Some(all) = both_ways(k, body) {
-                let half = div(add(all, at(0)), n(2.0));
-                return Some((0..lo).fold(half, |s, j| sub(s, at(j))));
+                // 半分の始まり: c = 0 は 0 から（k = 0 の項は半分ずつ）、c = −1 は 0 から、c = 1 は 1 から
+                let start = i64::from(middle == 1);
+                let half = div(if middle == 0 { add(all, at(0)) } else { all }, n(2.0));
+                let less = (start..lo).fold(half, |s, j| sub(s, at(j)));
+                return Some((lo..start).fold(less, |s, j| add(s, at(j))));
             }
         }
     }

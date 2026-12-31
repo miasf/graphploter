@@ -6,7 +6,7 @@
 //! 2. ほかは、正の文字を $a=e^\alpha$ と書いて、級数展開の道（[`crate::exact::limit`]）で。展開は文字をどの値とも見ないので、文字が 1 のとき・
 //!    等しいとき・逆数のときに、同じ値になることも確かめる
 //!
-//! 上極限・下極限は、$(-1)^n$ の値で番号を 2 つの類に分けて、類ごとの極限の最大・最小
+//! 上極限・下極限は、$(-1)^n$・$\sin\frac{n\pi}2$ などの周期で番号を類に分けて、類ごとの極限の最大・最小
 
 use super::families::{linear, Ask};
 use crate::diff::{add, div, mul, neg, pow, sub};
@@ -193,24 +193,59 @@ fn from_lead(l: Lead, ask: &Ask) -> Option<Expr> {
     (ask.positive)(&sub(n(1.0), l.base)).then(|| n(0.0))
 }
 
-/// $(-1)^{n+c}$ を、番号の偶奇 `odd` の値に。ほかに無ければ、2 つ目は false
-fn parity(e: &Expr, v: &str, odd: bool) -> (Expr, bool) {
+/// 番号の周期で決まる因子: $(-1)^{n+c}$・$\sin\left(\frac{pn}q\pi+c\right)$・$\cos$ の周期の最小公倍数。1 つも無ければ None
+fn period(e: &Expr, v: &str) -> Option<i64> {
+    let found = std::cell::Cell::new(1i64);
     let hit = std::cell::Cell::new(false);
-    let out = e.rewrite(&|x| {
-        let Expr::Bin(BinOp::Pow, b, k) = x else { return None };
-        if !b.is_minus_one() || !k.uses_var(v) {
-            return None;
+    e.rewrite(&|x| {
+        if let Some(p) = own_period(x, v) {
+            let (mut a, mut b) = (found.get(), p);
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            found.set(found.get() / a * p);
+            hit.set(true);
         }
-        let (c, d) = linear(k, v)?;
-        let (Expr::Num(c), Expr::Num(d)) = (c, d) else { return None };
-        if c.fract() != 0.0 || d.fract() != 0.0 {
-            return None;
-        }
-        hit.set(true);
-        let k = c * f64::from(u8::from(odd)) + d;
-        Some(n(if k.rem_euclid(2.0) == 0.0 { 1.0 } else { -1.0 }))
+        None
     });
-    (out, hit.get())
+    (hit.get() && found.get() <= 24).then(|| found.get())
+}
+
+fn own_period(x: &Expr, v: &str) -> Option<i64> {
+    match x {
+        Expr::Bin(BinOp::Pow, b, k) if b.is_minus_one() && k.uses_var(v) => {
+            let (c, d) = linear(k, v)?;
+            matches!((c, d), (Expr::Num(c), Expr::Num(d)) if c.fract() == 0.0 && d.fract() == 0.0).then_some(2)
+        }
+        Expr::Call(Func::Sin | Func::Cos, u) if u[0].uses_var(v) => {
+            // 角の傾きが 2π の p/q 倍なら、周期 q
+            let (c, _) = linear(&u[0], v)?;
+            let q = without(&div(c, mul(n(2.0), Expr::Const(Constant::Pi))), v)?;
+            let q = super::rational(&q)?;
+            i64::try_from(num::Int::from(q.denominator().clone())).ok().filter(|q| *q <= 24)
+        }
+        _ => None,
+    }
+}
+
+/// 番号を周期 `p` で割った余りが `r` のときの、周期で決まる因子の値を入れた式
+fn residue(e: &Expr, v: &str, r: i64) -> Expr {
+    e.rewrite(&|x| {
+        own_period(x, v)?;
+        let at = |k: &Expr| crate::bound::put(k, v, &n(r as f64));
+        match x {
+            Expr::Bin(BinOp::Pow, _, k) => {
+                let (c, d) = linear(k, v)?;
+                let (Expr::Num(c), Expr::Num(d)) = (c, d) else { return None };
+                Some(n(if (c * r as f64 + d).rem_euclid(2.0) == 0.0 { 1.0 } else { -1.0 }))
+            }
+            Expr::Call(f, u) => {
+                let value = Expr::Call(*f, vec![at(&u[0])]);
+                Some(term(&value).and_then(|t| super::closed::expr(&t)).unwrap_or(value))
+            }
+            _ => None,
+        }
+    })
 }
 
 /// 文字を残した極限の値
@@ -223,14 +258,12 @@ pub(super) fn closed(op: &str, v: &str, args: &[Expr], body: &Expr, ask: &Ask) -
         // 番号の列（文字の名前で）
         let whole = op == "seqlim" || matches!(v, "i" | "j" | "k" | "l" | "m" | "n" | "N" | "K" | "M");
         if up == Some(1) && whole {
-            let (even, hit) = parity(body, v, false);
-            if hit {
-                let odd = parity(body, v, true).0;
-                let (a, b) = (at(&even, v, args, ask)?, at(&odd, v, args, ask)?);
+            if let Some(p) = period(body, v) {
+                let all = (0..p).map(|r| at(&residue(body, v, r), v, args, ask)).collect::<Option<Vec<_>>>()?;
                 return match op {
-                    "limsup" => Some(extreme(Func::Max, vec![a, b])),
-                    "liminf" => Some(extreme(Func::Min, vec![a, b])),
-                    _ => (ask.same)(&a, &b).then_some(a),
+                    "limsup" => Some(extreme(Func::Max, all)),
+                    "liminf" => Some(extreme(Func::Min, all)),
+                    _ => all.windows(2).all(|w| (ask.same)(&w[0], &w[1])).then(|| all[0].clone()),
                 };
             }
         }
@@ -364,6 +397,12 @@ fn expanded(body: &Expr, v: &str, args: &[Expr], ask: &Ask) -> Option<Expr> {
         [_, _] => 1,
         _ => 0,
     };
+    // $u^{g}$（どちらも動く）は $e^{g\ln u}$ の肩の極限で。1 に近づかない底の $\left(\frac{a^x+b^x}3\right)^{1/x}$ で、展開を長く続けない
+    let power = match &opened {
+        Expr::Bin(BinOp::Pow, u, g) if u.uses_var(v) && g.uses_var(v) => Some(mul((**g).clone(), Expr::Call(Func::Ln, vec![(**u).clone()]))),
+        _ => None,
+    };
+    let opened = power.clone().unwrap_or(opened);
     let run = |e: &Expr| -> Option<Term> {
         let mut free = Vec::new();
         e.collect_vars(&mut free);
@@ -375,17 +414,29 @@ fn expanded(body: &Expr, v: &str, args: &[Expr], ask: &Ask) -> Option<Expr> {
                 _ => None,
             }
         };
-        crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, work).0
+        crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 20, work).0
     };
-    let found = run(&opened)?;
+    let found = run(&opened).filter(|t| power.is_none() || !crate::exact::term::has_i(t))?;
     let names: Vec<String> = letters.iter().map(|x| if positive.contains(x) { log(x) } else { x.clone() }).collect();
     let value = super::closed::expr(&found)?;
     // 展開が 0 でないとした式が 0 になりうる値で、同じ極限になるか（値の無い式になる所は、もとの式にも値が無い）
+    // 範囲の外の値（q > 1 の q = 1 など）は除く
     let mut special: Vec<(usize, Expr)> = Vec::new();
+    let letter = |j: usize| Expr::Var(letters[j].clone());
+    let known = |j: usize| positive.contains(&letters[j]);
+    let apart = |a: Expr, b: Expr| (ask.positive)(&sub(a.clone(), b.clone())) || (ask.positive)(&sub(b, a));
     for (j, _) in names.iter().enumerate() {
-        special.push((j, n(0.0)));
-        for other in &names[..j] {
-            special.extend([(j, Expr::Var(other.clone())), (j, neg(Expr::Var(other.clone())))]);
+        if !apart(letter(j), n(if known(j) { 1.0 } else { 0.0 })) {
+            special.push((j, n(0.0)));
+        }
+        for i in (0..j).filter(|i| known(*i) == known(j)) {
+            if !apart(letter(j), letter(i)) {
+                special.push((j, Expr::Var(names[i].clone())));
+            }
+            let turned = if known(j) { apart(mul(letter(i), letter(j)), n(1.0)) } else { apart(letter(j), neg(letter(i))) };
+            if !turned {
+                special.push((j, neg(Expr::Var(names[i].clone()))));
+            }
         }
     }
     for (j, to) in &special {
@@ -398,6 +449,11 @@ fn expanded(body: &Expr, v: &str, args: &[Expr], ask: &Ask) -> Option<Expr> {
         if !crate::exact::commands::expand(&crate::exact::term::sub(there, told)).is_zero() {
             return None;
         }
+    }
+    if power.is_some() {
+        // 肩から戻す
+        let whole = crate::exact::term::pow(Term::Atom(crate::exact::term::Atom::E), found);
+        return back(&whole, &positive, &log);
     }
     back(&found, &positive, &log)
 }

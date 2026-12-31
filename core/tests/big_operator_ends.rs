@@ -148,9 +148,9 @@ fn identities_of_any_sequence() {
         ("@sum(k,1,n) a_(k)-@sum(k,1,n-1) a_(k)=a_(n)", "（真）。どの数列 a と 2 以上"),
         ("@sum(k,1,n) a_(k)b_(k)=@sum(k,1,n) a_(k) @sum(k,1,n) b_(k)", "反例: n = 2"),
         ("@sum(k,1,n) a_(k)^2=(@sum(k,1,n) a_(k))^2", "（偽）"),
-        ("@prod(k,1,n) a_(k)b_(k)=@prod(k,1,n) a_(k) @prod(k,1,n) b_(k)", "調べた 12 組"),
+        ("@prod(k,1,n) a_(k)b_(k)=@prod(k,1,n) a_(k) @prod(k,1,n) b_(k)", "（真）。どの数列 a、b と"),
         ("@prod(k,1,n) a_(k)b_(k)=@prod(k,1,n) a_(k)+@prod(k,1,n) b_(k)", "（偽）"),
-        ("@sum(k,1,m) a_(k)+@sum(k,m+1,n) a_(k)=@sum(k,1,n) a_(k)", "調べた 12 組"),
+        ("@sum(k,1,m) a_(k)+@sum(k,m+1,n) a_(k)=@sum(k,1,n) a_(k)", "（真）。どの数列 a と"),
     ] {
         let got = s.read(row).unwrap_or_else(|e| e);
         assert!(got.contains(want), "{row}: {got}（{want} のはず）");

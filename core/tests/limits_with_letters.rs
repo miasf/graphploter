@@ -120,9 +120,11 @@ fn undecided_limits() {
         "@lim(x,a) f(x) floor(x)=f(a) floor(a)",
         "@lim(x,a) ((abs(x)- abs(a))/(x-a))=1",
         "@lim(h,0) f(2x+h)=2f(x)",
-        "@lim(x,0) (((a^(x)+b^(x))/(2)))^(1/x)= sqrt(ab)",
     ] {
         let k = kind(row);
         assert!(!k.contains("（真）") && !k.contains("（偽）"), "{row}: {k}");
     }
+    // 相乗平均は、a, b > 0 と範囲を言って真
+    let k = kind("@lim(x,0) (((a^(x)+b^(x))/(2)))^(1/x)= sqrt(ab)");
+    assert!(k.contains("（真）") && k.contains("a > 0、b > 0"), "{k}");
 }

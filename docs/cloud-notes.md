@@ -48,6 +48,9 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
 - 2026-12-30（tp8）: 予備のメモリ 12 GB を足し、差分の組み立て（incremental）を切らずに
   `CARGO_PROFILE_FASTTEST_OPT_LEVEL=1 CARGO_PROFILE_FASTTEST_LTO=off CARGO_PROFILE_FASTTEST_CODEGEN_UNITS=64` で組み立てると、初回 13 分・`core/src` を直した後は 6 分ほど
   （ほかの重い仕事と同時だと 12 分）。式だけの読みと計算は、`#[path]` で自分のファイルを読む小さな箱を一時置き場に作れば、数秒で試せる
+- 2026-12-31（ka1）: `Cargo.toml` に一時の `[[test]] name = "zz_answers" path = "examples/row_answers.rs" harness = false`（`row_digest.rs` も）を足すと、道具とテストが同じ本体を使い、組み立てが 1 回で済む
+  （コミットには入れない）。直す前の実行ファイルを取っておけば、`core/tests/data/*.txt` の行の答えを前後で比べられる（4,178 行を 4 並べで 2 分ほど）。型の誤りだけなら、差分の `cargo check --lib` が 35 秒ほど。
+  組み立てを途中で止めたときは、cargo だけでなく rustc も残っていないかを見る（10 GB を持ったまま残る）
 
 ## 共通の決まり（実装の担当はここを読む。2026-12-23）
 

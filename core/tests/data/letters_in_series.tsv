@@ -445,3 +445,100 @@
 444	極限の変化	\forall r\in(0,1)\left(\lim_{n\to\infty}\sum_{k=0}^nr^k=\frac r{1-r}\right)	偽	初めの番号
 445	極限の変化	\forall x\in\mathbb R\left(\lim_{n\to\infty}\sum_{k=0}^n\frac{x^k}{k!}=e^x\right)	真	部分和の極限
 446	極限の変化	\forall x\in\left(-\frac14,\frac14\right)\left(\lim_{N\to\infty}\sum_{n=0}^N\binom{2n}nx^n=\frac1{\sqrt{1-4x}}\right)	真	部分和の極限
+447	探し	\sum_k\binom nk\binom mk=\binom{n+m}n	真	ヴァンデルモンド
+448	探し	\sum_k\binom nk^2=\binom{2n}n	真	2 乗の和
+449	探し	\sum_k\binom nk^2=4^n	偽	n = 1
+450	探し	\forall n\in\mathbb N_0\left(\sum_k\binom nk(-1)^k=0^n\right)	真	順番を変える
+451	探し	\forall n\in\mathbb N\left(\sum_k\binom nk(-1)^k=0^n\right)	真	n ≧ 1
+452	探し	\forall n\in\mathbb N_0\left(\sum_{k=0}^n(-1)^k\binom nk2^{n-k}=0^n\right)	偽	n = 1 で 1
+453	探し	\forall n\in\mathbb N_0\left(\sum_{k=0}^n0^k=1\right)	真	0^0 = 1
+454	探し	\forall n\in\mathbb N_0\left(0^n=0\right)	偽	n = 0
+455	探し	\forall n\in\mathbb N\left(0^n=0\right)	真	n ≧ 1
+456	探し	\forall a>b>0\left(\sqrt a>\sqrt b\right)	真	大小の頭
+457	探し	\forall a>b>0\left(\frac1a>\frac1b\right)	偽	逆数
+458	探し	\forall 0<a<b\left(\ln a<\ln b\right)	真	大小の頭
+459	探し	\forall 0<a<b<1\left(a^2<b\right)	真	大小の頭
+460	探し	\exists a>b>1\left(a+b=3.5\right)	真	a = 2, b = 3/2
+461	探し	\exists 0<a<b\left(a+b=0\right)	偽	正の数の和
+462	探し	\forall n>m>0\left(n\ge2\right)	真	整数
+463	探し	\forall a\ge b>0\left(\lim_{n\to\infty}\left(\frac ba\right)^n=0\right)	偽	a = b
+464	探し	\forall a>b>0\left(\lim_{n\to\infty}\left(\frac ba\right)^n=0\right)	真	公比 < 1
+465	探し	\forall a>0\left(\lim_{n\to\infty}a^n=0\right)	偽	a = 1
+466	探し	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^nb^n}=ab\right)	真	積
+467	探し	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n+1}=\max(a,b)\right)	偽	a, b < 1 では 1
+468	探し	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n+b^n+1}=\max(a,b,1)\right)	真	1 も
+469	探し	\forall a>0\left(\lim_{n\to\infty}\sqrt[n]{n\,a^n}=a\right)	真	n の n 乗根は 1
+470	探し	\forall a>0\left(\lim_{n\to\infty}\sqrt[n]{n+a^n}=a\right)	偽	a < 1 では 1
+471	探し	\forall a>0\,\forall b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n-b^n}=a\right)	偽	a < b で実数にならない
+472	探し	\forall a>b>0\left(\lim_{n\to\infty}\sqrt[n]{a^n-b^n}=a\right)	真	大きい方
+473	探し	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{2/x}=ab\right)	真	2 乗
+474	探し	\forall a>0\,\forall b>0\left(\lim_{x\to0}\left(\frac{a^x+b^x}3\right)^{1/x}=\sqrt{ab}\right)	偽	重みの和が 1 でない
+475	探し	\forall a>0\,\forall b>0\left(\lim_{x\to\infty}\left(a^x+b^x\right)^{1/x}=\max(a,b)\right)	真	実数の x
+476	探し	\forall p>0\,\forall q>0\left(\lim_{x\to0}\frac{p^x-1}{q^x-1}=\frac{\ln p}{\ln q}\right)	偽	q = 1 で値が無い
+477	探し	\forall p>0\,\forall q>1\left(\lim_{x\to0}\frac{p^x-1}{q^x-1}=\frac{\ln p}{\ln q}\right)	真	対数の比
+478	探し	\forall a\in\mathbb R\left(\lim_{x\to0}\frac{\sin ax}{x}=a\right)	真	a = 0 も
+479	探し	\forall a\in\mathbb R\left(\lim_{x\to0}\frac{\sin ax}{\sin x}=a\right)	真	a = 0 も
+480	探し・未決	\forall a\in\mathbb R\left(\lim_{x\to0}\frac{\tan ax}{ax}=1\right)	偽	a = 0 で値が無い
+481	探し	\forall a\in\mathbb R\left(\lim_{x\to\infty}\frac{ax^2+x}{x^2+1}=a\right)	真	主な項
+482	探し	\forall a\in\mathbb R\left(\lim_{x\to\infty}\frac{ax^2+x}{ax^2+1}=1\right)	偽	a = 0 で ∞
+483	探し	\forall a\in\mathbb R\left(\lim_{x\to\infty}\frac{ax+1}{x^2+1}=0\right)	真	次数
+484	探し	\forall k\in\mathbb N\left(\lim_{x\to\infty}\frac{x^k}{e^x}=0\right)	真	指数の方が速い
+485	探し・未決	\forall k\in\mathbb N\left(\lim_{n\to\infty}\sum_{j=1}^k\frac1{n+j}=0\right)	真	有限個の和
+486	探し	\forall x\in(-1,1)\left(\sum_{n=0}^\infty(-1)^n\binom{2n}n\left(\frac x4\right)^n=\frac1{\sqrt{1+x}}\right)	真	−x/4
+487	探し	\forall x\in(-1,1)\left(\sum_{n=0}^\infty(-1)^n\binom{2n}n\left(\frac x4\right)^n=\frac1{\sqrt{1-x}}\right)	偽	符号
+488	探し	\forall x\in(-1,1)\left(\sum_{n=1}^\infty n^2x^n=\frac{x(1+x)}{(1-x)^3}\right)	真	2 乗の重み
+489	探し	\forall x\in(-1,1)\left(\sum_{n=1}^\infty n^2x^n=\frac{x}{(1-x)^3}\right)	偽	2 乗の重み
+490	探し	\forall a>0\left(\sum_{n=1}^\infty\frac{a}{(a+1)^n}=1\right)	真	公比 1/(a + 1)
+491	探し	\forall a>0\left(\sum_{n=0}^\infty\frac{a}{(a+1)^n}=1\right)	偽	初めの番号
+492	探し	\forall a\in\mathbb R\left(\sum_{n=0}^\infty\frac{a^n}{n!}=e^a\right)	真	指数級数
+493	探し	\forall a\in\mathbb R\left(\sum_{n=0}^\infty\frac{(n+1)a^n}{n!}=(a+1)e^a\right)	真	1 次の重み
+494	探し	\forall a\in\mathbb R\left(\sum_{n=0}^\infty\frac{(n+1)a^n}{n!}=ae^a\right)	偽	1 次の重み
+495	探し	\forall m\in\mathbb N\left(\sum_{n=1}^\infty\frac1{n(n+2m)}=\frac1{2m}\sum_{j=1}^{2m}\frac1j\right)	真	2m
+496	探し	\forall a\in(-1,1)\left(\sum_{n=1}^\infty\frac1{n^2-a^2}=\frac{1-\pi a\cot\pi a}{2a^2}\right)	偽	a = 0 で値が無い
+497	探し・未決	\forall a>0\left(\sum_{n=0}^\infty\frac1{(2n+1)^2+a^2}=\frac\pi{4a}\tanh\frac{\pi a}2\right)	真	奇数の番号
+498	探し	\forall a>0\left(\sum_{n=0}^\infty\frac1{(2n+1)^2+a^2}=\frac\pi{4a}\coth\frac{\pi a}2\right)	偽	tanh
+499	探し2	a_n=\sum_{k=1}^n\frac1{k(k+1)};;\lim_{n\to\infty}a_n=1	真	望遠鏡和
+500	探し2	P(x)=\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2}\right);;\forall x\in(0,1)\left(P(x)=\frac{\sin\pi x}{\pi x}\right)	真	関数にする
+501	探し2	P(x)=\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2}\right);;\forall x\in(0,1)\left(P(x)=\frac{\sin x}{x}\right)	偽	関数にする
+502	探し2	P(x)=\prod_{k=1}^\infty\left(1-\frac{x^2}{k^2}\right);;P\left(\frac12\right)=\frac2\pi	真	ウォリスの積
+503	探し2	B(a,x)=\sum_{n=0}^\infty\binom anx^n;;\forall x\in(-1,1)\left(B(2,x)=(1+x)^2\right)	真	a = 2
+504	探し2	B(a,x)=\sum_{n=0}^\infty\binom anx^n;;\forall a\in\mathbb R\,\forall b\in\mathbb R\,\forall x\in(-1,1)\left(B(a,x)B(b,x)=B(a+b,x)\right)	真	指数法則
+505	探し2	B(a,x)=\sum_{n=0}^\infty\binom anx^n;;\forall a\in\mathbb R\,\forall b\in\mathbb R\,\forall x\in(-1,1)\left(B(a,x)B(b,x)=B(ab,x)\right)	偽	指数法則
+506	探し2	M(p,a,b)=\left(\frac{a^p+b^p}2\right)^{1/p};;\forall a>0\,\forall b>0\left(\lim_{p\to0}M(p,a,b)=\sqrt{ab}\right)	真	べき平均
+507	探し2	M(p,a,b)=\left(\frac{a^p+b^p}2\right)^{1/p};;\forall a>0\,\forall b>0\left(\lim_{p\to\infty}M(p,a,b)=\max(a,b)\right)	真	べき平均
+508	探し2	M(p,a,b)=\left(\frac{a^p+b^p}2\right)^{1/p};;\forall a>0\,\forall b>0\left(\lim_{p\to\infty}M(p,a,b)=\frac{a+b}2\right)	偽	べき平均
+509	探し2	S_n=\sum_{k=1}^na_k;;T_n=\sum_{k=1}^nb_k;;\sum_{i=1}^n\sum_{j=1}^na_ib_j=S_nT_n	真	部分和に名前
+510	探し2	S_n=\sum_{k=1}^na_k;;\sum_{k=1}^n(S_k-S_{k-1})=S_n	真	部分和の差
+511	探し2	S_n=\sum_{k=1}^na_k;;\sum_{k=1}^n(S_k-S_{k-1})=S_{n+1}	偽	部分和の差
+512	探し2	A_n=\frac1n\sum_{k=1}^na_k;;(n+1)A_{n+1}-nA_n=a_{n+1}	真	平均の漸化式
+513	探し2	A_n=\frac1n\sum_{k=1}^na_k;;(n+1)A_{n+1}-nA_n=a_n	偽	平均の漸化式
+514	探し2	G_n=\prod_{k=1}^na_k;;\frac{G_{n+1}}{G_n}=a_{n+1}	真	積の漸化式
+515	探し2	G_n=\prod_{k=1}^na_k;;\frac{G_{n+1}}{G_n}=a_n	偽	積の漸化式
+516	探し2	\sum_{i=1}^n\sum_{j=1}^n\sum_{k=1}^na_{ij}b_{jk}c_{ki}=\sum_{i=1}^n\sum_{j=1}^n\sum_{k=1}^nb_{ij}c_{jk}a_{ki}	真	tr ABC = tr BCA
+517	探し2	\sum_{i=1}^n\sum_{j=1}^n\sum_{k=1}^na_{ij}b_{jk}c_{ki}=\sum_{i=1}^n\sum_{j=1}^n\sum_{k=1}^nb_{ij}a_{jk}c_{ki}	偽	tr ABC と tr BAC
+518	探し2	\sum_{k=1}^n\left(a_k+b_k\right)^2=\sum_{k=1}^na_k^2+2\sum_{k=1}^na_kb_k+\sum_{k=1}^nb_k^2	真	2 乗の展開
+519	探し2	\sum_{k=1}^n\left(a_k+b_k\right)^2=\sum_{k=1}^na_k^2+\sum_{k=1}^nb_k^2	偽	2 乗の展開
+520	探し2	\sum_{k=1}^n\frac{a_k}{a_k}=n	真	a_k ≠ 0
+521	探し2	\sum_{k=1}^n\frac{a_k+b_k}{c_k}=\sum_{k=1}^n\frac{a_k}{c_k}+\sum_{k=1}^n\frac{b_k}{c_k}	真	分母が同じ
+522	探し2	\sum_{k=1}^n\frac{a_k}{b_k}=\frac{\sum_{k=1}^na_k}{\sum_{k=1}^nb_k}	偽	n = 2
+523	探し2	\sum_{k=1}^ne^{a_k+c}=e^c\sum_{k=1}^ne^{a_k}	真	指数の定数
+524	探し2	\prod_{k=1}^n(1+a_k)=1+\sum_{k=1}^na_k	偽	n = 2
+525	探し2	\sum_{k=1}^n\sum_{j=k}^na_j=\sum_{j=1}^nja_j	真	個数
+526	探し2	\sum_{k=1}^n\sum_{j=k}^na_j=\sum_{j=1}^n(n-j)a_j	偽	個数
+527	探し2	\sum_{k=0}^{n}a_{2k}+\sum_{k=0}^{n}a_{2k+1}=\sum_{k=0}^{2n+1}a_k	真	偶数と奇数
+528	探し2	\sum_{k=0}^{n}a_{2k}+\sum_{k=0}^{n}a_{2k+1}=\sum_{k=0}^{2n}a_k	偽	端
+529	探し2	\sum_{k=1}^na_{k^2}=\sum_{k=1}^{n^2}a_k	偽	n = 2
+530	探し2	\sum_{k=-n}^na_k=a_0+\sum_{k=1}^n(a_k+a_{-k})	真	両側の和
+531	探し2	\sum_{k=-n}^na_k=2\sum_{k=1}^na_k+a_0	偽	両側の和
+532	探し2	\forall n\in\mathbb N\left(\sum_{k=1}^na_k=\sum_{k=1}^na_{n+1-k}\right)	真	番号に ∀
+533	探し2	\forall n\in\mathbb N\left(\sum_{k=1}^na_k=\sum_{k=1}^na_{n-k}\right)	偽	番号に ∀
+534	探し2	\forall m,n\in\mathbb N\left(\sum_{i=1}^m\sum_{j=1}^na_ib_j=\sum_{i=1}^ma_i\sum_{j=1}^nb_j\right)	真	番号に ∀
+535	探し2	\forall a\in\mathbb R\left(\limsup_{n\to\infty}a\sin\frac{n\pi}2=|a|\right)	真	振幅
+536	探し2	\forall a\in\mathbb R\left(\limsup_{n\to\infty}a\sin\frac{n\pi}2=a\right)	偽	a = −1
+537	探し2	\limsup_{n\to\infty}\frac{(-1)^nn+1}{n}=1	真	数
+538	探し2	\limsup_{n\to\infty}(-1)^nn=\infty	真	限りなく大きい
+539	探し2	\limsup_{n\to\infty}\left(\sin\frac{n\pi}2+\cos\frac{n\pi}2\right)=1	真	周期 4
+540	探し2	\limsup_{n\to\infty}\left(\sin\frac{n\pi}2+\cos\frac{n\pi}2\right)=\sqrt2	偽	周期 4
+541	探し2	\limsup_{n\to\infty}\sin n=1	真	稠密
+542	探し2	\limsup_{k\to\infty}\left(1+\frac{(-1)^k}k\right)^k=e	真	番号の偶奇
+543	探し2	\liminf_{k\to\infty}\left(1+\frac{(-1)^k}k\right)^k=\frac1e	真	番号の偶奇

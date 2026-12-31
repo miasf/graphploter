@@ -93,7 +93,14 @@ pub(crate) fn settle(source: &str, params: &Params, old: Result<Plot, String>) -
             crate::expand::set_kind(kind);
             Ok(Plot::Multi(Vec::new()))
         }
-        None => out,
+        // 文字に数を入れて調べただけの等式は、文字の範囲を補って
+        None => match &out {
+            Ok(Plot::Scene(s)) if s.kind.starts_with("調べた") => match crate::discrete::letters::ranged_row(source, params) {
+                Some(kind) => Ok(Plot::Scene(Box::new(crate::scene::Scene::new(kind)))),
+                None => out,
+            },
+            _ => out,
+        },
     }
 }
 

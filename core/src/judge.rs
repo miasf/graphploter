@@ -139,6 +139,11 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
         }
         return out;
     }
+    // 番号だけに ∀ を付けた、決めていない数列の和の等式
+    if let Some((t, at)) = crate::expand::isolated(|| crate::discrete::any_sequence::quantified(source, params)) {
+        crate::expand::add_note(&if t { "数列は、どの数列でもと読みました（同じ項に掛かる係数を番号の大小の場合ごとに比べた）".to_string() } else { format!("反例: {at}") });
+        return report(Answer::Known(t, Vec::new()), &[], params);
+    }
     // 条件を前に書いた、文字の極限・級数の文
     if let Some(full) = letter_series::generalized(source, params) {
         let before = crate::expand::kind_label();

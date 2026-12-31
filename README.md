@@ -2140,7 +2140,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 決めていない数列の、重なった和・条件で書いた和・積（`core/src/discrete/index_sums.rs`）: $\sum_{i=1}^m\sum_{j=1}^na_ib_j=\left(\sum_{i=1}^ma_i\right)\left(\sum_{j=1}^nb_j\right)$・
     $\sum_{i=1}^n\sum_{j=i}^na_ib_j=\sum_{j=1}^n\sum_{i=1}^ja_ib_j$・$\sum_{k=1}^na_k=\sum_{k=1}^na_{n+1-k}$・$\left(\sum_ka_k\right)^2=\sum_ka_k^2+2\sum_{1\le i<j\le n}a_ia_j$・$\sum_{k=1}^{2n}a_k=\sum_{k=1}^n(a_{2k-1}+a_{2k})$ を、
     項の積（$a_pb_q$）に掛かる係数が、番号の大小のどの場合でも両辺で同じことから示す。積 $\prod_ka_kb_k=\prod_ka_k\prod_kb_k$ は両辺の対数で比べる。
-    $\ln\prod_ka_k=\sum_k\ln a_k$ のように対数・根号のある式は「どの項も正の」数列で真と答える。$a_{ij}$・$a_{i,j}$ は番号 2 つの項
+    $\ln\prod_ka_k=\sum_k\ln a_k$ のように対数・根号のある式は「どの項も正の」数列で真と答える。$a_{ij}$・$a_{i,j}$ は番号 2 つの項。
+    端を略した $\sum_{i<j}$ は、同じ行のほかの和の端で読む（答えに書く）。$S_n=\sum_{k=1}^na_k$ と名前を付けた部分和 $S_nT_n$・$S_{n+1}-S_n$ も、番号に $\forall n\in\mathbb N$ を付けた行も同じ。
+    $a_{\sigma(k)}$ の $\sigma$ は番号を写す関数で、積 $\sigma k$ とは読まない（答えない）
   - 文字の入った極限の等式 $\lim_{x\to a}\frac{x^2-a^2}{x-a}=2a$・$\lim_{n\to\infty}(1+\frac an)^n=e^a$ も、積分・微分の等式と同じに真偽を答える。
     範囲を限れば成り立つ $\sum_{n=0}^\infty ar^n=\frac a{1-r}$・$\lim_{n\to\infty}a^n=0$ は「−1 < r < 1 のとき」と範囲を、$\lim_{n\to\infty}\sqrt[n]a=1$ は例外 $a=0$ を言う
   - 直交性 $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の $m,n$（$j,k,l$ も）は整数の名前。$\int_0^{2\pi}\cos mx\cos nx\,dx=0$ は例外 $m=\pm n$ を言う。
@@ -2509,9 +2511,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\forall$ の範囲を書かなければ、収束する範囲（$|x|<\frac14$ など）や正の数を補って示し、答えに範囲を書く。範囲の中に発散する点があれば、その点を反例にして偽。
     $x$ だけの等式は、恒等式と示せたときだけ真と答え、ほかは今までどおり $x$ の方程式。
   - **文字の入った極限**（`core/src/judge/letter_limits.rs`）: $\forall a,b>0\ \lim_{n\to\infty}\sqrt[n]{a^n+b^n}=\max(a,b)$ は $c\,n^p\lambda^n$ の主な部分を追い、$\forall a,b>0\ \lim_{x\to0}\left(\frac{a^x+b^x}2\right)^{1/x}=\sqrt{ab}$ は級数に展開して求める。
-    $\forall r\in(-1,1)\,\forall\varepsilon>0\,\exists N\,\forall n\ge N\ |r^n|<\varepsilon$ のような定義の文も、文字を残した極限で決める。$\forall c\ \limsup_{n\to\infty}c(-1)^n=|c|$ は番号の偶奇に分ける。
+    $\forall r\in(-1,1)\,\forall\varepsilon>0\,\exists N\,\forall n\ge N\ |r^n|<\varepsilon$ のような定義の文も、文字を残した極限で決める。$\forall c\ \limsup_{n\to\infty}c(-1)^n=|c|$・$\forall a\ \limsup_{n\to\infty}a\sin\frac{n\pi}2=|a|$ は番号を周期の余りに分ける。
+    条件を前に書いた $0<a\le b\Rightarrow\lim_{n\to\infty}\sqrt[n]{a^n+b^n}=b$ も。
   - 上極限・下極限の $\limsup_{k\to\infty}$ は、変数が $i,j,k,l,m,n,N,K,M$ なら番号の列（$\limsup_{k\to\infty}\sin\frac{k\pi}3=\frac{\sqrt3}2$）、ほかは実数の変数（$\limsup_{x\to\infty}\sin x=1$）。
     定義の式 $\lim_{n\to\infty}\sup_{k\ge n}a_k$ も同じ。$\lim_{n\to\infty}\left(\sup_{k\ge n}a_k-\inf_{k\ge n}a_k\right)$ は上極限と下極限の差。
+    決めていない数の列（小文字）の $\limsup_{n\to\infty}a_n=\lim_{n\to\infty}\sup_{k\ge n}a_k$・$\limsup(-a_n)=-\liminf a_n$ は、定義の式として真（`core/src/discrete/tail_words.rs`）。
   - 番号の範囲を略した $\sum_k(-1)^k\binom nk=0^n$ は、二項係数が 0 でない $k=0,\dots,n$ の和と読む（注を付ける）。$0^0=1$。
   - 量化の頭に大小を続けた $\forall a>b>0$・$\forall0<a<b$・$\forall n\ge m\ge1$ は、$\forall b>0\,\forall a>b$ と 1 文字ずつ読む。
   - **フーリエ級数の閉じた形**（`core/src/judge/periodic_sums.rs`）: $\forall x\in(0,2\pi)\ \sum_{n=1}^\infty\frac{\sin nx}n=\frac{\pi-x}2$・$\forall x\in[-\pi,\pi]\ \frac{\pi^2}3+4\sum_{n=1}^\infty\frac{(-1)^n}{n^2}\cos nx=x^2$ は、和を 1 周期の中の多項式（ベルヌーイ多項式）に直して比べる。奇数の番号だけの和（矩形波）と $(-1)^n$ の付いた和も。

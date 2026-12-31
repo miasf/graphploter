@@ -42,7 +42,10 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
         None
     });
     let names = names.into_inner();
-    if names.is_empty() || u1 != u2 || s1 != s2 {
+    // 集合の列 A_n（大文字）と、ほかの行で決めた列（集合の列・漸化式）は、決めていない数の列ではない
+    let defs = crate::expand::current_defs();
+    let written = |n: &String| defs.views.lines().iter().any(|l| l.trim() != s.trim() && l.trim_start().strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with("_(")));
+    if names.is_empty() || names.iter().any(|n| n.starts_with(char::is_uppercase) || written(n)) || u1 != u2 || s1 != s2 {
         return None;
     }
     let name = crate::expand::screen_name(&names[0]);

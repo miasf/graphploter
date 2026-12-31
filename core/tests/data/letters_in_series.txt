@@ -444,3 +444,100 @@ abs( @prod(k,1,n) a_(k))= @prod(k,1,n) abs(a_(k))
 @forall(r∈(0,1)) @lim(n,∞) @sum(k,0,n) r^(k)=((r)/(1-r))
 @forall(x) @lim(n,∞) @sum(k,0,n) ((x^(k))/(k!))=e^(x)
 @forall(x∈(-((1)/(4)),((1)/(4)))) @lim(N,∞) @sum(n,0,N) nCr(2n,n) x^(n)=((1)/(sqrt(1-4x)))
+@sumset(k; ⊤) nCr(n,k) nCr(m,k) = nCr(n+m,n)
+@sumset(k; ⊤) nCr(n,k) ^(2)= nCr(2n,n)
+@sumset(k; ⊤) nCr(n,k) ^(2)=4^(n)
+@forall(n∈(ℤ∩[0,∞))) @sumset(k; ⊤) nCr(n,k) (-1)^(k)=0^(n)
+@forall(n∈ℕ) @sumset(k; ⊤) nCr(n,k) (-1)^(k)=0^(n)
+@forall(n∈(ℤ∩[0,∞))) @sum(k,0,n) (-1)^(k) nCr(n,k) 2^(n-k)=0^(n)
+@forall(n∈(ℤ∩[0,∞))) @sum(k,0,n) 0^(k)=1
+@forall(n∈(ℤ∩[0,∞))) 0^(n)=0
+@forall(n∈ℕ) 0^(n)=0
+@forall(b∈(0,∞)) @forall(a∈(b,∞)) sqrt(a)> sqrt(b)
+@forall(b∈(0,∞)) @forall(a∈(b,∞)) ((1)/(a))>((1)/(b))
+@forall(a∈(0,∞)) @forall(b∈(a,∞)) ln a< ln b
+@forall(a∈(0,∞)) @forall(b∈(a,1)) a^(2)<b
+@exists(b∈(1,∞)) @exists(a∈(b,∞)) a+b=3.5
+@exists(a∈(0,∞)) @exists(b∈(a,∞)) a+b=0
+@forall(m∈ℤ∩(0,∞)) @forall(n∈ℤ∩(m,∞)) n>=2
+@forall(b∈(0,∞)) @forall(a∈[b,∞)) @lim(n,∞) (((b)/(a)))^(n)=0
+@forall(b∈(0,∞)) @forall(a∈(b,∞)) @lim(n,∞) (((b)/(a)))^(n)=0
+@forall(a∈(0,∞)) @lim(n,∞) a^(n)=0
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(n,∞) surd(a^(n)b^(n),n)=ab
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(n,∞) surd(a^(n)+b^(n)+1,n)= max (a,b)
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(n,∞) surd(a^(n)+b^(n)+1,n)= max (a,b,1)
+@forall(a∈(0,∞)) @lim(n,∞) surd(n a^(n),n)=a
+@forall(a∈(0,∞)) @lim(n,∞) surd(n+a^(n),n)=a
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(n,∞) surd(a^(n)-b^(n),n)=a
+@forall(b∈(0,∞)) @forall(a∈(b,∞)) @lim(n,∞) surd(a^(n)-b^(n),n)=a
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(x,0) (((a^(x)+b^(x))/(2)))^(2/x)=ab
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(x,0) (((a^(x)+b^(x))/(3)))^(1/x)= sqrt(ab)
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(x,∞) (a^(x)+b^(x))^(1/x)= max (a,b)
+@forall(p∈(0,∞)) @forall(q∈(0,∞)) @lim(x,0) ((p^(x)-1)/(q^(x)-1))=((ln p)/(ln q))
+@forall(p∈(0,∞)) @forall(q∈(1,∞)) @lim(x,0) ((p^(x)-1)/(q^(x)-1))=((ln p)/(ln q))
+@forall(a) @lim(x,0) ((sin ax)/(x))=a
+@forall(a) @lim(x,0) ((sin ax)/(sin x))=a
+@forall(a) @lim(x,0) ((tan ax)/(ax))=1
+@forall(a) @lim(x,∞) ((ax^(2)+x)/(x^(2)+1))=a
+@forall(a) @lim(x,∞) ((ax^(2)+x)/(ax^(2)+1))=1
+@forall(a) @lim(x,∞) ((ax+1)/(x^(2)+1))=0
+@forall(k∈ℕ) @lim(x,∞) ((x^(k))/(e^(x)))=0
+@forall(k∈ℕ) @lim(n,∞) @sum(j,1,k) ((1)/(n+j))=0
+@forall(x∈(-1,1)) @sum(n,0,∞) (-1)^(n) nCr(2n,n) (((x)/(4)))^(n)=((1)/(sqrt(1+x)))
+@forall(x∈(-1,1)) @sum(n,0,∞) (-1)^(n) nCr(2n,n) (((x)/(4)))^(n)=((1)/(sqrt(1-x)))
+@forall(x∈(-1,1)) @sum(n,1,∞) n^(2)x^(n)=((x(1+x))/((1-x)^(3)))
+@forall(x∈(-1,1)) @sum(n,1,∞) n^(2)x^(n)=((x)/((1-x)^(3)))
+@forall(a∈(0,∞)) @sum(n,1,∞) ((a)/((a+1)^(n)))=1
+@forall(a∈(0,∞)) @sum(n,0,∞) ((a)/((a+1)^(n)))=1
+@forall(a) @sum(n,0,∞) ((a^(n))/(n!))=e^(a)
+@forall(a) @sum(n,0,∞) (((n+1)a^(n))/(n!))=(a+1)e^(a)
+@forall(a) @sum(n,0,∞) (((n+1)a^(n))/(n!))=ae^(a)
+@forall(m∈ℕ) @sum(n,1,∞) ((1)/(n(n+2m)))=((1)/(2m)) @sum(j,1,2m) ((1)/(j))
+@forall(a∈(-1,1)) @sum(n,1,∞) ((1)/(n^(2)-a^(2)))=((1- pi a cot pi a)/(2a^(2)))
+@forall(a∈(0,∞)) @sum(n,0,∞) ((1)/((2n+1)^(2)+a^(2)))=((pi)/(4a)) tanh ((pi a)/(2))
+@forall(a∈(0,∞)) @sum(n,0,∞) ((1)/((2n+1)^(2)+a^(2)))=((pi)/(4a)) coth ((pi a)/(2))
+a_(n)= @sum(k,1,n) ((1)/(k(k+1))) ; @lim(n,∞) a_(n)=1
+P(x)= @prod(k,1,∞) (1-((x^(2))/(k^(2)))) ; @forall(x∈(0,1)) P(x)=((sin pi x)/(pi x))
+P(x)= @prod(k,1,∞) (1-((x^(2))/(k^(2)))) ; @forall(x∈(0,1)) P(x)=((sin x)/(x))
+P(x)= @prod(k,1,∞) (1-((x^(2))/(k^(2)))) ; P(((1)/(2)))=((2)/(pi))
+B(a,x)= @sum(n,0,∞) nCr(a,n) x^(n) ; @forall(x∈(-1,1)) B(2,x)=(1+x)^(2)
+B(a,x)= @sum(n,0,∞) nCr(a,n) x^(n) ; @forall(a) @forall(b) @forall(x∈(-1,1)) B(a,x)B(b,x)=B(a+b,x)
+B(a,x)= @sum(n,0,∞) nCr(a,n) x^(n) ; @forall(a) @forall(b) @forall(x∈(-1,1)) B(a,x)B(b,x)=B(ab,x)
+M(p,a,b)=(((a^(p)+b^(p))/(2)))^(1/p) ; @forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(p,0) M(p,a,b)= sqrt(ab)
+M(p,a,b)=(((a^(p)+b^(p))/(2)))^(1/p) ; @forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(p,∞) M(p,a,b)= max (a,b)
+M(p,a,b)=(((a^(p)+b^(p))/(2)))^(1/p) ; @forall(a∈(0,∞)) @forall(b∈(0,∞)) @lim(p,∞) M(p,a,b)=((a+b)/(2))
+S_(n)= @sum(k,1,n) a_(k) ; T_(n)= @sum(k,1,n) b_(k) ; @sum(i,1,n) @sum(j,1,n) a_(i)b_(j)=S_(n)T_(n)
+S_(n)= @sum(k,1,n) a_(k) ; @sum(k,1,n) (S_(k)-S_(k-1))=S_(n)
+S_(n)= @sum(k,1,n) a_(k) ; @sum(k,1,n) (S_(k)-S_(k-1))=S_(n+1)
+A_(n)=((1)/(n)) @sum(k,1,n) a_(k) ; (n+1)A_(n+1)-nA_(n)=a_(n+1)
+A_(n)=((1)/(n)) @sum(k,1,n) a_(k) ; (n+1)A_(n+1)-nA_(n)=a_(n)
+G_(n)= @prod(k,1,n) a_(k) ; ((G_(n+1))/(G_(n)))=a_(n+1)
+G_(n)= @prod(k,1,n) a_(k) ; ((G_(n+1))/(G_(n)))=a_(n)
+@sum(i,1,n) @sum(j,1,n) @sum(k,1,n) a_(ij)b_(jk)c_(ki)= @sum(i,1,n) @sum(j,1,n) @sum(k,1,n) b_(ij)c_(jk)a_(ki)
+@sum(i,1,n) @sum(j,1,n) @sum(k,1,n) a_(ij)b_(jk)c_(ki)= @sum(i,1,n) @sum(j,1,n) @sum(k,1,n) b_(ij)a_(jk)c_(ki)
+@sum(k,1,n) (a_(k)+b_(k))^(2)= @sum(k,1,n) a_(k)^(2)+2 @sum(k,1,n) a_(k)b_(k)+ @sum(k,1,n) b_(k)^(2)
+@sum(k,1,n) (a_(k)+b_(k))^(2)= @sum(k,1,n) a_(k)^(2)+ @sum(k,1,n) b_(k)^(2)
+@sum(k,1,n) ((a_(k))/(a_(k)))=n
+@sum(k,1,n) ((a_(k)+b_(k))/(c_(k)))= @sum(k,1,n) ((a_(k))/(c_(k)))+ @sum(k,1,n) ((b_(k))/(c_(k)))
+@sum(k,1,n) ((a_(k))/(b_(k)))=((@sum(k,1,n) a_(k))/(@sum(k,1,n) b_(k)))
+@sum(k,1,n) e^(a_(k)+c)=e^(c) @sum(k,1,n) e^(a_(k))
+@prod(k,1,n) (1+a_(k))=1+ @sum(k,1,n) a_(k)
+@sum(k,1,n) @sum(j,k,n) a_(j)= @sum(j,1,n) ja_(j)
+@sum(k,1,n) @sum(j,k,n) a_(j)= @sum(j,1,n) (n-j)a_(j)
+@sum(k,0,n) a_(2k)+ @sum(k,0,n) a_(2k+1)= @sum(k,0,2n+1) a_(k)
+@sum(k,0,n) a_(2k)+ @sum(k,0,n) a_(2k+1)= @sum(k,0,2n) a_(k)
+@sum(k,1,n) a_(k^(2))= @sum(k,1,n^(2)) a_(k)
+@sum(k,-n,n) a_(k)=a_0+ @sum(k,1,n) (a_(k)+a_(-k))
+@sum(k,-n,n) a_(k)=2 @sum(k,1,n) a_(k)+a_0
+@forall(n∈ℕ) @sum(k,1,n) a_(k)= @sum(k,1,n) a_(n+1-k)
+@forall(n∈ℕ) @sum(k,1,n) a_(k)= @sum(k,1,n) a_(n-k)
+@forall(m∈ℕ) @forall(n∈ℕ) @sum(i,1,m) @sum(j,1,n) a_(i)b_(j)= @sum(i,1,m) a_(i) @sum(j,1,n) b_(j)
+@forall(a) @limsup(n,∞) a sin ((n pi)/(2))= abs(a)
+@forall(a) @limsup(n,∞) a sin ((n pi)/(2))=a
+@limsup(n,∞) (((-1)^(n)n+1)/(n))=1
+@limsup(n,∞) (-1)^(n)n=∞
+@limsup(n,∞) ( sin ((n pi)/(2))+ cos ((n pi)/(2)))=1
+@limsup(n,∞) ( sin ((n pi)/(2))+ cos ((n pi)/(2)))= sqrt(2)
+@limsup(n,∞) sin n=1
+@limsup(k,∞) (1+(((-1)^(k))/(k)))^(k)=e
+@liminf(k,∞) (1+(((-1)^(k))/(k)))^(k)=((1)/(e))

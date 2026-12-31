@@ -653,9 +653,9 @@ impl Page<'_> {
         if own.iter().any(Vec::is_empty) {
             return None;
         }
-        self.grid(&own).into_iter().take(5).find(|at| {
+        self.grid(&own).into_iter().take(3).find(|at| {
             // 値の状態（数・±∞・振動）で比べる
-            let states = c.exprs.iter().map(|e| crate::expand::isolated(|| crate::limits_state::eval::of_expr(&self.at(at, e), self.params, crate::exact::DEFAULT_WORK / 5).0.ok())).collect::<Option<Vec<_>>>();
+            let states = c.exprs.iter().map(|e| crate::expand::isolated(|| crate::limits_state::eval::of_expr(&self.at(at, e), self.params, crate::exact::DEFAULT_WORK / 20).0.ok())).collect::<Option<Vec<_>>>();
             states.is_some_and(|s| s.windows(2).any(|p| crate::limits_state::same(&p[0], &p[1]) == Some(false)))
         }).map(|at| self.told(&at))
     }

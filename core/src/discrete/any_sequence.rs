@@ -366,6 +366,48 @@ fn from_one(l: &Expr, r: &Expr, whole: &[String], params: &Params) -> Option<(Ex
     Some((put(l, a, &one), put(r, a, &one), a.clone(), if a == p { q.clone() } else { p.clone() }))
 }
 
+/// 番号に ∀ を付けた $\forall n\in\mathbb N\ \sum_{k=1}^na_k=\sum_{k=1}^na_{n+1-k}$ が、どの数列でも成り立つか。決めていない数列が無い・決まらなければ None。
+/// 反例があれば、その文
+pub(crate) fn quantified(source: &str, params: &Params) -> Option<(bool, String)> {
+    use crate::parser::SetE;
+    if !source.trim_start().starts_with("@forall(") || !source.contains("_(") || !source.contains('=') || !["@sum(", "@prod(", "@sumset(", "@prodset("].iter().any(|w| source.contains(w)) {
+        return None;
+    }
+    let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    let (mut now, mut low, mut inner) = (&f, Vec::<(String, i64)>::new(), source.trim_start());
+    while let Formula::Quant { exists: false, var, range, body } = now {
+        let from = match range.as_deref()? {
+            SetE::Numbers('ℕ') => 1,
+            SetE::Inter(a, b) => match (&**a, &**b) {
+                (SetE::Numbers('ℤ'), SetE::Interval { lo: Expr::Num(v), hi, lo_open: false, .. }) if hi.infinity_sign() == Some(1) && v.fract() == 0.0 && (0.0..=1.0).contains(v) => *v as i64,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        low.push((var.clone(), from));
+        let head = inner.strip_prefix("@forall")?;
+        inner = head[crate::views::set_of_sets::matching(head)? + 1..].trim_start();
+        now = body;
+    }
+    let Formula::Chain(c) = now else { return None };
+    let ([l, r], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return None };
+    if mapped_index(source) || sequences(l, params).is_empty() && sequences(r, params).is_empty() {
+        return None;
+    }
+    let open = |e: &Expr| pairs(&crate::judge::induction::opened(e), params);
+    if let Some(found) = super::index_sums::shown_from(&open(l), &open(r), &low, params) {
+        return (!found.positive).then(|| (true, String::new()));
+    }
+    // 番号を 1 から入れた反例は、範囲の中にある
+    let space = crate::equation::Space::standard();
+    let settings = crate::views::Settings::default();
+    let row = row(&Row { source: inner, params, space: &space, view: crate::expand::view_box(), flat: true, coarse: false, draw: true, settings: &settings })?;
+    match row {
+        Shaped::Scene(s) => s.kind.split_once("（偽）。反例: ").map(|(_, at)| (false, at.to_string())),
+        _ => None,
+    }
+}
+
 /// 端の短い式の文
 fn plain(e: &Expr) -> String {
     match e {

@@ -473,10 +473,6 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         climbed = climbs.then_some(true).or_else(|| by_recurrence(&chain.exprs, &free, &whole, row.params)).or_else(|| from_the_first(&chain.exprs, &free, &whole, row.params).then_some(true));
         undecided = climbed.is_none();
     }
-    // 終わりの無い和・積と極限は、文字の範囲を補って（収束する範囲・正の数）
-    if undecided && kind.is_empty() && tried > 0 && ["∞", "@lim(", "@sumset(", "@prodset("].iter().any(|w| s.contains(w)) {
-        kind = ranged(&chain.exprs, &free, &whole, row.params).unwrap_or_default();
-    }
     // 約数の和・乗法的関数は、素数べきでの値で
     if undecided && kind.is_empty() && tried > 0 && whole.len() == free.len() && chain.exprs.windows(2).all(|p| crate::judge::arithmetic::same(&p[0], &p[1], &free, false, row.params)) {
         let names = free.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
@@ -516,8 +512,34 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     Ok(Shaped::Scene(Scene::new(kind)))
 }
 
+/// 終わりの無い和・積と極限の等式で、数を入れて調べただけの行の、文字の範囲（収束する範囲・正の数）を補った答え。
+/// ほかの道（[`crate::limits_state`]）が範囲を言えなかった後に使う
+pub(crate) fn ranged_row(source: &str, params: &Params) -> Option<String> {
+    let bare = outside_heads(source);
+    if !["∞", "@lim(", "@sumset(", "@prodset("].iter().any(|w| source.contains(w)) || !bare.contains('=') || bare.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;".contains(c)) {
+        return None;
+    }
+    let chains = crate::parser::parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    if chain.exprs.len() < 2 || chain.rels.iter().any(|r| *r != Rel::Eq) {
+        return None;
+    }
+    let mut free = Vec::new();
+    chain.exprs.iter().for_each(|e| e.collect_vars(&mut free));
+    let bound: Vec<String> = chain.exprs.iter().flat_map(super::moving::letters).collect();
+    free.retain(|n| !bound.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n));
+    free.sort();
+    free.dedup();
+    if free.is_empty() || !free.iter().all(|n| n.chars().count() == 1 || GREEK.contains(&n.as_str())) {
+        return None;
+    }
+    let letters: Vec<String> = free.iter().filter(|n| crate::equation::coord_index(n).is_none()).cloned().collect();
+    let whole = integers(&chain.exprs, &letters, &mut Vec::new());
+    ranged(&chain.exprs, &free, &whole, params)
+}
+
 /// 範囲を補って示せた等式の答え
-pub(super) fn ranged(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> Option<String> {
+fn ranged(sides: &[Expr], free: &[String], whole: &[String], params: &Params) -> Option<String> {
     let when = crate::expand::isolated(|| crate::judge::within_ranges(sides, free, whole, params))?;
     Some(format!("成り立つ（真）。どの {when} でも（文字を残した閉じた形が、両辺で同じ）"))
 }

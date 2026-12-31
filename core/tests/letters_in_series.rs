@@ -101,3 +101,14 @@ fn equations_and_unknown_maps_are_not_called_false() {
         assert!(!got.contains("（真）") && !got.contains("（偽）"), "{row}: {got}");
     }
 }
+
+/// 集合の列の上極限は、数の列の定義の式と取り違えない
+#[test]
+fn limits_of_sets_are_not_limits_of_numbers() {
+    let got = alone("A_(n)=[0,1+((1)/(n))) ; @limsup(n,∞) A_(n)= @liminf(n,∞) A_(n)");
+    assert!(got.contains("（真）"), "{got}");
+    let got = alone("@limsup(n,∞) A_(n)= @liminf(n,∞) A_(n)");
+    assert!(!got.contains("（真）") && !got.contains("（偽）"), "{got}");
+    let got = alone("@limsup(n,∞) a_(n)= @liminf(n,∞) a_(n)");
+    assert!(got.contains("（偽）") && got.contains("(−1)^n"), "{got}");
+}

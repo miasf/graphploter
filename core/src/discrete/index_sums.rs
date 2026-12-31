@@ -736,6 +736,16 @@ pub(crate) struct Shown {
     pub positive: bool,
     /// 両辺の対数で比べたか
     pub product: bool,
+    /// 使った番号の条件（どれも 0 以上）
+    given: Vec<Lin>,
+}
+
+/// 番号の文字が、それぞれ `low` の数以上のどの整数でも、[`shown`] の条件（端が逆順でない）を満たすとき
+pub(super) fn shown_from(l: &Expr, r: &Expr, low: &[(String, i64)], params: &Params) -> Option<Shown> {
+    let found = shown(l, r, params)?;
+    let range: Vec<Lin> = low.iter().map(|(n, k)| Lin::letter(n).plus(-k)).collect();
+    let safe = found.given.iter().all(|g| Lin::number(-1).minus(g).is_some_and(|less| empty(&[range.as_slice(), &[less]].concat())));
+    safe.then_some(found)
 }
 
 /// 両辺が、どの数列でも、端が逆順でないどの番号でも等しいと示せるか
@@ -835,7 +845,7 @@ pub(crate) fn shown(l: &Expr, r: &Expr, params: &Params) -> Option<Shown> {
             return None;
         }
     }
-    Some(Shown { positive: reader.positive.get(), product })
+    Some(Shown { positive: reader.positive.get(), product, given })
 }
 
 /// 合同式のある文字を、余りごとに分けて
