@@ -62,6 +62,7 @@ mod sequences;
 mod stirling;
 
 mod families;
+pub(crate) mod kinks;
 mod moving_ends;
 mod arguments;
 mod exponents;
@@ -764,6 +765,10 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note("積分の中身が跳ぶ点では、その積分は微分できません");
         return Some((Answer::Known(false, vec![at]), reached()));
     }
+    if let Some(at) = crate::expand::isolated(|| kinks::broken(f, params)) {
+        crate::expand::add_note("折れ目の左右で導関数が違うので、その点では微分できません");
+        return Some((Answer::Known(false, vec![at]), reached()));
+    }
     // 幅が 1 の範囲の整数・代入で消える文字
     if let Some(g) = unique::simpler(f, params) {
         if g == Formula::True {
@@ -820,10 +825,12 @@ fn names_in(f: &Formula, out: &mut Vec<String>) {
 }
 
 /// 書き直しと、それで決まったときの注、倍精度に収まらない桁のある文を受けないか
-const SIMPLER: [(Simpler, &str, bool); 18] = [
+const SIMPLER: [(Simpler, &str, bool); 20] = [
     (reciprocals, "cot・sec・csc を、cos と sin の比に直して比べました", false),
     (inverse_hyperbolic, "arsinh・arcosh・artanh を、対数の式に直して比べました", false),
     (moving_ends::opened, moving_ends::WHY, true),
+    (kinks::split, kinks::WHY, true),
+    (kinks::parted, kinks::WHY, true),
     (exponents::logarithm, exponents::LOGS, true),
     (scaled::ratio, scaled::WHY, true),
     (larger::split, larger::WHY, true),

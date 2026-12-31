@@ -923,6 +923,17 @@ fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Orde
             return equal;
         }
     }
+    // 折れ目で区切った積分の和（$\int_{-\infty}^\infty f\,dx$、$f$ は場合分け）
+    if let Some([l, r]) = &link.exact {
+        let cut = [l, r].map(|e| crate::judge::kinks::areas(e, params));
+        if cut.iter().any(Option::is_some) {
+            let [p, q] = [(&cut[0], l), (&cut[1], r)].map(|(c, e)| plain_term(c.as_ref().unwrap_or(e), params));
+            let gap = p.zip(q).map(|(p, q)| crate::exact::term::sub(p, q));
+            if gap.is_some_and(|gap| gap.is_zero() || crate::limits_state::shown_zero(&gap)) {
+                return equal;
+            }
+        }
+    }
     let value = |text: &str| if let crate::exact::Outcome::Found(t) = crate::exact::evaluate(text, params).outcome { Some(t) } else { None };
     // 閉じた形の無い側は、書いたままの式で
     let side = |k: usize, text: &str| value(text).or_else(|| {
@@ -932,6 +943,11 @@ fn by_values(link: &Link, params: &Params, a: C, b: C) -> Option<(std::cmp::Orde
     let gap = crate::exact::term::sub(side(0, &link.l_text)?, side(1, &link.r_text)?);
     let shown = if path { crate::exact::vanish::vanishes(&gap) } else { gap.is_zero() || crate::limits_state::shown_zero(&gap) };
     if shown { equal } else { None }
+}
+
+/// 式の厳密な値（仕事の上限つき）
+fn plain_term(e: &Expr, params: &Params) -> Option<crate::exact::term::Term> {
+    crate::exact::with_work_limit(RECHECK_WORK, || crate::exact::convert::Converter::new(&crate::expand::current_defs(), params).term(e).ok()).0
 }
 
 /// 標本からの値の入った両辺（探した最大・見積もった極限）を、書いた式のまま、厳密の道だけで比べる

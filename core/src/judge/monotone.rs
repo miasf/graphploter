@@ -31,6 +31,18 @@ pub(super) fn told(f: &Formula, params: &Params) -> Option<bool> {
     }
 }
 
+/// どこでも連続と、形から分かるか: 滑らかな式と、その絶対値の和・差・積・自然数乗
+fn continuous(e: &Expr, v: &str, params: &Params) -> bool {
+    let go = |e: &Expr| continuous(e, v, params);
+    match e {
+        Expr::Call(Func::Abs, a) => a.iter().all(go),
+        Expr::Neg(a) => go(a),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => go(a) && go(b),
+        Expr::Bin(BinOp::Pow, a, k) if matches!(**k, Expr::Num(k) if k >= 0.0 && k.fract() == 0.0) => go(a),
+        _ => smooth(e, v, None, params),
+    }
+}
+
 /// 全体のどこでも微分できると、形から分かるか。割る式・対数の中は、符号の文で確かめる
 pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -> bool {
     let go = |e: &Expr| smooth(e, v, range, params);
@@ -62,7 +74,8 @@ pub(super) fn smooth(e: &Expr, v: &str, range: Option<&SetE>, params: &Params) -
                 let part = Expr::Binder { op: op.clone(), var: var.clone(), args: vec![lo.clone(), hi.clone()], body: body.clone() };
                 !body.uses_var(v) && matches!(crate::expand::expand(&part, params), Ok(Expr::Num(n)) if n.is_finite())
             };
-            smooth(body, var, None, params)
+            // 上端で微分できるには、中身は連続なら足りる（$\int_0^x|t-1|dt$）
+            continuous(body, var, params)
                 && go(body)
                 && (fixed(&args[0]) || go(&args[0])) && (fixed(&args[1]) || go(&args[1]))
                 && (!fixed(&args[0]) || settled(&args[0], &Expr::Num(0.0))) && (!fixed(&args[1]) || settled(&Expr::Num(0.0), &args[1]))

@@ -5,6 +5,7 @@
 //! $E(-x)=-E(x)$ のような積分どうしの等式は、[`super::signs`] が、差の導関数と 1 点の値から決める。
 
 use crate::eval::Params;
+use crate::functions::Func;
 use crate::parser::{BinOp, Expr, Formula, SetE};
 use crate::views::leibniz;
 
@@ -15,14 +16,19 @@ pub(super) fn opened(f: &Formula, params: &Params) -> Option<Formula> {
     let g = f.rewrite_exprs(&|e| {
         // 開く積分が、どれも滑らかか
         let _ = e.rewrite(&|n| {
-            let (v, inside) = match n {
-                Expr::Binder { op, var, body, .. } if op == "diff" => (var.clone(), leibniz::inlined(body, 0)),
-                Expr::Apply { name, primes, .. } if *primes > 0 => leibniz::defined(name).map(|(v, b)| (v, leibniz::inlined(&b, 0)))?,
+            let (v, inside, order) = match n {
+                Expr::Binder { op, var, body, .. } if op == "diff" => (var.clone(), leibniz::inlined(body, 0), 1),
+                Expr::Apply { name, primes, .. } if *primes > 0 => leibniz::defined(name).map(|(v, b)| (v, leibniz::inlined(&b, 0), usize::from(*primes)))?,
                 _ => return None,
             };
             if leibniz::integral(&inside) && !leibniz::laid(&inside, params).is_some_and(|g| super::monotone::smooth(&g, &v, None, params)) {
                 refused.set(true);
             }
+            // 折れる中身の積分は、1 回だけ微分できる
+            let _ = inside.rewrite(&|x| {
+                refused.set(refused.get() || order > 1 && matches!(x, Expr::Call(Func::Abs, _)));
+                None
+            });
             None
         });
         let new = leibniz::opened(e, params).filter(|_| !refused.get())?;

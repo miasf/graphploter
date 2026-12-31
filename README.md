@@ -2469,6 +2469,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **端の動く積分の文** $\forall x\in\mathbb R\ \frac d{dx}\int_0^xf(t)\,dt=f(x)$（`core/src/judge/moving_ends.rs`・`signs.rs`）: $E(x)=\int_0^xe^{-t^2}dt$・$\Phi(x)=\frac1{\sqrt{2\pi}}\int_{-\infty}^xe^{-t^2/2}dt$ のように積分で決めた関数の
     $E'(x)=e^{-x^2}$・$E(-x)=-E(x)$・$\Phi(-x)=1-\Phi(x)$・$\lim_{x\to\infty}\Phi(x)=1$・$\operatorname{erf}x=\frac2{\sqrt\pi}\int_0^xe^{-t^2}dt$ を、導関数と 1 点の値から決める。
     中身が跳ぶ点では、その積分は微分できない。$\frac d{dx}\int_0^x\lfloor t\rfloor dt=\lfloor x\rfloor$ は $x=0$ を反例に偽
+  - **折れ目のある関数の文**（$|u|$・$\operatorname{sgn}u$・場合分け。`core/src/judge/kinks.rs`）: $\forall x\ne0\ \frac d{dx}|x|=\frac x{|x|}$・$\forall x\ \frac d{dx}(x|x|)=2|x|$ は、折れ目で範囲を分けて式のまま比べる。
+    左右の導関数が違う点が範囲に入れば、その点を反例に偽。定積分 $\int_{-\pi}^\pi\operatorname{sgn}(x)\sin nx\,dx$・$\int_{-\infty}^\infty f\,dx$（$f$ は $|x|\le1$ などの条件で決めた密度）も、折れ目で区切った積分の和にして比べる
   - **端で発散する積分** $\int_0^1\frac{dt}{\sqrt{t(1-t)}}=\pi$・$\int_a^b(t-a)^p(b-t)^qdt$ は、ガンマ関数の閉じた形で比べる（`core/src/exact/special_integrals.rs`）。閉じた形が無く、端の近くの丸めで桁が足りないときは、少しの差で偽とせず「決められません」と答える
     （$\frac d{dt}\int_t^{2t}x^2\,dx = 7t^2$。スライダー $t=2$ なら 28）
   - **複素積分**（文書 6 の Z1）: $dz$ の積分で、積分記号の下に複素平面の経路を書くと $\int_C f(z)\,dz = \int_a^b f(\gamma(t))\,\gamma'(t)\,dt$ を計算する

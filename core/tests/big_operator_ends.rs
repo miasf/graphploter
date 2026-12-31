@@ -68,6 +68,12 @@ fn statements_about_sequences_and_dots() {
         let got = said(&rows);
         assert!(got.contains(want), "{rows:?}: {got}");
     }
+    // 漸化式の n は、初項の番号から（n = −1 の空の和 0 を、B₀ = 1 と比べない）
+    let bell = "B_(n)=((1)/(e)) @sum(k,0,∞) ((k^(n))/(k!))";
+    let same = said(&["B_(0)=1", bell, "B_(n+1)=@sum(k,0,n) nCr(n,k) B_(k)"]);
+    assert!(same.contains("同じ") && !same.contains("違う"), "{same}");
+    let other = said(&["B_(0)=1", bell, "B_(n+1)=@sum(k,0,n) B_(k)"]);
+    assert!(other.contains("違う数列"), "{other}");
     // 端・中身に文字のある積分と微分、不定積分の等式（右辺を微分して比べる）
     for (row, want) in [
         ("@int(x,a,b)(x)=(b^2-a^2)/2", "成り立つ（真）"),
