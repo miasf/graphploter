@@ -4435,7 +4435,9 @@ fn plot_body(
             if expand::approximate() {
                 k.push_str("（積分は近似）");
             }
-            for n in expand::notes() {
+            // 図の種類が「恒等式」と言う行に、同じことの注を重ねない
+            let told = k.contains("恒等式:");
+            for n in expand::notes().into_iter().filter(|n| !told || !n.ends_with("恒等式です")) {
                 k.push_str(&format!("（{n}）"));
             }
             if !section_note.is_empty() {
