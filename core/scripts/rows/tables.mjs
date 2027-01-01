@@ -113,6 +113,8 @@ const TABLES = {
     const [want, text] = c[0].split(' | ')
     return [{ want, rows: semi(text), how: `${SHEET} value` }]
   },
+  'unseen.tsv': numbered(`${SHEET} value`, sliders),
+  'unseen_second.tsv': numbered(`${SHEET} value`, sliders),
   'wrapped_definitions.txt': (c) => {
     const [rows, want] = c[0].split(' ⇒ ')
     return [{ want: `=${want}`, rows: two(rows), how: `${SETS} value` }]
