@@ -667,7 +667,7 @@
 計量と曲率	真	g_(ij)g^(jk)= @cdiff(ki)
 計量と曲率	次元	g_(ij)g^(ij)=3
 計量と曲率	真	g_(ij)g^(ij)=n
-直交座標	次元	@cdiff(ii) =4
+直交座標	偽	@cdiff(ii) =4
 直交座標	真	@cdiff(ii) =n
 計量と曲率	真	@diff(k) g=gg^(ij) @diff(k) g_(ij)
 計量と曲率	偽	@diff(k) g=g^(ij) @diff(k) g_(ij)
