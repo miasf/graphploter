@@ -161,3 +161,14 @@ fn systems_and_polar_rows_stay() {
     let k = kind(&["f(r,theta)=r^(3) cos(2 theta)+r", "@lap f=5r cos(2 theta)+((1)/(r))"]);
     assert!(k.contains("（真）"), "{k}");
 }
+
+/// 画面は y(x)=… の行を 2 つの形で渡す。決めていない f の ∂f/∂x は 0 ではない
+#[test]
+fn rows_as_the_screen_sends_them() {
+    let y = ["y=Ce^(-x)+x-1", "y(x)=Ce^(-x)+x-1"];
+    for (row, want) in [("y'+y=x", 'T'), ("y'+y=x-1", 'F'), ("y(0)=C-1", 'T'), ("y(0)=C+1", 'F')] {
+        let k = kind(&[y[0], y[1], row]);
+        assert_eq!(truth(&k), want, "{row}: {k}");
+    }
+    assert!(kind(&["P= @diff(x) f"]).contains("関数 f が決まっていません"));
+}

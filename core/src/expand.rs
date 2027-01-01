@@ -4955,8 +4955,8 @@ impl<'a> Expander<'a> {
                 };
                 // 読めない定義の行の名前を、x によらない文字とみなして 0 にしない（文書 32 の 1 章の 36 番）
                 if let Expr::Var(n) = &**body {
-                    // 決めていない関数 u の ∂u/∂x も（u, v は媒介変数の名前でもあるので、名前の誤りにならない）
-                    if matches!(n.as_str(), "u" | "v") && n != var && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) {
+                    // 決めていない関数 u・f の ∂u/∂x も（u, v は媒介変数の名前でもあるので、名前の誤りにならない）
+                    if matches!(n.as_str(), "u" | "v" | "f" | "g" | "h") && n != var && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) {
                         return Err(format!("関数 {n} が決まっていません（{n}(x, y) = … の行を足してください）"));
                     }
                     if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {
