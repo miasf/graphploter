@@ -26,6 +26,29 @@ fn number(e: &Expr, at: &[(String, f64)], params: &crate::eval::Params) -> Optio
     (out[0].re.is_finite() && out[0].im.abs() < 1e-9).then_some(out[0].re)
 }
 
+/// 決めた関数の合成を式で書いた行 $(f\circ g)(x)=x^2$（右辺は $x$ の式で、$x$ だけ・数だけではない）が、恒等式でないときの注
+fn composed(s: &str, l: &Expr, r: &Expr, params: &crate::eval::Params) -> Option<String> {
+    let (left, _) = s.split_once('=')?;
+    let left: String = left.chars().filter(|c| !c.is_whitespace()).collect();
+    let free = ["x".to_string()];
+    let plain = |e: &Expr| {
+        let mut v = Vec::new();
+        e.collect_vars(&mut v);
+        v.retain(|v| !crate::expand::is_defined(v));
+        v.iter().all(|v| v == "x") && e.uses_var("x")
+    };
+    if !left.starts_with('(') || !left.ends_with(")(x)") || !left.contains('∘') || matches!(r, Expr::Var(_)) || applied(r) || !plain(r) || params.contains_key("x") {
+        return None;
+    }
+    let open = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().filter(|e| !matches!(e, Expr::Tuple(_) | Expr::Matrix { .. } | Expr::List(..)));
+    let (l, r) = (open(l)?, open(r)?);
+    [1.0, 2.0, 0.5, -1.0, 3.0].into_iter().find_map(|x| {
+        let at = [(free[0].clone(), x)];
+        let gap = number(&l, &at, params)? - number(&r, &at, params)?;
+        (gap.abs() > 1e-6).then(|| format!("恒等式としては偽: x = {} で 左 − 右 = {}。図は、成り立つ点", crate::critical::num_text(x), crate::critical::num_text(gap)))
+    })
+}
+
 pub(super) fn row(row: &Row) -> Result<Shaped, String> {
     note(row);
     Ok(Shaped::No)
@@ -40,7 +63,14 @@ fn note(row: &Row) -> Option<()> {
     let names = crate::expand::names();
     let read = |t: &str| crate::parser::parse_with(t.trim(), &names).ok();
     let (l, r) = (read(l)?, read(r)?);
-    if !applied(&l) || !applied(&r) || crate::expand::definition_line(&l).is_some() {
+    if crate::expand::definition_line(&l).is_some() {
+        return None;
+    }
+    if let Some(n) = composed(s, &l, &r, row.params) {
+        crate::expand::add_note(&n);
+        return Some(());
+    }
+    if !applied(&l) || !applied(&r) {
         return None;
     }
     let letters = |e: &Expr| {

@@ -139,7 +139,8 @@ fn full_kind(plot: &Plot) -> String {
 
 /// 真偽を言っていない、等式・不等式の図の種類か
 fn undecided_picture(k: &str) -> bool {
-    ["陰関数", "不等式の領域", "常微分方程式の解曲線"].iter().any(|w| k.starts_with(w)) && !k.contains("（真）") && !k.contains("（偽）") && !k.contains("の解です") && !k.contains("の解ではありません") && !crate::expand::noted(&|n| n.contains("（真）") || n.contains("偽") || n.contains("恒等式") || n.contains("の解"))
+    ["陰関数", "不等式の領域", "常微分方程式の解曲線", "時間発展"].iter().any(|w| k.starts_with(w)) && !k.contains("（真）") && !k.contains("（偽）") && !k.contains("の解です") && !k.contains("の解ではありません") && !crate::expand::noted(&|n| n.contains("（真）") || n.contains("偽") || n.contains("恒等式") || n.contains("の解"))
+        || k.contains(" の定義（") && !k.contains("数列の点") && !k.contains(['真', '偽'])
         || k.contains("の定義（数列の点") && !k.contains("（真）") && !k.contains("とは違う数列")
 }
 
@@ -168,8 +169,9 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     INSIDE.with(|i| i.set(true));
     let mut aside: Vec<String> = Vec::new();
     let (found, ..) = crate::expand::recorded(|| {
-        let found = alternatives(&given.src, &given.row, params).into_iter().filter(|f| !pictured || f.drawn).find_map(|f| {
-            let Form { src, row, why, values, either, keep, misread, .. } = f;
+        const TEN: &str = "（底 10 と読むと、成り立ちません）";
+        let found = alternatives(&given.src, &given.row, params).into_iter().map(|f| Form { why: if said_false { f.why } else { f.why.replace(TEN, "") }, ..f }).filter(|f| !pictured || f.drawn).find_map(|f| {
+            let Form { src, row, why, values, either, keep, misread, contrary, .. } = f;
             let more: Params;
             let params = if values.is_empty() {
                 params
@@ -193,7 +195,11 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
                     _ => (sure, keep, why),
                 };
                 // 元の読みが誤りだった行は、偽の答えも
-                let refuted = (either && refused || misread) && (k.starts_with("成り立たない（偽）") || k.starts_with("一般には成り立たない（偽）") || crate::expand::noted(&|n| n.contains("としては偽")));
+                let refuted = (either && refused || misread && !said_false) && (k.starts_with("成り立たない（偽）") || k.starts_with("一般には成り立たない（偽）") || crate::expand::noted(&|n| n.contains("としては偽")));
+                let (refuted, why) = match contrary {
+                    Some(t) if keep && k.starts_with("成り立たない（偽）") => (true, t),
+                    _ => (refuted, why),
+                };
                 (sure || open || refuted).then(|| (k, crate::expand::notes(), why, plot, keep))
             })
         });
@@ -213,7 +219,10 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         return read;
     };
     if keep && !refused {
-        // 図は元のまま
+        // 図は元のまま。条件を見ない「恒等式としては偽」は、上の行の条件の下の答えと並べない
+        let kept: Vec<String> = crate::expand::notes().into_iter().filter(|n| !n.contains("恒等式としては偽")).collect();
+        crate::expand::clear_notes();
+        kept.iter().for_each(|n| crate::expand::add_note(n));
         crate::expand::add_note(&why);
         return read;
     }

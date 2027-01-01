@@ -60,6 +60,21 @@ pub(super) fn ranges(lines: &[&str], own: &str, names: &[String]) -> Vec<String>
     lines.iter().filter(|l| l.trim() != own).filter(range).map(|l| l.trim().to_string()).collect()
 }
 
+/// 読む段が ∀ の文に直した後の行（$\varphi(2n)=\varphi(n)$ → `@forall(n∈ℕ) …`）が束縛する文字も、選んだ元の値にしない。
+/// 直す前の文だけを見ていると、$n\in\mathbb N$ で選んだ $n=1$ だけを比べて「真」と答える
+pub(crate) fn rebound(src: &str, rows: &[String]) {
+    let Some(own) = rows.first().filter(|r| src.contains('∈') && r.contains('@')) else { return };
+    let Some(s) = Scan::new(own.trim()) else { return };
+    LOOSE.with(|l| {
+        let mut l = l.borrow_mut();
+        for n in bound(&s, |o| matches!(o, "forall" | "exists" | "unique")) {
+            if !l.contains(&n) {
+                l.push(n);
+            }
+        }
+    });
+}
+
 /// 描く行を見て、選んだ元の値にしない文字と、∀ の文を決める
 pub(crate) fn open(src: &str, rows: &[String], params: &Params) {
     // 定義だけでもう一度呼ばれたときは、覚えたまま

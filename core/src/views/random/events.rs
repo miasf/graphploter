@@ -8,7 +8,7 @@
 //! - 違う: 与えた確率だけでは決まらない。間の範囲を言って断る
 //! - 満たす $p$ が無い: 与えた確率どうしが合わないと言って断る
 //!
-//! 事象の書き方は $A^c$・$\overline A$・$\neg A$・$\cap$・$\land$・カンマ・$\cup$・$\lor$・$\setminus$。独立 $A\perp B$ と、排反 $A\cap B=\varnothing$ の行も条件になる。
+//! 事象の書き方は $A^c$・$\overline A$・$\neg A$・$\cap$・$\land$・カンマ・$\cup$・$\lor$・$\setminus$。独立 $A\perp B$（「$A$ と $B$ は独立」）と、排反 $A\cap B=\varnothing$ の行も条件になる。
 //! $H_1,\dots,H_k$ のように番号だけ違う事象の確率の和がちょうど 1 なら、全体を分ける排反な事象とみて、そう書く（ベイズの定理の教科書の書き方）。
 //!
 //! 引き受けるのは、$P$ と事象の名前をほかの行で決めていなくて、確率を与えた行が 2 つ以上（か、条件つき・積の確率）あるときだけ。
@@ -210,6 +210,12 @@ fn facts(line: &str, names: &mut Vec<String>, params: &Params) -> Option<Vec<Fac
     if line.contains(['∼', '⇔', '⇒', '≠', '<', '>', '≤', '≥', '∀', '∃', '⦃']) {
         return None;
     }
+    // 「A と B は独立」・「A, B は独立」
+    if let Some(two) = line.strip_suffix("は独立").or_else(|| line.strip_suffix("は互いに独立")) {
+        let parts: Vec<&str> = two.split(['と', ',', '、']).map(str::trim).collect();
+        let [a, b] = parts.as_slice() else { return None };
+        return Some(vec![Fact::Apart(event(a, names)?, event(b, names)?)]);
+    }
     if let Some((a, b)) = line.split_once('⟂') {
         return Some(vec![Fact::Apart(event(a, names)?, event(b, names)?)]);
     }
@@ -229,6 +235,9 @@ fn facts(line: &str, names: &mut Vec<String>, params: &Params) -> Option<Vec<Fac
 
 /// 1 行に並べた条件 `P(A)=0.3, P(B)=0.5` を 1 つずつに
 fn separate(line: &str) -> Vec<String> {
+    if line.contains("独立") {
+        return vec![line.to_string()];
+    }
     split_outside(line, ',').map_or_else(|| vec![line.to_string()], |v| v.into_iter().map(|a| a.text).collect())
 }
 

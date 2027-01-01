@@ -110,7 +110,7 @@ fn sqrt(t: Term) -> Term {
 }
 
 /// 実数の値（f64。並べる・比べるため）
-pub(super) fn approx(t: &Term) -> Option<f64> {
+pub(crate) fn approx(t: &Term) -> Option<f64> {
     let b = ball::value(t, 64).ok()?;
     let (re, im) = b.to_f64();
     (im.abs() <= 1e-12 * (1.0 + re.abs())).then_some(re)
@@ -1413,6 +1413,15 @@ pub(crate) fn points_latex(points: &[Term], st: &super::latex::Style) -> String 
     parts.into_iter().map(|p| p.1).collect::<Vec<_>>().join(",\\ ")
 }
 
+/// 実数の解の無い、有理数の係数の多項式の方程式 $x^2+4x+13=0$ の、複素数の解を添えた LaTeX
+fn complex_latex(l: &Term, r: &Term, x: &str, budget: &Budget, st: &super::latex::Style) -> Option<String> {
+    super::poly::to_poly(&add(vec![l.clone(), neg(r.clone())]), x).filter(|p| p.deg() >= 1)?;
+    let roots = super::complex::solve_z(l, r, x, budget).ok().flatten()?;
+    // 実数の解（定義域から外れたもの）が混ざるときは言わない
+    let unreal = |t: &Term| term::re_im(t).is_some_and(|(_, im)| sign(&im).is_some_and(|s| s != 0));
+    (!roots.is_empty() && roots.iter().all(unreal)).then(|| format!("\\text{{実数の解はありません。複素数の解は }}{}", super::complex::roots_latex(x, &roots, st)))
+}
+
 /// 1 変数の方程式の解の LaTeX（`x = …`）
 pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> String {
     // θ などの文字は \theta と書く
@@ -1628,6 +1637,22 @@ impl Range {
     }
 }
 
+/// $\nabla f=\mathbf 0$（$f$ は決めた関数）を、成分ごとの方程式に
+fn gradient_zero(source: &str, chains: &[crate::parser::Chain], params: &crate::eval::Params) -> Option<Vec<crate::parser::Chain>> {
+    use crate::parser::{Chain, Expr, Rel};
+    if !source.trim_start().starts_with("@grad") || !source.contains('(') && !source.contains('0') {
+        return None;
+    }
+    let [c] = chains else { return None };
+    let ([l, r], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return None };
+    let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
+    if !zero(r) && !matches!(r, Expr::Tuple(v) if v.iter().all(zero)) {
+        return None;
+    }
+    let Expr::Tuple(parts) = crate::expand::isolated(|| crate::expand::expand(l, params)).ok()? else { return None };
+    Some(parts.into_iter().filter(|p| !zero(p)).map(|p| Chain { exprs: vec![p, Expr::Num(0.0)], rels: vec![Rel::Eq], pos: vec![0; 2] }).collect())
+}
+
 /// 方程式の行（`x^2 = 2`・連立 `x^2 + y^2 = 1, y = x`）なら、その解の答え。方程式の行でなければ None
 pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) -> Option<super::Report> {
     use super::{latex, Outcome, Report};
@@ -1642,7 +1667,11 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
         Some((equation, range)) => (equation, Some(range)),
         None => (whole, None),
     };
-    let chains = crate::parser::parse_system_with(source, &names).ok()?;
+    let mut chains = crate::parser::parse_system_with(source, &names).ok()?;
+    // 決めた多項式の停留点 ∇f=0 は、偏導関数の連立方程式
+    if let Some(each) = gradient_zero(source, &chains, params) {
+        chains = each;
+    }
     // 導関数のある式（dx/dt・x″）は、微分方程式
     if chains.iter().flat_map(|c| &c.exprs).any(|e| !super::ode::to_prime(e).primes().is_empty()) {
         return None;
@@ -1680,6 +1709,15 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
             }
             // 文字 z の方程式は、複素数の解を全部出す（1 の累乗根など。文書 8 の CF0）
             if x == "z" {
+                // |z+1|=2|z−2| は曲線。実数の解だけを並べない
+                let [a, b] = chains[0].exprs.as_slice() else { return Ok(None) };
+                if crate::equation::flat_view() && (crate::first_sight::plane_loci::planar(a) || crate::first_sight::plane_loci::planar(b)) {
+                    let Some(latex) = crate::first_sight::plane_loci::locus(a, b) else { return Ok(None) };
+                    rep.latex = latex;
+                    rep.rules.push("z = x + yi と置いて、x と y の 2 次式に開いた");
+                    rep.outcome = Outcome::Found(Term::List(Vec::new()));
+                    return Ok(Some(rep));
+                }
                 if let Some(roots) = super::complex::solve_z(l, r, x, &budget)? {
                     rep.latex = super::complex::roots_latex(x, &roots, &st);
                     rep.rules.push("z の方程式の複素数の解を求め、元の式に入れて確かめた");
@@ -1741,6 +1779,12 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
                 rep.rules.push("範囲に入る解だけを残した");
             }
             rep.latex = solutions_latex(x, &s, &st);
+            if s.is_empty() && matches!(x.as_str(), "x" | "t") {
+                if let Some(t) = complex_latex(l, r, x, &budget, &st) {
+                    rep.latex = t;
+                    rep.rules.push("実数の解が無いので、複素数の解も求めた");
+                }
+            }
             rep.rules.push("方程式を解き、解を元の式に入れて確かめた");
             rep.outcome = Outcome::Found(Term::List(s.points.clone()));
             return Ok(Some(rep));

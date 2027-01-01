@@ -4,6 +4,7 @@
 //! - $\int_a^be^{-ct^2}dt=\frac12\sqrt{\frac\pi c}\left(\operatorname{erf}(\sqrt c\,b)-\operatorname{erf}(\sqrt c\,a)\right)$（$c>0$。端は ±∞ でもよい）
 //! - $\int_a^b\frac{\ln(1-ct)}tdt=\operatorname{Li}_2(ca)-\operatorname{Li}_2(cb)$（$ca,cb\le1$）
 //! - $\int_0^\infty\frac{x^{s-1}}{e^{cx}-1}dx=\Gamma(s)\zeta(s)c^{-s}$・$\int_0^\infty\frac{\ln x}{x^2+c}dx=\frac{\pi\ln c}{4\sqrt c}$・$\sum\binom{2k}kr^k=\frac1{\sqrt{1-4r}}$
+//! - $\int_0^{\pi/2}\ln\sin x\,dx=-\frac\pi2\ln2$・$\int_0^\pi\ln(p+q\cos x)\,dx=\pi\ln\frac{p+\sqrt{p^2-q^2}}2$（[`log_trig`]）
 //! - $\int_a^b(t-a)^p(b-t)^qdt=(b-a)^{p+q+1}\frac{\Gamma(p+1)\Gamma(q+1)}{\Gamma(p+q+2)}$（$p,q>-1$ の分数。$\int_0^1\frac{dt}{\sqrt{t(1-t)}}=\pi$）
 //! - $0^{ck+d}$ の入った級数は、指数が 0 の項だけ（べき級数の中心での値 $J_0(0)=1$）
 //! - $\sum_{k\ge1}\frac{r^k}{k^s}=\operatorname{Li}_s(r)$（$\lvert r\rvert\le1$ の実数、$s\ge2$）
@@ -203,6 +204,89 @@ fn symmetric_logarithm(f: &Term, x: &str, a: &End, b: &End) -> Option<Term> {
     Some(mul(vec![front, pow(c2.clone(), Term::int(-1)), Term::rat(1, 4), Term::Atom(Atom::Pi), call(Func::Ln, vec![c.clone()]), pow(c, Term::rat(-1, 2))]))
 }
 
+/// 対数の中が三角関数の定積分:
+///
+/// | 中身 | 範囲 | 値 |
+/// |---|---|---|
+/// | $\ln(p+q\cos x)$（$p\ge\lvert q\rvert$） | $[0,\pi]$・$[0,2\pi]$ | $\pi\ln\frac{p+\sqrt{p^2-q^2}}2$・その 2 倍 |
+/// | $\ln(q\sin x)$（$q>0$） | $[0,\frac\pi2]$・$[0,\pi]$ | $\frac\pi2\ln\frac q2$・$\pi\ln\frac q2$ |
+/// | $\ln(q\cos x)$ | $[0,\frac\pi2]$・$[-\frac\pi2,\frac\pi2]$ | 同じ |
+/// | $\ln\tan x$ | $[0,\frac\pi2]$ | $0$ |
+/// | $\ln(1+\tan x)$ | $[0,\frac\pi4]$ | $\frac\pi8\ln2$ |
+///
+/// 中の絶対値は付いていてもよい
+fn log_trig(f: &Term, x: &str, a: &End, b: &End) -> Option<Term> {
+    if let Term::Add(v) = f {
+        return v.iter().map(|t| log_trig(t, x, a, b)).collect::<Option<Vec<_>>>().map(add);
+    }
+    let (End::At(a), End::At(b)) = (a, b) else { return None };
+    let (front, moving) = split(f, x);
+    let [Term::Fn(f @ (Func::Ln | Func::Log10), v)] = moving.as_slice() else { return None };
+    let inside = match v.as_slice() {
+        [Term::Fn(Func::Abs, w)] => w.first()?,
+        [w] => w,
+        _ => return None,
+    };
+    let own = Term::Sym(x.into());
+    let wave = |g: Func| Term::Fn(g, vec![own.clone()]);
+    // 中身を p + q·g(x) に
+    let parts = if let Term::Add(v) = inside { v.clone() } else { vec![inside.clone()] };
+    let (mut p, mut q, mut which) = (Term::zero(), Term::zero(), None);
+    for t in parts {
+        if !solve::contains(&t, x) {
+            p = add(vec![p, t]);
+            continue;
+        }
+        let (c, rest) = split(&t, x);
+        // tan を sin/cos で持つ式も
+        let tangent = rest.len() == 2 && rest.contains(&wave(Func::Sin)) && rest.contains(&pow(wave(Func::Cos), Term::int(-1)));
+        let g = match rest.as_slice() {
+            [Term::Fn(g @ (Func::Sin | Func::Cos | Func::Tan), v)] if *v == [own.clone()] => *g,
+            _ if tangent => Func::Tan,
+            _ => return None,
+        };
+        if which.replace(g).is_some() {
+            return None;
+        }
+        q = add(vec![q, c]);
+    }
+    let pi = Term::Atom(Atom::Pi);
+    let at = |t: &Term, n: i64, d: u64| sub(t.clone(), mul(vec![Term::rat(n, d), pi.clone()])).is_zero();
+    let sign = |t: &Term| if t.is_zero() { Some(0) } else { super::values::real_sign(t) };
+    let ln = |t: Term| call(*f, vec![t]);
+    let value = match which? {
+        Func::Tan if p.is_zero() && q.is_one() && a.is_zero() && at(b, 1, 2) => Term::zero(),
+        Func::Tan if p.is_one() && q.is_one() && a.is_zero() && at(b, 1, 4) => mul(vec![Term::rat(1, 8), pi.clone(), ln(Term::int(2))]),
+        g @ (Func::Sin | Func::Cos) if p.is_zero() => {
+            let quarters = match g {
+                _ if a.is_zero() && at(b, 1, 2) => 1,
+                Func::Sin if a.is_zero() && at(b, 1, 1) => 2,
+                Func::Cos if at(a, -1, 2) && at(b, 1, 2) => 2,
+                _ => return None,
+            };
+            if sign(&q)? != 1 {
+                return None;
+            }
+            mul(vec![Term::rat(quarters, 2), pi.clone(), ln(mul(vec![Term::rat(1, 2), q.clone()]))])
+        }
+        g @ (Func::Sin | Func::Cos) => {
+            let halves = match g {
+                Func::Cos if a.is_zero() && at(b, 1, 1) => 1,
+                _ if a.is_zero() && at(b, 2, 1) || at(a, -1, 1) && at(b, 1, 1) => 2,
+                _ => return None,
+            };
+            let under = sub(mul(vec![p.clone(), p.clone()]), mul(vec![q.clone(), q.clone()]));
+            if sign(&p)? != 1 || sign(&under)? < 0 {
+                return None;
+            }
+            let root = if under.is_zero() { Term::zero() } else { pow(under, Term::rat(1, 2)) };
+            mul(vec![Term::int(halves), pi.clone(), ln(mul(vec![Term::rat(1, 2), add(vec![p.clone(), root])]))])
+        }
+        _ => return None,
+    };
+    Some(mul(vec![front, value]))
+}
+
 /// $\int_0^\infty C\frac{x^{s-1}}{e^{cx}\mp1}dx=C\,\Gamma(s)\zeta(s)c^{-s}$（$+$ なら $(1-2^{1-s})$ 倍。$c>0$、$s>1$）
 fn planck(f: &Term, x: &str, a: &End, b: &End) -> Option<Term> {
     let (End::At(a), End::Far(1)) = (a, b) else { return None };
@@ -325,7 +409,7 @@ pub(crate) fn opened(e: &Expr, params: &Params) -> Option<Term> {
             let from = i64::try_from(&num::as_int(from.as_rat()?)?).ok()?;
             single_term(&f, var, from).or_else(|| series(&f, var, from))?
         } else {
-            gaussian(&f, var, &a, &b).or_else(|| beta(&f, var, &a, &b)).or_else(|| elliptic(&f, var, &a, &b)).or_else(|| dilogarithm(&f, var, &a, &b)).or_else(|| symmetric_logarithm(&f, var, &a, &b)).or_else(|| planck(&f, var, &a, &b))?
+            gaussian(&f, var, &a, &b).or_else(|| beta(&f, var, &a, &b)).or_else(|| elliptic(&f, var, &a, &b)).or_else(|| dilogarithm(&f, var, &a, &b)).or_else(|| symmetric_logarithm(&f, var, &a, &b)).or_else(|| log_trig(&f, var, &a, &b)).or_else(|| planck(&f, var, &a, &b))?
         };
         let mut held = held.borrow_mut();
         let name = format!("#int{}", held.len());

@@ -290,7 +290,12 @@ fn defined(row: &Row) -> Result<Shaped, String> {
         out.derivatives.sort();
         out.derivatives.dedup();
         let one = out.derivatives.len() == 1 && out.derivatives[0].rsplit_once('_').is_none_or(|(_, by)| by.chars().count() == 1);
-        if let Some(d) = out_of.filter(|_| !one) {
+        // 座標の式と比べる f_y=3x²y は、偏導関数の式を書いた主張
+        let stated = one && source.split_once('=').is_some_and(|(l, r)| {
+            let used = |t: &str| crate::generic::Scan::new(t).map(|s| s.names()).unwrap_or_default();
+            l.trim_end().ends_with(')') && used(l).len() == 2 && !r.contains(['_', '=']) && used(r).iter().all(|n| letters.contains(n)) && (used(r).len() > 1 || used(r).len() == 1 && r.contains('^'))
+        });
+        if let Some(d) = out_of.filter(|_| !one || stated) {
             crate::expand::add_note(&format!("恒等式としては偽: {d}。図は、成り立つ点"));
         }
         return Ok(named.map_or(Shaped::No, Shaped::Rewrite));

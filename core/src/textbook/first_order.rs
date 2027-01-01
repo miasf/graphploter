@@ -82,7 +82,9 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if let Some(world) = find::counter(&made.claim) {
         // 条件・定義のつもりかもしれない短い行に、偽と言わない
         if made.short {
-            return None;
+            // 「g∘f は単射」の下の「g は単射」: 偽とは言わずに、上の行だけからは言えないことと例を
+            let composed = row.contains('は') && sheet.lines.iter().any(|l| l.trim() != row.trim() && l.contains('∘') && l.contains('は'));
+            return composed.then(|| answer(Answer { kind: format!("上の行だけからは言えません。成り立たない例: {world}（この行を、下の行の条件に使うことはできます）"), latex: String::new() }));
         }
         notes.extend(made.notes);
         return Some(answer(Answer { kind: format!("成り立たない（偽）。反例: {world}"), latex: String::new() }));

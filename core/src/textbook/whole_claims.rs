@@ -16,10 +16,10 @@ use crate::functions::Func;
 use crate::parser::{parse_formula, BinOp, Expr, Formula, Rel};
 use crate::views::set_of_sets::split;
 
-pub(super) const PRIMES: &str = "{vec_P}";
+pub(crate) const PRIMES: &str = "{vec_P}";
 
 /// 文字の範囲の行: 文字・範囲・奇素数か
-pub(super) fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
+pub(crate) fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
     let names = |t: &str| -> Option<Vec<String>> {
         t.split([',', '、']).map(|n| {
             let n = n.trim().trim_matches('$');
@@ -443,7 +443,9 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         let used = crate::generic::Scan::new(l).map(|s| s.names()).unwrap_or_default();
         l.contains('=') && !l.contains(['@', '_', '(', '⦃', '⟦', ';', '⇒', '⇔']) && used.len() > 1 && used.iter().all(|n| number(n)) && letters.iter().any(|n| used.contains(n))
     });
-    if letters.is_empty() || !(turned_row || solved || tied && letters.iter().all(|n| number(n)) || letters.iter().any(typed) || !bare.is_empty() || (inner || linked || words(row) && !row.contains('@') && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))) || !row.contains('@') && arithmetic(&f) && (words(row) || above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))))) && letters.iter().all(|n| number(n))) {
+    // $\varphi(n^2)=n\varphi(n)$: 文字 1 つの、オイラーの関数の等式（ほかの文字との積 $\varphi(mn)$ は、決めていない関数の性質とも読む）
+    let euler = matches!(letters.as_slice(), [n] if matches!(n.as_str(), "n" | "m" | "k" | "p")) && row.matches("phi").count() > 1 && !row.contains('@') && functions(&own, sheet, line).is_some();
+    if letters.is_empty() || !(turned_row || solved || euler || tied && letters.iter().all(|n| number(n)) || letters.iter().any(typed) || !bare.is_empty() || (inner || linked || words(row) && !row.contains('@') && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))) || !row.contains('@') && arithmetic(&f) && (words(row) || above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))))) && letters.iter().all(|n| number(n))) {
         return None;
     }
     let rounded = (row.contains("floor(") || row.contains("ceil(")) && !words(row);
@@ -473,7 +475,11 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     if !letters.iter().all(|n| typed(n) || number(n)) || letters.len() > 6 || given.len() > 8 {
         return None;
     }
-    let inside: Vec<String> = given.iter().map(|g| &g.1).chain([&f]).flat_map(naturals).collect();
+    let mut inside: Vec<String> = given.iter().map(|g| &g.1).chain([&f]).flat_map(naturals).collect();
+    if euler {
+        inside.extend(letters.iter().cloned());
+        notes.push("φ は、オイラーの関数（1 から n までの、n と互いに素な数の個数）と読みました".into());
+    }
     let range = |n: &String| -> &'static str {
         kinds.iter().find(|(m, _)| m == n).map_or(if bare.contains(n) { PRIMES } else if rounded && matches!(n.as_str(), "x" | "y" | "z") { "ℝ" } else if inside.contains(n) { "ℕ" } else { "ℤ" }, |(_, r)| r)
     };

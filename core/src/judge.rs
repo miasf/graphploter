@@ -785,6 +785,12 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             return Some((a, used));
         }
     }
+    if let Some(g) = whole_rules::totient_powers(f) {
+        if let Some((Answer::Known(true, _), used)) = crate::expand::isolated(|| decide(&g, params)) {
+            crate::expand::add_note("オイラーの関数の性質（1 ≤ φ(n) ≤ n、n ≥ 3 なら φ(n) は偶数、φ(nᵏ) = nᵏ⁻¹φ(n)）を使いました");
+            return Some((Answer::Known(true, Vec::new()), used));
+        }
+    }
     if let Some(g) = crate::expand::isolated(|| whole_rules::at_primes(f, params)) {
         if crate::expand::isolated(|| whole_rules::same_powers(&g, params)) {
             crate::expand::add_note(whole_rules::AT_PRIMES);

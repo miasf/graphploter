@@ -60,6 +60,78 @@ fn heads(f: &Formula) -> (Vec<(&String, &SetE)>, &Formula) {
     (out, f)
 }
 
+/// $\varphi(n^k)=n^{k-1}\varphi(n)$（$k$ は 2 以上の数）で開き、残った $\varphi(n)$ を、$1\le t\le n$ で、$n\ge2$ なら $t<n$、$n\ge3$ なら偶数の、
+/// どの自然数 $t$ でもの文に替えたもの。替えた文が真なら、元の文も真
+pub(super) fn totient_powers(f: &Formula) -> Option<Formula> {
+    let (letters, _) = heads(f);
+    let natural: Vec<String> = letters.iter().filter(|(_, r)| ground(r) == Some(Ground::Natural)).map(|(n, _)| (*n).clone()).collect();
+    let used = RefCell::new(Vec::<String>::new());
+    let other = Cell::new(false);
+    let fresh = |n: &str| format!("#phi{n}");
+    let one = |n: &String| {
+        if !used.borrow().contains(n) {
+            used.borrow_mut().push(n.clone());
+        }
+        Expr::Var(fresh(n))
+    };
+    let out = f.rewrite_exprs(&|e| {
+        Some(e.rewrite(&|x| {
+            let Expr::Call(Func::Totient, v) = x else { return None };
+            match v.as_slice() {
+                [Expr::Var(n)] if natural.contains(n) => Some(one(n)),
+                [Expr::Bin(BinOp::Pow, a, k)] => match (&**a, &**k) {
+                    (Expr::Var(n), Expr::Num(k)) if natural.contains(n) && k.fract() == 0.0 && *k >= 2.0 => {
+                        Some(bin(BinOp::Mul, bin(BinOp::Pow, Expr::Var(n.clone()), num(k - 1.0)), one(n)))
+                    }
+                    _ => {
+                        other.set(true);
+                        None
+                    }
+                },
+                _ => {
+                    other.set(true);
+                    None
+                }
+            }
+        }))
+    });
+    let used = used.into_inner();
+    // $\varphi(2n)$ などの残る文・動く文字が多い文は、ほかの道へ
+    if other.get() || used.is_empty() || used.len() > 2 {
+        return None;
+    }
+    let chain = |exprs: Vec<Expr>, rels: Vec<Rel>| {
+        let pos = vec![0; exprs.len()];
+        Formula::Chain(Chain { exprs, rels, pos })
+    };
+    let body = {
+        let mut g = &out;
+        while let Formula::Quant { exists: false, body, .. } = g {
+            g = body;
+        }
+        g.clone()
+    };
+    let facts = used.iter().flat_map(|n| {
+        let (n, t) = (Expr::Var(n.clone()), Expr::Var(fresh(n)));
+        let from = |k: f64| chain(vec![n.clone(), num(k)], vec![Rel::Ge]);
+        [
+            chain(vec![num(1.0), t.clone(), n.clone()], vec![Rel::Le, Rel::Le]),
+            Formula::Implies(Box::new(from(2.0)), Box::new(chain(vec![t.clone(), n.clone()], vec![Rel::Lt]))),
+            Formula::Implies(Box::new(from(3.0)), Box::new(chain(vec![Expr::Call(Func::Mod, vec![t, num(2.0)]), num(0.0)], vec![Rel::Eq]))),
+        ]
+    });
+    let all = Formula::Implies(Box::new(Formula::And(facts.collect())), Box::new(body));
+    let inner = used.iter().fold(all, |f, n| Formula::Quant { exists: false, var: fresh(n), range: Some(Box::new(SetE::Numbers('ℕ'))), body: Box::new(f) });
+    // 元の頭（∀n∈ℕ …）を付け直す
+    fn headed(f: &Formula, inner: Formula) -> Formula {
+        match f {
+            Formula::Quant { exists: false, var, range, body } => Formula::Quant { exists: false, var: var.clone(), range: range.clone(), body: Box::new(headed(body, inner)) },
+            _ => inner,
+        }
+    }
+    Some(headed(f, inner))
+}
+
 /// 素数の文字での乗法的関数の値を開いた文。素数の範囲は 2 以上の整数に広げる（広げた文が真なら、元の文も真）
 pub(super) fn at_primes(f: &Formula, params: &Params) -> Option<Formula> {
     let (letters, body) = heads(f);

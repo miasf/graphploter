@@ -495,6 +495,8 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
                         kink(c1(Func::Re, &mul(c1(Func::Conj, &c1(Func::Sign, u)), du)), u.clone())
                     });
                 }
+                // 実数の u なら ln|u| の導関数は u'/u（u < 0 でも同じ）
+                (Func::Ln | Func::Log10, [Expr::Call(Func::Abs, v)]) if matches!(v.as_slice(), [u] if real_valued(u) && !has_i(u)) => return diff(&call(*f, v.clone()), var),
                 // arg(u)' = Im(u'/u)
                 (Func::Arg, [u]) => return Ok(c1(Func::Im, &div(diff(u, var)?, u.clone()))),
                 // 区間ごとに定数の中身（#347）: 跳ぶのは中身が跳ぶ所だけ（中身の導関数の印。値は 0）

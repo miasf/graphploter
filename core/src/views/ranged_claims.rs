@@ -76,7 +76,9 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     if !coordinates(&own) || own.len() == 1 && own[0] != "x" {
         return None;
     }
-    let fits = if equation { c.exprs.iter().any(series) && own == ["x"] } else { c.exprs.iter().any(|e| curved(e) || crate::expand::expand(e, row.params).is_ok_and(|e| curved(&e))) && !c.exprs.iter().any(series) };
+    // 上の行で決めた f の f(x)≧2
+    let applied = |e: &Expr| any(e, &|x| matches!(x, Expr::Apply { name, .. } if crate::expand::is_defined(name)));
+    let fits = if equation { c.exprs.iter().any(series) && own == ["x"] } else { c.exprs.iter().any(|e| applied(e) || curved(e) || crate::expand::expand(e, row.params).is_ok_and(|e| curved(&e))) && !c.exprs.iter().any(series) };
     // 両側に文字のある等式だけ。数だけの側のある等式は、点を求める方程式
     let sided = c.exprs.iter().all(|e| own.iter().any(|v| e.uses_var(v)));
     if !fits || equation && !sided {
@@ -90,7 +92,7 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
             return None;
         }
     }
-    if !equation && range.is_empty() && own.len() == 1 && !sided {
+    if !equation && range.is_empty() && own.len() == 1 && !sided && !c.exprs.iter().any(applied) {
         // $\sin x\le1$ は言ってよいが、$e^x>0$ のような片側が数の式は、領域の図のまま
         return None;
     }
@@ -122,6 +124,18 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
         return None;
     }
     if range.is_empty() && !equation {
+        return None;
+    }
+    // 片側が数で、$x$ が 1 か所だけの不等式 $2\sin x\ge1\ (0\le x\le2\pi)$ は、解く式。解は [`crate::first_sight::after`] が注に書く
+    let once = |e: &Expr| {
+        let count = std::cell::Cell::new(0);
+        let _ = e.rewrite(&|x| {
+            count.set(count.get() + usize::from(matches!(x, Expr::Var(v) if *v == own[0])));
+            None
+        });
+        count.get() <= 1
+    };
+    if !equation && !sided && own.len() == 1 && c.exprs.iter().all(once) {
         return None;
     }
     let why = says.trim_start_matches("成り立たない（偽）").trim_start_matches('。').trim_start_matches("反例: ").trim();

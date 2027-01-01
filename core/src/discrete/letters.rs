@@ -502,6 +502,12 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         let names = free.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
         kind = format!("成り立つ（真）。どの正の整数 {names} でも（{}）", crate::judge::PRIME_POWERS);
     }
+    // 積分で決めた数列 I_n の、部分積分の漸化式（by_parts.rs）
+    if let ([n], [l, r]) = (free.as_slice(), chain.exprs.as_slice()) {
+        if undecided && kind.is_empty() && tried > 0 && super::by_parts::holds(l, r, n, row.params) {
+            kind = format!("成り立つ（真）。両辺の番号の積分が決まるどの整数 {} でも（部分積分で確かめました）", crate::expand::screen_name(n));
+        }
+    }
     let list = |v: Vec<String>| v.join("、");
     let title = |n: &&String| crate::expand::screen_name(n).to_string();
     if kind.is_empty() {
@@ -797,7 +803,7 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         let left = Expr::Index { name: head.name.clone(), index: Box::new(index(n, shift)) };
         crate::textbook::number_names::same_numbers(&head.name, (&left, body, n), (lhs, rhs, &var)).then_some(())
     };
-    if good > 0 && (counted().is_some() || all().is_some() || by_step(head, &var, shift, rhs, params)) {
+    if good > 0 && (counted().is_some() || all().is_some() || by_step(head, &var, shift, rhs, params) || shift == 0 && super::by_parts::holds(&Expr::Index { name: head.name.clone(), index: Box::new(Expr::Var(var.clone())) }, rhs, &var, params)) {
         return Some(format!("ほかの行の {shown_name} と、どの番号でも同じ（真）"));
     }
     (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（すべてで同じかは決められません）"))

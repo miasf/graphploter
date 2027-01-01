@@ -945,6 +945,7 @@ fn install_tensors(src: &str, rows: &mut [String], params: &Params) -> Result<cr
     let src = opened.as_deref().unwrap_or(src);
     let based = crate::basis::open(src, rows, params, true)?;
     let src = based.as_ref().map_or(src, |t| &t.0);
+    crate::matrix_letters::scalars::rebound(src, rows);
     let out = crate::expand::install(crate::expand::Defs::parse(src, params));
     if params.get("n").is_some_and(|n| crate::basis::sized_by_letter(n.re as usize)) {
         crate::expand::note_params(&["n".into()]);

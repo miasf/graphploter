@@ -13,7 +13,7 @@ declare const process: { argv: string[] }
 const { make } = await import(new URL('../../../core/scripts/rows/tables.mjs', import.meta.url).href)
 const data = join(dirname(fileURLToPath(import.meta.url)), '../../../core/tests/data')
 let wrong = 0
-for (const name of ['unseen', 'first_sight_pairs']) {
+for (const name of ['unseen', 'first_sight_pairs', 'unseen_third', 'unseen_third_pairs']) {
   const { rows } = await make({ only: new RegExp(`^${name}\\.tsv$`) })
   const texts = (rows as { text: string; how: string; source: string }[]).map((r) => {
     if (r.how === '読めない') throw new Error(`変換できない行: ${r.source}（${r.text}）`)

@@ -35,8 +35,9 @@ const sliders = (rows) =>
     return k < rows.length - 1 && Number.isFinite(v) ? `$${m[1].replace(/[_{} ]/g, '')}=${v}` : r
   })
 
-/** [`sliders`] と同じ。ただし xy=6・2a=3 のような積の等式は、画面と同じく条件のまま */
-const letters = (rows) => sliders(rows).map((r, k) => (r === rows[k] || /^\$(?:\p{L}\d*|[a-z]{3,}\d*)=/u.test(r) ? r : rows[k]))
+/** [`sliders`] と同じ。ただし xy=6・2a=3・αβ=2 のような積の等式と tanθ=2 のような方程式は、画面と同じく条件のまま（名前 1 つの行だけがスライダー） */
+const ONE_NAME = /^\s*(?:\{(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|kappa|lambda|mu|nu|xi|rho|sigma|tau|phi|varphi|chi|psi|omega)\}|alpha|beta|gamma|theta|lambda|mu|rho|sigma|tau|phi|omega|\p{L})\s*(?:_\s*(?:\d+|\(\d+\)|\{\d+\}))?\s*=/u
+const letters = (rows) => sliders(rows).map((r, k) => (r === rows[k] || ONE_NAME.test(rows[k]) ? r : rows[k]))
 
 /** $a_1=1 のスライダーの名前は、画面と同じ a1 */
 const named = (rows) => rows.map((r) => (r.startsWith('$') ? r.replace(/^[^=]*/, (n) => n.replace(/[_{} ]/g, '')) : r))
@@ -122,6 +123,9 @@ const TABLES = {
   'first_sight_pairs.tsv': numbered(`${SHEET} value`, letters),
   'unseen.tsv': numbered(`${SHEET} value`, letters),
   'unseen_second.tsv': numbered(`${SHEET} value`, letters),
+  'unseen_third.tsv': numbered(`${SHEET} value`, letters),
+  'unseen_third_pairs.tsv': numbered(`${SHEET} value`, letters),
+  'unseen_fourth.tsv': numbered(`${SHEET} value`, letters),
   'wrapped_definitions.txt': (c) => {
     const [rows, want] = c[0].split(' ⇒ ')
     return [{ want: `=${want}`, rows: two(rows), how: `${SETS} value` }]

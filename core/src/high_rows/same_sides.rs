@@ -23,6 +23,16 @@ fn vars(e: &Expr) -> Vec<String> {
     v
 }
 
+/// 決めた関数の値があるか
+fn applies(e: &Expr) -> bool {
+    let hit = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Apply { name, .. } if crate::expand::is_defined(name)));
+        None
+    });
+    hit.get()
+}
+
 const MARKS: [char; 21] = ['@', ';', '⇔', '⇒', '∧', '∨', '∈', '⦃', '⟦', '<', '>', '≤', '≥', '∣', '\'', '_', '∞', '≈', '≡', '[', '…'];
 
 /// `l` と `r` が、両辺の決まるどの文字の値でも等しいと示せるか
@@ -36,7 +46,12 @@ pub(super) fn always(l: &str, r: &str, free: &[String], params: &Params) -> bool
 /// 座標の等式が恒等式なら、その注。$z$ だけの式は複素数とも読めるので、どちらでも同じになる整関数（多項式・$\sin$・$\cos$・指数・双曲線）だけ
 pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
     // 分数・根号・三角関数・絶対値・対数のない等式は、見れば分かる
-    if !source.contains('=') || source.contains(MARKS) || !(source.contains('/') || ["sin", "cos", "tan", "sqrt", "abs(", "ln", "log", "^("].iter().any(|w| source.contains(w))) {
+    if !source.contains('=') || source.contains(MARKS) {
+        return None;
+    }
+    // f(-x)=-f(x) は、f の中身を開けば計算になる
+    let plain = !(source.contains('/') || ["sin", "cos", "tan", "sqrt", "abs(", "ln", "log", "^("].iter().any(|w| source.contains(w)));
+    if plain && !source.contains('(') {
         return None;
     }
     // f(x)=x² は、f を決める行
@@ -53,6 +68,9 @@ pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
     let (l, r) = whole.split_once('=').filter(|(_, r)| !r.contains('='))?;
     let names = crate::expand::names();
     let (l, r) = (crate::parser::parse_with(l, &names).ok()?, crate::parser::parse_with(r, &names).ok()?);
+    if plain && !(applies(&l) && applies(&r)) {
+        return None;
+    }
     let used = [vars(&l), vars(&r)].concat();
     let axes = |v: &String| matches!(v.as_str(), "x" | "y" | "z") && !params.contains_key(v);
     let mut free: Vec<String> = used.iter().filter(|v| axes(v)).cloned().collect();

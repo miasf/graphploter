@@ -239,6 +239,16 @@ impl Orders {
     }
 }
 
+/// 元の名前に使うギリシャ文字
+const GREEK: [&str; 5] = ["sigma", "tau", "rho", "alpha", "beta"];
+
+/// 位数を数で決めた行 `{ord} (σ)=6` の、元の名前
+fn bare_order(l: &str) -> Option<String> {
+    let t: String = l.chars().filter(|c| !matches!(c, ' ' | '{' | '}')).collect();
+    let (n, k) = t.strip_prefix("ord(")?.split_once(")=")?;
+    (k.parse::<u32>().is_ok() && (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) || GREEK.contains(&n))).then(|| n.to_string())
+}
+
 fn whole(t: &str) -> Option<i64> {
     t.trim_matches(['(', ')']).parse().ok()
 }
@@ -391,7 +401,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    if !t.contains("{ord}") || t.contains(['@', ';', '⟦', '⦃', '∈']) {
+    if t.contains(['@', ';', '⟦', '⦃', '∈']) || !t.contains("{ord}") && !(t.contains(['=', '≠']) && sheet.lines.iter().any(|l| l.contains("{ord}"))) {
         return None;
     }
     let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
@@ -414,8 +424,14 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     }
     elements.dedup();
+    // 群を書かない ord(σ)=6 の下の σ^12=e: 位数を決めた行の文字は、どこかの群の元
+    if elements.is_empty() {
+        elements = rows.iter().filter_map(|l| bare_order(l)).collect();
+        elements.sort();
+        elements.dedup();
+    }
     let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != t).any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('=')));
-    if elements.is_empty() || elements.len() > 3 || !elements.iter().all(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && n != "e") || decided("G") || elements.iter().any(|n| decided(n)) || !declared && abelian {
+    if elements.is_empty() || elements.len() > 3 || !elements.iter().all(|n| (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && n != "e") || GREEK.contains(&n.as_str())) || decided("G") || elements.iter().any(|n| decided(n)) || !declared && abelian {
         return None;
     }
     let Some(Line::Row(own)) = super::group_theorems::read_line(t) else { return None };

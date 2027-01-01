@@ -11,6 +11,8 @@
 //! | 半径が文字の円板・球の上の積分を、極座標に | $\iiint_{x^2+y^2+z^2\le a^2}dxdydz$ |
 //! | $\tilde A$ を余因子行列に・$(\mathbf x,\mathbf y)$ を内積に | $A\tilde A=\lvert A\rvert E$ |
 //! | 条件の付いた座標の等式を、文字の等式に（図はそのまま） | $x+y=4,\ xy=1$ の下の $x^3+y^3=52$ |
+//! | $x=\frac1{\sqrt2-1}$ の下の $x^2-2x-1=0$ は、その値での等式 | 図はそのまま |
+//! | 比の条件を等式に | $x:y=2:3$ の下の $\frac{x+y}{x-y}=-5$ |
 //! | 積分の中の対称な式・平方根の和の分母（[`spelled`] が始めに書き直す） | $\int_0^\pi\frac{x\sin x}{1+\cos^2x}dx$ |
 //!
 //! 行を読むたびに呼ばれるので、どれも字の並びを見てすぐ帰る。
@@ -38,6 +40,8 @@ pub(crate) struct Form {
     pub drawn: bool,
     /// 図は元のまま、真と分かったことだけを注に足す
     pub keep: bool,
+    /// 偽のときに、図は元のまま足す注（`keep` の行）
+    pub contrary: Option<String>,
     /// 図だけの答えは、元の読みが違う（$z$ を座標と読んだ微分方程式など）ので、偽の答えも使う
     pub misread: bool,
 }
@@ -92,7 +96,7 @@ pub(crate) fn alternatives(src: &str, row: &str, params: &Params) -> Vec<Form> {
     if page.others.len() > 40 {
         return Vec::new();
     }
-    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, given_logarithms, implied_logarithms];
+    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, placed_coordinates, ratios, open_interval, same_set, given_logarithms, implied_logarithms];
     WAYS.iter().filter_map(|w| w(&page)).collect()
 }
 
@@ -150,7 +154,8 @@ fn condition_above(page: &Page) -> Option<Form> {
 
 /// 引数を書かずに決めた関数 $u=\sin x\cos2t$・$z=x^2y^3$ を微分する行
 fn arguments(page: &Page) -> Option<Form> {
-    if !["@diff(", "@lap", "@grad"].iter().any(|w| page.row.contains(w)) {
+    let subscript = ["_(x)", "_(y)", "_(t)", "_(r)", "_(theta)"].iter().any(|w| page.row.contains(w));
+    if !["@diff(", "@lap", "@grad"].iter().any(|w| page.row.contains(w)) && !subscript {
         return None;
     }
     // 微分する変数
@@ -172,9 +177,12 @@ fn arguments(page: &Page) -> Option<Form> {
         let args: Vec<String> = names(right).into_iter().filter(|a| moving.contains(a) && *a != n && !page.params.contains_key(a)).collect();
         // 座標の名前 z・y は、微分される側にだけ使っているとき
         let coordinate = matches!(n.as_str(), "x" | "y" | "z");
-        if args.is_empty() || n.len() != 1 || names(right).contains(&n) || coordinate && (n != "z" || !page.row.contains("@diff(") || page.row.contains("@diff(z") || args.len() < 2) {
+        if args.is_empty() || n.len() != 1 || names(right).contains(&n) || coordinate && (n != "z" || !(page.row.contains("@diff(") || page.row.contains("z_(")) || page.row.contains("@diff(z") || args.len() < 2) {
             lines.push(l.to_string());
             continue;
+        }
+        if subscript && args.len() < 2 {
+            return None;
         }
         let new = if coordinate { page.fresh(&["f", "g", "h", "F"])? } else { n.clone() };
         if coordinate {
@@ -184,6 +192,8 @@ fn arguments(page: &Page) -> Option<Form> {
         lines.push(format!("{new}({})={}", args.join(","), right.trim()));
         done = true;
     }
+    // u_t=u_{xx} を発展方程式の図にした読みも、上の行で u を決めてあれば違う
+    misread |= subscript;
     done.then(|| Form { either: true, drawn: misread, misread, ..page.form(lines, row, "") })
 }
 
@@ -366,6 +376,109 @@ fn given_coordinates(page: &Page) -> Option<Form> {
     Some(Form { drawn: true, keep: true, ..page.form(lines, claim, "上の行の条件を満たす所では、いつでも成り立つ（真）") })
 }
 
+/// $x=\frac1{\sqrt2-1}$ と値を決めた行の下の、$x$ の等式 $x^2-2x-1=0$。$x=$ 数 の行は縦の直線も表すので、真のときだけ注に
+fn placed_coordinates(page: &Page) -> Option<Form> {
+    let row = page.row;
+    if row.matches('=').count() != 1 || row.contains(['<', '>', '≤', '≥', '≠', ',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '\'', '@', '{', '_']) {
+        return None;
+    }
+    let own = names(row);
+    if own != ["x"] || row.split_once('=').is_some_and(|(l, _)| single(l).is_some()) {
+        return None;
+    }
+    let mut value = None;
+    for l in &page.others {
+        if !names(l).iter().any(|n| n == "x") {
+            continue;
+        }
+        let (h, v) = l.split_once('=')?;
+        if single(h)? != "x" || number(v).is_none() || value.replace(v.trim()).is_some() {
+            return None;
+        }
+    }
+    let value = value?;
+    let letter = page.fresh(&["a", "b", "s", "t"])?;
+    let line = format!("{letter}={value}");
+    let claim = renamed(row, &|n| (n == "x").then(|| letter.clone()))?;
+    Some(Form { drawn: true, keep: true, ..page.form(vec![line], claim, "上の行の x の値で成り立つ（真）") })
+}
+
+/// 数の組 $A=(0,1)$ を、閉包・内部を取る行 $\overline A=[0,1]$ では開区間に（組には閉包が無い）
+fn open_interval(page: &Page) -> Option<Form> {
+    let row = page.row;
+    let (mut lines, mut done) = (Vec::new(), false);
+    for l in &page.others {
+        let found = l.split_once('=').and_then(|(h, r)| {
+            let name = single(h).filter(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase()))?;
+            let inner = r.trim().strip_prefix('(')?.strip_suffix(')')?;
+            let parts = split(inner, |c| c == ',');
+            let [a, b] = parts.as_slice() else { return None };
+            let closed = ["conj(", "@cl", "@interior"].iter().any(|w| row.contains(&format!("{w}{name}")) || row.contains(&format!("{w} {name}")) || row.contains(&format!("{w}({name}"))) || row.contains(&format!("{name}^(°)"));
+            (closed && number(a)? < number(b)?).then(|| format!("{name}=⦃x∣{}<x<{}⦄", a.trim(), b.trim()))
+        });
+        done |= found.is_some();
+        lines.push(found.unwrap_or_else(|| l.to_string()));
+    }
+    done.then(|| Form { either: true, ..page.form(lines, row.into(), "上の行の組は、開区間と読みました") })
+}
+
+/// 上の行で決めた集合 $A=\{x\in\mathbb Z\mid\lvert x\rvert\le2\}$ を、もう一度書いた行 $A=\{-2,-1,0,1,2\}$
+fn same_set(page: &Page) -> Option<Form> {
+    let set = |r: &str| r.contains('⦃') && !r.contains(['⇒', '⇔', ';']);
+    let definition = |l: &str| l.split_once('=').and_then(|(h, r)| Some((single(h).filter(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase()))?, r.trim().to_string())));
+    let (name, own) = definition(page.row).filter(|d| set(&d.1))?;
+    let at = page.others.iter().position(|l| definition(l).is_some_and(|d| d.0 == name))?;
+    let (_, first) = definition(page.others[at]).filter(|d| set(&d.1))?;
+    let rest: Vec<String> = page.others.iter().enumerate().filter(|(k, _)| *k != at).map(|(_, l)| l.to_string()).collect();
+    if rest.iter().any(|l| definition(l).is_some_and(|d| d.0 == name)) || names(&own).contains(&name) {
+        return None;
+    }
+    Some(Form { drawn: true, keep: true, contrary: Some(format!("上の行の {name} とは違う集合です（偽）")), ..page.form(rest, format!("{first}={own}"), &format!("上の行の {name} と同じ集合です（真）")) })
+}
+
+/// 比の条件 $x:y=2:3$・$a:b:c=3:4:5$ を、等式 $3x=2y$ の行に
+fn ratios(page: &Page) -> Option<Form> {
+    let (mut lines, mut done) = (Vec::new(), false);
+    for l in &page.others {
+        let pair = l.split_once('=').map(|(a, b)| (split(a, |c| c == ':'), split(b, |c| c == ':'))).filter(|(a, b)| a.len() > 1 && a.len() == b.len() && !l.contains(['⦃', '⟦', '→', '∈', '|', ';', '<', '>', '@', '\'']));
+        let Some((a, b)) = pair.filter(|(a, _)| !a.iter().any(|p| p.trim().is_empty() || names(p).is_empty())) else {
+            // 連比 x/2=y/3=z/4
+            let equal = split(l, |c| c == '=');
+            let plain = !l.contains(['⦃', '⟦', '→', '∈', '|', ';', '<', '>', '@', '\'', ',', '_', '^']);
+            if equal.len() > 2 && plain && equal.iter().all(|p| names(p).len() == 1 && single(p).is_none()) {
+                done = true;
+                lines.extend(equal[1..].iter().map(|p| format!("{}={}", equal[0].trim(), p.trim())));
+            } else {
+                lines.push(l.to_string());
+            }
+            continue;
+        };
+        done = true;
+        for k in 1..a.len() {
+            lines.push(format!("({})*({})=({})*({})", b[k].trim(), a[0].trim(), b[0].trim(), a[k].trim()));
+        }
+    }
+    if !done || page.row.contains([':', '⦃', '⟦', '∈', ';']) || !page.row.contains(['=', '<', '>']) {
+        return None;
+    }
+    let axis = |n: &String| matches!(n.as_str(), "x" | "y" | "z");
+    let own = names(page.row);
+    if own.iter().any(axis) {
+        // 座標の比は、文字に替えて
+        if !own.iter().all(axis) {
+            return None;
+        }
+        let letters = ["a", "b", "c"];
+        if letters.iter().any(|n| page.params.contains_key(*n) || page.others.iter().any(|l| names(l).iter().any(|m| m == n))) {
+            return None;
+        }
+        let to = |n: &str| ["x", "y", "z"].iter().position(|a| *a == n).map(|k| letters[k].to_string());
+        let lines = lines.iter().map(|l| renamed(l, &to)).collect::<Option<Vec<_>>>()?;
+        return Some(Form { drawn: true, keep: true, ..page.form(lines, renamed(page.row, &to)?, "上の行の比のとき、両辺が決まる所では、いつでも成り立つ（真）") });
+    }
+    Some(Form { either: true, ..page.form(lines, page.row.into(), "上の行の比を、等式の条件に直しました") })
+}
+
 /// 条件のある正の文字の対数だけの主張
 fn given_logarithms(page: &Page) -> Option<Form> {
     let own = names(page.row);
@@ -377,11 +490,34 @@ fn given_logarithms(page: &Page) -> Option<Form> {
     Some(page.form(lines, row, "上の行を条件に、文字の対数を 1 つの文字に置いて調べました"))
 }
 
+/// 上の行 $f(x)=\log_2x$ の $f$ を、中身の式に開いた行。開くものが無ければ None
+fn inlined(page: &Page) -> Option<String> {
+    let mut row = page.row.to_string();
+    let mut done = false;
+    for l in page.others.iter().filter(|l| l.contains("log") || l.contains("ln")) {
+        let Some((head, body)) = l.split_once('=').filter(|(_, b)| !b.contains(['=', ',', '⦃', '⟦', ';', '<', '>'])) else { continue };
+        let t = squeezed(head);
+        let Some((f, x)) = t.strip_suffix(')').and_then(|t| t.split_once('(')).filter(|(f, x)| f.len() == 1 && x.len() == 1) else { continue };
+        // 内側の呼び出しから順に
+        for _ in 0..12 {
+            let s = Scan::new(&row)?;
+            let Some(k) = (0..s.len_tokens()).rev().find(|k| matches!(s.tok(*k), Some(Tok::Var(n)) if n == f) && s.tok(k + 1) == Some(&Tok::LParen)) else { break };
+            let end = s.close(k + 1)?;
+            let arg = s.chars(s.start(k + 2), s.start(end));
+            let value = renamed(body, &|n| (n == x).then(|| format!("({arg})")))?;
+            row = format!("{}({value}){}", s.chars(0, s.start(k)), s.chars(s.end(end), s.len()));
+            done = true;
+        }
+    }
+    done.then_some(row)
+}
+
 /// 座標の対数の等式 $\log x+\log y=\log xy$: どの座標も、それだけの対数が式の中にあるので、両辺が決まる所では正の数
 fn implied_logarithms(page: &Page) -> Option<Form> {
     use crate::functions::Func;
     use crate::parser::Expr;
-    let row = page.row;
+    let open = inlined(page);
+    let row = open.as_deref().unwrap_or(page.row);
     if !["@logbase(", "ln", "log"].iter().any(|w| row.contains(w)) || row.matches('=').count() != 1 || row.contains(['<', '>', '≤', '≥', '≠', ',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '\'']) {
         return None;
     }

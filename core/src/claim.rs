@@ -567,7 +567,7 @@ fn judge(links: &[Link], kinds: &[Kind], bare: &[usize], items: usize, params: &
                 return Ok(Plot::Multi(Vec::new()));
             }
             // 数値で求めた積分・和の誤差かもしれない細かい差（なぞった縁の検算は相対 10⁻⁵ まで、$\int_0^1\lvert\sin10^4\pi x\rvert dx$ は 3·10⁻⁸ ずれる）
-            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || link.rough()) => {
+            None if link.estimated() && link.rel != Rel::Approx && !near(*a, *b) && nearly(*a, *b) && (link.on_surface() || link.rough() || crate::expand::noted(&|n| n.starts_with("変数の端の積分は近似"))) => {
                 crate::expand::set_kind(format!("真か偽か、数値では決められません（{}の左右の差は、誤差の見積もりより小さい）{when}", place(link)));
                 return Ok(Plot::Multi(Vec::new()));
             }

@@ -1,5 +1,5 @@
 //! 表もサンプルも見る前に書いた教科書の式 400 行（`data/unseen.tsv`。成績の記録は `docs/unseen-rows.md`）と、
-//! そこで見つけた書き方を名前・式・次元を変えて書いた対（`data/first_sight_pairs.tsv`）。読む段は `core/src/first_sight` ほか。
+//! そこで見つけた書き方を名前・式・次元を変えて書いた対（`data/first_sight_pairs.tsv`）。2 回目の 300 行は `data/unseen_third.tsv`・`data/unseen_third_pairs.tsv`。読む段は `core/src/first_sight` ほか。
 //!
 //! 行の文は、同じ名前の `.txt`（web の `unseenTables.test.ts` が、画面の変換で作る）。答えの欄は `core/scripts/rows/compare.mjs` の `fits` と同じ読み
 
@@ -78,4 +78,17 @@ fn pairs_with_other_names() {
     let count = |w: &str| table.lines().filter(|l| l.split('\t').nth(3) == Some(w)).count();
     assert!(count("真") >= 15 && count("偽") >= 15);
     check(table, include_str!("data/first_sight_pairs.txt"), 0, 1);
+}
+
+// 2 回目に書いた 300 行（kc41）と、そこで落ちた原因ごとの自分の例
+macro_rules! more {
+    ($($name:ident $table:literal $part:expr;)*) => { $(#[test] fn $name() { check(include_str!(concat!("data/", $table, ".tsv")), include_str!(concat!("data/", $table, ".txt")), $part, 3); })* };
+}
+more! {
+    third_first "unseen_third" 0;
+    third_second "unseen_third" 1;
+    third_last "unseen_third" 2;
+    causes_first "unseen_third_pairs" 0;
+    causes_second "unseen_third_pairs" 1;
+    causes_last "unseen_third_pairs" 2;
 }

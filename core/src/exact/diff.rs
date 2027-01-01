@@ -122,6 +122,12 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
             };
             mul(vec![outer, diff(&args[0], x)?])
         }
+        // 実数の u なら ln|u| の導関数は u′/u（u < 0 でも同じ）
+        Term::Fn(f @ (Func::Ln | Func::Log10), args) if matches!(args.as_slice(), [Term::Fn(Func::Abs, v)] if v.len() == 1 && real_valued(&v[0])) => {
+            let Term::Fn(_, v) = &args[0] else { return Err(Stop::NotFound("ln|u|".into())) };
+            let low = if *f == Func::Ln { v[0].clone() } else { mul(vec![v[0].clone(), call(Func::Ln, vec![Term::int(10)])]) };
+            mul(vec![diff(&v[0], x)?, pow(low, Term::int(-1))])
+        }
         Term::Fn(f, args) => {
             let [u] = args.as_slice() else { return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))) };
             let du = diff(u, x)?;

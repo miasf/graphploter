@@ -61,6 +61,7 @@ pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     if old.is_ok() {
         inline::notes().iter().chain(&crate::textbook::quaternion_rows::notes()).for_each(|n| crate::expand::add_note(n));
         asides::note(source, params);
+        crate::first_sight::after::notes(source, params);
         // `claim.rs` が図の種類に「恒等式」と書いた行には、添えない
         let told = crate::expand::kind_label().is_some_and(|k| k.contains("恒等式"));
         let same = if told { None } else { same_sides::identity(source, params) };
