@@ -1677,6 +1677,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
 | `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |
+| ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
 | `web/` | `npm run check` | 画面側の型チェック |
