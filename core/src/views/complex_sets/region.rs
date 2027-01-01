@@ -241,6 +241,15 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
         },
         Formula::Nand(a, b) => not(and(vec![lower(a)?, lower(b)?])),
         Formula::Nor(a, b) => not(or(vec![lower(a)?, lower(b)?])),
+        // 1 段で積むスタックを小さく（⇒ を何百もつないだ行は、ここを段の数だけ積む。depth.rs の LEVEL）
+        _ => return lower_part(f),
+    })
+}
+
+/// [`lower`] の、論理のつなぎでない所（比べ・所属・∀・∃）
+#[inline(never)]
+fn lower_part(f: &Formula) -> Option<Formula> {
+    Some(match f {
         Formula::Chain(c) if c.exprs.iter().any(has_arg) => super::condition::sector(&Formula::Chain(Chain { exprs: c.exprs.iter().map(open).collect(), ..c.clone() }))?,
         Formula::Chain(c) => {
             let sides: Vec<(Expr, Expr)> = c.exprs.iter().map(split).collect();
@@ -341,6 +350,7 @@ pub(super) fn lower(f: &Formula) -> Option<Formula> {
                 }
             }
         }
+        _ => return None,
     })
 }
 

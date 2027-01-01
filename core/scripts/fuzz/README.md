@@ -20,11 +20,26 @@ FUZZ_ONLY='complex_time|written_maps' core/scripts/fuzz/run.sh 7 5000   # その
 | `test-rows.mjs` | 材料: core のテスト（`tests/*.rs` の行の並び・`tests/data` と `tests/exact_cases` の表）に書いてある行を、前の行ごと取り出す |
 | `gen.mjs` | 行を作る。`mix`（正しい行の部品を取り替える・つなぐ）・`break`（字を消す・入れ替える・途中で切る）・`bracket`（括弧の種類を変える・中身を記号 1 字にする）・`args`（命令の引数を抜く・重ねる・入れ替える）・`wild`（とても大きい数、深い入れ子、同じ名前、めぐり合う定義）・`slider`（スライダーの端の値）・`back`（動かして戻す） |
 | `core/examples/fuzz_rows.rs` | 行を、メモリ 3 GB・スタック 4 MB・1 行 10 秒の別のプロセスで流す。落ちた行は 1 行だけで流し直して確かめ、`--small` で縮める |
+| `typed.mjs` | 途中の行・大きい行を作る: 1 文字ずつ打つ途中の全部の形・1 か所消した行・2 行をつないだ行・括弧の片方を消した行・数を 10^6・10^30・0・負にした行・深い入れ子・関係の無い 100 行の中の 1 行・同じ行を 2 回。`report` が、落ち方・遅い行・途中の形なのに真偽を言った行・一覧で答えの変わる行に分ける（下の「途中の行と大きい行」） |
 | `wasm.mjs` | 同じ行を、画面と同じ WASM と同じ口（`definitions` → `plot`、`exact_eval`）で流す。スタックの大きさ・32 ビットの大きさが違うので、手元で落ちない行が落ちることがある |
 | `props.mjs` | 書き方を変えた行（空白・括弧・ほかの行の順・文字の名前・$A=B$ と $B=A$）を 2 行 1 組で作り、答えを比べる |
 | `truth.mjs` | 答えの分かる形で決まる行（$A=B$ と $A\ne B$・文と $\lnot$(文)・∀ と ∃¬・両辺に 3 を足す・2 倍する・式に 1 を足す）を 2 行 1 組で作り、真偽と値のつじつまを見る。**間違った答えを見つけるのは、これがいちばん効く** |
 | `core/examples/row_order.rs` | 1 つの組の全部の行を、1 行ずつ別のプロセスで（単独）・1 つのプロセスで上から（順）・下から（逆順）読んで、答えの違う行を出す。`--chunk 40` なら 40 組を続けて読む。`--alone` は、直す前と後の答えと時間の表を作るとき |
 | `web/scripts/fuzz-screen.cjs` | 画面を乱数で操作する（使い方はファイルの頭） |
+
+## 途中の行と大きい行
+
+```sh
+cd core
+T="node --experimental-strip-types --no-warnings"
+$T scripts/rows/tables.mjs /tmp/tab.tsv                                  # 材料: 答えの表の全部の行
+$T scripts/fuzz/typed.mjs make /tmp/tab.tsv /tmp/r.txt --seed 34         # 1 万行ほど（--kinds typed,large などで絞る）
+target/fasttest/examples/fuzz_rows /tmp/r.txt /tmp/r.tsv --jobs 4 --stages
+node scripts/fuzz/typed.mjs report /tmp/r.txt /tmp/r.tsv
+```
+
+`--stages` は、答えの終わりに段ごとの時間と仕事の量を付ける（`定義 1/20・種類 250/3100` は ms と、`core/src/effort.rs` の千単位）。
+時間が長いのに量が少ない段は、数えていない計算がある。その計算の土台に `effort::charge` か `effort::pay` を足す（段ごとの上限は作らない）。
 
 ## 分類の見方
 

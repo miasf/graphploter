@@ -852,7 +852,9 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
             }
             match v {
                 Some(v) => {
-                    let names: BTreeSet<String> = names_of(v).into_iter().filter(|x| !determined(&x.0, x.1) || matches!((x.0.as_str(), x.1), ("R", 0 | 2) | ("G", _))).map(|x| x.0).collect();
+                    // 関係の無い行 g(x)=x^2・y=x+1 の、番号の無い x は、座標の組 x_i ではない
+                    let letter = |n: &str, rank: usize| n == "x" && rank == 0 && !line.starts_with('x');
+                    let names: BTreeSet<String> = names_of(v).into_iter().filter(|x| !letter(&x.0, x.1)).filter(|x| !determined(&x.0, x.1) || matches!((x.0.as_str(), x.1), ("R", 0 | 2) | ("G", _))).map(|x| x.0).collect();
                     if names.iter().any(|n| need.contains(n)) {
                         taken.insert(*k);
                         need.extend(names);

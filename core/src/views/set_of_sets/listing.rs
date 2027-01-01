@@ -70,6 +70,19 @@ struct Lister<'a> {
     steps: usize,
 }
 
+/// 組を 1 つずつ調べる数の限り（1 組に 20 マイクロ秒より長くかかるので、[`TIME`] の間に終わらない）
+const MANY: f64 = 100_000.0;
+
+/// 並べて書いた集合の直積の点の数（書いてある数だけ。分からないものは 1）
+fn written_size(s: &SetE, depth: usize) -> f64 {
+    match s {
+        SetE::Finite(v) => v.len() as f64,
+        SetE::Product(p) => p.iter().map(|s| written_size(s, depth)).product(),
+        SetE::Named(n) if depth < DEEP => crate::expand::set_def(n).map_or(1.0, |s| written_size(&s, depth + 1)),
+        _ => 1.0,
+    }
+}
+
 impl Lister<'_> {
     /// 時間切れなら None
     fn step(&mut self) -> Option<()> {
@@ -179,6 +192,11 @@ impl Lister<'_> {
         let mut taken: Vec<String> = Vec::new();
         let mut rows: Vec<Vec<Expr>> = vec![Vec::new()];
         let mut rest = Vec::new();
+        // 1 組ずつ条件を調べても時間の中に終わらない数なら、始めから並べない（{0,1}^20 の 100 万組。ほかの道が並べずに数える）
+        let many = |f: &Formula| matches!(f, Formula::In(_, s) if written_size(s, 0) > MANY);
+        if parts.len() > 1 && parts.iter().any(many) {
+            return None;
+        }
         for f in parts {
             let found = match &f {
                 Formula::In(p, s) => match crate::bound::distinct_names(p) {

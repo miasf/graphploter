@@ -607,6 +607,21 @@ struct Code {
     same_bits: bool,
     /// `same_bits` の式で、命令ごとに、値が無ければ式の値も無いか（[`mixed::fatal`]）
     fatal: Vec<bool>,
+    /// 1 点の計算の重さの見積もり（[`crate::effort`] の単位の 96 倍）
+    cost: u64,
+}
+
+/// 命令 1 つの重さ（四則が 1）
+fn cost(op: &Op) -> u64 {
+    match op {
+        Op::Const(_) | Op::Var(_) => 0,
+        Op::Neg(_) => 1,
+        Op::Bin(BinOp::Pow, ..) | Op::Call1(..) => 8,
+        Op::Bin(..) => 1,
+        Op::Call2(..) => 16,
+        Op::CallN(..) => 64,
+        Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => 256,
+    }
 }
 
 impl Code {
@@ -654,7 +669,8 @@ impl Code {
         }
         let real = kept.iter().all(op_real);
         let try_real = kept.iter().all(op_try_real);
-        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new(), strict, same_bits: false, fatal: Vec::new() };
+        let cost = 1 + kept.iter().map(cost).sum::<u64>();
+        let mut code = Code { cost, ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new(), strict, same_bits: false, fatal: Vec::new() };
         code.set_proxies(proxied.into_iter().filter(|&(i, _)| at[i] != usize::MAX).map(|(i, p)| (at[i], p)));
         code
     }
@@ -689,7 +705,7 @@ impl Code {
     /// （式に出てこない変数の列は空でもよい）
     /// `run_inner` を呼び、かかった時間と点の数を記録する（[`crate::timing`]）
     fn run<S: Sink>(&self, inputs: &[&[f64]], n: usize, sink: &mut S) {
-        crate::effort::charge((n * self.ops.len()) as u64 / 64 + 1);
+        crate::effort::charge(n as u64 * self.cost / 96 + 1);
         let t = crate::timing::now_ms();
         self.run_inner(inputs, n, sink);
         crate::timing::record_eval(crate::timing::now_ms() - t, n);

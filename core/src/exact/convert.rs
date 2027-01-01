@@ -2412,6 +2412,11 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         return Err(Stop::NotFound("項が多すぎます（閉じた形はまだ計算できません）".into()));
     }
     let Ok(count) = i64::try_from(&count) else { return Err(Stop::NotFound("項が多すぎます".into())) };
+    // 番号の入っていない中身は、1 つ分 × 項の数（入れ子の Σ を、番号の数だけ掛け合わせた回数計算しない）
+    if sum && count > 1 && !body.uses_var(var) {
+        let one = c.term(body)?;
+        return Ok(mul(vec![Term::int(count), one]));
+    }
     let mut parts = Vec::with_capacity(count.max(0) as usize);
     let mut k = a;
     for _ in 0..count.max(0) {

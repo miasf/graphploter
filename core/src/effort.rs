@@ -15,8 +15,8 @@
 
 use std::cell::{Cell, RefCell};
 
-/// 1 回の読みの仕事の量（1 がおよそ 1 万分の 1 ミリ秒。答えの表の 2 万 9 千行とサンプルの行で、いちばん重い行の 3 倍ほど）
-pub const MOST: u64 = 40_000_000;
+/// 1 回の読みの仕事の量（1 がおよそ 1 万分の 1 ミリ秒。答えの表の 2 万 9 千行とサンプルの行で、いちばん重い行の 2 倍ほど）
+pub const MOST: u64 = 60_000_000;
 
 /// 断る行に出す文
 pub const TOO_BIG: &str = "計算が大きすぎます（数・べき・入れ子を小さくするか、途中の式に名前を付けて行を分けてください）";
@@ -88,7 +88,7 @@ pub(crate) fn within<T>(row: &[&dyn std::fmt::Debug], f: impl FnOnce() -> Result
     if SPENT.with(Cell::get).is_some() {
         return f();
     }
-    let key = || crate::timing::fingerprint(row);
+    let key = || crate::timing::fingerprint(&[&row, &LIMIT.with(Cell::get)]);
     if REFUSED.with(|r| !r.borrow().is_empty()) && REFUSED.with(|r| r.borrow().contains(&key())) {
         return Err(TOO_BIG.into());
     }

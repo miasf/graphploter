@@ -1077,12 +1077,12 @@ impl Budget {
     pub fn charge(&self, n: u64) -> Result<(), TimeUp> {
         let u = self.used.get().saturating_add(n);
         self.used.set(u);
-        crate::effort::charge(n);
-        if u > self.limit || crate::effort::over() {
-            Err(TimeUp)
-        } else {
-            Ok(())
+        if u > self.limit {
+            return Err(TimeUp);
         }
+        // 予算に収まらずにやめた仕事は、していないので数えない
+        crate::effort::charge(n);
+        if crate::effort::over() { Err(TimeUp) } else { Ok(()) }
     }
 
     pub fn used(&self) -> u64 {

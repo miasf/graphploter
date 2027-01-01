@@ -20,6 +20,11 @@ pub struct Mat {
     pub items: Vec<Expr>,
 }
 
+thread_local! {
+    /// 大きくなりすぎて断ったべき（行列と指数の鍵、理由）
+    static TOO_LARGE: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Mat {
     /// 組（列ベクトル）・行列なら、行列として見る。スカラーは None
     pub fn of(e: &Expr) -> Option<Mat> {
@@ -227,6 +232,27 @@ impl Mat {
 
     /// べき（負は逆行列のべき）。繰り返し 2 乗で掛ける。成分が数なら何乗でもよく、文字があれば式の大きさで止める
     pub fn power(&self, k: i64, max_nodes: usize) -> Result<Mat, String> {
+        // 大きくなりすぎたべきは、行のたくさんの段が同じものを聞くので、断ったことを覚えておく
+        let key = (k.unsigned_abs() > 64).then(|| crate::timing::digest(&[&self.rows, &self.items, &k, &max_nodes]));
+        if let Some(why) = key.as_ref().and_then(|key| TOO_LARGE.with(|t| t.borrow().iter().find(|x| x.0 == *key).map(|x| x.1.clone()))) {
+            return Err(why);
+        }
+        let out = self.power_read(k, max_nodes);
+        if let (Some(key), Err(why)) = (key, &out) {
+            if !crate::effort::over() {
+                TOO_LARGE.with(|t| {
+                    let mut t = t.borrow_mut();
+                    if t.len() >= 8 {
+                        t.remove(0);
+                    }
+                    t.push((key, why.clone()));
+                });
+            }
+        }
+        out
+    }
+
+    fn power_read(&self, k: i64, max_nodes: usize) -> Result<Mat, String> {
         let n = self.square("行列のべき")?;
         let mut base = if k < 0 { self.inverse()? } else { self.clone() };
         let mut out = Mat::identity(n);

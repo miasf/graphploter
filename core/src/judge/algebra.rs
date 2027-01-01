@@ -227,7 +227,7 @@ fn charge(n: u64) -> R<()> {
 fn note(n: i64) {
     LEFT.with(|l| l.set(l.get().saturating_sub(n)));
     USED.with(|u| u.set(u.get().saturating_add(n)));
-    crate::effort::charge(n.max(0) as u64 * 4);
+    crate::effort::charge(n.clamp(0, 1 << 20) as u64 * 4);
 }
 
 /// 片付けの仕事を数える。もう残りが無ければ false（片付けずに返して、呼んだ側で止まる）

@@ -514,8 +514,15 @@ pub fn eval(t: &Term, p: usize) -> Result<Ball, Undecided> {
             }
             Ok(acc)
         }
-        Term::Pow(b, e) => pow(b, e, p),
-        Term::Fn(f, args) => call(*f, args, p),
+        Term::Pow(..) | Term::Fn(..) => {
+            // 桁を増やした exp・ln は、桁の 2 乗ほどかかる
+            crate::effort::charge((p as u64 * p as u64) >> 10);
+            match t {
+                Term::Pow(b, e) => pow(b, e, p),
+                Term::Fn(f, args) => call(*f, args, p),
+                _ => unreachable!(),
+            }
+        }
         Term::Tuple(_) | Term::List(_) | Term::Matrix(..) => Err(Undecided::Domain("組・リスト・行列".into())),
     }
 }

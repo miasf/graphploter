@@ -42,8 +42,11 @@ impl Work {
     pub fn spend(&self, n: usize) -> Result<(), Stop> {
         let left = self.0.get().saturating_sub(n as u64);
         self.0.set(left);
-        crate::effort::charge(n as u64 * 4);
-        if left == 0 || crate::effort::over() { Err(Stop) } else { Ok(()) }
+        if left == 0 {
+            return Err(Stop);
+        }
+        crate::effort::charge(n as u64 * 16);
+        if crate::effort::over() { Err(Stop) } else { Ok(()) }
     }
 }
 
