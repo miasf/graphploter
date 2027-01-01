@@ -130,6 +130,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
                 if now != *row {
                     *row = now;
                 }
+            }
+        }
+    }
     // 決めていない行列の 2 次式の勾配 $\nabla_x(x^{\mathsf T}Ax)=(A+A^{\mathsf T})x$ は、行列の文に直す段より先に
     if rows.iter().any(|r| r.trim_start().starts_with("@bdiff(") || r.trim_start().starts_with("@grad ")) {
         let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
