@@ -1696,9 +1696,11 @@ pub(crate) fn out_of_scale(l: &Expr, r: &Expr, vars: &[&str], consts: &Params) -
     Some(10f64.powi(-(most.log10().floor() as i32)))
 }
 
-/// l − r の f64 の値が、高い精度（[`crate::exact::ball`]）の値と `most` の 10⁻⁶ まで合うか（格子の点から 5 つ）。計算できなければ偽
+/// l − r の f64 の値が、高い精度（[`crate::exact::ball`]）の値と `most` の 10⁻⁶ まで合うか（格子の、f64 の値が 0 でない点から 5 つ）。計算できなければ偽。
+/// f64 の値が 0 の点は比べない: $\sin^2x+\cos^2x-1$ がたまたまちょうど 0 になる点だけを選ぶと、丸めの残りを本当の値と取り違える
 fn same_when_precise(l: &Expr, r: &Expr, diff: &Expr, vars: &[&str], consts: &Params, most: f64) -> bool {
     let Some(near) = on_cancel_grid(diff, vars, consts) else { return false };
+    let near: Vec<C> = near.iter().map(|v| if v.norm() > 0.0 { *v } else { C::new(f64::NAN, f64::NAN) }).collect();
     precise_at(l, r, &near, vars, consts, &|re, im, k| (re - near[k].re).hypot(im - near[k].im) <= 1e-6 * most)
 }
 

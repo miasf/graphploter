@@ -121,10 +121,13 @@ fn identities_are_told_once_when_drawn() {
         let tau = std::f64::consts::TAU;
         graph_core::plot(src, &[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], 40, 20, "t,u,v", &[0.0, tau, 0.0, tau, 0.0, tau], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0).ok().unwrap().kind()
     };
-    for row in ["sin ^(2)x+ cos ^(2)x=1", "@sum(i,0,2) @prodset(j; j≠i) ((x-j)/(i-j))=1", "x^(3)+1=(x+1)(x^(2)-x+1)"] {
+    for row in ["sin ^(2)x+ cos ^(2)x=1", "cos ^(2)x+ sin ^(2)x=1", "sin ^(2)y+ cos ^(2)y=1", "sin ^(2)(2x)+ cos ^(2)(2x)=1", "( sin x+ cos x)^(2)=1+2 sin x cos x", "@sum(i,0,2) @prodset(j; j≠i) ((x-j)/(i-j))=1", "x^(3)+1=(x+1)(x^(2)-x+1)"] {
         let k = drawn(row);
         assert_eq!(k.matches("恒等式").count(), 1, "{row}: {k}");
     }
+    // 本当に値の小さい式は、恒等式ではない
+    let k = drawn("10^(-20)(x^(2)+y^(2)-1)=0");
+    assert!(!k.contains("恒等式"), "{k}");
     assert!(drawn("sin ^(2)x+ cos ^(2)x=2").contains("（偽）"));
     assert!(drawn("x^(3)+1=(x+1)(x^(2)+x+1)").contains("恒等式としては偽: x = 1 で 左 − 右 = −4"));
 }
