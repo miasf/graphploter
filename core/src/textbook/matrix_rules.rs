@@ -15,7 +15,7 @@
 //! - 「A は対称行列」「Q は直交行列」・$A\succ0$・$A,B\in M_n(\mathbb R)$ の行も条件にする（[`premises`]）
 //! - 文字の番号の $A^n$ は、$A$ と交換する新しい文字に置いて、数学的帰納法で示す。反例は $n=1,2,3$ で探す
 
-mod premises;
+pub(crate) mod premises;
 
 use std::cell::RefCell;
 
@@ -96,7 +96,8 @@ fn look(s: &Scan) -> Option<Look> {
                     let close = s.close(k + 1)?;
                     let one = close == k + 3;
                     let inner = var(k + 2).unwrap_or("");
-                    if matches!(v.as_str(), "E" | "I" | "O") || one && (small(inner) || greek(inner) || matches!(v.as_str(), "P" | "V" | "F") && capital(inner)) {
+                    let listed = (k + 2..close).any(|j| s.tok(j) == Some(&Tok::Comma));
+                    if listed || matches!(v.as_str(), "E" | "I" | "O") || one && (small(inner) || greek(inner) || matches!(v.as_str(), "P" | "V" | "F") && capital(inner)) {
                         return None;
                     }
                 }
@@ -244,7 +245,7 @@ fn plain(row: &str) -> bool {
 
 /// 大文字の付いた行を、正方行列の文として読む
 pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
-    let named = |l: &str| ["I", "E", "O"].iter().fold(l.trim().to_string(), |t, u| t.replace(&format!("{u}_(n)"), u).replace(&format!("{u}_n"), u));
+    let named = |l: &str| ["I", "E", "O"].iter().fold(super::vector_rules::numbered_arrows(l.trim()), |t, u| t.replace(&format!("{u}_(n)"), u).replace(&format!("{u}_n"), u));
     // 言葉と宣言の行は、等式の条件に
     let mut definite: Vec<(String, bool)> = Vec::new();
     let mut sizes: Vec<String> = Vec::new();
@@ -299,6 +300,11 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     }
     // 単位行列 E・I、零行列 O を自分で決めてあれば、読まない。文字の値が決まっていても
     let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| l.trim() != own && !given.iter().any(|g| g.0 == l.trim()) && (crate::generic::left_name(l).as_deref() == Some(n) || l.contains('∈') && crate::generic::uses(l, n)));
+    // 番号の付いた $A_{12}$ は、A を決めた行があれば、その成分
+    let entry = |n: &String| head(n).len() < n.len() && (settled(head(n)) || lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(head(n))));
+    if letters.iter().any(entry) {
+        return None;
+    }
     if letters.iter().map(String::as_str).chain(["I", "E", "O", "T"]).any(settled) {
         return None;
     }
@@ -409,8 +415,8 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     if fixed.is_some_and(|n| n > 4 || n == 0) {
         return None;
     }
-    // 条件として読めない行が、同じ文字を使っていれば、偽とは言わない
-    let unread = lines[..end].iter().any(|l| *l != own && !above.iter().any(|a| a.0 == *l) && letters.iter().any(|n| crate::generic::uses(l, n)));
+    // 条件として読めない行が、同じ文字を使っていれば、偽とは言わない（$\vec e_1$ は、標準の基底と読む段が条件の行を書き直していることがある）
+    let unread = vectors.iter().any(|v| v.starts_with("vec_e") && v.len() > 5) || lines[..end].iter().any(|l| *l != own && !above.iter().any(|a| a.0 == *l) && letters.iter().any(|n| crate::generic::uses(l, n)));
     Some(Case { fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both })
 }
 
@@ -574,6 +580,10 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
         }
     }
     nilpotent(&mut c);
+    // 条件の無い $AB\ne BA$ は、「等しいとは限らない」の意味で書く
+    if c.rows == 0 && matches!(c.goal, Formula::Ne(..)) {
+        return None;
+    }
     let adjugate = {
         let hit = std::cell::Cell::new(false);
         let _ = c.goal.rewrite_exprs(&|e| {
@@ -601,6 +611,11 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
         v => Formula::Implies(Box::new(Formula::And(v.to_vec())), Box::new(goal.clone())),
     };
     let size = c.fixed.map_or_else(|| Size::Letter(c.size.clone()), Size::Fixed);
+    // この段の言葉で書けない条件・結論（成分の組など）があれば、読まない
+    let sample = |f: &Formula| counter.as_ref().map_or_else(|| f.clone(), |n| at(f, n, 2));
+    if !c.given.iter().chain([&c.goal]).all(|f| crate::judge::words::readable(&sample(f), &c.letters, &size)) {
+        return None;
+    }
     let refuted = |given: &[Formula]| -> Option<(Told, Option<i64>)> {
         match &counter {
             None => judged(&full(given, &c.goal), &c.letters, &size, params, false, true).map(|t| (t, None)),

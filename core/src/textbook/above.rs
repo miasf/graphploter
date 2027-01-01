@@ -38,6 +38,10 @@ fn upright(row: &str) -> String {
 
 /// 読んでよい主張の行なら、その決めていない文字
 fn claim(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
+    // 番号の付いた $\vec e_1,\vec e_2$ を、同じ $\vec e$ と読まない（vector_rules.rs が読む）
+    if row.contains("}_") && row.contains("{vec_") {
+        return None;
+    }
     let plain = ["@norm(", "@tr ", "@tr(", "@det ", "@det(", "@rank "].iter().fold(row.to_string(), |t, w| t.replace(w, "("));
     let words = ["gcd", "lcm", "mod("].iter().any(|w| plain.contains(w));
     if plain.contains(['@', '⦃', '⟦', '[', ';', '∈', '∉', '…', '\'', 'ʹ', '⇒', '⇔', '∨', '¬', '∪', '∩', '∅', '⊂', '⊆']) || !words && (plain.contains(',') || applied(&plain)) {

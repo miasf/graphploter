@@ -7979,6 +7979,11 @@ function inSubscript(toks: Token[], v: string): boolean {
 /** 添字までの 1 つの名前の終わり */
 function nameEndAt(toks: Token[], j: number): number | null {
   const t = toks[j] ?? ''
+  // ベクトル \vec x・\vec{x}
+  if (t === '\\vec') {
+    const end = toks[j + 1] === '{' && toks[j + 3] === '}' ? j + 4 : j + 2
+    return /^[a-z]$/.test(toks[end === j + 4 ? j + 2 : j + 1] ?? '') && toks[end] !== '_' ? end : null
+  }
   if (!/^[A-Za-z]$/.test(t) && !(isNameCommand(t.slice(1)) && t.startsWith('\\')) && !PARAM_GREEK.has(t)) return null
   if (toks[j + 1] !== '_') return j + 1
   if (toks[j + 2] !== '{') return j + 3

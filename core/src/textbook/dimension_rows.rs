@@ -163,7 +163,7 @@ fn spaces(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
 
 /// 行列 1 つの階数と核の次元の文 $\forall A\in M_{m,n}(\mathbb R)\ \dots$
 fn matrix(t: &str, sheet: &Sheet) -> Option<String> {
-    let whole = t.strip_prefix("@forall")?;
+    let whole = t.strip_prefix("@forall").filter(|r| r.starts_with('('))?;
     let close = crate::views::set_of_sets::matching(whole)?;
     let (head, body) = (&whole[1..close], bare(whole[close + 1..].trim()));
     let (name, size) = head.split_once('∈')?;

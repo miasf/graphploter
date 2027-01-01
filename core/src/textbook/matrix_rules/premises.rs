@@ -4,7 +4,7 @@
 
 /// 条件の行の読み
 #[derive(Default, Debug, PartialEq)]
-pub(super) struct Said {
+pub(crate) struct Said {
     /// 等式の条件
     pub rows: Vec<String>,
     /// 正定値（真）・半正定値（偽）の行列
@@ -62,8 +62,24 @@ fn worded(line: &str) -> Option<Said> {
     Some(out)
 }
 
-/// 宣言の行 `A,B∈M_(n)(ℝ)`・`Q∈O(n)`・`n∈ℕ`・`{vec_x}∈ℝ^(2)`
+/// 宣言の行 `A,B∈M_(n)(ℝ),c∈ℝ`。集合ごとに分けて読む
 fn declared(line: &str) -> Option<Said> {
+    let mut out = Said::default();
+    let mut waiting: Vec<&str> = Vec::new();
+    for part in crate::views::set_of_sets::split(line, |c| c == ',') {
+        waiting.push(part);
+        if part.contains('∈') {
+            let one = one(&waiting.join(","))?;
+            waiting.clear();
+            out.rows.extend(one.rows);
+            out.sizes.extend(one.sizes);
+        }
+    }
+    waiting.is_empty().then_some(out)
+}
+
+/// 集合 1 つの宣言 `Q∈O(n)`・`n∈ℕ`・`{vec_x}∈ℝ^(2)`
+fn one(line: &str) -> Option<Said> {
     let mut out = Said::default();
     if let Some(v) = crate::matrix_letters::conditions(line) {
         for (size, rows) in v {
@@ -90,7 +106,7 @@ fn declared(line: &str) -> Option<Said> {
     Some(out)
 }
 
-pub(super) fn said(line: &str) -> Option<Said> {
+pub(crate) fn said(line: &str) -> Option<Said> {
     if line.contains('∈') { declared(line) } else { worded(line) }
 }
 
@@ -107,6 +123,8 @@ mod tests {
         assert_eq!(said("A≻0").unwrap().definite, [("A".to_string(), true)]);
         assert_eq!(said("B は半正定値").unwrap().definite, [("B".to_string(), false)]);
         assert_eq!(rows("n∈ℕ").as_deref(), Some(""));
+        assert_eq!(rows("A,B∈M_(n)(ℝ),c∈ℝ").as_deref(), Some(""));
+        assert_eq!(rows("A∈GL_(n)(ℝ),c∈ℝ").as_deref(), Some("@det A≠0"));
         assert_eq!(rows("A は良い行列"), None);
         assert_eq!(rows("A=B"), None);
     }

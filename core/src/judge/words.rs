@@ -2494,6 +2494,22 @@ pub(crate) enum Size {
     Fixed(usize),
 }
 
+/// この段が読める文か
+pub(crate) fn readable(f: &Formula, letters: &Letters, size: &Size) -> bool {
+    let (own, mut letters) = match size {
+        Size::Letter(n) => (Val::scalar(Scalar::Letter(n.clone())), {
+            let mut l = letters.clone();
+            l.numbers.push(n.clone());
+            l
+        }),
+        Size::Fixed(n) => (Val::number(rat(*n as i64)), letters.clone()),
+    };
+    let mut calc = Calc::new(own.clone());
+    calc.rules.tall = letters.tall.clone();
+    let body = opened(f, &mut letters, &own);
+    claim(&mut Reader { calc: &calc, letters: &letters, bound: Vec::new() }, &body).is_some()
+}
+
 /// 文の、行列の文字についての ∀ を外した中身 `body` の真偽
 pub(crate) fn told(body: &Formula, letters: &Letters, size: &Size, params: &crate::eval::Params, prove: bool, refute: bool) -> Option<Told> {
     let (own, n) = match size {

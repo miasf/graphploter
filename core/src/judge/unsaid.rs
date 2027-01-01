@@ -99,6 +99,10 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     // ベクトル
     let vector = |n: &String| n.starts_with("vec_") && n.len() == 5 && n.ends_with(|c: char| c.is_ascii_lowercase());
     if free.iter().any(vector) {
+        // 番号の付いた $\vec e_1,\vec e_2$ を、同じ $\vec e$ と読まない
+        if source.contains("}_") {
+            return None;
+        }
         // 数の文字は実数
         let number = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !coordinate(n);
         if !free.iter().all(|n| vector(n) || number(n)) {

@@ -60,11 +60,19 @@ enum Value {
     Vector(Sum),
 }
 
-/// ベクトルの文字 `vec_a` の a・`vec_AB` の A, B
+/// ベクトルの文字 `vec_a` の a・`vec_e1` の e1・`vec_AB` の A, B
 fn arrow(n: &str) -> Option<&str> {
     let n = n.strip_prefix("vec_")?;
     let b = n.as_bytes();
+    if b.len() > 1 && b[0].is_ascii_lowercase() && b[1..].iter().all(u8::is_ascii_digit) {
+        return Some(n);
+    }
     (b.len() == 1 && b[0].is_ascii_lowercase() || b.len() == 2 && b.iter().all(u8::is_ascii_uppercase) && b[0] != b[1]).then_some(n)
+}
+
+/// 点 2 つの名前 AB か
+fn points(p: &str) -> bool {
+    p.len() == 2 && p.bytes().all(|b| b.is_ascii_uppercase())
 }
 
 /// 数の文字: 1 文字・ギリシャ文字と、番号の付いた文字
@@ -236,7 +244,7 @@ impl Field {
         Some(match e {
             Expr::Num(v) => Number(Frac::of(Poly::num(rat_of_literal(*v)?))),
             Expr::Var(n) => match arrow(n) {
-                Some(p) if p.len() == 2 => Vector(Field::plus(&self.letter(&format!("vec_{}", &p[1..])), &self.letter(&format!("vec_{}", &p[..1])), &num(-1))?),
+                Some(p) if points(p) => Vector(Field::plus(&self.letter(&format!("vec_{}", &p[1..])), &self.letter(&format!("vec_{}", &p[..1])), &num(-1))?),
                 Some(_) => Vector(self.letter(n)),
                 None if scalar(n) => Number(var(n)),
                 None => return None,
@@ -445,7 +453,7 @@ fn names(r: &Row) -> Vec<String> {
     });
     // 点の文字で、つながりを見る
     let mut all: Vec<String> = out.iter().flat_map(|n| match arrow(n) {
-        Some(p) if p.len() == 2 => p.chars().filter(|c| *c != 'O').map(|c| format!("vec_{c}")).collect(),
+        Some(p) if points(p) => p.chars().filter(|c| *c != 'O').map(|c| format!("vec_{c}")).collect(),
         _ => vec![n.clone()],
     }).collect();
     all.sort();
@@ -472,6 +480,8 @@ fn row(text: &str, sheet: &Sheet) -> Option<Formula> {
     if text.contains(['⦃', '⟦', '[', '∈', '∉', '∣', '…', '\'', 'ʹ', '∪', '∩', '∀', '∃']) || called(text) {
         return None;
     }
+    let text = numbered_arrows(text);
+    let text = text.as_str();
     // 垂直 $\vec a\perp\vec b$ は内積 0、平行 $\vec a\parallel\vec b$ は外積 0
     let parts: Vec<String> = crate::views::set_of_sets::split(text, |c| "⇒⇔∧".contains(c)).iter().map(|p| match p.split_once('⟂').map(|x| (x, '*')).or_else(|| p.split_once('∥').map(|x| (x, '×'))) {
         Some(((a, b), by)) if text.contains("vec_") => format!("(({}){by}({})=0)", a.trim(), b.trim()),
@@ -489,6 +499,25 @@ fn row(text: &str, sheet: &Sheet) -> Option<Formula> {
     f.collect_vars(&mut all);
     let free = |n: &String| (arrow(n).is_some() || scalar(n)) && !sheet.params.contains_key(n);
     (!all.is_empty() && all.iter().all(free)).then_some(f)
+}
+
+/// 番号の付いたベクトル `{vec_e}_1`・`{vec_e}_(1)` を、1 つの名前 `{vec_e1}` に
+pub(super) fn numbered_arrows(text: &str) -> String {
+    let mut out = text.to_string();
+    let mut from = 0;
+    while let Some(k) = out[from..].find("{vec_").map(|k| k + from) {
+        from = k + 5;
+        let Some(end) = out[from..].find('}').map(|e| e + from) else { break };
+        let rest = &out[end + 1..];
+        let digits: String = rest.strip_prefix('_').map(|r| r.trim_start_matches('(').chars().take_while(char::is_ascii_digit).collect()).unwrap_or_default();
+        if digits.is_empty() || end - from != 1 {
+            continue;
+        }
+        let long = format!("_({digits})");
+        let used = if rest.starts_with(&long) { long.len() } else if rest.starts_with("_(") { continue } else { digits.len() + 1 };
+        out = format!("{}{digits}}}{}", &out[..end], &rest[used..]);
+    }
+    out
 }
 
 /// 関数の値 $F(x)$・$\vec r(t)$・$f(2)$ のような、括弧の中が文字か数 1 つのもの
@@ -600,7 +629,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 自分の行が、初めて出る文字を決める行 $d=\frac{\dots}{\dots}$・$\vec p=\dots$
     if let (Formula::Chain(Chain { exprs, .. }), false) = (&own, arrow_sign) {
         if let Some(Expr::Var(n)) = exprs.first() {
-            let point = arrow(n).is_some_and(|p| p.len() == 2);
+            let point = arrow(n).is_some_and(points);
             if !point && !given.iter().any(|r| names(r).contains(n)) && (exprs.len() == 2 && !exprs[1].uses_var(n)) {
                 return None;
             }
@@ -608,8 +637,25 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     let rows = given.len();
     cases.iter_mut().for_each(|c| c.given.splice(0..0, given.iter().cloned()).for_each(drop));
+    // 点 A の座標の行 A=(0,0) があれば、$\overrightarrow{AB}$ は今までの道で値になる
+    let placed = |n: &str| sheet.lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(n) && l.split_once('=').is_some_and(|(_, r)| r.contains(',')));
+    if letters.iter().any(|n| placed(n.trim_start_matches("vec_")) && n.trim_start_matches("vec_").starts_with(|c: char| c.is_ascii_uppercase())) || letters.iter().any(|n| n.starts_with("vec_") && n.len() == 5 && crate::expand::is_defined(&n[4..]) && n.ends_with(|c: char| c.is_ascii_uppercase())) {
+        return None;
+    }
+    // 成分を書いた行列 `A=⟦…⟧` のように、条件として読めない行が決めた文字があれば、今までの道で
+    let other = |l: &String| crate::generic::left_name(l).is_some_and(|n| letters.contains(&n)) && l.trim() != t && row(l.trim(), sheet).is_none();
+    if sheet.lines.iter().any(other) {
+        return None;
+    }
+    // 番号の付いた $a_1$・$A_{12}$ は、a・A を決めた行があれば、その項・成分
+    let whole = |n: &String| n.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    if letters.iter().filter(|n| !n.starts_with("vec_")).any(|n| whole(n).len() < n.len() && (crate::expand::is_defined(&whole(n)) || sheet.lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(&whole(n))))) {
+        return None;
+    }
     let verdicts: Vec<Verdict> = cases.iter().map(|c| decided(c, &letters)).collect::<Option<Vec<_>>>()?;
-    if unread && !verdicts.iter().all(|v| matches!(v, Verdict::Always)) {
+    // $\vec e_1$ は、標準の基底と読む段が条件の行を書き直していることがある
+    let basis = letters.iter().any(|n| n.starts_with("vec_e") && n.len() > 5);
+    if (unread || basis) && !verdicts.iter().all(|v| matches!(v, Verdict::Always)) {
         return None;
     }
     let count = match rows {
@@ -684,7 +730,7 @@ fn decided(case: &Case, letters: &[String]) -> Option<Verdict> {
         let mut v = Vec::new();
         e.collect_vars(&mut v);
         v
-    }).filter_map(|n| arrow(&n).filter(|p| p.len() == 2).map(|p| [format!("vec_{}", &p[..1]), format!("vec_{}", &p[1..])])).flatten().collect();
+    }).filter_map(|n| arrow(&n).filter(|p| points(p)).map(|p| [format!("vec_{}", &p[..1]), format!("vec_{}", &p[1..])])).flatten().collect();
     points.sort();
     let origin = if points.iter().any(|p| p == "vec_O") { Some("vec_O".to_string()) } else { points.first().cloned() };
     let field = Field { origin: origin.clone(), axes, roots: RefCell::new(Vec::new()), angles: RefCell::new(Vec::new()), positive };
@@ -697,7 +743,7 @@ fn decided(case: &Case, letters: &[String]) -> Option<Verdict> {
     let lone = |given: &[Pair]| {
         given.iter().enumerate().find_map(|(k, (l, r))| {
             [(l, r), (r, l)].into_iter().find_map(|(x, y)| match x {
-                Expr::Var(n) if !y.uses_var(n) && (!field.positive.contains(n) || sides.contains(n)) && arrow(n).is_none_or(|p| p.len() == 1) && !any(y, &|e| matches!(e, Expr::Call(Func::Sin | Func::Cos | Func::Tan, v) if v[0].uses_var(n))) => Some((k, n.clone(), y.clone())),
+                Expr::Var(n) if !y.uses_var(n) && (!field.positive.contains(n) || sides.contains(n)) && arrow(n).is_none_or(|p| p.starts_with(|c: char| c.is_ascii_lowercase())) && !any(y, &|e| matches!(e, Expr::Call(Func::Sin | Func::Cos | Func::Tan, v) if v[0].uses_var(n))) => Some((k, n.clone(), y.clone())),
                 _ => None,
             })
         })

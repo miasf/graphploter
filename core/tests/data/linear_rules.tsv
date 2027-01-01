@@ -666,3 +666,123 @@
 偽	\dim(V\cap W)=\dim(V+W)
 真	V\cap W=\{0\};;\dim(V+W)=\dim V+\dim W
 真	\dim V=3;;\dim W=2;;\dim(V+W)\le5
+# 意地の悪い組: 条件が足りない・似ているが違う・文字の種類が紛らわしい（F か、答えないのが正しい）
+偽	AB=BA;;A^{-1}=B
+偽	\det A=\det B;;A=B
+偽	\operatorname{tr}A=0;;A=O
+偽	\operatorname{tr}A=0;;\det A=0
+偽	\det A=0;;A=O
+偽	\det A=1;;A^{-1}=A
+偽	A^\top=A;;A^{-1}=A
+偽	A^2=E;;\operatorname{tr}A=n
+偽	A^2=E;;\det A=1
+偽	A^2=A;;\det A=1
+偽	A^2=A;;\operatorname{tr}A=1
+偽	A^2=A;;A^\top=A
+偽	A^3=A;;A^2=E
+真	A^3=A;;A^5=A
+偽	A^3=A;;A^4=A
+偽	A^2=B^2;;AB=BA
+偽	AB=E;;A^\top=B
+―	A\vec v=\vec0;;\det A=0
+偽	A\vec v=\vec0;;\vec v=\vec0
+真	A\vec v=\vec0;;\det A\ne0;;\vec v=\vec0
+偽	A\vec v=\lambda\vec v;;A=\lambda E
+偽	A\vec u=\lambda\vec u;;A\vec v=\lambda\vec v;;\vec u=\vec v
+偽	A\vec v=\lambda\vec v;;B\vec v=\mu\vec v;;AB=BA
+真	A\vec v=\lambda\vec v;;B\vec v=\mu\vec v;;(AB-BA)\vec v=\vec0
+偽	Q^\top Q=E;;Q^2=E
+偽	Q^\top Q=E;;Q^\top=Q
+偽	Q^\top Q=E;;\operatorname{tr}Q=n
+偽	B=P^{-1}AP;;B^\top=A^\top
+偽	B=P^{-1}AP;;AB=BA
+真	B=P^{-1}AP;;PB=AP
+偽	B=P^{-1}AP;;BP=PA
+偽	B=P^\top AP;;\operatorname{tr}B=\operatorname{tr}A
+真	e^{A}e^{-A}=E
+偽	\det(A^\top A)=\det A
+真	\det(A^\top A)=(\det A)^2
+真	\operatorname{rank}(A^\top)=\operatorname{rank}A
+偽	\operatorname{rank}(A^2)=\operatorname{rank}A
+真	\operatorname{rank}(A^2)\le\operatorname{rank}A
+偽	\operatorname{rank}(A-B)=\operatorname{rank}A-\operatorname{rank}B
+真	\operatorname{rank}(A-B)\ge\operatorname{rank}A-\operatorname{rank}B
+真	\operatorname{rank}A=0\iff A=O
+偽	\operatorname{rank}A=\operatorname{rank}B\Rightarrow A=B
+真	\operatorname{rank}(AB)=n\Rightarrow\det A\ne0
+偽	|\vec a|=|\vec b|;;\vec a\cdot\vec b=0
+偽	\vec a\cdot\vec b=\vec a\cdot\vec c;;\vec b=\vec c
+偽	\vec a\times\vec b=\vec a\times\vec c;;\vec b=\vec c
+偽	\vec a\cdot\vec b=0;;\vec a=\vec0
+偽	\vec a\times\vec b=\vec0;;\vec a\cdot\vec b=0
+偽	|\vec a+\vec b|=|\vec a|+|\vec b|;;\vec a=\vec b
+偽	|\vec a|=2;;|\vec b|=3;;|\vec a+\vec b|=5
+偽	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=6;;\vec a=\vec b
+真	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=6;;3\vec a=2\vec b
+真	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=6;;|\vec a-\vec b|=1
+偽	\overrightarrow{AB}\cdot\overrightarrow{AC}=0;;\overrightarrow{AB}\cdot\overrightarrow{BC}=0
+真	\overrightarrow{AB}\cdot\overrightarrow{AC}=0;;\overrightarrow{AB}\cdot\overrightarrow{BC}=-|\overrightarrow{AB}|^2
+偽	|\overrightarrow{AB}|=|\overrightarrow{AC}|;;\overrightarrow{AB}=\overrightarrow{AC}
+偽	\sin A=\sin B;;\cos A=\cos B
+真	\sin A=\sin B;;\cos^2A=\cos^2B
+―	\cos A=\cos B;;\sin A=\sin B
+偽	a\sin B=b\sin A;;a=b
+偽	S=\frac12ab\sin C;;S=\frac12bc\sin A
+偽	a^2=b^2;;a=b
+真	a^2=b^2;;a>0;;b>0;;a=b
+偽	a^2=b^2+c^2;;a=b+c
+偽	\dim U=\dim V;;U=V
+偽	\dim U=\dim V;;\dim(U\cap V)=\dim U
+真	\dim(U+V)=\dim U;;\dim(U\cap V)=\dim V
+真	\dim(U+V)=\dim(U\cap V);;\dim U=\dim V
+# 成分の決まった行列の、固有値・2 次形式・特異値・最小二乗
+真	A=\begin{pmatrix}2&2\\2&5\end{pmatrix};;Q=\frac1{\sqrt5}\begin{pmatrix}1&-2\\2&1\end{pmatrix};;Q^\top AQ=\operatorname{diag}(6,1)
+偽	A=\begin{pmatrix}2&2\\2&5\end{pmatrix};;Q=\frac1{\sqrt5}\begin{pmatrix}1&-2\\2&1\end{pmatrix};;Q^\top AQ=\operatorname{diag}(1,6)
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\vec u=\frac1{\sqrt2}(1,1);;\vec v=\frac1{\sqrt2}(1,-1);;A=3\vec u\vec u^\top+\vec v\vec v^\top
+偽	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\vec u=\frac1{\sqrt2}(1,1);;\vec v=\frac1{\sqrt2}(1,-1);;A=\vec u\vec u^\top+3\vec v\vec v^\top
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall\vec x\in\mathbb R^2\ \vec x^\top A\vec x\ge|\vec x|^2
+偽	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall\vec x\in\mathbb R^2\ \vec x^\top A\vec x\ge2|\vec x|^2
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\vec x^\top A\vec x\ge|\vec x|^2
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\vec x\cdot A\vec y=A\vec x\cdot\vec y
+偽	A=\begin{pmatrix}2&1\\0&2\end{pmatrix};;\vec x\cdot A\vec y=A\vec x\cdot\vec y
+真	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;|A\vec x|=|\vec x|
+偽	A=\begin{pmatrix}0&-2\\1&0\end{pmatrix};;|A\vec x|=|\vec x|
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists\lambda\in\mathbb R\ \exists\vec v\ne\vec0\ A\vec v=\lambda\vec v
+偽	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\exists\lambda\in\mathbb R\ \exists\vec v\ne\vec0\ A\vec v=\lambda\vec v
+真	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;\vec b=(1,2,2);;\hat{\vec x}=(A^\top A)^{-1}A^\top\vec b;;A^\top(\vec b-A\hat{\vec x})=\vec0
+真	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^\top A)^{-1}A^\top;;P^2=P
+真	A=\begin{pmatrix}1&1\\1&2\\1&3\end{pmatrix};;P=A(A^\top A)^{-1}A^\top;;\operatorname{rank}P=2
+真	A=\begin{pmatrix}3&0\\4&5\end{pmatrix};;\det(A^\top A-\lambda E)=(\lambda-45)(\lambda-5)
+真	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists\vec x\ A\vec x=(5,11)
+偽	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists\vec x\ A\vec x=(1,1)
+真	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\exists\vec x\ne\vec0\ A\vec x=\vec0
+偽	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\exists\vec x\ne\vec0\ A\vec x=\vec0
+真	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\vec x=\vec0\Rightarrow\vec x=\vec0
+偽	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;A\vec x=\vec0\Rightarrow\vec x=\vec0
+真	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^2-5A-2E=O
+真	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^{-1}=\frac{A-5E}2
+真	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;A^n=\begin{pmatrix}2^n&0\\0&3^n\end{pmatrix}
+真	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;A^n=\begin{pmatrix}3^n&n3^{n-1}\\0&3^n\end{pmatrix}
+真	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;e^{tA}=\begin{pmatrix}1&t\\0&1\end{pmatrix}
+真	R(\theta)=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix};;R(\alpha)R(\beta)=R(\alpha+\beta)
+真	R(\theta)=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix};;R(\theta)^{-1}=R(-\theta)
+真	\det\begin{pmatrix}1&a&a^2\\1&b&b^2\\1&c&c^2\end{pmatrix}=(b-a)(c-a)(c-b)
+―	\det\begin{pmatrix}1&a&a^2\\1&b&b^2\\1&c&c^2\end{pmatrix}=(a-b)(c-a)(c-b)
+真	f(x,y)=2x^2+4xy+5y^2;;\forall x,y\in\mathbb R\ f(x,y)\ge0
+真	A=(1,2);;B=(4,6);;|\overrightarrow{AB}|=5
+偽	A=(1,2);;B=(4,6);;|\overrightarrow{AB}|=7
+真	A=(0,0);;B=(4,0);;C=(0,3);;\overrightarrow{AB}\cdot\overrightarrow{AC}=0
+真	A=(0,0);;B=(4,0);;C=(0,3);;G=\frac{A+B+C}3;;\overrightarrow{GA}+\overrightarrow{GB}+\overrightarrow{GC}=\vec0
+真	A=(0,0);;B=(4,0);;C=(0,3);;\triangle ABC=6
+# 範囲を書かないベクトルの量化・番号の付いたベクトル
+真	\forall\vec x,\vec y\ |\vec x\cdot\vec y|\le|\vec x||\vec y|
+偽	\forall\vec x,\vec y\ |\vec x\cdot\vec y|=|\vec x||\vec y|
+真	\forall\vec x\ \vec x\cdot\vec x=|\vec x|^2
+真	\forall\vec x,\vec y\ |\vec x+\vec y|\le|\vec x|+|\vec y|
+偽	\forall\vec x\ne\vec0\ \vec x\cdot\vec x>1
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall\vec x\ \vec x^\top A\vec x\ge|\vec x|^2
+真	A\vec v_1=\lambda_1\vec v_1;;A\vec v_2=\lambda_2\vec v_2;;A(\vec v_1+\vec v_2)=\lambda_1\vec v_1+\lambda_2\vec v_2
+偽	A\vec v_1=\lambda_1\vec v_1;;A\vec v_2=\lambda_2\vec v_2;;A(\vec v_1+\vec v_2)=\lambda_1\vec v_1
+真	A^\top=A;;A\vec v_1=\lambda_1\vec v_1;;A\vec v_2=\lambda_2\vec v_2;;\lambda_1\ne\lambda_2;;\vec v_1\cdot\vec v_2=0
+真	|\vec e_1|=1;;|\vec e_2|=1;;\vec e_1\cdot\vec e_2=0;;|3\vec e_1+4\vec e_2|=5
+偽	\vec e_1=\frac{\vec a}{|\vec a|};;\vec f=\vec b-(\vec b\cdot\vec e_1)\vec e_1;;\vec f\cdot\vec b=0

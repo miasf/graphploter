@@ -52,7 +52,24 @@ fn components(text: &str, v: &str, sheet: &Sheet) -> Option<usize> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(headed(line.trim(), sheet).or_else(|| bare(line.trim(), sheet, notes)))
+    let t = line.trim();
+    if let Some(text) = headed(t, sheet) {
+        return Ok(Some(text));
+    }
+    // 範囲の無いベクトルを、数として読ませない
+    if let Some(v) = unsized_head(t) {
+        return Err(format!("ベクトル {v} の成分の数が決まりません。{v} ∈ ℝ^2 のように、範囲を書いてください"));
+    }
+    Ok(bare(t, sheet, notes))
+}
+
+/// 範囲に成分の数を書いていない ∀・∃ のベクトル
+fn unsized_head(t: &str) -> Option<String> {
+    ["@forall({vec_", "@exists({vec_"].iter().find_map(|h| t.match_indices(h).find_map(|(k, _)| {
+        let rest = &t[k + h.len()..];
+        let (name, after) = rest.split_once('}')?;
+        (name.len() == 1 && (after.starts_with(')') || after.starts_with("∈ℝ)") || after.starts_with("∈ℝ∖⦃0⦄)"))).then(|| name.to_string())
+    }))
 }
 
 /// `@forall({vec_x}∈ℝ∖⦃0⦄) 文`
@@ -61,13 +78,21 @@ fn headed(t: &str, sheet: &Sheet) -> Option<String> {
     let mut given: Vec<(String, bool)> = Vec::new();
     while let Some((head, all)) = [("@forall", true), ("@exists", false)].into_iter().find(|h| rest.starts_with(h.0)) {
         let open = &rest[head.len()..];
-        let close = matching(open)?;
+        let close = matching(open).filter(|k| open.starts_with('(') && open.as_bytes()[*k] == b')')?;
         let inner = &open[1..close];
         let body = open[close + 1..].trim_start();
         let name = inner.split(['∈', ',']).next()?.trim().trim_matches(['{', '}']).to_string();
         let range: String = inner.split_once('∈').map_or("", |r| r.1).chars().filter(|c| !c.is_whitespace()).collect();
         if vector(&name) && matches!(range.as_str(), "" | "ℝ" | "ℝ∖⦃0⦄") {
-            let n = components(body, &name, sheet)?;
+            // 掛かる行列が無ければ、どの次元でも（外積のある文は 3 次元）。中の行列の大きさが決まらない文は読まない
+            let n = match components(body, &name, sheet) {
+                Some(n) => n.to_string(),
+                None if body.contains(|c: char| c.is_ascii_uppercase()) => return None,
+                None if body.contains('×') => "3".into(),
+                // 3 つまでのベクトルは 3 次元の空間に入るので、内積と大きさだけの文は 3 次元で調べれば足りる
+                None if all && t.matches("@forall(").count() <= 3 => "3".into(),
+                None => return None,
+            };
             heads += &format!("{head}({{{name}}}∈ℝ^({n})) ");
             if range.contains('∖') {
                 // 違う種類の量化が後に続けば、条件の位置が変わるので読まない
@@ -113,7 +138,8 @@ fn bare(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let equal = s.find_outside(|t| matches!(t, Tok::Rel(Rel::Eq)));
     let both = |at: usize| free.iter().all(|n| s.uses(n).any(|k| k < at) && s.uses(n).any(|k| k > at));
     // 固有方程式の等式 det(A−λE)=λ²−4λ+3 は、今までの道が読む
-    if arrow.is_none() && !(equal.is_some_and(both) && free.iter().any(|n| vector(n))) {
+    let order = s.find_outside(|t| matches!(t, Tok::Rel(r) if *r != Rel::Eq));
+    if arrow.is_none() && !(equal.or(order).is_some_and(both) && free.iter().any(|n| vector(n))) {
         return None;
     }
     let heads: String = free.iter().map(|n| if vector(n) { components(t, n, sheet).map(|d| format!("@forall({{{n}}}∈ℝ^({d})) ")) } else { Some(format!("@forall({}∈ℝ) ", crate::generic::body::written(n))) }).collect::<Option<_>>()?;

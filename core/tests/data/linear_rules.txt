@@ -643,3 +643,120 @@ y_2-y_1=m(x_2-x_1) ; x_1≠x_2 ; m=((y_2-y_1)/(x_2-x_1))
 @dim (V∩W)= @dim (V+W)
 V∩W=⦃0⦄ ; @dim (V+W)= @dim V+ @dim W
 @dim V=3 ; @dim W=2 ; @dim (V+W)<=5
+AB=BA ; A^(-1)=B
+@det A= @det B ; A=B
+@tr A=0 ; A=O
+@tr A=0 ; @det A=0
+@det A=0 ; A=O
+@det A=1 ; A^(-1)=A
+A^(T)=A ; A^(-1)=A
+A^( 2)=E ; @tr A=n
+A^( 2)=E ; @det A=1
+A^( 2)=A ; @det A=1
+A^( 2)=A ; @tr A=1
+A^( 2)=A ; A^(T)=A
+A^( 3)=A ; A^( 2)=E
+A^( 3)=A ; A^( 5)=A
+A^( 3)=A ; A^( 4)=A
+A^( 2)=B^( 2) ; AB=BA
+AB=E ; A^(T)=B
+A {vec_v} =0 ; @det A=0
+A {vec_v} =0 ; {vec_v} =0
+A {vec_v} =0 ; @det A≠0 ; {vec_v} =0
+A {vec_v} = {lambda} {vec_v} ; A= {lambda} E
+A {vec_u} = {lambda} {vec_u} ; A {vec_v} = {lambda} {vec_v} ; {vec_u} = {vec_v}
+A {vec_v} = {lambda} {vec_v} ; B {vec_v} = mu {vec_v} ; AB=BA
+A {vec_v} = {lambda} {vec_v} ; B {vec_v} = mu {vec_v} ; (AB-BA) {vec_v} =0
+Q^(T)Q=E ; Q^( 2)=E
+Q^(T)Q=E ; Q^(T)=Q
+Q^(T)Q=E ; @tr Q=n
+B=P^(-1)AP ; B^(T)=A^(T)
+B=P^(-1)AP ; AB=BA
+B=P^(-1)AP ; PB=AP
+B=P^(-1)AP ; BP=PA
+B=P^(T)AP ; @tr B= @tr A
+e^(A)e^(-A)=E
+@det (A^(T)A)= @det A
+@det (A^(T)A)=( @det A)^(2)
+@rank (A^(T))= @rank A
+@rank (A^(2))= @rank A
+@rank (A^(2))<= @rank A
+@rank (A-B)= @rank A- @rank B
+@rank (A-B)>= @rank A- @rank B
+@rank A=0⇔A=O
+@rank A= @rank B⇒A=B
+@rank (AB)=n⇒ @det A≠0
+abs( {vec_a} )= abs( {vec_b} ) ; {vec_a} * {vec_b} =0
+{vec_a} * {vec_b} = {vec_a} * {vec_c} ; {vec_b} = {vec_c}
+{vec_a} × {vec_b} = {vec_a} × {vec_c} ; {vec_b} = {vec_c}
+{vec_a} * {vec_b} =0 ; {vec_a} =0
+{vec_a} × {vec_b} =0 ; {vec_a} * {vec_b} =0
+abs( {vec_a} + {vec_b} )= abs( {vec_a} )+ abs( {vec_b} ) ; {vec_a} = {vec_b}
+abs( {vec_a} )=2 ; abs( {vec_b} )=3 ; abs( {vec_a} + {vec_b} )=5
+abs( {vec_a} )=2 ; abs( {vec_b} )=3 ; {vec_a} * {vec_b} =6 ; {vec_a} = {vec_b}
+abs( {vec_a} )=2 ; abs( {vec_b} )=3 ; {vec_a} * {vec_b} =6 ; 3 {vec_a} =2 {vec_b}
+abs( {vec_a} )=2 ; abs( {vec_b} )=3 ; {vec_a} * {vec_b} =6 ; abs( {vec_a} - {vec_b} )=1
+{vec_AB} * {vec_AC} =0 ; {vec_AB} * {vec_BC} =0
+{vec_AB} * {vec_AC} =0 ; {vec_AB} * {vec_BC} =- abs( {vec_AB} )^(2)
+abs( {vec_AB} )= abs( {vec_AC} ) ; {vec_AB} = {vec_AC}
+sin A= sin B ; cos A= cos B
+sin A= sin B ; cos ^(2)A= cos ^(2)B
+cos A= cos B ; sin A= sin B
+a sin B=b sin A ; a=b
+S=((1)/(2))ab sin C ; S=((1)/(2))bc sin A
+a^(2)=b^(2) ; a=b
+a^(2)=b^(2) ; a>0 ; b>0 ; a=b
+a^(2)=b^(2)+c^(2) ; a=b+c
+@dim U= @dim V ; U=V
+@dim U= @dim V ; @dim (U∩V)= @dim U
+@dim (U+V)= @dim U ; @dim (U∩V)= @dim V
+@dim (U+V)= @dim (U∩V) ; @dim U= @dim V
+A= ⟦2,2;2,5⟧ ; Q=((1)/(sqrt(5))) ⟦1,-2;2,1⟧ ; Q^(T)AQ= {diag} (6,1)
+A= ⟦2,2;2,5⟧ ; Q=((1)/(sqrt(5))) ⟦1,-2;2,1⟧ ; Q^(T)AQ= {diag} (1,6)
+A= ⟦2,1;1,2⟧ ; {vec_u} =((1)/(sqrt(2)))(1,1) ; {vec_v} =((1)/(sqrt(2)))(1,-1) ; A=3 {vec_u} {vec_u} ^(T)+ {vec_v} {vec_v} ^(T)
+A= ⟦2,1;1,2⟧ ; {vec_u} =((1)/(sqrt(2)))(1,1) ; {vec_v} =((1)/(sqrt(2)))(1,-1) ; A= {vec_u} {vec_u} ^(T)+3 {vec_v} {vec_v} ^(T)
+A= ⟦2,1;1,2⟧ ; @forall((x,y)∈[-∞,∞]×[-∞,∞]) (x,y)^(T)A(x,y)>= abs((x,y))^(2)
+A= ⟦2,1;1,2⟧ ; @forall((x,y)∈[-∞,∞]×[-∞,∞]) (x,y)^(T)A(x,y)>=2 abs((x,y))^(2)
+A= ⟦2,1;1,2⟧ ; {vec_x} ^(T)A {vec_x} >= abs( {vec_x} )^(2)
+A= ⟦2,1;1,2⟧ ; {vec_x} *A {vec_y} =A {vec_x} * {vec_y}
+A= ⟦2,1;0,2⟧ ; {vec_x} *A {vec_y} =A {vec_x} * {vec_y}
+A= ⟦0,-1;1,0⟧ ; abs(A {vec_x} )= abs( {vec_x} )
+A= ⟦0,-2;1,0⟧ ; abs(A {vec_x} )= abs( {vec_x} )
+A= ⟦2,1;1,2⟧ ; @exists({lambda}) @exists({vec_v}∈ℝ∖⦃0⦄) A {vec_v} = {lambda} {vec_v}
+A= ⟦0,-1;1,0⟧ ; @exists({lambda}) @exists({vec_v}∈ℝ∖⦃0⦄) A {vec_v} = {lambda} {vec_v}
+A= ⟦1,1;1,2;1,3⟧ ; {vec_b} =(1,2,2) ; {hat_x} =(A^(T)A)^(-1)A^(T) {vec_b} ; A^(T)( {vec_b} -A {hat_x} )=0
+A= ⟦1,1;1,2;1,3⟧ ; P=A(A^(T)A)^(-1)A^(T) ; P^( 2)=P
+A= ⟦1,1;1,2;1,3⟧ ; P=A(A^(T)A)^(-1)A^(T) ; @rank P=2
+A= ⟦3,0;4,5⟧ ; @det (A^(T)A- {lambda} E)=( {lambda} -45)( {lambda} -5)
+A= ⟦1,2;3,4⟧ ; @exists({vec_x}) A {vec_x} =(5,11)
+A= ⟦1,2;2,4⟧ ; @exists({vec_x}) A {vec_x} =(1,1)
+A= ⟦1,2;2,4⟧ ; @exists({vec_x}∈ℝ∖⦃0⦄) A {vec_x} =0
+A= ⟦1,2;3,4⟧ ; @exists({vec_x}∈ℝ∖⦃0⦄) A {vec_x} =0
+A= ⟦1,2;3,4⟧ ; A {vec_x} =0⇒ {vec_x} =0
+A= ⟦1,2;2,4⟧ ; A {vec_x} =0⇒ {vec_x} =0
+A= ⟦1,2;3,4⟧ ; A^(2)-5A-2E=O
+A= ⟦1,2;3,4⟧ ; A^(-1)=((A-5E)/(2))
+A= ⟦2,0;0,3⟧ ; A^(n)= ⟦2^(n),0;0,3^(n)⟧
+A= ⟦3,1;0,3⟧ ; A^(n)= ⟦3^(n),n3^(n-1);0,3^(n)⟧
+A= ⟦0,1;0,0⟧ ; e^(tA)= ⟦1,t;0,1⟧
+R( theta )= ⟦cos theta,- sin theta;sin theta,cos theta⟧ ; R( {alpha} )R( {beta} )=R( {alpha} + {beta} )
+R( theta )= ⟦cos theta,- sin theta;sin theta,cos theta⟧ ; R( theta )^(-1)=R(- theta )
+@det ⟦1,a,a^(2);1,b,b^(2);1,c,c^(2)⟧ =(b-a)(c-a)(c-b)
+@det ⟦1,a,a^(2);1,b,b^(2);1,c,c^(2)⟧ =(a-b)(c-a)(c-b)
+f(x,y)=2x^(2)+4xy+5y^(2) ; @forall(x) @forall(y) f(x,y)>=0
+A=(1,2) ; B=(4,6) ; abs( {vec_AB} )=5
+A=(1,2) ; B=(4,6) ; abs( {vec_AB} )=7
+A=(0,0) ; B=(4,0) ; C=(0,3) ; {vec_AB} * {vec_AC} =0
+A=(0,0) ; B=(4,0) ; C=(0,3) ; G=((A+B+C)/(3)) ; {vec_GA} + {vec_GB} + {vec_GC} =0
+A=(0,0) ; B=(4,0) ; C=(0,3) ; △ABC=6
+@forall({vec_x}) @forall({vec_y}) abs( {vec_x} * {vec_y} )<= abs( {vec_x} ) abs( {vec_y} )
+@forall({vec_x}) @forall({vec_y}) abs( {vec_x} * {vec_y} )= abs( {vec_x} ) abs( {vec_y} )
+@forall({vec_x}) {vec_x} * {vec_x} = abs( {vec_x} )^(2)
+@forall({vec_x}) @forall({vec_y}) abs( {vec_x} + {vec_y} )<= abs( {vec_x} )+ abs( {vec_y} )
+@forall({vec_x}∈ℝ∖⦃0⦄) {vec_x} * {vec_x} >1
+A= ⟦2,1;1,2⟧ ; @forall({vec_x}) {vec_x} ^(T)A {vec_x} >= abs( {vec_x} )^(2)
+A {vec_v}_1= {lambda}_1 {vec_v}_1 ; A {vec_v}_2= {lambda}_2 {vec_v}_2 ; A( {vec_v}_1+ {vec_v}_2)= {lambda}_1 {vec_v}_1+ {lambda}_2 {vec_v}_2
+A {vec_v}_1= {lambda}_1 {vec_v}_1 ; A {vec_v}_2= {lambda}_2 {vec_v}_2 ; A( {vec_v}_1+ {vec_v}_2)= {lambda}_1 {vec_v}_1
+A^(T)=A ; A {vec_v}_1= {lambda}_1 {vec_v}_1 ; A {vec_v}_2= {lambda}_2 {vec_v}_2 ; {lambda}_1≠ {lambda}_2 ; {vec_v}_1* {vec_v}_2=0
+abs( {vec_e}_1)=1 ; abs( {vec_e}_2)=1 ; {vec_e}_1* {vec_e}_2=0 ; abs(3 {vec_e}_1+4 {vec_e}_2)=5
+{vec_e}_1=(({vec_a})/(abs( {vec_a} ))) ; {vec_f} = {vec_b} -( {vec_b} * {vec_e}_1) {vec_e}_1 ; {vec_f} * {vec_b} =0
