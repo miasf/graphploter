@@ -1,0 +1,74 @@
+fは単射 ; gは全射 ; g∘fは単射
+fは単射 ; gは単射 ; g∘fは単射
+fは全射 ; gは単射 ; g∘fは全射
+fは全射 ; gは全射 ; g∘fは全射
+hは単射 ; kは全射 ; k∘hは全射
+fは単射 ; fは全射
+y=x^(3) ; @diff(x) y =3x^(2)
+y=x^(3) ; @diff(x) y =2x^(2)
+y= sin 2x ; @diff(x) y =2 cos 2x
+y= sin 2x ; @diff(x) y = cos 2x
+y=x^(2) ; @diff(x,2) y =2
+y=x^(2) ; @diff(x,2) y =3
+y=xe^(x) ; @diff(x) y =y+e^(x)
+y=xe^(x) ; @diff(x) y =y-e^(x)
+xy=1 ; @diff(x) y =-((y)/(x))
+xy=1 ; @diff(x) y =((y)/(x))
+x^(2)+y^(2)=1 ; @diff(x) y =-((x)/(y))
+x^(2)+y^(2)=1 ; @diff(x) y =((x)/(y))
+x^(2)+4y^(2)=5 ; @diff(x) y =-((x)/(4y))
+x^(2)+4y^(2)=5 ; @diff(x) y =-((x)/(2y))
+@diff(x) y =2x^(2)
+x^(2)+y^(2)=1 ; y=x^(2) ; @diff(x) y =2x
+x+y=4, xy=1 ; x^(3)+y^(3)=52
+x+y=4, xy=1 ; x^(3)+y^(3)=51
+x+y=5 ; xy=6 ; x^(2)+y^(2)=13
+x+y=5 ; xy=6 ; x^(2)+y^(2)=12
+x+((1)/(x))=3 ; x^(2)+((1)/(x^(2)))=7
+x+((1)/(x))=3 ; x^(2)+((1)/(x^(2)))=9
+x-((1)/(x))=2 ; x^(2)+((1)/(x^(2)))=5
+{alpha} + {beta} =3 ; {alpha} {beta} =1 ; {alpha} > {beta} ; {alpha} - {beta} = sqrt(5)
+{alpha} + {beta} =3 ; {alpha} {beta} =1 ; {alpha} > {beta} ; {alpha} - {beta} = sqrt(6)
+x+y=4 ; x-y=2
+x+y=4 ; x^(2)+y^(2)=20
+x+y=4 ; x-y=2 ; 2x+y=3
+x^(2)+y^(2)=1
+sin x= cos x
+y=2x
+x^(2)+y^(2)=4 ; y=2x
+y=x^(3) ; y=2x^(2)
+f(x)=x^(3)-3x ; f'(x)=0
+a^(2)-3a+2=0
+r>0 ; x^(2)+y^(2)=r^(2)
+sin (x+y)= cos x
+x>0 ; e^(x)>1+x+((x^(2))/(2))
+x>0 ; e^(x)>2+x+((x^(2))/(2))
+x>0 ; x+((1)/(x))>=2
+x>0 ; x+((1)/(x))>=3
+a=b ; a^(2)+b^(2)<=2ab
+a=b ; a^(2)+b<=2ab
+x>=0 ; y>=0 ; x+y<=4 ; 2x+y<=6
+x>0 ; x<3
+abs(z)<2 ; abs(z-1)<1
+0< theta <((pi)/(2)) ; sin 2 theta =((sqrt(3))/(2)) ; sin theta cos theta =((sqrt(3))/(4))
+0< theta <((pi)/(2)) ; sin 2 theta =((sqrt(3))/(2)) ; sin theta cos theta =((1)/(2))
+tan {alpha} =2 ; tan {beta} =3 ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((3 pi)/(4))
+tan {alpha} =2 ; tan {beta} =3 ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((3 pi)/(5))
+sin (x+y)= sin x cos y- cos x sin y
+cosh (x+y)= cosh x cosh y- sinh x sinh y
+f(x)=x^(2) ; g(x)=x+1 ; f(g(x))=x^(2)+2x+1
+f(x)=x^(2) ; g(x)=x+1 ; f(g(x))=x^(2)+1
+f(x)=e^(2x) sin x ; f''(x)-4f'(x)+5f(x)=0
+f(x)=e^(2x) sin x ; f''(x)+4f'(x)+5f(x)=0
+@lim(n,∞) ((1)/(n)) @sum(k,0,n-1) f(((k)/(n)))= @int(x,0,1)(f(x))
+@lim(n,∞) ((2)/(n)) @sum(k,0,n-1) f(((k)/(n)))= @int(x,0,1)(f(x))
+@lim(n,∞) ((1)/(n)) @sum(k,1,n) g(((k)/(n)))= @int(x,0,2)(g(x))
+A= ⟦0,1;1,0⟧ ; D= ⟦1,0;0,1⟧ ; L=D-A ; L= ⟦1,-1;-2,1⟧
+L=D-A ; A= ⟦0,1;1,0⟧ ; D= ⟦1,0;0,1⟧ ; L= ⟦1,-1;-2,1⟧
+L=D-A ; A= ⟦0,1;1,0⟧ ; D= ⟦1,0;0,1⟧ ; L= ⟦1,-1;-1,1⟧
+A= ⟦1,2;3,4⟧ ; A∈ℝ^(2×2)
+A= ⟦1,2;3,4⟧ ; A∉ℝ^(2×2)
+@forall(n∈ℤ) n≠0⇒ @int(x,0,2 pi)(e^(inx)) =0
+@forall(n∈ℤ) n≠0⇒ @int(x,0,pi)(e^(inx)) =0
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(p∈(0,1)) (a+b)^(p)<=a^(p)+b^(p)
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(p∈(0,2)) (a+b)^(p)<=a^(p)+b^(p)

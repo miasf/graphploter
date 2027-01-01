@@ -1,4 +1,4 @@
-// 初めて見る式の表（core/tests/data/unseen.tsv・first_sight_pairs.tsv）の LaTeX が、今の変換で .txt と同じ文になるか
+// 初めて見る式の表（core/tests/data/unseen.tsv・first_sight_pairs.tsv・false_claims.tsv）の LaTeX が、今の変換で .txt と同じ文になるか
 // 表か変換を直したら `node --experimental-strip-types --no-warnings src/lib/unseenTables.test.ts --write` で .txt を作り直す
 // @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ declare const process: { argv: string[] }
 const { make } = await import(new URL('../../../core/scripts/rows/tables.mjs', import.meta.url).href)
 const data = join(dirname(fileURLToPath(import.meta.url)), '../../../core/tests/data')
 let wrong = 0
-for (const name of ['unseen', 'first_sight_pairs']) {
+for (const name of ['unseen', 'first_sight_pairs', 'false_claims']) {
   const { rows } = await make({ only: new RegExp(`^${name}\\.tsv$`) })
   const texts = (rows as { text: string; how: string; source: string }[]).map((r) => {
     if (r.how === '読めない') throw new Error(`変換できない行: ${r.source}（${r.text}）`)

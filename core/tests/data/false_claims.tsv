@@ -1,0 +1,76 @@
+# 上の行を条件にした主張の、正しい行と 1 か所だけ違う行の対と、主張でない行（中: 真とも偽とも言わない。方程式・曲線・次の条件）。番号・分野・行・答え・理由
+# 真の行は答えるのに、偽の行は図・読めない・決められないで終わっていたもの。読む段は core/src/counterexamples.rs
+1	合成の言葉	f は単射 ;; g は全射 ;; g\circ f は単射	偽	g が定値に近い写像
+2	合成の言葉	f は単射 ;; g は単射 ;; g\circ f は単射	真	定理
+3	合成の言葉	f は全射 ;; g は単射 ;; g\circ f は全射	偽	g が全射でない
+4	合成の言葉	f は全射 ;; g は全射 ;; g\circ f は全射	真	定理
+5	合成の言葉	h は単射 ;; k は全射 ;; k\circ h は全射	偽	名前を変えた形
+6	合成の言葉	f は単射 ;; f は全射	誤り	2 行目は次の条件
+7	導関数	y=x^3 ;; \frac{dy}{dx}=3x^2	真	微分
+8	導関数	y=x^3 ;; \frac{dy}{dx}=2x^2	偽	x = 1 で 3 と 2
+9	導関数	y=\sin2x ;; \frac{dy}{dx}=2\cos2x	真	合成関数の微分
+10	導関数	y=\sin2x ;; \frac{dy}{dx}=\cos2x	偽	2 倍が無い
+11	導関数	y=x^2 ;; \frac{d^2y}{dx^2}=2	真	2 階
+12	導関数	y=x^2 ;; \frac{d^2y}{dx^2}=3	偽	2 階
+13	導関数	y=xe^x ;; \frac{dy}{dx}=y+e^x	真	e^x + xe^x
+14	導関数	y=xe^x ;; \frac{dy}{dx}=y-e^x	偽	符号
+15	陰関数	xy=1 ;; \frac{dy}{dx}=-\frac yx	真	陰関数の微分
+16	陰関数	xy=1 ;; \frac{dy}{dx}=\frac yx	偽	符号
+17	陰関数	x^2+y^2=1 ;; \frac{dy}{dx}=-\frac xy	真	陰関数の微分
+18	陰関数	x^2+y^2=1 ;; \frac{dy}{dx}=\frac xy	偽	符号
+19	陰関数	x^2+4y^2=5 ;; \frac{dy}{dx}=-\frac x{4y}	真	楕円
+20	陰関数	x^2+4y^2=5 ;; \frac{dy}{dx}=-\frac x{2y}	偽	点 (1,1) で −1/4
+21	導関数	\frac{dy}{dx}=2x^2	中	微分方程式だけ
+22	導関数	x^2+y^2=1 ;; y=x^2 ;; \frac{dy}{dx}=2x	中	y の行が 2 つ
+23	連立の条件	x+y=4,\ xy=1 ;; x^3+y^3=52	真	64 − 12
+24	連立の条件	x+y=4,\ xy=1 ;; x^3+y^3=51	偽	52
+25	連立の条件	x+y=5 ;; xy=6 ;; x^2+y^2=13	真	(2,3)
+26	連立の条件	x+y=5 ;; xy=6 ;; x^2+y^2=12	偽	(2,3) で 13
+27	連立の条件	x+\frac1x=3 ;; x^2+\frac1{x^2}=7	真	9 − 2
+28	連立の条件	x+\frac1x=3 ;; x^2+\frac1{x^2}=9	偽	7
+29	連立の条件	x-\frac1x=2 ;; x^2+\frac1{x^2}=5	偽	6
+30	連立の条件	\alpha+\beta=3 ;; \alpha\beta=1 ;; \alpha>\beta ;; \alpha-\beta=\sqrt5	真	9 − 4
+31	連立の条件	\alpha+\beta=3 ;; \alpha\beta=1 ;; \alpha>\beta ;; \alpha-\beta=\sqrt6	偽	√5
+32	方程式	x+y=4 ;; x-y=2	中	2 本目の直線
+33	方程式	x+y=4 ;; x^2+y^2=20	中	直線と円の連立
+34	方程式	x+y=4 ;; x-y=2 ;; 2x+y=3	中	3 本の直線
+35	方程式	x^2+y^2=1	中	円
+36	方程式	\sin x=\cos x	中	x を求める方程式
+37	方程式	y=2x	中	直線
+38	方程式	x^2+y^2=4 ;; y=2x	中	円と直線
+39	方程式	y=x^3 ;; y=2x^2	中	2 つのグラフ
+40	方程式	f(x)=x^3-3x ;; f'(x)=0	中	極値を求める方程式
+41	方程式	a^2-3a+2=0	中	a を求める方程式
+42	方程式	r>0 ;; x^2+y^2=r^2	誤り	r の値が決まっていない円
+43	方程式	\sin(x+y)=\cos x	中	曲線
+44	大小	x>0 ;; e^x>1+x+\frac{x^2}2	真	級数の残りが正
+45	大小	x>0 ;; e^x>2+x+\frac{x^2}2	偽	x = 1
+46	大小	x>0 ;; x+\frac1x\ge2	真	相加相乗
+47	大小	x>0 ;; x+\frac1x\ge3	偽	x = 1
+48	大小	a=b ;; a^2+b^2\le2ab	真	等号
+49	大小	a=b ;; a^2+b\le2ab	偽	a = b = 1/2
+50	大小	x\ge0 ;; y\ge0 ;; x+y\le4 ;; 2x+y\le6	中	領域の条件
+51	大小	x>0 ;; x<3	中	範囲
+52	大小	|z|<2 ;; |z-1|<1	中	2 つの円板
+53	角	0<\theta<\frac\pi2 ;; \sin2\theta=\frac{\sqrt3}2 ;; \sin\theta\cos\theta=\frac{\sqrt3}4	真	半分
+54	角	0<\theta<\frac\pi2 ;; \sin2\theta=\frac{\sqrt3}2 ;; \sin\theta\cos\theta=\frac12	偽	√3/4
+55	角	\tan\alpha=2 ;; \tan\beta=3 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac{3\pi}4	真	加法定理
+56	角	\tan\alpha=2 ;; \tan\beta=3 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac{3\pi}5	偽	3π/4
+57	加法定理	\sin(x+y)=\sin x\cos y-\cos x\sin y	偽	符号
+58	加法定理	\cosh(x+y)=\cosh x\cosh y-\sinh x\sinh y	偽	符号
+59	決めた関数	f(x)=x^2 ;; g(x)=x+1 ;; f(g(x))=x^2+2x+1	真	代入
+60	決めた関数	f(x)=x^2 ;; g(x)=x+1 ;; f(g(x))=x^2+1	偽	2x が無い
+61	決めた関数	f(x)=e^{2x}\sin x ;; f''(x)-4f'(x)+5f(x)=0	真	特性方程式の解 2±i
+62	決めた関数	f(x)=e^{2x}\sin x ;; f''(x)+4f'(x)+5f(x)=0	偽	符号
+63	区分求積	\lim_{n\to\infty}\frac1n\sum_{k=0}^{n-1}f\left(\frac kn\right)=\int_0^1f(x)\,dx	真	定義
+64	区分求積	\lim_{n\to\infty}\frac2n\sum_{k=0}^{n-1}f\left(\frac kn\right)=\int_0^1f(x)\,dx	偽	2 倍
+65	区分求積	\lim_{n\to\infty}\frac1n\sum_{k=1}^{n}g\left(\frac kn\right)=\int_0^2g(x)\,dx	偽	範囲
+66	行列	A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; D=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; L=D-A ;; L=\begin{pmatrix}1&-1\\-2&1\end{pmatrix}	偽	(2,1) 成分
+67	行列	L=D-A ;; A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; D=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; L=\begin{pmatrix}1&-1\\-2&1\end{pmatrix}	偽	行の順を変えた形
+68	行列	L=D-A ;; A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; D=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; L=\begin{pmatrix}1&-1\\-1&1\end{pmatrix}	真	差
+69	行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; A\in\mathbb R^{2\times2}	真	2 行 2 列
+70	行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; A\notin\mathbb R^{2\times2}	偽	2 行 2 列
+71	どの値でも	\forall n\in\mathbb Z\ (n\ne0\Rightarrow\int_0^{2\pi}e^{inx}dx=0)	真	周期
+72	どの値でも	\forall n\in\mathbb Z\ (n\ne0\Rightarrow\int_0^{\pi}e^{inx}dx=0)	偽	n = 1 で 2i
+73	どの値でも	\forall a\in(0,\infty)\ \forall b\in(0,\infty)\ \forall p\in(0,1)\ (a+b)^p\le a^p+b^p	真	劣加法性
+74	どの値でも	\forall a\in(0,\infty)\ \forall b\in(0,\infty)\ \forall p\in(0,2)\ (a+b)^p\le a^p+b^p	偽	p = 3/2

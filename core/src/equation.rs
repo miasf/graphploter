@@ -1495,12 +1495,18 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     }
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let given = crate::second_reading::kept(source);
+    let asked = crate::counterexamples::asked(source);
+    if let Some(p) = crate::counterexamples::early(asked.as_ref(), params) {
+        return p;
+    }
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // どの段も決められなかった行の証明と、図になる行の真偽の注（late.rs）
     let read = crate::late::settled(read, source, params, space);
     // 教科書の約束（log は自然対数・F は f の原始関数）で読むと成り立つ公式（second_reading.rs）
     let read = crate::second_reading::settled(read, given, params, space);
+    // 条件のある主張の、反例を挙げた偽（counterexamples.rs）。ここまでの段が真偽を言わなかった行だけ
+    let read = crate::counterexamples::settled(read, asked, params, space);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
         let kind = || crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());

@@ -119,6 +119,7 @@ const TABLES = {
     const [want, text] = c[0].split(' | ')
     return [{ want, rows: semi(text), how: `${SHEET} value` }]
   },
+  'false_claims.tsv': numbered(`${SHEET} value`),
   'first_sight_pairs.tsv': numbered(`${SHEET} value`, letters),
   'unseen.tsv': numbered(`${SHEET} value`, letters),
   'unseen_second.tsv': numbered(`${SHEET} value`, letters),

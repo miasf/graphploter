@@ -72,6 +72,13 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
 
+/// 「$g\circ f$ は単射」のように、合成した写像の性質だけを言う行で、写像の条件の行が上にあるか。
+/// $f$ だけの「$f$ は全射」は次の条件かもしれないが、合成の性質は、上の行から出る結論として読む
+fn composed_word(row: &str, claim: &Claim) -> bool {
+    let word = ["は全単射", "は単射", "は全射"].iter().find_map(|w| row.strip_suffix(w));
+    !claim.given.is_empty() && word.is_some_and(|f| f.contains('∘') && !f.contains(['=', ',', '⇒', '∧', '∨', '¬', 'は']))
+}
+
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 全部の行で呼ばれるので、記号を見て先に帰る
     let marked = ["単射", "全射", "∘", "@gauss(", "∼", "∈[", ")∈", "反射", "対称", "推移", "同値関係", "順序"].iter().any(|w| row.contains(w)) || row.contains("f(") && row.contains("@forall") || read::infix(row) || row.contains(char::is_uppercase) && sheet.lines.iter().any(|l| ["反射的", "対称的", "推移的", "同値関係", "順序"].iter().any(|w| l.contains(w)));
@@ -81,7 +88,7 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let made = read::claim(row, sheet)?;
     if let Some(world) = find::counter(&made.claim) {
         // 条件・定義のつもりかもしれない短い行に、偽と言わない
-        if made.short {
+        if made.short && !composed_word(row, &made.claim) {
             return None;
         }
         notes.extend(made.notes);

@@ -86,6 +86,8 @@ pub fn judge(p: &Expr, set: &SetE, params: &Params, eliminate: Eliminate) -> Opt
     let items = crate::relation::order::flat_points(&point);
     for e in &items {
         match j.number(e) {
+            // 行列 A は数でない（値が無いのではない）ので、ここでは決めない
+            Ok(n) if n.value.is_none() && !n.huge && matches!(crate::expand::expand(e, params), Ok(Expr::Matrix { .. })) => return None,
             Ok(n) if n.value.is_none() && !n.huge => {
                 crate::expand::add_note("左辺に値がありません");
                 return Some(Ok(Answer::No));

@@ -97,6 +97,11 @@ fn written(source: &str) -> Option<String> {
     GIVEN.with(|g| g.borrow().as_ref().filter(|g| g.read == source).map(|g| g.row.clone()))
 }
 
+/// 読んでいる行の、書いたままの文・その上の行・一覧の全部（[`crate::counterexamples`]）
+pub(crate) fn given(source: &str) -> Option<(String, Vec<String>, String)> {
+    written(source).map(|row| (row, above(), lines().join("\n")))
+}
+
 fn inside<T>(f: impl FnOnce() -> T) -> T {
     INSIDE.with(|i| i.set(true));
     let out = f();

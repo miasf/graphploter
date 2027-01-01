@@ -348,7 +348,9 @@ fn given_coordinates(page: &Page) -> Option<Form> {
     if row.split_once('=').is_some_and(|(l, _)| single(l).is_some()) {
         return None;
     }
-    let conditions: Vec<&&str> = page.others.iter().filter(|l| names(l).iter().any(|n| AXES.contains(&n.as_str()))).collect();
+    // 1 行に並べた x+y=4, xy=1
+    let spread: Vec<&str> = page.others.iter().flat_map(|l| split(l, |c| c == ',')).collect();
+    let conditions: Vec<&&str> = spread.iter().filter(|l| names(l).iter().any(|n| AXES.contains(&n.as_str()))).collect();
     let fits = |l: &&&str| related(l) && plain(l) && !l.contains(',') && names(l).iter().all(|n| AXES.contains(&n.as_str())) && !l.split_once('=').is_some_and(|(h, _)| single(h).is_some() || crate::parser::definition_head(l).is_some());
     if conditions.is_empty() || conditions.len() > 3 || !conditions.iter().all(fits) {
         return None;

@@ -180,6 +180,7 @@ mod discrete;
 pub mod locus;
 mod log_eval;
 mod consistent;
+mod counterexamples;
 pub mod contour;
 pub mod clip_cap;
 pub mod clip_region;
