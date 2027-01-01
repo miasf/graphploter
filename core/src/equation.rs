@@ -6016,6 +6016,10 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
     }
     crate::expand::mark_def_line(name, Some("数列の点".into()));
     if to < from {
+        // 表示範囲に番号が無くても、前の行と同じ数列かは言う
+        if let Some(said) = crate::discrete::letters::sequence_again(&head, &row.lhs, &row.rhs, first, params) {
+            crate::expand::mark_def_line(name, Some(format!("数列の点。{said}")));
+        }
         return Ok(Some(Plot::Multi(Vec::new())));
     }
     let own = crate::discrete::letters::written_again(&head, &row.rhs, first, from, to, params);

@@ -78,7 +78,7 @@ function until(text, from, stop) {
 }
 
 /** 行の中で文字を束縛する範囲 [文字, 始め, 終わり]。狭めに取る（外と見た文字は、足す相手から外れるだけ） */
-function scopes(text) {
+function scopes(text, own) {
   const out = []
   const binder = /@(forall|exists|unique|int|sum|prod|lim|limsup|liminf|bigcup|bigcap|sumset|prodset)\(([A-Za-z])(?=[,;∈)])/g
   for (const m of text.matchAll(binder)) {
@@ -101,7 +101,8 @@ function scopes(text) {
     const m = /^⦃\s*(?:([a-z])|\(([a-z](?:,[a-z])*)\))\s*(?:∈[^∣]*)?∣/.exec(text.slice(k))
     if (m) for (const v of (m[1] ?? m[2]).split(',')) out.push([v, k, end])
   }
-  const f = /^\s*(?:[A-Za-z]|\{\w+\})(?:_\d+)?\(([a-z](?:,[a-z])*)\)\s*=(?!.*=)/.exec(text)
+  // 描く行の f(x)=… は、x のスライダーがあればその値での図・等式になるので、束縛と数えない
+  const f = own ? null : /^\s*(?:[A-Za-z]|\{\w+\})(?:_\d+)?\(([a-z](?:,[a-z])*)\)\s*=(?!.*=)/.exec(text)
   if (f) for (const v of f[1].split(',')) out.push([v, 0, text.length])
   return out
 }
@@ -110,8 +111,8 @@ function scopes(text) {
 export function boundLetters(rows) {
   const bound = new Set()
   const free = new Set()
-  for (const text of rows) {
-    const spans = scopes(text)
+  for (const [k, text] of rows.entries()) {
+    const spans = scopes(text, k === rows.length - 1)
     for (const [v] of spans) bound.add(v)
     for (const [v, at] of letters(text)) if (!spans.some(([w, a, b]) => w === v && at >= a && at < b)) free.add(v)
     // a_n の番号・x_k の字は、{…} でない添字
@@ -136,8 +137,15 @@ export function around(set, random, before) {
   const add = (way, line, h = how) => out.push({ way, text: line, how: h })
 
   // (ア) 使わない名前だけの行
-  const [num, fun, mat, set0] = [unused(['q', 'h', 'm', 'c', 'b'])[0], unused(['w', 'h', 'g', 'u'])[0], unused(['Q', 'K', 'W', 'L'])[0], unused(['U', 'W', 'J', 'Z'])[0]]
-  const arg = unused(['s', 'r', 'v'])[0]
+  const some = (names) => {
+    const free = unused(names)
+    return free.length ? pick(random, free) : undefined
+  }
+  const num = some(['q', 'h', 'm', 'c', 'b', 'a', 'j', 'l'])
+  const fun = some(['w', 'h', 'q', 'u', 's'])
+  const mat = some(['Q', 'M', 'A', 'B', 'L'].filter((n) => n !== fun))
+  const set0 = some(['U', 'Z', 'Y', 'A', 'B'].filter((n) => n !== mat))
+  const arg = some(['r', 'v', 'a', 'x'].filter((n) => n !== num))
   const noise = []
   if (fun && arg) noise.push(['関数', `${fun}(${arg})=${arg}^(2)`])
   if (mat) noise.push(['行列', `${mat}= ⟦1,2;3,4⟧`])

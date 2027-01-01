@@ -198,6 +198,10 @@ fn names_in(v: &str) -> Vec<String> {
         for part in v.split('_') {
             out.push(part.to_string());
             out.extend(part.strip_prefix('d').filter(|r| !r.is_empty()).map(String::from));
+            // {vec_AB} は点 A・B
+            if part.chars().all(|c| c.is_ascii_uppercase()) {
+                out.extend(part.chars().map(|c| c.to_string()));
+            }
         }
     }
     // f_1 は f も使うと見る
@@ -249,7 +253,8 @@ fn read(line: &str, own: bool) -> Fact {
     if let Some((name, args, at)) = named {
         if settled(&t[at + 1..]) {
             let scalar = args.is_empty() || args.len() == 1 && !(t.get(at + 1) == Some(&&Tok::LParen) && closing(&t, at + 1) == Some(t.len() - 1)) && !t.contains(&&Tok::LMat);
-            out.closed = scalar && out.free.iter().all(|n| n == "x" && name == "y");
+            // 作用素 D(p)=p' は、D と書かない行（ker M）の読み方も決める
+            out.closed = scalar && !t.contains(&&Tok::Prime) && out.free.iter().all(|n| n == "x" && name == "y");
             out.head = Some((name.clone(), !args.is_empty()));
         }
         if PLACES.contains(&name.as_str()) && !args.is_empty() {
@@ -306,7 +311,9 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
                 }
                 bound |= o.bound.contains(name);
             }
-            bound && !called || !bound && f.closed && !implied(name, *called)
+            // A=(行列) と A=LU のように、2 行で決めている名前は残す
+            let alone = || lines.iter().filter(|(.., o)| o.head.as_ref().is_some_and(|h| h.0 == *name)).count() == 1;
+            bound && !called || !bound && f.closed && !implied(name, *called) && alone()
         });
         let Some((k, _)) = drop else { break };
         keep[k] = false;
@@ -402,6 +409,9 @@ mod tests {
         assert_eq!(stay(&["A_1=[0,1]", "A_2=[1,2]"], "@bigcup(i,1,2) A_(i)=[0,2]").len(), 2);
         assert_eq!(stay(&["A= ⟦1,2;3,4⟧"], "{kappa} (A)=3").len(), 1);
         assert_eq!(stay(&["B=(1,2)"], "f(B)=3").len(), 1);
+        assert_eq!(stay(&["A=(1,2)", "B=(4,6)"], "abs({vec_AB})=5").len(), 2);
+        assert_eq!(stay(&["A= ⟦2,1;6,5⟧", "A=LU"], "U_22=2").len(), 2);
+        assert_eq!(stay(&["D(p)=p'", "M(p)=xp"], "@ker M=⦃0⦄").len(), 2);
         // 条件・宣言・乱数・名前を書かずに使うもの
         let given = ["a>0", "A∈M_2(ℝ)", "X∼N(0,1)", "a_(n+1)=2a_(n)", "g=dx^(2)+dy^(2)", "k=a=3", "Y(u,v)=(u,v,uv)", "A= ⟦a,b;b,a⟧", "G=ℤ/6ℤ"];
         assert_eq!(stay(&given, "b=1"), given);
