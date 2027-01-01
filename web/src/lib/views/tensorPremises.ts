@@ -24,7 +24,8 @@ const MARK = new RegExp(
 )
 const claim = perText((source) => !/[⦃⟦∈∣<>≤≥≠…\n]/.test(source) && source.includes('=') && MARK.test(source))
 /** 条件になる行: 公式の形の行・次数の宣言・境界の無い範囲・番号の数字で区別した数 I_1=…・K=… */
-const premise = perText((source) => !source.includes('\n') && (claim(source) || /^\s*∂\(?[A-Z]\)?\s*=\s*∅\s*$/.test(source) || /∈\s*\{Omega\}/.test(source) || (/^\s*(?:[A-Z](?:_\d)?|\{\w+\}_\d)\s*=[^=⦃⟦[;]+$/.test(source) && /\{\w+\}_\d|@tr|@det|[A-Z]_\d/.test(source))))
+// 群の名前 G=S_3 は、番号の付いた数ではない
+const premise = perText((source) => !source.includes('\n') && !/^\s*[A-Z]\s*=\s*[A-Z]_\d+\s*$/.test(source) && (claim(source) || /^\s*∂\(?[A-Z]\)?\s*=\s*∅\s*$/.test(source) || /∈\s*\{Omega\}/.test(source) || (/^\s*(?:[A-Z](?:_\d)?|\{\w+\}_\d)\s*=[^=⦃⟦[;]+$/.test(source) && /\{\w+\}_\d|@tr|@det|[A-Z]_\d/.test(source))))
 
 /** 行に出る名前（番号の文字と命令の名前は除く） */
 const names = perText((source): readonly string[] => {
