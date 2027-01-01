@@ -336,7 +336,7 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
 fn soft(f: &Fact, name: &str, lines: &[(&str, bool, Rc<Fact>)], own: &[Rc<Fact>]) -> bool {
     let Some((place, _)) = f.place.as_ref().filter(|p| p.1.iter().any(|a| a == name)) else { return false };
     let others = || lines.iter().filter(|l| !l.1).map(|l| &l.2).chain(own).filter(|o| !std::ptr::eq(&***o, f));
-    others().any(|o| o.bare.contains(place)) && !others().any(|o| o.primed.contains(place))
+    others().any(|o| o.bare.contains(place)) && !others().any(|o| o.primed.iter().any(|p| PLACES.contains(&p.as_str())))
 }
 
 fn implied(name: &str, called: bool) -> bool {

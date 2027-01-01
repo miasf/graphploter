@@ -137,3 +137,14 @@ fn another_sequence_is_told_in_any_view() {
         }
     }
 }
+
+/// 前に読んだ一覧の注が、答えの文の同じ行に残らない
+#[test]
+fn notes_of_the_last_sheet_are_forgotten() {
+    let row = ["BB'=E", "(BA)'(BA)=A'B'BA"];
+    let alone = std::thread::spawn(move || kind(&row, &[], &[], 5.0, true)).join().unwrap();
+    assert!(alone.contains("（真）") && !alone.contains("2 行"), "{alone}");
+    let before = kind(&["A^(T)A=E", "@det A=1", "@det (A-B)= @det (E-A^(T)B)"], &[], &[], 5.0, true);
+    assert!(before.contains("上の 2 行"), "{before}");
+    assert_eq!(kind(&row, &[], &[], 5.0, true), alone);
+}

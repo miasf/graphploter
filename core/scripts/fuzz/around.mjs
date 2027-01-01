@@ -15,7 +15,10 @@
 //     （外にも出る文字は、値が入れば答えが変わって正しい）
 //   - 同じ行を 2 回書く・使わないスライダーの値を変える・前に別の組を読む
 // 表示範囲・2D と 3D は、真偽・値・厳密値だけを比べる。変わってよい: 図の種類の文、「表示範囲では」と断った文。
-//   **真か偽と言い切った答えが、もう片方と違い、そこに「表示範囲」と書いていない**ものは出す
+//   「見えている範囲では成り立つ」「決められません」が、ほかの範囲で真か偽に決まる行。真偽が逆の行は、どちらにも断りが無ければ出す
+//   （範囲の外で決まる主張の答えが正しいかは --views で見る）
+// 変わってよい（出さない）: 定義の行を 2 回書いた組（2 行目は「同じ名前の 2 つ目の行」で、等式として読む）
+// 変わってよいが出る: 使わないスライダーと同じ文字を避けた、説明の文の中の文字（∀a, b → ∀a, s）
 // 変わってよい（出さない）: 時間の守りで終わらない行（もとの行も遅いもの）
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -182,7 +185,7 @@ export function around(set, random, before) {
   add('3D', text(sliders, above), `${how} 3D`)
 
   // (カ) 同じ行を 2 回
-  add('同じ行を下にもう 1 度', text(sliders, above, [own]))
+  if (!/^\s*(?:[A-Za-z]|\{\w+\})(?:_\d+|_\([^()]*\))?\s*(?:\([^()]*\)\s*)?=/.test(own)) add('同じ行を下にもう 1 度', text(sliders, above, [own]))
   // (キ) 前に別の組
   if (before.length) add('前に別の組', [...before, text(sliders, above)].join(' ⏭ '))
   return out
@@ -263,7 +266,7 @@ export function differs(a, b, narrow) {
   const [u, v] = [verdict(a), verdict(b)]
   if (u !== v) {
     const both = (x) => x === '真' || x === '偽'
-    if (narrow && (!both(u) || TOLD.test(a.kind)) && (!both(v) || TOLD.test(b.kind))) return null
+    if (narrow && (TOLD.test(a.kind) || TOLD.test(b.kind) || /見えている範囲/.test(a.kind + b.kind))) return null
     if (both(u) && both(v)) return '1 真偽が逆'
     if (LATE.has(u) || LATE.has(v)) return '5 時間切れ・止まった'
     if (narrow && !both(u) && !both(v)) return null
