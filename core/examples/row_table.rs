@@ -8,8 +8,8 @@
 //! 出力の欄: 鍵・終わり方（答えた・誤り・時間切れ・止まった）・種類の文と図の注・厳密値・値・ms。
 //!
 //! 1 組ごとに新しいスレッドで読む（計算エンジンの状態はスレッドごとなので、前の組の記録は残らない）。組は、起こしたままの処理に順に渡す。
-//! 時間切れ・あふれで処理ごと終わったら起こし直す。時間切れ・止まった組は、全部が終わってから 1 つずつ、新しい処理で流し直す
-//! （混んでいたせいの時間切れを除く）。`--solo` は全部の組を 1 組 1 処理で流す（スレッドで流した答えと同じになることの確かめ用）。
+//! 時間切れ・あふれで処理ごと終わったら起こし直す。時間切れ・止まった組は、全部が終わってから、並べる数を半分にして、
+//! 新しい処理で流し直す（混んでいたせいの時間切れを除く）。`--solo` は全部の組を 1 組 1 処理で流す（スレッドで流した答えと同じになることの確かめ用）。
 
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
@@ -212,12 +212,19 @@ fn main() {
             });
         }
     });
-    let mut done = done.into_inner().expect("鍵");
-    for (k, (_, row)) in rows.iter().enumerate() {
-        if done[k].starts_with("時間切れ") || done[k].starts_with("止まった") {
-            done[k] = alone(me, secs, row);
+    let broken: Vec<usize> = (0..rows.len()).filter(|k| done.lock().expect("鍵")[*k].starts_with(['時', '止'])).collect();
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..(jobs / 2).max(1) {
+            s.spawn(|| {
+                while let Some(&k) = broken.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let got = alone(me, secs, rows[k].1);
+                    done.lock().expect("鍵")[k] = got;
+                }
+            });
         }
-    }
+    });
+    let done = done.into_inner().expect("鍵");
     let mut f = std::io::BufWriter::new(std::fs::File::create(out).expect("出力"));
     for ((key, _), got) in rows.iter().zip(&done) {
         writeln!(f, "{key}\t{got}").expect("書く");
