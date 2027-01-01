@@ -1473,6 +1473,13 @@ fn opened(n: &Node, set: &Setting) -> BTreeSet<String> {
 
 /// 等しくないとき、「どれでも成り立つ」という主張と読む行か（場への条件・名前を決める式なら違う）
 fn claimed(case: &Case, used: bool) -> bool {
+    // 成分で決める行 ω=ω_idx^i・T=T^i_i
+    let parts = |l: &Node, r: &Node| matches!(l, Node::Sym(n, s) if s.is_empty() && !determined(n, 0) && names_of(std::slice::from_ref(r)).iter().any(|x| x.0 == *n && x.1 > 0));
+    if let [l, r] = &case.sides[..] {
+        if parts(l, r) || parts(r, l) {
+            return false;
+        }
+    }
     // 座標・δ・ε だけでできた、微分か距離 r のある式（x_i だけの行は、数列・データの行）
     let mut placed = case.set.given.contains_key(&("r".to_string(), 0));
     case.sides.iter().for_each(|n| visit(n, &mut |x| placed |= matches!(x, Node::Pre(Op::Partial(_), _))));
@@ -1551,7 +1558,12 @@ fn condition(case: &Case) -> bool {
     // 4 元ベクトルの行 p_μ=mu_μ・u_μu^μ=−1
     let mut spacetime = false;
     case.sides.iter().for_each(|n| visit(n, &mut |x| spacetime |= matches!(x, Node::Sym(_, s) if s.iter().any(|s| matches!(s.name.as_str(), "mu" | "nu" | "rho" | "sigma" | "lambda")))));
-    (geometric || ranked) && !loose || spacetime
+    // D_{kk}=0 と同じく、∂_iv_i=0・n_in_i=1
+    let small = match &case.sides[..] {
+        [l, r] => unit(l, r).is_some() || matches!((l, r), (Node::Pre(Op::Partial(a), x), Node::Num(0, _)) if matches!(&**x, Node::Sym(_, s) if s.len() == 1 && s[0].name == a.name)),
+        _ => false,
+    };
+    (geometric || ranked) && !loose || spacetime || small
 }
 
 /// 番号の文字・符号・掛ける順を忘れた形
@@ -1692,7 +1704,54 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
             kept.push(l);
         }
     }
-    if kept.len() == above.len() { first } else { attempt(row, &kept, decided, &mut Vec::new()) }
+    let told = if kept.len() == above.len() { first } else { attempt(row, &kept, decided, &mut Vec::new()) };
+    told.or_else(|| (!chart && naming(row, above, decided)).then(|| Told { kind: CONDITION.into(), notes: Vec::new(), names: Vec::new() }))
+}
+
+/// 中身を決めていない名前だけの、条件・名前を決める行か: $n_in_i=1$・$\partial_iv_i=0$・$n_i=x_i/r$・$\omega=df$・$F=dA+A\wedge A$
+fn naming(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> bool {
+    let Some(sides) = read::sides(row, &mut 0) else { return false };
+    let [l, r] = &sides[..] else { return false };
+    let names = names_of(&sides);
+    let letters = |s: &[Slot]| s.iter().all(|x| !x.name.starts_with('#') && !matches!(x.name.as_str(), "n" | "x" | "y" | "z" | "t" | "u" | "v" | "r"));
+    // 上の行で決めた名前・値の決まった名前・数列の番号 a_n
+    if names.iter().any(|x| decided(&x.0) || above.iter().any(|a| heads(a).iter().any(|h| *h == x.0 || a.contains(['⟦', '[']) && h.to_ascii_lowercase() == x.0))) {
+        return false;
+    }
+    let (mut indexed, mut form, mut plain) = (true, false, true);
+    sides.iter().for_each(|n| visit(n, &mut |x| match x {
+        Node::Sym(_, s) => indexed &= letters(s),
+        // 座標の微分 dx・関数でない文字
+        Node::Pre(Op::D, y) => {
+            form = true;
+            plain &= !matches!(&**y, Node::Sym(n, s) if s.is_empty() && n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n.as_str(), "f" | "g" | "h") && (!greek(n) || matches!(n.as_str(), "theta" | "phi")));
+        }
+        Node::Term(v) => form |= v.iter().skip(1).any(|x| x.0 == Link::Wedge),
+        _ => {}
+    }));
+    if !indexed {
+        return false;
+    }
+    if unit(l, r).is_some() && names.iter().any(|x| x.1 == 1) {
+        return true;
+    }
+    // ∂_iv_i=0
+    let slope = |n: &Node| matches!(n, Node::Pre(Op::Partial(a), x) if !a.name.starts_with('#') && matches!(&**x, Node::Sym(n, s) if n != "x" && s.len() == 1 && s[0].name == a.name));
+    if slope(l) && matches!(r, Node::Num(0, _)) {
+        return true;
+    }
+    match l {
+        // ε_{ij}=(∂_iu_j+∂_ju_i)/2
+        Node::Sym(n, s) if s.len() > 1 => {
+            let right = names_of(std::slice::from_ref(r));
+            !determined(n, s.len()) && right.iter().any(|x| x.1 > 0) && !right.iter().any(|x| x.0 == *n)
+        }
+        // n_i=x_i/r
+        Node::Sym(n, s) if s.len() == 1 => n != "x" && names.contains(&("x".into(), 1)) && names.contains(&("r".into(), 0)) && !names_of(std::slice::from_ref(r)).iter().any(|x| x.0 == *n),
+        // ω=df・F=dA+A∧A
+        Node::Sym(n, s) if s.is_empty() => form && plain && !scalar_letter(n) && n != "x" && (greek(n) || n.starts_with(|c: char| c.is_ascii_uppercase())) && !names_of(std::slice::from_ref(r)).contains(&(n.clone(), 0)) && !names.iter().any(|x| matches!(x.0.as_str(), "x" | "y" | "z" | "r" | "t" | "u" | "v") && x.1 == 0),
+        _ => false,
+    }
 }
 
 /// 上の行を全部条件として、行を読む。`from` は、名前の決め方でない条件に使った行の番号
@@ -1863,6 +1922,13 @@ fn attempt(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool, from: &mut
     if doubt && !used {
         return None;
     }
+    // 上の行が決めた名前・条件を付けた名前が、この行に出るか（p_μ=mu_μ の下の u_μu^μ=−1 は、u への条件のまま）
+    let own: BTreeSet<String> = names_of(&case.sides).into_iter().map(|x| x.0).collect();
+    let fixed = ab.given.keys().map(|k| &k.0).chain(ab.laws.keys()).any(|n| own.contains(n));
+    // 記号 1 つの式 D_{kk}=0 は、D の対称の条件があっても、条件を足す行と読める
+    let alone = case.sides.iter().all(|n| matches!(n, Node::Num(..)) || single(n).is_some()) && case.sides.iter().any(|n| matches!(n, Node::Num(..)));
+    let bound = !case.more.is_empty() || !alone && (ab.signs.keys().any(|k| own.contains(&k.0)) || ab.turns.iter().any(|n| own.contains(n)) || ab.units.iter().any(|n| own.contains(&n.0)));
+    let used = used && (fixed || bound);
     if !claimed(&case, used) {
         return condition(&case).then(|| told(CONDITION.into())).flatten();
     }
