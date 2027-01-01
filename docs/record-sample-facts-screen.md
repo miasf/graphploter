@@ -48,9 +48,11 @@
 | 端で発散する積分の等式 | 数値の誤差で「偽。左辺 2.921195・右辺 2.921195」 | 誤差より小さい差は違いと言わない | `core/src/discrete/letters.rs`・`stray.rs` |
 | 漸化式の下の $\lvert z_{20}\rvert=2$（マンデルブロ集合の例） | 決めていない複素数と読んで「偽」。曲線が描けない | 陰関数の曲線 | `core/src/discrete/complex_points.rs` |
 | $D:V\to V$ を決めた下の $D^3=O$ | 「どの大きさの正方行列 $D$ でも」と読む | 決めた写像の行列で | `core/src/textbook/above.rs` |
+| $n=1,2,3,\dots$ の行の下の公式 | 「終わりの無いリストは使えません」の誤り | 条件 $n\in\mathbb N$ として読む | `core/src/textbook/letter_conditions.rs` |
+| 決めた $f$ の下の、成り立たない $f(-x)=f(x)$ | 「陰関数」だけ | 外れる点を注に | `core/src/views/function_identities.rs` |
 | 厳密値の積 $(1-q)(1+\sqrt{\cdots})$・リーマン和の $-0.4-(-1)$ | 括弧が落ちて、別の式に読める | 括弧を付ける | `core/src/exact/latex.rs`・`core/src/ellipsis/show.rs` |
 
-見張り: `core/tests/letter_conditions.rs` と `core/tests/data/letter_conditions.txt`（真と偽の対）、`web/src/lib/premiseRows.test.ts`。
+見張り: `core/tests/function_identities.rs`・`core/tests/letter_conditions.rs` と `core/tests/data/letter_conditions.txt`（真と偽の対）、`web/src/lib/premiseRows.test.ts`。
 
 ## 同じ式のサンプル（消していない）
 
@@ -68,3 +70,12 @@
 | $(t_3\cos t_1,t_3\sin t_1,t_4\cos t_2,t_4\sin t_2)$ | デュオシリンダー（円板の直積）／デュオシリンダーの射影 |
 
 どれも、見方・色分け・スライダー・開く角度のどれかが違う。
+
+## 残り
+
+- 示せない正しい行（「調べた … 組の値では成り立つ」）: $0<s<1$ の下の $\Gamma(s)\Gamma(1-s)=\frac\pi{\sin\pi s}$、$a>0$ の下の $\int_0^a\sqrt{a^2-x^2}\,dx=\frac{\pi a^2}4$・$\int_0^1x^a\ln x\,dx=-\frac1{(a+1)^2}$、
+  $a>b>0$ の下の $\int_0^{2\pi}\frac{d\theta}{a+b\cos\theta}$、$0<\theta<\pi$ の下の $\sqrt{1-\cos^2\theta}=\sin\theta$
+- 誤りのまま: $a>1$ の下の $\lim a^n=\infty$（値が ∞ の極限の、文字のある等式）、$0<\alpha<1$ の下の $\int_0^\infty\frac{x^{\alpha-1}}{1+x}dx=\frac\pi{\sin\pi\alpha}$
+- 長くかかる（12 秒を超える。前から）: $n\ge2$ の下の $\int_0^\infty\frac{dx}{1+x^n}=\frac{\pi/n}{\sin(\pi/n)}$
+- 座標の文字の範囲 $x>0$ は、図の範囲の行でもあるので、$\sqrt{x^2}=x$ の条件には使っていない
+- $m\ne n$ だけの行の下の $\int_0^{2\pi}\sin mx\sin nx\,dx=0$ は、$m=-n$ で違うので「偽」のまま。$m,n\in\mathbb N$ を書けば「真」
