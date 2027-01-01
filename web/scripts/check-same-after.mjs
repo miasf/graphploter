@@ -1,8 +1,9 @@
 // 保存して開き直す・元に戻す・並べ替え・複製・非表示・2D と 3D・スライダーの後も、行の答えと図と設定が前と同じかを、Chromium の本物の画面で確かめる。
 //
 //   node --experimental-strip-types --no-warnings scripts/check-same-after.mjs --base http://localhost:5191
-//        [--list 組の表.tsv] [--make 組の数] [--part 1/4] [--only 名前の一部] [--ops 操作,…] [--jobs 4] [--out 報告.json] [--verbose]
+//        [--list 組の表.tsv] [--make 組の数] [--write 選んだ組を書く所] [--part 1/4] [--only 名前の一部] [--ops 操作,…] [--jobs 4] [--out 報告.json] [--verbose] [--times] [--reload]
 //
+// --base の代わりに --dist 組み立てた所（NODE_ENV=development npx vite build --mode development --outDir 組み立てた所）なら、開発サーバーは要らない。
 // 組は、既定では scripts/same-after.tsv の 60 組（2 分以内）。--make 300 は、サンプル 300 個と core/tests/data の複数の行の組 300 個を等間隔に選ぶ（1 時間ほど）。
 // 開発サーバー（vite。window.__check がある）は別に立てておく。画面の無い所でも動く（画面なしの Chromium で流す）。
 //
@@ -11,19 +12,35 @@
 //   図   … 図の頂点・描き方の違い、保存する設定の違い
 //   説明 … 説明の文だけの違い
 // 行の順番を変えた・行を消した後は、「その並びを開き直した答え」と同じかを見る（前の並びの答えと同じとは限らない。条件は上の行だけを読むため）。
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const { chromium } = createRequire(import.meta.url)('playwright-core')
 const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
 const opt = (name, d) => (args.includes(name) ? args[args.indexOf(name) + 1] : d)
-const base = opt('--base', 'http://localhost:5191')
+/** --dist: 組み立てたファイルを、この台本が配る（ブラウザーが覚えておけるので、読み込み直すたびに大きな WASM を受け取らない） */
+const dist = opt('--dist', '')
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+const server = dist && createServer((req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/\/$/, '/index.html')
+  try {
+    const body = readFileSync(join(dist, path))
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': path.startsWith('/assets/') ? 'max-age=86400, immutable' : 'no-cache' }).end(body)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+if (server) await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const base = server ? `http://127.0.0.1:${server.address().port}` : opt('--base', 'http://localhost:5191')
 const jobs = Number(opt('--jobs', 4))
 const only = opt('--only', '')
 const ops = opt('--ops', '').split(',').filter(Boolean)
+const reloads = args.includes('--make') || args.includes('--reload')
 const verbose = args.includes('--verbose')
 
 // ---- 組 ----
@@ -87,6 +104,7 @@ async function pageLook(limit = 25000) {
     const state = JSON.parse(JSON.stringify(sort(check.state())))
     // 開いているだけの印・グラフの名前・画面の最後の桁
     for (const it of state.items) if (it.shadow) { delete it.shadow.open; if (!Object.keys(it.shadow).length) delete it.shadow }
+    for (const it of state.items) if (it.looks) { delete it.looks.frame; if (!Object.keys(it.looks).length) delete it.looks }
     for (const f of state.folders ?? []) delete f.collapsed
     delete state.title
     // 2D の切り口の既定（書いていなければ、開いたときに入る）
@@ -229,8 +247,18 @@ function compare(want, got) {
 async function ready(page) {
   await page.waitForFunction(() => !!window.__viewer && !!window.__check?.loaded(), null, { timeout: 60000 })
 }
-const look = (page) => page.evaluate(pageLook)
-const act = (page, ...a) => page.evaluate(pageAct, a)
+/** --times: 何に時間がかかったか（ミリ秒の合計） */
+const spent = {}
+const timed = async (name, f) => {
+  const t = Date.now()
+  try {
+    return await f()
+  } finally {
+    spent[name] = (spent[name] ?? 0) + Date.now() - t
+  }
+}
+const look = (page) => timed('落ち着くのを待つ', () => page.evaluate(pageLook))
+const act = (page, ...a) => timed(`操作 ${a[0]}`, () => page.evaluate(pageAct, a))
 
 async function one(page, g, seed) {
   const found = []
@@ -310,9 +338,13 @@ async function one(page, g, seed) {
       await look(page)
     }
   }
+  // 保存する文字にして開く。--make・--reload では本当にページを読み込み直す
   const fresh = async () => {
-    await page.reload()
-    await ready(page)
+    if (!reloads) {
+      await timed('開き直す', () => page.evaluate(async () => window.__check.open(JSON.parse(JSON.stringify(window.__check.state())))))
+      return look(page)
+    }
+    await timed('読み込み直す', async () => { await page.reload(); await ready(page) })
     return look(page)
   }
   let moved = null
@@ -335,8 +367,12 @@ async function one(page, g, seed) {
     note('消した後と、開き直した後', compare(await fresh(), deleted))
     if (want('共有')) {
       // 共有リンクは、元の並びで
-      await page.evaluate(async (s) => { location.hash = new URL(await window.__check.share(s)).hash }, first.state)
-      await page.reload()
+      await page.evaluate(async ([s, reloads]) => {
+        const { hash } = new URL(await window.__check.share(s))
+        if (reloads) location.hash = hash
+        else window.__check.open(await window.__check.decode(hash.slice(3)))
+      }, [first.state, reloads])
+      if (reloads) await page.reload()
       await ready(page)
       note('共有リンクで開く', compare(first, await look(page)))
     }
@@ -347,6 +383,11 @@ async function one(page, g, seed) {
 // ---- 全部 ----
 
 const all = (args.includes('--make') ? await make(Number(opt('--make'))) : read(opt('--list', join(here, 'same-after.tsv')))).filter((g) => nameOf(g).includes(only))
+if (args.includes('--write')) {
+  // 選んだ組を表にして終わる
+  writeFileSync(opt('--write'), all.map((g) => (g.sample ? `サンプル\t${g.sample}` : `${g.at}\t${g.rows.join(' ;; ')}`) + '\n').join(''))
+  process.exit(0)
+}
 const [part, parts] = opt('--part', '1/1').split('/').map(Number)
 const groups = all.filter((_, k) => k % parts === part - 1)
 const t0 = Date.now()
@@ -355,12 +396,13 @@ let next = 0
 await Promise.all(
   Array.from({ length: Math.min(jobs, groups.length) }, async () => {
     // 窓ごとに別のブラウザー（計算担当の処理を分ける）
-    const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling'] })
+    const home = mkdtempSync(join(tmpdir(), 'same-after-'))
+    const browser = await chromium.launchPersistentContext(home, { channel: 'chrome', headless: true, viewport: { width: 760, height: 420 }, args: ['--disk-cache-size=2000000000', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling'] })
     let page = null
     const errors = []
     const open = async () => {
-      await page?.context().close()
-      page = await (await browser.newContext({ viewport: { width: 760, height: 420 }, deviceScaleFactor: 1 })).newPage()
+      await page?.close()
+      page = await browser.newPage()
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)))
       await page.goto(`${base}/`, { timeout: 60000 })
@@ -386,8 +428,11 @@ await Promise.all(
       if (opt('--out')) writeFileSync(opt('--out'), JSON.stringify(report, null, 1))
     }
     await browser.close()
+    rmSync(home, { recursive: true, force: true })
   }),
 )
 const count = (level) => report.filter((r) => r.found.some((f) => f.level === level)).length
 console.log(`${groups.length} 組・${((Date.now() - t0) / 1000).toFixed(0)} 秒。違った組: 値 ${count('値')}・図と設定 ${count('図')}・説明 ${count('説明')}・終わらない ${count('時間')}`)
+if (args.includes('--times')) console.log(spent)
+if (server) server.close()
 process.exit(report.some((r) => r.found.length) ? 1 : 0)

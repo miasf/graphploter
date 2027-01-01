@@ -14,20 +14,25 @@ export interface UserSample {
 }
 export type Entry = UserSample | { label: string; reason: string; raw: unknown }
 
-// 他のグラフの行番号、回転、フォルダ、座標系や計算中の状態は持ち込まない。
-const portable = new Set<keyof UserSample['items'][number]>([
-  'latex', 'note', 'paramName', 'mapCoordRow', 'color', 'visible', 'opacity', 'backColor', 'grid', 'lineWidth',
-  'ranges', 'vertical', 'slider', 'complexMode', 'hidden', 'paintRange', 'sliceGraph',
-  'complexCoords', 'complexEval', 'complexZ', 'complexRow', 'multiRow', 'lines', 'slice', 'walls', 'boolean', 'field', 'ode',
-  'layers', 'edges', 'apparent', 'curvature', 'topology', 'dimension', 'knotDiagram',
-  'riemannSurface', 'riemannSheets', 'directionalLesson', 'setPaint', 'setProbe',
-  'setComponents', 'setTerms', 'surfaceModel', 'weierstrassPolar', 'epicyclesByK', 'view', 'viewDef',
-  'fractal', 'ifsPoints', 'hyperbolicModel', 'locusTrail', 'locusConstruction',
-  'locusEquation', 'section', 'basin', 'ftle', 'conformal', 'linear', 'geodesic',
-  'render', 'angleRanges', 'riemann', 'integralProgress', 'integralColor',
-  'showSequenceTable', 'integralTarget', 'bands', 'integralBands', 'integralArrows', 'integralValueKind',
-  'heightColor', 'lift', 'pane', 'place', 'limitSourceHidden', 'limitValueHidden', 'conformalThin',
-])
+/**
+ * 行の設定を、自分のサンプルに持ち込むか。設定を増やしたら、ここにも書く（書かないと型の検査で落ちる。黙って消えないように）。
+ * 他のグラフの行番号・回転・フォルダ・座標系（グラフの側の番号で指すもの）、ほかの行から決まる覚え（宣言・範囲）、計算中の状態は持ち込まない
+ */
+const PORTABLE: Record<keyof UserSample['items'][number], boolean> = {
+  paramName: true, latex: true, note: true, color: true, visible: true, limitSourceHidden: true, conformalThin: true, limitValueHidden: true,
+  opacity: true, backColor: true, grid: true, lineWidth: true, ranges: true, vertical: true, slider: true, complexMode: true, hidden: true,
+  paintRange: true, sliceGraph: true, complexCoords: true, complexShadow: true, joined: true, complexEval: true, complexZ: true, complexRow: true,
+  multiRow: true, lines: true, slice: true, walls: true, boolean: true, field: true, ode: true, layers: true, edges: true, apparent: true,
+  curvature: true, topology: true, dimension: true, knotDiagram: true, riemannSurface: true, riemannSheets: true, directionalLesson: true,
+  setPaint: true, setProbe: true, setComponents: true, setTerms: true, multiplicity: true, inverseBranches: true, nestStage: true, convex: true,
+  relation: true, classPaint: true, surfaceModel: true, weierstrassPolar: true, epicyclesByK: true, view: true, looks: true, viewDef: true,
+  fractal: true, ifsPoints: true, hyperbolicModel: true, locusTrail: true, locusConstruction: true, locusEquation: true, section: true, basin: true,
+  ftle: true, conformal: true, linear: true, geodesic: true, render: true, mapCoordRow: true, angleRanges: true, riemann: true,
+  integralProgress: true, integralColor: true, showSequenceTable: true, integralTarget: true, bands: true, integralBands: true, integralArrows: true,
+  integralValueKind: true, heightColor: true, volumeLook: true, cutDepth: true, valueColors: true, lift: true, pane: true, place: true,
+  declared: false, spanned: false, shadow: false, rotGroup: false, rotation: false, center: false, rotRates: false, definition: false, folder: false,
+  coordSys: false, integralAutoHidden: false, inlineRegionsShown: false, fieldExprs: false,
+}
 
 function record(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === 'object' && !Array.isArray(x)
@@ -75,7 +80,7 @@ function parseEntry(raw: unknown, ids: Set<string>): Entry {
   while (ids.has(id)) id = newId()
   ids.add(id)
   const items = u.items.map(row => Object.fromEntries(
-    Object.entries(row).filter(([k, v]) => portable.has(k as keyof typeof row) && v != null),
+    Object.entries(row).filter(([k, v]) => Object.hasOwn(PORTABLE, k) && PORTABLE[k as keyof typeof row] && v != null),
   ) as unknown as typeof row)
   return { id, label, created: u.created, dims: u.dims, regions: u.regions, items }
 }

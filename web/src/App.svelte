@@ -68,7 +68,7 @@
   import { forgetHeights, holdHeights } from './lib/steadyHeight'
   import { pathsOf, putPaths, slopePath } from './lib/views/approachPaths'
   import { PLAYED_LOOKS, restoredDefinition, restoredLooks, savedDefinition, savedLooks } from './lib/rowLook'
-  import { validDomain, DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { validDomain, DOMAIN_DRAW_MAX, decodeState, drawableDomain, isState, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { flatten, History, unflatten, type Flat, type Step } from './lib/history'
   import { stepName, stepText } from './lib/historyText'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
@@ -513,33 +513,7 @@
       graphId = init.id
       knownRev = graphRev(graphId)
       const saved = init.state
-      if (saved) {
-        // 読み込めない保存データ（別の版のものなど）で止まると、開き直しても同じ所で止まり続ける。最初の状態に戻して続ける
-        const fresh = snapshot()
-        try {
-          restore(saved)
-        } catch (e) {
-          console.error('保存した状態を読み込めませんでした', e)
-          restore(fresh)
-        }
-      }
-      viewer?.setDark(dark)
-      viewer?.setPerspective(cameraStrength())
-      viewer?.setAspect(aspect2d)
-      viewer?.setFlat(flat, viewerDomain())
-      viewer?.setLogs(logNow())
-      // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
-      if (flat && restoredView) viewer?.setFlatView(restoredView, true)
-      savedView = flat && VIEW2D ? restoredView : undefined
-      restoredView = undefined
-      // 深い拡大（文書 3 の K1）: 深い拡大の座標にしてから、中心 0・保存した高さの画面に置く（跳びでも深い拡大をやめない）
-      if (flat && VIEW2D && restoredDeep) openDeep(restoredDeep)
-      restoredDeep = undefined
-      syncViewerFlatPos()
-      viewer?.setCut(cutRequest())
-      loaded = true
-      updateSpaceRangeErrors()
-      items.forEach((it) => replot(it))
+      openSaved(saved)
       // 名前がぶつかるので新しいグラフで開いたサンプル（#280）: 読み込み直した後のこのグラフに足して、知らせる
       const pending = takePendingSample(sessionStorage, (label) => SAMPLE_GROUPS.flatMap((g) => g.samples).find((x) => x.label === label))
       if (pending) {
@@ -2340,6 +2314,37 @@
     shadowId = items.find((it) => it.shadow?.open)?.id ?? null
     // 数の欄の式を計算し直す（パラメータの行がまだ計算されていなければ誤りのまま待ち、計算されたら paramsChanged から値になる）
     updateFieldExprs()
+  }
+
+  /** 保存した状態（無ければ今の状態）で画面を始める */
+  function openSaved(saved: SavedState | null) {
+    if (saved) {
+      // 読み込めない保存データ（別の版のものなど）で止まると、開き直しても同じ所で止まり続ける。最初の状態に戻して続ける
+      const fresh = snapshot()
+      try {
+        restore(saved)
+      } catch (e) {
+        console.error('保存した状態を読み込めませんでした', e)
+        restore(fresh)
+      }
+    }
+    viewer?.setDark(dark)
+    viewer?.setPerspective(cameraStrength())
+    viewer?.setAspect(aspect2d)
+    viewer?.setFlat(flat, viewerDomain())
+    viewer?.setLogs(logNow())
+    // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
+    if (flat && restoredView) viewer?.setFlatView(restoredView, true)
+    savedView = flat && VIEW2D ? restoredView : undefined
+    restoredView = undefined
+    // 深い拡大（文書 3 の K1）: 深い拡大の座標にしてから、中心 0・保存した高さの画面に置く（跳びでも深い拡大をやめない）
+    if (flat && VIEW2D && restoredDeep) openDeep(restoredDeep)
+    restoredDeep = undefined
+    syncViewerFlatPos()
+    viewer?.setCut(cutRequest())
+    loaded = true
+    updateSpaceRangeErrors()
+    items.forEach((it) => replot(it))
   }
 
   /** グラフと自分のサンプルで共通の復元処理。 */
@@ -11934,6 +11939,15 @@
       stop: () => stopAllPlaying(),
       state: () => snapshot(),
       share: shareUrl,
+      decode: decodeState,
+      /** 保存した状態を、起動したときと同じ道で開く（ページは読み込み直さない） */
+      open(saved: SavedState) {
+        if (!isState(saved)) throw new Error('保存した状態の形でない')
+        loaded = false
+        for (const it of [...items]) removeItem(it)
+        openSaved(saved)
+        startUndo()
+      },
       settleUndo: () => flushUndo(),
       /** 行ごとの答え（計算の結果として画面に出すもの） */
       rows: () => listed().map((it) => $state.snapshot({
