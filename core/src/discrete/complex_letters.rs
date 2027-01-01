@@ -79,7 +79,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let barred = std::cell::Cell::new(false);
     sides.iter().for_each(|e| {
         let _ = e.rewrite(&|x| {
-            barred.set(barred.get() || matches!(x, Expr::Call(Func::Conj | Func::Re | Func::Im, a) if matches!(&a[0], Expr::Var(n) if matches!(n.as_str(), "omega" | "zeta" | "xi") && free.contains(n))));
+            barred.set(barred.get() || matches!(x, Expr::Call(Func::Conj | Func::Re | Func::Im, a) if matches!(&a[0], Expr::Var(n) if matches!(n.as_str(), "omega" | "zeta") && free.contains(n))));
             None
         });
     });

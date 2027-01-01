@@ -88,7 +88,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     }
     let own = difference(t, '=', sheet)?;
     // 条件は、上の行の等式（画面は上の行だけを渡す）
-    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
+    let end = sheet.lines.iter().position(|l| l.trim() == t).or_else(|| crate::complex_given::part_of(&sheet.lines, t)).unwrap_or(sheet.lines.len());
     let rows: Vec<(&String, Frac)> = sheet.lines[..end].iter().filter(|l| l.trim() != t).filter_map(|l| Some((l, difference(l.trim(), '=', sheet)?))).collect();
     let unequal: Vec<Frac> = sheet.lines[..end].iter().filter_map(|l| difference(l.trim(), '≠', sheet)).collect();
     // 共通の文字でつながる行だけ

@@ -246,9 +246,10 @@ fn barred(text: &str) -> Option<String> {
     (out != text).then_some(out)
 }
 
+type Done = Result<Plot, String>;
+
 /// 論理の記号のある、複素数の文字だけの文 $zw=0\Rightarrow z=0\lor w=0$・$\lvert z\rvert=1\Leftrightarrow z\bar z=1$: どの複素数でもの文として。
 /// 図のある行は、図のまま注に書く。この形でなければ None、決まらなければ `Some(None)`
-type Done = Result<Plot, String>;
 fn logical(source: &str, params: &Params, read: &Done, judge: &dyn Fn(&str) -> Done) -> Option<Option<Done>> {
     if !source.contains(['∨', '⇔']) || source.contains(['@', '⦃', '⟦', '∈', '…', '∣', '∪', '∩', ';', ',']) {
         return None;
@@ -319,9 +320,17 @@ fn atoms(f: &Formula) -> Option<Vec<Atom>> {
     })
 }
 
+/// 関数を決める行 $f(z)=z^2+1$・$C(t)=2e^{it}$・$u(x,y)=\dots$ か。条件ではなく、使う所で式に開く
+fn defines_function(text: &str) -> bool {
+    use crate::parser::Tok;
+    let Some(s) = crate::generic::Scan::new(text) else { return false };
+    let Some(end) = (matches!(s.tok(0), Some(Tok::Var(_))) && s.tok(1) == Some(&Tok::LParen)).then(|| s.close(1)).flatten() else { return false };
+    (2..end).all(|k| matches!(s.tok(k), Some(Tok::Var(_) | Tok::Comma))) && s.tok(end + 1) == Some(&Tok::Rel(Rel::Eq))
+}
+
 /// 行の条件（コンマで並べた行も）
 fn row(text: &str) -> Option<Vec<Atom>> {
-    if !wanted(text) || text.contains('⇒') || text.contains('\'') {
+    if !wanted(text) || text.contains('⇒') || text.contains('\'') || defines_function(text) {
         return None;
     }
     let parts = crate::views::set_of_sets::split(text, |c| c == ',');
@@ -374,7 +383,7 @@ fn inside(all: &[Atom], hit: &dyn Fn(&Expr) -> bool, params: &Params) -> Vec<Str
 fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Vec<Letter> {
     use crate::functions::Func;
     let call = |fs: &'static [Func]| move |x: &Expr| matches!(x, Expr::Call(f, _) if fs.contains(f));
-    let wrapped = inside(all, &call(&[Func::Conj, Func::Re, Func::Im, Func::Arg, Func::Ln]), params);
+    let wrapped = inside(all, &call(&[Func::Conj, Func::Re, Func::Im, Func::Arg]), params);
     let sized = inside(all, &call(&[Func::Abs]), params);
     let angles = inside(all, &call(&[Func::Sin, Func::Cos, Func::Tan]), params);
     // 大小を書いた文字は実数（|a|<1 の a は複素数でもよい）
@@ -382,9 +391,10 @@ fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Ve
     let positive = |n: &str| all.iter().any(|a| matches!((&a.l, a.sign, &a.r), (Expr::Var(m), Sign::Gt, Expr::Num(v)) | (Expr::Num(v), Sign::Lt, Expr::Var(m)) if m == n && *v >= 0.0) || matches!((&a.l, a.sign, &a.r), (Expr::Call(Func::Abs, _), Sign::Eq, Expr::Var(m)) | (Expr::Var(m), Sign::Eq, Expr::Call(Func::Abs, _)) if m == n));
     let plane = |n: &str| {
         let base = n.trim_end_matches(|c: char| c.is_ascii_digit());
-        matches!(base, "z" | "w" | "zeta" | "omega" | "xi")
+        matches!(base, "z" | "w" | "zeta" | "omega")
     };
-    let complex = names.iter().any(|n| plane(n)) || !wrapped.is_empty() || !inside(all, &|x| matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, .. } if op == "res"), params).is_empty();
+    let logs = inside(all, &call(&[Func::Ln]), params);
+    let complex = names.iter().any(|n| plane(n)) || !logs.is_empty() || !wrapped.is_empty() || !inside(all, &|x| matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, .. } if op == "res"), params).is_empty();
     names
         .iter()
         .map(|n| {
@@ -412,6 +422,16 @@ fn definition(all: &[Atom]) -> Option<(&str, &Expr)> {
         [Atom { l: Expr::Var(n), sign: Sign::Eq, r }] if !r.uses_var(n) => Some((n, r)),
         _ => None,
     }
+}
+
+/// 行の一部（「かつ」の片方・≠ の否定する前の文）なら、その行の番号。自分の行と下の行を条件にしない
+pub(crate) fn part_of<T: AsRef<str>>(lines: &[T], source: &str) -> Option<usize> {
+    let plain = |t: &str| crate::views::set_of_sets::bare(t).chars().filter(|c| !c.is_whitespace()).map(|c| if c == '≠' { '=' } else { c }).collect::<String>();
+    let own = plain(source);
+    lines.iter().position(|l| {
+        let l = l.as_ref();
+        plain(l) == own || crate::views::set_of_sets::split(crate::views::set_of_sets::bare(l), |c| matches!(c, '∧' | '∨' | '⇒' | '⇔')).iter().any(|p| plain(p) == own)
+    })
 }
 
 fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), judge: &dyn Fn(&str) -> Result<Plot, String>) -> Option<(String, Option<bool>, Vec<String>)> {
@@ -452,7 +472,8 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     let lines = sheet.views.lines();
     let modulo = angles::modulo(source);
     let before = if modulo.is_some() { Before::Open } else { before };
-    let end = lines.iter().position(|l| l.trim() == source.trim() || l.contains('…') && dotted(l.trim()).is_some_and(|d| d == source) || l.contains("{bar_") && barred(l.trim()).is_some_and(|d| d == source)).unwrap_or(lines.len());
+    let end = lines.iter().position(|l| l.trim() == source.trim() || l.contains('…') && dotted(l.trim()).is_some_and(|d| d == source) || l.contains("{bar_") && barred(l.trim()).is_some_and(|d| d == source)).or_else(|| part_of(&lines, source)).unwrap_or(lines.len());
+    let end = if end > 0 && lines[end - 1].contains(['∧', '∨', '⇔']) && part_of(&lines[end - 1..end], source).is_some() { end - 1 } else { end };
     let lines: Vec<String> = lines[..end].iter().map(|l| barred(l).unwrap_or_else(|| l.to_string())).collect();
     let above: Vec<(String, Vec<Atom>)> = lines.iter().filter_map(|l| Some((l.trim().to_string(), row(l.trim())?.iter().map(|a| a.map(&crate::judge::induction::opened)).collect::<Vec<Atom>>()))).collect();
     let text = modulo.as_deref().unwrap_or(source);
@@ -465,7 +486,10 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     };
     // 自分で決めた関数 f(z)=… は、式に開く
     let unfold = |v: Vec<Atom>| -> Vec<Atom> { v.iter().map(|a| a.map(&crate::judge::induction::opened)).collect() };
-    let claim = unfold(row(crate::views::set_of_sets::bare(claim_text))?);
+    let bare_claim = row(crate::views::set_of_sets::bare(claim_text))?;
+    let claim = unfold(bare_claim.clone());
+    // 自分で決めた関数を使う文か
+    let unfolded = bare_claim.iter().zip(&claim).any(|(a, b)| a.l != b.l || a.r != b.r);
     // この行が名前を決める行なら、読まない
     let told = |n: &str| above.iter().any(|(_, a)| if let Some((m, _)) = definition(a) { m == n } else { before == Before::Open && letters_of(&claim, params).iter().all(|n| letters_of(a, params).contains(n)) });
     if own_given.is_empty() && definition(&claim).is_some_and(|(n, _)| !told(n)) {
@@ -516,7 +540,7 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
         given = given.iter().map(|a| a.map(&put)).collect();
         claim = claim.iter().map(|a| a.map(&put)).collect();
     }
-    if rows == 0 && own_given.is_empty() && before != Before::Open {
+    if rows == 0 && own_given.is_empty() && before != Before::Open && !unfolded {
         return None;
     }
     let every: Vec<Atom> = given.iter().chain(&claim).cloned().collect();
@@ -528,7 +552,7 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     }
     let ask = Ask { given, claim, letters, params, rows, implied: !own_given.is_empty() };
     // 実数だけの文は、今までの段に任せる
-    if !concerns(&ask) {
+    if !concerns(&ask, before) {
         return None;
     }
     let reached: Vec<String> = {
@@ -580,11 +604,18 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
         Some(Found::False(why.split('（').next().unwrap_or(why).trim().to_string()))
     });
     // 今までの「偽」が条件を見ない反例なら、残さない
-    let doubt = || (before == Before::False && !ask.given.is_empty() && ask.rows > 0 && ask.letters.iter().any(|l| matches!(l.kind, Kind::Complex | Kind::Either))).then(|| ("真か偽か、この方法では決められません（上の行を満たす反例は見つかりませんでした）".to_string(), None, reached.clone()));
+    let doubt = || (before == Before::False && kind_before.contains("反例: ") && !source.contains('@') && !ask.given.is_empty() && ask.rows > 0 && ask.letters.iter().any(|l| matches!(l.kind, Kind::Complex | Kind::Either))).then(|| ("真か偽か、この方法では決められません（上の行を満たす反例は見つかりませんでした）".to_string(), None, reached.clone()));
+    // $T(T(z))=z$ は、T を式に開く前の文字 z が両辺にある主張
+    let stated = unfolded && before == Before::Open && bare_claim.iter().all(|a| {
+        let (mut l, mut r) = (free(&a.l, params), free(&a.r, params));
+        l.sort();
+        r.sort();
+        !l.is_empty() && l == r
+    });
     let Some(found) = found else {
         return doubt();
     };
-    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !(before == Before::False && ask.rows > 0) && !claims(&ask) {
+    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !(before == Before::False && ask.rows > 0) && !stated && !claims(&ask) {
         return None;
     }
     if before == Before::Figure && ask.given.is_empty() && !mixed && !matches!(found, Found::True(_) | Found::Broken(_)) {
@@ -603,16 +634,19 @@ fn claims(ask: &Ask) -> bool {
     every && (!ask.given.is_empty() || ask.letters.len() >= 2 || ask.rows > 0)
 }
 
-/// 複素数の文か
-fn concerns(ask: &Ask) -> bool {
+/// 複素数の文か: 複素数の記号（i・共役・実部・偏角・絶対値）があるか、文字が z・w・ω だけ。
+/// 記号が無く x・y と並ぶ z は空間の座標で、図の行は図のまま
+fn concerns(ask: &Ask, before: Before) -> bool {
     use crate::functions::Func;
-    let hit = Cell::new(ask.letters.iter().any(|l| l.kind == Kind::Complex));
+    let kind = |want: &[Kind], x: &Expr| free(x, ask.params).iter().any(|n| ask.kind(n).is_some_and(|k| want.contains(&k)));
+    let hit = Cell::new(false);
     for e in ask.given.iter().chain(&ask.claim).flat_map(|a| [&a.l, &a.r]) {
         let _ = e.rewrite(&|x| {
             hit.set(
                 hit.get()
                     || match x {
                         Expr::Const(Constant::I) | Expr::Call(Func::Conj | Func::Re | Func::Im | Func::Arg, _) => true,
+                        Expr::Call(Func::Abs, _) => kind(&[Kind::Complex], x) || ask.rows > 0 && kind(&[Kind::Either], x),
                         Expr::Op { op, .. } => op == "intset",
                         // 1 周の積分 ∫_0^{2π} は、条件の行があれば
                         Expr::Binder { op, .. } => op == "res" || op == "int" && ask.rows > 0,
@@ -622,7 +656,11 @@ fn concerns(ask: &Ask) -> bool {
             None
         });
     }
-    hit.get() || ask.letters.iter().any(|l| l.kind == Kind::Either) && ask.rows > 0
+    let space = ask.letters.iter().any(|l| matches!(l.name.as_str(), "x" | "y")) && !ask.letters.iter().any(|l| l.name.starts_with("omega") || l.name.starts_with("zeta"));
+    let named = ask.letters.iter().any(|l| l.kind == Kind::Complex || l.kind == Kind::Either && ask.rows > 0);
+    // $z^2+z+1=0$ の下の $z^3=1$ は、文字が 1 つの等式だけ。図の $w^2\le1$・$z=x$ は座標の式
+    let roots = matches!(ask.letters.as_slice(), [l] if l.name != "w") && ask.given.iter().chain(&ask.claim).all(|a| matches!(a.sign, Sign::Eq | Sign::Ne));
+    hit.get() || named && !space && (before != Before::Figure || roots || ask.implied)
 }
 
 /// 終わりの無い和・積があるか

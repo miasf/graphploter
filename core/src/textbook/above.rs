@@ -74,7 +74,7 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     if range(t) {
         return None;
     }
-    let end = sheet.lines.iter().position(|l| l.trim() == row).unwrap_or(sheet.lines.len());
+    let end = sheet.lines.iter().position(|l| l.trim() == row).or_else(|| crate::complex_given::part_of(&sheet.lines, row)).unwrap_or(sheet.lines.len());
     // 宣言のある文字は、宣言の道で読む
     let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)));
     if own.iter().any(|n| declared(n)) {
