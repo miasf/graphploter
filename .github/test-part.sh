@@ -5,6 +5,26 @@
 # ほかのテストと重ねると 1 台目だけ 65 分を超えた（2027-01-01）。残りの台で core/tests を分ける
 set -euo pipefail
 part=$1; parts=$2
+# 使いすぎたときに止まるのがテストだけで、実行機は止まらないように、メモリに上限のある入れ物の中で流し直す。
+# 4 台目だけが 4 回続けて通信切れになった（2027-01-01。最後の 1 回は、本体の組み立ての後のこの台本の中。通信切れだと記録が残らず、どのテストかも分からない）
+if [ -z "${IN_SCOPE:-}" ] && command -v systemd-run > /dev/null && sudo -n true 2> /dev/null; then
+  scope=(sudo -E systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" -p MemoryMax=13G -p MemorySwapMax=8G -p CPUWeight=20 -p OOMPolicy=continue)
+  if "${scope[@]}" true; then
+    exec "${scope[@]}" env IN_SCOPE=1 "PATH=$PATH" "HOME=$HOME" bash "$0" "$@"
+  fi
+  echo "メモリに上限のある入れ物を作れないので、そのまま流す"
+fi
+# 空きが 4 GB を切ったら、大きいものの名前を記録に残す
+(
+  while sleep 20; do
+    free=$(awk '/MemAvailable/ { print int($2 / 1000) }' /proc/meminfo)
+    if [ "$free" -lt 4000 ]; then
+      echo "空きメモリ ${free} MB: $(ps -eo rss,args --sort=-rss | sed -n 2,5p | cut -c1-140 | tr '\n' '|')"
+    fi
+  done
+) &
+watcher=$!
+trap 'kill "$watcher" 2> /dev/null || true' EXIT
 all=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "graph-core") | .targets[] | select(.kind[0] == "test") | .name' | sort)
 if [ "$part" = 1 ]; then
   # 本体のテスト版（9 GB）は、ほかの組み立てと重ねない（重なると実行機が通信切れになる。2026-12-29）

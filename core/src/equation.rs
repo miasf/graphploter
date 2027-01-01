@@ -1504,6 +1504,7 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
         }
         _ => read,
     };
+    let read = unsaid(source, params, space, read);
     let read = everywhere(source, params, space, read);
     let mut plot = read.map_err(|e| crate::generic::atoms::shown(&e))?;
     // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
@@ -1532,6 +1533,36 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
         crate::expand::set_kind(k);
     }
     Ok(plot)
+}
+
+/// ∀ を書かない公式 $\gcd(a,b)\operatorname{lcm}(a,b)=ab$・$a^2+b^2\ge2ab$ は、今までの読みで答えが出なければ、「どの値でも」の文で（`judge/unsaid.rs`）
+fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, String>) -> Result<Plot, String> {
+    let kind = read.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+    let open = read.is_err() || kind.contains("決められません") || kind.contains("組の値では成り立つ");
+    let wrong = kind.starts_with("成り立たない（偽）");
+    if !open && !wrong {
+        return read;
+    }
+    for full in crate::judge::unsaid::read(source, params) {
+        if wrong && !full.integers {
+            return read;
+        }
+        let mut said = String::new();
+        let fine = crate::expand::isolated(|| {
+            let plot = compile_named(&full.text, params, space);
+            said = plot.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+            plot.is_ok()
+        });
+        // 実数の反例は、整数の文の答えではない
+        if fine && (said.starts_with("成り立つ") || full.both && said.starts_with("成り立たない") || wrong && full.both) {
+            crate::expand::clear_kind();
+            crate::expand::clear_notes();
+            let plot = compile_named(&full.text, params, space);
+            crate::expand::add_note(&full.note);
+            return plot;
+        }
+    }
+    read
 }
 
 /// 図の描けない主張 $\lvert z+w\rvert=\lvert z\rvert+\lvert w\rvert$（宣言した複素数が 2 つ以上）と、コーシー・リーマンの式
@@ -1738,6 +1769,12 @@ fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     // y' = f(x, y), x ∈ [0, 3]（文書 33 の残りの組 2）: ∈ のある行は論理式の道へ行くので、微分方程式なら先に受ける
     if let Some(row) = Some(source).filter(|s| crate::parser::may_have_derivative(s)).and_then(crate::ode::opened_ranges) {
         if let Ok(Some(p)) = ode_line(&row, params, space) {
+            return Ok(p);
+        }
+    }
+    // 右辺が数だけの微分方程式 dy/dx = 2・dx/dt = 3 は、y を止めた微分 0 と比べる主張ではない（y' = 2 と同じ）
+    if constant_slope(source, params) {
+        if let Ok(Some(p)) = ode_line(source, params, space) {
             return Ok(p);
         }
     }
@@ -6718,6 +6755,44 @@ pub(crate) fn ode_of(source: &str, params: &Params, space: &Space) -> Option<Ode
         Ok(Some(Plot::Ode(o))) => Some(*o),
         _ => None,
     }
+}
+
+/// 1 つの微分 $\frac{dy}{dx}$・$\frac{d^2x}{dt^2}$ と数だけの等式か。$\frac{\partial x}{\partial y}=0$ のような座標どうしの微分が 0 の式は、座標についての主張のまま
+fn constant_slope(source: &str, params: &Params) -> bool {
+    use crate::parser::Tok;
+    if !source.contains("@diff(") || source.contains(['<', '>', '≤', '≥', '≠', '∧', '∨', '⇒', '⇔', '∈', ';']) {
+        return false;
+    }
+    let Some(s) = crate::generic::Scan::new(source) else { return false };
+    let mut found: Option<(String, String)> = None;
+    let mut k = 0;
+    let (mut equal, mut zero) = (0, false);
+    while k < s.len_tokens() {
+        match s.tok(k) {
+            Some(Tok::Op(o)) if o == "diff" => {
+                let (Some(end), Some(Tok::Var(by))) = (s.close(k + 1), s.tok(k + 2)) else { return false };
+                let Some(Tok::Var(of)) = s.tok(end + 1) else { return false };
+                let pair = (of.clone(), by.clone());
+                if found.as_ref().is_some_and(|f| *f != pair) || s.tok(end + 2) == Some(&Tok::LParen) {
+                    return false;
+                }
+                found = Some(pair);
+                k = end + 2;
+                continue;
+            }
+            Some(Tok::Op(_)) => return false,
+            Some(Tok::Var(v)) if !params.contains_key(v) => return false,
+            Some(Tok::Rel(crate::parser::Rel::Eq)) => {
+                equal += 1;
+                zero = s.from(k + 1).trim() == "0";
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+    let Some((of, by)) = found else { return false };
+    let coordinate = |n: &str| matches!(n, "x" | "y" | "z");
+    equal == 1 && coordinate(&of) && of != by && !params.contains_key(&of) && (by == "t" || coordinate(&by) && (!zero || (of == "y" && by == "x")))
 }
 
 fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {

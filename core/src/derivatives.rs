@@ -81,6 +81,7 @@ mod functional;
 mod held;
 mod held_rows;
 pub(crate) mod induced;
+mod leibniz_chain;
 mod letters;
 mod matrix;
 pub(crate) mod measures;

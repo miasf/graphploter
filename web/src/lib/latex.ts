@@ -5469,6 +5469,9 @@ class Converter {
       return true
     }
     if (close < 0 || inner.length === 0 || ['(', '\\left', '[', '\\lbrack', '\\{'].includes(inner[0])) return false
+    // 中に丸括弧のある波括弧の累乗・微分 \left\{\frac12n(n+1)\right\}^2・\{f(x)\}^2・\{f(x)g(x)\}' は、括弧の重ねの外側
+    const after = this.toks.slice(close + (end === '\\right' ? 2 : 1)).find((t) => !isSpaceTok(t))
+    if (inner.includes('(') && (after === '^' || after === "'" || after === '\\prime')) return false
     if (/^\s*[A-Z]\s*=\s*$/.test(this.out)) return false
     // 後ろが集合の演算 {1} ∪ A・{0} ∩ B なら、1 要素の集合（数との ∪ は無い）
     const next = this.toks.slice(close + (end === '\\right' ? 2 : 1)).find((t) => !isSpaceTok(t))
@@ -14176,6 +14179,8 @@ function trailingCondition(toks: Token[]): { body: Token[]; cond: Token[] } | nu
   if (before === 'P' && isEvent(splitTop(cond, (t) => t === '\\mid')[0])) return null
   // 括弧の前が値の終わり（数・文字 1 つ・閉じ括弧・名前の命令）のときだけ。演算・関係・\neg の後や、続けて書いた名前 @cases(…)・f o r(…) の引数は条件にしない
   const valueEnd = /^[A-Za-z0-9.'!|)\]}]$/.test(before) ||
+    // 1+x+x^2+\cdots\ (|x|<1)
+    ['\\cdots', '\\ldots', '\\dots', '\\dotsb', '…'].includes(before) ||
     // \sin\theta (0\le\theta\le\pi): ギリシャ文字の後は、括弧の中がその文字の範囲だけのとき
     (PARAM_GREEK.has(before) && spansOf(cond)?.some((s) => s.name === before)) ||
     (before.startsWith('\\') && (isNameCommand(before.slice(1)) || ['\\pi', '\\infty', '\\prime', '\\rvert', '\\vert', '\\rfloor', '\\rceil', '\\rbrack', '\\rVert', '\\Vert'].includes(before)))

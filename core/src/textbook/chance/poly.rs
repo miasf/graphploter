@@ -6,13 +6,13 @@ use crate::exact::num::{rat_of_literal, Rat};
 use crate::parser::{BinOp, Expr};
 
 /// 文字と次数の並び（文字の順）
-pub(super) type Key = BTreeMap<String, u32>;
+pub(crate) type Key = BTreeMap<String, u32>;
 
 /// 項の数の上限（これより増える式は読まない）
 const TERMS: usize = 4_000;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Poly(pub BTreeMap<Key, Rat>);
+pub(crate) struct Poly(pub BTreeMap<Key, Rat>);
 
 impl Poly {
     pub fn num(r: Rat) -> Poly {
@@ -108,7 +108,7 @@ impl Poly {
 
 /// 多項式の比
 #[derive(Clone, Debug)]
-pub(super) struct Frac(pub Poly, pub Poly);
+pub(crate) struct Frac(pub Poly, pub Poly);
 
 impl Frac {
     pub fn of(p: Poly) -> Frac {
@@ -167,7 +167,7 @@ impl Frac {
 }
 
 /// 四則と整数乗だけの式を、比に。文字は `leaf` が決める
-pub(super) fn read(e: &Expr, leaf: &dyn Fn(&str) -> Option<Frac>) -> Option<Frac> {
+pub(crate) fn read(e: &Expr, leaf: &dyn Fn(&str) -> Option<Frac>) -> Option<Frac> {
     Some(match e {
         Expr::Num(v) => Frac::of(Poly::num(rat_of_literal(*v)?)),
         Expr::Var(n) => leaf(n)?,

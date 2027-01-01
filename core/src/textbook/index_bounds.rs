@@ -77,6 +77,10 @@ fn side(text: &str, sheet: &Sheet) -> Option<(String, Option<String>)> {
     if crate::generic::Scan::new(body)?.names().iter().any(|v| *v != n && crate::equation::coord_index(v).is_some()) {
         return None;
     }
+    // 順序数の上限 $\sup_n\omega n=\omega^2$ は、数の集合の上限ではない
+    if crate::generic::uses(body, "omega") && !sheet.params.contains_key("omega") && !sheet.others.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| name_of(h).as_deref() == Some("omega"))) {
+        return None;
+    }
     let body = opened(body, &n, sheet);
     // 漸化式だけの数列は、番号を進めて値を見る今までの道で
     if body.contains("_(") {

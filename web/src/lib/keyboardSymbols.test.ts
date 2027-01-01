@@ -36,7 +36,7 @@ if (!all.has('\\approx')) {
   failures++
   console.log('NG  \\approx がキーボードに無い')
 }
-for (const gone of ['\\to', '\\therefore', '\\vdots']) {
+for (const gone of ['\\to', '\\because', '\\vdots']) {
   if (all.has(gone)) {
     failures++
     console.log(`NG  ${gone} がキーボードに残っている`)

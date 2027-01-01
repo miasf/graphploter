@@ -13,7 +13,7 @@ mod density;
 mod events;
 mod laws;
 mod moments;
-mod poly;
+pub(crate) mod poly;
 
 use super::{depends, Read, Sheet};
 use crate::derivatives::{answer, Answer};
@@ -120,6 +120,33 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     if t.starts_with("@derived") || t.contains(['∀', '∃', '⦃', '⟦', ';']) || t.contains("@forall") || t.contains("@exists") {
         return Ok(None);
+    }
+    // $\operatorname{Var}(X)=E[(X-E[X])^2]$ の行を、ほかの行が $\operatorname{Var}(Y)$ と使っていれば、名前の定義のまま
+    if let Some((name, args)) = crate::parser::definition_head(t) {
+        let head = crate::views::written(&name);
+        let used = |l: &String| {
+            l.match_indices(head.as_str()).any(|(at, _)| {
+                let rest = l[at + head.len()..].trim_start();
+                let inside = rest.starts_with('(').then(|| crate::views::set_of_sets::matching(rest)).flatten().map(|end| rest[1..end].replace(' ', ""));
+                inside.is_some_and(|i| i != args.join(","))
+            })
+        };
+        let plain = args.iter().all(|a| !sheet.others.iter().filter_map(|l| l.split_once('∼')).any(|(h, _)| h.split(',').any(|h| crate::views::set_of_sets::name_of(h).as_ref() == Some(a))));
+        if plain && name != "P" && sheet.others.iter().any(|l| l.trim() != t && used(l)) {
+            return Ok(None);
+        }
+    }
+    // 条件だけの行 $X\perp Y$（ほかの行の公式が使う）
+    if let Some((a, b)) = t.split_once(['⟂', '⊥']).and_then(|(a, b)| Some((crate::views::set_of_sets::name_of(a)?, crate::views::set_of_sets::name_of(b)?))) {
+        // $P_X\perp P_Y$ は測度の関係
+        let letter = |n: &str| n.starts_with(|c: char| c.is_ascii_uppercase()) && n[1..].bytes().all(|b| b.is_ascii_digit());
+        let free = |n: &str| !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !sheet.others.iter().any(|l| l.trim() != t && l.split_once('=').is_some_and(|(h, _)| crate::views::set_of_sets::name_of(h).as_deref() == Some(n)));
+        // 分布・密度の行があれば、独立かを聞く文
+        let told = sheet.others.iter().any(|l| l.trim() != t && ["∼", "f_(", "F_(", "p_(", "@prob(", "P(", "@givenlaw", "@lawc"].iter().any(|w| l.contains(w)));
+        if letter(&a) && letter(&b) && free(&a) && free(&b) && !told {
+            let kind = format!("条件: {} と {} は独立（確率・期待値の公式の行が使います）", crate::expand::screen_name(&a), crate::expand::screen_name(&b));
+            return Ok(Some(answer(Answer { kind, latex: String::new() })));
+        }
     }
     let one = |p: &str| events::read(p, t, sheet).or_else(|| moments::read(p, t, sheet));
     // 並べた公式 $E[X]=np,\ V[X]=np(1-p)$ は「かつ」。数だけの分布の値を並べた行は、文にして値の道へ

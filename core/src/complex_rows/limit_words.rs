@@ -147,7 +147,22 @@ fn local(page: &Page, line: &str) -> Result<Option<String>, String> {
     let shown = crate::expand::screen_name(&name);
     let limit = if smooth { format!("@lim({h},0) (({f}(({at})+{h})-{f}({at}))/({h}))") } else { format!("@lim({h},{at}) {f}({h})") };
     let here = value(page, &format!("{f}({at})"));
-    let (truth, why) = match (value(page, &limit), here) {
+    let mut both = value(page, &limit);
+    // $\lfloor x\rfloor$・$\lvert x\rvert$ のように左右で式が変わる所は、片側ずつ
+    if !matches!(both, Some(Found::Value(_))) {
+        let side = |s: &str| value(page, &limit.replacen(&if smooth { format!("@lim({h},0)") } else { format!("@lim({h},{at})") }, &if smooth { format!("@lim({h},0,{s})") } else { format!("@lim({h},{at},{s})") }, 1));
+        if let (Some(Found::Value(l)), Some(Found::Value(r))) = (side("-1"), side("1")) {
+            match crate::exact::values::real_sign(&neat(&crate::exact::term::sub(l.clone(), r.clone()))) {
+                Some(0) => both = Some(Found::Value(l)),
+                Some(_) => {
+                    let what = if smooth { "差の商の極限" } else { "極限" };
+                    return Ok(Some(verdict(negated, format!("左からの{what}は {}、右からの{what}は {} です", words(&neat(&l)), words(&neat(&r))))));
+                }
+                None => {}
+            }
+        }
+    }
+    let (truth, why) = match (both, here) {
         (_, Some(Found::Nothing(why))) => return Err(format!("{shown}({at}) の値が無いので、そこで{word}かを決められません（{why}）")),
         (Some(Found::Nothing(why)), _) => (false, if smooth { format!("差の商の極限がありません。{why}") } else { format!("極限がありません。{why}") }),
         (Some(Found::Value(v)), _) if smooth => (true, format!("微分係数は {} です", words(&neat(&v)))),

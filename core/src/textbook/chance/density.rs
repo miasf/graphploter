@@ -219,8 +219,24 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Option<(String, String, String)
     if letters.is_empty() || letters.iter().any(moving) || open(&out).iter().any(|n| crate::equation::coord_index(n).is_some() && !tied.contains(n) || n.starts_with(|c: char| c.is_ascii_uppercase())) {
         return None;
     }
+    // 分布の式は、値の動く範囲の中でだけ正しい。行に書いた ∀x∈ℝ がそれより広ければ、値の道で（F_X(x) は x < 0 で 0）
+    let wanted = law.ranges(&values);
+    let inside = |n: &String| {
+        let w = crate::generic::body::written(n);
+        let Some(at) = line.find(&format!("@forall({w}")) else { return true };
+        let body = &line[at + "@forall".len()..];
+        let Some(head) = matching(body).map(|end| &body[1..end]) else { return false };
+        let range = head.split_once('∈').map_or("ℝ".to_string(), |r| r.1.replace(' ', ""));
+        wanted.iter().find(|r| r.0 == *n).is_some_and(|(_, set)| {
+            let set = set.replace(' ', "");
+            range == set || set == "ℝ" || set == "(0,∞)" && (range == "ℕ" || range == "[0,∞)" && !law.args.iter().any(|a| name_of(a).as_ref() == Some(n))) || set == "ℤ∩[0,∞)" && range == "ℕ"
+        })
+    };
+    if line.contains("@exists(") || line.contains("@unique(") || letters.iter().any(|n| !inside(n)) {
+        return None;
+    }
     let all = open(&out);
-    let heads: String = law.ranges(&values).iter().filter(|(n, _)| all.contains(n) && !sheet.params.contains_key(n)).map(|(n, s)| format!("@forall({}∈{s}) ", crate::generic::body::written(n))).collect();
+    let heads: String = wanted.iter().filter(|(n, _)| all.contains(n) && !sheet.params.contains_key(n) && !line.contains(&format!("@forall({}", crate::generic::body::written(n)))).map(|(n, s)| format!("@forall({}∈{s}) ", crate::generic::body::written(n))).collect();
     let title = super::laws::title(law.name);
     Some((format!("{heads}{}", out.trim()), format!("{title}の確率の式を入れて比べました"), whose.to_string()))
 }

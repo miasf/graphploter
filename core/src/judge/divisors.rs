@@ -2,7 +2,7 @@
 //!
 //! 仮定 $d\mid n$ を、新しい整数 $k$ で $n=dk$ と置き、係数が $\pm1$ の文字について解いて代入する。結論 $d\mid n$ は、代入の後の $n$ が
 //! 整数係数の多項式として $d$（単項式）で割り切れれば真。$d=0$ のときも $n=0$ になるので、$0\mid0$ の約束と合う。
-//! 使わない仮定は捨ててよい（弱い仮定から示せている）。偽は言わない（反例を探すのは、ほかの道の仕事）
+//! 合同式 $a\equiv b\pmod n$（$n$ は自然数の文字）は $n\mid a-b$ と同じに扱う。使わない仮定は捨ててよい（弱い仮定から示せている）。偽は言わない（反例を探すのは、ほかの道の仕事）
 
 use super::Params;
 use crate::functions::Func;
@@ -152,7 +152,15 @@ impl Page {
     }
 
     fn fact(&self, f: &Formula) -> Option<Fact> {
-        if let Some((d, n)) = divides(f) {
+        // 自然数の法の合同式 $a\equiv b\pmod n$
+        let congruent = || {
+            let (m, z) = equal(f)?;
+            let Expr::Call(Func::Mod, v) = m else { return None };
+            let [n, Expr::Var(d)] = v.as_slice() else { return None };
+            let at = self.letters.iter().position(|l| l == d)?;
+            (self.natural[at] && *z == Expr::Num(0.0)).then_some((&v[1], n))
+        };
+        if let Some((d, n)) = divides(f).or_else(congruent) {
             return Some(Fact::Divides(self.poly(d, None)?, self.poly(n, None)?));
         }
         match f {

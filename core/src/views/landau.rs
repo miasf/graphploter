@@ -292,6 +292,10 @@ fn read(row: &Row) -> Result<Option<Claimed>, String> {
     let toward = match toward {
         Some(t) => t,
         None if vars == ["n"] => endless(),
+        None if vars.len() == 1 && h.as_ref().is_some_and(|h| expansion(h, &g, &vars[0]).is_some()) => {
+            let far = h.as_ref().and_then(|h| expansion(h, &g, &vars[0])) == Some(true);
+            Toward { var: vars[0].clone(), target: Expr::Num(if far { f64::INFINITY } else { 0.0 }), side: 0, implied: true }
+        }
         None => {
             let v = vars.first().map_or("x", String::as_str);
             return Err(format!("{v} がどこへ近づくときの話かを、後ろに ({v} → 0) や ({v} → ∞) のように書いてください"));
@@ -301,6 +305,35 @@ fn read(row: &Row) -> Result<Option<Claimed>, String> {
         return Err(format!("変数 '{v}' はここでは使えません（使える変数: {}）", toward.var));
     }
     Ok(Some(Claimed { sign, f, h, g, toward }))
+}
+
+/// 展開 $f=x-\frac{x^3}6+o(x^3)$ の近づく先: 書いた項の次数がどれも誤差の次数以下なら 0（false）、どれも誤差の次数以上なら ∞（true）
+fn expansion(h: &Expr, g: &Expr, x: &str) -> Option<bool> {
+    fn degree(e: &Expr, x: &str) -> Option<f64> {
+        if !e.uses_var(x) {
+            return Some(0.0);
+        }
+        Some(match e {
+            Expr::Var(_) => 1.0,
+            Expr::Neg(a) => degree(a, x)?,
+            Expr::Bin(BinOp::Mul, a, b) => degree(a, x)? + degree(b, x)?,
+            Expr::Bin(BinOp::Div, a, b) => degree(a, x)? - degree(b, x)?,
+            Expr::Bin(BinOp::Pow, a, b) => match &**b {
+                Expr::Num(n) => degree(a, x)? * n,
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+    let last = degree(g, x)?;
+    let mut parts = Vec::new();
+    terms(h, false, &mut parts);
+    let all: Vec<f64> = parts.iter().map(|(t, _)| degree(t, x)).collect::<Option<_>>()?;
+    if last > 0.0 && all.iter().all(|d| *d >= 0.0 && *d <= last) {
+        return Some(false);
+    }
+    // 1/x の展開 1+\frac1x+O(\frac1{x^2})・多項式の主な項 x^3+O(x^2)
+    (all.iter().all(|d| *d >= last) && all.iter().any(|d| *d > last)).then_some(true)
 }
 
 const SHAPE: &str = "漸近の主張は、f = O(g)・f = h + o(g)・f = Θ(g) のように、右辺に O・o・Θ を 1 つだけ書いてください";
@@ -801,7 +834,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
         kind.push_str(&format!("。{why}"));
     }
     if c.toward.implied {
-        kind.push_str(&format!("（{} → ∞ と読みました）", c.toward.var));
+        kind.push_str(&format!("（{} → {} と読みました）", c.toward.var, if c.toward.target == Expr::Num(0.0) { "0" } else { "∞" }));
     }
     if c.sign == Sign::Less {
         kind.push_str("（≪ は O と同じ意味に読みました）");

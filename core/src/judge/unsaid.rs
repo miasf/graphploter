@@ -1,0 +1,155 @@
+//! ∀ を書かない公式の、省いた「どの値でも」。
+//!
+//! | 行 | 読み |
+//! |---|---|
+//! | $\gcd(a,b)\operatorname{lcm}(a,b)=ab$・$a\mid b,\ b\mid c\Rightarrow a\mid c$・$n^3-n\equiv0\pmod6$ | どの整数でも（$\gcd$・$\operatorname{lcm}$ の文字と法は自然数） |
+//! | $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+2\vec a\cdot\vec b+\lvert\vec b\rvert^2$ | どのベクトルでも（$\times$ があれば 3 次元） |
+//! | $a^2+b^2\ge2ab$・$ax^2+bx+c=0\Leftrightarrow\dots$ | どの実数でも |
+//!
+//! 今までの読みが、誤り・「決められません」のときと、整数の文に実数の反例を出したときだけに使う。
+//! 実数の不等式は、真と示せたときだけ答える（$a^2+b^2<1$ は、a と b の値を決めれば意味のある式）
+
+use super::Params;
+use crate::generic::body::written;
+use crate::generic::Scan;
+use crate::parser::Tok;
+
+/// 補った文
+pub(crate) struct Full {
+    pub text: String,
+    pub note: String,
+    /// 偽と決まっても答えるか
+    pub both: bool,
+    /// 実数の反例の「偽」を置き換えるか（決められないときも）
+    pub integers: bool,
+}
+
+fn coordinate(n: &str) -> bool {
+    matches!(n, "x" | "y" | "z")
+}
+
+/// 条件の並び $a\mid b,\ b\mid c\Rightarrow a\mid c$ の、矢印の前のカンマを「かつ」に。ほかの所のカンマがあれば None
+fn joined(source: &str) -> Option<String> {
+    use crate::views::set_of_sets::split;
+    if split(source, |c| c == ',').len() < 2 {
+        return Some(source.to_string());
+    }
+    let parts = split(source, |c| c == '⇒');
+    let [given, claim] = parts.as_slice() else { return None };
+    if split(claim, |c| c == ',').len() > 1 {
+        return None;
+    }
+    let given: Vec<String> = split(given, |c| c == ',').iter().map(|p| format!("({})", p.trim())).collect();
+    Some(format!("{}⇒{}", given.join("∧"), claim))
+}
+
+/// 省いた ∀ を補った文。試す順
+pub(crate) fn read(source: &str, params: &Params) -> Vec<Full> {
+    full(source, params).unwrap_or_default()
+}
+
+fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
+    if source.contains(['@', '⦃', ';', '∈', '∉', '…', '\'', 'ʹ']) {
+        return None;
+    }
+    let s = Scan::new(source)?;
+    let logic = s.outside(|t| matches!(t, Tok::Sym('⇒' | '⇔')));
+    let order = s.outside(|t| matches!(t, Tok::Rel(r) if *r != crate::parser::Rel::Eq));
+    let equal = s.outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)));
+    let divides = s.outside(|t| matches!(t, Tok::Sym('∣')));
+    if !(logic || order || equal || divides || source.contains("mod(")) {
+        return None;
+    }
+    let mut free: Vec<String> = s.names().into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n) && !crate::textbook::letter_rows::has_row(n)).collect();
+    free.sort();
+    free.dedup();
+    if free.is_empty() || free.len() > 6 {
+        return None;
+    }
+    let source = joined(source)?;
+    let heads = |names: &[String], of: &dyn Fn(&str) -> &'static str| names.iter().map(|n| format!("@forall({}∈{}) ", written(n), of(n))).collect::<String>();
+    let list = |names: &[&String]| names.iter().map(|n| crate::views::choice::greek(n)).collect::<Vec<_>>().join("、");
+
+    // ベクトル
+    let vector = |n: &String| n.starts_with("vec_") && n.len() == 5 && n.ends_with(|c: char| c.is_ascii_lowercase());
+    if free.iter().any(vector) {
+        // 数の文字は実数
+        let number = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !coordinate(n);
+        if !free.iter().all(|n| vector(n) || number(n)) {
+            return None;
+        }
+        let same = || {
+            let at = s.find_outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)))?;
+            let of = |a: usize, b: usize| free.iter().filter(|n| (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == *n))).count();
+            (equal && !logic && !order && free.len() > 1).then_some(of(0, at) == free.len() && of(at, s.len_tokens()) == free.len())
+        };
+        let both = logic || same().unwrap_or(false);
+        let names: Vec<&String> = free.iter().filter(|n| vector(n)).collect();
+        let said = names.iter().map(|n| n.trim_start_matches("vec_")).collect::<Vec<_>>().join("、");
+        let spaces: &[(&str, &str)] = if source.contains('×') { &[("ℝ^(3)", " 3 次元の")] } else { &[("ℝ^(n)", ""), ("ℝ^(3)", " 3 次元の")] };
+        return Some(
+            spaces
+                .iter()
+                .map(|(space, what)| Full {
+                    text: format!("{}({source})", free.iter().map(|n| format!("@forall({}∈{}) ", written(n), if vector(n) { space } else { "ℝ" })).collect::<String>()),
+                    note: format!("∀ が省かれていると読みました（どの{what}ベクトル {said} でも）"),
+                    both,
+                    integers: false,
+                })
+                .collect(),
+        );
+    }
+
+    // 数の文字: 小文字 1 つか、ギリシャ文字
+    let letter = |n: &String| (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && n != "e") || ["alpha", "beta", "gamma", "delta", "lambda", "theta", "phi", "mu", "nu", "rho", "sigma", "tau", "omega", "varepsilon", "epsilon"].contains(&n.as_str());
+    if !free.iter().all(letter) {
+        return None;
+    }
+    // 括弧の前の f・g・u などは、決めていない関数
+    let called = |n: &String| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n) && s.tok(k + 1) == Some(&Tok::LParen));
+    if free.iter().any(|n| !matches!(n.as_str(), "a" | "b" | "c" | "d" | "k" | "m" | "n" | "x" | "y" | "z") && called(n)) {
+        return None;
+    }
+
+    // 整数の文
+    let calls = |w: &str| source.contains(&format!("{w} (")) || source.contains(&format!("{w}("));
+    let (gcd, lcm) = (calls("gcd"), calls("lcm"));
+    if gcd || lcm || divides || source.contains("mod(") || source.contains("%%") {
+        if free.iter().any(|n| coordinate(n)) {
+            return None;
+        }
+        // 法に書いた文字
+        let moduli: Vec<&String> = free.iter().filter(|n| source.contains(&format!("%%{n}")) || source.contains(&format!(",{n})=0")) && source.contains("mod(")).collect();
+        let natural = |n: &str| gcd || lcm || moduli.iter().any(|m| *m == n);
+        let sides = || {
+            let at = s.find_outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)))?;
+            let all = |a: usize, b: usize| free.iter().all(|n| (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n)));
+            Some(equal && !source.contains("mod(") && free.len() > 1 && all(0, at) && all(at, s.len_tokens()))
+        };
+        let (n, z): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| natural(n));
+        let what = [(z, "整数"), (n, "自然数")].into_iter().filter(|(v, _)| !v.is_empty()).map(|(v, k)| format!("どの{k} {} でも", list(&v))).collect::<Vec<_>>().join("、");
+        let both = logic || sides().unwrap_or(false);
+        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if natural(n) { "ℕ" } else { "ℤ" })), note: format!("∀ が省かれていると読みました（{what}）"), both, integers: true }]);
+    }
+
+    // 実数の不等式と同値
+    if !(order || logic) {
+        return None;
+    }
+    let (points, rest): (Vec<String>, Vec<String>) = free.iter().cloned().partition(|n| coordinate(n));
+    if rest.is_empty() {
+        return None;
+    }
+    // 座標があれば、残りの文字は「どの値でも」を補う段（constants.rs）が読む
+    if !points.is_empty() {
+        let note = format!("∀ が省かれていると読みました（どの実数 {} でも）", list(&points.iter().collect::<Vec<_>>()));
+        return Some(vec![Full { text: format!("{}({source})", heads(&points, &|_| "ℝ")), note, both: logic, integers: false }]);
+    }
+    let names = list(&free.iter().collect::<Vec<_>>());
+    let mut out = vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも）"), both: logic, integers: false }];
+    // 根号・対数のある $\frac{a+b}2\ge\sqrt{ab}$・$\ln a\le a-1$ の文字は、正の数
+    if ["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w)) {
+        out.push(Full { text: format!("{}({source})", heads(&free, &|_| "(0,∞)")), note: format!("文字は正の数と読みました（どの正の数 {names} でも）"), both: false, integers: false });
+    }
+    Some(out)
+}

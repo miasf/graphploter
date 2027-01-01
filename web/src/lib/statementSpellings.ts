@@ -7,11 +7,14 @@
 // | a\equiv0,1\pmod4・a\equiv0\text{ または }1\pmod4・a\not\equiv2,3\pmod4 | (a\equiv0\pmod4\lor a\equiv1\pmod4)・(\neg(…)\land\neg(…)) |
 // | p\equiv\pm1\pmod6 | (p\equiv1\pmod6\lor p\equiv-1\pmod6) |
 // | \mathrm{B}(2,3)=…・\operatorname{LCM}・\operatorname{GCD} | \operatorname{beta}(2,3)・\operatorname{lcm}・\gcd |
+// | P\therefore Q（∴） | P\Rightarrow Q |
+// | 英語の性質の文 f\text{ is continuous at }x=0 | 日本語の文（propertyPhrases.ts） |
 // | \exists_1x・\not\exists x | \exists!x・\nexists x |
 // | \exists x\in S\text{ s.t. }P | \exists x\in S,\ P |
 // | \operatorname{card}(A)・\operatorname{card}A | \#(A) |
 // | \{x\in S;P\} | \{x\in S\mid P\} |
 // | \{…\}\ni a | a\in\{…\} |
+// | 文の中の \vec a\perp\vec b | \vec a\cdot\vec b=0 |
 // | 文の中の x=\pm a | (x=a\lor x=-a) |
 // | a\equiv b\ (\mathrm{mod}\ 5)・a\equiv b\ (5) | a\equiv b\pmod{5} |
 // | {\rm d}x・\mathrm dx・{\bf a} | \mathrm{d}x・\mathbf{a} |
@@ -20,6 +23,8 @@
 // | \sum_{i<j}^{n}・\prod_{i\ne j}^n・\sum_{i,j}^n | \sum_{\substack{i,j=1\\i<j}}^{n}・\sum_{i,j=1}^n（1 から始まる） |
 // | \begin{cases}x,&x\ge0,\\-x,&x<0.\end{cases} | 値と条件の後ろの , . ; を外す |
 // | 場合分けの条件 x\text{ は有理数}・x\text{ is irrational} | x\in\mathbb Q・x\notin\mathbb Q |
+
+import { propertyPhrases } from './propertyPhrases.ts'
 
 const LOGIC = /\\(?:iff|(?:Long)?[Ll]eftrightarrow|(?:Long)?[Rr]ightarrow|implies|forall|exists)(?![A-Za-z])/
 
@@ -145,7 +150,9 @@ function residueLists(latex: string): string {
 }
 
 export function statementSpellings(latex: string): string {
-  let out = fonts(latex)
+  let out = propertyPhrases(fonts(latex))
+  // P\therefore Q は P\Rightarrow Q。行の頭の「ゆえに」は落とす
+  if (/\\therefore(?![A-Za-z])|∴/.test(out)) out = out.replace(/^\s*(?:\\therefore(?![A-Za-z])|∴)\s*/, '').replace(/(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*(?:\\therefore(?![A-Za-z])|∴)/g, '\\Rightarrow ')
   // a_n\longrightarrow1\quad\text{as }n\to\infty は a_n\to1\ (n\to\infty)（\overset・\underset・\xrightarrow の付いた矢印はそのまま）
   if (out.includes('\\longrightarrow') && !/\\(?:overset|underset|stackrel|xrightarrow)(?![A-Za-z])/.test(out)) out = out.replace(/\\longrightarrow(?![A-Za-z])/g, '\\to ')
   out = out.replace(/(\\to(?![A-Za-z])(?:(?!\\to(?![A-Za-z])).)+?)(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|~|,|\s)*\\(?:text|mathrm|textrm)\s*\{\s*as\s*\}\s*(?:\\[,;:! ]\s*)*(n\s*\\to\s*\\infty)\s*$/, '$1\\ ($2)')
@@ -171,6 +178,11 @@ export function statementSpellings(latex: string): string {
   if (out.includes('\\ni')) {
     const m = /^\s*((?:\\left\s*)?\\\{.*\\\})\s*\\ni(?![A-Za-z])\s*([^=<>]+)$/s.exec(out)
     if (m) out = `${m[2]}\\in ${m[1]}`
+  }
+  // 文の中の \vec a\perp\vec b は、内積が 0
+  if (out.includes('\\perp') && LOGIC.test(out)) {
+    const bold = String.raw`\\(?:vec|mathbf|boldsymbol|bm)\s*(?:\{\s*[a-z]\s*\}|[a-z](?![A-Za-z]))`
+    out = out.replace(new RegExp(`(?<![0-9_^+\\-)}]|(?<!\\\\[A-Za-z]*)[A-Za-z])(${bold})\\s*\\\\perp\\s*(${bold})(?!\\s*[_^+\\-(\\\\][a-z0-9])`, 'g'), '$1\\cdot $2=0')
   }
   if (out.includes('\\pm') && LOGIC.test(out)) {
     out = out.replace(/(?<![A-Za-z0-9_^+\-)}])([a-z])\s*=\s*\\pm\s*(\d+|[a-z](?![A-Za-z])|\\sqrt\s*(?:\d|\{[^{}]*\})|\\frac\s*(?:\d\s*\d|\{[^{}]*\}\s*\{[^{}]*\}))(?=\s*(?:\)|\\right|$|\\[,;: ]|\\(?:iff|(?:Long)?[Ll]eftrightarrow|(?:Long)?[Rr]ightarrow|implies)))/g, (_, x, a) => `(${x}=${a}\\lor ${x}=-${a})`)

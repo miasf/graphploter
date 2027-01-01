@@ -95,6 +95,7 @@ mod two_sums;
 mod instances;
 mod signs;
 mod unique;
+pub(crate) mod unsaid;
 mod values;
 mod periodic_sums;
 mod waves;

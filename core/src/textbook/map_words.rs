@@ -46,8 +46,8 @@ const WORDS: &[(&[&str], Word)] = &[
     (&["有界", "有界関数", "bounded"], Word::Bounded),
     (&["連続", "連続関数", "continuous"], Word::Continuous),
     (&["一様連続", "一様連続関数", "uniformlycontinuous"], Word::Uniform),
-    (&["狭義単調増加", "狭義の単調増加", "増加関数", "strictlyincreasing"], Word::Monotone(true, true)),
-    (&["狭義単調減少", "狭義の単調減少", "減少関数", "strictlydecreasing"], Word::Monotone(false, true)),
+    (&["狭義単調増加", "狭義の単調増加", "増加", "増加関数", "strictlyincreasing"], Word::Monotone(true, true)),
+    (&["狭義単調減少", "狭義の単調減少", "減少", "減少関数", "strictlydecreasing"], Word::Monotone(false, true)),
     (&["単調増加", "広義単調増加", "単調非減少", "単調増加関数", "increasing", "nondecreasing"], Word::Monotone(true, false)),
     (&["単調減少", "広義単調減少", "単調非増加", "単調減少関数", "decreasing", "nonincreasing"], Word::Monotone(false, false)),
     (&["狭義凸", "狭義凸関数", "strictlyconvex"], Word::Convex(true, true)),
@@ -149,7 +149,16 @@ fn period(line: &str) -> Option<(String, String, bool)> {
     let said = said.trim();
     let (said, negated) = ["ではない", "でない"].iter().find_map(|w| said.strip_suffix(w)).map_or((said, false), |s| (s, true));
     let said = said.trim_end_matches("である").trim_end_matches("です").trim();
-    let t = said.strip_prefix("周期")?.trim().strip_suffix("周期関数")?.trim().strip_suffix('の')?.trim();
+    // 「周期 2π の周期関数」「周期 2π を持つ」「周期 2π」
+    let t = said.strip_prefix("周期")?.trim();
+    let t = match t.strip_suffix("周期関数") {
+        Some(t) => t.trim().strip_suffix('の')?,
+        None => ["をもつ", "を持つ"].iter().find_map(|w| t.strip_suffix(w)).unwrap_or(t),
+    };
+    let t = t.trim();
+    if matches!(t, "的" | "関数") {
+        return None;
+    }
     (!t.is_empty()).then(|| (f, t.to_string(), negated))
 }
 

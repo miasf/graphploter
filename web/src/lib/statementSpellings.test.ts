@@ -57,8 +57,18 @@ same(R`\forall n\in\mathbb Z,\ n^2\not\equiv2\text{ または }3\pmod4`, R`\fora
 same(R`\forall n\in\mathbb Z\ (n\equiv1\pmod2\Rightarrow (n+1)^2\equiv0,4\pmod8)`, R`\forall n\in\mathbb Z\ (n\equiv1\pmod2\Rightarrow ((n+1)^2\equiv0\pmod8\lor (n+1)^2\equiv4\pmod8))`)
 same(R`\mathrm B(2,3)=\frac1{12}`, R`\operatorname{beta}(2,3)=\frac1{12}`)
 same(R`\operatorname{LCM}(4,6)=12`, R`\operatorname{lcm}(4,6)=12`)
+same(R`x^2=4\therefore x=\pm2`, R`x^2=4\Rightarrow (x=2\lor x=-2)`)
+same(R`\therefore x=2`, R`x=2`)
+same(R`\vec a\cdot\vec b=0\iff\vec a\perp\vec b`, R`\vec a\cdot\vec b=0\iff\vec a\cdot \vec b=0`)
+// 英語の性質の文
+same(R`f\text{ has a local minimum at }x=1`, R`f\text{ は }x=1\text{ で極小}`)
+same(R`x=1\text{ is a local maximum point of }f`, R`f\text{ は }x=1\text{ で極大}`)
+same(R`f\text{ is not differentiable at }x=0`, R`f\text{ は }x=0\text{ で微分可能でない}`)
+same(R`f(x)\text{ is strictly increasing on }(0,\infty)`, R`f(x)\text{ は }(0,\infty)\text{ で狭義単調増加}`)
+same(R`f\text{ is an odd function}`, R`f\text{ は奇関数}`)
+same(R`\sqrt2\text{ is irrational}`, R`\sqrt2\text{ は無理数}`)
 // 変えない式
-for (const latex of [R`x=\pm2`, R`\forall x\in\mathbb R\ (x^2\ge0)`, R`\forall x\in\mathbb R,\ (x^2\ge0),\ x<x+1`, R`a\equiv1\pmod5`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
+for (const latex of [R`x=\pm2`, R`4\text{ is even}`, R`a\text{ is large}`, R`\vec a\perp\vec b`, R`\forall x\in\mathbb R\ (x^2\ge0)`, R`\forall x\in\mathbb R,\ (x^2\ge0),\ x<x+1`, R`a\equiv1\pmod5`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
   if (statementSpellings(latex) === latex) continue
   failures++
   console.log(`NG  変わった ${latex} → ${statementSpellings(latex)}`)

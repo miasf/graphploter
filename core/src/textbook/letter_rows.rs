@@ -64,6 +64,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if t != "0" {
         let rows = sheet.others.iter().filter(|l| l.trim() != t);
         let mut names: Vec<String> = rows.clone().filter_map(|l| name_of(l.split_once('=')?.0)).collect();
+        // 分布の行 $X\sim N(0,1)$ の確率変数は、定数ではない
+        names.extend(rows.clone().filter_map(|l| l.split_once('∼')).flat_map(|(h, _)| h.split(',').filter_map(name_of).collect::<Vec<_>>()));
         // 条件の行 $\varepsilon>0$・$p\in(0,1)$ の文字も（条件を付けて読む道がある）
         for l in rows.filter(|l| !l.contains(['@', '=']) && !outside(l, |c| "<>≤≥≠∈".contains(c)).is_empty()) {
             names.extend(crate::generic::Scan::new(l).map_or_else(Vec::new, |s| s.names()));
@@ -108,7 +110,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         // $V_2$ の元の行 $V_{n+1}=\dots$（集合の列かもしれない）
         let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
         let listed = |l: &String| stem.len() < name.len() && !stem.is_empty() && l.trim_start().starts_with(&format!("{stem}_("));
-        !matches!(name, "I" | "E" | "O") && !sheet.others.iter().any(|l| told(l) || listed(l))
+        // 単位行列・行列単位 $E_{21}$・基本ベクトル $e_1$
+        let unit = name == "ones" || name.strip_prefix(['E', 'e', 'I']).is_some_and(|d| !d.is_empty() && d.trim_start_matches('_').bytes().all(|b| b.is_ascii_digit()));
+        !matches!(name, "I" | "E" | "O") && !unit && !sheet.others.iter().any(|l| told(l) || listed(l))
     }
     let (mut out, mut used) = (with_means, Vec::new());
     for _ in 0..8 {

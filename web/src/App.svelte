@@ -45,6 +45,7 @@
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
+  import { isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
@@ -4589,6 +4590,11 @@
       const rows = items.map((it, k) => (it.param || it.boolean ? null : texts[k]))
       for (const k of formalRowsFor(rows, items.indexOf(except))) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
+    // 公式の行の前提の行 A∩B=∅・X⟂Y・m=(a+b)/2（views/premiseRows.ts）
+    if (!isAux(except) && !except.param) {
+      const rows = items.map((it, k) => (it.param || it.boolean || shadowedDefs[it.id] ? null : texts[k]))
+      for (const k of premiseRowsFor(rows, items.indexOf(except), sliderNames)) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+    }
     // 不定積分 F(x)=∫f dx の定数を決める行 F(0)=1（views/primitiveRows.ts）
     if (!isAux(except) && !except.param) {
       const rows = items.map((it, k) => (it.param || it.boolean ? null : texts[k]))
@@ -4754,13 +4760,13 @@
     const own = items.indexOf(item)
     return rows.some((r, k) => k !== own && r !== null && complexRowsFor(rows, k).includes(own))
   }
-  /** 不定積分・決めていない関数を使う行ごとの、渡している条件の行の文（views/primitiveRows.ts・formalRows.ts）。変わったら計算し直す */
+  /** 不定積分・決めていない関数を使う行ごとの、渡している条件の行の文（views/primitiveRows.ts・formalRows.ts・premiseRows.ts）。変わったら計算し直す */
   const lastPrimitive = new Map<number, string>()
   function notePrimitives(item?: PlotItem) {
     const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
-    if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null || formalCondition(r))) return
+    if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null || formalCondition(r) || isPremiseRow(r))) return
     items.forEach((it, k) => {
-      const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k)].map((j) => rows[j]).join('\n')
+      const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k), ...premiseRowsFor(rows, k, sliderNames)].map((j) => rows[j]).join('\n')
       const before = lastPrimitive.get(it.id) ?? ''
       if (now === '') lastPrimitive.delete(it.id)
       else lastPrimitive.set(it.id, now)

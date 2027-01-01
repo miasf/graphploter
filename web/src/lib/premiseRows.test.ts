@@ -1,0 +1,30 @@
+// 公式の行の前提の行の受け渡し（views/premiseRows.ts）: A∩B=∅・X⟂Y・m=(a+b)/2 は定義ではないので、使う行にだけ渡す
+import { latexToText } from './latex.ts'
+import { isPremiseRow, premiseRowsFor } from './views/premiseRows.ts'
+
+const R = String.raw
+const given = (rows: string[], at: number, values: string[] = []) => premiseRowsFor(rows.map((r) => latexToText(r)), at, new Set(values)).join(',')
+
+for (const [rows, want, values] of [
+  [[R`A\cap B=\emptyset`, R`P(A\cup B)=P(A)+P(B)`], '0'],
+  [[R`P(A\cup B)=P(A)+P(B)`, R`A\cap B=\emptyset`], '1'],
+  [[R`X\perp Y`, R`V[X+Y]=V[X]+V[Y]`], '0'],
+  [[R`X\perp Y`, R`\operatorname{Cov}(X,Y)=0`], '0'],
+  [[R`A\subset B`, R`P(A)\le P(B)`], '0'],
+  [[R`m=\frac{a+b}2`, R`(a-m)^2+(b-m)^2=\frac{(a-b)^2}2`], '0'],
+  [[R`m=\frac s2`, R`s=a+b`, R`2m=a+b`], '0,1'],
+  // 使わない行・値の決まった名前
+  [[R`A\cap B=\emptyset`, R`A\cup B=B`], ''],
+  [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],
+  [[R`m=\frac{a+b}2`, R`2m=a+b`], '', ['m']],
+  [[R`E[X]=np`, R`V[X]=np(1-p)`], ''],
+  [[R`m=\frac{a+b}2`, R`x^2+y^2`], ''],
+] as [string[], string, string[]?][]) {
+  const at = rows.length === 3 ? 2 : want === '1' ? 0 : 1
+  const got = given(rows, at, values)
+  if (got !== want) throw new Error(`${rows.join(' ; ')}: ${got} → ${want}`)
+}
+for (const [latex, want] of [[R`A\cap B=\emptyset`, true], [R`X\perp Y`, true], [R`m=\frac{a+b}2`, true], [R`A=\{1,2\}`, false], [R`x^2+y^2=1`, false], [R`m=2`, false]] as const) {
+  if (isPremiseRow(latexToText(latex)) !== want) throw new Error(`${latex}: ${latexToText(latex)}`)
+}
+console.log('premiseRows: ok')
