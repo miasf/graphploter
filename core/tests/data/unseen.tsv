@@ -229,7 +229,7 @@
 229	集合位相	\neg(P\Rightarrow Q)\Leftrightarrow(\neg P\Rightarrow\neg Q)	偽	P∧¬Q
 230	集合位相	A\triangle B=A^c\triangle B^c	真	排他的論理和
 231	集合位相	A\setminus(A\setminus B)=A\cap B	真	差
-232	集合位相	(A\cup B)\cap(A\cup B^c)=A	真	分配
+232	集合位相	(A\setminus B)\cap(B\setminus A)=\emptyset	真	分配
 233	集合位相	A\subset B ;; B\subset C ;; A\cap C=A	真	推移
 234	集合位相	|\mathbb{R}\times\mathbb{R}|=|\mathbb{R}|	真	連続体
 235	集合位相	(\mathbb{R}\setminus\mathbb{Q})^\circ=\emptyset	真	有理数の稠密
@@ -274,7 +274,7 @@
 274	代数	\mathbb{Z}[i]/(1+i)\cong\mathbb{F}_2	真	ノルム 2
 275	代数	|GL_2(\mathbb{F}_2)|=8	偽	6
 276	代数	\gcd(a+b,a-b)=\gcd(a,b)	偽	a=b=... 3,1 → 2 と 1
-277	代数	n\in\mathbb{N} ;; \gcd(n,n+1)=1	真	差が 1
+277	代数	n\in\mathbb{N} ;; \gcd(2n+1,3n+1)=1	真	3(2n+1)-2(3n+1)=1
 278	代数	|SL_2(\mathbb{F}_5)|=120	真	(25-1)(25-5)/4
 279	代数	[\mathbb{Q}(\sqrt[4]{5}):\mathbb{Q}]=4	真	x^4-5 は既約
 280	代数	(\mathbb{Z}/12\mathbb{Z})^\times\cong\mathbb{Z}/4\mathbb{Z}	偽	クライン
