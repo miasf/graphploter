@@ -313,7 +313,7 @@ fn maybe(line: &str) -> bool {
     line.contains(['D', '∂', '\'']) || line.contains("@dot(") && (line.contains("dirac") || line.contains("@pointmass(")) || covariant::hinted(line) || covariant::hinted_by_metric(line) || ratio::maybe(line) || spelled::maybe(line) || line.contains("J_(") || line.contains("_(") && (line.contains(")(") || line.contains('=')) || ["@diff(", "@bdiff(", "@pdiff(", "@grad", "@lim(", "@mlim(", "{delta}", "dirac", "limon("].iter().any(|w| line.contains(w)) || heads::maybe(line) || shape::maybe(line) || line.contains("∣@forall(") || line.contains("/(d")
 }
 
-pub(crate) use ahead::{open as ahead, told};
+pub(crate) use ahead::{gradients, open as ahead, told};
 pub(crate) use names::open as names;
 pub(crate) use covariant::places::told as places;
 use subgradient::not_above;

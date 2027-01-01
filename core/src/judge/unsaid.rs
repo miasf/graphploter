@@ -417,8 +417,23 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     let round = calls("floor") || calls("ceil");
     let whole = |n: &str| round && matches!(n, "k" | "l" | "m" | "n");
     let small = |n: &str| matches!(n, "varepsilon" | "epsilon");
-    let range = |n: &str| if small(n) { "(0,∞)" } else if whole(n) { "ℤ" } else { "ℝ" };
-    let what = [("正の数", free.iter().filter(|n| small(n)).collect::<Vec<_>>()), ("整数", free.iter().filter(|n| whole(n)).collect()), ("実数", free.iter().filter(|n| !small(n) && !whole(n)).collect())].into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("どの{k} {} でも", list(&v))).collect::<Vec<_>>().join("、");
+    // $a\ge b\Rightarrow\sqrt a\ge\sqrt b$ の、根号・対数の中に 1 文字だけで入る文字は、値のある範囲
+    let inside = |n: &str, heads: &[&str]| {
+        let w = written(n);
+        heads.iter().any(|h| [format!("{h}({w})"), format!("{h}( {w} )"), format!("{h} {w}"), format!("{h} ({w})")].iter().any(|p| source.match_indices(p.as_str()).any(|(k, _)| !source[k + p.len()..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '^')))))
+    };
+    let range = |n: &str| {
+        if small(n) || logic && inside(n, &["ln", "log"]) {
+            "(0,∞)"
+        } else if whole(n) {
+            "ℤ"
+        } else if logic && inside(n, &["sqrt"]) {
+            "[0,∞)"
+        } else {
+            "ℝ"
+        }
+    };
+    let what = [("正の数", free.iter().filter(|n| range(n) == "(0,∞)").collect::<Vec<_>>()), ("整数", free.iter().filter(|n| range(n) == "ℤ").collect()), ("0 以上の数", free.iter().filter(|n| range(n) == "[0,∞)").collect()), ("実数", free.iter().filter(|n| range(n) == "ℝ").collect())].into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("どの{k} {} でも", list(&v))).collect::<Vec<_>>().join("、");
     // 2 つ以上の文字がどれも両辺にある不等式 $e^{\frac{a+b}2}\ge\frac{e^a+e^b}2$ は、範囲を描く式でなく公式の主張
     let shared = || {
         let at = s.find_outside(|t| matches!(t, Tok::Rel(_)))?;

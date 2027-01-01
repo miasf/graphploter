@@ -8,7 +8,7 @@ import { latexToSetText } from './latex.ts'
 const at = (name: string) => new URL(`../../../core/tests/data/${name}`, import.meta.url)
 const lines: string[] = readFileSync(at('analysis_rows.tsv'), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
 /** 条件の行 `n=100`・`x_0=1` は、画面ではスライダー（`$n=100`・`$x0=1`） */
-const SLIDER = /^\{?[A-Za-z]+\}?(?:_\d)?\s*=\s*-?[\d.]+$/
+const SLIDER = /^(?:[A-Za-z]|\{[a-z]+\})(?:_\d)?\s*=\s*-?[\d.]+$/
 const now = lines.map((l) => {
   const rows = l.split('\t')[2].split(';;').map((r) => {
     try {

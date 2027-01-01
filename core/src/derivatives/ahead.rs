@@ -15,7 +15,7 @@ const BEFORE: &[Step] = &[super::transforms::read, super::distributions::read, c
 const CLAIMS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::element_orders::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read];
 const STEPS: &[Step] = &[crate::textbook::information::read, crate::textbook::growth_laws::read, crate::textbook::bit_lengths::read, crate::textbook::log_conditions::read, crate::textbook::written_graphs::read, crate::textbook::boolean_laws::read, crate::textbook::matrix_norms::read, crate::textbook::extremum_laws::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::chance::data, crate::textbook::dimension_rows::read, crate::textbook::orthogonal_forms::read, crate::textbook::vector_heads::read, crate::textbook::matrix_rules::read, crate::textbook::vector_rules::read, super::any_order::read, crate::limits_state::convergence_words::read, super::formal_series::read, crate::textbook::sequence_laws::read, crate::textbook::function_laws::read, crate::complex_given::functions::read, crate::complex_given::operators::read_row, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::views::any_letters::worded, crate::textbook::characteristic::read, crate::textbook::first_order::read, crate::textbook::family_laws::read, crate::textbook::omitted_all::read, crate::textbook::listed_equalities::read, crate::textbook::closures::read, crate::textbook::above::read, crate::textbook::letter_conditions::read];
 /// 微分の段の初めから後（数を入れて調べる `above` などの遅い段は入れない）
-const LATER: &[Step] = &[crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::mean_values::read, crate::textbook::recurrence_claims::read, crate::textbook::difference_errors::read, crate::textbook::symmetric_terms::read, crate::textbook::sum_inequalities::read, crate::textbook::open_letters::read];
+const LATER: &[Step] = &[crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::mean_values::read, crate::textbook::recurrence_claims::read, crate::textbook::difference_errors::read, crate::textbook::symmetric_terms::read, crate::textbook::sum_inequalities::read, crate::textbook::open_letters::read, crate::textbook::ranged_letters::read];
 
 /// $e^{-x^2/4kt}$・$V_0e^{-t/RC}$ の $/4kt$ を、決まりどおり $\frac{x^2}4\cdot kt$ と読むと解でなく、分母の全部 $\frac{x^2}{4kt}$ と読めば解になるときは、後の読みで答える
 fn slashed(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -109,7 +109,7 @@ pub(crate) fn note(row: &str, notes: Vec<String>) {
 /// 「決められません」の答えか。Some(true) は、読めない条件があるとき
 fn undecided(new: &str) -> Option<bool> {
     let a = super::answered(new)?;
-    a.kind.starts_with("真か偽か、この方法では決められません").then(|| a.kind.contains("条件として読めないもの"))
+    a.kind.starts_with("真か偽か、この方法では決められません").then(|| ["条件として読めないもの", "この式の判定に使えない"].iter().any(|w| a.kind.contains(w)))
 }
 
 /// 「決められません」の代わりに使える答えか: 真か偽（`blind` なら真だけ）
@@ -137,6 +137,23 @@ fn function_head(row: &str) -> bool {
     name.len() == 1 && name.starts_with(|c: char| c.is_ascii_alphabetic()) && args.iter().enumerate().all(|(k, a)| letter(a) && !args[..k].contains(a)) && !body.contains(['⇔', '⇒'])
 }
 
+/// 決めていない行列の 2 次式の勾配 $\nabla_x(x^{\mathsf T}Ax)=(A+A^{\mathsf T})x$。行列の文字の文に直す段より先に読む（[`crate::generic::install`] が呼ぶ）
+pub(crate) fn gradients(src: &str, rows: &mut [String], params: &Params) -> Result<(), String> {
+    if !rows.iter().any(|r| r.trim_start().starts_with("@bdiff(") || r.trim_start().starts_with("@grad ")) {
+        return Ok(());
+    }
+    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    for row in rows.iter_mut() {
+        let sheet = Sheet::new(params, &lines, std::slice::from_ref(row));
+        let mut notes = Vec::new();
+        if let Some(new) = crate::textbook::quadratic_gradients::read(row, &sheet, &mut notes)? {
+            TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, Vec::new())));
+            *row = new;
+        }
+    }
+    Ok(())
+}
+
 /// 読む行を書き換える。一覧の行 `src` が変わったときだけ、その文を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if let Some(own) = rows.first() {
@@ -151,18 +168,6 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
                 if now != *row {
                     *row = now;
                 }
-            }
-        }
-    }
-    // 決めていない行列の 2 次式の勾配 $\nabla_x(x^{\mathsf T}Ax)=(A+A^{\mathsf T})x$ は、行列の文に直す段より先に
-    if rows.iter().any(|r| r.trim_start().starts_with("@bdiff(") || r.trim_start().starts_with("@grad ")) {
-        let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
-        for row in rows.iter_mut() {
-            let sheet = Sheet::new(params, &lines, std::slice::from_ref(row));
-            let mut notes = Vec::new();
-            if let Some(new) = crate::textbook::quadratic_gradients::read(row, &sheet, &mut notes)? {
-                TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, Vec::new())));
-                *row = new;
             }
         }
     }

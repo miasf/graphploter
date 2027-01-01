@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use super::open_letters::{compared, inlined, Verdict};
+use super::open_letters::{compared, guarded, inlined, Verdict};
 use super::samples::apart;
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
@@ -653,7 +653,13 @@ impl Growth {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    // 漸化式の行と、初めの項の行
+    let known = |l: &str| {
+        let Some((a, b)) = l.split_once('=') else { return false };
+        let name: String = a.trim().chars().take_while(|c| !matches!(c, '(' | '_' | ' ')).collect();
+        !name.is_empty() && a.contains('(') && (b.contains(&format!("{name}(")) || b.contains(&format!("{name}_(")) || crate::generic::Scan::new(a).is_some_and(|s| s.names() == [name.clone()]))
+    };
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &known))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
@@ -728,7 +734,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             if let Some((l, r)) = text.split_once('∈').filter(|(_, r)| marked(r).is_some()) {
                 (l.trim(), r.trim())
             } else {
-                return valued(text, &page, &parse);
+                return valued(text, &page, &parse).or_else(|| larger(text, &page, &parse, notes));
             }
         }
     };
@@ -754,6 +760,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     let open = page.open(&[&l, &r]);
+    // 数だけの数列は、番号の入った文の道が読む。$x_{n+1}$ と $x_n$ の入った等式だけ、ここで
     if !rule.called && open.is_empty() && !page.given.is_empty() {
         return None;
     }
@@ -807,6 +814,61 @@ fn valued(t: &str, page: &Page, parse: &dyn Fn(&str) -> Option<Expr>) -> Option<
         _ => page.leaf(e),
     })?;
     Some(shown(&v))
+}
+
+/// 漸化式を 1 回入れた不等式 $x_{n+1}\ge\sqrt a$: 前の項と、決めていない文字がどの正の数でも成り立つとき、真と答える
+fn larger(t: &str, page: &Page, parse: &dyn Fn(&str) -> Option<Expr>, notes: &mut Vec<String>) -> Option<String> {
+    let rule = page.rule;
+    let cuts = outside(t, |c| "=<>≤≥≠∈,⇒⇔∧∨".contains(c));
+    let (at, end) = match cuts.as_slice() {
+        [(k, c @ ('<' | '>' | '≤' | '≥'))] => (*k, k + c.len_utf8()),
+        [(k, '<' | '>'), (j, '=')] if *j == k + 1 => (*k, k + 2),
+        _ => return None,
+    };
+    let (l, r) = (parse(t[..at].trim())?, parse(t[end..].trim())?);
+    let all: Vec<Expr> = calls(&l, &rule.name).into_iter().chain(calls(&r, &rule.name)).collect();
+    let mut vars = Vec::new();
+    all.iter().for_each(|a| a.collect_vars(&mut vars));
+    let [v] = vars.as_slice() else { return None };
+    (!page.sheet.params.contains_key(v)).then_some(())?;
+    let places: Vec<i64> = all.iter().map(|a| line_in(a, v).filter(|(c, _)| *c == Rat::ONE).and_then(|(_, d)| small(&d))).collect::<Option<_>>()?;
+    let top = *places.iter().max()?;
+    // 規則の中の前の項は 1 つだけ
+    let back = calls(&rule.body, &rule.name);
+    let ([Step::Back(1)], true) = (back.iter().map(|a| step(a, &rule.var)).collect::<Option<Vec<_>>>()?.as_slice(), places.iter().all(|p| *p == top || *p == top - 1)) else { return None };
+    // 文のまま入れる
+    let (_, body) = sides(&rule.row)?;
+    let (head, _) = sides(&rule.row)?;
+    let shift = { let h = crate::parser::parse_with(head, std::slice::from_ref(&rule.name)).ok()?; let (_, a, _) = call(&h)?; small(&line_in(a, &rule.var)?.1)? };
+    let word = crate::generic::written(&rule.name);
+    let put_all = |t: &str, by: &dyn Fn(i64) -> Option<String>, n: &str| -> Option<String> {
+        let open = if rule.called { format!("{word}(") } else { format!("{word}_(") };
+        let (mut out, mut rest) = (String::new(), t);
+        while let Some(k) = rest.find(&open) {
+            let from = k + open.len() - 1;
+            let end = from + crate::views::set_of_sets::matching(&rest[from..])?;
+            let (c, d) = line_in(&crate::parser::parse(&rest[from + 1..end]).ok()?, n)?;
+            (c == Rat::ONE).then_some(())?;
+            out += &rest[..k];
+            out += &format!(" ({}) ", by(small(&d)?)?);
+            rest = &rest[end + 1..];
+        }
+        Some(out + rest)
+    };
+    let next = put_all(body, &|d| (d == shift - 1).then(|| "u".to_string()), &rule.var)?;
+    let free_of = |e: &str| crate::generic::Scan::new(e).map(|s| s.names());
+    (!free_of(&next)?.contains(&rule.var)).then_some(())?;
+    let text = put_all(t, &|d| if d == top { Some(next.clone()) } else { Some("u".into()) }, v)?;
+    let mut names: Vec<String> = free_of(&text)?.into_iter().filter(|n| !page.sheet.params.contains_key(n)).collect();
+    names.sort();
+    names.dedup();
+    (names.len() <= 4 && !names.contains(v) && names.iter().all(|n| crate::equation::coord_index(n).is_none() && !page.sheet.functions().contains_key(n))).then_some(())?;
+    let heads: String = names.iter().map(|n| format!("@forall({}∈(0,∞)) ", crate::generic::written(n))).collect();
+    let kind = crate::expand::isolated(|| crate::judge::statement_row(&format!("{heads}({text})"), page.sheet.params)?.ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label())))?;
+    kind.starts_with("成り立つ（真）").then_some(())?;
+    let name = format!("{}_{}", crate::expand::screen_name(&rule.name), crate::expand::screen_name(v));
+    notes.push(format!("漸化式を 1 回入れました。前の項 {name} などの文字は、どの正の数でもと読みました"));
+    Some(answer(Answer { kind, latex: String::new() }))
 }
 
 /// 主張 $T(at)=r$ が、漸化式と初めの項から出るか

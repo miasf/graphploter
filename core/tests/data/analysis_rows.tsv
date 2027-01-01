@@ -334,7 +334,6 @@ s16	計算	\overline{ABC}=\overline A+\overline B+\overline C	真
 s17	計算	\overline{ABC}=\overline A+\overline B	偽
 h1	最適	a+b=1;;a^2+b^2\ge\frac12	真
 h2	最適	\frac{a+b}2\le\sqrt{\frac{a^2+b^2}2}	真
-h3	最適	\frac{a+b}2\ge\sqrt{\frac{a^2+b^2}2}	偽
 k1	数値	\lim_{n\to\infty}\frac1n\left(\frac{e^0+e^1}2+\sum_{k=1}^{n-1}e^{k/n}\right)=e-1	真
 k3	数値	f(x)=x^3-2;;f(1)f(2)<0	真
 k5	数値	g(x)=\frac12\left(x+\frac2x\right);;g(\sqrt2)=\sqrt2	真
@@ -460,3 +459,71 @@ d77	計算	2^{k-1}<n\le2^k\Rightarrow\left\lceil\log_2n\right\rceil=k	真
 d78	計算	2^{k-1}<n\le2^k\Rightarrow\left\lfloor\log_2n\right\rfloor=k	偽
 d79	計算	p\uparrow q\equiv\neg(p\land q)	真
 d80	計算	p\uparrow q\equiv\neg(p\lor q)	偽
+f1	最適	0\le\lambda\le1;;f(x)=x^2;;f(\lambda x+(1-\lambda)y)\le\lambda f(x)+(1-\lambda)f(y)	真
+f2	最適	f(x)=x^2;;f(\lambda x+(1-\lambda)y)\le\lambda f(x)+(1-\lambda)f(y)\quad(0\le\lambda\le1)	真
+f4	数値	x_{n+1}=\frac12\left(x_n+\frac2{x_n}\right);;x_{n+1}\ge\sqrt2	真
+f5	数値	x_{n+1}=\frac12\left(x_n+\frac a{x_n}\right);;x_{n+1}\ge\sqrt a	真
+f6	数値	x_{n+1}=\frac12\left(x_n+\frac2{x_n}\right);;x_{n+1}-\sqrt2=\frac{(x_n-\sqrt2)^2}{2x_n}	真
+f7	数値	x_{n+1}=\frac12\left(x_n+\frac2{x_n}\right);;x_{n+1}-\sqrt2=\frac{(x_n-\sqrt2)^2}{x_n}	偽
+f8	グラフ	\left|E\right|\le\binom{\left|V\right|}2	真
+f9	グラフ	\left|E\right|\le\frac{\left|V\right|(\left|V\right|-1)}2	真
+f10	情報	p=[\frac12,\frac12];;q=[\frac14,\frac34];;D(p\|q)\ge0	真
+f11	情報	p=[\frac12,\frac12];;q=[\frac14,\frac34];;D(p\|q)=D(q\|p)	偽
+f12	情報	p=[\frac12,\frac12];;q=[\frac14,\frac34];;\sum_{i=1}^2p_i\log_2\frac{p_i}{q_i}\ge0	真
+f14	計算	\exists C>0\ \exists N\in\mathbb N\ \forall n\ge N\ \left|3n^2+5n\right|\le C\left|n^2\right|	真
+f15	計算	\exists c>0\ \exists N\in\mathbb N\ \forall n\ge N\ n^2\ge cn\log n	真
+f16	計算	\exists c_1,c_2>0\ \exists N\in\mathbb N\ \forall n\ge N\ c_1n^2\le3n^2+5n\le c_2n^2	真
+f17	計算	f(n)=3n^2+5n;;f(n)=O(n^2)	真
+f18	計算	f(n)=3n^2+5n;;g(n)=n^2;;f(n)=\Theta(g(n))	真
+f19	計算	f(n)=3n^2+5n;;g(n)=n^3;;f(n)=\Omega(g(n))	偽
+f20	計算	\lim_{n\to\infty}\frac{f(n)}{g(n)}=0\Rightarrow f(n)=O(g(n))	真
+f21	数値	f(x)=\sin x;;\frac{f(x+h)-f(x-h)}{2h}=f'(x)+O(h^2)\quad(h\to0)	真
+f22	数値	f(x)=\sin x;;\frac{f(x+h)-f(x)}{h}=f'(x)+O(h^2)\quad(h\to0)	偽
+f23	数値	\int_0^1f(x)\,dx=\int_0^1f(1-x)\,dx	真
+f25	最適	\max_{x^2+y^2=1}(x+2y)=\sqrt5	真
+f26	最適	f(x,y)=x^2+y^2;;g(x,y)=x+y-1;;\nabla f\left(\frac12,\frac12\right)=1\cdot\nabla g\left(\frac12,\frac12\right)	真
+f27	最適	f(x,y)=x^2+y^2;;g(x,y)=x+y-1;;\nabla f\left(\frac12,\frac12\right)=2\nabla g\left(\frac12,\frac12\right)	偽
+f28	グラフ	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\mathbf 1=\begin{pmatrix}1\\1\\1\end{pmatrix};;A\mathbf 1=2\mathbf 1	真
+f29	グラフ	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\det(\lambda I-A)=(\lambda-2)(\lambda+1)^2	真
+f31	数値	\kappa(A)=\|A\|\|A^{-1}\|;;\|A\|\|A^{-1}\|\ge\|AA^{-1}\|	真
+f32	数値	\kappa(A)=\|A\|\|A^{-1}\|;;\kappa(I)=1	真
+f33	数値	Ax=b;;\|b\|\le\|A\|\|x\|	真
+f34	計算	n!=\Omega(2^n)	真
+f35	計算	n!=\Theta(2^n)	偽
+f36	計算	\log(n!)=O(n\log n)	真
+f37	計算	\sum_{k=0}^n2^k=\Theta(2^n)	真
+f38	計算	\sum_{k=1}^nk\log k=\Theta(n^2\log n)	真
+f39	計算	\sum_{k=1}^n\log k=\Theta(n\log n)	真
+f40	計算	a_n=2a_{n-1}+1;;a_1=1;;a_n=2^n-1	真
+f41	計算	a_n=a_{n-1}+n;;a_0=0;;a_n=\frac{n(n+1)}2	真
+f42	計算	a_n=a_{n-1}+n;;a_0=0;;a_{10}=55	真
+f43	計算	a_n=a_{n-1}+n;;a_0=0;;a_n=\Theta(n^2)	真
+f44	計算	A\cdot\overline A=0	真
+f45	計算	A+\overline A=1	真
+f48	計算	AB+A\overline B=A	真
+f49	計算	(A+B)(A+\overline B)=A	真
+f50	計算	(A+B)(A+\overline B)=B	偽
+h1	最適	a>0;;b>0;;\frac ab+\frac ba\ge2	真
+h2	最適	a=b;;a^2+b^2\le2ab	真
+h6	情報	Y=f(X);;X=g(Y);;H(X)=H(Y)	真
+h7	情報	X=Y;;H(X,Y)=H(X)	真
+h10	数値	|r|<1;;a_{n+1}=ra_n;;a_n=a_0r^n	真
+h11	計算	n\ge2;;\left\lceil\log_2n\right\rceil=\left\lfloor\log_2(n-1)\right\rfloor+1	真
+h14	グラフ	V\ge3;;V-E+F=2;;3F\le2E;;E\le3V-6	真
+h15	情報	H(X\mid Y)=0;;I(X;Y)=H(X)	真
+h16	情報	H(X)=0;;I(X;Y)=0	真
+h17	情報	I(X;Y)=0;;H(X\mid Y)=H(X)	真
+h18	情報	I(X;Y)=0;;H(X\mid Y)=H(Y)	偽
+h19	計算	r=2;;a_{n+1}=ra_n;;a_n=a_02^n	真
+h21	数値	c>0;;f(x)=cx^2;;f(x+h)=f(x)+2cxh+O(h^2)\quad(h\to0)	真
+h22	最適	a\ge0;;b\ge0;;\sqrt{ab}\le\frac{a+b}2	真
+h23	最適	a\ge b;;\sqrt a\ge\sqrt b	真
+h24	最適	ab>0;;\left|a+b\right|=\left|a\right|+\left|b\right|	真
+h25	最適	\left|a+b\right|\ge\left|a\right|-\left|b\right|	真
+h26	最適	x\ge0;;y\ge0;;x+y\ge2\sqrt{xy}	真
+h27	最適	a+b\ge2\sqrt{ab}	真
+h28	最適	\frac{a}{b}\ge\frac{b}{a}	偽
+h29	最適	(a+b)^2\ge4ab	真
+h30	最適	(a+b)^2\ge5ab	偽
+h31	最適	a^2+b^2+c^2\ge ab+bc+ca	真
+h32	最適	a^2+b^2+c^2\le ab+bc+ca	偽

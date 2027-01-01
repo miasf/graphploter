@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use super::open_letters::guarded;
 use super::{depends, Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::Rat;
@@ -260,6 +261,13 @@ fn entropies(text: &str, names: &mut Names) -> Option<Claim> {
         return Some(Claim { form: form.clone(), sign: Sign::Eq, left: form, right: Form::new(), swapped: false });
     }
     let (l, sign, r, swapped) = relation(text)?;
+    // $X=Y$: 互いに決まる
+    let (x, y) = (l.replace(' ', ""), r.replace(' ', ""));
+    if sign == Sign::Eq && capital(&x) && capital(&y) && x != y {
+        let (a, b) = (1 << names.variable(&x)?, 1 << names.variable(&y)?);
+        let form = add(&opened(a, None, b), &opened(b, None, a), &Rat::ONE);
+        return Some(Claim { form: form.clone(), sign: Sign::Eq, left: form, right: Form::new(), swapped: false });
+    }
     // $Y=f(X)$
     if sign == Sign::Eq && capital(&l.replace(' ', "")) && r.contains('(') && lifted(&r)?.1.is_empty() {
         let (y, by) = (names.variable(&l)?, { let k = names.variable(&r)?; names.images.iter().find(|x| x.0 == k)?.1 });
@@ -531,12 +539,57 @@ fn about(t: &str) -> bool {
 fn told(sheet: &Sheet, t: &str, n: &str) -> bool {
     sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.others.iter().filter(|l| l.trim() != t).any(|l| {
         let l = l.trim_start();
+        // $H(X)=0$・$H(X\mid Y)=0$ と $X=Y$ は条件で、名前を決める行ではない
+        if entropies(l, &mut Names::default()).is_some() {
+            return false;
+        }
         l.strip_prefix(n).map(str::trim_start).is_some_and(|r| r.starts_with('=') || r.starts_with('(') && crate::parser::definition_head(l).is_some() || r.starts_with([':', '∈', '∼']))
     })
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(stated(line.trim(), sheet, notes))
+    let t = line.trim();
+    // `stated` が条件として読めた行
+    let known = |l: &str| entropies(l, &mut Names::default()).is_some();
+    Ok(listed(t, sheet, notes).or_else(|| guarded(stated(t, sheet, notes), t, sheet, &known)))
+}
+
+/// 確率を並べた分布 $p=(\frac12,\frac14,\frac14)$ の、$H(p)$・$D(p\|q)$ を和に（底は 2）
+fn listed(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    if !t.contains('∥') && !t.contains("H(") && !t.contains("H (") || ["H", "D"].iter().any(|n| told(sheet, t, n)) {
+        return None;
+    }
+    // 行 p=[…]・p=(…)・p=⦃x∣x∈([a,b])⦄（数 2 つの角括弧）の中身
+    let values = |n: &str| -> Option<Vec<String>> {
+        let row = sheet.others.iter().map(|l| l.trim()).find_map(|l| l.strip_prefix(n).map(str::trim_start)?.strip_prefix('='))?.trim();
+        let row = row.strip_prefix("⦃x∣x∈(").and_then(|r| r.strip_suffix(")⦄")).unwrap_or(row);
+        let inner = (row.starts_with(['(', '[']) && matching(row) == Some(row.len() - 1)).then(|| &row[1..row.len() - 1])?;
+        let all: Vec<String> = split(inner, |c| c == ',').into_iter().map(String::from).collect();
+        let sum: Option<f64> = all.iter().map(|a| crate::equation::eval_constant(a).ok().filter(|v| *v >= 0.0)).sum();
+        (all.len() >= 2 && sum.is_some_and(|s| (s - 1.0).abs() < 1e-12)).then_some(all)
+    };
+    let (text, found) = lifted(t)?;
+    (!found.is_empty()).then_some(())?;
+    let mut out = text;
+    for (k, (c, inner)) in found.iter().enumerate() {
+        let parts = split(inner, |c| c == '∥');
+        let zero = |a: &String| crate::equation::eval_constant(a) == Ok(0.0);
+        let sum = match (c, parts.as_slice()) {
+            ('H', [p]) => {
+                let p = values(p)?;
+                format!("(0{})", p.iter().filter(|a| !zero(a)).map(|a| format!("-({a})*@logbase(2) ({a})")).collect::<String>())
+            }
+            ('D', [p, q]) => {
+                let (p, q) = (values(p)?, values(q)?);
+                (p.len() == q.len() && !p.iter().zip(&q).any(|(a, b)| !zero(a) && zero(b))).then_some(())?;
+                format!("(0{})", p.iter().zip(&q).filter(|(a, _)| !zero(a)).map(|(a, b)| format!("+({a})*@logbase(2) (({a})/({b}))")).collect::<String>())
+            }
+            _ => return None,
+        };
+        out = out.replace(&format!("{{hat_q{}}}", 9000 + k), &sum);
+    }
+    notes.push("log の底は 2 と読みました（単位はビット）".into());
+    Some(out)
 }
 
 fn stated(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
@@ -607,7 +660,8 @@ fn stated(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 上の行の条件 $X\perp Y$・$Y=f(X)$・$I(X;Y)=0$
     let mut used = Vec::new();
     for l in sheet.others.iter().map(|l| l.trim()).filter(|l| *l != t) {
-        let fits = l.contains('⟂') || about(l) || names.vars.iter().any(|v| image_row(l, v));
+        let twin = l.split_once('=').is_some_and(|(a, b)| capital(&a.replace(' ', "")) && capital(&b.replace(' ', "")));
+        let fits = twin || l.contains('⟂') || about(l) || names.vars.iter().any(|v| image_row(l, v));
         if !fits || l.contains(['⇒', '⇔']) {
             continue;
         }

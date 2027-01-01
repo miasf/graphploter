@@ -137,10 +137,12 @@ fn bounded(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     (n == "n" && c.chars().count() == 1).then_some(())?;
     let cuts = outside(body, |c| "=<>≤≥≠∧∨⇒⇔,".contains(c));
     let (k, end) = match cuts.as_slice() {
-        [(k, '<'), (j, '=')] if *j == k + 1 => (*k, k + 2),
-        [(k, '≤')] => (*k, k + '≤'.len_utf8()),
+        [(k, '<' | '>'), (j, '=')] if *j == k + 1 => (*k, k + 2),
+        [(k, c @ ('≤' | '≥'))] => (*k, k + c.len_utf8()),
         _ => return None,
     };
+    // $f\ge cg$ は $g=O(f)$
+    let below = body[k..].starts_with(['>', '≥']);
     let (f, g) = (body[..k].trim(), body[end..].trim());
     let (e, h) = (crate::parser::parse(f).ok()?, crate::parser::parse(g).ok()?);
     // 右辺は C について 1 次で、C を 1 にした式が g
@@ -161,9 +163,11 @@ fn bounded(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     }
     size += &one.chars(last, one.len());
-    let text = format!("@toward(n,∞)({f})=O({size})");
+    let text = if below { format!("@toward(n,∞)({size})=O({f})") } else { format!("@toward(n,∞)({f})=O({size})") };
     let kind = crate::expand::isolated(|| crate::views::look(&text, sheet.params, &crate::equation::Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "").map(|l| l.kind)).ok()?;
     kind.starts_with("成り立つ（真）").then_some(())?;
-    notes.push("左辺 = O(右辺) の定義の文です".into());
-    Some(answer(Answer { kind: kind.replacen("成り立つ（真）", "成り立つ（真）。比が大きい n で有界なので、C と番号がとれます", 1), latex: String::new() }))
+    // 下からの評価は、左辺が正のとき
+    (!below || [50.0, 1e4].iter().all(|n| value(&e, *n).is_some_and(|v| v > 0.0))).then_some(())?;
+    notes.push(format!("左辺 = {}(右辺) の定義の文です", if below { "Ω" } else { "O" }));
+    Some(answer(Answer { kind: kind.replacen("成り立つ（真）", "成り立つ（真）。比が大きい n で有界なので、C と番号をとれます", 1), latex: String::new() }))
 }

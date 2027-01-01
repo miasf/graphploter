@@ -4,6 +4,7 @@
 //! そこで、各 $j$ の区間の両端の近くと中ほどの $n$ を整数の計算で全部調べれば、残りの $n$ と先の $j$ でも同じ（両辺の差は $j$ の 1 次式なので、
 //! 続いた $j$ で 0 なら、いつも 0）。この形の文だけを読む
 
+use super::open_letters::guarded;
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::functions::Func;
@@ -243,7 +244,7 @@ impl Found {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|_| false))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

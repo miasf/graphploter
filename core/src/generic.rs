@@ -715,6 +715,7 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // n=1,2,3,… の行は、下の公式の条件 n∈ℕ（textbook/letter_conditions.rs）
     let counted = crate::textbook::letter_conditions::counted(src, rows);
     let src = counted.as_deref().unwrap_or(src);
+    crate::derivatives::gradients(src, rows, params)?;
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);
     let src = angled.as_deref().unwrap_or(src);
