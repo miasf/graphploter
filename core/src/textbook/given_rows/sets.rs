@@ -664,6 +664,10 @@ pub(super) fn told(t: &str, sheet: &Sheet) -> Option<String> {
             if conditions.is_empty() || open.iter().all(|n| settled(n)) {
                 return None;
             }
+            // 「X は連結」「A は開かつ閉」の下の A=X は、textbook/spaces.rs が条件を使って決める
+            if crate::derivatives::elsewhere::decides(&[crate::textbook::spaces::read], t, sheet) {
+                return None;
+            }
             UNSURE.into()
         }
         (None, Some(no)) if !soft => format!("成り立たない（偽）。{from}を満たす{} {list} では、決して成り立ちません（例: {no}）", if what.is_empty() { "" } else { "集合" }),

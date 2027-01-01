@@ -98,7 +98,8 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if out.is_some() && !primes.is_empty() {
         notes.push(super::omitted_all::primes_note(&primes));
     }
-    Ok(out)
+    // α+β=π/4 の下の (1+tan α)(1+tan β)=1 は、angle_equations.rs が条件を使って決める
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::angle_equations::read], line, sheet, notes))
 }
 
 fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
