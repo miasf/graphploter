@@ -183,7 +183,7 @@ for (const sizeName of sizes) {
         const k = await verify('式を開いた')
         // グラフをタップ（キーボードは閉じない・上端は動かない）
         const vb = await page.locator('main.viewer').boundingBox()
-        await page.touchscreen.tap(vb.x + vb.width * 0.45, vb.y + vb.height * 0.4)
+        await page.touchscreen.tap(vb.x + vb.width * 0.45, vb.y + vb.height * 0.65)
         const t = await verify('グラフをタップした')
         if (narrow && t.top !== k.top) note('グラフをタップした', `シートの上端が動いた（${k.top} → ${t.top}）`)
         if (k.kb && !t.kb) note('グラフをタップした', 'キーボードが閉じた（D2）')

@@ -139,9 +139,9 @@ try {
   const s6 = await stats()
   // サンプル（一覧の下の欄。見える所まで動かしてから）
   // 分野の欄は閉じているので、検索で絞ってから押す（入力は click でない）
-  await page.fill('aside.panel input[placeholder*="検索"]', 'ガウス曲面')
+  await page.fill('aside.panel input[placeholder*="検索"]', 'ガウス関数のグラフ')
   await page.waitForTimeout(400)
-  const sampleBtn = page.locator('aside.panel button.chip:visible', { hasText: 'ガウス曲面' }).first()
+  const sampleBtn = page.locator('aside.panel button.chip:visible', { hasText: 'ガウス関数のグラフ' }).first()
   await sampleBtn.scrollIntoViewIfNeeded()
   await page.waitForTimeout(500)
   const box = await sampleBtn.boundingBox()
@@ -149,7 +149,7 @@ try {
   await page.touchscreen.tap(sampleAt.x, sampleAt.y)
   await page.waitForTimeout(1500)
   const hasGauss = await page.evaluate(() => [...document.querySelectorAll('aside.panel math-field')].some((m) => /e\^/.test(m.value ?? '')))
-  ok('サンプルのタップは反応する（ガウス曲面の式が入る）', hasGauss)
+  ok('サンプルのタップは反応する（ガウス関数のグラフの式が入る）', hasGauss)
   await closeKeyboard()
   await page.evaluate(() => document.querySelector('aside.panel li[data-item-id]')?.scrollIntoView({ block: 'center' }))
   await page.waitForTimeout(600)

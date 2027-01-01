@@ -106,7 +106,7 @@
       <span class="guess-mark" title="数値から推定した形です。証明ではありません">？（推定）</span>
     {/if}
     {#if digitsText}
-      <button type="button" class="approx" title={`押すと、近似値の桁を ${exact.digits ? '10 → 17 → 50' : '10 → 17'} 桁の順に切り替えます`} onclick={cycle}>≈ {digitsText}</button>
+      <button type="button" class="approx" title={`押すと、近似値の桁を ${exact.digits ? '10 → 17 → 50' : '10 → 17'} 桁の順に切り替えます（整数のような短い値は同じ表示のまま）`} onclick={cycle}>≈ {digitsText}</button>
     {/if}
     {#if polarMarkup}
       <!-- 近似値の後ろ（右）に置く: 近似値を押して桁が変わっても、極形式と近似値の右端は動かない（右寄せのため） -->
