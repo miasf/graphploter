@@ -798,6 +798,9 @@ impl World<'_> {
         // 積のある等式は、主張に出る値・逆数を掛けたものも
         let mut times: Vec<Poly> = inverse.clone();
         times.extend(whole.letters().iter().filter(|n| index(n).is_some()).take(3).map(|n| Poly::var(n)));
+        // 係数の文字の積 ab は、a・b を決める 1 次の等式に a・b を掛けて
+        let coefficient = |n: &&String| !n.starts_with('#') && *n != "pi" && !MOVING.contains(&n.as_str());
+        times.extend(whole.letters().iter().filter(coefficient).take(3).map(|n| Poly::var(n)));
         // 値に掛かっている式 (x−1)Q(x) と、入れた値の分母
         let mut factors: Vec<Poly> = below;
         for p in list.iter().take(12) {

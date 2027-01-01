@@ -287,9 +287,14 @@ fn rules(lines: &[&str]) -> Vec<(String, Rule)> {
                 continue;
             }
         }
-        // 漸化式: 出てくる数列が 1 つだけ
-        let name = all[0].0.clone();
-        if all.iter().any(|t| t.0 != name) || out.iter().any(|o| o.0 == name) {
+        // 漸化式: 出てくる数列が 1 つだけか、連立漸化式 a_(n+1)=3a_n+b_n（左辺の項が、いちばん後の番号）
+        let name = term_of(l).map_or_else(|| all[0].0.clone(), |t| t.0);
+        let several = all.iter().any(|t| t.0 != name);
+        let last = || {
+            let top = offset(&term_of(l)?.1, &n)?;
+            terms(r).iter().all(|t| offset(&t.1, &n).is_some_and(|k| k < top)).then_some(())
+        };
+        if several && last().is_none() || out.iter().any(|o| o.0 == name) {
             continue;
         }
         let Some(at) = all.iter().map(|t| offset(&t.1, &n)).collect::<Option<Vec<i64>>>() else { continue };
@@ -302,7 +307,7 @@ fn rules(lines: &[&str]) -> Vec<(String, Rule)> {
             (m == name && terms(b).is_empty()).then(|| (k as i64, b.clone()))
         }).collect();
         let (var, sides, order, low) = (n, (l.clone(), r.clone()), high - low, *low);
-        out.push((name, if starts.len() as i64 == order { Rule::Step { var, sides, starts, order, low } } else { Rule::Loose { var, sides, order, low } }));
+        out.push((name, if !several && starts.len() as i64 == order { Rule::Step { var, sides, starts, order, low } } else { Rule::Loose { var, sides, order, low } }));
     }
     out
 }
@@ -334,15 +339,19 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         for (m, _) in terms(e) {
             if !names.contains(&m) {
                 names.push(m.clone());
-                if let Some((_, Rule::Plain(_, b))) = rules.iter().find(|r| r.0 == m) {
-                    reach(b, names, rules);
+                match rules.iter().find(|r| r.0 == m).map(|r| &r.1) {
+                    Some(Rule::Plain(_, b)) => reach(b, names, rules),
+                    Some(Rule::Loose { sides, .. }) => reach(&sides.1, names, rules),
+                    _ => {}
                 }
             }
         }
     }
     for m in names.clone() {
-        if let Some((_, Rule::Plain(_, b))) = rules.iter().find(|r| r.0 == m) {
-            reach(b, &mut names, &rules);
+        match rules.iter().find(|r| r.0 == m).map(|r| &r.1) {
+            Some(Rule::Plain(_, b)) => reach(b, &mut names, &rules),
+            Some(Rule::Loose { sides, .. }) => reach(&sides.1, &mut names, &rules),
+            _ => {}
         }
     }
     if !names.iter().any(|m| rules.iter().any(|r| r.0 == *m)) {
