@@ -20,11 +20,12 @@ fn shown(e: &Entry, row: &str, steps: &[graph_core::step_answers::StepAnswer]) -
     format!("{}（{:?}） {} ; {row}\n{}", e.place, e.truth, e.before.join(" ; "), told.join("\n"))
 }
 
-/// `core/tests/data/` の全部の表の行で、段を 1 つずつ単独で呼ぶ
+/// `core/tests/data/` の全部の表の行で、段を 1 つずつ単独で呼ぶ。一覧に自分の行を入れない読み方と、入れる読み方の両方
 #[test]
 fn steps_do_not_contradict_each_other() {
     let rows = tables::all();
     assert!(rows.len() > 20_000, "表が短い: {}", rows.len());
+    let rows = [tables::with_own(&rows), rows].concat();
     let found = tables::run(&rows, jobs(), |e| {
         let steps = tables::answers(e, false).1;
         tables::conflict_of(&steps).map(|k| {
@@ -43,8 +44,9 @@ fn steps_do_not_contradict_each_other() {
 #[test]
 fn every_step_is_right_about_the_repaired_forms() {
     let rows = tables::lines("step_conflicts.tsv", include_str!("data/step_conflicts.tsv"));
+    let rows = [tables::with_own(&rows), rows].concat();
     let count = |t: bool| rows.iter().filter(|e| e.truth == Some(t)).count();
-    assert!(count(true) >= 20 && count(false) >= 20, "真 {}・偽 {}", count(true), count(false));
+    assert!(count(true) >= 40 && count(false) >= 40, "真 {}・偽 {}", count(true), count(false));
     let bad: Vec<String> = tables::run(&rows, jobs(), |e| {
         let (last, steps) = tables::answers(e, true);
         let want = if e.truth == Some(true) { Verdict::True } else { Verdict::False };

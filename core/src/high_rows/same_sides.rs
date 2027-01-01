@@ -1,7 +1,8 @@
-//! 図を描く行に添える、「上の行の定義と同じ」の答え（恒等式の図は `claim.rs` が「恒等式」と書く）。図と種類の文は変えず、注だけを足す。
+//! 図を描く行に添える、「両辺がどの x でも等しい」「上の行の定義と同じ」の答え。図と種類の文は変えず、注だけを足す。
 //!
 //! | 行 | 注 |
 //! |---|---|
+//! | $x^4-1=(x-1)(x+1)(x^2+1)$・$\frac{x^2-1}{x-1}=x+1$（$x\ne1$ と書いても） | 両辺が決まるどの x でも等しい（真）。恒等式 |
 //! | $P(x)=x^3-6x^2+11x-6$ の下の $P(x)=(x-1)(x-2)(x-3)$ | 上の行の P(x) と、どの x でも同じ（真） |
 //! | 同じ $P$ の下の $P(x)=(x-1)(x-2)(x+3)$ | 上の行の P(x) とは違う（偽） |
 
@@ -23,6 +24,36 @@ fn vars(e: &Expr) -> Vec<String> {
 }
 
 const MARKS: [char; 21] = ['@', ';', '⇔', '⇒', '∧', '∨', '∈', '⦃', '⟦', '<', '>', '≤', '≥', '∣', '\'', '_', '∞', '≈', '≡', '[', '…'];
+
+/// x だけの等式が恒等式なら、その注
+pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
+    // 分数・根号・三角関数・絶対値・対数のない等式は、見れば分かる
+    if !source.contains('=') || source.contains(MARKS) || !(source.contains('/') || ["sin", "cos", "tan", "sqrt", "abs(", "ln", "log", "^("].iter().any(|w| source.contains(w))) {
+        return None;
+    }
+    // f(x)=x² は、f を決める行
+    if crate::parser::definition_head(source).is_some() {
+        return None;
+    }
+    // 後ろの条件 x≠1
+    let (whole, given) = match source.split_once(',') {
+        Some((a, b)) if b.contains('≠') && !b.contains('=') => (a, true),
+        Some(_) => return None,
+        None if source.contains('≠') => return None,
+        None => (source, false),
+    };
+    let (l, r) = whole.split_once('=').filter(|(_, r)| !r.contains('='))?;
+    let names = crate::expand::names();
+    let (l, r) = (crate::parser::parse_with(l, &names).ok()?, crate::parser::parse_with(r, &names).ok()?);
+    let used = [vars(&l), vars(&r)].concat();
+    if !used.iter().any(|v| v == "x") || used.iter().any(|v| v != "x" && !params.contains_key(v)) || !vars(&l).iter().any(|v| v == "x") || !vars(&r).iter().any(|v| v == "x") {
+        return None;
+    }
+    let free = ["x".to_string()];
+    let Zero::Always(now) = gap(&l, &r, &free, params)? else { return None };
+    let when = if now { "スライダーの今の値で、" } else { "" };
+    Some(format!("{when}{}両辺が決まるどの x でも等しい（真）。恒等式です", if given { "条件の下で、" } else { "" }))
+}
 
 /// 上の行でもう決めた関数を、もう一度決める行
 pub(super) fn again(source: &str, params: &Params) -> Option<String> {

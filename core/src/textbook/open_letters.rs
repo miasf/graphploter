@@ -256,7 +256,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if open.is_empty() || open.len() > 8 || !open.iter().all(plain) || others.iter().any(|l| l.starts_with("@arrow") || l.contains('∼')) {
         return None;
     }
-    // 決めていない関数の値 $f(t)$・$x(0)$・$f'$ と、引数を書かない関数 $T\circ S$ は、数の文字として読まない
+    // 決めていない関数の値 $f(t)$・$x(0)$・$f'$ と、引数を書かない関数 $T\circ S$・$f^{(m)}(0)$ は、数の文字として読まない
     let bodies = seen.iter().filter_map(|w| functions.get(w).map(|f| f.1.as_str()).or_else(|| values.iter().find(|v| v.0 == *w).map(|v| v.1.as_str())));
     let called = |l: &str| Scan::new(l).is_none_or(|s| (0..s.len_tokens()).any(|k| {
         let Some(Tok::Var(n)) = s.tok(k) else { return false };

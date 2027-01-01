@@ -19,6 +19,13 @@ pub struct Entry {
     pub before: Vec<String>,
     pub sliders: Vec<(String, f64)>,
     pub row: String,
+    /// 一覧に自分の行も入れて読むか（画面は、条件の形の行をこう渡す。ふつうは自分の行を除く）
+    pub own: bool,
+}
+
+/// 全部の行を、自分の行も入れた一覧で
+pub fn with_own(rows: &[Entry]) -> Vec<Entry> {
+    rows.iter().map(|e| Entry { own: true, ..e.clone() }).collect()
 }
 
 fn truth(word: &str) -> Option<bool> {
@@ -43,7 +50,7 @@ fn entry(place: String, truth: Option<bool>, rows: Vec<&str>, plain: bool) -> Op
             None => before.push(r.to_string()),
         }
     }
-    (!row.is_empty()).then_some(Entry { place, truth, before, sliders, row })
+    (!row.is_empty()).then_some(Entry { place, truth, before, sliders, row, own: false })
 }
 
 /// 表の全部の行。`name` は拡張子まで入れたファイルの名前
@@ -113,7 +120,8 @@ pub fn answers(e: &Entry, last: bool) -> (String, Vec<StepAnswer>) {
     graph_core::mesh::set_fixed_timing(true);
     let params: Params = e.sliders.iter().map(|(n, v)| (n.clone(), Complex64::new(*v, 0.0))).collect();
     let mut own = [e.row.clone()];
-    let (defs, steps) = watch(|| graph_core::generic::install(&e.before.join("\n"), &mut own, &params));
+    let lines: Vec<&str> = e.before.iter().map(String::as_str).chain(e.own.then_some(e.row.as_str())).collect();
+    let (defs, steps) = watch(|| graph_core::generic::install(&lines.join("\n"), &mut own, &params));
     let kind = match &defs {
         Err(w) => format!("誤り: {w}"),
         Ok(_) if !last => String::new(),

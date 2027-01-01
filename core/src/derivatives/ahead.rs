@@ -183,32 +183,31 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if let Some(read) = super::alike::open(src, rows, params, &mut used) {
         return Ok(Some(read));
     }
-    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !crate::consistent::whole(l)).collect();
+    let listed: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !crate::consistent::whole(l)).collect();
+    let mine = super::elsewhere::own_line(&listed, rows);
     for k in 0..rows.len() {
         let mut row = rows[k].trim().to_string();
         if row.is_empty() || super::answered(&row).is_some() || crate::judge::endless_iffs(&row) {
             continue;
         }
-        let own = row.clone();
+        // 一覧の中の自分の行は、書き直した文にそろえる（自分の主張を、条件の行と読まない）
+        let own = mine.map_or(&row, |k| &listed[k]).clone();
+        let places: Vec<usize> = (0..listed.len()).filter(|k| listed[*k] == own).collect();
+        let mut lines = listed.clone();
+        let follow = |lines: &mut Vec<String>, row: &str| places.iter().for_each(|k| lines[*k] = row.trim().into());
+        follow(&mut lines, &row);
         // 番号で書いた偏微分は、引数の名前で
         if let Some(whole) = super::numbered::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();
             row = whole;
         }
+        follow(&mut lines, &row);
         // 略した引数を補ってから、ほかの段へ
         if let Some(whole) = super::bare::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();
             row = whole;
         }
-        // 直した行の、元の文は一覧から外す（自分の主張を、条件の行と読まない）
-        let first = own;
-        let mut lines = std::borrow::Cow::Borrowed(&lines);
-        let swap = |lines: &mut std::borrow::Cow<Vec<String>>, now: &str| {
-            if now != first && lines.contains(&first) {
-                lines.to_mut().iter_mut().filter(|l| **l == first).for_each(|l| *l = now.to_string());
-            }
-        };
-        swap(&mut lines, &row);
+        follow(&mut lines, &row);
         if super::alone::off() {
             continue;
         }
@@ -224,9 +223,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             drop(sheet);
             rows[k] = new.trim().into();
             row = rows[k].clone();
-        }
-        if super::answered(&row).is_none() {
-            swap(&mut lines, &row);
+            if super::answered(&row).is_none() {
+                follow(&mut lines, &row);
+            }
         }
         let claims = |row: &str| -> &[Step] {
             let defines = function_head(row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');

@@ -68,3 +68,56 @@
 # 和の不等式
 真	b_(n)>0 ; @sum(j,1,n) b_(j) @sum(j,1,n) ((1)/(b_(j)))>=n^(2)
 偽	b_(n)>0 ; @sum(j,1,n) b_(j) @sum(j,1,n) ((1)/(b_(j)))>=2n^(2)
+# 上の段がまとめて正しく答える形（食い違いが戻らないように）
+真	y(x)=Ce^(-kx) ; y'=-ky
+偽	y(x)=Ce^(-kx) ; y'=ky
+真	v(t)=v_0e^(-ct/m) ; mv'(t)=-cv(t)
+偽	v(t)=v_0e^(-ct/m) ; mv'(t)=cv(t)
+真	q(t)=Q_0e^(-t/RC) ; RCq'(t)=-q(t)
+偽	q(t)=Q_0e^(-t/RC) ; RCq'(t)=q(t)
+真	r(t)=R cos ( {omega} t) ; r''=- {omega} ^(2)r
+偽	r(t)=R cos ( {omega} t) ; r''=- {omega} r
+真	f(x)=ax+b ; f(x+1)-f(x)=a
+偽	f(x)=ax+b ; f(x+1)-f(x)=b
+真	f(x)=a cos kx ; f(0)=a
+偽	f(x)=a cos kx ; f(0)=k
+真	f(x)=ae^(kx) ; f(p+q)=f(p)f(q)/a
+偽	f(x)=ae^(kx) ; f(p+q)=f(p)f(q)
+真	f(x)= sin ax ; f'(0)=a
+偽	f(x)= sin ax ; f'(0)=a^(2)
+真	g(x)=x^(2)f(x) ; g'(x)=2xf(x)+x^(2)f'(x)
+偽	g(x)=x^(2)f(x) ; g'(x)=2xf'(x)
+真	A^( 2)=A ; (E-A)^( 2)=E-A
+偽	A^( 2)=A ; (E+A)^( 2)=E+A
+真	A^( 2)=E ; B^( 2)=E ; AB=BA ; (AB)^( 2)=E
+偽	A^( 2)=E ; B^( 2)=E ; (AB)^( 2)=E
+真	N^( 2)=O ; (E+N)(E-N)=E
+偽	N^( 2)=O ; (E+N)^( 2)=E
+真	{vec_AD} =((2 {vec_AB} + {vec_AC})/(3)) ; {vec_CD} =2 {vec_DB}
+偽	{vec_AD} =((2 {vec_AB} + {vec_AC})/(3)) ; {vec_CD} = {vec_DB}
+真	{vec_AB} = {vec_DC} ; {vec_AD} = {vec_BC}
+偽	{vec_AB} = {vec_DC} ; {vec_AC} = {vec_BD}
+真	a cos theta =3 ; a sin theta =4 ; a^(2)=25
+偽	a cos theta =3 ; a sin theta =4 ; a^(2)=7
+真	u(x,y)=f(x)+g(y) ; u_(xy)=0
+偽	u(x,y)=f(x)g(y) ; u_(xy)=0
+偽	u(x,y)=f(x)g(y) ; uu_(xy)=u_(x)+u_(y)
+真	u(x,t)=f(x-ct) ; u_(t)=-cu_(x)
+偽	u(x,t)=f(x-ct) ; u_(t)=cu_(x)
+真	x,y∈G ; xy=yx ; (xy)^(2)=x^(2)y^(2)
+偽	x,y∈G ; x^(2)=y^(2) ; x=y
+真	@div {vec_r} =3
+偽	@div {vec_r} =2
+真	@rot {vec_r} =0
+真	@lap (fg)=f @lap g+g @lap f+2 @grad f* @grad g
+偽	@lap (fg)=f @lap g+g @lap f
+真	(f^(-1))'(f(x))=((1)/(f'(x)))
+偽	(f^(-1))'(f(x))=f'(x)
+真	H=((p^(2))/(2m))+((1)/(2))m {omega} ^(2)q^(2) ; q'= @diff(p) H ; p'=- @diff(q) H ; q''=- {omega} ^(2)q
+偽	H=((p^(2))/(2m))+((1)/(2))m {omega} ^(2)q^(2) ; q'= @diff(p) H ; p'=- @diff(q) H ; q''=- {omega} q
+真	E=((1)/(2))mv^(2)+((1)/(2))kx^(2) ; v=x' ; mx''=-kx ; @diff(t) E =0
+偽	E=((1)/(2))mv^(2)+((1)/(2))kx^(2) ; v=x' ; mx''=kx ; @diff(t) E =0
+真	V[X]=3 ; Y=2X+5 ; V[Y]=12
+偽	V[X]=3 ; Y=2X+5 ; V[Y]=17
+真	{Cov} (X,Y)=0 ; V[X+Y]=V[X]+V[Y]
+偽	{Cov} (X,Y)=1 ; V[X+Y]=V[X]+V[Y]

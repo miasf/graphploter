@@ -84,7 +84,7 @@ pub(crate) fn lowered(e: &Expr, name: &str, n: &str, shift: i64, rhs: &Expr) -> 
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let out = told(line.trim(), sheet, notes);
-    Ok(crate::derivatives::elsewhere::settled(out, &[super::recurrence_claims::read], line, sheet, notes))
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::recurrence_claims::read, super::sequence_letters::read], line, sheet, notes))
 }
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
