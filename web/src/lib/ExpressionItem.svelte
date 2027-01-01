@@ -468,6 +468,8 @@
     /** 「a のスライダーを追加」を押したとき（条件の行の範囲つきなら range。Q2） */
     /** 多変数の極限の行: 傾きのスライダーと、その直線の経路を足す（views/PathCompare.svelte） */
     onSlope: () => void
+    /** 下の行の公式の条件に使われている行か（文字の値が無くても、誤りではない） */
+    premise?: boolean
     onAddSlider: (name: string, range?: RangeSlider, as?: 'slider') => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
@@ -756,6 +758,7 @@
     paramPlaying,
     onPlayParam,
     onSlope,
+    premise = false,
     onAddSlider,
     onSplitRow,
     onRewriteEllipsis,
@@ -1982,7 +1985,7 @@
 {/snippet}
 
 
-<li class="item" class:has-error={!!item.error} class:dragging class:in-folder={!!item.folder}
+<li class="item" class:has-error={!!item.error && !(premise && missingAll.length > 0)} class:dragging class:in-folder={!!item.folder}
   data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
   <div class="gutter">
     {#if draft}
@@ -3215,7 +3218,11 @@
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
-      <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
+      {#if premise && missingAll.length > 0}
+        <p class="info">条件の行（下の行が、この条件のもとでの真偽を答えます）</p>
+      {:else}
+        <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
+      {/if}
       {#each missingButtons as b (b.label)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると、縦の表示に切り替わってボタンが動き、押せなくなる。
              フォーカスを動かさないようにする -->

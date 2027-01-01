@@ -13,6 +13,13 @@ for (const [rows, want, values] of [
   [[R`A\subset B`, R`P(A)\le P(B)`], '0'],
   [[R`m=\frac{a+b}2`, R`(a-m)^2+(b-m)^2=\frac{(a-b)^2}2`], '0'],
   [[R`m=\frac s2`, R`s=a+b`, R`2m=a+b`], '0,1'],
+  // 上の等式を条件に
+  [[R`\alpha+\beta=3`, R`\alpha\beta=2`, R`\alpha^2+\beta^2=5`], '0,1'],
+  [[R`a+\frac1a=3`, R`a^3+\frac1{a^3}=18`], '0'],
+  [[R`\omega^3=1`, R`\omega\ne1`, R`\omega^2+\omega+1=0`], '0,1'],
+  [[R`a+b=3`, R`c^2=4`], ''],
+  [[R`a+b=3`, R`a^2+b^2=5`], '', ['a']],
+  [[R`x+y=3`, R`x^2+y^2=5`], ''],
   // 使わない行・値の決まった名前
   [[R`A\cap B=\emptyset`, R`A\cup B=B`], ''],
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],
@@ -24,7 +31,7 @@ for (const [rows, want, values] of [
   const got = given(rows, at, values)
   if (got !== want) throw new Error(`${rows.join(' ; ')}: ${got} → ${want}`)
 }
-for (const [latex, want] of [[R`A\cap B=\emptyset`, true], [R`X\perp Y`, true], [R`m=\frac{a+b}2`, true], [R`A=\{1,2\}`, false], [R`x^2+y^2=1`, false], [R`m=2`, false]] as const) {
+for (const [latex, want] of [[R`A\cap B=\emptyset`, true], [R`X\perp Y`, true], [R`m=\frac{a+b}2`, true], [R`A=\{1,2\}`, false], [R`x^2+y^2=1`, false], [R`m=2`, false], [R`x+y=3`, false], [R`f(a)=3`, false], [R`\alpha+\beta=3`, true]] as const) {
   if (isPremiseRow(latexToText(latex)) !== want) throw new Error(`${latex}: ${latexToText(latex)}`)
 }
 console.log('premiseRows: ok')

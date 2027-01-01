@@ -50,6 +50,7 @@ mod logarithms;
 mod monotone;
 mod presburger;
 pub(crate) mod peaks;
+mod log_laws;
 mod pierced;
 mod powers;
 mod primes;
@@ -1070,6 +1071,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     let sure = !rounded_numbers(f);
     if sure && crate::expand::isolated(|| powers::shown(f, params)) {
         crate::expand::add_note("両辺を底の累乗の積に直すと、底ごとの指数が等しくなることを確かめました");
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
+    if sure && crate::expand::isolated(|| log_laws::shown(f, params)) {
+        crate::expand::add_note(log_laws::WHY);
         return Some((Answer::Known(true, Vec::new()), reached()));
     }
     if sure && crate::expand::isolated(|| binomials::shown(f, params)) {

@@ -142,7 +142,8 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let letter = |n: &str| n.starts_with(|c: char| c.is_ascii_uppercase()) && n[1..].bytes().all(|b| b.is_ascii_digit());
         let free = |n: &str| !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !sheet.others.iter().any(|l| l.trim() != t && l.split_once('=').is_some_and(|(h, _)| crate::views::set_of_sets::name_of(h).as_deref() == Some(n)));
         // 分布・密度の行があれば、独立かを聞く文
-        let told = sheet.others.iter().any(|l| l.trim() != t && ["∼", "f_(", "F_(", "p_(", "@prob(", "P(", "@givenlaw", "@lawc"].iter().any(|w| l.contains(w)));
+        let about = |l: &String| crate::generic::Scan::new(l).is_none_or(|s| s.names().iter().any(|n| *n == a || *n == b));
+        let told = sheet.others.iter().filter(|l| about(l)).any(|l| l.trim() != t && ["∼", "f_(", "F_(", "p_(", "@prob(", "P(", "@givenlaw", "@lawc"].iter().any(|w| l.contains(w)));
         if letter(&a) && letter(&b) && free(&a) && free(&b) && !told {
             let kind = format!("条件: {} と {} は独立（確率・期待値の公式の行が使います）", crate::expand::screen_name(&a), crate::expand::screen_name(&b));
             return Ok(Some(answer(Answer { kind, latex: String::new() })));

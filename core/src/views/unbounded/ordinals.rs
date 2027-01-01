@@ -45,6 +45,8 @@ pub(crate) fn ours(text: &str, params: &crate::eval::Params, lines: &[&str]) -> 
     // ω=3・3=ω は、値を決める行
     let alone = |s: &str| s.trim() == OMEGA;
     match text.split_once('=').filter(|(l, _)| !l.ends_with(['<', '>'])) {
+        // 1 の 3 乗根 ω^3=1・ω^2+ω+1=0 は、ω の方程式（有限の順序数とは等しくならない）
+        Some((l, r)) if [l, r].iter().any(|s| !s.trim().is_empty() && s.trim().bytes().all(|b| b.is_ascii_digit())) => false,
         // {1,2,3,…} などは、ω という名前の集合の定義
         Some((l, r)) if alone(l) => r.contains(OMEGA) || r.contains('…') && bare(r).starts_with("⦃0,1"),
         Some((l, r)) if alone(r) => l.contains(OMEGA) || l.contains('+') || l.contains('*') || l.contains('^') || l.contains('…'),

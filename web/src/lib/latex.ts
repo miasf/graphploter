@@ -3389,7 +3389,9 @@ class Converter {
       const realsLength = this.toks[inAt + 1] !== '\\mathbb' ? 0 : this.toks[inAt + 2] === 'R' ? 2 :
         (this.toks[inAt + 2] === '{' && this.toks[inAt + 3] === 'R' && this.toks[inAt + 4] === '}' ? 4 : 0)
       let span = ''
-      const heads = () => not + (pair ? ` @${quant}((${vs.join(',')})${span}) ` : vs.map((v) => ` @${quant}(${v}${span}) `).join(''))
+      const heads = () => not + (pair ? ` @${quant}((${vs.join(',')})${span}) ` : vs.map((v) => ` @${quant}(${v}${narrowed.get(v) ?? span}) `).join(''))
+      // 同じ文字に重ねた条件 ∀a>0, a≠1 は、範囲を狭める
+      const narrowed = new Map<string, string>()
       const setEnd = compared || bare !== null ? null : setRangeEnd(this.toks, inAt + 1, pair)
       if (bare !== null) {
         // n・k などの番号の文字は整数（∀n≥1 と同じ決まり）
@@ -3440,6 +3442,16 @@ class Converter {
         else if (below || above) span = `∈${below || infinite[0] ? '(' : '['}${lo},${hi}${above || infinite[1] ? ')' : ']'}`
         else span = `,${lo},${hi}`
         this.i = range.next
+      }
+      for (let more = pair || unique || name === 'nexists' ? null : sameLetterRange(this.toks, this.i, vs); more; more = sameLetterRange(this.toks, this.i, vs)) {
+        const now = narrowed.get(more.name) ?? span
+        const base = now === '' ? 'ℝ' : now.startsWith(',') ? `[${now.slice(1)}]` : now.slice(1)
+        const simple = /^(?:[ℝℤℕ]|[[(][^∩∪∖×]*[\])])(?:∖⦃[^⦃⦄]*⦄)*$/.test(base)
+        // 片側だけの区間に反対側の端を足せば、1 つの区間
+        const half = /^([[(][^,]*),∞\)$/.exec(base)
+        const closed = half && (more.rel === '<' || more.rel === '≤') ? `∈${half[1]},${more.edge}${more.rel === '≤' ? ']' : ')'}` : null
+        narrowed.set(more.name, closed ?? (more.rel === '≠' ? `∈${simple ? base : `(${base})`}∖⦃${more.edge}⦄` : `∈(${base})∩${{ '>': `(${more.edge},∞)`, '≥': `[${more.edge},∞)`, '<': `(-∞,${more.edge})`, '≤': `(-∞,${more.edge}]` }[more.rel]}`))
+        this.i = more.end
       }
       const spaced = SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~'
       while (SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~') this.i++
@@ -7972,6 +7984,43 @@ function nameEndAt(toks: Token[], j: number): number | null {
   if (toks[j + 2] !== '{') return j + 3
   const close = toks.indexOf('}', j + 2)
   return close < 0 ? null : close + 1
+}
+
+/**
+ * 量化の頭で束縛したばかりの文字に重ねた条件 `\forall a>0,a\ne1,\ …`・`\forall a>0\ (a\ne1)\ …`・`\forall x>0,x<1\ …`。
+ * 後ろに本文（関係のある文）が続くときだけ（`\forall x>0,\ x\ne0` の x≠0 は本文）
+ */
+function sameLetterRange(toks: Token[], from: number, bound: string[]): { name: string; rel: '>' | '≥' | '<' | '≤' | '≠'; edge: string; end: number } | null {
+  const skip = (j: number) => {
+    while (SPACES.has(toks[j] ?? '') || toks[j] === '~') j++
+    return j
+  }
+  let start = skip(from)
+  if (toks[start] === ',') start = skip(start + 1)
+  else if (toks[start] !== '(' && toks[start] !== '\\left') return null
+  const group = bracketSpan(toks, start, ['('])
+  const inner = group ? group.inner : toks.slice(start)
+  const first = group ? 0 : start
+  const own = group ? inner : toks
+  const end = nameEndAt(own, first)
+  if (end === null) return null
+  const name = new Converter(own.slice(first, end)).run().replace(/\s+/g, '')
+  let sign = end
+  while (SPACES.has(own[sign] ?? '')) sign++
+  if (!bound.includes(name) || !COMPARISONS[own[sign]]) return null
+  const range = comparedRange(own, first)
+  if (!range || range.at !== sign || group && range.end !== inner.length) return null
+  const edge = own.slice(sign + 1, range.end)
+  if (edge.some((t) => COMPARISONS[t] || t === '=' || STATEMENT_SIGNS.has(t) || MEMBER_SIGNS.has(t) || QUANTIFIERS.has(t) || t === ',')) return null
+  const next = group ? group.next : range.end
+  let body = skip(next)
+  if ([',', ':', '\\colon'].includes(toks[body])) body = skip(body + 1)
+  const rest = toks.slice(body)
+  if (rest.length === 0 || STATEMENT_SIGNS.has(rest[0]) || MEMBER_SIGNS.has(rest[0]) || COMPARISONS[rest[0]] || rest[0] === '=') return null
+  // 閉じ括弧で終わる (∀x∈S, x≤3)∧… の x≤3 は、括弧の中の文
+  if ([')', ']', '}', '\\}', '\\right', '|'].includes(rest[0])) return null
+  if (!rest.some((t) => t === '=' || COMPARISONS[t] || STATEMENT_SIGNS.has(t) || MEMBER_SIGNS.has(t))) return null
+  return { name, rel: range.rel, edge: new Converter(edge).run().trim(), end: next }
 }
 
 /**

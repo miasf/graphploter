@@ -67,8 +67,12 @@ same(R`f\text{ is not differentiable at }x=0`, R`f\text{ は }x=0\text{ で微�
 same(R`f(x)\text{ is strictly increasing on }(0,\infty)`, R`f(x)\text{ は }(0,\infty)\text{ で狭義単調増加}`)
 same(R`f\text{ is an odd function}`, R`f\text{ は奇関数}`)
 same(R`\sqrt2\text{ is irrational}`, R`\sqrt2\text{ は無理数}`)
+// 命題の上線は否定・n( ) は要素の数
+same(R`\overline{p\land q}\iff\bar p\lor\bar q`, R`\neg(p\land q)\iff\neg p\lor\neg q`)
+same(R`\overline{\bar p\lor q}\iff p\land\bar q`, R`\neg(\neg p\lor q)\iff p\land\neg q`)
+same(R`n(A\cup B)=n(A)+n(B)-n(A\cap B)`, R`\#(A\cup B)=\#(A)+\#(B)-\#(A\cap B)`)
 // 変えない式
-for (const latex of [R`x=\pm2`, R`4\text{ is even}`, R`a\text{ is large}`, R`\vec a\perp\vec b`, R`\forall x\in\mathbb R\ (x^2\ge0)`, R`\forall x\in\mathbb R,\ (x^2\ge0),\ x<x+1`, R`a\equiv1\pmod5`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
+for (const latex of [R`x=\pm2`, R`4\text{ is even}`, R`a\text{ is large}`, R`\vec a\perp\vec b`, R`\overline{pq}=\bar p\bar q`, R`\overline{z+w}=\bar z+\bar w`, R`n(a+b)=na+nb`, R`n(A)=3`, R`\forall x\in\mathbb R\ (x^2\ge0)`, R`\forall x\in\mathbb R,\ (x^2\ge0),\ x<x+1`, R`a\equiv1\pmod5`, R`y=\pm\sqrt{1-x^2}`, R`A\ni2`, R`[1,2;3,4]`, R`\{1,2,3\}`, R`P(A;B)`, R`\{(x,y);x<y\}`, R`x^2`, R`f(x)\equiv2(x+1)`, R`\lim_{x\to0}x`, R`\limsup_{n\to\infty}a_n`, R`f(3)=2(5)`, pieces, R`f(x)=\begin{cases}1.5&x>0\\(1,2)_1&x<0\end{cases}`, R`\sum_{i<j}a_{ij}`, R`\sum_{i,j\in S}^{}ij`]) {
   if (statementSpellings(latex) === latex) continue
   failures++
   console.log(`NG  変わった ${latex} → ${statementSpellings(latex)}`)

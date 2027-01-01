@@ -82,6 +82,11 @@ pub(super) fn letters_only(source: &str, params: &Params) -> Option<(String, Str
     let mut free: Vec<String> = s.names().into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n)).collect();
     free.sort();
     free.dedup();
+    // 約数・合同式の文は整数の文として読む（judge/unsaid.rs）。括弧の前の f・φ は決めていない関数
+    let called = |n: &String| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n) && s.tok(k + 1) == Some(&Tok::LParen));
+    if source.contains('∣') || ["gcd", "lcm", "mod(", "%%"].iter().any(|w| source.contains(w)) || free.iter().any(|n| !matches!(n.as_str(), "a" | "b" | "c" | "k" | "m" | "n") && called(n)) {
+        return None;
+    }
     // 座標・時刻・点の名前（大文字）があれば、図の行か、ほかの読み
     let letter = |n: &String| n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n.as_str(), "x" | "y" | "z" | "t" | "r" | "e" | "d") && !n.contains('_');
     if free.is_empty() || free.len() > 6 || !free.iter().all(letter) {

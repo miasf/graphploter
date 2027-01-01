@@ -133,6 +133,11 @@ impl Page<'_> {
                 (None, None) => None,
                 _ => return None,
             };
+            // |B^A| の A は集合（A から B への写像の全体の個数）。次元の大文字は N だけ
+            let set = bare(&dim);
+            if set.len() == 1 && set != "N" && set.starts_with(|c: char| c.is_ascii_uppercase()) && !self.params.contains_key(set) {
+                return None;
+            }
             if !plain(&dim) || number(&dim) == Some(0) {
                 return None;
             }

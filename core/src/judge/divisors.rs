@@ -3,6 +3,9 @@
 //! 仮定 $d\mid n$ を、新しい整数 $k$ で $n=dk$ と置き、係数が $\pm1$ の文字について解いて代入する。結論 $d\mid n$ は、代入の後の $n$ が
 //! 整数係数の多項式として $d$（単項式）で割り切れれば真。$d=0$ のときも $n=0$ になるので、$0\mid0$ の約束と合う。
 //! 合同式 $a\equiv b\pmod n$（$n$ は自然数の文字）は $n\mid a-b$ と同じに扱う。使わない仮定は捨ててよい（弱い仮定から示せている）。偽は言わない（反例を探すのは、ほかの道の仕事）
+//!
+//! 公約数の等式 $\gcd(a,b)=\gcd(b,a\bmod b)$ は、新しい文字 $d$ が左の数を全部割り切れば右の数も全部割り切ること（と、その逆）で示す。
+//! $a\bmod b$ は $a-bt$ と置く。互いに素 $\gcd(a,b)=1$ の仮定からは、$a\mid bc\Rightarrow a\mid c$ と $a\mid c,b\mid c\Rightarrow ab\mid c$ を使う
 
 use super::Params;
 use crate::functions::Func;
@@ -14,7 +17,9 @@ use std::collections::BTreeMap;
 struct Poly(BTreeMap<Vec<u32>, i128>);
 
 /// 文字の数（仮定で足す分も）の上限と、項の数の上限（代入で膨らんだらあきらめる）
-const LETTERS: usize = 12;
+const LETTERS: usize = 14;
+/// 余り $a\bmod b=a-bt$ の t の番号（∃ の文字は最後の番号）
+const QUOTIENT: usize = LETTERS - 2;
 const TERMS: usize = 400;
 
 impl Poly {
@@ -89,22 +94,27 @@ impl Poly {
 }
 
 struct Page {
+    /// t で置いた余り（1 種類だけ）
+    remainder: std::cell::RefCell<Option<(Expr, Expr)>>,
     letters: Vec<String>,
     /// 0 以上の整数だけを動く文字か
     natural: Vec<bool>,
 }
 
 /// 仮定・結論に使う文
+#[derive(Clone)]
 enum Fact {
     Divides(Poly, Poly),
     Zero(Poly),
     /// $|p|=|q|$
     Size(Poly, Poly),
+    /// 左の数の全体と右の数の全体の、最大公約数が等しい
+    Common(Vec<Poly>, Vec<Poly>),
 }
 
 /// 真と示せたか
 pub(super) fn decide(f: &Formula, params: &Params) -> bool {
-    let (mut page, mut at) = (Page { letters: Vec::new(), natural: Vec::new() }, f);
+    let (mut page, mut at) = (Page { remainder: Default::default(), letters: Vec::new(), natural: Vec::new() }, f);
     while let Formula::Quant { exists: false, var, range, body } = at {
         let natural = match range.as_deref() {
             Some(SetE::Numbers('ℕ')) => true,
@@ -131,11 +141,12 @@ impl Page {
         match goal {
             Formula::Implies(a, b) => given(a, b),
             Formula::Iff(a, b) => given(a, b) && given(b, a),
-            f => match self.fact(f) {
-                Some(goal) => {
+            f => match self.each(f).or_else(|| Some(vec![self.fact(f)?])) {
+                Some(goals) => {
                     let mut facts = Vec::new();
                     known.iter().for_each(|f| self.gather(f, &mut facts));
-                    self.follows(&facts, &goal, self.letters.len())
+                    coprime(&mut facts);
+                    goals.iter().all(|goal| self.follows(&facts, goal, self.letters.len()))
                 }
                 None => matches!(f, Formula::And(v) if v.iter().all(|g| self.proved(known, g))),
             },
@@ -144,11 +155,31 @@ impl Page {
 
     /// 仮定の「かつ」を分けて、使える文だけを集める
     fn gather(&self, f: &Formula, out: &mut Vec<Fact>) {
+        if let Some(all) = self.each(f) {
+            out.extend(all);
+            return;
+        }
         match (self.fact(f), f) {
+            (Some(Fact::Common(l, r)), _) => {
+                // gcd(a, b) = d なら d | a、d | b
+                for (one, all) in [(&l, &r), (&r, &l)] {
+                    if let [d] = one.as_slice() {
+                        out.extend(all.iter().map(|n| Fact::Divides(d.clone(), n.clone())));
+                    }
+                }
+                out.push(Fact::Common(l, r));
+            }
             (Some(fact), _) => out.push(fact),
             (None, Formula::And(v)) => v.iter().for_each(|f| self.gather(f, out)),
             _ => {}
         }
+    }
+
+    /// $d\mid\gcd(a,b)$ は $d\mid a$ と $d\mid b$
+    fn each(&self, f: &Formula) -> Option<Vec<Fact>> {
+        let (d, n) = divides(f).filter(|(_, n)| gcd(n))?;
+        let d = self.poly(d, None)?;
+        Some(self.common(n)?.into_iter().map(|n| Fact::Divides(d.clone(), n)).collect())
     }
 
     fn fact(&self, f: &Formula) -> Option<Fact> {
@@ -181,6 +212,11 @@ impl Page {
             }
             Formula::Chain(_) => {
                 let (a, b) = equal(f)?;
+                if let (Some(l), Some(r)) = (self.common(a), self.common(b)) {
+                    if gcd(a) || gcd(b) {
+                        return Some(Fact::Common(l, r));
+                    }
+                }
                 if let (Expr::Call(Func::Abs, u), Expr::Call(Func::Abs, v)) = (a, b) {
                     return Some(Fact::Size(self.poly(u.first()?, None)?, self.poly(v.first()?, None)?));
                 }
@@ -198,6 +234,23 @@ impl Page {
         }
     }
 
+    /// 最大公約数の中身。$k\gcd(a,b)$（k は 0 以上）は $ka,kb$。gcd の無い 0 以上の数 n は n だけ
+    fn common(&self, e: &Expr) -> Option<Vec<Poly>> {
+        match e {
+            Expr::Call(Func::Gcd, v) => Some(v.iter().map(|x| if gcd(x) { self.common(x) } else { Some(vec![self.poly(x, None)?]) }).collect::<Option<Vec<_>>>()?.concat()),
+            Expr::Bin(BinOp::Mul, a, b) if gcd(a) || gcd(b) => {
+                let (k, all) = (self.common(if gcd(a) { b } else { a })?, self.common(if gcd(a) { a } else { b })?);
+                let [k] = k.as_slice() else { return None };
+                all.iter().map(|p| k.times(p)).collect()
+            }
+            _ => {
+                let p = self.poly(e, None)?;
+                let positive = p.0.iter().all(|(e, c)| *c > 0 && e.iter().enumerate().all(|(k, n)| n % 2 == 0 || self.natural.get(k) == Some(&true)));
+                positive.then(|| vec![p])
+            }
+        }
+    }
+
     /// 決まった文字だけの、整数係数の多項式
     fn poly(&self, e: &Expr, extra: Option<&str>) -> Option<Poly> {
         let go = |e: &Expr| self.poly(e, extra);
@@ -206,6 +259,17 @@ impl Page {
             Expr::Var(n) if extra == Some(n) => Some(Poly::letter(LETTERS - 1)),
             Expr::Var(n) => self.letters.iter().position(|l| l == n).map(Poly::letter),
             Expr::Neg(a) => Poly::default().plus(&go(a)?, -1),
+            // a mod b = a − bt（b は 1 以上）
+            Expr::Call(Func::Mod, v) if v.len() == 2 => {
+                let fine = matches!(&v[1], Expr::Var(b) if self.letters.iter().position(|l| l == b).is_some_and(|k| self.natural[k])) || matches!(&v[1], Expr::Num(b) if *b >= 1.0);
+                let mut kept = self.remainder.borrow_mut();
+                let same = kept.get_or_insert_with(|| (v[0].clone(), v[1].clone()));
+                if !fine || same.0 != v[0] || same.1 != v[1] {
+                    return None;
+                }
+                drop(kept);
+                go(&v[0])?.plus(&go(&v[1])?.times(&Poly::letter(QUOTIENT))?, -1)
+            }
             Expr::Bin(BinOp::Add, a, b) => go(a)?.plus(&go(b)?, 1),
             Expr::Bin(BinOp::Sub, a, b) => go(a)?.plus(&go(b)?, -1),
             Expr::Bin(BinOp::Mul, a, b) => go(a)?.times(&go(b)?),
@@ -220,11 +284,20 @@ impl Page {
     /// 仮定 `facts` から結論が出るか。`next` は次に使う新しい文字の番号
     fn follows(&self, facts: &[Fact], goal: &Fact, next: usize) -> bool {
         let done = match goal {
-            Fact::Divides(d, n) => n.divided(d),
+            Fact::Divides(d, n) => n.divided(d) || spanned(n, d, &facts.iter().filter_map(|f| matches!(f, Fact::Divides(e, _) if e == d).then(|| if let Fact::Divides(_, m) = f { m } else { d })).collect::<Vec<_>>(), 2),
             Fact::Zero(p) => p.0.is_empty() || self.mutual(facts, p),
             Fact::Size(p, q) => both(facts, p, q),
+            Fact::Common(l, r) => {
+                let d = Poly::letter(next);
+                let to = |l: &[Poly], r: &[Poly]| {
+                    let mut all = facts.to_vec();
+                    all.extend(l.iter().map(|n| Fact::Divides(d.clone(), n.clone())));
+                    r.iter().all(|n| self.follows(&all, &Fact::Divides(d.clone(), n.clone()), next + 1))
+                };
+                return next + 3 < LETTERS && (apart(facts, l, r) || to(l, r) && to(r, l));
+            }
         };
-        if done || next + 1 >= LETTERS {
+        if done || next + 3 >= LETTERS {
             return done;
         }
         // 仮定を 1 つ選び、係数が ±1 の文字について解いて、残りと結論に入れる
@@ -232,7 +305,7 @@ impl Page {
             let whole = match fact {
                 Fact::Divides(d, n) => d.times(&Poly::letter(next)).and_then(|m| n.plus(&m, -1)),
                 Fact::Zero(p) => Some(p.clone()),
-                Fact::Size(..) => None,
+                Fact::Size(..) | Fact::Common(..) => None,
             };
             let Some(whole) = whole else { continue };
             for at in 0..self.letters.len() {
@@ -250,6 +323,7 @@ impl Page {
                         Fact::Divides(d, n) => Fact::Divides(put(d)?, put(n)?),
                         Fact::Zero(p) => Fact::Zero(put(p)?),
                         Fact::Size(p, q) => Fact::Size(put(p)?, put(q)?),
+                        Fact::Common(l, r) => Fact::Common(l.iter().map(put).collect::<Option<_>>()?, r.iter().map(put).collect::<Option<_>>()?),
                     })
                 };
                 let left: Vec<Fact> = facts.iter().enumerate().filter(|(j, _)| *j != k).filter_map(|(_, f)| change(f)).collect();
@@ -269,6 +343,94 @@ impl Page {
                 a != b && self.natural[a] && self.natural[b] && x.plus(&y, -1).as_ref() == Some(p) && both(facts, &x, &y)
             })
         })
+    }
+}
+
+/// 最大公約数のある式か
+fn gcd(e: &Expr) -> bool {
+    match e {
+        Expr::Call(Func::Gcd, _) => true,
+        Expr::Bin(BinOp::Mul, a, b) => gcd(a) || gcd(b),
+        _ => false,
+    }
+}
+
+/// n が、d で割り切れる項と、d で割り切れると分かっている数 `known`（の倍数）の和と差か
+fn spanned(n: &Poly, d: &Poly, known: &[&Poly], depth: usize) -> bool {
+    let one = |e: &Vec<u32>, v: &i128| Poly(BTreeMap::from([(e.clone(), *v)]));
+    let rest = Poly(n.0.iter().filter(|(e, v)| !one(e, v).divided(d)).map(|(e, v)| (e.clone(), *v)).collect());
+    rest.0.is_empty()
+        || known.iter().any(|m| !m.0.is_empty() && rest.divided(m))
+        || depth > 0 && known.iter().any(|m| [1, -1].iter().any(|s| rest.plus(m, *s).is_some_and(|p| spanned(&p, d, known, depth - 1))))
+}
+
+/// 単項式（係数 1）に出る文字
+fn inside(p: &Poly) -> Option<Vec<usize>> {
+    let mut all = p.0.iter();
+    let (Some((e, 1)), None) = (all.next(), all.next()) else { return None };
+    Some((0..LETTERS).filter(|k| e[*k] > 0).collect())
+}
+
+/// 互いに素という仮定の、文字の組
+fn pairs(facts: &[Fact]) -> Vec<(usize, usize)> {
+    let one = Poly::number(1);
+    let mut out = Vec::new();
+    for f in facts {
+        let Fact::Common(l, r) = f else { continue };
+        for (v, w) in [(l, r), (r, l)] {
+            if let ([p, q], [u]) = (v.as_slice(), w.as_slice()) {
+                if let (true, Some(a), Some(b)) = (*u == one, inside(p), inside(q)) {
+                    out.extend(a.iter().flat_map(|x| b.iter().flat_map(move |y| [(*x, *y), (*y, *x)])));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// $\gcd(P,Q)=1$: 単項式 P・Q のどの文字の組も互いに素
+fn apart(facts: &[Fact], l: &[Poly], r: &[Poly]) -> bool {
+    let (one, known) = (Poly::number(1), pairs(facts));
+    [(l, r), (r, l)].iter().any(|(v, w)| match (v, w) {
+        ([p, q], [u]) if *u == one => inside(p).zip(inside(q)).is_some_and(|(a, b)| a.iter().all(|x| b.iter().all(|y| known.contains(&(*x, *y))))),
+        _ => false,
+    })
+}
+
+/// 互いに素の仮定から出る整除を足す: $a\mid bc\Rightarrow a\mid c$、$a\mid c,\ b\mid c\Rightarrow ab\mid c$
+fn coprime(facts: &mut Vec<Fact>) {
+    let known = pairs(facts);
+    for _ in 0..3 {
+        let mut more = Vec::new();
+        for (a, b) in &known {
+            let (x, y) = (Poly::letter(*a), Poly::letter(*b));
+            for f in facts.iter() {
+                let Fact::Divides(d, n) = f else { continue };
+                if *d != x || n.0.is_empty() {
+                    continue;
+                }
+                if n.0.keys().all(|e| e[*b] > 0) {
+                    let less = n.0.iter().map(|(e, v)| {
+                        let mut e = e.clone();
+                        e[*b] -= 1;
+                        (e, *v)
+                    });
+                    more.push((x.clone(), Poly(less.collect())));
+                }
+                if a < b && facts.iter().any(|g| matches!(g, Fact::Divides(e, m) if *e == y && m == n)) {
+                    more.extend(x.times(&y).map(|xy| (xy, n.clone())));
+                }
+            }
+        }
+        let count = facts.len();
+        for (d, n) in more {
+            if !facts.iter().any(|f| matches!(f, Fact::Divides(e, m) if *e == d && *m == n)) {
+                facts.push(Fact::Divides(d, n));
+            }
+        }
+        if facts.len() == count || count > 24 {
+            return;
+        }
     }
 }
 

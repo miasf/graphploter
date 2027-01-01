@@ -4,6 +4,7 @@
 //! |---|---|
 //! | $\gcd(a,b)\operatorname{lcm}(a,b)=ab$・$a\mid b,\ b\mid c\Rightarrow a\mid c$・$n^3-n\equiv0\pmod6$ | どの整数でも（$\gcd$・$\operatorname{lcm}$ の文字と法は自然数） |
 //! | $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+2\vec a\cdot\vec b+\lvert\vec b\rvert^2$ | どのベクトルでも（$\times$ があれば 3 次元） |
+//! | $\log_aMN=\log_aM+\log_aN$・$(ab)^n=a^nb^n$ | どの正の数でも・どの自然数 $n$ でも |
 //! | $a^2+b^2\ge2ab$・$ax^2+bx+c=0\Leftrightarrow\dots$ | どの実数でも |
 //!
 //! 今までの読みが、誤り・「決められません」のときと、整数の文に実数の反例を出したときだけに使う。
@@ -43,13 +44,33 @@ fn joined(source: &str) -> Option<String> {
     Some(format!("{}⇒{}", given.join("∧"), claim))
 }
 
+/// 条件に、文字のある分母が 0 でないことを足した文
+fn divided(source: &str) -> Option<String> {
+    let parts = crate::views::set_of_sets::split(source, |c| c == '⇒');
+    let [given, claim] = parts.as_slice() else { return None };
+    let s = Scan::new(source)?;
+    let mut dens: Vec<String> = Vec::new();
+    for k in (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Slash)) {
+        let d = match s.tok(k + 1)? {
+            Tok::LParen => s.chars(s.start(k + 2), s.start(s.close(k + 1)?)),
+            Tok::Var(v) => written(v),
+            _ => continue,
+        };
+        let d = d.trim().to_string();
+        if Scan::new(&d).is_some_and(|s| !s.names().is_empty()) && !dens.contains(&d) {
+            dens.push(d);
+        }
+    }
+    (!dens.is_empty() && !source.contains('⇔')).then(|| format!("({given}){}⇒{claim}", dens.iter().map(|d| format!("∧({d}≠0)")).collect::<String>()))
+}
+
 /// 省いた ∀ を補った文。試す順
 pub(crate) fn read(source: &str, params: &Params) -> Vec<Full> {
     full(source, params).unwrap_or_default()
 }
 
 fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
-    if source.contains(['@', '⦃', ';', '∈', '∉', '…', '\'', 'ʹ']) {
+    if source.replace("@logbase(", "").contains(['@', '⦃', ';', '∈', '∉', '…', '\'', 'ʹ']) {
         return None;
     }
     let s = Scan::new(source)?;
@@ -63,6 +84,11 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     let mut free: Vec<String> = s.names().into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n) && !crate::textbook::letter_rows::has_row(n)).collect();
     free.sort();
     free.dedup();
+    let called = |n: &String| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n) && s.tok(k + 1) == Some(&Tok::LParen));
+    // 約数・合同式の文の φ(n)・σ(n)・τ(n)・μ(n) は、整数論の関数
+    if divides || ["gcd", "lcm", "mod("].iter().any(|w| source.contains(w)) {
+        free.retain(|n| !(matches!(n.as_str(), "phi" | "sigma" | "tau" | "mu") && called(n)));
+    }
     if free.is_empty() || free.len() > 6 {
         return None;
     }
@@ -102,11 +128,13 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
 
     // 数の文字: 小文字 1 つか、ギリシャ文字
     let letter = |n: &String| (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && n != "e") || ["alpha", "beta", "gamma", "delta", "lambda", "theta", "phi", "mu", "nu", "rho", "sigma", "tau", "omega", "varepsilon", "epsilon"].contains(&n.as_str());
-    if !free.iter().all(letter) {
+    // 対数・累乗の公式 $\log_aMN=\log_aM+\log_aN$ の M・N は数
+    let powers = equal && !logic && !order && !divides && ["sqrt(", "surd(", "ln", "log", "^("].iter().any(|w| source.contains(w));
+    let inside_log = |n: &String| powers && source.contains("log") && matches!(n.as_str(), "M" | "N" | "P" | "Q");
+    if !free.iter().all(|n| letter(n) || inside_log(n)) {
         return None;
     }
     // 括弧の前の f・g・u などは、決めていない関数
-    let called = |n: &String| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n) && s.tok(k + 1) == Some(&Tok::LParen));
     if free.iter().any(|n| !matches!(n.as_str(), "a" | "b" | "c" | "d" | "k" | "m" | "n" | "x" | "y" | "z") && called(n)) {
         return None;
     }
@@ -132,6 +160,28 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if natural(n) { "ℕ" } else { "ℤ" })), note: format!("∀ が省かれていると読みました（{what}）"), both, integers: true }]);
     }
 
+    // 文字の累乗・対数の公式は、底と真数が正、根号と累乗の番号の文字が自然数
+    if powers {
+        if free.iter().any(|n| coordinate(n)) {
+            return None;
+        }
+        let index = |n: &str| matches!(n, "i" | "j" | "k" | "l" | "m" | "n");
+        let (whole, positive): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| index(n));
+        // 底の文字は 1 でない
+        let bases: Vec<String> = (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Op("logbase".into()))).filter_map(|k| s.close(k + 1).map(|end| s.chars(s.start(k + 2), s.start(end)))).flat_map(|t| Scan::new(&t).map(|s| s.names()).unwrap_or_default()).collect();
+        let what = [(positive, "正の数"), (whole, "自然数")].into_iter().filter(|(v, _)| !v.is_empty()).map(|(v, k)| format!("どの{k} {} でも", list(&v))).collect::<Vec<_>>().join("、");
+        let what = if bases.is_empty() { what } else { format!("{what}。底は 1 でない") };
+        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if index(n) { "ℕ" } else if bases.iter().any(|b| b == n) { "(0,∞)∖⦃1⦄" } else { "(0,∞)" })), note: format!("∀ が省かれていると読みました（{what}）"), both: false, integers: false }]);
+    }
+
+    // 最大・最小・絶対値・床の等式 $\max(a,b)=\frac{a+b+|a-b|}2$・$\lfloor x+n\rfloor=\lfloor x\rfloor+n$。床の中の番号の文字は整数
+    if equal && !order && !logic && ["max", "min", "abs(", "floor(", "ceil("].iter().any(|w| source.contains(w)) && free.iter().any(|n| !coordinate(n)) {
+        let round = source.contains("floor(") || source.contains("ceil(");
+        let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| round && matches!(n.as_str(), "k" | "l" | "m" | "n"));
+        let what = [(&real, "実数"), (&whole, "整数")].into_iter().filter(|(v, _)| !v.is_empty()).map(|(v, k)| format!("どの{k} {} でも", list(v))).collect::<Vec<_>>().join("、");
+        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if whole.iter().any(|w| *w == n) { "ℤ" } else { "ℝ" })), note: format!("∀ が省かれていると読みました（{what}）"), both: false, integers: false }]);
+    }
+
     // 実数の不等式と同値
     if !(order || logic) {
         return None;
@@ -147,6 +197,10 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     }
     let names = list(&free.iter().collect::<Vec<_>>());
     let mut out = vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも）"), both: logic, integers: false }];
+    // $\frac ab=\frac cd\Rightarrow\frac{a+c}{b+d}=\frac ab$ の分母は 0 でない
+    if let Some(text) = divided(&source).filter(|_| logic) {
+        out.push(Full { text: format!("{}({text})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも。分母が 0 になる値は除きます）"), both: true, integers: false });
+    }
     // 根号・対数のある $\frac{a+b}2\ge\sqrt{ab}$・$\ln a\le a-1$ の文字は、正の数
     if ["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w)) {
         out.push(Full { text: format!("{}({source})", heads(&free, &|_| "(0,∞)")), note: format!("文字は正の数と読みました（どの正の数 {names} でも）"), both: false, integers: false });

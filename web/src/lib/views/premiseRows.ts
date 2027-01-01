@@ -4,6 +4,7 @@
 // |---|---|
 // | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y |
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
+// | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 
 import { perText } from '../perText.ts'
 
@@ -18,8 +19,20 @@ const named = perText((source): Readonly<{ name: string; by: string }> | null =>
 })
 const mentions = (s: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@_])${name.replace(/[{}()]/g, '\\$&')}(?![\w}])`).test(s)
 
+const GREEK = 'alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega'
+/** 座標でない文字の、四則と累乗だけの等式なら、その文字 */
+const equated = perText((source): readonly string[] | null => {
+  const s = tight(source)
+  if (!/^[^=≠]+[=≠][^=≠]+$/.test(s) || !/^[\w{}()+\-*/^.=≠·]+$/.test(s) || s.includes('_') || /^\{?[a-z]+\}?=-?[\d.]+$/.test(s)) return null
+  const greek = new RegExp(`\\{?(?:${GREEK})\\}?(?![a-z])`, 'g')
+  const rest = s.replace(greek, ' ')
+  if (/[A-Zxyzei{}]|[a-z]\(.*,|[fghu]\(/.test(rest) || /[a-z]{4}/.test(rest)) return null
+  const out = new Set([...(s.match(greek) ?? []).map((g) => g.replace(/[{}]/g, '')), ...(rest.match(/[a-z]/g) ?? [])])
+  return out.size > 0 ? [...out] : null
+})
+
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
@@ -28,7 +41,21 @@ export function premiseRowsFor(rows: (string | null)[], at: number, values: Read
   let text = tight(own)
   const out: number[] = []
   if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
-  if (named(own) !== null) return out
+  // 上の行の等式のうち、文字でつながるもの
+  const letters = new Set(equated(own) ?? [])
+  if (letters.size > 0 && ![...letters].some((n) => values.has(n))) {
+    for (let grown = true; grown; ) {
+      grown = false
+      rows.slice(0, at).forEach((r, k) => {
+        const by = r === null || r.includes('\n') || out.includes(k) || named(r) !== null ? null : equated(r)
+        if (by === null || !by.some((n) => letters.has(n)) || by.some((n) => values.has(n))) return
+        out.push(k)
+        by.forEach((n) => letters.add(n))
+        grown = true
+      })
+    }
+  }
+  if (named(own) !== null) return out.sort((a, b) => a - b)
   // 使う名前の行と、その右辺が使う名前の行
   for (let grown = true; grown; ) {
     grown = false

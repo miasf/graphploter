@@ -4762,16 +4762,25 @@
   }
   /** 不定積分・決めていない関数を使う行ごとの、渡している条件の行の文（views/primitiveRows.ts・formalRows.ts・premiseRows.ts）。変わったら計算し直す */
   const lastPrimitive = new Map<number, string>()
+  /** 下の行の公式の条件として渡している行（α+β=3 など。値が無くても誤りではない。views/premiseRows.ts） */
+  let premiseIds = $state.raw<ReadonlySet<number>>(new Set())
   function notePrimitives(item?: PlotItem) {
     const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
-    if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null || formalCondition(r) || isPremiseRow(r))) return
+    if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null || formalCondition(r) || isPremiseRow(r))) {
+      if (premiseIds.size > 0) premiseIds = new Set()
+      return
+    }
+    const premises = new Set<number>()
     items.forEach((it, k) => {
-      const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k), ...premiseRowsFor(rows, k, sliderNames)].map((j) => rows[j]).join('\n')
+      const given = rows[k] === null ? [] : premiseRowsFor(rows, k, sliderNames)
+      given.forEach((j) => premises.add(items[j].id))
+      const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k), ...given].map((j) => rows[j]).join('\n')
       const before = lastPrimitive.get(it.id) ?? ''
       if (now === '') lastPrimitive.delete(it.id)
       else lastPrimitive.set(it.id, now)
       if (now !== before && it !== item) schedule(it, 0)
     })
+    if (premises.size !== premiseIds.size || [...premises].some((id) => !premiseIds.has(id))) premiseIds = premises
   }
 
   function noteCompanion(item: PlotItem, source: string | null) {
@@ -15397,6 +15406,7 @@
           <ExpressionItem
             {item}
             {draft}
+            premise={premiseIds.has(item.id)}
             onToggleSequenceTable={() => {
               item.showSequenceTable = !item.showSequenceTable
               if (item.showSequenceTable) schedule(item, 0)

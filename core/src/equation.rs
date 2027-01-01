@@ -1547,14 +1547,16 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
         if wrong && !full.integers {
             return read;
         }
-        let mut said = String::new();
+        let (mut said, mut hollow) = (String::new(), false);
         let fine = crate::expand::isolated(|| {
             let plot = compile_named(&full.text, params, space);
             said = plot.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+            // 値の無い点の「反例」は、分母に条件を足した文で確かめ直す
+            hollow = crate::expand::notes().iter().any(|n| n.contains("値がありません"));
             plot.is_ok()
         });
         // 実数の反例は、整数の文の答えではない
-        if fine && (said.starts_with("成り立つ") || full.both && said.starts_with("成り立たない") || wrong && full.both) {
+        if fine && (said.starts_with("成り立つ") || full.both && said.starts_with("成り立たない") && !hollow || wrong && full.both) {
             crate::expand::clear_kind();
             crate::expand::clear_notes();
             let plot = compile_named(&full.text, params, space);

@@ -8,6 +8,8 @@
 // | p\equiv\pm1\pmod6 | (p\equiv1\pmod6\lor p\equiv-1\pmod6) |
 // | \mathrm{B}(2,3)=…・\operatorname{LCM}・\operatorname{GCD} | \operatorname{beta}(2,3)・\operatorname{lcm}・\gcd |
 // | P\therefore Q（∴） | P\Rightarrow Q |
+// | 命題の上線 \overline{p\land q}\iff\bar p\lor\bar q | \neg(p\land q)\iff\neg p\lor\neg q |
+// | 要素の数 n(A\cup B)=n(A)+n(B)-n(A\cap B) | \#(A\cup B)=\#(A)+\#(B)-\#(A\cap B) |
 // | 英語の性質の文 f\text{ is continuous at }x=0 | 日本語の文（propertyPhrases.ts） |
 // | \exists_1x・\not\exists x | \exists!x・\nexists x |
 // | \exists x\in S\text{ s.t. }P | \exists x\in S,\ P |
@@ -149,8 +151,31 @@ function residueLists(latex: string): string {
   )
 }
 
+/** 命題 p・q・r・s だけの論理式の上線 `\overline{p\land q}`・`\bar p` は否定 */
+function negatedPropositions(latex: string): string {
+  const rest = latex.replace(/\\(?:overline|bar|land|lor|wedge|vee|lnot|neg|Rightarrow|Leftrightarrow|implies|iff|equiv|left|right|quad|qquad)(?![A-Za-z])|\\[,;:! ]/g, ' ')
+  if (!/^[pqrs(){}\s]+$/.test(rest) || !/\\(?:land|lor|wedge|vee|Rightarrow|Leftrightarrow|implies|iff)(?![A-Za-z])/.test(latex)) return latex
+  let out = latex.replace(/\\(?:overline|bar)\s*(?:\{\s*([pqrs])\s*\}|([pqrs])(?![A-Za-z]))/g, (_, a, b) => `\\neg ${a ?? b}`)
+  // 内側から 1 つずつ（入れ子の上線）
+  for (let before = ''; before !== out; ) {
+    before = out
+    out = out.replace(/\\(?:overline|bar)\s*\{([^{}]*)\}/g, '\\neg($1)')
+  }
+  return out
+}
+
+/** 集合の要素の数 `n(A\cup B)=n(A)+n(B)-n(A\cap B)`: 集合の演算が 1 つはあり、n( ) のほかは数と + − = だけの行 */
+function countsOfSets(latex: string): string {
+  const call = /(?<![A-Za-z\\])n\s*(?:\\left\s*)?\(((?:\s|[A-Z]|\\(?:cup|cap|setminus|times)(?![A-Za-z]))+)(?:\\right\s*)?\)/g
+  const calls = [...latex.matchAll(call)]
+  if (calls.length < 2 || !calls.some((m) => /\\(?:cup|cap|setminus|times)/.test(m[1])) || !/^(?:[\d+\-=<>\s]|\\(?:le|ge|leq|geq)(?![A-Za-z])|\\[,;:! ])+$/.test(latex.replace(call, ''))) return latex
+  return latex.replace(call, (_, inner) => `\\#(${inner})`)
+}
+
 export function statementSpellings(latex: string): string {
   let out = propertyPhrases(fonts(latex))
+  if (/\\(?:overline|bar)(?![A-Za-z])/.test(out)) out = negatedPropositions(out)
+  if (/(?<![A-Za-z\\])n\s*(?:\\left\s*)?\(/.test(out) && /\\(?:cup|cap|setminus|times)/.test(out)) out = countsOfSets(out)
   // P\therefore Q は P\Rightarrow Q。行の頭の「ゆえに」は落とす
   if (/\\therefore(?![A-Za-z])|∴/.test(out)) out = out.replace(/^\s*(?:\\therefore(?![A-Za-z])|∴)\s*/, '').replace(/(?:\\[,;:! ]|\\q?quad(?![A-Za-z])|,|\s)*(?:\\therefore(?![A-Za-z])|∴)/g, '\\Rightarrow ')
   // a_n\longrightarrow1\quad\text{as }n\to\infty は a_n\to1\ (n\to\infty)（\overset・\underset・\xrightarrow の付いた矢印はそのまま）

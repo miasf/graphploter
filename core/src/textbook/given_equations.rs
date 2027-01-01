@@ -1,0 +1,135 @@
+//! 上の行の等式を条件にした等式: $\alpha+\beta=3$・$\alpha\beta=2$ の下の $\alpha^2+\beta^2=5$、$a+\frac1a=3$ の下の $a^3+\frac1{a^3}=18$。
+//!
+//! 値を決めていない文字の、四則と累乗だけの等式を、分母を払った多項式 $p_1=0,\dots$ と $q=0$ にする（分母 $d$ には $ud=1$ を足す）。
+//! - $p_1,\dots$ と $tq=1$ が同時に成り立たない（イデアルが 1 を含む）なら、条件を満たすどの値でも $q=0$ で、真
+//! - $p_1,\dots$ と $q=0$ が同時に成り立たないなら、条件を満たすどの値でも $q\ne0$ で、偽
+//!
+//! 条件の行 $\omega\ne1$ は、差 $d$ に $ud=1$ を足す。どちらでもなければ（条件を満たす値によって変わる・条件が足りない）答えない。条件どうしが両立しないときは、そのことを答える
+
+use std::collections::BTreeMap;
+
+use super::{Read, Sheet};
+use crate::derivatives::{answer, Answer};
+use crate::exact::num::{Int, Rat};
+use crate::exact::Budget;
+use crate::parser::parse;
+use crate::textbook::chance::poly::{read as fraction, Frac, Poly};
+use crate::views::set_of_sets::split;
+
+/// 変数の数（文字・分母の逆数・$t$）
+const MOST: usize = 8;
+const WORK: u64 = 1_500_000;
+
+/// 条件に使う文字か（座標・$e$・$i$ のほかの 1 文字と、ギリシャ文字）
+fn letter(n: &str) -> bool {
+    n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n, "x" | "y" | "z" | "e" | "i") || ["alpha", "beta", "gamma", "delta", "lambda", "theta", "phi", "mu", "nu", "rho", "sigma", "tau", "omega"].contains(&n)
+}
+
+/// 等式 `=`・条件 `≠` の両辺の差
+fn difference(row: &str, sign: char, sheet: &Sheet) -> Option<Frac> {
+    if row.contains(['@', ';', ',', '∀', '∃', '⦃', '⟦', '[', '∈', '<', '>', '≤', '≥', '∣', '⇒', '⇔', '∧', '∨', '\'', '|']) {
+        return None;
+    }
+    let sides = split(row, |c| c == '=' || c == '≠').into_iter().filter(|_| row.contains(sign)).collect::<Vec<_>>();
+    let [l, r] = sides.as_slice() else { return None };
+    let leaf = |n: &str| (letter(n) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)).then(|| Frac::of(Poly::var(n)));
+    let side = |t: &str| fraction(&parse(t).ok()?, &leaf);
+    let d = side(l)?.sub(&side(r)?)?;
+    (!d.0.is_zero() && !d.letters().is_empty()).then_some(d)
+}
+
+/// `name=…` の形（名前を決める行）か
+fn defines(row: &str) -> bool {
+    row.split_once('=').is_some_and(|(l, _)| matches!(parse(l), Ok(crate::parser::Expr::Var(_))))
+}
+
+/// 多項式の並びが、同時に 0 にならない（複素数の範囲でも）か。手に負えなければ None
+fn apart(ps: &[Poly], names: &[String]) -> Option<bool> {
+    let terms = |p: &Poly| -> Option<Vec<([u16; MOST], Int)>> {
+        let mut scale = Int::ONE;
+        for c in p.0.values() {
+            let d: Int = c.denominator().clone().into();
+            if (&scale % &d) != Int::ZERO {
+                scale *= d;
+            }
+        }
+        p.0.iter()
+            .map(|(k, c)| {
+                let mut at = [0u16; MOST];
+                for (n, e) in k {
+                    at[names.iter().position(|m| m == n)?] = u16::try_from(*e).ok()?;
+                }
+                let v = c.clone() * Rat::from(scale.clone());
+                v.is_int().then(|| (at, v.numerator().clone()))
+            })
+            .collect()
+    };
+    let all: Vec<_> = ps.iter().map(terms).collect::<Option<_>>()?;
+    let basis = crate::groebner::reduced_basis::<MOST>(all, &Budget::new(WORK), f64::INFINITY, 200)?;
+    Some(basis.iter().any(|p| p.len() == 1 && p[0].0 == [0; MOST]))
+}
+
+pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    Ok(told(line.trim(), sheet))
+}
+
+fn told(t: &str, sheet: &Sheet) -> Option<String> {
+    if defines(t) && parse(t.split_once('=')?.1).is_ok_and(|e| matches!(e, crate::parser::Expr::Num(_))) {
+        return None;
+    }
+    let own = difference(t, '=', sheet)?;
+    // 条件は、上の行の等式（画面は上の行だけを渡す）
+    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
+    let rows: Vec<(&String, Frac)> = sheet.lines[..end].iter().filter(|l| l.trim() != t).filter_map(|l| Some((l, difference(l.trim(), '=', sheet)?))).collect();
+    let unequal: Vec<Frac> = sheet.lines[..end].iter().filter_map(|l| difference(l.trim(), '≠', sheet)).collect();
+    // 共通の文字でつながる行だけ
+    let mut letters = own.letters();
+    let mut used = vec![false; rows.len()];
+    loop {
+        let Some(k) = (0..rows.len()).find(|&k| !used[k] && rows[k].1.letters().iter().any(|n| letters.contains(n))) else { break };
+        used[k] = true;
+        letters.extend(rows[k].1.letters());
+        letters.sort();
+        letters.dedup();
+    }
+    let given: Vec<&(&String, Frac)> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r).collect();
+    // 名前を決めた行 $m=\frac{a+b}2$ だけなら、右辺に開く道で読む
+    if given.is_empty() || given.iter().all(|(l, _)| defines(l)) {
+        return None;
+    }
+    // 分母 d には、u d = 1
+    let mut dens: BTreeMap<String, Poly> = BTreeMap::new();
+    for f in given.iter().map(|g| &g.1).chain([&own]) {
+        if !f.1.letters().is_empty() {
+            dens.insert(format!("{:?}", f.1), f.1.clone());
+        }
+    }
+    for f in unequal.iter().filter(|f| f.letters().iter().all(|n| letters.contains(n))) {
+        for p in [&f.0, &f.1].into_iter().filter(|p| !p.letters().is_empty()) {
+            dens.insert(format!("{p:?}"), p.clone());
+        }
+    }
+    let mut names = vec!["#t".to_string()];
+    names.extend((0..dens.len()).map(|k| format!("#u{k}")));
+    names.extend(letters.iter().cloned());
+    if names.len() > MOST {
+        return None;
+    }
+    let one = Poly::num(Rat::ONE);
+    let mut ps: Vec<Poly> = given.iter().map(|g| g.1 .0.clone()).collect();
+    for (k, d) in dens.values().enumerate() {
+        ps.push(d.mul(&Poly::var(&format!("#u{k}")))?.sub(&one));
+    }
+    let with = |p: Poly| ps.iter().cloned().chain([p]).collect::<Vec<_>>();
+    let forced = apart(&with(own.0.mul(&Poly::var("#t"))?.sub(&one)), &names)?;
+    let never = apart(&with(own.0.clone()), &names)?;
+    let count = if given.len() == 1 { "上の行の等式".to_string() } else { format!("上の {} つの等式", given.len()) };
+    let list = letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
+    let kind = match (forced, never) {
+        (true, true) => format!("{count}を同時に満たす {list} の値がありません"),
+        (true, false) => format!("成り立つ（真）。{count}を満たす、どの {list} でも（等式から文字を消して確かめました）"),
+        (false, true) => format!("成り立たない（偽）。{count}を満たす {list} では、決して成り立ちません"),
+        (false, false) => return None,
+    };
+    Some(answer(Answer { kind, latex: String::new() }))
+}
