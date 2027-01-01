@@ -189,6 +189,7 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
             if (!el) return null
             window.__pressedButton = el
             const before = { places: window.__steady.places(), words: window.__steady.words(), id: window.__steady.id(el), title: el.title, pressed: el.getAttribute('aria-pressed'), checked: el.getAttribute('aria-checked') ?? el.getAttribute('aria-selected') }
+            for (const t of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(t, { bubbles: true }))
             el.click()
             return before
           }, b.key)
