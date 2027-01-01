@@ -810,3 +810,7 @@
 公式でない行	条件	{p_mu} =c {u_mu}
 公式でない行	条件	{p_mu} =c {u_mu} ; {u_mu} u^(mu)=-1
 公式でない行	条件	D_(ij)=D_(ji)
+公式でない行	条件	R^(T)R=I ; B=RAR^(T)
+公式でない行	条件	X=X^(i)@diff(i)
+上の行の条件	真	R^(T)R=I ; B=RAR^(T) ; @tr B=@tr A
+上の行の条件	偽	R^(T)R=I ; B=RAR^(T) ; B=A

@@ -1714,6 +1714,24 @@ fn naming(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> bool {
     let Some(sides) = read::sides(row, &mut 0) else { return false };
     let [l, r] = &sides[..] else { return false };
     let names = names_of(&sides);
+    let right = names_of(std::slice::from_ref(r));
+    let fresh = |n: &String| !decided(n) && !above.iter().any(|a| *a != row && heads(a).contains(n));
+    if let Node::Sym(n, s) = l {
+        // 直交行列 R の下の B=RAR^⊤ と、成分で書いた場 X=X^i∂_i
+        let turned = || {
+            let mut hit = false;
+            visit(r, &mut |x| hit |= matches!(x, Node::Turned(_)));
+            hit && above.iter().filter_map(|a| read::sides(a, &mut 0)).any(|v| matches!(&v[..], [a, b] if turning(a, b).or_else(|| turning(b, a)).is_some_and(|t| right.contains(&(t, 0)))))
+        };
+        let field = || field_letter(n) && right.contains(&(n.clone(), 1)) && {
+            let mut hit = false;
+            visit(r, &mut |x| hit |= matches!(x, Node::Bare(Op::Partial(_))));
+            hit
+        };
+        if s.is_empty() && fresh(n) && !right.contains(&(n.clone(), 0)) && (n.starts_with(|c: char| c.is_ascii_uppercase()) && turned() || field()) {
+            return true;
+        }
+    }
     let letters = |s: &[Slot]| s.iter().all(|x| !x.name.starts_with('#') && !matches!(x.name.as_str(), "n" | "x" | "y" | "z" | "t" | "u" | "v" | "r"));
     // 上の行で決めた名前・値の決まった名前・数列の番号 a_n
     if names.iter().any(|x| decided(&x.0) || above.iter().any(|a| heads(a).iter().any(|h| *h == x.0 || a.contains(['⟦', '[']) && h.to_ascii_lowercase() == x.0))) {
@@ -1744,7 +1762,6 @@ fn naming(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> bool {
     match l {
         // ε_{ij}=(∂_iu_j+∂_ju_i)/2
         Node::Sym(n, s) if s.len() > 1 => {
-            let right = names_of(std::slice::from_ref(r));
             !determined(n, s.len()) && right.iter().any(|x| x.1 > 0) && !right.iter().any(|x| x.0 == *n)
         }
         // n_i=x_i/r
