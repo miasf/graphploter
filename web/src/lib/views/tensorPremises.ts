@@ -20,6 +20,8 @@ const MARK = new RegExp(
     String.raw`[_^]\(\s*(?:${LETTER}\s*'?\s*){2,}\)`,
     String.raw`@(?:bdiff|backdiff|cdiff)\(`,
     String.raw`@diff\(\s*(?:[i-n]|\{?(?:alpha|beta|mu|nu|lambda|rho|sigma)\}?)\s*\)`,
+    // 4 元ベクトル {p_mu} =m {u_mu}・{u_mu} u^(mu)=-1
+    String.raw`\{[a-z]_(?:mu|nu)\}|(?<![A-Za-z])[a-z]\^\(\{?(?:mu|nu)\}?\)`,
     String.raw`\{cal_L\}_\(|\{iota(?:_[A-Z])?\}|\{i_[A-Z]\}|⌟|⊗`,
     // α∧β（ギリシャ文字の名前どうしの ∧ は、形式の外積）
     String.raw`\{?(?:alpha|beta|gamma|omega|eta|theta|sigma|tau)\}?\s*∧\s*\{?(?:alpha|beta|gamma|omega|eta|theta|sigma|tau)\}?`,

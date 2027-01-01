@@ -47,6 +47,7 @@ for (const [rows, want] of [
   [[R`r=\sqrt{x_kx_k}`, R`\partial_ir=\frac{x_i}{r}`], '0'],
   [[R`r^2=x_kx_k`, R`\partial_i\partial_i\frac{1}{r}=0`], '0'],
   [[R`\alpha\in\Omega^1(M)`, R`\beta\in\Omega^1(M)`, R`\alpha\wedge\beta=-\beta\wedge\alpha`], '0,1'],
+  [[R`p_\mu=mu_\mu`, R`u_\mu u^\mu=-1`, R`p_\mu p^\mu=-m^2`], '0,1'],
   // 極座標の行・円の行は、距離を決める行でない
   [[R`r^2=4`, R`\partial_ir=\frac{x_i}{r}`], ''],
   // 名前でつながらない行・集合の行は渡さない
