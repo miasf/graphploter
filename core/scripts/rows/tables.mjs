@@ -79,6 +79,8 @@ const TABLES = {
   'qa_random.tsv': grouped(WIDE),
   'qa_random_seeds.tsv': grouped(WIDE),
   'sample_facts.tsv': plain(SETS),
+  // 答え・行・足す周り: 周りを上に足した組
+  'around_rows.tsv': (c) => [{ want: c[0], rows: [...c[2].split(' ;; '), ...semi(c[1])], how: SETS }],
   'step_conflicts.tsv': plain(SHEET),
   'sample_facts_sets.tsv': plain(SETS),
   'sample_facts_ways.tsv': plain(SETS),

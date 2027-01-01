@@ -1,0 +1,49 @@
+# 関係の無い行・スライダーの値で答えが変わらないこと（core/tests/around_rows.rs）。欄: 正しい答え・行（最後が調べる行）・足す周り（$k=3 はスライダー）
+# 束縛された文字と同じ名前
+真	@sum(j,1,20) j=210	$j=4 ;; j=4
+偽	@sum(j,1,20) j=211	$j=4 ;; j=4
+真	@forall(m∈⦃1,2,3,4,5,6,7,8,9,10⦄) phi (m)= @sum(j,1,m) @cases(1, gcd (j,m)=1; 0)	$m=5 ;; $j=3 ;; m=5
+偽	@forall(m∈⦃1,2,3,4,5,6,7,8,9,10⦄) phi (m)= @sum(j,1,m-1) @cases(1, gcd (j,m)=1; 0)	$m=5 ;; $j=3 ;; m=5
+真	@forall(k∈ℕ) @sumset(d; d∣k) phi (d)=k	$k=4 ;; k=4 ;; $d=2
+偽	@forall(k∈ℕ) @sumset(d; d∣k) phi (d)=k+1	$k=4 ;; k=4 ;; $d=2
+真	@int(x,2,5)(g'(x)) =g(5)-g(2)	x=3 ;; x=0.5
+偽	@int(x,2,5)(g'(x)) =g(5)+g(2)	x=3 ;; x=0.5
+真	@diff(x) @int(s,0,x)(h(s)) =h(x)	$s=3 ;; s=3
+偽	@diff(x) @int(s,0,x)(h(s)) =h'(x)	$s=3 ;; s=3
+真	B_(m)= @cases([0,4], mod (m,2)=0; [2,6], mod (m,2)=1) ; ⦃x∣@exists(m∈ℕ) @forall(j∈ℤ∩[m,∞)) x∈B_(j)⦄=[2,4]	$j=3 ;; $j=8
+偽	B_(m)= @cases([0,4], mod (m,2)=0; [2,6], mod (m,2)=1) ; ⦃x∣@exists(m∈ℕ) @forall(j∈ℤ∩[m,∞)) x∈B_(j)⦄=[0,6]	$j=3 ;; $j=8
+真	⦃s∣((s+2)/(s))>=-1⦄=(-∞,-1]∪(0,∞)	$s=2 ;; $s=-3
+偽	⦃s∣((s+2)/(s))>=-1⦄=(-∞,-1)∪(0,∞)	$s=2 ;; $s=-3
+真	⦃y∣{count} (⦃s∣(s∈[-1,3])∧(s^(2)=y)⦄) =2⦄=(0,1]	s=2 ;; $s=2
+偽	⦃y∣{count} (⦃s∣(s∈[-1,3])∧(s^(2)=y)⦄) =2⦄=(0,9]	s=2 ;; $s=2
+真	A= ⟦1,1;1,0⟧ ; @forall(m∈ℕ) @falling(A^(m+2),11) = @falling(A^(m+1),11) + @falling(A^(m),11)	$m=0.5 ;; $m=3
+偽	A= ⟦1,1;1,0⟧ ; @forall(m∈ℕ) @falling(A^(m+2),11) = @falling(A^(m+1),11) + @falling(A^(m),12)	$m=0.5 ;; $m=3
+真	g(s)= cos 2s ; G(p)= @int(s,0,∞)(e^(-ps)g(s)) ; @forall(p∈(0,∞)) G(p)=((p)/(p^(2)+4))	$p=0.5 ;; $s=2
+偽	g(s)= cos 2s ; G(p)= @int(s,0,∞)(e^(-ps)g(s)) ; @forall(p∈(0,∞)) G(p)=((2)/(p^(2)+4))	$p=0.5 ;; $s=2
+真	Y(p,q)=( cosh p cos q, cosh p sin q,p) ; H(Y)=0	$p=5 ;; $q=2 ;; p=5
+偽	Y(p,q)=(3 cos p,3 sin p,q) ; H(Y)=0	$p=5 ;; $q=2 ;; p=5
+真	c(s)=( cos 2 pi s, sin 2 pi s) ; @int(s,0,1)(abs(c'(s))) =2 pi	$s=2 ;; s=2
+偽	c(s)=( cos 2 pi s, sin 2 pi s) ; @int(s,0,1)(abs(c'(s))) = pi	$s=2 ;; s=2
+真	N∼ {Poisson} (2) ; E[N]=@sum(j,1,∞) @prob(@cases(1,N>=j;0))	$j=3 ;; j=3
+偽	N∼ {Poisson} (2) ; E[N]=@sum(j,0,∞) @prob(@cases(1,N>=j;0))	$j=3 ;; j=3
+真	@exists(u∈G) @forall(b∈G) bu=b	$b=3 ;; b=3
+偽	@forall(b∈G) @forall(p∈G) bp=pb	$b=3 ;; p=2
+真	@lim(m,∞) @sum(j,1,m) ((1)/(j(j+1)))=1	$m=3 ;; $j=2
+偽	@lim(m,∞) @sum(j,1,m) ((1)/(j(j+1)))=((3)/(4))	$m=3 ;; $j=2
+# 使わない行
+真	M⊴G ; abs(G/M)=((abs(G))/(abs(M)))	Q= ⟦1,2;3,4⟧ ;; U=(⦃1,2⦄) ;; w(s)=s^(2)
+偽	M⊴G ; abs(G/M)=abs(G)+abs(M)	Q= ⟦1,2;3,4⟧ ;; U=(⦃1,2⦄) ;; w(s)=s^(2)
+真	g:A→B ; g^(-1)(S∪T)=g^(-1)(S)∪g^(-1)(T)	Q= ⟦1,2;3,4⟧ ;; M= ⟦1;2⟧
+偽	g:A→B ; g(S∩T)=g(S)∩g(T)	Q= ⟦1,2;3,4⟧ ;; M= ⟦1;2⟧
+真	a,b∈G ; ab=ba ; (ab)^(2)=a^(2)b^(2)	U=(⦃1,2⦄) ;; q=3 ;; y=((
+偽	a,b∈G ; ab=ba ; {ord} (ab)= {ord} (a) {ord} (b)	U=(⦃1,2⦄) ;; q=3 ;; y=((
+真	h(x,y)=(-y,x) ; @div h=0	y=(( ;; Q= ⟦1,2;3,4⟧
+偽	h(x,y)=(-y,x) ; @div h=1	y=(( ;; Q= ⟦1,2;3,4⟧
+真	A,B∈M_(2,3)(ℝ),C∈M_(3,2)(ℝ) ; ⟦A,B⟧ ⟦C;C⟧ =AC+BC	Q= ⟦1,2;3,4⟧ ;; U=(⦃1,2⦄)
+偽	A,B∈M_(2,3)(ℝ),C∈M_(3,2)(ℝ) ; ⟦A,B⟧ ⟦C;C⟧ =AC-BC	Q= ⟦1,2;3,4⟧ ;; U=(⦃1,2⦄)
+# 名前を書かずに使う行は、関係がある（残す）
+真	Y(u,v)=( cos u, sin u,v) ; K=0	q=3
+真	A= ⟦2,1;6,5⟧ ; A=LU ; U_22=2	q=3
+偽	A= ⟦2,1;6,5⟧ ; A=LU ; L_21=2	q=3
+真	A=(1,2) ; B=(4,6) ; abs({vec_AB})=5	q=3
+偽	A=(1,2) ; B=(4,6) ; abs({vec_AB})=7	q=3
