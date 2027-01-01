@@ -689,6 +689,10 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 教科書の文のままの主張は、文の部分ごとの答えから（worded.rs）
+    if let Some(done) = crate::worded::open(src, rows, params) {
+        return done;
+    }
     // 書き終えていない行・打ち間違えた名前（unfinished.rs）。下の段が真偽や図の答えに替える前に
     if let Some(why) = rows.first().and_then(|r| crate::unfinished::refused_among(src, r, params)) {
         return Err(why);

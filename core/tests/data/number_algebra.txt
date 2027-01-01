@@ -242,7 +242,7 @@ mod((10!)-(1),11)=0
 mod((x)-(2),3)=0,mod(( x)-(3),5)=0⇔mod((x)-(8),15)=0
 mod((x)-(2),3)=0,mod(( x)-(3),5)=0⇔mod((x)-(7),15)=0
 isprime (p)=1⇒ phi (p)=p-1
-isprime (p)=1⇒mod((a^(p))-(a),p)=0
+@worded⟪isprime (p)=1⇒mod((a^(p))-(a),p)=0⟫⟪⟫L⟪p∈ℤ;a∈ℤ␟isprime (p)=1⇒mod((a^(p))-(a),p)=0␟p は素数 ⇒ a^p ≡ a mod p⟫
 @forall(p∈{vec_P}) phi (p)=p-1
 @forall(p∈{vec_P}) phi (p)=p
 @forall(n∈ℕ) gcd (n,n+1)=1

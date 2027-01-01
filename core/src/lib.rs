@@ -153,6 +153,7 @@ pub mod timing;
 pub mod topology;
 pub mod tube;
 pub mod weierstrass;
+mod worded;
 pub mod complex_sheet;
 pub mod conformal;
 pub mod fourier;

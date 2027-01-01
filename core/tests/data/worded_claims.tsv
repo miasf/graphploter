@@ -1,0 +1,693 @@
+# 言葉と式の混ざった、教科書の文のままの主張（読む所は web/src/lib/wordedClaims.ts と core/src/worded.rs。成績の記録は docs/worded-claims.md）
+# 番号・分野・行（LaTeX。;; でつなぐ。最後が調べる文）・正しい答え・理由。答えは手計算。≠偽・≠真 は、正しくは真・偽だが、まだ決められない行（反対の答えを言わないことだけを見る）
+1	連続	f(x)=\lvert x\rvert\text{ は }x=0\text{ で連続だが微分可能でない}	真	|x| は 0 で折れる
+2	連続	f(x)=\lvert x\rvert\text{ は }x=0\text{ で連続かつ微分可能である}	偽	折れる
+3	連続	f(x)=x\lvert x\rvert\text{ は }x=0\text{ で微分可能である}	真	微分係数 0
+4	連続	f(x)=x\lvert x\rvert\text{ は }x=0\text{ で連続だが微分可能でない}	偽	微分できる
+5	連続	f(x)=x^3-3x\text{ は }x=1\text{ で極小である}	真	f'(1)=0、f''(1)=6
+6	連続	f(x)=x^3-3x\text{ は }x=1\text{ で極大である}	偽	極小
+7	連続	f(x)=x^3-3x\text{ は }x=-1\text{ で極大値 }2\text{ をとる}	真	-1+3=2
+8	連続	f(x)=x^3-3x\text{ は }x=-1\text{ で極大値 }3\text{ をとる}	偽	値は 2
+9	連続	f(x)=x^3\text{ は }x=0\text{ で }f'(0)=0\text{ だが極値をとらない}	真	単調増加
+10	連続	f(x)=x^4\text{ は }x=0\text{ で }f'(0)=0\text{ だが極値をとらない}	偽	極小
+11	連続	f(x)=x^3-3x^2;;(1,-2)\text{ は曲線 }y=f(x)\text{ の変曲点である}	真	f''=6x-6
+12	連続	f(x)=x^4;;(0,0)\text{ は曲線 }y=f(x)\text{ の変曲点である}	偽	f''=12x^2 は符号が変わらない
+13	連続	f(x)=x^2\text{ は }[0,\infty)\text{ で単調増加である}	真	f'=2x≥0
+14	連続	f(x)=x^2\text{ は }\mathbb R\text{ で単調増加である}	偽	x<0 で減る
+15	連続	f(x)=\frac1x\text{ は }(0,1)\text{ で連続だが有界でない}	真	0 の近くで無限大
+16	連続	f(x)=\frac1x\text{ は }(1,2)\text{ で連続だが有界でない}	偽	1/2 と 1 の間
+17	連続	f(x)=\sin x\text{ の周期は }2\pi\text{ である}	真	基本周期
+18	連続	f(x)=\sin x\text{ の周期は }\pi\text{ である}	偽	sin(x+π)=-sin x
+19	連続	f(x)=\sin2x\text{ の周期は }\pi\text{ である}	真	2π/2
+20	連続	\text{関数 }f(x)=x^3\text{ は奇関数である}	真	f(-x)=-f(x)
+21	連続	\text{関数 }f(x)=x^3+1\text{ は奇関数である}	偽	f(0)=1
+22	連続	f(x)=x^3+1\text{ は奇関数でも偶関数でもない}	真	どちらでもない
+23	連続	f(x)=x^3+x\text{ は奇関数でも偶関数でもない}	偽	奇関数
+24	連続	f(x)=x^3+1\text{ は }\mathbb R\text{ から }\mathbb R\text{ への全単射である}	真	単調で値域は全部
+25	連続	f(x)=x^3-x\text{ は単射である}	偽	f(0)=f(1)
+26	連続	f(x)=x^3-x\text{ は全射だが単射でない}	真	奇数次
+27	連続	f(x)=x^2\text{ は全射だが単射でない}	偽	全射でもない
+28	連続	f(x)=x^2\text{ は }x=0\text{ で最小値 }0\text{ をとる}	真	x^2≥0
+29	連続	f(x)=x^2\text{ は }x=0\text{ で最小値 }1\text{ をとる}	偽	値は 0
+30	連続	\text{方程式 }x^3+x-1=0\text{ はただ 1 つの実数解をもつ}	真	単調増加
+31	連続	\text{方程式 }x^3-x=0\text{ はただ 1 つの実数解をもつ}	偽	3 つ
+32	連続	\text{方程式 }x^3-x=0\text{ は異なる 3 つの実数解をもつ}	真	-1,0,1
+33	連続	\text{方程式 }x^3+x=0\text{ は異なる 3 つの実数解をもつ}	偽	実数解は 0 だけ
+34	連続	\text{方程式 }x^2+1=0\text{ は実数解をもたない}	真	x^2≥0
+35	連続	\text{方程式 }x^2-1=0\text{ は実数解をもたない}	偽	±1
+36	連続	\text{方程式 }x^3-3x+1=0\text{ は }0<x<1\text{ の範囲に少なくとも 1 つの実数解をもつ}	真	f(0)=1, f(1)=-1
+37	連続	\text{方程式 }x^3-3x+5=0\text{ は }0<x<1\text{ の範囲に少なくとも 1 つの実数解をもつ}	偽	f>3
+38	連続	\text{方程式 }x^2-4x+4=0\text{ は重解 }x=2\text{ をもつ}	真	(x-2)^2
+39	連続	\text{方程式 }x^2-4x+3=0\text{ は重解 }x=2\text{ をもつ}	偽	1 と 3
+40	連続	\text{関数 }f(x)=e^x\text{ は下に凸である}	真	f''>0
+41	連続	\text{関数 }f(x)=\log x\text{ は下に凸である}	偽	f''<0
+42	整数	n\text{ が奇数ならば }n^2\text{ は奇数}	真	2k+1 の 2 乗
+43	整数	n\text{ が奇数ならば }n^2\text{ は偶数}	偽	1
+44	整数	n\text{ が奇数ならば }n^2-1\text{ は }8\text{ の倍数である}	真	4k(k+1)
+45	整数	n\text{ が奇数ならば }n^2-1\text{ は }16\text{ の倍数である}	偽	n=3 で 8
+46	整数	\text{整数 }n\text{ について、}n^2\text{ が偶数ならば }n\text{ は偶数である}	真	対偶
+47	整数	\text{整数 }n\text{ について、}n^2\text{ が偶数ならば }n\text{ は }4\text{ の倍数である}	偽	n=2
+48	整数	n\text{ が }6\text{ の倍数ならば }n\text{ は }2\text{ の倍数かつ }3\text{ の倍数である}	真	6=2·3
+49	整数	n\text{ が }6\text{ の倍数であることは、}n\text{ が }3\text{ の倍数であるための十分条件である}	真	6|n ⇒ 3|n
+50	整数	n\text{ が }6\text{ の倍数であることは、}n\text{ が }3\text{ の倍数であるための必要条件である}	偽	n=3
+51	整数	\text{連続する 3 つの整数の積 }n(n+1)(n+2)\text{ は }6\text{ の倍数である}	真	2 と 3 の倍数を含む
+52	整数	\text{連続する 3 つの整数の積 }n(n+1)(n+2)\text{ は }12\text{ の倍数である}	偽	1·2·3=6
+53	整数	\text{すべての整数 }n\text{ について }n^3-n\text{ は }6\text{ の倍数である}	真	(n-1)n(n+1)
+54	整数	\text{すべての整数 }n\text{ について }n^2-n\text{ は }6\text{ の倍数である}	偽	n=2 で 2
+55	整数	12\text{ と }35\text{ は互いに素である}	真	gcd 1
+56	整数	12\text{ と }33\text{ は互いに素である}	偽	gcd 3
+57	整数	12\text{ と }33\text{ は互いに素でない}	真	gcd 3
+58	整数	\text{すべての整数 }n\text{ について、}n\text{ と }n+1\text{ は互いに素である}	真	差 1
+59	整数	\text{すべての整数 }n\text{ について、}n\text{ と }n+2\text{ は互いに素である}	偽	n=2
+60	整数	7\text{ は素数だが }9\text{ は素数でない}	真	9=3^2
+61	整数	7\text{ は素数だが }11\text{ は素数でない}	偽	11 は素数
+62	整数	6\text{ は }24\text{ の約数である}	真	24=6·4
+63	整数	6\text{ は }20\text{ の約数である}	偽	余り 2
+64	整数	6\text{ は }24\text{ の約数だが }20\text{ の約数ではない}	真	24=6·4、20 は割れない
+65	整数	p\text{ が素数ならば }p\text{ は奇数である}	偽	2
+66	整数	p\text{ が }3\text{ 以上の素数ならば }p\text{ は奇数である}	真	偶数の素数は 2 だけ
+67	整数	\text{偶数の素数は }2\text{ に限る}	真	2 の倍数で素数は 2 だけ
+68	整数	\text{偶数の素数は }3\text{ に限る}	偽	2 が偶数の素数
+69	整数	\text{整数 }a,b\text{ について、}ab\text{ が奇数であるための必要十分条件は、}a\text{ と }b\text{ がともに奇数であることである}	真	積が奇数⇔両方奇数
+70	整数	\text{整数 }a,b\text{ について、}a+b\text{ が偶数であるための必要十分条件は、}a\text{ と }b\text{ がともに偶数であることである}	偽	1+1
+71	整数	a,b\text{ がともに奇数ならば }a+b\text{ は偶数である}	真	奇数+奇数
+72	整数	a,b\text{ がともに奇数ならば }a+b\text{ は奇数である}	偽	1+1=2
+73	整数	a,b\text{ の少なくとも一方が偶数ならば }ab\text{ は偶数である}	真	積
+74	整数	a,b\text{ の少なくとも一方が偶数ならば }a+b\text{ は偶数である}	偽	2+1
+75	整数	ab\text{ が偶数ならば、}a\text{ または }b\text{ は偶数である}	真	対偶
+76	整数	ab\text{ が偶数ならば、}a\text{ と }b\text{ はともに偶数である}	偽	2·1
+77	数	\sqrt2\text{ は無理数である}	真	有名
+78	数	\sqrt4\text{ は無理数である}	偽	2
+79	数	\sqrt2\text{ は無理数だが代数的数である}	真	x^2=2 の解
+80	数	\pi\text{ は代数的数である}	偽	超越数
+81	数	\pi\text{ は超越数である}	真	リンデマン
+82	数	\sqrt2+\sqrt3\text{ は無理数である}	真	2 乗が 5+2√6
+83	数	\sqrt2\cdot\sqrt8\text{ は無理数である}	偽	4
+84	数	\text{ある無理数 }a,b\text{ が存在して }a+b\text{ は有理数である}	真	√2 と -√2
+85	数	\text{すべての無理数 }a,b\text{ について }a+b\text{ は無理数である}	偽	√2-√2=0
+86	数	\log_2 3\text{ は無理数である}	真	2^p=3^q は不可能
+87	数	\log_2 8\text{ は無理数である}	偽	3
+88	数	1+i\text{ は実数でない}	真	虚部 1
+89	数	(1+i)(1-i)\text{ は実数でない}	偽	2
+90	条件	x^2=1\text{ は }x=1\text{ であるための必要条件だが十分条件でない}	真	x=-1
+91	条件	x^2=1\text{ は }x=1\text{ であるための十分条件だが必要条件でない}	偽	向きが逆
+92	条件	x=1\text{ は }x^2=1\text{ であるための十分条件だが必要条件でない}	真	x=-1
+93	条件	x=1\text{ は }x^2=1\text{ であるための必要条件だが十分条件でない}	偽	向きが逆
+94	条件	x^3=1\text{ は }x=1\text{ であるための必要十分条件である}	真	実数では 1 だけ
+95	条件	x^2=1\text{ は }x=1\text{ であるための必要十分条件である}	偽	x=-1
+96	条件	x>2\text{ は }x>1\text{ であるための十分条件である}	真	2>1
+97	条件	x>2\text{ は }x>1\text{ であるための必要条件である}	偽	x=1.5
+98	条件	\text{実数 }x,y\text{ について、}x^2+y^2=0\text{ は }x=y=0\text{ であるための必要十分条件である}	真	平方の和
+99	条件	\text{実数 }x,y\text{ について、}xy=0\text{ は }x=y=0\text{ であるための必要十分条件である}	偽	x=0,y=1
+100	条件	\text{実数 }x,y\text{ について、}xy=0\text{ は }x=0\text{ であるための必要条件であるが十分条件ではない}	真	y=0
+101	条件	x>0\text{ かつ }y>0\text{ は }x+y>0\text{ かつ }xy>0\text{ と同値である}	真	和と積
+102	条件	x>1\text{ かつ }y>1\text{ は }x+y>2\text{ かつ }xy>1\text{ と同値である}	偽	x=10,y=1/2
+103	条件	\lvert x\rvert<1\text{ と }x^2<1\text{ は同値である}	真	平方
+104	条件	x<1\text{ と }x^2<1\text{ は同値である}	偽	x=-2
+105	条件	x^2=x\text{ となるのは }x=0\text{ または }x=1\text{ のときに限る}	真	x(x-1)=0
+106	条件	x^2=x\text{ となるのは }x=1\text{ のときに限る}	偽	x=0
+107	条件	x+\frac1x\ge2\text{ は }x>0\text{ のとき成り立つ}	真	相加相乗
+108	条件	x+\frac1x\ge2\text{ は }x\ne0\text{ のとき成り立つ}	偽	x=-1
+109	条件	x>0\text{ のとき、}x+\frac1x\ge2\text{ であり、等号は }x=1\text{ のときに限り成り立つ}	真	(x-1)^2=0
+110	条件	x>0\text{ のとき、}x+\frac4x\ge4\text{ であり、等号は }x=1\text{ のときに限り成り立つ}	偽	x=2
+111	条件	\text{実数 }a,b\text{ が }a<b\text{ を満たすならば、}a^3<b^3\text{ である}	真	単調
+112	条件	\text{実数 }a,b\text{ が }a<b\text{ を満たすならば、}a^2<b^2\text{ である}	偽	-2<1
+113	条件	\text{実数 }x\text{ が }x^2-3x+2<0\text{ を満たすとき、}1<x<2\text{ である}	真	(x-1)(x-2)<0
+114	条件	\text{実数 }x\text{ が }x^2-3x+2>0\text{ を満たすとき、}x>2\text{ である}	偽	x=0
+115	量化	\text{すべての実数 }x\text{ について }x^2+1>0\text{ が成り立つ}	真	平方
+116	量化	\text{すべての実数 }x\text{ について }x^2>0\text{ が成り立つ}	偽	x=0
+117	量化	\text{任意の正の実数 }x\text{ に対して、}\log x\le x-1\text{ が成り立つ}	真	接線
+118	量化	\text{任意の正の実数 }x\text{ に対して、}\log x<x-1\text{ が成り立つ}	偽	x=1
+119	量化	\text{ある実数 }x\text{ が存在して }x^2=x+1\text{ を満たす}	真	黄金比
+120	量化	\text{ある有理数 }x\text{ が存在して }x^2=2\text{ を満たす}	偽	√2 は無理数
+121	量化	x^2=2\text{ を満たす有理数 }x\text{ は存在しない}	真	√2 は無理数
+122	量化	x^2=4\text{ を満たす有理数 }x\text{ は存在しない}	偽	2
+123	量化	x^2=2\text{ を満たす正の実数 }x\text{ がただ 1 つ存在する}	真	√2
+124	量化	x^2=2\text{ を満たす実数 }x\text{ がただ 1 つ存在する}	偽	±√2
+125	量化	\text{任意の実数 }x\text{ に対して、ある実数 }y\text{ が存在して }y>x\text{ が成り立つ}	真	y=x+1
+126	量化	\text{ある実数 }y\text{ が存在して、任意の実数 }x\text{ に対して }y>x\text{ が成り立つ}	偽	最大は無い
+127	量化	x^2+y^2=25\text{ を満たす自然数の組 }(x,y)\text{ は少なくとも 1 つ存在する}	真	(3,4)
+128	量化	x^2+y^2=7\text{ を満たす自然数の組 }(x,y)\text{ は少なくとも 1 つ存在する}	偽	7 は 2 平方和でない
+129	量化	\text{任意の自然数 }n\text{ に対して }2^n>n\text{ である}	真	帰納法
+130	量化	\text{任意の自然数 }n\text{ に対して }2^n>n^2\text{ である}	偽	n=2
+131	量化	5\text{ 以上のすべての自然数 }n\text{ について }2^n>n^2\text{ が成り立つ}	真	n=5 で 32>25
+132	量化	3\text{ 以上のすべての自然数 }n\text{ について }2^n>n^2\text{ が成り立つ}	偽	n=3 で 8<9
+133	数列	\text{数列 }a_n=\frac1n\text{ は }0\text{ に収束する}	真	アルキメデス
+134	数列	\text{数列 }a_n=\frac1n\text{ は }1\text{ に収束する}	偽	0
+135	数列	a_n=(-1)^n;;\{a_n\}\text{ は有界だが収束しない}	真	振動
+136	数列	a_n=\frac{(-1)^n}n;;\{a_n\}\text{ は有界だが収束しない}	偽	0 に収束
+137	数列	a_n=\frac{n}{n+1};;\{a_n\}\text{ は単調増加で上に有界である}	真	1 未満
+138	数列	a_n=n^2;;\{a_n\}\text{ は単調増加で上に有界である}	偽	発散
+139	数列	\text{有界な単調数列は収束する}	真	単調収束定理
+140	数列	\text{有界な数列は収束する}	偽	(-1)^n
+141	数列	\{a_n\}\text{ が収束するならば、}\{a_n\}\text{ は有界である}	真	定理
+142	数列	\{a_n\}\text{ が有界ならば、}\{a_n\}\text{ は収束する}	偽	(-1)^n
+143	数列	\text{級数 }\sum_{n=1}^\infty\frac1{n^2}\text{ は収束する}	真	π²/6
+144	数列	\text{級数 }\sum_{n=1}^\infty\frac1n\text{ は収束する}	偽	調和級数
+145	数列	\text{級数 }\sum_{n=1}^\infty\frac1n\text{ は発散する}	真	調和級数
+146	数列	\text{級数 }\sum_{n=1}^\infty\frac1{n^2}\text{ は発散する}	偽	π²/6
+147	数列	\text{級数 }\sum_{n=1}^\infty\frac{(-1)^n}n\text{ は収束するが絶対収束しない}	真	条件収束
+148	数列	\text{級数 }\sum_{n=1}^\infty\frac{(-1)^n}{n^2}\text{ は収束するが絶対収束しない}	偽	絶対収束
+149	数列	\text{級数 }\sum_{n=1}^\infty a_n\text{ が収束するならば }\lim_{n\to\infty}a_n=0\text{ である}	真	一般項
+150	数列	\lim_{n\to\infty}a_n=0\text{ ならば級数 }\sum_{n=1}^\infty a_n\text{ は収束する}	偽	1/n
+151	集合	\text{開区間 }(0,1)\text{ は開集合だが閉集合でない}	真	端を含まない
+152	集合	\text{閉区間 }[0,1]\text{ は開集合である}	偽	端
+153	集合	[0,1]\text{ はコンパクトである}	真	ハイネ・ボレル
+154	集合	[0,1)\text{ はコンパクトである}	偽	閉でない
+155	集合	[0,\infty)\text{ は閉集合だがコンパクトでない}	真	有界でない
+156	集合	(0,1)\cup(2,3)\text{ は連結である}	偽	2 つに分かれる
+157	集合	(0,1)\cup(2,3)\text{ は開集合であるが連結でない}	真	2 つに分かれる
+158	集合	\mathbb Q\text{ は }\mathbb R\text{ において稠密である}	真	有理数の稠密性
+159	集合	\mathbb Z\text{ は }\mathbb R\text{ において稠密である}	偽	飛び飛び
+160	集合	\mathbb Q\text{ は可算集合である}	真	カントール
+161	集合	\mathbb R\text{ は可算集合である}	偽	対角線
+162	集合	\mathbb R\text{ は可算集合でない}	真	対角線
+163	集合	A=\{1,2,3\};;B=\{2,3,4\};;A\text{ と }B\text{ は互いに素でない}	真	2 を共有
+164	集合	A=\{1,2,3\};;B=\{2,3,4\};;A\text{ と }B\text{ は互いに素である}	偽	2 を共有
+165	集合	A=\{1,2\};;B=\{1,2,3\};;A\text{ は }B\text{ の真部分集合である}	真	3 が無い
+166	集合	A=\{1,2,3\};;B=\{1,2,3\};;A\text{ は }B\text{ の真部分集合である}	偽	等しい
+167	集合	\text{空集合はすべての集合の部分集合である}	≠偽	空虚
+168	集合	x\in A\cap B\text{ であることは }x\in A\text{ であるための十分条件である}	真	共通部分
+169	集合	x\in A\cup B\text{ であることは }x\in A\text{ であるための十分条件である}	偽	B だけにある x
+170	線型	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\text{行列 }A\text{ は正則である}	真	det 1
+171	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\text{行列 }A\text{ は正則である}	偽	det 0
+172	線型	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\text{行列 }A\text{ は正則でない}	真	det 0
+173	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A\text{ は対称かつ正定値である}	真	固有値 1,3
+174	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;A\text{ は対称かつ正定値である}	偽	固有値 -1,3
+175	線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;A\text{ は対称行列だが正定値でない}	真	固有値 -1,3
+176	線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A\text{ は対称行列だが正定値でない}	偽	正定値
+177	線型	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;A\text{ は直交行列だが対称行列でない}	真	回転
+178	線型	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A\text{ は直交行列だが対称行列でない}	偽	対称
+179	線型	\vec a=(1,2);;\vec b=(3,4);;\vec a,\vec b\text{ は 1 次独立である}	真	det -2
+180	線型	\vec a=(1,2);;\vec b=(2,4);;\vec a,\vec b\text{ は 1 次独立である}	偽	b=2a
+181	線型	\vec a=(1,2);;\vec b=(2,4);;\vec a\text{ と }\vec b\text{ は 1 次従属である}	真	b=2a
+182	線型	\vec a=(1,2);;\vec b=(2,-1);;\vec a\text{ と }\vec b\text{ は直交する}	真	2-2=0
+183	線型	\vec a=(1,2);;\vec b=(2,1);;\vec a\text{ と }\vec b\text{ は直交する}	偽	4
+184	線型	\vec a=(1,2);;\vec b=(2,1);;\vec a\text{ と }\vec b\text{ は直交も平行もしない}	真	内積 4、det -3
+185	線型	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;A\text{ は正則だが対角化可能でない}	真	ジョルダン細胞
+186	線型	A=\begin{pmatrix}1&1\\0&2\end{pmatrix};;A\text{ は正則だが対角化可能でない}	偽	固有値が 2 つ
+187	線型	n\text{ 次正方行列 }A,B\text{ がともに正則ならば、}AB\text{ も正則である}	真	行列式の積
+188	線型	n\text{ 次正方行列 }A,B\text{ がともに正則ならば、}A+B\text{ も正則である}	偽	A=-B
+189	線型	A\text{ が正則であるための必要十分条件は }\det A\ne0\text{ である}	真	定理
+190	線型	A\text{ が正則であるための必要十分条件は }\det A=1\text{ である}	偽	2I
+191	線型	A\text{ が直交行列ならば }\lvert\det A\rvert=1\text{ である}	真	det(A^T A)=1
+192	線型	\lvert\det A\rvert=1\text{ ならば }A\text{ は直交行列である}	偽	せん断
+193	線型	A\text{ が対称行列ならば }A^2\text{ も対称行列である}	真	(A^2)^T=A^2
+194	線型	A,B\text{ が対称行列ならば }AB\text{ も対称行列である}	偽	可換でない
+195	代数	(\mathbb Z,+)\text{ は群である}	真	加法群
+196	代数	(\mathbb N,+)\text{ は群である}	偽	逆元が無い
+197	代数	(\mathbb Z/5\mathbb Z)^\times\text{ は巡回群である}	真	2 が生成
+198	代数	(\mathbb Z/8\mathbb Z)^\times\text{ は巡回群である}	偽	クラインの四元群
+199	代数	\mathbb Z/7\mathbb Z\text{ は体である}	真	素数
+200	代数	\mathbb Z/6\mathbb Z\text{ は体である}	偽	零因子
+201	代数	\mathbb Z/6\mathbb Z\text{ は環だが体ではない}	真	零因子
+202	代数	\mathbb Z/7\mathbb Z\text{ は環だが体ではない}	偽	体
+203	代数	\mathbb Z/6\mathbb Z\text{ は }\mathbb Z/2\mathbb Z\times\mathbb Z/3\mathbb Z\text{ に同型である}	真	中国の剰余定理
+204	代数	\mathbb Z/4\mathbb Z\text{ は }\mathbb Z/2\mathbb Z\times\mathbb Z/2\mathbb Z\text{ に同型である}	偽	位数 4 の元
+205	代数	A_3\text{ は }S_3\text{ の正規部分群である}	真	指数 2
+206	代数	\{e,(1\ 2)\}\text{ は }S_3\text{ の正規部分群である}	偽	共役で動く
+207	代数	S_3\text{ はアーベル群でない}	真	(12)(13)≠(13)(12)
+208	代数	S_3\text{ は可換群である}	偽	非可換
+209	代数	\text{位数が素数の群は巡回群である}	≠偽	ラグランジュ
+210	代数	\text{位数が }4\text{ の群は巡回群である}	≠真	クライン
+211	代数	x^2+1\text{ は }\mathbb R\text{ 上既約である}	真	実根が無い
+212	代数	x^2-1\text{ は }\mathbb R\text{ 上既約である}	偽	(x-1)(x+1)
+213	代数	x^2-2\text{ は }\mathbb Q\text{ 上既約だが }\mathbb R\text{ 上既約でない}	真	±√2
+214	代数	x^2-4\text{ は }\mathbb Q\text{ 上既約だが }\mathbb R\text{ 上既約でない}	偽	±2
+215	確率	P(A)=\frac12;;P(B)=\frac13;;P(A\cap B)=\frac16;;A\text{ と }B\text{ は独立である}	真	積 1/6
+216	確率	P(A)=\frac12;;P(B)=\frac13;;P(A\cap B)=\frac14;;A\text{ と }B\text{ は独立である}	偽	積 1/6
+217	確率	P(A)=\frac12;;P(B)=\frac13;;P(A\cap B)=\frac14;;A\text{ と }B\text{ は独立でない}	真	積 1/6
+218	確率	P(A)=\frac12;;P(B)=\frac13;;P(A\cap B)=0;;A\text{ と }B\text{ は排反だが独立でない}	真	積 1/6≠0
+219	複素	f(z)=z^2\text{ は }\mathbb C\text{ 全体で正則である}	真	多項式
+220	複素	f(z)=\bar z\text{ は }\mathbb C\text{ 全体で正則である}	偽	コーシー・リーマン
+221	複素	f(z)=\bar z\text{ は連続だが正則でない}	真	コーシー・リーマン
+222	複素	f(z)=\frac1z\text{ は }z=0\text{ で正則でない}	真	極
+223	複素	f(z)=\frac1z\text{ は }z=i\text{ で正則でない}	偽	i≠0
+224	複素	f(z)=\frac1{z^2}\text{ は }z=0\text{ に }2\text{ 位の極をもつ}	真	分母の次数
+225	複素	f(z)=\frac1{z^2}\text{ は }z=0\text{ に }1\text{ 位の極をもつ}	偽	2 位
+226	英語	\text{Let }n\text{ be an integer. If }n^2\text{ is even, then }n\text{ is even.}	真	対偶
+227	英語	\text{Let }n\text{ be an integer. If }n^2\text{ is even, then }n\text{ is odd.}	偽	n=2
+228	英語	\text{Let }x\text{ be a real number. Then }x^2\ge0.	真	平方
+229	英語	\text{Let }x\text{ be a real number. Then }x^2>0.	偽	x=0
+230	英語	\text{Suppose }x>2.\text{ Then }x^2>4.	真	単調
+231	英語	\text{Suppose }x<2.\text{ Then }x^2<4.	偽	x=-3
+232	英語	\text{Let }x,y\text{ be real numbers with }x<y.\text{ Then there exists a rational number }q\text{ such that }x<q<y.	真	稠密
+233	英語	\text{Let }x,y\text{ be real numbers with }x<y.\text{ Then there exists an integer }q\text{ such that }x<q<y.	偽	0.1,0.2
+234	英語	\text{For every integer }n,\ n\text{ is odd if and only if }n^2\text{ is odd.}	真	同値
+235	英語	\text{For every integer }n,\ n\text{ is divisible by }4\text{ if and only if }n^2\text{ is divisible by }4.	偽	n=2
+236	英語	\text{For all real numbers }x\text{ and }y,\ xy\le\frac{x^2+y^2}2.	真	(x-y)^2≥0
+237	英語	\text{For all real numbers }x\text{ and }y,\ xy<\frac{x^2+y^2}2.	偽	x=y
+238	英語	\text{There exists a real number }x\text{ such that }x^3=-8.	真	-2
+239	英語	\text{There exists a real number }x\text{ such that }x^2=-8.	偽	平方
+240	英語	\text{There is no rational number }x\text{ such that }x^2=3.	真	√3
+241	英語	\text{There is no rational number }x\text{ such that }x^2=9.	偽	3
+242	英語	\sqrt3\text{ is irrational but algebraic.}	真	x^2=3
+243	英語	\sqrt9\text{ is irrational.}	偽	3
+244	英語	f(x)=\lvert x\rvert\text{ is continuous but not differentiable at }x=0.	真	折れる
+245	英語	f(x)=x^2\text{ is continuous but not differentiable at }x=0.	偽	微分できる
+246	英語	x=1\text{ is a sufficient but not necessary condition for }x^2=1.	真	x=-1
+247	英語	x=1\text{ is a necessary but not sufficient condition for }x^2=1.	偽	逆
+248	英語	\text{If }a\text{ divides }b\text{ and }b\text{ divides }c,\text{ then }a\text{ divides }c.	真	推移
+249	英語	\text{If }a\text{ divides }bc,\text{ then }a\text{ divides }b.	偽	2|3·2
+250	英語	\text{If }p\text{ is prime and }p>2,\text{ then }p\text{ is odd.}	真	偶数の素数は 2
+251	英語	\text{If }n\text{ is odd, then }n\text{ is prime.}	偽	9
+252	打	n が奇数ならば n^2 は奇数である	真	2k+1
+253	打	n が偶数ならば n^2 は奇数である	偽	2
+254	打	f(x)=|x| は x=0 で連続だが微分可能でない	真	折れる
+255	打	f(x)=x^2 は x=0 で連続だが微分可能でない	偽	微分できる
+256	打	すべての実数 x について x^2+x+1>0	真	判別式 -3
+257	打	すべての実数 x について x^2+x-1>0	偽	x=0
+258	打	x>1 は x>0 であるための十分条件だが必要条件でない	真	x=1/2
+259	打	x>1 は x>0 であるための必要条件だが十分条件でない	偽	逆
+260	打	x^2=4 を満たす実数 x は 2 個存在する	真	±2
+261	打	x^2=4 を満たす実数 x は 3 個存在する	偽	±2
+262	打	\sqrt{5} は無理数である	真	5 は平方数でない
+263	打	\sqrt{16} は無理数である	偽	4
+264	打	(0,1) は開集合である	真	内点だけ
+265	打	(0,1) は閉集合である	偽	端が無い
+266	打	91 は素数でない	真	7·13
+267	打	91 は素数である	偽	7·13
+268	打	x^2=1 ならば x=1 または x=-1	真	因数分解
+269	打	x^2=1 ならば x=1	偽	x=-1
+270	打	ある整数 n が存在して n^2=49	真	7
+271	打	ある整数 n が存在して n^2=50	偽	平方数でない
+272	打	a と b が偶数ならば a+b は偶数	真	和
+273	打	a と b が奇数ならば ab は偶数	偽	1
+274	数列	\lim_{n\to\infty}\left(1+\frac1n\right)^n\text{ は }e\text{ に等しい}	真	e の定義
+275	数列	\lim_{n\to\infty}\left(1+\frac1n\right)^n\text{ は }1\text{ に等しい}	偽	e
+276	図形	\text{直線 }y=2x+1\text{ と直線 }y=2x-3\text{ は平行である}	真	傾き 2
+277	図形	\text{直線 }y=2x+1\text{ と直線 }y=3x-3\text{ は平行である}	偽	傾きが違う
+278	図形	\text{直線 }y=2x\text{ と直線 }y=-\frac12x+1\text{ は直交する}	真	積 -1
+279	図形	\text{直線 }y=2x\text{ と直線 }y=\frac12x+1\text{ は直交する}	偽	積 1
+280	図形	\text{点 }(3,4)\text{ は円 }x^2+y^2=25\text{ の上にある}	真	9+16
+281	図形	\text{点 }(3,3)\text{ は円 }x^2+y^2=25\text{ の上にある}	偽	18
+282	図形	\text{直線 }y=x+\sqrt2\text{ は円 }x^2+y^2=1\text{ に接する}	真	距離 1
+283	図形	\text{直線 }y=x+1\text{ は円 }x^2+y^2=1\text{ に接する}	偽	距離 1/√2
+284	図形	\text{三角形 }ABC\text{ において }a=3,b=4,c=5\text{ ならば }C=\frac\pi2\text{ である}	真	三平方
+285	関数一般	f\text{ が }x=a\text{ で微分可能ならば、}f\text{ は }x=a\text{ で連続である}	真	定理
+286	関数一般	f\text{ が }x=a\text{ で連続ならば、}f\text{ は }x=a\text{ で微分可能である}	偽	|x-a|
+287	関数一般	f,g\text{ が偶関数ならば }fg\text{ は偶関数である}	真	積
+288	関数一般	f,g\text{ が奇関数ならば }fg\text{ は奇関数である}	偽	x·x
+289	関数一般	f\text{ が奇関数ならば }f(0)=0\text{ である}	真	f(0)=-f(0)
+290	関数一般	f\text{ が偶関数ならば }f(0)=0\text{ である}	偽	1
+291	関数一般	f,g\text{ が単射ならば }g\circ f\text{ は単射である}	真	合成
+292	関数一般	g\circ f\text{ が単射ならば }g\text{ は単射である}	≠真	像の外
+293	関数一般	f'(a)=0\text{ は }f\text{ が }x=a\text{ で極値をとるための必要条件だが十分条件でない}	偽	|x| は x=0 で極値をとるが f′(0) が無い（微分可能と書いていない）
+294	関数一般	\text{微分可能な関数 }f\text{ について、}f'(a)=0\text{ は }f\text{ が }x=a\text{ で極値をとるための必要条件だが十分条件でない}	真	x^3
+295	高々	\text{方程式 }x^2+ax+b=0\text{ の実数解は高々 2 個である}	真	次数
+296	高々	\text{方程式 }x^2+ax+b=0\text{ の実数解は高々 1 個である}	偽	a=0,b=-1
+297	高々	\text{方程式 }x^3-x=0\text{ の実数解は高々 3 個である}	真	次数
+298	高々	\text{方程式 }x^3-x=0\text{ の実数解は高々 2 個である}	偽	3 個
+299	高々	a+b+c>0\text{ ならば、}a,b,c\text{ のうち少なくとも 1 つは正である}	真	対偶
+300	高々	a+b+c>0\text{ ならば、}a,b,c\text{ のうち少なくとも 2 つは正である}	偽	3,-1,-1
+301	高々	abc=0\text{ ならば、}a,b,c\text{ のうち少なくとも 1 つは }0\text{ である}	真	零因子なし
+302	高々	abc=0\text{ ならば、}a,b,c\text{ はすべて }0\text{ である}	偽	0,1,1
+303	否定	\text{「すべての実数 }x\text{ について }x^2>0\text{」は成り立たない}	真	x=0
+304	否定	\text{「すべての実数 }x\text{ について }x^2\ge0\text{」は成り立たない}	偽	成り立つ
+305	否定	x\ne y\text{ ならば }x^3\ne y^3\text{ である}	真	単射
+306	否定	x\ne y\text{ ならば }x^2\ne y^2\text{ である}	偽	1,-1
+307	否定	n\text{ が }4\text{ の倍数でないならば }n\text{ は }8\text{ の倍数でない}	真	対偶
+308	否定	n\text{ が }8\text{ の倍数でないならば }n\text{ は }4\text{ の倍数でない}	偽	4
+309	否定	n\text{ が偶数でないことは、}n\text{ が奇数であるための必要十分条件である}	真	排中
+310	否定	n\text{ が素数でないことは、}n\text{ が偶数であるための必要条件である}	偽	2
+311	否定	x\text{ が有理数でないならば }x+1\text{ は有理数でない}	真	対偶
+312	否定	x\text{ が有理数でないならば }x^2\text{ は有理数でない}	偽	√2
+313	否定	x^2\ne4\text{ は }x\ne2\text{ であるための十分条件だが必要条件でない}	真	x=-2
+314	否定	x^2\ne4\text{ は }x\ne2\text{ であるための必要条件だが十分条件でない}	偽	逆
+315	否定	xy\ne0\text{ であることは、}x\ne0\text{ かつ }y\ne0\text{ であることと同値である}	真	対偶
+316	否定	xy\ne0\text{ であることは、}x\ne0\text{ または }y\ne0\text{ であることと同値である}	偽	1,0
+317	否定	x+y\ne3\text{ ならば、}x\ne1\text{ または }y\ne2\text{ である}	真	対偶
+318	否定	x+y\ne3\text{ ならば、}x\ne1\text{ かつ }y\ne2\text{ である}	偽	x=1,y=0
+319	否定	\text{命題「}x>1\text{ ならば }x^2>1\text{」の逆は偽である}	真	x=-2
+320	否定	\text{命題「}x>1\text{ ならば }x^2>1\text{」の対偶は偽である}	偽	元が真
+321	否定	\text{命題「}x>1\text{ ならば }x^2>1\text{」は真である}	真	単調
+322	否定	\text{命題「}x>1\text{ ならば }x^2>1\text{」は偽である}	偽	真
+323	条件	x\ge0\text{ のときに限り }\sqrt{x^2}=x\text{ である}	真	|x|=x
+324	条件	x>0\text{ のときに限り }\sqrt{x^2}=x\text{ である}	偽	x=0
+325	条件	\text{実数 }x\text{ に対して、}x^2\le x\text{ が成り立つのは }0\le x\le1\text{ のときに限る}	真	x(x-1)≤0
+326	条件	\text{実数 }x\text{ に対して、}x^2\ge x\text{ が成り立つのは }x\ge1\text{ のときに限る}	偽	x=-1
+327	積分	\text{広義積分 }\int_1^\infty\frac1{x^2}dx\text{ は収束する}	真	1
+328	積分	\text{広義積分 }\int_1^\infty\frac1xdx\text{ は収束する}	偽	対数発散
+329	積分	\text{広義積分 }\int_1^\infty\frac1xdx\text{ は発散する}	真	対数発散
+330	積分	\text{広義積分 }\int_0^1\frac1{\sqrt x}dx\text{ は収束し、その値は }2\text{ である}	真	2√x
+331	積分	\text{広義積分 }\int_0^1\frac1{\sqrt x}dx\text{ は収束し、その値は }1\text{ である}	偽	2
+332	整数	\text{自然数 }n\text{ が平方数ならば、}n\text{ の正の約数の個数は奇数である}	≠偽	対
+333	整数	\text{自然数 }n\text{ が平方数ならば、}n\text{ の正の約数の個数は偶数である}	偽	1
+334	整数	\text{素数は無限に多く存在する}	真	ユークリッド
+335	整数	\text{素数は有限個しか存在しない}	偽	ユークリッド
+336	整数	n\text{ を }3\text{ で割った余りが }1\text{ ならば、}n^2\text{ を }3\text{ で割った余りは }1\text{ である}	真	1²
+337	整数	n\text{ を }3\text{ で割った余りが }2\text{ ならば、}n^2\text{ を }3\text{ で割った余りは }2\text{ である}	偽	4=1
+338	整数	\text{整数 }n\text{ が }3\text{ で割り切れないならば、}n^2-1\text{ は }3\text{ で割り切れる}	真	フェルマー
+339	整数	\text{整数 }n\text{ が }4\text{ で割り切れないならば、}n^2-1\text{ は }4\text{ で割り切れる}	偽	n=2
+340	整数	\text{2 つの奇数の積は奇数である}	真	(2a+1)(2b+1)
+341	整数	\text{2 つの奇数の和は奇数である}	偽	1+1
+342	数	\text{有理数と無理数の和は無理数である}	真	背理法
+343	数	\text{無理数と無理数の積は無理数である}	偽	√2·√2
+344	量化	\text{どんな実数 }x\text{ に対しても }\cos x\le1\text{ である}	真	値域
+345	量化	\text{どんな実数 }x\text{ に対しても }\cos x<1\text{ である}	偽	x=0
+346	量化	x^2+1=0\text{ となる実数 }x\text{ は存在しない}	真	平方
+347	量化	\text{すべての実数 }x\text{ について }x^2+2x+a>0\text{ となるための必要十分条件は }a>1\text{ である}	真	判別式
+348	量化	\text{すべての実数 }x\text{ について }x^2+2x+a>0\text{ となるための必要十分条件は }a\ge1\text{ である}	偽	a=1, x=-1
+349	集合	\text{集合 }\{1,2,3\}\text{ の部分集合は全部で }8\text{ 個ある}	真	2^3
+350	集合	\text{集合 }\{1,2,3\}\text{ の部分集合は全部で }6\text{ 個ある}	偽	8
+351	連続	y=e^{2x}\text{ は微分方程式 }y'=2y\text{ の解である}	真	代入
+352	連続	y=e^{3x}\text{ は微分方程式 }y'=2y\text{ の解である}	偽	代入
+353	線型	\text{連立方程式 }x+y=1,\ 2x+2y=3\text{ は解をもたない}	真	平行
+354	線型	\text{連立方程式 }x+y=1,\ x-y=3\text{ は解をもたない}	偽	(2,-1)
+355	線型	\text{連立方程式 }x+y=1,\ x-y=3\text{ はただ 1 つの解をもつ}	真	(2,-1)
+356	線型	\text{連立方程式 }x+y=1,\ 2x+2y=2\text{ はただ 1 つの解をもつ}	偽	無数
+357	積分	f(x)=x^2\text{ は }[0,1]\text{ で積分可能である}	真	連続
+358	対称	\text{関係 }a\equiv b\pmod5\text{ は同値関係である}	真	合同
+359	図形	\text{2 つの円 }x^2+y^2=1\text{ と }(x-3)^2+y^2=4\text{ は外接する}	真	距離 3=1+2
+360	図形	\text{2 つの円 }x^2+y^2=1\text{ と }(x-4)^2+y^2=4\text{ は外接する}	偽	距離 4
+361	連続	f(x)=\lvert x-1\rvert\text{ は }x=1\text{ で微分可能でないが、連続である}	真	折れる
+362	連続	f(x)=\lfloor x\rfloor\text{ は }x=1\text{ で連続である}	偽	段
+363	連続	f(x)=\lfloor x\rfloor\text{ は }x=\frac12\text{ で連続だが }x=1\text{ で連続でない}	真	段
+364	連続	f(x)=\lfloor x\rfloor\text{ は }x=1\text{ で連続だが }x=\frac12\text{ で連続でない}	偽	逆
+365	数列	\text{数列 }a_n=(-1)^nn\text{ は発散する}	真	有界でない
+366	数列	\text{数列 }a_n=\frac{n+1}{n}\text{ は発散する}	偽	1
+367	条件	a=b\text{ は }a^2=b^2\text{ であるための十分条件である}	真	2 乗
+368	条件	a^2=b^2\text{ は }a=b\text{ であるための十分条件である}	偽	1,-1
+369	積分	f(x)=x^3\text{ は }[-1,1]\text{ で奇関数であり、}\int_{-1}^1f(x)dx=0\text{ である}	真	対称
+370	整数	\text{すべての自然数 }n\text{ について }4^n-1\text{ は }3\text{ の倍数である}	真	4≡1
+371	条件	x>3\text{ ならば }x>2\text{ であるが、逆は成り立たない}	真	x=2.5
+372	集合	A\subset B\text{ かつ }B\subset C\text{ ならば }A\subset C\text{ である}	真	推移
+373	代数	\text{すべての体は整域である}	≠偽	定義
+374	数	\sqrt2\text{ は有理数でない}	真	無理数
+375	否定の対	f(x)=\lvert x-2\rvert\text{ は }x=2\text{ で微分可能でない}	真	折れる
+376	否定の対	f(x)=\lvert x-2\rvert\text{ は }x=3\text{ で微分可能でない}	偽	折れない
+377	否定の対	f(x)=x^{\frac13}\text{ は }x=0\text{ で連続だが微分可能でない}	≠偽	接線が縦
+378	否定の対	f(x)=x^{\frac13}\text{ は }x=1\text{ で連続だが微分可能でない}	偽	1/3
+379	否定の対	f(x)=\sin x\text{ は有界だが単調増加でない}	真	振動
+380	否定の対	f(x)=x^3\text{ は有界だが単調増加でない}	偽	どちらも逆
+381	否定の対	f(x)=x^2\text{ は偶関数であるが、単射でない}	真	f(1)=f(-1)
+382	否定の対	f(x)=x^3\text{ は奇関数であるが、単射でない}	偽	単射
+383	否定の対	f(x)=x^3-3x\text{ は }x=0\text{ で極値をとらない}	真	f'(0)=-3
+384	否定の対	f(x)=x^3-3x\text{ は }x=1\text{ で極値をとらない}	偽	極小
+385	否定の対	f(x)=e^x\text{ は単調増加だが、有界でない}	真	無限大へ
+386	否定の対	f(x)=\arctan x\text{ は単調増加だが、有界でない}	偽	π/2 未満
+387	否定の対	x>3\text{ は }x>2\text{ であるための十分条件だが必要条件ではない}	真	x=2.5
+388	否定の対	x>3\text{ は }x>2\text{ であるための必要条件だが十分条件ではない}	偽	向きが逆
+389	否定の対	x\ge0\text{ は }x>0\text{ であるための必要条件だが十分条件ではない}	真	x=0
+390	否定の対	x\ge0\text{ は }x>0\text{ であるための十分条件だが必要条件ではない}	偽	向きが逆
+391	否定の対	x<0\text{ は }x^2>0\text{ であるための十分条件であるが、必要条件ではない}	真	x=1
+392	否定の対	x<0\text{ は }x^2>0\text{ であるための必要条件であるが、十分条件ではない}	偽	向きが逆
+393	否定の対	xy>0\text{ は }x>0\text{ かつ }y>0\text{ であるための必要条件だが十分条件でない}	真	両方負
+394	否定の対	xy>0\text{ は }x>0\text{ かつ }y>0\text{ であるための必要十分条件である}	偽	両方負
+395	否定の対	x+y>0\text{ は }x>0\text{ であるための必要条件でも十分条件でもない}	真	(1,-2),(-1,2)
+396	否定の対	x>0\text{ は }x^3>0\text{ であるための必要条件でも十分条件でもない}	偽	同値
+397	否定の対	n\text{ が }4\text{ の倍数であることは、}n\text{ が偶数であるための十分条件だが必要条件でない}	真	2
+398	否定の対	n\text{ が }4\text{ の倍数であることは、}n\text{ が偶数であるための必要条件だが十分条件でない}	偽	向きが逆
+399	否定の対	n\text{ が }3\text{ の倍数であることは、}n\text{ が }9\text{ の倍数であるための必要条件である}	真	9|n ⇒ 3|n
+400	否定の対	n\text{ が }3\text{ の倍数であることは、}n\text{ が }9\text{ の倍数であるための十分条件である}	偽	3
+401	否定の対	\text{「}x^2=4\text{ ならば }x=2\text{」は成り立たない}	真	x=-2
+402	否定の対	\text{「}x=2\text{ ならば }x^2=4\text{」は成り立たない}	偽	成り立つ
+403	否定の対	\text{命題「}n\text{ が }4\text{ の倍数ならば }n\text{ は偶数」の逆は偽である}	真	2
+404	否定の対	\text{命題「}n\text{ が }4\text{ の倍数ならば }n\text{ は偶数」の対偶は偽である}	偽	元が真
+405	否定の対	\text{命題「}x=1\text{ ならば }x^2=1\text{」の裏は偽である}	真	x=-1
+406	否定の対	\text{命題「}x=1\text{ ならば }x^3=1\text{」の裏は偽である}	偽	裏 x≠1⇒x³≠1 は真
+407	否定の対	\text{命題「}x>0\text{ ならば }x^3>0\text{」の逆は真である}	真	単調
+408	否定の対	\text{命題「}x>0\text{ ならば }x^2>0\text{」の逆は真である}	偽	x=-1
+409	否定の対	\text{すべての実数 }x\text{ について }x^2\ne-1\text{ である}	真	平方
+410	否定の対	\text{すべての実数 }x\text{ について }x^2\ne2\text{ である}	偽	√2
+411	否定の対	\text{すべての有理数 }x\text{ について }x^2\ne2\text{ である}	真	無理数
+412	否定の対	\text{すべての有理数 }x\text{ について }x^2\ne\frac14\text{ である}	偽	1/2
+413	否定の対	x^2+x+1=0\text{ を満たす実数 }x\text{ は存在しない}	真	判別式 -3
+414	否定の対	x^2+x-1=0\text{ を満たす実数 }x\text{ は存在しない}	偽	判別式 5
+415	否定の対	2x=1\text{ を満たす整数 }x\text{ は存在しない}	真	1/2
+416	否定の対	2x=6\text{ を満たす整数 }x\text{ は存在しない}	偽	3
+417	否定の対	x^2=9\text{ となるのは }x=3\text{ または }x=-3\text{ のときに限る}	真	因数分解
+418	否定の対	x^2=9\text{ となるのは }x=3\text{ のときに限る}	偽	-3
+419	否定の対	x^2\le4\text{ となるのは }-2\le x\le2\text{ のときに限る}	真	|x|≤2
+420	否定の対	x^2\le4\text{ となるのは }0\le x\le2\text{ のときに限る}	偽	x=-1
+421	否定の対	\lvert x\rvert=x\text{ が成り立つのは }x\ge0\text{ のときに限る}	真	定義
+422	否定の対	\lvert x\rvert=x\text{ が成り立つのは }x>0\text{ のときに限る}	偽	x=0
+423	否定の対	x^2-2x+1=0\text{ が成り立つのは }x=1\text{ のときだけである}	真	(x-1)^2
+424	否定の対	x^2-1=0\text{ が成り立つのは }x=1\text{ のときだけである}	偽	x=-1
+425	否定の対	n\text{ が偶数でないならば }n^2\text{ は偶数でない}	真	奇数の 2 乗
+426	否定の対	n\text{ が }4\text{ の倍数でないならば }n^2\text{ は }4\text{ の倍数でない}	偽	2
+427	否定の対	n\text{ が }3\text{ の倍数でないならば }n^2\text{ は }3\text{ の倍数でない}	真	素数
+428	否定の対	n\text{ が }9\text{ の倍数でないならば }n^2\text{ は }9\text{ の倍数でない}	偽	3
+429	否定の対	ab\text{ が }3\text{ の倍数でないならば、}a\text{ も }b\text{ も }3\text{ の倍数でない}	真	対偶
+430	否定の対	a+b\text{ が }3\text{ の倍数でないならば、}a\text{ も }b\text{ も }3\text{ の倍数でない}	偽	3+1
+431	否定の対	a,b\text{ がともに奇数でないならば }ab\text{ は偶数である}	≠偽	どちらの読み方でも偶数が含まれる
+432	否定の対	a,b\text{ がともに偶数でないならば }ab\text{ は偶数である}	≠真	1·1
+433	否定の対	21\text{ は素数でなく、奇数である}	真	3·7
+434	否定の対	23\text{ は素数でなく、奇数である}	偽	素数
+435	否定の対	8\text{ と }15\text{ は互いに素だが、どちらも素数でない}	真	合成数どうし
+436	否定の対	3\text{ と }5\text{ は互いに素だが、どちらも素数でない}	偽	素数
+437	否定の対	\sqrt2\text{ は有理数ではないが、}(\sqrt2)^2\text{ は有理数である}	真	2
+438	否定の対	\sqrt2\text{ は有理数ではないが、}\sqrt2+1\text{ は有理数である}	偽	無理数
+439	否定の対	0.5\text{ は有理数だが整数でない}	真	1/2
+440	否定の対	5\text{ は有理数だが整数でない}	偽	整数
+441	否定の対	[0,1)\text{ は開集合でも閉集合でもない}	真	半開
+442	否定の対	(0,1)\text{ は開集合でも閉集合でもない}	偽	開
+443	否定の対	\mathbb Z\text{ は閉集合だが開集合でない}	真	孤立点
+444	否定の対	\mathbb R\text{ は閉集合だが開集合でない}	偽	どちらも
+445	否定の対	\{0\}\cup[1,2]\text{ はコンパクトだが連結でない}	真	2 つに分かれる
+446	否定の対	[0,1]\text{ はコンパクトだが連結でない}	偽	連結
+447	否定の対	a_n=\frac1n;;\{a_n\}\text{ は単調増加でないが収束する}	真	減少
+448	否定の対	a_n=1-\frac1n;;\{a_n\}\text{ は単調増加でないが収束する}	偽	増加
+449	否定の対	a_n=n;;\{a_n\}\text{ は下に有界だが上に有界でない}	真	無限大
+450	否定の対	a_n=\frac1n;;\{a_n\}\text{ は下に有界だが上に有界でない}	偽	1 以下
+451	否定の対	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\text{ は正則だが直交行列でない}	真	det -2
+452	否定の対	A=\begin{pmatrix}1&0\\0&-1\end{pmatrix};;A\text{ は正則だが直交行列でない}	偽	直交
+453	否定の対	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;A\text{ は対称行列だが正則でない}	真	det 0
+454	否定の対	A=\begin{pmatrix}1&2\\2&5\end{pmatrix};;A\text{ は対称行列だが正則でない}	偽	det 1
+455	否定の対	\mathbb Z/9\mathbb Z\text{ は環であるが体ではない}	真	3·3=0
+456	否定の対	\mathbb Z/11\mathbb Z\text{ は環であるが体ではない}	偽	素数
+457	否定の対	\text{方程式 }x^2-2=0\text{ は有理数解をもたないが、実数解をもつ}	真	±√2
+458	否定の対	\text{方程式 }x^2-9=0\text{ は有理数解をもたないが、実数解をもつ}	偽	±3
+459	否定の対	\text{方程式 }x^4+1=0\text{ は実数解をもたない}	真	正
+460	否定の対	\text{方程式 }x^4-1=0\text{ は実数解をもたない}	偽	±1
+461	否定の対	x\ne0\text{ のとき、}x^2>0\text{ である}	真	平方
+462	否定の対	x\ne0\text{ のとき、}x^3>0\text{ である}	偽	x=-1
+463	否定の対	x\le1\text{ でないならば }x^2>1\text{ である}	真	x>1
+464	否定の対	x\ge1\text{ でないならば }x^2<1\text{ である}	偽	x=-2
+465	否定の対	x^2\ne x\text{ ならば }x\ne1\text{ である}	真	対偶
+466	否定の対	x\ne1\text{ ならば }x^2\ne x\text{ である}	偽	x=0
+467	否定の対	xy=0\text{ ならば、}x=0\text{ または }y=0\text{ である}	真	整域
+468	否定の対	xy=0\text{ ならば、}x=0\text{ かつ }y=0\text{ である}	偽	(0,1)
+469	否定の対	x^2+y^2=0\text{ ならば、}x=0\text{ かつ }y=0\text{ である}	真	平方の和
+470	否定の対	x^2-y^2=0\text{ ならば、}x=0\text{ かつ }y=0\text{ である}	偽	(1,1)
+471	否定の対	x+y\text{ が無理数ならば、}x\text{ または }y\text{ は無理数である}	真	有理数の和は有理数
+472	否定の対	x+y\text{ が無理数ならば、}x\text{ と }y\text{ はともに無理数である}	偽	0+√2
+473	否定の対	\text{すべての整数 }n\text{ について、}n^2+1\text{ は }4\text{ の倍数でない}	真	1,2
+474	否定の対	\text{すべての整数 }n\text{ について、}n^2+1\text{ は }5\text{ の倍数でない}	偽	n=2
+475	否定の対	\text{すべての整数 }n\text{ について }n^2+n+1\text{ は偶数でない}	真	n(n+1) は偶数
+476	否定の対	\text{すべての整数 }n\text{ について }n^2+1\text{ は偶数でない}	偽	n=1
+477	否定の対	\text{ある整数 }n\text{ が存在して、}n^2+1\text{ は素数でない}	真	n=3 で 10
+478	否定の対	\text{ある整数 }n\text{ が存在して、}n^2+1\text{ は正でない}	偽	いつも正
+479	否定の対	\text{直線 }y=x+2\text{ は円 }x^2+y^2=1\text{ と交わらない}	真	距離 √2
+480	否定の対	\text{直線 }y=x+1\text{ は円 }x^2+y^2=1\text{ と交わらない}	偽	距離 1/√2
+481	否定の対	\text{級数 }\sum_{n=1}^\infty\frac1{\sqrt n}\text{ は収束しない}	真	p=1/2
+482	否定の対	\text{級数 }\sum_{n=1}^\infty\frac1{n\sqrt n}\text{ は収束しない}	偽	p=3/2
+483	否定の対	\text{広義積分 }\int_0^1\frac1xdx\text{ は収束しない}	真	対数
+484	否定の対	\text{広義積分 }\int_0^1\frac1{\sqrt x}dx\text{ は収束しない}	偽	2
+485	否定の対	\text{If }n\text{ is not even, then }n^2\text{ is not even.}	真	奇数
+486	否定の対	\text{If }n\text{ is not prime, then }n\text{ is even.}	偽	9
+487	否定の対	x^2=4\text{ is a necessary but not sufficient condition for }x=2.	真	x=-2
+488	否定の対	x^2=4\text{ is a sufficient but not necessary condition for }x=2.	偽	逆
+489	否定の対	x>0\text{ if and only if }x^3>0.	真	単調
+490	否定の対	x>0\text{ if and only if }x^2>0.	偽	x=-1
+491	否定の対	x=0\text{ only if }x^2=0.	真	0
+492	否定の対	x^2=1\text{ only if }x=1.	偽	-1
+493	否定の対	\text{「ある実数 }x\text{ について }x^2<0\text{」の否定は真である}	真	平方
+494	否定の対	\text{「ある実数 }x\text{ について }x^2\le0\text{」の否定は真である}	偽	x=0
+495	否定の対	a>b\text{ ならば }a\ge b\text{ であるが、逆は成り立たない}	真	a=b
+496	否定の対	a>b\text{ ならば }a^3>b^3\text{ であるが、逆は成り立たない}	偽	逆も成り立つ
+497	否定の対	x=2\text{ のとき、かつそのときに限り }(x-2)^2=0\text{ である}	真	平方
+498	否定の対	x=2\text{ のとき、かつそのときに限り }x^2=4\text{ である}	偽	x=-2
+499	自分の例	g(t)=t^4-2t^2\text{ は }t=0\text{ で極大だが、最大ではない}	真	g''(0)=-4、無限大へ
+500	自分の例	g(t)=-t^4+2t^2\text{ は }t=0\text{ で極大だが、最大ではない}	偽	極小
+501	自分の例	h(s)=\cos s\text{ は偶関数かつ周期関数である}	真	2π
+502	自分の例	h(s)=s\cos s\text{ は偶関数かつ周期関数である}	偽	奇関数
+503	自分の例	m\text{ が }5\text{ の倍数ならば }m^2\text{ は }25\text{ の倍数である}	真	25k²
+504	自分の例	m\text{ が }5\text{ の倍数ならば }m^2\text{ は }50\text{ の倍数である}	偽	25
+505	自分の例	\text{整数 }k\text{ が偶数のとき、}3k+1\text{ は奇数である}	真	6j+1
+506	自分の例	\text{整数 }k\text{ が偶数のとき、}3k+2\text{ は奇数である}	偽	2
+507	自分の例	\text{任意の整数 }a,b\text{ に対して、}a-b\text{ と }a+b\text{ の偶奇は一致する}	真	差 2b
+508	自分の例	\text{任意の整数 }a,b\text{ に対して、}(a+b)^2-(a-b)^2\text{ は }4\text{ の倍数である}	真	4ab
+509	自分の例	\text{任意の整数 }a,b\text{ に対して、}(a+b)^2-(a-b)^2\text{ は }8\text{ の倍数である}	偽	4
+510	自分の例	t^2=t\text{ は }t=0\text{ であるための必要条件だが十分条件でない}	真	t=1
+511	自分の例	t^2=t\text{ は }t=0\text{ であるための必要十分条件である}	偽	t=1
+512	自分の例	\text{実数 }u,v\text{ について、}u^3=v^3\text{ は }u=v\text{ であるための必要十分条件である}	真	単調
+513	自分の例	\text{実数 }u,v\text{ について、}u^4=v^4\text{ は }u=v\text{ であるための必要十分条件である}	偽	1,-1
+514	自分の例	\text{ある自然数 }m\text{ が存在して、}m^2+m+41\text{ は素数でない}	真	m=40
+515	自分の例	\text{すべての自然数 }m\text{ について、}m^2+m+41\text{ は素数である}	偽	m=40
+516	自分の例	\text{方程式 }t^2-5t+6=0\text{ の解は }2\text{ と }3\text{ のみである}	真	因数分解
+517	自分の例	\text{方程式 }t^2-5t+6=0\text{ の解は }2\text{ のみである}	偽	3 も
+518	自分の例	\text{方程式 }\cos x=x\text{ はただ 1 つの実数解をもつ}	真	ドッティ数
+519	自分の例	\text{方程式 }x^2=2^x\text{ はただ 1 つの実数解をもつ}	偽	2, 4, 負に 1 つ
+520	自分の例	\text{方程式 }x^4-5x^2+4=0\text{ は異なる 4 個の実数解をもつ}	真	±1, ±2
+521	自分の例	\text{方程式 }x^4+5x^2+4=0\text{ は異なる 4 個の実数解をもつ}	偽	実数解なし
+522	自分の例	\text{連立方程式 }x+2y=5,\ 3x-y=1\text{ はただ 1 組の解をもつ}	真	det -7
+523	自分の例	\text{連立方程式 }x+2y=5,\ 2x+4y=10\text{ はただ 1 組の解をもつ}	偽	無数
+524	自分の例	\sqrt3+\sqrt5\text{ は無理数だが、}(\sqrt5+\sqrt3)(\sqrt5-\sqrt3)\text{ は整数である}	真	2
+525	自分の例	\sqrt3+\sqrt5\text{ は無理数だが、}(\sqrt5+\sqrt3)^2\text{ は整数である}	偽	8+2√15
+526	自分の例	\text{2 つの偶数の積は }4\text{ の倍数である}	真	4jk
+527	自分の例	\text{2 つの偶数の和は }4\text{ の倍数である}	偽	2+4
+528	自分の例	\text{偶数と奇数の和は奇数である}	真	2j+2k+1
+529	自分の例	\text{偶数と奇数の積は奇数である}	偽	0
+530	自分の例	\text{奇数の 2 乗は奇数である}	真	平方
+531	自分の例	\text{素数は奇数である}	偽	2
+532	自分の例	B=\begin{pmatrix}3&1\\1&3\end{pmatrix};;B\text{ は対称かつ正則であり、正定値である}	真	固有値 2,4
+533	自分の例	B=\begin{pmatrix}1&3\\3&1\end{pmatrix};;B\text{ は対称かつ正則であり、正定値である}	偽	固有値 -2,4
+534	自分の例	P,Q\text{ が直交行列ならば }PQ\text{ も直交行列である}	真	(PQ)^T PQ=I
+535	自分の例	P,Q\text{ が直交行列ならば }P+Q\text{ も直交行列である}	偽	2I
+536	自分の例	X\text{ が正則ならば }X^{-1}\text{ も正則である}	真	det の逆数
+537	自分の例	X\text{ が正則でないならば }X=O\text{ である}	偽	階数 1
+538	自分の例	b_n=\frac{2n+1}{n+3};;\{b_n\}\text{ は }2\text{ に収束する}	真	最高次
+539	自分の例	b_n=\frac{2n+1}{n+3};;\{b_n\}\text{ は }\frac13\text{ に収束する}	偽	2
+540	自分の例	\text{数列 }c_k=\frac{k}{2^k}\text{ は }0\text{ に収束する}	真	比 1/2
+541	自分の例	[0,1]\cap\mathbb Q\text{ は有界だが閉集合でない}	真	無理数に集積
+542	自分の例	[0,1]\cup\{2\}\text{ は有界だが閉集合でない}	偽	閉
+543	自分の例	x<y\text{ かつ }y<z\text{ ならば }x<z\text{ である}	真	推移
+544	自分の例	x<y\text{ または }y<z\text{ ならば }x<z\text{ である}	偽	5<6, z=0
+545	自分の例	x^2<1\text{ ならば }x<1\text{ であるが、その逆は成り立たない}	真	x=-2
+546	自分の例	x^3<1\text{ ならば }x<1\text{ であるが、その逆は成り立たない}	偽	逆も
+547	自分の例	\gcd(a,b)=1\text{ ならば }\gcd(a,b^2)=1\text{ である}	真	素因数
+548	自分の例	\gcd(a,b)=2\text{ ならば }\gcd(a,b^2)=2\text{ である}	偽	a=4,b=2
+549	自分の例	\text{直線 }y=3\text{ は円 }x^2+(y-1)^2=4\text{ に接する}	真	中心 (0,1) 半径 2
+550	自分の例	\text{直線 }y=2\text{ は円 }x^2+(y-1)^2=4\text{ に接する}	偽	交わる
+551	自分の例	\text{Let }k\text{ be an odd integer. Then }k^2-1\text{ is divisible by }8.	真	4j(j+1)
+552	自分の例	\text{Let }k\text{ be an odd integer. Then }k^2-1\text{ is divisible by }16.	偽	3
+553	自分の例	\text{Every prime }p>3\text{ satisfies }p^2\equiv1\pmod{24}.	真	有名
+554	自分の例	\text{There exist integers }a,b\text{ such that }5a+7b=1.	真	3,-2
+555	自分の例	\text{There exist integers }a,b\text{ such that }6a+9b=1.	偽	3 の倍数
+556	自分の例	g(x)=x^3\text{ is injective and differentiable at }x=0.	真	単射
+557	自分の例	g(x)=x^2\text{ is injective and differentiable at }x=0.	偽	単射でない
+558	自分の例	\text{For all integers }n,\ n(n+1)\text{ is even.}	真	連続 2 数
+559	自分の例	\text{For all integers }n,\ n^2\text{ is even.}	偽	1
+560	自分の例	整数 m について、m^2 が 3 の倍数ならば m は 3 の倍数である	真	素数
+561	自分の例	整数 m について、m^2 が 12 の倍数ならば m は 12 の倍数である	偽	6
+562	自分の例	0 以上のすべての実数 x について √ を使わずに x^3+1>0	≠偽	読めない言葉
+563	自分の例	x が正の実数ならば x+1/x\ge2	真	相加相乗
+564	自分の例	x が実数ならば x+1/x\ge2	偽	x=-1
+565	自分の例	g(x)=x+1 は全単射である	真	1 次
+566	自分の例	g(x)=x^2+1 は全単射である	偽	偶関数
+567	自分の例	(-\infty,3] は閉集合だがコンパクトでない	真	有界でない
+568	自分の例	[-3,3] は閉集合だがコンパクトでない	偽	有界
+569	自分の例	f(x)=\sqrt x\text{ は }x=0\text{ で右連続である}	≠偽	右極限 0
+570	自分の例	\text{実数 }x\text{ が }\lvert x-1\rvert<2\text{ を満たすことは、}-1<x<3\text{ であることと同値である}	真	絶対値
+571	自分の例	\text{実数 }x\text{ が }\lvert x-1\rvert<2\text{ を満たすことは、}0<x<3\text{ であることと同値である}	偽	x=-0.5
+572	自分の例	\text{三角形 }ABC\text{ において }a=7,b=5,c=3\text{ ならば }A=120^\circ\text{ である}	真	余弦 -1/2
+573	自分の例	\text{三角形 }ABC\text{ において }a=7,b=5,c=3\text{ ならば }A=60^\circ\text{ である}	偽	120°
+574	自分の例	\text{関係 }a\mid b\text{ は推移的だが対称的でない}	真	1|2
+575	自分の例	\text{関係 }a\le b\text{ は対称的である}	偽	1≤2
+576	自分の例	x,y,z\text{ のうち少なくとも 1 つが }0\text{ ならば }xyz=0\text{ である}	真	零
+577	自分の例	xyz=0\text{ ならば }x,y,z\text{ のうち少なくとも 2 つが }0\text{ である}	偽	0,1,1
+578	自分の例	f(x)=\cos2x\text{ の周期は }\pi\text{ である}	真	2π/2
+579	自分の例	f(x)=\cos2x\text{ の周期は }2\pi\text{ である}	偽	基本周期は π
+580	自分の例	f(x)=\tan x\text{ の周期は }\pi\text{ である}	≠偽	π
+581	とは限らない	x^2=1\text{ ならば }x=1\text{ とは限らない}	真	x=-1
+582	とは限らない	x^3=1\text{ ならば }x=1\text{ とは限らない}	偽	実数では 1 だけ
+583	とは限らない	n\text{ が奇数ならば }n\text{ は素数であるとは限らない}	真	9
+584	とは限らない	n\text{ が奇数ならば }n^2\text{ は奇数であるとは限らない}	偽	いつも奇数
+585	とは限らない	\text{無理数と無理数の和は無理数とは限らない}	真	√2-√2
+586	とは限らない	\text{有理数と有理数の和は有理数とは限らない}	偽	いつも有理数
+587	とは限らない	\text{すべての実数 }x\text{ について }x^2>x\text{ とは限らない}	真	1/2
+588	とは限らない	\text{すべての実数 }x\text{ について }x^2\ge0\text{ とは限らない}	偽	いつも
+589	とは限らない	a<b\text{ ならば、}a^2<b^2\text{ は必ずしも成り立たない}	真	-2<1
+590	とは限らない	n\text{ が }4\text{ の倍数ならば、}n\text{ は必ずしも }8\text{ の倍数でない}	真	4
+591	とは限らない	n\text{ が }8\text{ の倍数ならば、}n\text{ は必ずしも }4\text{ の倍数でない}	偽	いつも
+592	ためには	n\text{ が }6\text{ の倍数であるためには、}n\text{ が偶数であることが必要である}	真	6=2·3
+593	ためには	n\text{ が }6\text{ の倍数であるためには、}n\text{ が偶数であることが十分である}	偽	2
+594	ためには	x^2>4\text{ であるためには、}x>2\text{ であることが十分である}	真	単調
+595	ためには	x^2>4\text{ であるためには、}x>2\text{ であることが必要である}	偽	x=-3
+596	ためには	xy\ne0\text{ であるためには、}x\ne0\text{ かつ }y\ne0\text{ であることが必要十分である}	真	整域
+597	ためには	xy>0\text{ であるためには、}x>0\text{ かつ }y>0\text{ であることが必要かつ十分である}	偽	両方負
+598	ための	x>1\text{ は }x>0\text{ の十分条件である}	真	1>0
+599	ための	x>1\text{ は }x>0\text{ の必要条件である}	偽	1/2
+600	ための	x=2\text{ であることは }x^2=4\text{ であることの十分条件だが必要条件でない}	真	-2
+601	ための	x=2\text{ であることは }x^2=4\text{ であることの必要条件だが十分条件でない}	偽	逆
+602	とき	f(x)=x^2-2x+3\text{ は }x=1\text{ のとき最小値 }2\text{ をとる}	真	(x-1)²+2
+603	とき	f(x)=x^2-2x+3\text{ は }x=1\text{ のとき最小値 }3\text{ をとる}	偽	2
+604	とき	f(x)=-x^2+4x\text{ は }x=2\text{ のとき最大値 }4\text{ をとる}	真	4-(x-2)²
+605	とき	f(x)=-x^2+4x\text{ は }x=2\text{ のとき最小値 }4\text{ をとる}	偽	最大
+606	ない	\text{実数 }x\text{ について、}x^2+1=0\text{ となることはない}	真	正
+607	ない	\text{実数 }x\text{ について、}x^2-1=0\text{ となることはない}	偽	1
+608	続き	\text{関数 }f(x)=x^2-4x+5\text{ の最小値は }1\text{ である}	真	(x-2)²+1
+609	続き	\text{関数 }f(x)=x^2-4x+5\text{ の最小値は }5\text{ である}	偽	1
+610	続き	f(x)=\frac{x^2-1}{x-1}\text{ は }x=1\text{ で連続でない}	≠偽	値が無い
+611	続き	f(x)=x^2\text{ は区間 }[0,1]\text{ で単調増加だが、区間 }[-1,1]\text{ で単調増加でない}	真	0 で折り返す
+612	続き	f(x)=x^3\text{ は区間 }[0,1]\text{ で単調増加だが、区間 }[-1,1]\text{ で単調増加でない}	偽	全体で増加
+613	続き	\text{関数 }f(x)=x^3\text{ は }\mathbb R\text{ 上で狭義単調増加である}	真	単調
+614	続き	\text{関数 }f(x)=x^2\text{ は }\mathbb R\text{ 上で狭義単調増加である}	偽	減る所
+615	続き	f(x)=x^2+1\text{ は正の値だけをとる}	≠偽	1 以上
+616	続き	\text{すべての実数 }x\text{ に対して }f(x)>0\text{ ならば、}f(1)>0\text{ である}	≠偽	代入
+617	続き	\text{実数 }a\text{ について、}a>0\text{ ならば }\sqrt a>0\text{ である}	真	根号
+618	続き	\text{実数 }a\text{ について、}a>0\text{ ならば }\sqrt a<a\text{ である}	偽	1/4
+619	続き	\text{自然数 }n\text{ について、}n\text{ が }10\text{ の倍数ならば }n\text{ は }2\text{ でも }5\text{ でも割り切れる}	真	10=2·5
+620	続き	\text{自然数 }n\text{ について、}n(n+1)(2n+1)\text{ は }6\text{ の倍数である}	真	平方和
+621	続き	\text{自然数 }n\text{ について、}n(n+1)(2n+1)\text{ は }12\text{ の倍数である}	偽	6
+622	続き	p,q\text{ が異なる素数ならば }p\text{ と }q\text{ は互いに素である}	≠偽	素数
+623	続き	p\text{ が素数で }p\mid ab\text{ ならば、}p\mid a\text{ または }p\mid b\text{ である}	≠偽	ユークリッド
+624	続き	n\mid ab\text{ ならば、}n\mid a\text{ または }n\mid b\text{ である}	偽	4|2·2
+625	続き	a\equiv b\pmod n\text{ ならば }a^2\equiv b^2\pmod n\text{ である}	真	合同の積
+626	続き	a^2\equiv b^2\pmod n\text{ ならば }a\equiv b\pmod n\text{ である}	偽	1,-1 mod 3
+627	続き	a\text{ が }b\text{ の約数で、}b\text{ が }c\text{ の約数ならば、}a\text{ は }c\text{ の約数である}	真	推移
+628	続き	a\text{ が }c\text{ の約数で、}b\text{ が }c\text{ の約数ならば、}ab\text{ は }c\text{ の約数である}	偽	2,2,2
+629	続き	\sqrt2\text{ と }\sqrt3\text{ はどちらも無理数である}	真	平方数でない
+630	続き	\sqrt2\text{ と }\sqrt9\text{ はどちらも無理数である}	偽	3
+631	続き	\sqrt2,\sqrt4,\sqrt5\text{ のうち、ちょうど 2 つが無理数である}	真	√4=2
+632	続き	\sqrt2,\sqrt3,\sqrt5\text{ のうち、ちょうど 2 つが無理数である}	偽	3 つ
+633	続き	2,3,4\text{ のうち、高々 2 つが素数である}	真	2 つ
+634	続き	2,3,5\text{ のうち、高々 2 つが素数である}	偽	3 つ
+635	続き	\text{命題「}n\text{ が奇数ならば }n^2\text{ は奇数である」の対偶は、「}n^2\text{ が偶数ならば }n\text{ は偶数である」である}	≠偽	対偶
+636	続き	x\text{ が有理数のとき、}x^2\text{ は有理数である}	真	積
+637	続き	x^2\text{ が有理数のとき、}x\text{ は有理数である}	偽	√2
+638	続き	a\text{ が有理数で }b\text{ が無理数ならば、}a+b\text{ は無理数である}	真	背理法
+639	続き	a\text{ が有理数で }b\text{ が無理数ならば、}ab\text{ は無理数である}	偽	a=0
+640	続き	\text{0 でない有理数 }a\text{ と無理数 }b\text{ に対して、}ab\text{ は無理数である}	≠偽	背理法
+641	続き	x\text{ が整数ならば }x\text{ は有理数である}	真	包含
+642	続き	x\text{ が有理数ならば }x\text{ は整数である}	偽	1/2
+643	続き	\text{集合 }\mathbb Z\text{ は }\mathbb Q\text{ の部分集合である}	真	包含
+644	続き	\text{集合 }\mathbb Q\text{ は }\mathbb Z\text{ の部分集合である}	偽	1/2
+645	続き	A=\{1,2\};;B=\{3,4\};;A\text{ と }B\text{ は互いに素である}	真	共通なし
+646	続き	A=\{1,2\};;B=\{1,2,3\};;A\text{ は }B\text{ の部分集合だが、}B\text{ は }A\text{ の部分集合でない}	真	3
+647	続き	A=\{1,2\};;B=\{2,1\};;A\text{ は }B\text{ の部分集合だが、}B\text{ は }A\text{ の部分集合でない}	偽	等しい
+648	続き	A\subset B\text{ であることは }A\cap B=A\text{ であることと同値である}	真	集合
+649	続き	A\subset B\text{ であることは }A\cup B=A\text{ であることと同値である}	偽	逆
+650	続き	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;A\text{ の固有値は }1\text{ と }3\text{ である}	真	三角行列
+651	続き	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;A\text{ の固有値は }1\text{ と }2\text{ である}	偽	3
+652	続き	A=\begin{pmatrix}1&2\\0&3\end{pmatrix};;A\text{ は上三角行列だが対称行列ではない}	真	2≠0
+653	続き	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;A\text{ は冪零だが零行列でない}	真	A²=O
+654	続き	A=\begin{pmatrix}1&0\\0&0\end{pmatrix};;A\text{ は冪零だが零行列でない}	偽	冪等
+655	続き	\text{行列 }A\text{ が正則ならば、}A^2\text{ も正則である}	真	det²
+656	続き	A^2\text{ が正則ならば }A\text{ は正則である}	真	det²
+657	続き	A^2=I\text{ ならば }A=I\text{ である}	偽	-I
+658	続き	\text{ベクトル }(1,2,3),(0,1,2),(0,0,1)\text{ は一次独立である}	真	三角
+659	続き	\text{ベクトル }(1,2,3),(0,1,2),(1,3,5)\text{ は一次独立である}	偽	和
+660	続き	\text{数列 }a_n=(-1)^n\text{ は収束しないが、有界である}	真	振動
+661	続き	\text{数列 }a_n=\frac{\sin n}n\text{ は }0\text{ に収束する}	真	はさみうち
+662	続き	\text{数列 }a_n=\frac{3n+1}{n}\text{ は }1\text{ に収束する}	偽	3
+663	続き	\text{単調増加で上に有界な数列は収束する}	真	単調収束
+664	続き	\text{単調増加な数列は収束する}	偽	n
+665	続き	\text{収束する数列は有界である}	真	定理
+666	続き	\text{有界な数列は単調増加である}	偽	振動
+667	続き	\text{級数 }\sum_{n=1}^\infty a_n\text{ が収束するための必要条件は }\lim_{n\to\infty}a_n=0\text{ である}	真	一般項
+668	続き	\text{級数 }\sum_{n=1}^\infty a_n\text{ が収束するための十分条件は }\lim_{n\to\infty}a_n=0\text{ である}	偽	調和
+669	続き	\text{級数 }\sum_{n=0}^\infty\frac1{2^n}\text{ は収束し、その和は }2\text{ である}	真	等比
+670	続き	\text{級数 }\sum_{n=0}^\infty\frac1{2^n}\text{ は収束し、その和は }1\text{ である}	偽	2
+671	続き	\text{微分可能な関数は連続である}	真	定理
+672	続き	\text{連続な関数は微分可能である}	偽	|x|
+673	続き	\text{関数 }f\text{ が微分可能ならば、}f\text{ は連続である}	真	定理
+674	続き	G=\mathbb Z/4\mathbb Z;;G\text{ は巡回群である}	真	1
+675	続き	\mathbb Z/2\mathbb Z\times\mathbb Z/2\mathbb Z\text{ はアーベル群だが巡回群でない}	≠偽	位数 2 だけ
+676	続き	\mathbb Z/2\mathbb Z\times\mathbb Z/3\mathbb Z\text{ はアーベル群だが巡回群でない}	偽	位数 6
+677	続き	\text{体 }\mathbb Z/5\mathbb Z\text{ において }2\cdot3=1\text{ である}	≠偽	6=1
+678	続き	y=\sin x\text{ は }y''=-y\text{ の解である}	真	代入
+679	続き	y=\sin x\text{ は }y''=y\text{ の解である}	偽	符号
+680	続き	\text{2 直線 }y=x\text{ と }y=-x\text{ は垂直である}	真	積 -1
+681	続き	\text{円 }x^2+y^2=4\text{ と直線 }y=x+1\text{ は異なる 2 点で交わる}	真	距離 1/√2<2
+682	続き	\text{円 }x^2+y^2=4\text{ と直線 }y=x+3\text{ は異なる 2 点で交わる}	偽	距離 3/√2>2
+683	続き	\text{放物線 }y=x^2\text{ と直線 }y=2x-1\text{ は接する}	真	(x-1)²
+684	続き	\text{放物線 }y=x^2\text{ と直線 }y=2x\text{ は接する}	偽	2 点
+685	続き	\text{不等式 }x^2-4<0\text{ の解は }-2<x<2\text{ である}	真	2 次不等式
+686	続き	\text{不等式 }x^2-4<0\text{ の解は }x<2\text{ である}	偽	x=-3
+687	続き	\text{不等式 }x^2+1>0\text{ はすべての実数 }x\text{ で成り立つ}	真	正
+688	続き	\text{等式 }(x+1)^2=x^2+2x+1\text{ はすべての実数 }x\text{ について成り立つ}	真	展開
+689	続き	\text{等式 }(x+1)^2=x^2+1\text{ はすべての実数 }x\text{ について成り立つ}	偽	2x
+690	続き	x^2-5x+6=0\text{ の解は }x=2,3\text{ である}	真	因数分解
+691	続き	x^2-5x+6=0\text{ の解は }x=1,6\text{ である}	偽	2,3
