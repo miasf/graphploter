@@ -1,6 +1,6 @@
 // 動かしている間・押す前と後で、部品の位置がずれないかを、サンプルを順に開いて調べる（docs/ui-layout.md）。
 //
-//   xvfb-run -a node scripts/check-steady.cjs --drag  [--base URL] [--size 390x844] [--only 名前の一部] [--list ファイル] [--stride N] [--shard I/M] [--out 結果.json]
+//   xvfb-run -a node scripts/check-steady.cjs --drag  [--base URL] [--size 390x844] [--only 名前の一部] [--list ファイル] [--stride N] [--from 何番目から] [--shard I/M] [--out 結果.json]
 //   xvfb-run -a node scripts/check-steady.cjs --press [同じ引数]
 //
 // --drag:  一覧の中のスライダーを 1 本ずつ、端から端まで動かして 2 往復する。
@@ -19,6 +19,7 @@ const [w, h] = opt('--size', '390x844').split('x').map(Number)
 const only = opt('--only', '')
 const listed = opt('--list', '') ? new Set(fs.readFileSync(opt('--list', ''), 'utf8').split('\n').filter(Boolean)) : null
 const stride = Number(opt('--stride', '1'))
+const from = Number(opt('--from', '0'))
 const [shard, shards] = opt('--shard', '0/1').split('/').map(Number)
 const outFile = opt('--out', '')
 const drag = args.includes('--drag')
@@ -111,7 +112,7 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
   }
   await fresh()
   const labels = await page.evaluate(() => [...document.querySelectorAll('details.samples button.chip')].map((b) => b.textContent.trim()))
-  const picked = labels.map((l, i) => [l, i]).filter(([l]) => (!only || l.includes(only)) && (!listed || listed.has(l))).filter((_, n) => n % stride === 0).filter((_, n) => n % shards === shard)
+  const picked = labels.map((l, i) => [l, i]).filter(([l]) => (!only || l.includes(only)) && (!listed || listed.has(l))).filter((_, n) => n % stride === 0).filter((_, n) => n % shards === shard && n >= from)
   const results = []
   const pressed = new Set()
   const open = async (i) => {

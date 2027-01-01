@@ -34,10 +34,15 @@ function scrollerOf(el: Element): Element | null {
 }
 
 function watchGrip(): void {
+  // 留めていない所（成分の段・式の欄そのもの）が伸び縮みしたときも、つかんだ物を残す: 一覧の全体の高さを見る
+  const rows = new ResizeObserver(keepGrip)
   const down = (ev: Event) => {
     const el = ev.target instanceof Element ? ev.target.closest('input[type="range"], [role="slider"], button') : null
     const list = el && scrollerOf(el)
     grip = el && list ? { el, top: el.getBoundingClientRect().top, list, button: el.matches('button') } : null
+    rows.disconnect()
+    const all = el?.closest('li')?.parentElement
+    if (grip && all) rows.observe(all)
   }
   const up = () => {
     if (grip && !grip.button) grip = null
@@ -63,20 +68,7 @@ let watching = false
 /** 最後に自分で送った先（一覧の scrollTop） */
 let sent = -1
 
-/**
- * 押すと自分より上の段が増減するボタン（成分を追加・消す）: 段が変わった後に、ボタンが動いた分だけ一覧を送って、指の下に残す。
- * 一覧の終わりで送れないときは、動いたまま。done は画面が書き換わった後（Svelte の tick）
- */
-export async function keepUnderFinger(button: Element, done: () => Promise<void>): Promise<void> {
-  const list = scrollerOf(button)
-  const top = button.getBoundingClientRect().top
-  await done()
-  if (!list || !button.isConnected) return
-  const shift = button.getBoundingClientRect().top - top
-  if (Math.abs(shift) > 0.5) list.scrollTop += shift
-}
-
-/** つかんでいるスライダーが動いた分だけ、一覧を送って戻す（描く前なので、動いて見えない） */
+/** つかんでいるスライダー・押したボタンが動いた分だけ、一覧を送って戻す（描く前なので、動いて見えない。一覧の終わりで送れないときは動いたまま） */
 function keepGrip(): void {
   if (!grip?.el.isConnected) return
   const shift = grip.el.getBoundingClientRect().top - grip.top
