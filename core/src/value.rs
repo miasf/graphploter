@@ -245,6 +245,10 @@ pub(crate) fn sharper(e: &Expr, source: &str, params: &Params) -> Option<f64> {
     if source.contains(['@', '=']) || matches!(e, Expr::Tuple(_) | Expr::List(..)) {
         return None;
     }
+    // 場合分けの関数の微分 F'(2) は厳密の道で計算できず、展開した式もとても大きいので、幅を測る前に降りる
+    if source.contains('\'') && has_cases(e) {
+        return None;
+    }
     let mut out = [C::new(0.0, 0.0)];
     Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);
     let v = out[0];
@@ -277,6 +281,16 @@ fn written(e: &Expr, source: &str) -> Option<Expr> {
         return None;
     }
     crate::parser::parse_with(source, &crate::expand::names()).ok()
+}
+
+/// 場合分けを含む式か
+fn has_cases(e: &Expr) -> bool {
+    match e {
+        Expr::Bin(_, a, b) => has_cases(a) || has_cases(b),
+        Expr::Neg(a) => has_cases(a),
+        Expr::Call(f, v) => matches!(f, Func::Piece) || v.iter().any(has_cases),
+        _ => false,
+    }
 }
 
 /// 三角関数を含む式か（引数の小さなずれが、値では大きくなる）

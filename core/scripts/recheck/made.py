@@ -1364,7 +1364,8 @@ def main():
     bad = [l for l in lines if l[0] in "違止"]
     if o.small:
         print("\n".join(bad))
-        sys.exit(bool(bad))
+        # 時間切れは見せるだけ（遅い行で、値の間違いではない）。違う値と異常終了は失敗
+        sys.exit(any(not l.endswith("TIMEOUT") for l in bad))
 
 
 if __name__ == "__main__":

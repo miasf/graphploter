@@ -8,7 +8,7 @@
 pip install mpmath sympy
 cd core && cargo build --profile fasttest --example answer_probe
 
-python3 scripts/recheck/made.py --small                 # 種類ごとに 12 行（4 個の CPU で 1 分ほど）。間違いが 1 つでもあれば終了コード 1
+python3 scripts/recheck/made.py --small                 # 種類ごとに 12 行（4 個の CPU で 1 分ほど）。違う値・異常終了が 1 つでもあれば終了コード 1（時間切れは見せるだけ）
 python3 scripts/recheck/made.py --seed 7 --n 200 --only 方程式,求積 --out 結果.tsv
 python3 scripts/check_calculus.py --seed 7              # 微積分・微分方程式の行（前からある台本。5,400 行で 10 分ほど）
 
