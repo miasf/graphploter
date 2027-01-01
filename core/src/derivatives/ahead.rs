@@ -11,8 +11,11 @@ use crate::textbook::{Read, Sheet};
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[super::transforms::read, super::distributions::read, crate::textbook::split_integrals::defined_norm, crate::textbook::special_rules::read, crate::textbook::function_norms::read, crate::textbook::inner_products::read, crate::textbook::any_sets::read, crate::textbook::any_integrals::read, crate::textbook::split_integrals::lengths, crate::textbook::split_integrals::unequal, crate::textbook::split_integrals::ranged, crate::textbook::function_norms::weighted, crate::textbook::split_integrals::members, crate::textbook::split_integrals::sequence_norm, crate::textbook::split_integrals::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::kept::read];
 
-/// [`STEPS`] の初めの、公式を一般に決める段の数。後の段が「真」と答えられる行は、そちらの答え（範囲の条件や定義の名前が付く）を使う
-const GENERAL: usize = 15;
+/// [`STEPS`] の中の、微分の段の初め（数を入れて調べる `above` などの遅い段とは比べない）。この後の段が「真」と答えられる行は、そちらの答え（範囲の条件や定義の名前が付く）を使う
+const LATER: usize = 21;
+/// 比べる段: 超関数と特殊関数（ほかの新しい段の行は、後の段が読まない）
+const DISTRIBUTIONS: usize = 1;
+const SPECIAL: usize = 3;
 
 /// 後の段 `rest` の答えを使うか: 新しい答え `new` と食い違わない「真」・「偽」
 fn kept(new: &str, rest: &[Step], row: &str, sheet: &Sheet) -> bool {
@@ -99,8 +102,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
-            // 変換・畳み込み（初めの段）は、f*g を積と読む後の段より正しい
-            if (1..GENERAL).contains(&at) && kept(&new, &STEPS[GENERAL..], &row, &sheet) {
+            if [DISTRIBUTIONS, SPECIAL].contains(&at) && kept(&new, &STEPS[LATER..], &row, &sheet) {
                 continue;
             }
             let names = super::reached(super::USED.take(), &sheet);

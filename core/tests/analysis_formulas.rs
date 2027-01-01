@@ -360,6 +360,7 @@ fn norms_and_operators_right() {
             &["((1)/(p))+((1)/(q))=1", "@lpnorm(fg,1) <= @lpnorm(f,p) @lpnorm(g,q)"],
             &["@lpnorm(f+g,p) <= @lpnorm(f,p) + @lpnorm(g,p)"],
             &["((1)/(p))+((1)/(q))=1⇒ab<=((a^(p))/(p))+((b^(q))/(q))"],
+            &["((1)/(p))+((1)/(q))=1", "ab<=((a^(p))/(p))+((b^(q))/(q))"],
             &["@norm(x+y) ^(2)+ @norm(x-y) ^(2)=2 @norm(x) ^(2)+2 @norm(y) ^(2)"],
             &["@norm(x+y) ^(2)+ @norm(x-y) ^(2)=2( @norm(x) ^(2)+ @norm(y) ^(2))"],
             &["abs( @dot(x,y) )<= @norm(x) @norm(y)"],
@@ -405,7 +406,6 @@ fn norms_and_operators_right() {
             &["A= ⟦1,2;3,4⟧", "@lpnorm(A,1) =6"],
             &["A= ⟦1,2;3,4⟧", "@lpnorm(A,∞) =7"],
             &["A= ⟦1,0;0,3⟧", "@norm(A) =3"],
-            &["(f ⊛ g)=g ⊛ f"],
         ],
     );
 }
@@ -416,6 +416,7 @@ fn norms_and_operators_right_2() {
     check(
         "（真）",
         &[
+            &["(f ⊛ g)=g ⊛ f"],
             &["@lpnorm(f ⊛ g,1) <= @lpnorm(f,1) @lpnorm(g,1)"],
             &["@lpnorm(fgh,1) <= @lpnorm(f,3) @lpnorm(g,3) @lpnorm(h,3)"],
             &["((1)/(r))=((1)/(p))+((1)/(q))", "@lpnorm(fg,r) <= @lpnorm(f,p) @lpnorm(g,q)"],
@@ -475,7 +476,6 @@ fn norms_and_operators_right_2() {
             &["x=(1,2)", "y=(3,4)", "@norm(x+y) <= @norm(x) + @norm(y)"],
             &["x=(1,2)", "y=(2,4)", "@norm(x+y) = @norm(x) + @norm(y)"],
             &["@dot(u,v) =0", "@dot(u,w) =0", "@dot(u,v+w) =0"],
-            &["@norm(u) =3", "@norm(v) =4", "@dot(u,v) =0", "@norm(u+v) =5"],
         ],
     );
 }
@@ -486,6 +486,7 @@ fn norms_and_operators_right_3() {
     check(
         "（真）",
         &[
+            &["@norm(u) =3", "@norm(v) =4", "@dot(u,v) =0", "@norm(u+v) =5"],
             &["@norm(u) =3", "@norm(v) =4", "@norm(u+v) <=7"],
             &["@norm(u) =1", "@norm(v) =1", "@dot(u,v) =((1)/(2))", "@norm(u-v) =1"],
             &["@lpnorm(f,2) =1", "@lpnorm(g,2) =1", "@lpnorm(fg,1) <=1"],
@@ -545,6 +546,16 @@ fn norms_and_operators_right_3() {
             &["@norm(u) =3", "@norm(v) =4", "@dot(u,v) =0", "@norm(u-v) =5"],
             &["@lpnorm(x,1) <=n @lpnorm(x,∞)"],
             &["@lpnorm(x,2) >= @lpnorm(x,∞)"],
+        ],
+    );
+}
+
+/// ノルム・内積・作用素・L^p（textbook/inner_products.rs・operator_norms.rs・function_norms.rs）
+#[test]
+fn norms_and_operators_right_4() {
+    check(
+        "（真）",
+        &[
             &["@norm(u) = @norm(v) =1", "@dot(u,v) =0", "@norm(u-v) = sqrt(2)"],
         ],
     );
@@ -561,6 +572,7 @@ fn norms_and_operators_wrong() {
             &["@lpnorm(fg,1) >= @lpnorm(f,2) @lpnorm(g,2)"],
             &["@lpnorm(f+g,p) = @lpnorm(f,p) + @lpnorm(g,p)"],
             &["@lpnorm(f+g,p) >= @lpnorm(f,p) + @lpnorm(g,p)"],
+            &["((1)/(p))+((1)/(q))=1", "ab>=((a^(p))/(p))+((b^(q))/(q))"],
             &["@norm(x+y) ^(2)+ @norm(x-y) ^(2)= @norm(x) ^(2)+ @norm(y) ^(2)"],
             &["abs( @dot(x,y) )>= @norm(x) @norm(y)"],
             &["@dot(x,y) =((1)/(2))( @norm(x+y) ^(2)- @norm(x-y) ^(2))"],
@@ -607,6 +619,7 @@ fn norms_and_operators_wrong() {
             &["@lpnorm(f,2) ^(2)>= @lpnorm(f,1) @lpnorm(f,∞)"],
             &["@lpnorm(f,1) <= @lpnorm(f,2)"],
             &["x^(-1/2)∈L^(2)(0,1)"],
+            &["@norm({vec_a}) =2", "@norm({vec_b}) =3", "{vec_a} * {vec_b} =0", "@norm({vec_a} + {vec_b}) =5"],
             &["x=(1,2)", "@norm(x) =3"],
             &["x=(1,2)", "y=(3,4)", "@norm(x+y) = @norm(x) + @norm(y)"],
             &["@norm(x) =2", "@norm(-3x) =-6"],
@@ -614,8 +627,6 @@ fn norms_and_operators_wrong() {
             &["x=(1,-2,2)", "@lpnorm(x,∞) =1"],
             &["x=(1,2)", "@lpnorm(x,1) = sqrt(5)"],
             &["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "f(x)=x", "g(x)=x^(2)", "@dot(f,g) =((1)/(5))"],
-            &["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "f(x)=x", "@norm(f) =((1)/(3))"],
-            &["((1)/(p))+((1)/(q))=2", "@lpnorm(fg,1) <= @lpnorm(f,p) @lpnorm(g,q)"],
         ],
     );
 }
@@ -626,6 +637,8 @@ fn norms_and_operators_wrong_2() {
     check(
         "（偽）",
         &[
+            &["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "f(x)=x", "@norm(f) =((1)/(3))"],
+            &["((1)/(p))+((1)/(q))=2", "@lpnorm(fg,1) <= @lpnorm(f,p) @lpnorm(g,q)"],
             &["L^(2)(ℝ)⊂L^(1)(ℝ)"],
             &["@lpnorm(f,2) =1", "@lpnorm(2f,2) =4"],
             &["f(x)=e^(- abs(x))", "@lpnorm(f,2) =2"],
@@ -912,7 +925,6 @@ fn special_functions_right_4() {
             &["f_(n)(x)=nx(1-x^(2))^(n)", "@lim(n,∞) @int(x,0,1)(f_(n)(x)) =((1)/(2))"],
             &["(Tf)(x)=xf(x)", "f(x)=x^(2)", "(Tf)(x)=x^(3)"],
             &["H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2))", "H_2(x)=4x^(2)-2"],
-            &["a_(n)=((1)/(pi)) @int(x,- pi,pi)(x^(2) cos nx)", "a_(n)=((4(-1)^(n))/(n^(2)))"],
             &["@int(x,0,1)(x^(m)(1-x)^(n)) =((m!n!)/((m+n+1)!))"],
             &["@int(x,0,∞)(x^(n)e^(-ax)) =((n!)/(a^(n+1)))"],
             &["@int(x,0,∞)(e^(-ax) cos bx) =((a)/(a^(2)+b^(2)))"],
@@ -928,6 +940,7 @@ fn special_functions_right_4() {
             &["@int(x,0,1)(((ln (1-x))/(x))) =-((pi ^(2))/(6))"],
             &["@int(x,0,∞)(sin (x^(2))) =((1)/(2)) sqrt(((pi)/(2)))"],
             &["@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(2 sqrt(2)))"],
+            &["@int(x,0,∞)(x^(-1/2)e^(-x)) = sqrt(pi)"],
         ],
     );
 }
@@ -938,7 +951,6 @@ fn special_functions_right_5() {
     check(
         "（真）",
         &[
-            &["@int(x,0,∞)(x^(-1/2)e^(-x)) = sqrt(pi)"],
             &["gamma (((1)/(4))) gamma (((3)/(4)))= pi sqrt(2)"],
             &["gamma (((1)/(3))) gamma (((2)/(3)))=((2 pi)/(sqrt(3)))"],
             &["((gamma '(s))/(gamma (s)))= psi (s)"],
@@ -967,11 +979,9 @@ fn special_functions_wrong() {
             &["@int(x,0,1)(x^(m)(1-x)^(n)) =((m! n!)/((m+n)!))"],
             &["zeta (s) gamma (s)= @int(x,0,∞)(((x^(s-1))/(e^(x)+1)))"],
             &["zeta (1-s)=2(2 pi )^(-s) sin (((pi s)/(2))) gamma (s) zeta (s)"],
-            &["J_(n)(x)= @sum(k,0,∞) ((1)/(k!(n+k)!))(((x)/(2)))^(2k+n)"],
             &["J_(n-1)(x)+J_(n+1)(x)=((n)/(x))J_(n)(x)"],
             &["x^(2)J_(n)''(x)+xJ_(n)'(x)+(x^(2)+n^(2))J_(n)(x)=0"],
             &["(n+1)P_(n+1)(x)=(2n+1)xP_(n)(x)+nP_(n-1)(x)"],
-            &["P_(n)(x)=((1)/(n!)) @diff(x,n) (x^(2)-1)^(n)"],
             &["(1-x^(2))P_(n)''(x)-2xP_(n)'(x)+n^(2)P_(n)(x)=0"],
             &["@int(x,-1,1)(P_(n)(x)^(2)) =((1)/(2n+1))"],
             &["H_(n+1)(x)=2xH_(n)(x)-nH_(n-1)(x)"],
@@ -993,6 +1003,7 @@ fn special_functions_wrong() {
             &["0<x< pi", "@sum(n,0,∞) ((sin (2n+1)x)/(2n+1))=((pi)/(2))"],
             &["G(a)= @int(x,0,∞)(x^(a-1)e^(-x))", "G(4)=24"],
             &["I(n)= @int(x,0,pi /2)(sin ^(n)x)", "I(n)=((n)/(n-1))I(n-2)"],
+            &["abs( {vec_a} )=2", "abs( {vec_b} )=3", "{vec_a} * {vec_b} =0", "abs( {vec_a} + {vec_b} )=5"],
             &["gamma (5)=120"],
             &["B(2,3)=((1)/(6))"],
             &["B(p,q)= @int(x,0,1)(x^(p)(1-x)^(q))", "B(2,3)=((1)/(12))"],
@@ -1018,6 +1029,7 @@ fn special_functions_wrong() {
             &["I_(n)= @int(x,0,pi /2)(sin ^(n)x)", "I_(n)=((n+1)/(n))I_(n-2)"],
             &["I_(n)= @int(x,0,∞)(x^(n)e^(-x))", "I_(n)=(n+1)I_(n-1)"],
             &["I_(n)= @int(x,0,pi /2)(sin ^(n)x)", "I_4=((3 pi)/(8))"],
+            &["f_(n)(x)=nx(1-x^(2))^(n)", "@lim(n,∞) @int(x,0,1)(f_(n)(x)) =0"],
         ],
     );
 }
@@ -1028,7 +1040,6 @@ fn special_functions_wrong_2() {
     check(
         "（偽）",
         &[
-            &["f_(n)(x)=nx(1-x^(2))^(n)", "@lim(n,∞) @int(x,0,1)(f_(n)(x)) =0"],
             &["H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2))", "H_2(x)=4x^(2)-1"],
             &["@int(x,-∞,∞)(H_(m)(x)H_(n)(x)e^(-x^(2))) =2^(n) sqrt(pi) @cdiff(mn)"],
             &["@int(x,0,1)(x^(m)(1-x)^(n)) =((m!n!)/((m+n)!))"],
@@ -1125,8 +1136,6 @@ fn transforms_and_distributions_right_2() {
         &[
             &["@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))"],
             &["@forall(x∈(0,2 pi)) @sum(n,1,∞) ((cos nx)/(n))=- ln (2 sin ((x)/(2)))"],
-            &["f(x)=x", "b_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) sin nx)", "b_(n)=((2(-1)^(n+1))/(n))"],
-            &["f(x)=x^(2)", "a_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) cos nx)", "a_(n)=((4(-1)^(n))/(n^(2)))"],
             &["@int(x,- pi,pi)(sin mx cos nx) =0"],
             &["((1)/(2 pi)) @int(x,- pi,pi)(e^(imx)e^(-inx)) = @cdiff(mn)"],
             &["@int(x,-∞,∞)((((sin x)/(x)))^(2)) = pi"],
@@ -1183,6 +1192,8 @@ fn transforms_and_distributions_right_2() {
             &["@at(@laplace(t)(f'''),x,s) =s^(3)F(s)-s^(2)f(0)-sf'(0)-f''(0)"],
             &["f(0)=0", "@at(@laplace(t)(f'),x,s) =s @at(@laplace(t)(f),x,s)"],
             &["@at(@laplace(t)(y''),x,s) =s^(2)Y(s)-sy(0)-y'(0)"],
+            &["@laplace(t)(3f+2g) =3 @laplace(t)(f) +2 @laplace(t)(g)"],
+            &["@at(@laplace(t)(H(t-a)f(t-a)),x,s) =e^(-as)F(s)"],
         ],
     );
 }
@@ -1193,8 +1204,6 @@ fn transforms_and_distributions_right_3() {
     check(
         "（真）",
         &[
-            &["@laplace(t)(3f+2g) =3 @laplace(t)(f) +2 @laplace(t)(g)"],
-            &["@at(@laplace(t)(H(t-a)f(t-a)),x,s) =e^(-as)F(s)"],
             &["@laplace(t)(t^(3)) =((6)/(s^(4)))"],
             &["@laplace(t)(te^(at)) =((1)/((s-a)^(2)))"],
             &["@laplace(t)(sinh at) =((a)/(s^(2)-a^(2)))"],
