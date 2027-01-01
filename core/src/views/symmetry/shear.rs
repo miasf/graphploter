@@ -107,7 +107,7 @@ fn read(source: &str, params: &Params) -> Option<Read> {
 /// 決めていない 1 文字を、どの数でもよい文字として読んだ正方行列（数 $c$ は $cI$）
 fn matrix(text: &str, params: &Params, size: Option<usize>) -> Option<EMat> {
     // 単位行列 I の大きさが、式からは決まらないことがある
-    let named = size.filter(|_| !known("I", params)).and_then(|n| replaced(text, "I", &unit(n)));
+    let named = size.and_then(|n| ["I", "E"].iter().filter(|v| !known(v, params)).try_fold(text.to_string(), |t, v| replaced(&t, v, &unit(n))));
     let text = named.as_deref().unwrap_or(text);
     let mut free: Vec<String> = Scan::new(text)?.names();
     // 名前を決めた行列 J の成分の、決めていない文字
@@ -125,7 +125,18 @@ fn matrix(text: &str, params: &Params, size: Option<usize>) -> Option<EMat> {
     match &t {
         Term::Matrix(r, c, _) if r == c && size.is_none_or(|n| n == *r) => EMat::of_term(&t),
         Term::Matrix(..) | Term::Tuple(_) => None,
+        // 行列と数の和のように、1 つの行列にまとまらなかった式を、数と読まない
+        c if has_matrix(c) => None,
         c => size.map(|n| scale(c, &EMat::identity(n))),
+    }
+}
+
+fn has_matrix(t: &Term) -> bool {
+    match t {
+        Term::Matrix(..) | Term::Tuple(_) | Term::List(_) => true,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(has_matrix),
+        Term::Pow(b, e) => has_matrix(b) || has_matrix(e),
+        _ => false,
     }
 }
 

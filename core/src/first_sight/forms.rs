@@ -11,7 +11,8 @@
 //! | 半径が文字の円板・球の上の積分を、極座標に | $\iiint_{x^2+y^2+z^2\le a^2}dxdydz$ |
 //! | $\tilde A$ を余因子行列に・$(\mathbf x,\mathbf y)$ を内積に | $A\tilde A=\lvert A\rvert E$ |
 //! | 条件の付いた座標の等式を、文字の等式に（図はそのまま） | $x+y=4,\ xy=1$ の下の $x^3+y^3=52$ |
-//! | $x=\frac1{\sqrt2-1}$ の下の $x^2-2x-1=0$ は、その値での等式 | 図はそのまま |
+//! | 座標と角を決めた行の下の等式に、その式を入れる | $x=\frac1{\sqrt2-1}$ の下の $x^2-2x-1=0$・$z=x^2+y^2,\ x=r\cos\theta,\ y=r\sin\theta$ の下の $z=r^2$ |
+//! | 右辺の ± を「または」に | $\lvert P\rvert=\pm1$ |
 //! | 比の条件を等式に | $x:y=2:3$ の下の $\frac{x+y}{x-y}=-5$ |
 //! | 積分の中の対称な式・平方根の和の分母（[`spelled`] が始めに書き直す） | $\int_0^\pi\frac{x\sin x}{1+\cos^2x}dx$ |
 //!
@@ -96,7 +97,7 @@ pub(crate) fn alternatives(src: &str, row: &str, params: &Params) -> Vec<Form> {
     if page.others.len() > 40 {
         return Vec::new();
     }
-    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, placed_coordinates, ratios, open_interval, same_set, given_logarithms, implied_logarithms];
+    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, placed_coordinates, plus_minus, ratios, open_interval, same_set, given_logarithms, implied_logarithms];
     WAYS.iter().filter_map(|w| w(&page)).collect()
 }
 
@@ -376,31 +377,58 @@ fn given_coordinates(page: &Page) -> Option<Form> {
     Some(Form { drawn: true, keep: true, ..page.form(lines, claim, "上の行の条件を満たす所では、いつでも成り立つ（真）") })
 }
 
-/// $x=\frac1{\sqrt2-1}$ と値を決めた行の下の、$x$ の等式 $x^2-2x-1=0$。$x=$ 数 の行は縦の直線も表すので、真のときだけ注に
+/// $x=\frac1{\sqrt2-1}$・$x=r\cos\theta$ と座標（か角 $\theta$）を決めた行の下の等式 $x^2-2x-1=0$・$z=r^2$ に、その式を入れた文。
+/// $x=$ 数 の行は縦の直線も表すので、図の行には真のときだけ注に
 fn placed_coordinates(page: &Page) -> Option<Form> {
+    const PLACED: [&str; 4] = ["x", "y", "z", "theta"];
+    let plain = |t: &str| !t.contains(['<', '>', '≤', '≥', '≠', ',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '\'', '@', '_', '[']);
     let row = page.row;
-    if row.matches('=').count() != 1 || row.contains(['<', '>', '≤', '≥', '≠', ',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '\'', '@', '{', '_']) {
+    let placed = |t: &str| names(t).into_iter().filter(|n| PLACED.contains(&n.as_str())).collect::<Vec<_>>();
+    let own = placed(row);
+    if row.matches('=').count() != 1 || !plain(row) || own.is_empty() {
         return None;
     }
-    let own = names(row);
-    if own != ["x"] || row.split_once('=').is_some_and(|(l, _)| single(l).is_some()) {
-        return None;
-    }
-    let mut value = None;
+    let mut values: Vec<(String, String)> = Vec::new();
+    let mut rest = Vec::new();
     for l in &page.others {
-        if !names(l).iter().any(|n| n == "x") {
-            continue;
-        }
-        let (h, v) = l.split_once('=')?;
-        if single(h)? != "x" || number(v).is_none() || value.replace(v.trim()).is_some() {
-            return None;
+        let found = l.split_once('=').filter(|(h, r)| plain(r) && !r.contains('=') && single(h).is_some_and(|n| PLACED.contains(&n.as_str())));
+        match found {
+            Some((h, r)) => {
+                let n = single(h)?;
+                // 2 度決めた座標・自分で決まる座標
+                if values.iter().any(|v| v.0 == n) || names(r).contains(&n) {
+                    return None;
+                }
+                values.push((n, r.trim().to_string()));
+            }
+            // 座標のほかの条件があれば、値だけでは決まらない
+            None if !placed(l).is_empty() => return None,
+            None => rest.push(l.to_string()),
         }
     }
-    let value = value?;
-    let letter = page.fresh(&["a", "b", "s", "t"])?;
-    let line = format!("{letter}={value}");
-    let claim = renamed(row, &|n| (n == "x").then(|| letter.clone()))?;
-    Some(Form { drawn: true, keep: true, ..page.form(vec![line], claim, "上の行の x の値で成り立つ（真）") })
+    // y=x² は、y を決める行（曲線）
+    let head = row.split_once('=').and_then(|(l, _)| single(l));
+    if values.is_empty() || head.is_some_and(|n| PLACED.contains(&n.as_str()) && !values.iter().any(|v| v.0 == n)) {
+        return None;
+    }
+    let mut claim = row.to_string();
+    for _ in 0..PLACED.len() {
+        claim = renamed(&claim, &|n| values.iter().find(|v| v.0 == n).map(|v| format!("({})", v.1)))?;
+    }
+    if !placed(&claim).iter().all(|n| n == "theta") || claim.len() > 2000 {
+        return None;
+    }
+    Some(Form { drawn: true, keep: true, either: true, ..page.form(rest, claim, "上の行の値を入れると成り立つ（真）") })
+}
+
+/// 右辺が ± の、座標の無い等式 $\lvert P\rvert=\pm1$ を「または」の文に
+fn plus_minus(page: &Page) -> Option<Form> {
+    let (l, r) = page.row.split_once('=')?;
+    let r = r.trim().strip_prefix('±')?;
+    if page.row.matches(['±', '=']).count() != 2 || page.row.contains(['⇒', '⇔', ',', ';', '⦃']) || !page.row.contains(|c: char| c.is_ascii_uppercase()) {
+        return None;
+    }
+    Some(Form { either: true, ..page.form(page.lines(), format!("({l}={r})∨({l}=-({r}))"), "") })
 }
 
 /// 数の組 $A=(0,1)$ を、閉包・内部を取る行 $\overline A=[0,1]$ では開区間に（組には閉包が無い）

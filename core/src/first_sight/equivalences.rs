@@ -44,7 +44,7 @@ fn atom(l: &Expr, r: &Expr, rel: Option<Rel>, params: &Params) -> Option<Side> {
     let gap = sub(term(l)?, term(r)?);
     // $\ln x$ のある式は $x>0$ でだけ値があるので、$x$ を正として対数を分けられる
     let positive = needs.iter().any(|n| matches!(n, Need::Positive(t) if *t == Term::Sym(X.into())));
-    let logs = || positive && expand_log(&gap, &Assumptions::new().with(X, Props::POSITIVE)).is_zero();
+    let logs = || positive && crate::limits_state::shown_zero(&expand_log(&gap, &Assumptions::new().with(X, Props::POSITIVE)));
     let same = gap.is_zero() || logs();
     Some(Side::Is(Atom { gap, rel, needs, same }))
 }
@@ -165,6 +165,25 @@ fn judged(line: &str, params: &Params) -> Option<Option<Against>> {
         }
     }
     Some(None)
+}
+
+/// 対数の恒等式 $\log_2(4x)=\log_2x+2$・$f(x)=\log_3x$ の下の $f(9x)=f(x)+2$ の注（$\log x$ のある式は $x>0$ でだけ値がある）
+pub(super) fn logarithms(line: &str, params: &Params) -> Option<String> {
+    if line.contains(['@', ';', '⦃', '⟦', '∈', '∣', '\'', '_', '…', '∞', '¬', ',']) && !line.contains("@logbase(") || line.matches('=').count() != 1 || params.contains_key(X) {
+        return None;
+    }
+    let names = crate::expand::names();
+    let (l, r) = line.split_once('=')?;
+    let read = |t: &str| crate::parser::parse_with(t.trim(), &names).ok();
+    let (l, r) = (read(l)?, read(r)?);
+    let mut used = Vec::new();
+    [&l, &r].iter().for_each(|e| e.collect_vars(&mut used));
+    used.retain(|n| !crate::expand::is_defined(n));
+    if matches!(l, Expr::Var(_)) || !used.iter().all(|n| n == X) || !l.uses_var(X) || !r.uses_var(X) || crate::expand::definition_line(&l).is_some() {
+        return None;
+    }
+    let Side::Is(a) = crate::exact::with_work_limit(DEFAULT_WORK / 5, || atom(&l, &r, Some(Rel::Eq), params)).0? else { return None };
+    (a.same && a.needs.iter().any(|n| matches!(n, Need::Positive(_)))).then(|| "両辺が決まるどの x でも等しい（真）。恒等式です".into())
 }
 
 /// 図を描いた $x$ の同値・「ならば」の行に添える注

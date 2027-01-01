@@ -97,6 +97,19 @@ fn sides(v: &Values) -> Vec<[Term; 3]> {
     Vec::new()
 }
 
+/// 主張に出る 1 つの値だけが、上の行から決まるとき: 3 つ目の角・外接円の半径
+fn partial(v: &Values, used: &[String]) -> Option<(&'static str, Term)> {
+    let [n] = used else { return None };
+    if let Some(k) = ANGLES.iter().position(|m| m == n) {
+        let (Some(p), Some(q)) = (&v[3 + (k + 1) % 3], &v[3 + (k + 2) % 3]) else { return None };
+        return Some((ANGLES[k], sub(pi(), add(vec![p.clone(), q.clone()]))));
+    }
+    if n != "R" {
+        return None;
+    }
+    (0..3).find_map(|k| Some(("R", div(v[k].clone()?, mul(vec![Term::int(2), sin(v[k + 3].as_ref()?)])))))
+}
+
 /// 辺から、ほかの値
 fn value(n: &str, s: &[Term; 3]) -> Option<Term> {
     if let Some(k) = SIDES.iter().position(|m| *m == n) {
@@ -158,6 +171,12 @@ pub(super) fn verdict(line: &str, above: &[&str], params: &Params) -> Option<boo
     let worked = || {
         if given.iter().flatten().any(|t| !positive(t)) || given.iter().filter(|t| t.is_some()).count() > 5 {
             return None;
+        }
+        // 三角形の全体は決まらなくても、角 2 つで残りの角、向かい合う辺と角で R は決まる
+        if let Some((n, v)) = partial(&given, &used) {
+            let put = |t: &Term| subst(t, n, &v);
+            let (p, q) = (put(&read(l)?), put(&read(r)?));
+            return Some(sign(&sub(p, q))? == 0);
         }
         let found = sides(&given);
         let mut told: Vec<bool> = Vec::new();
@@ -233,6 +252,10 @@ mod tests {
         let two = ["a=1", "b=sqrt(3)", "A=30^(°)"];
         assert_eq!(say(&two, "c=1"), None);
         assert_eq!(say(&two, "c=3"), Some(false));
+        // 三角形の全体は決まらないが、決まる値
+        assert_eq!(say(&["A=45^(°)", "B=60^(°)"], "C=75^(°)"), Some(true));
+        assert_eq!(say(&["A=30^(°)", "a=5"], "R=5"), Some(true));
+        assert_eq!(say(&["A=30^(°)", "a=5"], "R=10"), Some(false));
         // 決まらない・三角形にならない・△ の行が無い
         assert_eq!(say(&["a=3"], "b=4"), None);
         assert_eq!(say(&["a=1", "b=2", "c=5"], "A=30^(°)"), None);

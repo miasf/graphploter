@@ -247,6 +247,22 @@ pub(crate) fn assumes(line: &str, name: &str) -> bool {
     shapes.contains(&t)
 }
 
+/// 宣言の文字の、行列式・跡・階数の値を決める条件の行 $\lvert A\rvert=2$・$\operatorname{tr}A=0$・$\lvert A\rvert\ne0$（右辺は数だけ）
+fn scalar_condition(line: &str, letters: &[Letter]) -> bool {
+    let t = line.trim();
+    let head = ["abs(", "@det", "@tr", "@rank"].iter().any(|w| t.starts_with(w));
+    if !head || t.contains(['⇒', '⇔', '∧', '∨', ',', ';']) {
+        return false;
+    }
+    let Some(s) = Scan::new(t) else { return false };
+    let signs: Vec<usize> = (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Rel(_) | Tok::Sym('≠')))).collect();
+    let [k] = signs[..] else { return false };
+    let (left, right) = (s.until(k), s.from(k + 1));
+    let names = |t: &str| Scan::new(t).map(|s| s.names()).unwrap_or_default();
+    let own = names(&left);
+    names(&right).is_empty() && !own.is_empty() && own.iter().all(|n| letters.iter().any(|l| l.name == *n))
+}
+
 /// 宣言の行の、正方行列ごとの大きさと、群に入る条件（成分が実数のときだけ）
 pub(crate) fn conditions(line: &str) -> Option<Vec<(String, Vec<String>)>> {
     // O(3) だけの行も
@@ -425,7 +441,10 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         }
         // 等式の条件 AB=BA・A²=A もある文（textbook/matrix_rules.rs）。開く定義の行 S=A+B は条件に数えない
         let only = lines.iter().any(|l| l.trim() != own && !l.contains('∈') && !letters.iter().any(|x| assumes(l, &x.name)) && !crate::generic::left_name(l).is_some_and(|n| made.contains_key(&n)));
-        if let Some((text, notes)) = only.then(|| crate::textbook::matrix_rules::under(&lines, own, params)).flatten() {
+        // 大きさの決まった行列の |A|=0・tr A=0 の下の文は、文字の行列の計算で決まらなければ、成分の計算へ
+        let by_parts = lines.iter().any(|l| l.trim() != own && scalar_condition(l, &letters)) && letters.iter().all(|l| matches!(l.space.as_str(), "M_2(ℝ)" | "M_3(ℝ)"));
+        let open = |t: &str| crate::derivatives::answered(t).is_some_and(|a| a.kind.contains("決められません"));
+        if let Some((text, notes)) = only.then(|| crate::textbook::matrix_rules::under(&lines, own, params)).flatten().filter(|(t, _)| !(by_parts && open(t))) {
             crate::derivatives::ahead::note(&text, notes);
             *row = text;
             continue;
@@ -433,14 +452,26 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         let own = &curves.iter().try_fold(own.clone(), |t, c| undeclared::applied(&t, c)).unwrap_or_else(|| own.clone());
         let Some(text) = made.iter().try_fold(own.clone(), |t, (n, v)| replaced(&t, n, &format!("({v})"))) else { continue };
         let used: Vec<&Letter> = letters.iter().filter(|l| uses(&text, &l.name)).collect();
-        if let Some(l) = used.iter().find(|l| assumes(own, &l.name)) {
+        // |A|=0・tr A=0 の下の A²=O は、仮定でなく主張
+        let premised = by_parts && lines.iter().take_while(|l| l.trim() != own).any(|l| scalar_condition(l, &letters));
+        if let Some(l) = used.iter().find(|l| !premised && assumes(own, &l.name)) {
             ASSUMED.with(|a| *a.borrow_mut() = Some((own.clone(), crate::expand::screen_name(&l.name).to_string())));
             continue;
         }
         if used.is_empty() {
             continue;
         }
+        // |A|=2 の行は、下の行の条件。群から選んだ A∈SO(n) の det A=1・式の det(AB−BA)=0 は主張
+        let bare: String = own.chars().filter(|c| !matches!(c, ' ' | '(' | ')')).collect();
+        let bare = bare.split(['=', '≠', '<', '>']).next().unwrap_or_default().trim_start_matches("abs").trim_start_matches("@det").trim_start_matches("@tr");
+        let alone = matches!(used.as_slice(), [l] if l.group.is_none() && l.name == bare);
+        if alone && scalar_condition(own, &letters) && !lines.iter().take_while(|l| l.trim() != own).any(|l| scalar_condition(l, &letters) || used.iter().any(|x| assumes(l, &x.name))) {
+            ASSUMED.with(|a| *a.borrow_mut() = Some((own.clone(), used.iter().map(|l| crate::expand::screen_name(&l.name).to_string()).collect::<Vec<_>>().join("、"))));
+            continue;
+        }
         let mut assumed: Vec<String> = lines.iter().filter(|l| l.trim() != own && used.iter().any(|x| assumes(l, &x.name))).map(|l| l.trim().to_string()).collect();
+        // 上の行の |A|=2・tr A=0
+        assumed.extend(lines.iter().take_while(|l| l.trim() != own).filter(|l| scalar_condition(l, &letters) && used.iter().any(|x| uses(l, &x.name))).map(|l| l.trim().to_string()));
         if let Some(l) = used.iter().find(|l| l.field != 'ℝ') {
             // 成分の分数式の等式 1 つだけは、実数で調べれば足りる
             if !Scan::new(&text).is_some_and(|s| plain_operators(&s)) || !assumed.is_empty() {
