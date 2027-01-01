@@ -523,6 +523,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   const t = text.trim()
   // 文の定義 P(r) :⇔ r > 0（文書 31 の LF4）の r も座標ではない
   if (t === '' || t.startsWith('(') || !/[=<>≤≥]/.test(t) || statementName(t)) return null
+  // 番号の付いた座標 x_i と並ぶ r は、原点からの距離（core/src/any_tensor.rs）: ∂_ir=x_i/r・r=√(x_kx_k)・n_i=x_i/r
+  if (/@diff\(\s*(?:[i-n]|\{?(?:mu|nu)\}?)\s*\)|(?<![A-Za-z{])x_\(([a-z])\)\s*x_\(\1\)|^[a-z]_\(([a-z])\)\s*=.*(?<![A-Za-z{])x_\(\2\)/.test(t)) return null
   // 剰余環の元に付けた名前 θ=[x]（valueDefs.ts の `classElement`）
   if (/^(?:theta|phi|rho)\s*=\s*@gauss\([^()]*\)$/.test(t)) return null
   // 複素積分の経路 |z|=r の r は、円の半径の文字

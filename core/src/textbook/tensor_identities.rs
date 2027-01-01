@@ -15,7 +15,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> bool {
     let mut whole = !rows.is_empty();
     for row in rows.iter_mut() {
         let own = row.trim().to_string();
-        if own.len() > LONGEST || !own.contains('=') || answered(&own).is_some() {
+        if own.len() > LONGEST || !own.contains(['=', '∈']) || answered(&own).is_some() {
             whole = false;
             continue;
         }

@@ -460,6 +460,8 @@ struct Above {
     /// α∈Ω^p(M) で決めた次数（数か、次数の文字）
     degrees: BTreeMap<String, String>,
     notes: Vec<String>,
+    /// `more` の、上の行の番号
+    from: Vec<usize>,
     used: Vec<String>,
 }
 
@@ -673,6 +675,13 @@ fn ours(u: &Uses, sides: &[Node], above: &Above) -> bool {
     let bent = !above.turns.is_empty();
     // 上下に 1 度ずつ出るギリシャ文字の番号 p_μp^μ
     let mut paired = false;
+    // 両辺とも番号 μ の 4 元ベクトル p_μ=mu_μ
+    let fourth = |n: &Node| {
+        let mut hit = false;
+        visit(n, &mut |x| hit |= matches!(x, Node::Sym(_, s) if s.len() == 1 && matches!(s[0].name.as_str(), "mu" | "nu")));
+        hit
+    };
+    paired |= sides.iter().all(fourth);
     sides.iter().for_each(|n| visit(n, &mut |x| {
         if let Node::Term(v) = x {
             let slots: Vec<&Slot> = v.iter().filter_map(|x| if let Node::Sym(_, s) = &x.1 { Some(s) } else { None }).flatten().filter(|s| greek(&s.name)).collect();
@@ -824,6 +833,7 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
         }
     }));
     let mut rows = vec![own];
+    let mut places = Vec::new();
     let mut ab = Above::default();
     let parsed: Vec<(usize, Option<Vec<Node>>)> = above.iter().enumerate().filter(|(_, l)| l.trim() != row.trim()).map(|(k, l)| (k, if l.contains("[[") { None } else { read::sides(l, &mut count) })).collect();
     let mut taken: BTreeSet<usize> = BTreeSet::new();
@@ -846,6 +856,7 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
                         taken.insert(*k);
                         need.extend(names);
                         rows.push(v.clone());
+                        places.push(*k);
                         ab.used.extend(heads(line));
                     }
                 }
@@ -887,8 +898,12 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
     determinants(&mut rows[0]);
     let arrows: BTreeSet<String> = std::iter::once(&row).chain(above).flat_map(|r| r.split("{vec_").skip(1).filter_map(|t| t.split_once('}')).map(|t| t.0.to_string())).collect();
     let mut own = rows.remove(0);
-    for v in rows {
+    for (v, k) in rows.into_iter().zip(places) {
+        let before = ab.more.len();
         ab.take(v)?;
+        if ab.more.len() > before {
+            ab.from.push(k);
+        }
     }
     // 座標で決めた形式 η=u²dv と、番号 1 つの数列 ε_n=1/n の 12 番 ε_12
     let mut valued = false;
@@ -1533,7 +1548,10 @@ fn condition(case: &Case) -> bool {
     let names = names_of(&case.sides);
     let ranked = names.iter().any(|x| x.1 >= 2);
     let loose = names.iter().any(|x| x.1 == 0 && matches!(case.set.roles.get(&x.0), Some(Role::Scalar)) && !steady_letter(&x.0) && x.0 != "p");
-    (geometric || ranked) && !loose
+    // 4 元ベクトルの行 p_μ=mu_μ・u_μu^μ=−1
+    let mut spacetime = false;
+    case.sides.iter().for_each(|n| visit(n, &mut |x| spacetime |= matches!(x, Node::Sym(_, s) if s.iter().any(|s| matches!(s.name.as_str(), "mu" | "nu" | "rho" | "sigma" | "lambda")))));
+    (geometric || ranked) && !loose || spacetime
 }
 
 /// 番号の文字・符号・掛ける順を忘れた形
@@ -1654,6 +1672,31 @@ fn on_chart(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option
 
 /// 行の答え。`above` は上の行、`decided` は値の決まっている名前（スライダーなど）か
 pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<Told> {
+    if let Some((names, degree)) = declared(row).filter(|_| !row.contains('=')) {
+        // α∈Ω^1(M)。中身を決めた ω なら、確かめる主張（views/closed_forms.rs）
+        let open = names.iter().all(|n| (greek(n) || n.chars().count() == 1) && !decided(n) && !above.iter().any(|l| l.contains('=') && heads(l).contains(n)));
+        return (open && !names.is_empty()).then(|| Told { kind: format!("{} は {degree} 次の微分形式です（次数の宣言）", names.iter().map(|n| screen(n)).collect::<Vec<_>>().join("・")), notes: Vec::new(), names: Vec::new() });
+    }
+    let chart = above.iter().any(|l| metric_line(l));
+    let mut from = Vec::new();
+    let first = attempt(row, above, decided, &mut from);
+    // 上の行が「どれでも成り立つ」という主張なら、条件には使わない（偽の主張を条件にすると、偽の行まで真になる）
+    let asked: Vec<usize> = if !chart { from } else if first.is_none() && row.contains('=') && read::sides(row, &mut 0).is_some() { (0..above.len()).filter(|k| !metric_line(above[*k])).collect() } else { Vec::new() };
+    let mut kept: Vec<&str> = Vec::new();
+    for (k, l) in above.iter().enumerate() {
+        let told = |above: &[&str]| attempt(l, above, decided, &mut Vec::new()).is_some_and(|t| t.kind.starts_with("成り立"));
+        // 計量の無い行は、その行だけで主張と分かるときか、出る名前が全部、上の行で決めた名前のとき（D_{kk}=0 は D への条件）
+        let settled = || read::sides(l, &mut 0).is_some_and(|v| names_of(&v).iter().filter(|x| !determined(&x.0, x.1)).all(|x| kept.iter().any(|k| k.contains('=') && heads(k).first() == Some(&x.0))));
+        let claim = asked.contains(&k) && l.trim() != row.trim() && if chart || settled() { told(&kept) } else { told(&[]) };
+        if !claim {
+            kept.push(l);
+        }
+    }
+    if kept.len() == above.len() { first } else { attempt(row, &kept, decided, &mut Vec::new()) }
+}
+
+/// 上の行を全部条件として、行を読む。`from` は、名前の決め方でない条件に使った行の番号
+fn attempt(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool, from: &mut Vec<usize>) -> Option<Told> {
     if above.iter().any(|l| metric_line(l)) {
         return on_chart(row, above, decided);
     }
@@ -1671,6 +1714,7 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
         }
     }
     let (case, ab) = case(row, above, decided)?;
+    from.clone_from(&ab.from);
     // 曲率と並べて書いた K は、2 次元のガウス曲率（成り立つときだけ言う）
     let names = names_of(&case.sides);
     if case.set.mode == Mode::Curved && !decided("K") && names.contains(&("K".to_string(), 0)) && !ab.given.contains_key(&("K".into(), 0)) && names.iter().any(|x| x.0 == "R") && !ab.given.keys().any(|k| k.0 == "R") {

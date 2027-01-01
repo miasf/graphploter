@@ -700,3 +700,10 @@
 直交座標	真	@cdiff(ij)@cdiff(ij)=n
 上の行の条件	真	{p_mu} =2 {u_mu} ; {u_mu} u^(mu)=-1 ; {p_mu} p^(mu)=-4
 上の行の条件	真	{p_mu} =c {u_mu} ; {u_mu} u^(mu)=-1 ; {p_mu} p^(mu)=-c^(2)
+微分形式	偽	{cal_L}_(fX) {omega} =f {cal_L}_(X) {omega} ; {cal_L}_(fX) {omega} =f {cal_L}_(X) {omega}-df∧{iota}_(X){omega}
+微分形式	真	{cal_L}_(fX) {omega} =f {cal_L}_(X) {omega} ; {cal_L}_(fX) {omega} =f {cal_L}_(X) {omega}+df∧{iota}_(X){omega}
+計量と曲率	真	ds^(2)=-A(r)dt^(2)+B(r)dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(rt)^(t)=((A'(r))/(2A(r))) ; {Gamma}_(rr)^(r)=((B'(r))/(2B(r)))
+計量と曲率	偽	ds^(2)=-A(r)dt^(2)+B(r)dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(rt)^(t)=((A'(r))/(A(r))) ; {Gamma}_(rr)^(r)=((B'(r))/(B(r)))
+直交座標	条件	{p_mu} =m {u_mu}
+直交座標	条件	{u_mu} u^(mu)=-1
+上の行の条件	真	@diff(i) v_(i)=0 ; @diff(i)(f v_(i))=v_(i)@diff(i)f
