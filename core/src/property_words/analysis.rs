@@ -705,6 +705,11 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
             let body = sheet.row(v).filter(|b| clean(b) && !Scan::new(b).is_some_and(|b| b.uses(v).next().is_some()));
             if let Some(Kind::Function(args)) = body.as_ref().map(|b| sheet.kind(b)) {
                 let own: Vec<&String> = args.iter().filter(|a| matches!(a.as_str(), "x" | "t" | "s")).collect();
+                // z=ye^{x^2} の y の動き方を決める行 y'=… があれば、y は z のグラフの変数でなく x の関数（textbook/motions.rs）
+                let moved = args.iter().filter(|a| !own.contains(a)).any(|a| sheet.page.lines.iter().any(|l| l.trim() != t.trim() && Scan::new(l).is_some_and(|s| s.uses(a).any(|k| s.tok(k + 1) == Some(&Tok::Prime)))));
+                if moved {
+                    continue;
+                }
                 if let ([x], Some(body)) = (own.as_slice(), body) {
                     graph = Some((v.clone(), Func { args: vec![x.to_string()], name: None, body }));
                 }

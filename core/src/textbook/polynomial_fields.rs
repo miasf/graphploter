@@ -180,14 +180,14 @@ pub(super) fn counterexample(ring: &Ring, laws: &[Term], gaps: &[Term], params: 
                 let t = add(shapes.iter().enumerate().map(|(k, p)| mul(std::iter::once(Term::Num(v[f * shapes.len() + k].clone())).chain(ring.axes.iter().zip(p).map(|(a, e)| pow(Term::Sym(a.clone()), Term::int(i64::from(*e))))).collect())).collect());
                 crate::exact::plain::text(&t)
             };
-            let mut shown: Vec<String> = constants.iter().filter(|c| !params.contains_key(&c.0)).map(|(n, v)| Some(format!("{} = {}", crate::expand::screen_name(n), crate::exact::plain::text(v)?))).collect::<Option<_>>()?;
+            let mut shown: Vec<String> = constants.iter().filter(|c| !params.contains_key(&c.0)).map(|(n, v)| Some(format!("{} = {}", super::motions::face(n), crate::exact::plain::text(v)?))).collect::<Option<_>>()?;
             let mut done: Vec<&String> = Vec::new();
             for (name, _) in &functions {
                 if done.contains(&name) {
                     continue;
                 }
                 done.push(name);
-                let face = crate::expand::screen_name(name);
+                let face = super::motions::face(name);
                 if ring.vectors.contains(name) {
                     let parts: Vec<String> = (0..if ring.flat { 2 } else { 3 }).map(|k| match functions.iter().position(|f| f.0 == *name && f.1 == k) {
                         Some(f) => polynomial(f),

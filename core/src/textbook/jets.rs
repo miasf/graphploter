@@ -15,7 +15,7 @@ use crate::exact::diff::diff;
 use crate::exact::solve::collect_syms;
 use crate::exact::term::{add, call, mul, neg, pow, sub, Term};
 use crate::exact::vanish;
-use crate::parser::{BinOp, Expr};
+use crate::parser::{BinOp, Expr, Formula, Rel};
 
 /// 1 変数の関数の、どれでもよい引数
 const GENERIC: &str = "#a";
@@ -247,6 +247,22 @@ impl<'a> Ring<'a> {
         self.outers.borrow().iter().find(|j| j.symbol == symbol).cloned()
     }
 
+    /// 条件を入れずに計算した値 `v`（`plain` の中の値）に、条件の行で書き直す導関数があるか
+    pub fn rewrites(&self, plain: &Ring, v: &Val) -> bool {
+        let terms: Vec<&Term> = match v {
+            S(t) => vec![t],
+            V(t) => t.iter().collect(),
+            M(_, _, t) => t.iter().collect(),
+        };
+        let rules = self.rules.borrow();
+        terms.iter().flat_map(|t| symbols(t)).filter_map(|s| plain.jet_of(&s)).any(|j| rules.iter().any(|r| r.name == j.name && r.part == j.part && r.order.iter().zip(&j.order).all(|(a, b)| a <= b)))
+    }
+
+    /// 値の間の関係（$|\mathbf u|=1$）を条件にしたか
+    pub fn relates(&self) -> bool {
+        self.related.get()
+    }
+
     /// 関数ごとに、条件が 2 つ以上あるか、値そのものを決める条件か（初期値を自由に選べるとは言えない）
     pub fn tangled(&self) -> bool {
         let rules = self.rules.borrow();
@@ -311,6 +327,23 @@ impl<'a> Ring<'a> {
         let symbol = format!("fǀj{}", digits(jets.len()));
         jets.push(Jet { name: name.into(), part, order: order.to_vec(), symbol: symbol.clone() });
         Term::Sym(symbol)
+    }
+
+    /// 場の値を決める条件 $f=\nabla\cdot\mathbf F$ を、逆向きに（いちばん高い導関数を $f$ で）入れた式
+    pub fn turned(&self, t: &Term) -> Option<Term> {
+        let rules: Vec<(String, usize, Vec<u8>, Term)> = self.rules.borrow().iter().filter(|r| r.order.iter().all(|o| *o == 0)).map(|r| (r.name.clone(), r.part, r.order.clone(), r.to.clone())).collect();
+        let mut now = t.clone();
+        for (name, part, order, to) in rules {
+            let top = symbols(&to).into_iter().filter_map(|s| self.jet_of(&s)).max_by_key(|j| (j.order.iter().sum::<u8>(), j.order.clone()))?.symbol;
+            let c = expanded(&diff(&to, &top).ok()?);
+            let rest = expanded(&crate::exact::diff::subst_checked(&to, &top, &Term::zero()).ok()?);
+            if c.is_zero() || [&c, &rest].iter().any(|t| symbols(t).contains(&top)) {
+                return None;
+            }
+            let value = mul(vec![sub(self.letter(&name, part, &order), rest), inverse(c)]);
+            now = expanded(&crate::exact::diff::subst_checked(&now, &top, &value).ok()?);
+        }
+        Some(now)
     }
 
     /// 導関数。条件の行で決まるものは、書き直した式
@@ -405,7 +438,7 @@ impl<'a> Ring<'a> {
 
     /// まだ積分の残る式か（文字の値で 0 でないとは言えない）
     pub fn unsummed(&self, t: &Term) -> bool {
-        symbols(t).iter().any(|s| self.kernel_of(s).is_some())
+        symbols(t).iter().any(|s| self.kernel_of(s).is_some() || self.outer_of(s).is_some_and(|o| self.primitives.borrow().iter().any(|p| p.0 == o.name && !symbols(&p.2).iter().any(|s| self.outer_of(s).is_some() || self.jet_of(s).is_some()))))
     }
 
     /// 端の同じ積分の 1 次式を 1 つの積分にまとめ、中身が 0 なら消す
@@ -780,6 +813,13 @@ impl<'a> Ring<'a> {
         })
     }
 
+    /// 決めていない動く関数 f(x) の値が、合成 h(f(x)) や積分の中にでもあるか（点を入れると、別の点での値になる）
+    fn mobile(&self, t: &Term) -> bool {
+        symbols(t).iter().any(|s| {
+            self.jet_of(s).is_some() || self.outer_of(s).is_some_and(|o| o.args.iter().any(|a| self.mobile(a))) || self.kernel_of(s).is_some_and(|k| [&k.lo, &k.hi, &k.body].iter().any(|t| self.mobile(t)))
+        })
+    }
+
     fn applied(&self, name: &str, primes: u8, args: &[Expr]) -> Option<Val> {
         if name == POISSON {
             let [a, b] = args else { return None };
@@ -802,8 +842,9 @@ impl<'a> Ring<'a> {
             if g.args.is_empty() && args.len() == 1 && self.axes.len() == 1 && primes == 0 {
                 let S(at) = self.eval(&args[0])? else { return self.field_at(name, &args[0]) };
                 let body = self.name(name)?;
+                let still = at == Term::Sym(self.axes[0].clone());
                 let with = [(self.axes[0].clone(), at)];
-                return self.map(body, |t| self.put(t, &with));
+                return self.map(body, |t| (still || !self.mobile(t)).then(|| self.put(t, &with)).flatten());
             }
             // F(r(t)): ベクトル 1 つを、成分の引数に
             if g.args.len() != args.len() && args.len() == 1 && g.args.len() < 4 {
@@ -833,7 +874,7 @@ impl<'a> Ring<'a> {
             }
             // 点を入れた後の、動く関数 f(x) の導関数は読まない
             let bound: Vec<&String> = g.args.iter().filter(|a| self.axes.contains(a)).collect();
-            let fixed = |t: &Term| bound.is_empty() || !symbols(t).iter().any(|s| self.jet_of(s).is_some());
+            let fixed = |t: &Term| bound.is_empty() || !self.mobile(t);
             return self.map(body, |t| fixed(t).then(|| self.put(t, &with)).flatten());
         }
         if moving {
@@ -964,7 +1005,20 @@ impl<'a> Ring<'a> {
                     [Expr::Num(n)] if (1.0..=6.0).contains(n) && n.fract() == 0.0 => *n as u8,
                     _ => return None,
                 };
-                self.by(self.eval(body)?, var, times)?
+                let v = self.eval(body)?;
+                // dv/dx（v も x も t で動く）は v'/x'。∂L/∂x も同じ書き方で来るので、速さ v=x' そのもののときだけ
+                if args.is_empty() && self.axes.len() == 1 && self.scalars.contains(var) {
+                    let moved = |t: &Term| matches!(t, Term::Sym(s) if self.jet_of(s).is_some_and(|j| j.name == *var && j.order[0] > 0));
+                    if matches!(&v, S(t) if moved(t)) {
+                        let S(pace) = self.by(self.name(var)?, &self.axes[0], 1)? else { return None };
+                        if pace.is_zero() {
+                            return None;
+                        }
+                        self.divided.borrow_mut().push(pace.clone());
+                        return self.map(self.by(v, &self.axes[0], 1)?, |t| Some(mul(vec![t.clone(), inverse(pace.clone())])));
+                    }
+                }
+                self.by(v, var, times)?
             }
             Expr::Binder { op, var, args, body } if op == "int" => self.integral(var, args, body)?,
             // r × m v は r × (m v)
@@ -981,6 +1035,7 @@ impl<'a> Ring<'a> {
                 let (a, b) = (self.eval(a)?, self.eval(b)?);
                 match (op, a, b) {
                     (BinOp::Add, S(a), S(b)) => S(add(vec![a, b])),
+                    (BinOp::Add, S(a), V(b)) if a.is_zero() => V(b),
                     (BinOp::Sub, S(a), S(b)) => S(sub(a, b)),
                     (BinOp::Add, V(a), V(b)) => V([0, 1, 2].map(|k| add(vec![a[k].clone(), b[k].clone()]))),
                     (BinOp::Sub, V(a), V(b)) => V([0, 1, 2].map(|k| sub(a[k].clone(), b[k].clone()))),
@@ -1034,8 +1089,21 @@ impl<'a> Ring<'a> {
                     let (var, less) = self.split.borrow().clone()?;
                     let here = self.axes.first()?;
                     let holds = |c: &Expr| -> Option<bool> {
-                        let Expr::Op { op, args } = c else { return None };
-                        let sign = op.strip_prefix("rel:")?;
+                        // 括弧を付けた条件 (x ≤ s) は、論理式で来る
+                        let (sign, args) = match c {
+                            Expr::Op { op, args } => (op.strip_prefix("rel:")?, args),
+                            Expr::Cond(f) => match &**f {
+                                Formula::Chain(c) => match c.rels.as_slice() {
+                                    [Rel::Lt] => ("<", &c.exprs),
+                                    [Rel::Le] => ("≤", &c.exprs),
+                                    [Rel::Gt] => (">", &c.exprs),
+                                    [Rel::Ge] => ("≥", &c.exprs),
+                                    _ => return None,
+                                },
+                                _ => return None,
+                            },
+                            _ => return None,
+                        };
                         let [Expr::Var(a), Expr::Var(b)] = args.as_slice() else { return None };
                         let name = |n: &String| match self.eval(&Expr::Var(n.clone())) {
                             Some(S(Term::Sym(s))) => Some(s),

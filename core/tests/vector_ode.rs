@@ -300,18 +300,23 @@ fn matrix_unknowns_and_tuples_keep_their_reading() {
     }
 }
 
-/// 方程式がまだ読めない一覧（スライダーができる前）でも、主張の行は止まらずに誤りを言い、次に読む行の答えを変えない
+/// 方程式がまだ読めない一覧（スライダーができる前）でも、値の要る行は止まらずに誤りを言い、次に読む行の答えを変えない。
+/// 文字の値によらず成り立つ保存則は、その文字のままで真と答える（textbook/motions.rs）
 #[test]
 fn rows_before_the_slider() {
     let equation = "{vec_r} ''=-(({vec_r})/(abs( {vec_r} )^(3))), {vec_r} (0)=(1,0), {vec_r} '(0)=(0,s)";
     for law in ["@diff(t) ( {vec_r} × {vec_r} ')=0", "@diff(t) abs( {vec_r} )^(2)=2 {vec_r} * {vec_r} '", "abs( {vec_r} (t))=1", "{vec_r} (1)"] {
         let e = sheet(&[equation, law], &[]);
         assert!(e.error(0).starts_with("変数 's' はここでは使えません"), "{}", e.error(0));
-        assert!(e.error(1).starts_with("変数 's' はここでは使えません"), "{law}: {}", e.error(1));
+        if law.contains("@diff(") {
+            assert!(e.kind(1).starts_with("成り立つ（真）"), "{law}: {}", e.kind(1));
+        } else {
+            assert!(e.error(1).starts_with("変数 's' はここでは使えません"), "{law}: {}", e.error(1));
+        }
         assert!(sheet(&[equation, law], &[("s", 1.2)]).kind(0).starts_with("ベクトルの微分方程式"));
     }
     let e = sheet(&["{vec_r} ''=-q {vec_r}", "@diff(t) ( {vec_r} × {vec_r} ')=0"], &[]);
-    assert!(e.error(1).starts_with("変数 'q' はここでは使えません"), "{}", e.error(1));
+    assert!(e.kind(1).starts_with("成り立つ（真）"), "{}", e.kind(1));
 }
 
 /// 右辺が滑らかでなく、解が 1 つに決まらない方程式。$\mathbf r'=3|\mathbf r|^{2/3}\mathbf e_1$ は $\mathbf r=\mathbf 0$ と $(t^3,0)$ の両方が解
