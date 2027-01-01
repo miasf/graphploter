@@ -41,6 +41,7 @@ F|y=x^(2)+((C)/(x)) ; xy'+y=2x^(2)
 T|y=((1)/(x(C-x))) ; y'+((y)/(x))=xy^(2)*1
 F|y=((1)/(x+Cx^(2))) ; xy'+y=-Cx^(2)*xy^(2)
 T|y=C_1x+((C_2)/(x)) ; x^(2)y''+xy'-y=0
+F|y=C_1x+((C_2)/(x)) ; x^(2)y''-xy'-y=0
 T|y=C_1x^(2)+C_2x^(2) ln x ; x^(2)y''-3xy'+4y=0
 F|y=C_1x^(2)+C_2x^(2) ln x ; x^(2)y''-3xy'+3y=0
 T|y=e^(- @int(x)(p(x))) ; y'+p(x)y=0
@@ -448,6 +449,8 @@ F|r= sqrt(x^(2)+y^(2)) ; @diff(x) r =((y)/(r))
 T|x= rho cos phi ; y= rho sin phi ; z=z ; @det(@jacobianof((x,y,z),rho,phi,z)) = rho
 T|u=x+y ; v=x-y ; @det(@jacobianof((u,v),x,y)) =-2
 F|u=x+y ; v=x-y ; @det(@jacobianof((u,v),x,y)) =2
+T|C= ⦃(x,y)∣x^(2)+y^(2)=4⦄ ; @intset((x,y),(x,y)∈C; {d_y})(x) =4 pi
+F|C= ⦃(x,y)∣x^(2)+y^(2)=4⦄ ; @intset((x,y),(x,y)∈C; {d_y})(x) =2 pi
 T|S= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=a^(2)⦄ ; @intset((x,y),(x,y)∈S; {d_S})(1) =4 pi a^(2)
 F|S= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=a^(2)⦄ ; @intset((x,y),(x,y)∈S; {d_S})(1) =2 pi a^(2)
 T|V= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=a^(2)⦄ ; @intset((x,y,z),(x,y,z)∈V; {d_V})(1) =((4)/(3)) pi a^(3)
@@ -734,3 +737,26 @@ F|mx''=-kx-cx' ; E=((1)/(2))mx'^(2)+((1)/(2))kx^(2) ; @diff(t) E =0
 T|mx''=-kx-cx' ; E=((1)/(2))mx'^(2)+((1)/(2))kx^(2) ; @diff(t) E =-cx'^(2)
 T|x=u^(2)-v^(2) ; y=2uv ; @det(@jacobianof((x,y),u,v)) =4(u^(2)+v^(2))
 F|x=u^(2)-v^(2) ; y=2uv ; @det(@jacobianof((x,y),u,v)) =4(u^(2)-v^(2))
+# 点での値・合成・定数の文字
+F|f(-x)=-f(x) ; g(x)=h(f(x)) ; g(-x)=g(x)
+F|y'=ky ; z=y^(2) ; z'=kz
+T|y'=ky ; z=y^(2) ; z'=2kz
+F|y'=ky ; z= ln y ; z'=ky
+T|y'=ky ; z= ln y ; z'=k
+T|y=Ce^(-x)+x-1 ; y(0)=C-1
+F|y=Ce^(-x)+x-1 ; y(0)=C+1
+T|y=Ce^(-x)+x-1 ; y'+y=x
+F|y=Ce^(-x)+x-1 ; y'+y=x-1
+F|x(t)=x_0 cos {omega} t+((v_0)/({omega})) sin {omega} t ; x'(0)= {omega} v_0
+F|u(x,t)=f(x-ct)+g(x+ct) ; u_(t)=cu_(x)
+T|u(x,t)=f(x-ct)+g(x+ct) ; u(x,0)=f(x)+g(x)
+F|u(x,t)=f(x-ct)+g(x+ct) ; u(x,0)=f(x)-g(x)
+T|V=-((GMm)/(r)) ; F=- @diff(r) V ; F=-((GMm)/(r^(2)))
+F|V=-((GMm)/(r)) ; F=- @diff(r) V ; F=((GMm)/(r^(2)))
+T|z=f(x^(2)+y^(2)) ; yz_(x)-xz_(y)=0
+F|z=f(x^(2)+y^(2)) ; yz_(x)+xz_(y)=0
+T|z=xf(y/x) ; xz_(x)+yz_(y)=z
+F|z=xf(y/x) ; xz_(x)+yz_(y)=2z
+T|@rot (f @grad g)= @grad f× @grad g
+F|@rot (f @grad g)= @grad g× @grad f
+T|{vec_r} ''=-((GM)/(r^(3))) {vec_r} ; {vec_h} = {vec_r} × {vec_r} ' ; {vec_h} '= 0

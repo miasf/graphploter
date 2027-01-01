@@ -94,3 +94,28 @@ fn laws_are_not_false() {
         assert!(!k.contains("（偽）"), "{rows:?}: {k}");
     }
 }
+
+/// ∇ を重ねた公式の主張は、条件を満たす場の反例で偽
+#[test]
+fn nested_operators_are_claims() {
+    for rows in [&["@div {vec_u} =0", "@rot ( @rot {vec_u} )= @lap {vec_u}"], &["@rot {vec_F} =0", "@grad ( @div {vec_F} )=- @lap {vec_F}"], &["@lap f=g", "@grad ( @lap f)=0"]] {
+        let k = kind(rows);
+        assert!(k.contains("（偽）"), "{rows:?}: {k}");
+    }
+}
+
+/// g=h∘f の g(-x) の中の f(-x) は、f(x) とは別の値
+#[test]
+fn composed_values_move() {
+    let k = kind(&["f(-x)=-f(x)", "g(x)=h(f(x))", "g(-x)=g(x)"]);
+    assert!(k.contains("（偽）"), "{k}");
+    let k = kind(&["f(-x)=f(x)", "g(x)=h(f(x))", "g(-x)=g(x)"]);
+    assert!(!k.contains("（偽）"), "{k}");
+}
+
+/// 値の決まりの行 D(e_1,e_2)=1 は、2 変数の関数の定義ではない（交代性の行は、性質の行のまま）
+#[test]
+fn alternating_rows_stay_properties() {
+    let k = kind(&["D(au+bv,w)=a D(u,w)+b D(v,w)", "D(e_1,e_2)=1", "D(u,v)=-D(v,u)"]);
+    assert!(k.contains("D の性質"), "{k}");
+}

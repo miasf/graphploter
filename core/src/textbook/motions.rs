@@ -480,7 +480,7 @@ fn swapped(line: &str, sheet: &Sheet) -> Option<String> {
     let (other, turned) = call(r.trim().trim_start_matches('-'))?;
     let [a, b] = args.as_slice() else { return None };
     let drawn = ["x", "y", "z"];
-    let defined = sheet.lines.iter().any(|d| d.trim() != line && call(d.split('=').next().unwrap_or_default()).is_some_and(|h| h.0 == name && h.1.len() == 2));
+    let defined = sheet.lines.iter().any(|d| d.trim() != line && d.split_once('=').is_some_and(|(head, body)| call(head).is_some_and(|h| h.0 == name && h.1.len() == 2 && names(body).iter().any(|n| h.1.contains(n)))));
     (name == other && turned == [b.clone(), a.clone()] && defined && !(drawn.contains(&a.as_str()) && drawn.contains(&b.as_str())) && !sheet.params.contains_key(a) && !sheet.params.contains_key(b)).then(|| format!("@forall({}) @forall({}) {line}", written(a), written(b)))
 }
 
@@ -1254,7 +1254,7 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     Some(Verdict { broken, unknown: None, note: told, general: true, gaps: Vec::new() })
 }
 
-/// 微分するのが文字 1 つの場だけで、微分どうしの積が無いか
+/// 微分するのが文字 1 つの場だけで、∇ の重なりも、微分どうしの積も無いか
 fn plain_rows(e: &Expr) -> bool {
     fn marked(e: &Expr) -> bool {
         match e {
@@ -1269,7 +1269,9 @@ fn plain_rows(e: &Expr) -> bool {
     let one = |a: &Expr| match a {
         Expr::Var(_) => true,
         Expr::Apply { args, .. } => args.iter().all(|x| matches!(x, Expr::Var(_))),
-        a => marked(a) && !matches!(a, Expr::Neg(_) | Expr::Bin(..)) && plain_rows(a),
+        // ∇(∇·F)・∇×(∇×u) は、方程式でなく公式の主張
+        Expr::Binder { op, .. } => op == "diff" && plain_rows(a),
+        _ => false,
     };
     match e {
         Expr::Neg(a) => plain_rows(a),

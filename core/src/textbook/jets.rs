@@ -796,6 +796,13 @@ impl<'a> Ring<'a> {
         })
     }
 
+    /// 決めていない動く関数 f(x) の値が、合成 h(f(x)) や積分の中にでもあるか（点を入れると、別の点での値になる）
+    fn mobile(&self, t: &Term) -> bool {
+        symbols(t).iter().any(|s| {
+            self.jet_of(s).is_some() || self.outer_of(s).is_some_and(|o| o.args.iter().any(|a| self.mobile(a))) || self.kernel_of(s).is_some_and(|k| [&k.lo, &k.hi, &k.body].iter().any(|t| self.mobile(t)))
+        })
+    }
+
     fn applied(&self, name: &str, primes: u8, args: &[Expr]) -> Option<Val> {
         if name == POISSON {
             let [a, b] = args else { return None };
@@ -818,8 +825,9 @@ impl<'a> Ring<'a> {
             if g.args.is_empty() && args.len() == 1 && self.axes.len() == 1 && primes == 0 {
                 let S(at) = self.eval(&args[0])? else { return self.field_at(name, &args[0]) };
                 let body = self.name(name)?;
+                let still = at == Term::Sym(self.axes[0].clone());
                 let with = [(self.axes[0].clone(), at)];
-                return self.map(body, |t| self.put(t, &with));
+                return self.map(body, |t| (still || !self.mobile(t)).then(|| self.put(t, &with)).flatten());
             }
             // F(r(t)): ベクトル 1 つを、成分の引数に
             if g.args.len() != args.len() && args.len() == 1 && g.args.len() < 4 {
@@ -849,7 +857,7 @@ impl<'a> Ring<'a> {
             }
             // 点を入れた後の、動く関数 f(x) の導関数は読まない
             let bound: Vec<&String> = g.args.iter().filter(|a| self.axes.contains(a)).collect();
-            let fixed = |t: &Term| bound.is_empty() || !symbols(t).iter().any(|s| self.jet_of(s).is_some());
+            let fixed = |t: &Term| bound.is_empty() || !self.mobile(t);
             return self.map(body, |t| fixed(t).then(|| self.put(t, &with)).flatten());
         }
         if moving {
