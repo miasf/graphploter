@@ -8,6 +8,39 @@ use crate::eval::Params;
 use crate::expand::screen_name;
 use crate::parser::Expr;
 
+thread_local! {
+    /// 一覧の行の、左側（最初の = ∼ ∈ ⇔ : の前）に出てくる名前。定義は読む途中で書き直されるので、書いたままの文から取る
+    static WRITTEN: std::cell::RefCell<(usize, Vec<String>)> = const { std::cell::RefCell::new((0, Vec::new())) };
+}
+
+/// 一覧を読んでいる間の印（中でもう一度読む小さな一覧で、名前を上書きしない）
+pub(crate) struct Reading;
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        WRITTEN.with(|w| w.borrow_mut().0 -= 1);
+    }
+}
+
+/// 一覧 `src` を読み始める。行 `row` そのものは数えない
+pub(crate) fn reading(src: &str, row: Option<&String>) -> Reading {
+    WRITTEN.with(|w| {
+        let mut w = w.borrow_mut();
+        if w.0 == 0 {
+            let left = |l: &str| crate::generic::Scan::new(l.split(['=', '∼', '∈', '⇔', ':']).next().unwrap_or("")).map(|s| s.names()).unwrap_or_default();
+            w.1 = src.lines().filter(|l| row.is_none_or(|r| r.trim() != l.trim())).flat_map(left).collect();
+        }
+        w.0 += 1;
+    });
+    Reading
+}
+
+/// 行を読む間の印（読む途中でほかの段が小さな一覧を入れても、名前を上書きしない）
+pub(crate) fn hold() -> Reading {
+    WRITTEN.with(|w| w.borrow_mut().0 += 1);
+    Reading
+}
+
 /// 足した文の頭（画面は、この後ろを先に出す。`web/src/lib/rowTrouble.ts`）
 pub const HEAD: &str = "。なお、";
 
@@ -38,9 +71,11 @@ fn undefined(source: &str, params: &Params) -> Option<Vec<String>> {
             _ => {}
         }
     }
-    let plain = |v: &str| v.starts_with(|c: char| c.is_ascii_alphabetic()) && v.chars().all(|c| c.is_ascii_alphanumeric());
+    // 2 文字以上の名前（Var・id）は、計算エンジンの言葉のことがあるので言わない
+    let plain = |v: &str| v.starts_with(|c: char| c.is_ascii_alphabetic()) && v.chars().skip(1).all(|c| c.is_ascii_digit());
+    let written = WRITTEN.with(|w| w.borrow().1.clone());
     vars.retain(|v| {
-        plain(v) && !bound.contains(v) && !known.contains(v) && !params.contains_key(v) && !free_to_use(v) && !crate::expand::is_defined(v) && crate::expand::seq_def(v).is_none() && !crate::views::families::is_family(v)
+        plain(v) && !written.contains(v) && !bound.contains(v) && !known.contains(v) && !params.contains_key(v) && !free_to_use(v) && !crate::expand::is_defined(v) && crate::expand::seq_def(v).is_none() && !crate::views::families::is_family(v)
     });
     Some(vars)
 }

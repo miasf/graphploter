@@ -1481,6 +1481,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(why) = crate::unfinished::refused(source, params) {
         return Err(why);
     }
+    let _names = crate::missing_rows::hold();
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let given = crate::second_reading::kept(source);
     let read = compile_one(source, params, space);

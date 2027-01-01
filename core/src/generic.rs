@@ -693,6 +693,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     if let Some(why) = rows.first().and_then(|r| crate::unfinished::refused_among(src, r, params)) {
         return Err(why);
     }
+    let _names = crate::missing_rows::reading(src, rows.first());
     let given = rows.first().cloned();
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
