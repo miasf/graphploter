@@ -164,6 +164,9 @@ impl Page<'_> {
         let n = self.size;
         Some(match e {
             Expr::Num(v) => Grid::number(Poly::num(crate::exact::num::rat_of_literal(*v)?)),
+            // 書いた行列・点 (1,2)
+            Expr::Matrix { rows, cols, items } => Grid { rows: *rows, cols: *cols, cells: items.iter().map(|e| self.read(e).filter(|g| g.plain).map(|g| g.cells[0].clone())).collect::<Option<_>>()?, plain: false },
+            Expr::Tuple(v) => Grid { rows: v.len(), cols: 1, cells: v.iter().map(|e| self.read(e).filter(|g| g.plain).map(|g| g.cells[0].clone())).collect::<Option<_>>()?, plain: false },
             Expr::Var(x) => {
                 if let Some(k) = self.known.iter().find(|k| k.0 == *x) {
                     return Some(k.1.clone());
@@ -415,9 +418,20 @@ pub(super) fn told(t: &str, sheet: &Sheet) -> Option<String> {
         },
         _ => return None,
     };
-    // 条件の無い等式 AB=BA は、次の行の条件かもしれない（行列の道が答える）
+    // 条件の無い等式のうち、決めていない文字が両辺にある AB=BA は、「どの行列でも」の道が答える
+    let two = |f: Formula| if let Formula::Chain(c) = f { Some(c.exprs) } else { None };
     if count == 0 && matches!(claim, Claim::Equal(_)) {
-        return None;
+        let sides = two(parse_formula(t, &[]).ok()?)?;
+        let uses = |e: &Expr, n: &String| {
+            let mut v = Vec::new();
+            e.collect_vars(&mut v);
+            v.contains(n)
+        };
+        // B=A^{-1} は、B を決める行
+        let naming = open.iter().any(|n| matches!(&sides[0], Expr::Var(v) if v == *n) && !uses(&sides[1], n));
+        if naming || open.iter().all(|n| sides.iter().all(|e| uses(e, n))) {
+            return None;
+        }
     }
     let solved = solve(given)?;
     let list = open.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
@@ -438,53 +452,67 @@ pub(super) fn told(t: &str, sheet: &Sheet) -> Option<String> {
     // 残った方程式から出るか
     let follows = |p: &Poly| p.is_zero() || !solved.rest.is_empty() && p.mul(&Poly::var("#t")).is_some_and(|q| without(&solved.rest.iter().cloned().chain([q.sub(&one())]).collect::<Vec<_>>()) == Some(true));
     let truth = if order { claims[0].is_zero() || never_negative(&claims[0]) == Some(true) } else { claims.iter().all(follows) };
+    // 「どの行列でも」の道が答える、条件の無い恒等式
+    if truth && count == 0 && !order {
+        return None;
+    }
     if truth {
         return done(if order { format!("成り立つ（真）。どの{what} {list} でも（両辺を 2 乗した差が、成分の 2 次式としていつも 0 以上）") } else { format!("成り立つ（真）。{from}を満たす、どの{what} {list} でも（成分を文字にして、上の行の方程式を解いて比べました）") });
     }
     if unread {
         return None;
     }
-    // 残った文字に小さい整数を入れて、反例を探す
-    let mut free: Vec<String> = claims.iter().chain(&solved.rest).flat_map(Poly::letters).chain(solved.gone.iter().flat_map(|g| g.1.letters())).collect();
-    for n in &open {
-        let cells = if vector(n) { size } else { size * size };
-        let cols = if vector(n) { 1 } else { size };
-        free.extend((0..cells).map(|k| format!("{n}#{}{}", k / cols + 1, k % cols + 1)).filter(|c| !solved.gone.iter().any(|g| g.0 == *c)));
-    }
-    free.sort();
-    free.dedup();
-    const VALUES: [i64; 5] = [0, 1, -1, 2, 3];
-    let total = VALUES.len().checked_pow(free.len() as u32).unwrap_or(usize::MAX);
-    // 文字が多いときは、飛び飛びに
-    let step = if total <= TRIES { 1 } else { (total / TRIES) | 1 };
-    let found = (0..total.min(TRIES)).find_map(|k| {
-        let mut k = k.wrapping_mul(step) % total;
-        let mut at: BTreeMap<&str, Rat> = BTreeMap::new();
-        for n in &free {
-            at.insert(n, Rat::from(VALUES[k % VALUES.len()]));
-            k /= VALUES.len();
+    // 残った文字に小さい整数を入れて、`good` な例を探す
+    let example = |solved: &Solved, more: &[Poly], good: &dyn Fn(&dyn Fn(&Poly) -> Option<Rat>) -> bool| -> Option<String> {
+        let mut free: Vec<String> = more.iter().chain(&solved.rest).flat_map(Poly::letters).chain(solved.gone.iter().flat_map(|g| g.1.letters())).collect();
+        for n in &open {
+            let cells = if vector(n) { size } else { size * size };
+            let cols = if vector(n) { 1 } else { size };
+            free.extend((0..cells).map(|k| format!("{n}#{}{}", k / cols + 1, k % cols + 1)).filter(|c| !solved.gone.iter().any(|g| g.0 == *c)));
         }
-        let value = |p: &Poly| p.eval(&|n| at.get(n).cloned());
-        if solved.rest.iter().any(|p| value(p) != Some(Rat::ZERO)) {
-            return None;
-        }
-        for b in &barred {
-            let v: Vec<Rat> = b.iter().map(|p| value(&solved.put(p)?)).collect::<Option<_>>()?;
-            if v.iter().all(|v| *v == Rat::ZERO) {
+        free.sort();
+        free.dedup();
+        const VALUES: [i64; 5] = [0, 1, -1, 2, 3];
+        let total = VALUES.len().checked_pow(free.len() as u32).unwrap_or(usize::MAX);
+        // 文字が多いときは、飛び飛びに
+        let step = if total <= TRIES { 1 } else { (total / TRIES) | 1 };
+        (0..total.min(TRIES)).find_map(|k| {
+            let mut k = k.wrapping_mul(step) % total;
+            let mut at: BTreeMap<&str, Rat> = BTreeMap::new();
+            for n in &free {
+                at.insert(n, Rat::from(VALUES[k % VALUES.len()]));
+                k /= VALUES.len();
+            }
+            let value = |p: &Poly| p.eval(&|n| at.get(n).cloned());
+            if solved.rest.iter().any(|p| value(p) != Some(Rat::ZERO)) {
                 return None;
             }
-        }
-        let broken = if order { value(&claims[0])? < Rat::ZERO } else { claims.iter().any(|p| value(p).is_some_and(|v| v != Rat::ZERO)) };
-        broken.then_some(())?;
-        let cell = |n: &str| solved.gone.iter().find(|g| g.0 == n).map_or_else(|| at.get(n).cloned(), |g| value(&g.1)).map_or(String::new(), |v| v.to_string().replace('-', "−"));
-        let mut told: Vec<String> = open.iter().map(|n| {
-            let grid: Vec<Vec<String>> = (1..=size).map(|r| (1..=if vector(n) { 1 } else { size }).map(|c| cell(&format!("{n}#{r}{c}"))).collect()).collect();
-            let text = if vector(n) { format!("({})", grid.iter().map(|r| r[0].clone()).collect::<Vec<_>>().join(", ")) } else { format!("[{}]", grid.iter().map(|r| format!("[{}]", r.join(", "))).collect::<Vec<_>>().join(", ")) };
-            format!("{} = {text}", crate::expand::screen_name(n))
-        }).collect();
-        told.extend(letters.iter().filter(|n| scalar(n)).map(|n| format!("{} = {}", crate::expand::screen_name(n), cell(n))));
-        Some(told.join("、"))
-    })?;
+            for b in &barred {
+                let v: Vec<Rat> = b.iter().map(|p| value(&solved.put(p)?)).collect::<Option<_>>()?;
+                if v.iter().all(|v| *v == Rat::ZERO) {
+                    return None;
+                }
+            }
+            good(&value).then_some(())?;
+            let cell = |n: &str| solved.gone.iter().find(|g| g.0 == n).map_or_else(|| at.get(n).cloned(), |g| value(&g.1)).map_or(String::new(), |v| v.to_string().replace('-', "−"));
+            let mut told: Vec<String> = open.iter().map(|n| {
+                let grid: Vec<Vec<String>> = (1..=size).map(|r| (1..=if vector(n) { 1 } else { size }).map(|c| cell(&format!("{n}#{r}{c}"))).collect()).collect();
+                let text = if vector(n) { format!("({})", grid.iter().map(|r| r[0].clone()).collect::<Vec<_>>().join(", ")) } else { format!("[{}]", grid.iter().map(|r| format!("[{}]", r.join(", "))).collect::<Vec<_>>().join(", ")) };
+                format!("{} = {text}", crate::expand::screen_name(n))
+            }).collect();
+            told.extend(letters.iter().filter(|n| scalar(n)).map(|n| format!("{} = {}", crate::expand::screen_name(n), cell(n))));
+            Some(told.join("、"))
+        })
+    };
+    let found = example(&solved, &claims, &|value| if order { value(&claims[0]).is_some_and(|v| v < Rat::ZERO) } else { claims.iter().any(|p| value(p).is_some_and(|v| v != Rat::ZERO)) })?;
     let never = !order && (claims.iter().any(|p| constant(p).is_some_and(|c| c != Rat::ZERO)) || without(&solved.rest.iter().chain(&claims).cloned().collect::<Vec<_>>()) == Some(true));
-    done(if never { format!("成り立たない（偽）。{from}を満たす{what} {list} では、決して成り立ちません（例: {found}）") } else { format!("成り立たない（偽）。反例: {found}") })
+    if never {
+        return done(format!("成り立たない（偽）。{from}を満たす{what} {list} では、決して成り立ちません（例: {found}）"));
+    }
+    // 条件の無い AB=I は、B を決める条件でもある
+    if count == 0 && !order {
+        let yes = example(&solve(claims)?, &[], &|_| true)?;
+        return done(format!("{from}だけからは決まりません（{yes} では成り立ち、{found} では成り立ちません）"));
+    }
+    done(format!("成り立たない（偽）。反例: {found}"))
 }

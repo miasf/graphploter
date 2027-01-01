@@ -188,3 +188,64 @@
 186	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=3 ;; \vec b\cdot(2\vec a)=5	偽	6
 187	片方だけ決めたベクトル	\vec a=(1,0,1) ;; \vec a\cdot\vec b=0 ;; |\vec a-\vec b|^2=2+|\vec b|^2	真	|a|²=2
 188	片方だけ決めたベクトル	\vec a=(1,0,1) ;; \vec a\cdot\vec b=0 ;; |\vec a-\vec b|^2=2-|\vec b|^2	偽	符号が逆
+189	片方だけ決めた集合	P=\{a,b\} ;; P\subset Q ;; P\cap Q=P	真	文字の元
+190	片方だけ決めた集合	A=\{2n\mid n\in\mathbb Z\} ;; A\subset B ;; A\cap B=A	真	内包
+191	片方だけ決めた集合	A=\{1,2\} ;; B\supset A ;; A\cup B=B	真	逆向き
+192	片方だけ決めた集合	A=\{1,2\} ;; A\subseteq B ;; A\cup B=B	真	⊆
+193	片方だけ決めた集合	A=\emptyset ;; A\subset B	真	空集合
+194	片方だけ決めた集合	A=\{1,2,3\} ;; B\subset A ;; |B|=2 ;; |A\setminus B|=1	真	3-2
+195	片方だけ決めた集合	A=\{1,2,3\} ;; B\subset A ;; |B|=2 ;; |A\setminus B|=2	偽	1
+196	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; A\cap C=\emptyset ;; A\cap(B\cup C)=\emptyset	真	分配
+197	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; B\cap C=\emptyset ;; A\cap C=\emptyset	中	C={1}
+198	等式の行	a^2=b^2 ;; a+b\ne0 ;; a=b	真	a+b で割る
+199	等式の行	a^2=b^2 ;; a+b=0 ;; a=b	中	a=b=0
+200	等式の行	(a-b)(b-c)=0 ;; a\ne b ;; b=c	真	積が 0
+201	等式の行	(a-b)(b-c)=0 ;; a\ne b ;; a=b	偽	条件と矛盾
+202	等式の行	a>b ;; b>c ;; a>c	真	推移
+203	等式の行	a>b ;; b>c ;; c=a	偽	推移
+204	等式の行	a\ge b ;; a\le b ;; b=a	真	反対称
+205	等式の行	\frac1a=\frac1b ;; a=b	真	逆数
+206	等式の行	a^2=4 ;; a>0 ;; a+1=3	真	a=2
+207	等式の行	a^2=4 ;; a+1=3	中	a=-2
+208	等式の行	a^2=4 ;; a>0 ;; a+1=4	偽	a=2
+209	等式の行	S=\pi r^2 ;; r>0 ;; r=\sqrt{\frac S\pi}	真	逆に解く
+210	等式の行	E=mc^2 ;; m=\frac E{c^2}	真	E は数
+211	等式の行	PV=nRT ;; P=\frac{nRT}V	真	状態方程式
+212	等式の行	PV=nRT ;; P=\frac{nR}{TV}	偽	T=2 で値が違う
+213	等式の行	\frac1R=\frac1a+\frac1b ;; R=\frac{ab}{a+b}	真	並列の抵抗
+214	相関係数	y_i=ax_i+b ;; a\ne0 ;; r=\frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}} ;; r^2=1	真	絶対値 1
+215	相関係数	u_i=cv_i+d ;; c>0 ;; \frac{\sum_{i=1}^n(u_i-\bar u)(v_i-\bar v)}{\sqrt{\sum_{i=1}^n(u_i-\bar u)^2}\sqrt{\sum_{i=1}^n(v_i-\bar v)^2}}=1	真	文字を変えた
+216	相関係数	u_i=cv_i+d ;; c<0 ;; \frac{\sum_{i=1}^n(u_i-\bar u)(v_i-\bar v)}{\sqrt{\sum_{i=1}^n(u_i-\bar u)^2}\sqrt{\sum_{i=1}^n(v_i-\bar v)^2}}=1	偽	-1
+217	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{2\sqrt y}\ (0<y<1)	真	範囲つき
+218	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{\sqrt y}\ (0<y<1)	偽	範囲つき
+219	変換の密度	X\sim U(0,1),\ Y=X^2 ;; f_Y(y)=\frac1{2\sqrt y}	真	1 行に 2 つ
+220	変換の密度	X\sim N(\mu,\sigma^2) ;; Z=\frac{X-\mu}{\sigma} ;; f_Z(z)=\frac1{\sqrt{2\pi}}e^{-\frac{z^2}2}	真	標準化
+221	変換の密度	X\sim N(\mu,\sigma^2) ;; Y=e^X ;; f_Y(y)=\frac1{y\sigma\sqrt{2\pi}}e^{-\frac{(\ln y-\mu)^2}{2\sigma^2}}	真	対数正規
+222	変換の密度	X\sim N(\mu,\sigma^2) ;; Y=e^X ;; f_Y(y)=\frac1{\sigma\sqrt{2\pi}}e^{-\frac{(\ln y-\mu)^2}{2\sigma^2}}	偽	1/y が無い
+223	変換の密度	X\sim U(a,b) ;; Y=2X ;; f_Y(y)=\frac1{2(b-a)}	真	長さ 2 倍
+224	変換の密度	X\sim U(0,1) ;; Y=-\frac1\lambda\ln X ;; f_Y(y)=\lambda e^{-\lambda y}	真	逆関数法
+225	変換の密度	X\sim U(0,1) ;; Y=-\frac1\lambda\ln(1-X) ;; f_Y(y)=\lambda e^{-\lambda y}	真	逆関数法
+226	変換の密度	X\sim U(0,1) ;; Y=-\frac1\lambda\ln(1-X) ;; f_Y(y)=e^{-\lambda y}	偽	λ が無い
+227	片方だけ決めた行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; AX=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; \det X=-\frac12	真	逆行列
+228	片方だけ決めた行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; AX=XA ;; \operatorname{tr}X=0	偽	X=E
+229	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; AB=BA ;; BC=CB ;; AC=CA	偽	B=E
+230	片方だけ決めた行列	A=\begin{pmatrix}2&1\\1&2\end{pmatrix} ;; A\vec v=3\vec v ;; A^2\vec v=9\vec v	真	固有ベクトル
+231	片方だけ決めた行列	A=\begin{pmatrix}2&1\\1&2\end{pmatrix} ;; A\vec v=3\vec v ;; A^2\vec v=6\vec v	偽	9 倍
+232	片方だけ決めたベクトル	\vec p=(3,-1,2) ;; \vec p\cdot\vec q=0 ;; |\vec p+2\vec q|^2=14+4|\vec q|^2	真	|p|²=14
+233	片方だけ決めたベクトル	\vec p=(3,-1,2) ;; \vec p\cdot\vec q=0 ;; |\vec p+2\vec q|^2=14+2|\vec q|^2	偽	4 倍
+234	条件つき平均	E[XY\mid X]=XE[Y\mid X]	真	X は外
+235	条件つき平均	E[h(X)E[Y\mid X]]=E[h(X)Y]	真	文字を替えた
+236	条件つき平均	E[(Y-E[Y\mid X])h(X)]=0	真	直交
+237	条件つき平均	E[(Y-E[Y\mid X])h(Y)]=0	偽	h(Y)
+238	確率の不等式	P(|X-\mu|\ge\varepsilon)\le\frac\sigma\varepsilon	真	条件の行なし
+239	確率の不等式	P(|X-\mu|\ge\varepsilon)\le\frac{\sigma^3}{\varepsilon^3}	偽	3 乗
+240	片方だけ決めた数	a=2 ;; |a-b|<1 ;; b^2>1	真	1<b<3
+241	片方だけ決めた数	a=2 ;; b=a+c ;; b-c=2	真	代入
+242	等式の行	n=5k+2 ;; n^2\equiv4\pmod5	真	合同
+243	等式の行	n=5k+2 ;; n^2\equiv1\pmod5	偽	合同
+244	等式の行	a=b ;; c=d ;; a+c=b+d	真	辺々足す
+245	等式の行	a=b ;; c=d ;; a+c=b-d	偽	c=d=1
+246	行列の等式の行	A^{-1}=B ;; AB=I	真	逆行列
+247	行列の等式の行	A^2=I ;; A=I	偽	A=-I
+248	行列の等式の行	A^2=I ;; A=A^{-1}	真	両辺に A^{-1}
+249	行列の等式の行	A^TA=I ;; A^{-1}=A^T	真	直交行列

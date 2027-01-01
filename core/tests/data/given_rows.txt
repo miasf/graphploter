@@ -186,3 +186,64 @@ A= ⟦1,2;2,4⟧ ; A {vec_v} =0 ; {vec_v} =0
 {vec_a} =(1,2) ; {vec_a} * {vec_b} =3 ; {vec_b} *(2 {vec_a} )=5
 {vec_a} =(1,0,1) ; {vec_a} * {vec_b} =0 ; abs( {vec_a} - {vec_b} )^(2)=2+ abs( {vec_b} )^(2)
 {vec_a} =(1,0,1) ; {vec_a} * {vec_b} =0 ; abs( {vec_a} - {vec_b} )^(2)=2- abs( {vec_b} )^(2)
+P=(⦃a,b⦄) ; P⊂Q ; P∩Q=P
+A= ⦃2n∣n∈ℤ⦄ ; A⊂B ; A∩B=A
+A=(⦃1,2⦄) ; B⊃A ; A∪B=B
+A=(⦃1,2⦄) ; A⊆B ; A∪B=B
+A=∅ ; A⊂B
+A=(⦃1,2,3⦄) ; B⊂A ; abs(B)=2 ; abs(A∖B)=1
+A=(⦃1,2,3⦄) ; B⊂A ; abs(B)=2 ; abs(A∖B)=2
+A=(⦃1,2⦄) ; A∩B=∅ ; A∩C=∅ ; A∩(B∪C)=∅
+A=(⦃1,2⦄) ; A∩B=∅ ; B∩C=∅ ; A∩C=∅
+a^(2)=b^(2) ; a+b≠0 ; a=b
+a^(2)=b^(2) ; a+b=0 ; a=b
+(a-b)(b-c)=0 ; a≠b ; b=c
+(a-b)(b-c)=0 ; a≠b ; a=b
+a>b ; b>c ; a>c
+a>b ; b>c ; c=a
+a>=b ; a<=b ; b=a
+((1)/(a))=((1)/(b)) ; a=b
+a^(2)=4 ; a>0 ; a+1=3
+a^(2)=4 ; a+1=3
+a^(2)=4 ; a>0 ; a+1=4
+S= pi r^(2) ; r>0 ; r= sqrt(((S)/(pi)))
+E=mc^(2) ; m=((E)/(c^(2)))
+PV=nRT ; P=((nRT)/(V))
+PV=nRT ; P=((nR)/(TV))
+((1)/(R))=((1)/(a))+((1)/(b)) ; R=((ab)/(a+b))
+y_(i)=ax_(i)+b ; a≠0 ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r^(2)=1
+u_(i)=cv_(i)+d ; c>0 ; ((@sum(i,1,n) (u_(i)- conj(u) )(v_(i)- conj(v) ))/(sqrt(@sum(i,1,n) (u_(i)- conj(u) )^(2)) sqrt(@sum(i,1,n) (v_(i)- conj(v) )^(2))))=1
+u_(i)=cv_(i)+d ; c<0 ; ((@sum(i,1,n) (u_(i)- conj(u) )(v_(i)- conj(v) ))/(sqrt(@sum(i,1,n) (u_(i)- conj(u) )^(2)) sqrt(@sum(i,1,n) (v_(i)- conj(v) )^(2))))=1
+X∼U(0,1) ; Y=X^( 2) ; f_(Y)(y)= @cases(((1)/(2 sqrt(y))),0<y<1)
+X∼U(0,1) ; Y=X^( 2) ; f_(Y)(y)= @cases(((1)/(sqrt(y))),0<y<1)
+X∼U(0,1), Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(y)))
+X∼N( mu , sigma ^(2)) ; Z=((X- mu)/(sigma)) ; f_(Z)(z)=((1)/(sqrt(2 pi)))e^(-((z^(2))/(2)))
+X∼N( mu , sigma ^(2)) ; Y=e^(X) ; f_(Y)(y)=((1)/(y sigma sqrt(2 pi)))e^(-((( ln y- mu )^(2))/(2 sigma ^(2))))
+X∼N( mu , sigma ^(2)) ; Y=e^(X) ; f_(Y)(y)=((1)/(sigma sqrt(2 pi)))e^(-((( ln y- mu )^(2))/(2 sigma ^(2))))
+X∼U(a,b) ; Y=2X ; f_(Y)(y)=((1)/(2(b-a)))
+X∼U(0,1) ; Y=-((1)/({lambda})) ln X ; f_(Y)(y)= {lambda} e^(- {lambda} y)
+X∼U(0,1) ; Y=-((1)/({lambda})) ln (1-X) ; f_(Y)(y)= {lambda} e^(- {lambda} y)
+X∼U(0,1) ; Y=-((1)/({lambda})) ln (1-X) ; f_(Y)(y)=e^(- {lambda} y)
+A= ⟦1,2;3,4⟧ ; AX= ⟦1,0;0,1⟧ ; @det X=-((1)/(2))
+A= ⟦1,2;3,4⟧ ; AX=XA ; @tr X=0
+A= ⟦2,0;0,3⟧ ; AB=BA ; BC=CB ; AC=CA
+A= ⟦2,1;1,2⟧ ; A {vec_v} =3 {vec_v} ; A^(2) {vec_v} =9 {vec_v}
+A= ⟦2,1;1,2⟧ ; A {vec_v} =3 {vec_v} ; A^(2) {vec_v} =6 {vec_v}
+{vec_p} =(3,-1,2) ; {vec_p} * {vec_q} =0 ; abs( {vec_p} +2 {vec_q} )^(2)=14+4 abs( {vec_q} )^(2)
+{vec_p} =(3,-1,2) ; {vec_p} * {vec_q} =0 ; abs( {vec_p} +2 {vec_q} )^(2)=14+2 abs( {vec_q} )^(2)
+E[XY∣X]=XE[Y∣X]
+E[h(X)E[Y∣X]]=E[h(X)Y]
+E[(Y-E[Y∣X])h(X)]=0
+E[(Y-E[Y∣X])h(Y)]=0
+@prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma)/({varepsilon}))
+@prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma ^(3))/({varepsilon} ^(3)))
+$a=2 ; abs(a-b)<1 ; b^(2)>1
+$a=2 ; b=a+c ; b-c=2
+n=5k+2 ; mod((n^(2))-(4),5)=0
+n=5k+2 ; mod((n^(2))-(1),5)=0
+a=b ; c=d ; a+c=b+d
+a=b ; c=d ; a+c=b-d
+A^(-1)=B ; AB=I
+A^( 2)=I ; A=I
+A^( 2)=I ; A=A^(-1)
+A^(T)A=I ; A^(-1)=A^(T)

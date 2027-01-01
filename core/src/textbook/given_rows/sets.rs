@@ -448,7 +448,7 @@ pub(super) fn maybe(row: &str, src: &str) -> bool {
         let mut c = row.trim_start().chars();
         c.next().is_some_and(|c| c.is_ascii_uppercase()) && c.next() == Some('=')
     };
-    row.contains(|c: char| c.is_ascii_uppercase()) && (src.contains('⦃') && (row.contains(SIGNS) || row.contains("abs") || row.contains("{count}")) || named() && src.contains(SIGNS))
+    row.contains(|c: char| c.is_ascii_uppercase()) && (src.contains(['⦃', '∅']) && (row.contains(SIGNS) || row.contains("abs") || row.contains("{count}")) || named() && src.contains(SIGNS))
 }
 
 /// 行の全体が `X=…` の形なら、その名前

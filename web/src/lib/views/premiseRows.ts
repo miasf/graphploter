@@ -37,6 +37,13 @@ const named = perText((source): Readonly<{ name: string; by: string }> | null =>
   const m = /^([a-wA-DF-HJ-Z]|[a-z]\d|conj\([a-v]\)|\{(?:bar_\w|hat_\w|mu|sigma|lambda|alpha|beta|gamma|delta|theta|rho|omega)\}|mu|sigma|theta|rho|phi)=([^=<>≤≥≠∈@⟦[{;,⦃]+)$/.exec(tight(source))
   return m === null || !/[a-z]/.test(m[2]) ? null : { name: m[1], by: m[2] }
 })
+/** 極座標の曲線の行: r と θ だけの、r について解いた式 */
+const polar = perText((source) => /^r=[^=<>≤≥≠]+$/.test(tight(source)) && /theta/.test(source) && !/r/.test(tight(source).slice(1).replace(/sqrt|arc(?:sin|cos|tan)/g, '')))
+/** 文字どうしだけの等式 a=b・a=-b */
+const ALIAS = /^(?:[a-wA-DF-HJ-Z]|\{[a-z]+\}|mu|sigma|theta|rho|phi)=-?(?:[a-z]|\{[a-z]+\}|mu|sigma|theta|rho|phi)$/
+/** 行 `k` の a=b は、上の行 `at`（a²=b²）から出る結論か。決める行として渡すと、条件の行が b²=b² になり、いつも真になる */
+export const isConclusion = (rows: (string | null)[], k: number, at: number, values: ReadonlySet<string>): boolean =>
+  k > at && at >= 0 && rows[k] !== null && ALIAS.test(tight(rows[k]!)) && linkedAbove(rows, k, values).includes(at)
 const mentions = (s: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@_])${name.replace(/[{}()]/g, '\\$&')}(?![\w}])`).test(s)
 
 const GREEK = 'alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega'
@@ -125,6 +132,8 @@ export const isPremiseRow = (source: string | null) =>
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n')) return []
+  // 曲線を並べた r=1+cos θ と r=2cos θ は、条件と結論ではない
+  if (polar(own)) rows = rows.map((r, k) => (r !== null && k !== at && polar(r) ? null : r))
   return [...new Set([...formulaRowsFor(rows, at, values), ...FIELDS.flatMap((f) => f.rowsFor(rows, at, values))])].sort((a, b) => a - b)
 }
 
@@ -132,10 +141,29 @@ export function premiseRowsFor(rows: (string | null)[], at: number, values: Read
 function formulaRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠∣⟂]/.test(own)) return []
+  const out = linkedAbove(rows, at, values)
   let text = tight(own)
-  const out: number[] = []
   if (chance(text) || chanceClaim(own)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
-  // 上の行の等式のうち、文字でつながるもの
+  if (named(own) !== null) return out.sort((a, b) => a - b)
+  // 使う名前の行と、その右辺が使う名前の行
+  for (let grown = true; grown; ) {
+    grown = false
+    rows.forEach((r, k) => {
+      const row = r === null || k === at || r.includes('\n') || out.includes(k) ? null : named(r)
+      if (row === null || values.has(row.name) || !mentions(text, row.name) || mentions(row.by, row.name) || isConclusion(rows, k, at, values)) return
+      out.push(k)
+      text += ` ${row.by}`
+      grown = true
+    })
+  }
+  return out.sort((a, b) => a - b)
+}
+
+/** 上の行の等式・条件のうち、行 `at` と文字でつながるもの */
+function linkedAbove(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const own = rows[at] ?? null
+  if (own === null || own.includes('\n')) return []
+  const out: number[] = []
   const letters = new Set(equated(own) ?? [])
   if (letters.size > 0 && ![...letters].some((n) => values.has(n))) {
     for (let grown = true; grown; ) {
@@ -168,17 +196,5 @@ function formulaRowsFor(rows: (string | null)[], at: number, values: ReadonlySet
     const capital = [...all].some((n) => /^[A-Z]$/.test(n))
     if (!capital || [own, ...more.map((k) => rows[k]!)].some((r) => matrixSign(tight(r)))) more.forEach((k) => !out.includes(k) && out.push(k))
   }
-  if (named(own) !== null) return out.sort((a, b) => a - b)
-  // 使う名前の行と、その右辺が使う名前の行
-  for (let grown = true; grown; ) {
-    grown = false
-    rows.forEach((r, k) => {
-      const row = r === null || k === at || r.includes('\n') || out.includes(k) ? null : named(r)
-      if (row === null || values.has(row.name) || !mentions(text, row.name) || mentions(row.by, row.name)) return
-      out.push(k)
-      text += ` ${row.by}`
-      grown = true
-    })
-  }
-  return out.sort((a, b) => a - b)
+  return out
 }

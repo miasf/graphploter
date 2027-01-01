@@ -4,6 +4,8 @@
 // |---|---|
 // | A∩B=A（A={1,2} の行がある） | A⊂B |
 // | b^(2)>4（a=2 はスライダー） | b>a |
+// | @det X=-((1)/(2))（A=⟦1,2;3,4⟧ の行がある） | AX=⟦1,0;0,1⟧ |
+// | P=((nRT)/(V)) | PV=nRT |
 // | r=1（r の行が y_(i)=ax_(i)+b を使う） | a>0 |
 //
 // 決めた名前だけでつながる行は渡さない。文字を決める行（a=2・A={1,2}）は定義として渡るので、ここでは渡さない
@@ -38,6 +40,20 @@ const numbers = perText((source): readonly string[] | null => {
   if (/[A-Zxyzwei{}]|[fghu]\(/.test(rest) || /[a-z]{4}/.test(rest)) return null
   return [...new Set([...(s.match(GREEK) ?? []).map((g) => g.replace(/[{}]/g, '')), ...(rest.match(/[a-z]/g) ?? [])])]
 })
+/** 成分を書いた行列の行 A=⟦1,2;3,4⟧ の名前 */
+const grid = perText((source): string | null => /^([A-Z])=⟦[^⟦⟧]*⟧$/.exec(tight(source))?.[1] ?? null)
+/** 行列の積・和・行列式・トレース・転置だけの等式の大文字。読まない字があれば null */
+const grids = perText((source): readonly string[] | null => {
+  const s = tight(source).replace(/⟦[^⟦⟧]*⟧/g, ' ').replace(/@(?:det|tr)(?![a-z])/g, ' ').replace(/\^\((?:T|-1|\d+)\)/g, ' ')
+  if (!/[=≠]/.test(s) || !/^[A-Zkt\d ()+\-*/=≠]+$/.test(s)) return null
+  const out = [...new Set(s.match(/[A-Z]/g) ?? [])].filter((n) => !'IEO'.includes(n))
+  return out.length > 0 ? out : null
+})
+/** 文字の積だけの等式 PV=nRT（大文字も数） */
+const product = perText((source): readonly string[] | null => {
+  const s = tight(source)
+  return /^[A-Za-z]{1,4}=[A-Za-z]{1,4}$/.test(s) && !/^[A-Za-z]=/.test(s) && /[A-Z]/.test(s) && !/sin|cos|tan|log|exp/.test(s) ? [...new Set(s.replace('=', ''))] : null
+})
 /** 1 文字の符号・範囲だけの行 a>0 の文字 */
 const range = perText((source): string | null => /^([a-z])[<>≠]=?-?[\d.]+$/.exec(tight(source))?.[1] ?? null)
 /** データの行 y_(i)=ax_(i)+b の、番号の付いた名前と右辺 */
@@ -47,7 +63,7 @@ const each = perText((source): Readonly<{ name: string; by: string }> | null => 
 })
 
 /** 下の行の条件になりうる行か */
-export const isHalfPremise = (source: string) => setCondition(source) || range(source) !== null || numbers(source) !== null
+export const isHalfPremise = (source: string) => setCondition(source) || range(source) !== null || numbers(source) !== null || product(source) !== null || (grids(source) !== null && source.includes('⟦') && grid(source) === null)
 
 /** 名前でつながる上の行。`open`: 行の、決めていない名前（読まない行は null） */
 function linked(rows: readonly (string | null)[], at: number, mine: readonly string[], open: (row: string) => readonly string[] | null): number[] {
@@ -89,6 +105,16 @@ export function halfPremisesFor(rows: (string | null)[], at: number, values: Rea
     const found = mine.length === 0 ? [] : linked(rows, at, mine, (r) => (numbers(r) === null || defines(r) ? null : undecided(numbers(r)!)))
     if ([own, ...found.map((k) => rows[k]!)].some((r) => numbers(r)!.some((n) => values.has(n)))) out.push(...found)
   }
+  // 行列: 成分を書いた行 A=⟦…⟧ があるとき、成分を書いた条件 AX=⟦…⟧ も
+  const matrices = grids(own)
+  const written = new Set(rows.flatMap((r) => (r !== null && r !== own && grid(r) !== null ? [grid(r)!] : [])))
+  if (matrices !== null && written.size > 0 && grid(own) === null) {
+    const undecided = (v: readonly string[]) => v.filter((n) => !written.has(n))
+    out.push(...linked(rows, at, undecided(matrices), (r) => (grids(r) === null || grid(r) !== null || !r.includes('⟦') ? null : undecided(grids(r)!))))
+  }
+  // 公式 PV=nRT を 1 つの文字について解いた行 P=((nRT)/(V))。大文字の分数は、行列でなく数
+  const solved = /^([A-Za-z])=\(\(([A-Za-z]+)\)\/\(([A-Za-z]+)\)\)$/.exec(tight(own))
+  if (solved !== null) rows.slice(0, at).forEach((r, k) => r !== null && product(r)?.includes(solved[1]) && !product(r)!.some((n) => values.has(n)) && out.push(k))
   // データ: 使う行 y_i=ax_i+b の係数の符号
   const lines = rows.map((r) => (r === null || r.includes('\n') ? null : each(r)))
   if (lines.some((l, k) => l !== null && k !== at) && !/[∼⦃⟦]/.test(own)) {

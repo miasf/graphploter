@@ -150,6 +150,13 @@ for (const [rows, want, values] of [
   const got = given(rows, at, values)
   if (got !== want) throw new Error(`${rows.join(' ; ')}: ${got} → ${want}`)
 }
+// 極座標の曲線を並べた一覧
+if (given([R`r=1+\cos\theta`, R`r=2\cos\theta`, R`r=\sqrt{\theta}`], 2) !== '') throw new Error('極座標の曲線を条件として渡した')
+// 上の行から出る結論の行 a=b は、上の行へ決める行として渡さない。m=(a+b)/2 は渡す
+for (const [rows, want] of [[[R`a^2=b^2`, 'a>0', 'b>0', 'a=b'], ''], [[R`a^2=b^2`, 'a=-b'], ''], [[R`(a-m)^2+(b-m)^2=\frac{(a-b)^2}2`, R`m=\frac{a+b}2`], '1']] as [string[], string][]) {
+  const got = given(rows, 0)
+  if (got !== want) throw new Error(`${rows.join(' ; ')}: ${got}`)
+}
 for (const [latex, want] of [[R`A\cap B=\emptyset`, true], [R`X\perp Y`, true], [R`m=\frac{a+b}2`, true], [R`A=\{1,2\}`, false], [R`x^2+y^2=1`, false], [R`m=2`, false], [R`x+y=3`, false], [R`f(a)=3`, true], [R`\alpha+\beta=3`, true]] as const) {
   if (isPremiseRow(latexToText(latex)) !== want) throw new Error(`${latex}: ${latexToText(latex)}`)
 }

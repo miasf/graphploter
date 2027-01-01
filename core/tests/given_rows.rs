@@ -90,6 +90,26 @@ fn formulas_of_physics() {
     }
 }
 
+/// 曲線の式を並べた一覧: 上の行は条件でない
+#[test]
+fn polar_curves_in_a_list_are_drawn() {
+    for line in ["r=1+ cos {theta} ; r=2 cos {theta}", "r= {theta} ; r= sin (3 {theta} )"] {
+        let got = told(line);
+        assert!(!got.contains("（偽）") && !got.contains("決まりません"), "{line}: {got}");
+    }
+}
+
+/// 条件の無い AB=I は、B を数と読んだ偽でなく、B を決める条件
+#[test]
+fn an_equation_for_an_unknown_matrix_is_a_condition() {
+    for line in ["A= ⟦2,0;0,3⟧ ; AB=I", "{vec_a} =(1,2) ; {vec_a} * {vec_b} =0"] {
+        let got = told(line);
+        assert!(got.contains("だけからは決まりません") && got.contains("では成り立ち、"), "{line}: {got}");
+    }
+    let got = told("A= ⟦1,2;2,4⟧ ; AB=I");
+    assert!(got.contains("（偽）"), "{got}");
+}
+
 /// スライダーの行は、スライダーのまま
 #[test]
 fn slider_rows_stay_sliders() {

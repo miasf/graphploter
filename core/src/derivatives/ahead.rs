@@ -186,7 +186,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !crate::consistent::whole(l)).collect();
     for k in 0..rows.len() {
         let mut row = rows[k].trim().to_string();
-        if row.is_empty() || super::answered(&row).is_some() || crate::judge::endless_iffs(&row) {
+        if row.is_empty() || super::answered(&row).is_some() || crate::judge::endless_iffs(&row) || crate::textbook::vector_rules::polar_list(&row, &lines) {
             continue;
         }
         let own = row.clone();

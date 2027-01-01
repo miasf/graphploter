@@ -27,7 +27,7 @@ for (const latex of ['|w|<1', R`\left|w\right|\le1`, '0<w', R`0<|w|<1`, R`\opera
 }
 for (const latex of [R`|w|\le w`, '|z+w|=|z|+|w|', '|z+w|<1', R`\overline{w}=w`, 'w^2>0']) check(`主張 ${latex}`, row(latex, never, false), never)
 
-for (const kind of ['成り立つ（真）', '成り立たない（偽）。反例: a = 1', '真か偽か、この方法では決められません', never, '上の 2 行だけからは決まりません', '見えている範囲では成り立つ']) check(`図の無い答え ${kind}`, figurelessKind(kind), true)
+for (const kind of ['成り立つ（真）', '成り立たない（偽）。反例: a = 1', '真か偽か、この方法では決められません', never, '上の 2 行だけからは決まりません', 'r・d の範囲の宣言（0 ≤ r < d）。r・d を使うほかの行の、条件として使います', 'd、n、q、r についての条件です（どの値でも成り立つわけではありません）', '見えている範囲では成り立つ']) check(`図の無い答え ${kind}`, figurelessKind(kind), true)
 for (const kind of ['曲線 r = 1 + cos θ', '曲面 z = r cos θ', '上半球面', '陰関数の曲面']) check(`図 ${kind}`, figurelessKind(kind), false)
 
 if (failures) throw new Error(`${failures} 件の失敗`)
