@@ -40,6 +40,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if !inner && !order || !readable(t) || !bounds(t) {
         return None;
     }
+    // 文字の指数 a^x の不等式は、いつもの判定では時間がかかって決まらない
+    if t.split("^(").skip(1).any(|p| p.split(')').next().is_some_and(|e| e.contains(|c: char| c.is_ascii_lowercase()))) {
+        return None;
+    }
     let own = letters(t, sheet)?;
     let coordinate = |n: &String| matches!(n.as_str(), "x" | "y" | "z");
     let logic = t.contains(['⇒', '⇔']);

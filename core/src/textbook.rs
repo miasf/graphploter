@@ -448,6 +448,16 @@ impl<'a> Sheet<'a> {
         Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new(), functions: std::cell::OnceCell::new() }
     }
 
+    /// 一覧の行が名前 `n` を、数でないもの（演算 $D=\frac d{dx}$・$D(f)=f'$、行列、組、集合）に決めているか
+    pub(crate) fn names(&self, n: &str) -> bool {
+        self.lines.iter().any(|l| crate::generic::left_name(l).is_some_and(|m| m == n) && l.split_once('=').is_some_and(|(_, r)| r.contains(['@', '⟦', '⦃', '[', ',', '\''])))
+    }
+
+    /// 一覧の行 `n(x)=…` が関数 `n` を決めているか（$d(x)=\dots$ の d は係数でない）
+    pub(crate) fn applies(&self, n: &str) -> bool {
+        self.lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == n))
+    }
+
     /// 関数の定義の行の表
     pub(crate) fn functions(&self) -> &std::collections::HashMap<String, (Vec<String>, String)> {
         self.functions.get_or_init(|| crate::derivatives::functions(&self.lines))

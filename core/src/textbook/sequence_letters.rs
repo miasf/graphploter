@@ -240,7 +240,8 @@ fn primes(c: &Rat) -> Option<Vec<(Frac, i64)>> {
 
 fn free(n: &str, sheet: &Sheet) -> bool {
     let plain = n.chars().count() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic()) && !matches!(n, "x" | "y" | "z" | "e" | "i") || super::given_equations::letter(n);
-    plain && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)
+    // E は番号を 1 増やす演算、D は微分
+    plain && !matches!(n, "E" | "D") && !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !(n.starts_with(|c: char| c.is_ascii_uppercase()) && sheet.names(n))
 }
 
 fn sides(row: &str) -> Option<(Expr, Expr)> {
@@ -357,6 +358,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if !names.iter().any(|m| rules.iter().any(|r| r.0 == *m)) {
         return None;
     }
+    // 成分で決めた p=(2,1) の p_i と、乱数 X_k∼U(0,1)
+    if names.iter().any(|m| sheet.names(m) || sheet.lines.iter().any(|l| l.contains('∼') && l.trim_start().starts_with(&format!("{m}_")))) {
+        return None;
+    }
     let reader = Reader { sheet, rules: &rules, n: n.clone(), bases: RefCell::new(Vec::new()), sums: RefCell::new(Vec::new()), depth: Default::default(), floor: Default::default() };
     // 決めていない文字が 1 つも無ければ、今までの道で
     let mut letters: Vec<String> = Vec::new();
@@ -406,6 +411,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let recursive = own.iter().find_map(|t| rules.iter().find(|r| r.0 == t.0 && matches!(r.1, Rule::Step { .. })));
     let closing = |name: &str| terms(&r).is_empty() && matches!(term_of(&l), Some((m, Expr::Var(v))) if m == name && v == n);
     let recursive = recursive.filter(|(name, _)| closing(name));
+    // 文字の無い数列の一般項は、今までの道（図の行の注）
+    if recursive.is_some() && letters.is_empty() {
+        return None;
+    }
     if recursive.is_none() && stepped {
         // $a_{n+1}+1=2(a_n+1)$: 漸化式で項を減らして比べる
         if t.contains("@sum(") {

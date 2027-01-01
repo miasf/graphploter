@@ -282,7 +282,7 @@ impl Reader<'_> {
             Expr::Const(Constant::Pi) => Frac::of(Poly::var("pi")),
             Expr::Var(n) => {
                 let plain = (n.chars().count() == 1 || super::given_equations::letter(n)) && !matches!(n.as_str(), "e" | "i");
-                (plain && !self.names.contains(n) && !self.sheet.params.contains_key(n)).then_some(())?;
+                (plain && !self.sheet.applies(n) && !self.names.contains(n) && !self.sheet.params.contains_key(n)).then_some(())?;
                 Frac::of(Poly::var(n))
             }
             Expr::Neg(a) => self.read(a)?.neg(),
@@ -440,7 +440,21 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let Some(found) = told(line.trim(), sheet) else { return Ok(None) };
     // 微分・対称・周期だけで決まる行は、反例の値まで書く今までの段が答える
     let sure = |t: &String| answered(t).is_some_and(|a| a.kind.contains("（真）") || a.kind.contains("（偽）"));
-    Ok(if crate::derivatives::plain_answer(line, sheet).is_some_and(|t| sure(&t)) { None } else { Some(found) })
+    let plain = crate::derivatives::plain_answer(line, sheet);
+    // 満たす f もあれば満たさない f もある行は、f へのもう 1 つの条件（$f(-3)=f(3)$・$f^\prime(x)=f(x)$）
+    let example = answered(&found).is_some_and(|a| a.kind.contains("反例: "));
+    let value = |s: &str| single_value(s.trim().trim_start_matches('-').trim());
+    let condition = || split(line, |c| c == '=').iter().all(|s| value(s)) || split(line, |c| c == '=').iter().any(|s| called(s).is_empty());
+    Ok(if plain.as_ref().is_some_and(sure) || example && (plain.is_some() && condition() || differential(line)) { None } else { Some(found) })
+}
+
+/// $f'(x)=\dots f\dots$ の形の微分方程式か
+fn differential(line: &str) -> bool {
+    line.split_once('=').is_some_and(|(l, r)| {
+        let l = l.trim();
+        let name = l.split('\'').next().unwrap_or("").trim();
+        l.contains('\'') && single_value(l) && called(r).iter().any(|n| n == name.trim_matches(['{', '}']))
+    })
 }
 
 /// ほかの段が「f への条件です」とだけ答えた行を、条件の行から決められれば、その答えに
@@ -469,6 +483,10 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
         return None;
     }
     let (_, body) = unheaded(&body)?;
+    // y=f(x) は図の行
+    if split(body, |c| c == '=').iter().any(|s| matches!(s.trim(), "y" | "z" | "w" | "r")) {
+        return None;
+    }
     let mut names = called(body);
     // m=f(b)/b は m を決める行
     let naming = |l: &str| l.split_once('=').is_some_and(|(v, _)| matches!(crate::parser::parse(v), Ok(Expr::Var(v)) if !Scan::new(body).is_some_and(|s| s.names().contains(&v))));
@@ -488,6 +506,18 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
         used[k] = true;
         names.extend(called(&lines[k]));
         linked.extend(letters(&lines[k]));
+    }
+    // 値の表 h(p)=q・h(q)=s の文字は、集合の元の名前。「どの s でも」と読まない
+    let element = |l: &String| {
+        let sides = split(l, |c| c == '=');
+        let [a, b] = sides.as_slice() else { return false };
+        [(a, b), (b, a)].iter().any(|(f, v)| {
+            let inner = f.trim().split_once('(').map_or("", |p| p.1.trim_end_matches(')')).trim().to_string();
+            inner.chars().all(char::is_alphanumeric) && single_value(f.trim()) && MOVING.contains(&v.trim()) && inner != v.trim()
+        })
+    };
+    if lines.iter().zip(&used).any(|(l, u)| *u && element(l)) {
+        return None;
     }
     names.sort();
     names.dedup();
@@ -584,7 +614,13 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     });
     // 係数の文字が残る f(x)=ax+b に値の条件 f(1)=3 があるか、同じ f(x)=… をもう一度書いた行は、ここで
     let open = world.laws.iter().any(|l| l.gap.p.letters().iter().any(|n| !n.starts_with('#') && n != "pi" && !l.vars.contains(n)));
-    let again = head.is_some();
+    // 決めた関数どうしの f(t)=g(t) と、f(k)=3 は、解く方程式。同じ f(x) を x の式でもう一度書いた行だけ
+    let rewritten = || {
+        let (_, args) = crate::parser::definition_head(own)?;
+        let (_, right) = own.split_once('=')?;
+        (args == ["x"] && called(right).is_empty() && letters(right).iter().any(|n| n == "x")).then_some(())
+    };
+    let again = rewritten().is_some();
     if world.laws.is_empty() && !totals || names.iter().all(defined) && !(open && (!world.facts.is_empty() || again)) {
         return None;
     }
