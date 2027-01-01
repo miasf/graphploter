@@ -609,6 +609,14 @@ fn relation(rel: SetRel, a: &SetE, b: &SetE, complex: Option<&(SetE, SetE)>, par
             }
         }
         let mut c = subset(x, y, params)?;
+        // 格子の点で反例が見つからなければ、ふつうの表示範囲の格子でも（usual_view.rs）
+        if c.unsure.is_none() && !in_view && (c.empty || c.holds && c.how == How::Grid) {
+            if let Some(Ok(usual)) = super::usual_view::again(|| subset(x, y, params)) {
+                if usual.unsure.is_none() && !usual.empty && (c.empty || !usual.holds) {
+                    c = usual;
+                }
+            }
+        }
         if in_view && !c.holds {
             // 解は見えている範囲だけを並べたので、範囲の外の点は反例でない
             let [x0, x1, y0, y1, ..] = crate::expand::view_box();
@@ -1178,6 +1186,8 @@ fn non_integer_in(lo: f64, hi: f64) -> f64 {
 fn grid_subset(x: &SetE, y: &SetE, params: &Params) -> Result<Check, String> {
     let lookup = crate::expand::set_def;
     let (da, db) = (crate::logic::arity(x, &lookup)?, crate::logic::arity(y, &lookup)?);
+    // ∅ の点の成分の数は決まっていない（0 と数える）
+    let db = if *y == SetE::Empty { da } else { db };
     if da != db {
         return Err(format!("左右の集合の点の成分の数が違います（{da} と {db}）"));
     }

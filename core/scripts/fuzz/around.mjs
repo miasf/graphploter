@@ -3,6 +3,7 @@
 //   node around.mjs run [--seed 1] [--count 2000] [--only 表の名前の正規表現] [--ways 替え方の正規表現] [--jobs 4] [--out 置き場]
 //   node around.mjs make <行.tsv> [--seed …] [--count …] [--only …] [--ways …]    行だけを作る
 //   node around.mjs compare <行.tsv> <答え.tsv>                                     答えを比べるだけ
+//   --views を付けると、表でなく、表示範囲の外で真偽の決まる主張（views.txt）を、5 つの表示範囲で流し、正しい答えと見比べる
 //
 // run は make → core/examples/row_table → compare。種が同じなら、同じ行になる。行は core/tests/data の表から、表と分野ごとに同じ数ずつ選ぶ。
 //
@@ -14,7 +15,7 @@
 //     （外にも出る文字は、値が入れば答えが変わって正しい）
 //   - 同じ行を 2 回書く・使わないスライダーの値を変える・前に別の組を読む
 // 表示範囲・2D と 3D は、真偽・値・厳密値だけを比べる。変わってよい: 図の種類の文、「表示範囲では」と断った文。
-//   **どちらかの答えが真か偽なのに、もう片方と違い、どちらにも「表示範囲」と書いていない**ものは出す
+//   **真か偽と言い切った答えが、もう片方と違い、そこに「表示範囲」と書いていない**ものは出す
 // 変わってよい（出さない）: 時間の守りで終わらない行（もとの行も遅いもの）
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -188,7 +189,33 @@ function chosen(rows, count, random) {
   return out
 }
 
+const BOXES = [[-10, 10], [-0.5, 0.5], [-1000, 1000], [37, 52], [-90, -60]]
+/** 表示範囲の外で決まる主張（views.txt）の行 */
+function viewRows(file) {
+  const rows = readFileSync(join(root, 'core/scripts/fuzz/views.txt'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t'))
+  const lines = rows.flatMap(([want, text], k) => BOXES.map(([a, b], n) => [`${k}.${n}\tline view=10 box=${[a, b, a, b, a, b].join(',')}\t${text}`, [`${k}.${n}`, `範囲 [${a}, ${b}]`, `views.txt:${k + 2}`, want, text].join('\t')]))
+  writeFileSync(file, lines.map((l) => `${l[0]}\n`).join(''))
+  writeFileSync(`${file}.about`, lines.map((l) => `${l[1]}\n`).join(''))
+  console.log(`主張 ${rows.length}・行 ${lines.length}`)
+}
+
+/** 正しい答えと逆の真偽を、「表示範囲」と断らずに言った行と、真偽の言えた数 */
+function compareViews(file, answers) {
+  const got = parse(readFileSync(answers, 'utf8'))
+  const out = []
+  let [told, right] = [0, 0]
+  for (const [key, way, at, want, text] of readFileSync(`${file}.about`, 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t'))) {
+    const a = got.get(key)
+    const v = verdict(a)
+    if (v === want) right++
+    else if ((v === '真' || v === '偽') && TOLD.test(a.kind)) told++
+    else if (v === '真' || v === '偽' || a.end !== '答えた') out.push(`- 〔${way}〕${at}［答え ${want}］ ${text}\n  - ${a.end}: ${a.kind}`)
+  }
+  return [`正しい真偽 ${right}・「表示範囲では」と断った逆の真偽 ${told}・断らない逆の真偽か誤り ${out.length}`, ...out].join('\n')
+}
+
 async function build(file) {
+  if (args.includes('--views')) return viewRows(file)
   const random = randomOf(Number(opt('--seed', '1')))
   const ways = new RegExp(opt('--ways', '.'))
   const only = new RegExp(opt('--only', '.'))
@@ -219,15 +246,15 @@ async function build(file) {
 }
 
 const near = (a, b) => a === b || (a !== '' && b !== '' && Math.abs(Number(a) - Number(b)) <= 1e-9 * (1 + Math.abs(Number(b))))
+const TOLD = /表示範囲|画面の範囲|見えている範囲/
 const LATE = new Set(['時間切れ', '止まった'])
 
 /** 2 つの答えの違い（無ければ null）。狭い: 真偽と値だけを比べる（表示範囲・3D） */
 export function differs(a, b, narrow) {
   const [u, v] = [verdict(a), verdict(b)]
-  const told = /表示範囲|画面の範囲|見えている範囲/
   if (u !== v) {
     const both = (x) => x === '真' || x === '偽'
-    if (narrow && (told.test(a.kind) || told.test(b.kind))) return null
+    if (narrow && (!both(u) || TOLD.test(a.kind)) && (!both(v) || TOLD.test(b.kind))) return null
     if (both(u) && both(v)) return '1 真偽が逆'
     if (LATE.has(u) || LATE.has(v)) return '5 時間切れ・止まった'
     if (narrow && !both(u) && !both(v)) return null
@@ -240,6 +267,7 @@ export function differs(a, b, narrow) {
 }
 
 function compare(file, answers) {
+  if (args.includes('--views')) return compareViews(file, answers)
   const got = parse(readFileSync(answers, 'utf8'))
   const rows = readFileSync(`${file}.about`, 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t'))
   const bases = new Map(rows.filter((r) => r[1] === 'もと').map((r) => [r[0], r]))

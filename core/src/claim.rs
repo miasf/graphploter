@@ -25,6 +25,7 @@ mod points;
 pub(crate) mod proofs;
 pub(crate) mod principal;
 mod sets;
+mod usual_view;
 mod shapes;
 pub(crate) mod vectors;
 
