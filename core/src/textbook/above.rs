@@ -43,12 +43,16 @@ fn claim(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
         return None;
     }
     let plain = ["@norm(", "@tr ", "@tr(", "@det ", "@det(", "@rank "].iter().fold(row.to_string(), |t, w| t.replace(w, "("));
-    // u_(xx)・∂ は偏微分（textbook/motions.rs）
+    // 番号の付いた A_(n)・J_(u) と u_(xx)・∂ は、ほかの道で読む
     if plain.contains("_(") || plain.contains('∂') {
         return None;
     }
     let words = ["gcd", "lcm", "mod("].iter().any(|w| plain.contains(w));
     if plain.contains(['@', '⦃', '⟦', '[', ';', '∈', '∉', '…', '\'', 'ʹ', '⇒', '⇔', '∨', '¬', '∪', '∩', '∅', '⊂', '⊆']) || !words && (plain.contains(',') || applied(&plain)) {
+        return None;
+    }
+    // 自分で決めた演算 a⊛b などの記号のある行は読まない
+    if plain.chars().any(|c| !(c.is_ascii_alphanumeric() || " {}_()^+-*/.=<>≤≥≠∣⟂×·,".contains(c))) {
         return None;
     }
     let s = Scan::new(&plain)?;
@@ -95,19 +99,21 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
         return None;
     }
     let end = lines.iter().position(|l| l.trim() == row).unwrap_or(lines.len());
-    // 宣言のある文字は、宣言の道で読む
-    let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)));
+    // 宣言のある文字は、宣言の道で読む。$R=FU^{-1}$ と決めた文字の行も（画面の premiseRows.ts の settled と同じ）
+    let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)) || l.trim() != row && defines(l, n));
     if own.iter().any(|n| declared(n)) {
         return None;
     }
     let rows: Vec<(String, Vec<String>)> = lines[..end].iter().map(|l| l.trim()).filter(|l| *l != row).filter_map(|l| {
         let l = upright(l);
-        let free = claim(&l, sheet)?;
+        let free = claim(&l, sheet).filter(|free| !free.iter().any(|n| declared(n)))?;
         Some((l, free))
     }).collect();
     // 虚数単位のある行（四元数 p=1+2i+3j の j・k は単位）と、計量 ds²=… の行のある一覧は、そちらの道で読む
     let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
-    if unit(t) || rows.iter().any(|(l, _)| unit(l) || l.starts_with("ds^(")) {
+    // 実部・共役のある文は複素数
+    let plane = |l: &str| ["conj(", "Re ", "Re(", "Im ", "Im("].iter().any(|w| l.contains(w));
+    if unit(t) || plane(t) || rows.iter().any(|(l, _)| unit(l) || plane(l) || l.starts_with("ds^(")) {
         return None;
     }
     let mut letters = own.clone();
@@ -128,6 +134,10 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
     }
     let given: Vec<&str> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r.0.as_str()).collect();
     if given.is_empty() || given.len() > 6 || letters.len() > 6 || given.iter().all(|g| range(g)) {
+        return None;
+    }
+    // $1+\omega\ne\omega+1$・$\omega\cdot2=\omega+\omega$ の ω は順序数
+    if letters == ["omega"] {
         return None;
     }
     let count = if given.len() == 1 { "上の行を条件にしました".to_string() } else { format!("上の {} 行を条件にしました", given.len()) };
@@ -151,9 +161,12 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
     };
     // 片側が数だけの等式・合同式と、名前を決める形の行 r=θ・c=a+b は、真のときだけ
     let open = constant(t) || names_a_letter(t);
-    // $\lvert a\rvert=\lvert b\rvert=\lvert c\rvert=1,\ a+b+c=0$ のように、実数では満たす値の無い条件からは、何でも出てしまう。複素数の文かもしれない
-    let hollow = |found: &Option<(bool, String, String)>| found.as_ref().is_some_and(|f| f.0) && given.iter().any(|g| g.contains('=')) && judged(&format!("{}⇒0=1", given.join("∧").replace("@norm(", "abs("))).is_some_and(|f| f.0);
-    match Some(judged(&both)).filter(|f| !hollow(f))? {
+    // 実数・整数では満たす値の無い条件からは、何でも出てしまう
+    let found = judged(&both);
+    if found.as_ref().is_some_and(|f| f.0) && judged(&format!("{}⇒0=1", given.join("∧").replace("@norm(", "abs("))).is_some_and(|f| f.0) {
+        return None;
+    }
+    match found {
         Some((truth, kind, note)) if truth || !open => {
             notes.push(format!("{count}。{note}"));
             Some(answer(Answer { kind, latex: String::new() }))
@@ -165,6 +178,11 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
             answer(Answer { kind: "真か偽か、この方法では決められません".into(), latex: String::new() })
         }),
     }
+}
+
+/// 行が名前 `n` を決めるか（`n=…`、右辺に n の無いもの）
+fn defines(row: &str, n: &str) -> bool {
+    names_a_letter(row) && Scan::new(row).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(v)) if v == n))
 }
 
 /// 左辺が 1 文字で、右辺にその文字の無い等式か

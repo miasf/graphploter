@@ -29,13 +29,15 @@ const named = perText((source): Readonly<{ name: string; by: string }> | null =>
 const mentions = (s: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@_])${name.replace(/[{}()]/g, '\\$&')}(?![\w}])`).test(s)
 
 const GREEK = 'alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega'
+/** 1 つの文字に数を入れる行 a=4・{alpha}=0.5（ab=4 は積の条件） */
+const VALUE = new RegExp(String.raw`^(?:[a-z]|\{?(?:${GREEK})\}?)=-?[\d.]+$`)
 const TRIG = /(?<![A-Za-z])(?:sin|cos|tan|cot|sec|csc)(?![a-z])/g
 /** 座標でない文字の、四則と累乗（と三角関数）だけの等式なら、その文字。三角形の角 A+B+C=pi の大文字も */
 const equated = perText((source): readonly string[] | null => {
   const s = tight(source)
   const trig = source.search(TRIG) >= 0
   const angles = trig || /^[A-Z\d+\-*/().]+=[\d*/().{}]*pi[\d*/().{}]*$/.test(s)
-  if (!(trig ? /^[^=≠]+(?:=[^=≠]+)+$/ : /^[^=≠]+[=≠][^=≠]+$/).test(s) || !/^[\w{}()+\-*/^.=≠·]+$/.test(s) || s.includes('_') || /^\{?[a-z]+\}?=-?[\d.]+$/.test(s)) return null
+  if (!(trig ? /^[^=≠]+(?:=[^=≠]+)+$/ : /^[^=≠]+[=≠][^=≠]+$/).test(s) || !/^[\w{}()+\-*/^.=≠·]+$/.test(s) || s.includes('_') || VALUE.test(s)) return null
   const greek = new RegExp(`\\{?(?:${GREEK})\\}?(?![a-z])`, 'g')
   const plain = angles ? source.replace(TRIG, ' ').replace(/sqrt|\{?pi\}?(?![a-z])/g, ' ') : s
   const capitals = angles ? (plain.match(/[A-DF-HK-Z]/g) ?? []) : []
@@ -52,7 +54,7 @@ const matrixSign = (s: string) => /\^\(T\)|@(?:det|tr|rank)|(?<![A-Za-z{@_])[IO]
 const stated = perText((source): readonly string[] | null => {
   const s = tight(source).replace(/@(?:norm|tr|det|rank)(?![a-z])/g, '#')
   const words = /gcd|lcm|mod\(/.test(s)
-  if (!/[=≠<>≤≥∣⟂]/.test(s) || /[@⦃⟦[;∈∉…'ʹ⇒⇔∨¬∪∩∅⊂⊆_]/.test(s.replace(VECTOR, '')) || (!words && s.includes(',')) || /^\{?[a-z]+\}?=-?[\d.]+$/.test(s)) return null
+  if (!/[=≠<>≤≥∣⟂]/.test(s) || /[@⦃⟦[;∈∉…'ʹ⇒⇔∨¬∪∩∅⊂⊆_]/.test(s.replace(VECTOR, '')) || (!words && s.includes(',')) || VALUE.test(s)) return null
   const greek = new RegExp(`\\{?(?:${GREEK})\\}?(?![a-z])`, 'g')
   const plain = s.replace(/gcd|lcm|mod|abs|sqrt/g, ' ').replace(/\^\(T\)/g, ' ')
   const rest = plain.replace(VECTOR, ' ').replace(greek, ' ')

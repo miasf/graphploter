@@ -37,6 +37,8 @@ for (const [rows, want, values] of [
   [[R`\gcd(a,b)=1`, R`a\mid bc`, R`a\mid c`], '0,1'],
   [[R`a>b`, R`c>0`, R`ac>bc`], '0,1'],
   [[R`a+b=1`, R`ab\le\frac14`], '0'],
+  [[R`a>0`, R`b>0`, R`ab=4`, R`a+b\ge4`], '0,1,2'],
+  [[R`a+b=3`, R`ab=2`, R`a^2+b^2=5`], '0,1'],
   // 点・集合の文字、値や宣言のある文字には渡さない
   [[R`A+B=C`, R`(A+B)^2=C^2`], '0'],
   [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], ''],
@@ -90,7 +92,7 @@ for (const [rows, want, values] of [
   [[R`E[X]=np`, R`V[X]=np(1-p)`], ''],
   [[R`m=\frac{a+b}2`, R`x^2+y^2`], ''],
 ] as [string[], string, string[]?][]) {
-  const at = rows.length === 3 ? 2 : want === '1' ? 0 : 1
+  const at = rows.length >= 3 ? rows.length - 1 : want === '1' ? 0 : 1
   const got = given(rows, at, values)
   if (got !== want) throw new Error(`${rows.join(' ; ')}: ${got} → ${want}`)
 }

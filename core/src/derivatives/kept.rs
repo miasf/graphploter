@@ -37,6 +37,8 @@ fn numbered(v: &str) -> bool {
 fn undecided(s: &Scan, sheet: &Sheet) -> Option<Vec<String>> {
     let bound = s.bound(&|_| false);
     let mut out: Vec<String> = Vec::new();
+    // 等式・不等式は、決めていない関数の公式の段（any_function.rs）が先に読んだ残り
+    let claim = s.outside(|t| matches!(t, Tok::Rel(_)));
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(v)) = s.tok(k) else { continue };
         if sheet.params.contains_key(v) || bound.contains(v) || taken(sheet, v) || function(sheet, v).is_some() || out.contains(v) {
@@ -45,7 +47,7 @@ fn undecided(s: &Scan, sheet: &Sheet) -> Option<Vec<String>> {
         let small = v.chars().next().is_some_and(char::is_lowercase);
         let one = crate::expand::split_subscript(v).map_or(v.as_str(), |p| p.0).chars().count() == 1 || crate::expand::screen_name(v) != *v;
         // f(x)・f^{-1}(x) の f は、決めていなくても関数（derivatives/unknown.rs）
-        let function = matches!(v.as_str(), "f" | "g" | "h" | "phi" | "psi") && (s.tok(k + 1) == Some(&Tok::LParen) || s.tok(k + 1) == Some(&Tok::Caret) && s.close(k + 2).is_some_and(|e| s.chars(s.start(k + 2), s.end(e)).replace(' ', "") == "(-1)" && s.tok(e + 1) == Some(&Tok::LParen)));
+        let function = !claim && matches!(v.as_str(), "f" | "g" | "h" | "phi" | "psi") && (s.tok(k + 1) == Some(&Tok::LParen) || s.tok(k + 1) == Some(&Tok::Caret) && s.close(k + 2).is_some_and(|e| s.chars(s.start(k + 2), s.end(e)).replace(' ', "") == "(-1)" && s.tok(e + 1) == Some(&Tok::LParen)));
         if function || !small || !one || matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub | Tok::LBracket)) || v == "vec_e" || v == "delta" {
             return None;
         }

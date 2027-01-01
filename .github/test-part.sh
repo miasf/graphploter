@@ -36,8 +36,25 @@ fi
 mine=$(awk -v p="$((part - 1))" -v n="$((parts - 1))" 'NR % n == p % n' <<< "$all")
 echo "テスト $(wc -l <<< "$all") 個のうち $(wc -l <<< "$mine") 個（$part/$parts 台目）"
 [ -n "$mine" ]
+# 1 ファイル 1 実行ファイルのままだと、組み立て（ほとんどがリンク）に 1 台 17〜20 分かかる。テストを流すのは 2〜10 分（2027-01-01 に測った）。
+# 何十個かのファイルを mod で並べた 1 つのテストにして、リンクの回数を減らす。ファイルの頭に #![…] のあるものと main のあるものは、そのまま 1 つずつ
+each=24
 args=()
-while read -r name; do args+=(--test "$name"); done <<< "$mine"
+group=0; count=0
+while read -r name; do
+  if grep -qE '^#!\[|^(pub )?fn main\(' "tests/$name.rs"; then
+    args+=(--test "$name")
+    continue
+  fi
+  if [ $((count % each)) = 0 ]; then
+    group=$((group + 1))
+    args+=(--test "zz_group_$group")
+    echo '#![allow(dead_code, unused_imports)]' > "tests/zz_group_$group.rs"
+  fi
+  printf '#[path = "%s.rs"]\nmod %s;\n' "$name" "$name" >> "tests/zz_group_$group.rs"
+  count=$((count + 1))
+done <<< "$mine"
+echo "$count 個のファイルを $group 個の実行ファイルに"
 # テストの実行ファイルを 4 つ同時に組み立てると、メモリが足りずに実行機が通信切れになることがある（2027-01-01）
 cargo nextest run --cargo-profile fasttest --build-jobs 3 --no-run "${args[@]}"
 # テスト 1 つのメモリは 7 GB まで。使い切るテストがあると、実行機ごと通信切れになって記録も残らない。

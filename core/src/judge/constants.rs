@@ -11,7 +11,7 @@
 
 use super::*;
 use crate::functions::Func;
-use crate::parser::Chain;
+use crate::parser::{Chain, Tok};
 
 /// 個数として書く習慣のある文字
 const COUNTS: [&str; 7] = ["n", "m", "k", "N", "M", "l", "j"];
@@ -125,6 +125,11 @@ pub(super) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
         return None;
     }
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    // $\int_0^xe^{-a(x-s)}f(s)ds$ の f は、決めていない関数（f と s の積ではない）
+    let called = |s: &crate::generic::Scan| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if matches!(v.as_str(), "f" | "g" | "h") && !params.contains_key(v) && !crate::expand::is_defined(v)) && s.tok(k + 1) == Some(&Tok::LParen) && matches!(s.tok(k + 2), Some(Tok::Var(_))) && s.tok(k + 3) == Some(&Tok::RParen));
+    if crate::generic::Scan::new(source).is_some_and(|s| called(&s)) {
+        return None;
+    }
     let mut all = Vec::new();
     f.collect_vars(&mut all);
     let summed = super::sum_letters(&f);
