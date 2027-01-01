@@ -1,5 +1,6 @@
 <script lang="ts">
   // 座標系の設定（計画 9 章の S37）: 3 つの式 T、作る範囲、移行のスライダー（直交座標の見え方 ↔ 座標系で移した見え方）
+  import { playToward } from './playWords'
   import EditableValue from './EditableValue.svelte'
   import FieldExprLine from './FieldExprLine.svelte'
   import MathInput from './MathInput.svelte'
@@ -83,7 +84,7 @@
       disabled={morphByExpr}
       onclick={onPlay}
       aria-label={playing ? '移行を止める' : '移行を再生する'}
-      title={morphByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing ? '止める' : sys.morph >= 1 ? '0 まで動かす' : '1 まで動かす'}>{playing ? '❚❚' : '▶'}</button
+      title={morphByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playToward(playing, sys.morph >= 1 ? '0' : '1', 4)}>{playing ? '❚❚' : '▶'}</button
     >
   </div>
   <!--
