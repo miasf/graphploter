@@ -1484,7 +1484,7 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
-    let given = crate::second_reading::kept(source);
+    let given = crate::second_reading::kept(source, params, space);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // 教科書の約束（log は自然対数・F は f の原始関数）で読むと成り立つ公式（second_reading.rs）
