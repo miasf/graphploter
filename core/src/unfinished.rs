@@ -25,7 +25,7 @@ const TARGETS: &[&str] = &[
 /// 相手の名前に近いが、計算エンジンか画面の変換が別の意味で使う名前（`tests/unfinished.rs` が、`src/` の中の名前が漏れていないかを見る）
 const KNOWN: &[&str] = &[
     "abc", "adj", "aff", "alt", "and", "anf", "angle", "arc", "args", "arr", "atom", "atoms", "aut", "bad", "bdd", "big", "both", "bound", "cell", "chi", "closed", "col", "cols", "comp", "cond", "conds", "cosec", "cost", "cov", "cube", "curl", "cut", "cuts", "def", "deg", "den", "dense", "dep", "der",
-    "dft", "dir", "dims", "disc", "div", "divided", "dom", "dot", "dual", "eid", "eig", "end", "ends", "eng", "eps", "eta", "even", "expr", "ext", "fft", "form", "found", "fov", "frame", "free", "full", "fsm", "gen", "gens", "geo", "got", "group", "hint", "hit", "hom", "home", "how", "hypo", "idft", "iint", "ind", "inf", "int",
+    "dft", "dir", "dims", "disc", "div", "divided", "dom", "dot", "dual", "eid", "eig", "end", "ends", "eng", "eps", "eta", "even", "expr", "ext", "fft", "form", "found", "fov", "frame", "free", "full", "fsm", "gen", "gens", "geo", "got", "group", "hermite", "hint", "hit", "hom", "home", "how", "hypo", "idft", "iint", "ind", "inf", "int",
     "inv", "ket", "key", "kind", "lag", "lan", "len", "lim", "line", "list", "lod", "logs", "long", "low", "main", "maj", "map", "mesh", "mle", "mode", "mon", "ndim", "neg", "next", "not", "null", "odd", "one", "ones", "ord", "osc", "out", "outs", "part", "parts", "pauli", "phi", "pin", "pinv", "place", "plus", "polar", "polygon",
     "pos", "prime", "proj", "psi", "rad", "ran", "range", "raw", "relation", "relations", "res", "rev", "rho", "rim", "ring", "root", "rot", "rounds", "run", "secs", "sep", "set", "sets", "sgn", "sig", "sing", "size", "src", "std", "sub", "such", "sum", "sup", "supp", "surd", "sure", "sym", "tag", "tap", "tau", "text", "tor", "unif", "unit",
     "val", "var", "vec", "vol", "walks", "widths", "wind", "with", "word", "yes",
@@ -86,7 +86,7 @@ fn misspelt(src: &str, source: &str, params: &Params) -> Option<(String, &'stati
         if !name.bytes().all(|b| b.is_ascii_alphabetic()) || !applied(&source[from + len + 1..]) {
             continue;
         }
-        let Some(t) = nearest(name) else { continue };
+        let Some(t) = nearest(name).filter(|_| !crate::views::has(name)) else { continue };
         // cs(u, m) は、ヤコビの楕円関数 cn/sn
         if name == "cs" && (source[from..].split(')').next().is_some_and(|a| a.contains(',')) || source.contains("jacobi")) {
             continue;
@@ -102,7 +102,8 @@ fn misspelt(src: &str, source: &str, params: &Params) -> Option<(String, &'stati
 
 /// 丸・角の括弧の数が合わないとき、そのわけ。区間 [0,1)・(0,1] は組と見る。]0,1[ の書き方のある行は見ない
 fn brackets(source: &str) -> Option<String> {
-    if source.contains(['"', '⟦']) {
+    // 絶対値・ノルムの開きの印（abs(*）のある行は、字の数が合わない。分布 X∼N(0,1 には、専用の案内がある
+    if source.contains(['"', '⟦', '∼']) || source.contains("(*") || source.contains("(* ") {
         return None;
     }
     let mut open: Vec<char> = Vec::new();
@@ -127,6 +128,7 @@ fn brackets(source: &str) -> Option<String> {
 
 /// 読む前に断る行なら、そのわけ
 pub(crate) fn refused(source: &str, params: &Params) -> Option<String> {
+    crate::depth::check(source).ok()?;
     let s = source.trim_end();
     cut_off(s).or_else(|| brackets(s)).or_else(|| misspelt("", s, params).map(|(name, near)| unknown(&name, near)))
 }
@@ -136,6 +138,10 @@ fn cut_off(s: &str) -> Option<String> {
     // 空の分子・分母（画面の空の枠）。定義の行は、使うまで中身を読まないので、ここで
     if s.contains("(()/(") || s.contains(")/())") {
         return Some("ここに値が必要です（分子か分母が空です）".into());
+    }
+    // 連立の微分方程式 q'=p,p'= には、どの式が足りないかを言う専用の案内がある
+    if s.contains('\'') {
+        return None;
     }
     (s.chars().nth(1).is_some() && s.ends_with(['=', '∈', '∉', '≤', '≥', '≠'])).then(|| "式が途中で終わっています".into())
 }
@@ -147,6 +153,8 @@ fn unknown(name: &str, near: &str) -> String {
 
 /// ほかの行 `src` もある一覧で、読む前に断る行なら、そのわけ
 pub(crate) fn refused_among(src: &str, row: &str, params: &Params) -> Option<String> {
+    // 深すぎる行は、その案内が先
+    crate::depth::check(row).ok()?;
     let s = row.trim_end();
     if let Some(why) = cut_off(s).or_else(|| brackets(s)).or_else(|| bare_function(src, s)) {
         return Some(why);
@@ -163,7 +171,8 @@ fn bare_function(src: &str, row: &str) -> Option<String> {
     let row = tight(row);
     src.lines().map(tight).filter(|l| *l != row).find_map(|l| {
         let (name, rest) = l.split_once('(')?;
-        let defined = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '{' | '}' | '_')) && rest.split_once('=').is_some_and(|(args, _)| args.ends_with(')'));
+        // 定数 e・π と同じ字の関数は、後ろに括弧が無ければ定数
+        let defined = !name.is_empty() && !matches!(name, "e" | "pi" | "i") && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '{' | '}' | '_')) && rest.split_once('=').is_some_and(|(args, _)| args.ends_with(')'));
         // n(γ,0)=-n の符号は、項をつなぐ記号でない
         let before = row.strip_suffix(name)?;
         let cut = before.ends_with(['+', '-', '−', '·']) && !before[..before.len() - before.chars().next_back()?.len_utf8()].ends_with(['=', '(', ',']);

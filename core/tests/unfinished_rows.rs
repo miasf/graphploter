@@ -138,6 +138,15 @@ fn rows_still_being_written_have_no_answer() {
     answered("f(x)=x^2", "定義");
 }
 
+/// 専用の案内のある行は、今までの文のまま
+#[test]
+fn rows_with_their_own_message_keep_it() {
+    refused("X∼N(0,1", &["分布の括弧が閉じていません"]);
+    refused("q'=p,p'=", &["p′ の式"]);
+    answered("{hermite} ( ⟦2,3;4,5⟧ )", "");
+    answered("e(3)+e", "");
+}
+
 /// 片方だけ閉じた区間の括弧は、組として数える
 #[test]
 fn half_open_intervals_are_balanced() {
