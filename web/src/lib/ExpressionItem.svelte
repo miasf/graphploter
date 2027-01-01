@@ -108,7 +108,7 @@
   import { BANDS_DEFAULT } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { chainGhosts, conditionGhosts, edgeValueGhosts, exteriorGhosts, spaceGhosts, kindGhosts, kindText, groupGhosts, truthGhosts } from './kindReserve'
-  import { keepUnderFinger, steadyHeight } from './steadyHeight'
+  import { steadyHeight } from './steadyHeight'
   import { exactGhosts, keepTallest, nextExactReserve, nextValueReserve, type ExactReserve, type ShownText, type ValueReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
@@ -1104,17 +1104,15 @@
   }
 
   /** 成分を1つ足す（次の座標の成分。値は 0）。次元が足りなければ増やす */
-  function addPart(e: MouseEvent & { currentTarget: HTMLElement }) {
+  function addPart() {
     if (!parts || parts.length >= MAX_DIMS) return
-    void keepUnderFinger(e.currentTarget, tick)
     if (parts.length + 1 > dims) onSetDims(parts.length + 1)
     onInput(joinTuple([...parts, '0']))
   }
 
   /** 最後の成分を消す（次元はそのまま） */
-  function removePart(e: MouseEvent & { currentTarget: HTMLElement }) {
+  function removePart() {
     if (!parts || parts.length <= 2) return
-    void keepUnderFinger(e.currentTarget, tick)
     onInput(joinTuple(parts.slice(0, -1)))
   }
 
@@ -3127,7 +3125,7 @@
         {@const nowText = linearLine(detKeys, item.linear?.morph ?? detKeys.k, item.linearDet.collapse, item.linearDet.final)}
         <!-- 正方でない行列（LX6）は途中の行列式を出さない（行列で決まるので、s を動かしても出入りしない） -->
         {#if nowText || collapseText}
-          <div class="integral-value linear-det">
+          <div class="integral-value linear-det" use:steadyHeight={steadyKey}>
             {#if nowText}<span class="linear-det-now" title={nowText}>{nowText}</span>{/if}
             {#if collapseText}<span class="sweep-hint">{collapseText}</span>{/if}
           </div>

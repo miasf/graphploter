@@ -153,7 +153,8 @@
     <!-- 商・イデアルの行は、⚙ の見せ方で ▶ の有無が変わる。一度取った高さを保ち、下の行を動かさない（文書 32 の BA6） -->
     <div class="kept" use:keepTallest={item.latex}>{@render frames(scene)}</div>
   {:else}
-    {@render frames(scene)}
+    <!-- コマが 1 つだけになる値では ▶ の段が消える。下の表のボタン（掃き出しの手順など）が動かないように、段の高さを保つ -->
+    <div use:steadyHeight={item.latex}>{@render frames(scene)}</div>
   {/if}
   {#each scene.graphs as g, n (n)}
     {#if scene.feature === 'complex_map'}
