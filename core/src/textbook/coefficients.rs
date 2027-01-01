@@ -127,7 +127,7 @@ pub(super) fn settle(eqs: &[Poly], nonzero: &[Poly], own: &Frac) -> Option<Truth
 /// 値を決めていない 1 文字・ギリシャ文字か
 fn free(n: &str, sheet: &Sheet) -> bool {
     let plain = n.chars().count() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic()) && !matches!(n, "e" | "i") || super::given_equations::letter(n);
-    plain && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)
+    plain && !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !sheet.applies(n) && !(n.starts_with(|c: char| c.is_ascii_uppercase()) && sheet.names(n))
 }
 
 /// 四則と累乗だけの等式の、両辺（分数式）
@@ -268,6 +268,14 @@ fn solved(zero: &[Poly], names: &[String]) -> Option<Vec<(String, Rat)>> {
     names.iter().map(|n| Some((n.clone(), constant(&order.iter().find(|o| o.0 == *n)?.1)?))).collect()
 }
 
+/// $d(ax)=a\,dx+x\,da$ の d は、係数でなく全微分
+fn differentials(t: &str) -> bool {
+    use crate::parser::Tok;
+    let Some(s) = crate::generic::Scan::new(t) else { return false };
+    let d = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if v == "d");
+    (0..s.len_tokens()).any(|k| d(k) && s.tok(k + 1) == Some(&Tok::LParen)) && (0..s.len_tokens()).any(|k| d(k) && matches!(s.tok(k + 1), Some(Tok::Var(_))))
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
     // $(Tf)(x)=\dots$ の T は、関数を受け取る作用素（Tf は文字の積ではない）
@@ -284,7 +292,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let own = a.strip_suffix(')').and_then(|h| h.split_once('(')).is_some_and(|(n, f)| n.len() == 1 && f.len() == 1 && (b.contains(&format!("{f}'")) || b.contains(&format!("@diff(x) {f}"))));
         bare && a.len() == 1 || own
     });
-    if !t.contains('=') || differential(t) || operator(t) || sheet.others.iter().any(|l| operator(l) || acts(l)) {
+    if !t.contains('=') || differential(t) || differentials(t) || operator(t) || sheet.others.iter().any(|l| operator(l) || acts(l)) {
         return Ok(None);
     }
     Ok(everywhere(t, sheet, notes).or_else(|| alone(t, sheet)).or_else(|| told(t, sheet, notes)))

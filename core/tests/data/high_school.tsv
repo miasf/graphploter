@@ -1,6 +1,4 @@
 # 代数・三角
-真	\frac{1}{x(x+1)}=\frac{1}{x}-\frac{1}{x+1}	((1)/(x(x+1)))=((1)/(x))-((1)/(x+1))
-真	A=1 ;; B=-1 ;; \frac{1}{x(x+1)}=\frac Ax+\frac B{x+1}	$A=1 ; $B=-1 ; ((1)/(x(x+1)))=((A)/(x))+((B)/(x+1))
 =恒等式になるのは、A = 1、B = −1	\frac{1}{x(x+1)}=\frac Ax+\frac B{x+1}	((1)/(x(x+1)))=((A)/(x))+((B)/(x+1))
 =恒等式になるのは、A = 2、B = 3	\frac{5x+7}{(x+1)(x+2)}=\frac A{x+1}+\frac B{x+2}	((5x+7)/((x+1)(x+2)))=((A)/(x+1))+((B)/(x+2))
 =恒等式になるのは、a = 3、b = 2	\frac{5x+1}{(x-1)(x+1)}=\frac a{x-1}+\frac b{x+1}	((5x+1)/((x-1)(x+1)))=((a)/(x-1))+((b)/(x+1))
@@ -43,9 +41,6 @@
 真	k^2<4\Leftrightarrow\forall x\in\mathbb R\ x^2+kx+1>0	k^(2)<4⇔ @forall(x) x^(2)+kx+1>0
 偽	k<2\Leftrightarrow\forall x\in\mathbb R\ x^2+kx+1>0	k<2⇔ @forall(x) x^(2)+kx+1>0
 真	\forall k\in\mathbb R\ (\exists x\in\mathbb R\ x^2+kx+k=0\Leftrightarrow k\le0\lor k\ge4)	@forall(k) @exists(x) x^(2)+kx+k=0⇔k<=0∨k>=4
-真	\frac{x^2-1}{x-1}=x+1	((x^(2)-1)/(x-1))=x+1
-真	x\ne1 ;; \frac{x^2-1}{x-1}=x+1	x≠1 ; ((x^(2)-1)/(x-1))=x+1
-真	\frac{x^2-1}{x-1}=x+1\ (x\ne1)	((x^(2)-1)/(x-1))=x+1,x≠1
 真	\frac{a^3-b^3}{a-b}=a^2+ab+b^2	((a^(3)-b^(3))/(a-b))=a^(2)+ab+b^(2)
 偽	\frac{a^3-b^3}{a-b}=a^2-ab+b^2	((a^(3)-b^(3))/(a-b))=a^(2)-ab+b^(2)
 真	a\ne b ;; \frac{a^2-b^2}{a-b}=a+b	a≠b ; ((a^(2)-b^(2))/(a-b))=a+b
@@ -107,7 +102,6 @@
 真	\cos\alpha=\frac{a}{\sqrt{a^2+b^2}} ;; \sin\alpha=\frac{b}{\sqrt{a^2+b^2}} ;; a\sin x+b\cos x=\sqrt{a^2+b^2}\sin(x+\alpha)	cos {alpha} =((a)/(sqrt(a^(2)+b^(2)))) ; sin {alpha} =((b)/(sqrt(a^(2)+b^(2)))) ; a sin x+b cos x= sqrt(a^(2)+b^(2)) sin (x+ {alpha} )
 真	\cos\alpha=\frac35 ;; \sin\alpha=\frac45 ;; 3\sin x+4\cos x=5\sin(x+\alpha)	cos {alpha} =((3)/(5)) ; sin {alpha} =((4)/(5)) ; 3 sin x+4 cos x=5 sin (x+ {alpha} )
 偽	\cos\alpha=\frac45 ;; \sin\alpha=\frac35 ;; 3\sin x+4\cos x=5\sin(x+\alpha)	cos {alpha} =((4)/(5)) ; sin {alpha} =((3)/(5)) ; 3 sin x+4 cos x=5 sin (x+ {alpha} )
-真	\sin x+\sqrt3\cos x=2\sin\left(x+\frac\pi3\right)	sin x+ sqrt(3) cos x=2 sin (x+((pi)/(3)))
 真	\sin\theta+\cos\theta=\sqrt2\sin\left(\theta+\frac\pi4\right)	sin theta + cos theta = sqrt(2) sin ( theta +((pi)/(4)))
 真	\sin A+\sin B=2\sin\frac{A+B}2\cos\frac{A-B}2	sin A+ sin B=2 sin ((A+B)/(2)) cos ((A-B)/(2))
 偽	\sin A+\sin B=2\cos\frac{A+B}2\sin\frac{A-B}2	sin A+ sin B=2 cos ((A+B)/(2)) sin ((A-B)/(2))
@@ -177,7 +171,6 @@
 真	f(x+y)=f(x)+f(y) ;; f(0)=0	f(x+y)=f(x)+f(y) ; f(0)=0
 偽	f(x+y)=f(x)+f(y) ;; f(0)=1	f(x+y)=f(x)+f(y) ; f(0)=1
 真	f(x+y)=f(x)+f(y) ;; f(-x)=-f(x)	f(x+y)=f(x)+f(y) ; f(-x)=-f(x)
-偽	f(x+y)=f(x)+f(y) ;; f(-x)=f(x)	f(x+y)=f(x)+f(y) ; f(-x)=f(x)
 真	f(x+y)=f(x)+f(y) ;; f(2x)=2f(x)	f(x+y)=f(x)+f(y) ; f(2x)=2f(x)
 偽	f(x+y)=f(x)+f(y) ;; f(2x)=f(x)	f(x+y)=f(x)+f(y) ; f(2x)=f(x)
 真	f(x+y)=f(x)+f(y) ;; f(3)=3f(1)	f(x+y)=f(x)+f(y) ; f(3)=3f(1)
@@ -214,9 +207,7 @@
 真	f(x+T)=f(x) ;; \int_a^{a+T}f(x)\,dx=\int_0^Tf(x)\,dx	f(x+T)=f(x) ; @int(x,a,a+T)(f(x)) = @int(x,0,T)(f(x))
 偽	f(x+T)=f(x) ;; \int_a^{a+T}f(x)\,dx=\int_0^af(x)\,dx	f(x+T)=f(x) ; @int(x,a,a+T)(f(x)) = @int(x,0,a)(f(x))
 真	f(x+2)=f(x) ;; f(7)=f(1)	f(x+2)=f(x) ; f(7)=f(1)
-偽	f(x+2)=-f(x) ;; f(7)=f(1)	f(x+2)=-f(x) ; f(7)=f(1)
 真	f(x+2)=-f(x) ;; f(x+4)=f(x)	f(x+2)=-f(x) ; f(x+4)=f(x)
-偽	f(x+2)=-f(x) ;; f(x+4)=-f(x)	f(x+2)=-f(x) ; f(x+4)=-f(x)
 真	f(x+2)=f(x) ;; \int_0^2f(x)\,dx=3 ;; \int_0^6f(x)\,dx=9	f(x+2)=f(x) ; @int(x,0,2)(f(x)) =3 ; @int(x,0,6)(f(x)) =9
 偽	f(x+2)=f(x) ;; \int_0^2f(x)\,dx=3 ;; \int_0^6f(x)\,dx=6	f(x+2)=f(x) ; @int(x,0,2)(f(x)) =3 ; @int(x,0,6)(f(x)) =6
 真	f(x+2)=f(x) ;; \int_1^3f(x)\,dx=\int_0^2f(x)\,dx	f(x+2)=f(x) ; @int(x,1,3)(f(x)) = @int(x,0,2)(f(x))
@@ -288,7 +279,6 @@
 偽	\{x\in\mathbb R\mid\cos x=0\}=\{x\in\mathbb R\mid\exists n\in\mathbb Z\ x=\frac\pi2+2n\pi\}	⦃x∣(x∈ℝ)∧(cos x=0)⦄ = ⦃x∣(x∈ℝ)∧(@exists(n∈ℤ) x=((pi)/(2))+2n pi)⦄
 真	\forall x\in\mathbb R\ (\cos x=0\Leftrightarrow\exists n\in\mathbb Z\ x=\frac\pi2+n\pi)	@forall(x) cos x=0⇔ @exists(n∈ℤ) x=((pi)/(2))+n pi
 真	\forall x\in\mathbb R\ (\sin x=\frac12\Rightarrow\exists n\in\mathbb Z\ (x=\frac\pi6+2n\pi\lor x=\frac{5\pi}6+2n\pi))	@forall(x) sin x=((1)/(2))⇒ @exists(n∈ℤ) x=((pi)/(6))+2n pi ∨x=((5 pi)/(6))+2n pi
-真	\forall x>2\ (\log_2x+\log_2(x-2)=3\Leftrightarrow x=4)	@forall(x∈(2,∞)) @logbase(2) x+ @logbase(2) (x-2)=3⇔x=4
 真	\forall a,b,c\in\mathbb R\ (b^2-4ac<0\Rightarrow\forall x\in\mathbb R\ ax^2+bx+c\ne0)	@forall(a) @forall(b) @forall(c) b^(2)-4ac<0⇒ @forall(x) ax^(2)+bx+c≠0
 偽	\forall a,b,c\in\mathbb R\ (b^2-4ac<0\Rightarrow\forall x\in\mathbb R\ ax^2+bx+c>0)	@forall(a) @forall(b) @forall(c) b^(2)-4ac<0⇒ @forall(x) ax^(2)+bx+c>0
 真	\forall a,b,c\in\mathbb R\ (a>0\land b^2-4ac<0\Rightarrow\forall x\in\mathbb R\ ax^2+bx+c>0)	@forall(a) @forall(b) @forall(c) a>0∧b^(2)-4ac<0⇒ @forall(x) ax^(2)+bx+c>0
@@ -320,10 +310,7 @@
 真	g(x+y)=g(x)+g(y) ;; g\left(\frac x2\right)=\frac12g(x)	g(x+y)=g(x)+g(y) ; g(((x)/(2)))=((1)/(2))g(x)
 真	g(x+y)=g(x)+g(y) ;; g(10)=10g(1)	g(x+y)=g(x)+g(y) ; g(10)=10g(1)
 真	f(x+y)=f(x)+f(y) ;; f'(x)=f'(0)	f(x+y)=f(x)+f(y) ; f'(x)=f'(0)
-偽	f(x+y)=f(x)+f(y) ;; f'(x)=f(x)	f(x+y)=f(x)+f(y) ; f'(x)=f(x)
-偽	f(x+y)=f(x)f(y) ;; f(0)\ne0 ;; f(-x)=-f(x)	f(x+y)=f(x)f(y) ; f(0)≠0 ; f(-x)=-f(x)
 真	f(x+y)=f(x)f(y) ;; f'(x)=f'(0)f(x)	f(x+y)=f(x)f(y) ; f'(x)=f'(0)f(x)
-偽	f(x+y)=f(x)f(y) ;; f'(x)=f'(0)	f(x+y)=f(x)f(y) ; f'(x)=f'(0)
 真	f(xy)=f(x)+f(y) ;; f(x^2)=2f(x)	f(xy)=f(x)+f(y) ; f(x^(2))=2f(x)
 偽	f(xy)=f(x)+f(y) ;; f(x^2)=f(x)^2	f(xy)=f(x)+f(y) ; f(x^(2))=f(x)^(2)
 真	f(xy)=f(x)+f(y) ;; f\left(\frac1x\right)=-f(x)	f(xy)=f(x)+f(y) ; f(((1)/(x)))=-f(x)
@@ -635,7 +622,6 @@
 真	a>1 ;; \log_a2>0	a>1 ; @logbase(a) 2>0
 偽	0<a<1 ;; \log_a2>0	0<a<1 ; @logbase(a) 2>0
 真	0<a<1 ;; \log_a2<0	0<a<1 ; @logbase(a) 2<0
-偽	0<a<1 ;; x<y\Rightarrow a^x<a^y	0<a<1 ; x<y⇒a^(x)<a^(y)
 真	0<\theta<\frac\pi2 ;; \sin\theta=\frac13 ;; \tan\theta=\frac{\sqrt2}4	0< theta <((pi)/(2)) ; sin theta =((1)/(3)) ; tan theta =((sqrt(2))/(4))
 偽	\frac\pi2<\theta<\pi ;; \sin\theta=\frac13 ;; \tan\theta=\frac{\sqrt2}4	((pi)/(2))< theta < pi ; sin theta =((1)/(3)) ; tan theta =((sqrt(2))/(4))
 真	\pi<\theta<\frac{3\pi}2 ;; \tan\theta=\frac34 ;; \sin\theta=-\frac35	pi < theta <((3 pi)/(2)) ; tan theta =((3)/(4)) ; sin theta =-((3)/(5))

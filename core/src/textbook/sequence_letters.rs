@@ -240,7 +240,8 @@ fn primes(c: &Rat) -> Option<Vec<(Frac, i64)>> {
 
 fn free(n: &str, sheet: &Sheet) -> bool {
     let plain = n.chars().count() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic()) && !matches!(n, "x" | "y" | "z" | "e" | "i") || super::given_equations::letter(n);
-    plain && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)
+    // E は番号を 1 増やす演算、D は微分
+    plain && !matches!(n, "E" | "D") && !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !(n.starts_with(|c: char| c.is_ascii_uppercase()) && sheet.names(n))
 }
 
 fn sides(row: &str) -> Option<(Expr, Expr)> {
