@@ -656,7 +656,6 @@
 偽|{vec_a} =(a_1,a_2) ; {vec_b} =(b_1,b_2) ; {vec_a} ∥ {vec_b} ⇔a_1b_1+a_2b_2=0
 真|{vec_a} =(1,2) ; {vec_b} =(3,6) ; @exists(k) {vec_b} =k {vec_a}
 偽|{vec_a} =(1,2) ; {vec_b} =(3,5) ; @exists(k) {vec_b} =k {vec_a}
-真|A,B∈M_(n)(ℝ) ; A=B⇒e^(A)=e^(B)
 偽|@forall(A∈M_2(ℝ)) @forall(B∈M_2(ℝ)) e^(A)=e^(B)⇒A=B
 偽|e^(A)=e^(B)⇒A^(2)=B^( 2)
 真|e^(A^(T))=(e^(A))^(T)

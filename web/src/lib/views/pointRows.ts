@@ -14,7 +14,7 @@ export const pointNames = perText((source): readonly string[] | null => {
   const spelled = source.replace(/\s+/g, '')
   // 2 つ以上なら A=(1,2),B=(4,6) とも
   const s = spelled.includes('),') && /^(?:[^=]|=\()*$/.test(spelled) ? spelled.replace(/=\(/g, '(') : spelled
-  if (!/^[A-Z]\(/.test(s) || !/^[A-Za-z0-9(){}+\-*/^.,_]+$/.test(s)) return null
+  if (!/^[A-Z]\(/.test(s) || !/^[A-Za-z0-9(){}+\-*/^.,_]+$/.test(s) || (spelled !== s && !s.includes('),'))) return null
   const names: string[] = []
   for (let k = 0; k < s.length; ) {
     if (!/[A-Z]/.test(s[k]) || s[k + 1] !== '(' || names.includes(s[k])) return null
@@ -26,12 +26,12 @@ export const pointNames = perText((source): readonly string[] | null => {
       if (s[j] === '(') depth++
       else if (s[j] === ')' && --depth === 0) break
       else if (s[j] === ',' && depth === 1) commas++
-      else if (/[A-Z]/.test(s[j])) return null
+      else if (/[A-Z]/.test(s[j]) || (s[j] === ',' && depth > 1)) return null
     }
     if (depth !== 0 || commas < 1 || commas > 2 || (j + 1 < s.length && s[j + 1] !== ',') || j + 2 === s.length) return null
     k = j + 2
   }
-  return names
+  return spelled !== s && names.length < 2 ? null : names
 })
 
 export const isPointRow = (source: string | null) => source !== null && !source.includes('\n') && pointNames(source) !== null
@@ -46,7 +46,7 @@ export function pointRowsFor(rows: readonly (string | null)[], at: number, value
     return m !== null && own.includes(m[1]) ? [m[2]] : []
   })
   if (![own, ...by].some((t) => /[A-Z]/.test(t))) return []
-  const free = (n: string) => !values.has(n) && !rows.some((r) => r !== null && pointNames(r) === null && new RegExp(String.raw`^\s*${n}\s*(?:=|:|\([^()]*\)\s*=)`).test(r))
+  const free = (n: string) => !values.has(n) && !rows.some((r) => r !== null && pointNames(r) === null && new RegExp(String.raw`^\s*${n}\s*(?:=|:|\([^()]*\)\s*[=:]|_)`).test(r))
   return rows.flatMap((r, k) => (k !== at && r !== null && !r.includes('\n') && (pointNames(r)?.every(free) ?? false) ? [k] : []))
 }
 

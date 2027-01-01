@@ -327,7 +327,7 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
         return None;
     }
     // 線形写像 T:U→V の T は、写像
-    if letters.iter().any(|n| n == "T") && lines.iter().any(|l| l.trim() != own && (l.contains("@spacemap(") || l.contains('→') || l.contains("@arrow")) && crate::generic::uses(l, "T")) {
+    if letters.iter().any(|n| n == "T") && lines.iter().any(|l| l.trim() != own && (l.contains("@spacemap(") || l.contains('→') || l.contains("@arrow")) && l.contains('T')) {
         return None;
     }
     // 条件の無い Sᵀ=S・QᵀQ=I は、S を決める条件の行

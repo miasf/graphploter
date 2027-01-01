@@ -171,7 +171,7 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
     let cut = *sides[0].first()?;
     let shared = free.iter().all(|n| s.uses(n).any(|k| k < cut) && s.uses(n).any(|k| k > cut));
     // 値のある A との AB−BA=O も、AB=BA と同じ文
-    let beside = |a: &str, b: &str| (1..s.len_tokens()).any(|k| matches!((s.tok(k - 1), s.tok(k)), (Some(Tok::Var(x)), Some(Tok::Var(y))) if x == a && y == b));
+    let beside = |a: &str, b: &str| (1..s.len_tokens()).any(|k| matches!((s.tok(k - 1), s.tok(k)), (Some(Tok::Var(x)), Some(Tok::Var(y))) if x == a && y == b) && !matches!(s.tok(k + 1), Some(Tok::Var(_))) && !(k >= 2 && matches!(s.tok(k - 2), Some(Tok::Var(_)))));
     let shared = shared || free.iter().all(|n| known.iter().any(|m| beside(m, n) && beside(n, m)));
     let size = match used.first() {
         Some((_, r, c)) if r == c && *r >= 2 && used.iter().all(|m| (m.1, m.2) == (*r, *c)) => r.to_string(),

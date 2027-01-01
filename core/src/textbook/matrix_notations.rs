@@ -42,7 +42,12 @@ fn taken(n: &str, own: &str, lines: &[String], params: &Params) -> bool {
         let Some((left, right)) = l.split_once('=') else { return false };
         let left = left.trim();
         // X=x∂_x・X=(1,2)・f:X→Y
-        left == n && (OTHER.iter().any(|w| right.contains(w)) || right.trim_start().starts_with(['(', '⦃', '[', '@']) && !right.contains("^(")) || left.starts_with(&format!("{n}("))
+        // G=D_4 は群
+        let group = {
+            let r: Vec<char> = right.chars().filter(|c| !matches!(c, ' ' | '(' | ')')).collect();
+            r.len() > 2 && r[0].is_ascii_uppercase() && r[1] == '_' && r[2..].iter().all(char::is_ascii_digit)
+        };
+        left == n && group || left == n && (OTHER.iter().any(|w| right.contains(w)) || right.trim_start().starts_with(['(', '⦃', '[', '@']) && !right.contains("^(")) || left.starts_with(&format!("{n}("))
     })
 }
 
@@ -133,12 +138,18 @@ fn opened(line: &str, own: &str, lines: &[String], params: &Params, product: Opt
         if other || !operand(&a, own, lines, params) || !operand(&b, own, lines, params) {
             return None;
         }
+        // D²f(X)[H,K] は 2 階の微分の値
+        if before.ends_with(')') && (text[..start].contains(|c: char| c.is_ascii_lowercase()) || text[..start].contains("D^(")) && !before.ends_with("^(T)") {
+            return None;
+        }
         // x,[A,B] は並び（外側の [ の中のカンマなら、入れ子の交換子）
         if before.ends_with(',') && !line.contains('=') && text[..start].matches('[').count() <= text[..start].matches(']').count() {
             return None;
         }
-        // [G,G] は群の交換子群のことがある
-        if a == b && matches!(a.as_str(), "G" | "H" | "K" | "N") {
+        // [G,G]・[S_4,S_4]・[S_4,A_4] は群の交換子群のことがある
+        let digits = |t: &str| t.chars().filter(char::is_ascii_digit).collect::<String>();
+        let named = |t: &str| t.starts_with(|c: char| c.is_ascii_uppercase()) && t[1..].trim_start_matches(['_', '(']).trim_end_matches(')').bytes().all(|b| b.is_ascii_digit());
+        if a == b && matches!(a.as_str(), "G" | "H" | "K" | "N") || named(&a) && named(&b) && !digits(&a).is_empty() && digits(&a) == digits(&b) || lines.iter().any(|l| l.contains('群')) {
             return None;
         }
         let now = match product {
@@ -361,6 +372,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             continue;
         }
         let all: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+        // 成分が微分形式の行列の [A,B]=A∧B+B∧A
+        let wedge = |l: &str| {
+            let c: Vec<char> = l.chars().filter(|c| !c.is_whitespace()).collect();
+            ["dx", "dy", "dz", "dt", "d theta", "dr"].iter().any(|d| l.contains(&format!("{d} ")) || l.contains(&format!("{d}∧")) || l.contains(&format!("{d},")) || l.contains(&format!("{d};")) || l.contains(&format!("{d}⟧")) || l.trim_end().ends_with(d)) || c.windows(3).any(|w| w[1] == '∧' && w[0].is_ascii_uppercase() && w[2].is_ascii_uppercase())
+        };
+        if wedge(&own) || all.iter().any(|l| wedge(l)) {
+            continue;
+        }
         let mut notes: Vec<String> = Vec::new();
         let (mut now, mut lines) = (own.clone(), named(&own, &all, params));
         if all.iter().zip(&lines).any(|(a, b)| a.contains("⦃x∣x∈([") && a != b) || all.len() == lines.len() && all.iter().zip(&lines).any(|(a, b)| a != b) {
