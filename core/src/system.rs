@@ -8,6 +8,8 @@
 //! （[`crate::eval::Program::common_zero_sets`]）。複素数の陰関数 $\operatorname{Re} F = \operatorname{Im} F = 0$・連立方程式の土台にもなる。
 
 mod straight;
+mod high_contact;
+pub(crate) mod overlap;
 
 use crate::eval::{as_real, Program};
 use crate::mesh::{self, Domain, Mesh, Refine};
@@ -667,29 +669,71 @@ fn onto_curve(eq: &Program, pts: &[[f64; 3]], h: f64) -> (Vec<[f64; 3]>, Vec<f64
 
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、
 /// 横・奥の座標だけを動かすニュートン法で寄せる
+///
+/// 線分を作る 1 本目は、極と跳びの無い式を選ぶ。極（tan x）のある曲線は、極と曲線が同じ 1 マスに入る所で線分が抜け、その上の交点も抜ける。
+/// 跳ぶ式（sign x）の曲線では、跳びの所だけの値の点 (0, 0) が線分にならない
 pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
-    flat_points_on(&mesh::implicit_curve_2d(f1, dom, n), f1, f2, dom, n)
+    let broken = |f: &Program| if high_contact::has_poles(f) { 2 } else { i32::from(high_contact::may_jump(f)) };
+    let (f1, f2) = if broken(f1) > broken(f2) { (f2, f1) } else { (f1, f2) };
+    on_curve(&mesh::implicit_curve_2d(f1, dom, n), f1, f2, dom, n)
 }
 
-/// [`flat_points`] の、F₁ = 0 の曲線 `curve`（[`mesh::implicit_curve_2d`]）をもう作ってあるとき
+/// [`flat_points`] の、F₁ = 0 の曲線 `curve`（[`mesh::implicit_curve_2d`]）をもう作ってあるとき。1 本目に F₂ のほうが向いていれば、曲線から作り直す
 pub(crate) fn flat_points_on(curve: &mesh::Mesh, f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
+    if high_contact::has_poles(f1) || high_contact::may_jump(f1) {
+        return flat_points(f1, f2, dom, n);
+    }
+    on_curve(curve, f1, f2, dom, n)
+}
+
+/// F₁ = 0 の曲線 `curve` の線分の上で、F₂ = 0 との交点を探す
+fn on_curve(curve: &mesh::Mesh, f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
+    // 2 本目に極があれば、線分を細かく見る（交点と極が 1 本の線分に入ると、両端の符号が同じになる）
+    let parts = if high_contact::has_poles(f2) { 8 } else { 1 };
     let mut points = Vec::new();
     let mut segs = Vec::new();
     for s in curve.positions.chunks_exact(9) {
         if s[..6].iter().all(|v| v.is_finite()) {
-            points.push([crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0]);
-            points.push([crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]);
-            segs.push([points.len() - 2, points.len() - 1]);
+            let (a, b) = ([crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0], [crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]);
+            points.push(a);
+            for k in 1..=parts {
+                let t = f64::from(k) / f64::from(parts);
+                points.push(if k == parts { b } else { [0, 1, 2].map(|c| a[c] + t * (b[c] - a[c])) });
+                segs.push([points.len() - 2, points.len() - 1]);
+            }
         }
     }
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+    // 頂点は 32 ビットで、格子の点からも少し離してある（10⁻⁶ ほど）。ほとんど重なって進む 2 本では、そのずれが 2 本の差より大きい
+    let points = overlap::settle(f1, points, h);
     let g = values_of(f2)(&points);
     let mut seeds = sign_changes(&points, &segs, &g);
     seeds.extend(gap_seeds(&points, &segs, &g, h));
-    let crossing = newton_onto_in(&[f1, f2], &seeds, h, 2).into_iter().flatten();
+    // 線分の上の種: ほとんど重なって進む 2 本の曲線（sin x = x の原点）は、ニュートン法では寄らない・余分な点に寄るので、二分で詰める
+    let ends: Vec<[usize; 2]> = segs.iter().filter(|[a, b]| g[*a].is_finite() && g[*b].is_finite() && (g[*a] < 0.0) != (g[*b] < 0.0)).copied().collect();
+    let slopes = steepness(f2, &seeds, &values_of(f2)(&seeds), 1e-4 * h, 2);
+    let crossing: Vec<[f64; 3]> = newton_onto_in(&[f1, f2], &seeds, h, 2)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(k, p)| {
+            // 切れ目の種（`gap_seeds`）は、両脇で符号が違う所だけ
+            let Some(&[a, b]) = ends.get(k) else { return p.filter(|p| high_contact::crosses(f1, f2, *p, h)) };
+            let length = (points[a][0] - points[b][0]).hypot(points[a][1] - points[b][1]);
+            let along = g[a].abs().max(g[b].abs()) < 1e-3 * slopes[k] * length;
+            if along || p.is_none() { high_contact::bisect(f1, f2, [points[a], points[b]], h).or(p.filter(|_| !along)) } else { p }
+        })
+        .collect();
+    let crossing = crossing.into_iter();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
     let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
-    distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
+    let found = crossing.chain(touching);
+    // 値が跳ぶ式（⌊x⌋・場合分け）では、跳びの端の、値を含まない側の点も入る。逆に、跳びの所ちょうどの値だけで成り立つ点（sign 0 = 0）は入らない
+    if high_contact::may_jump(f1) || high_contact::may_jump(f2) {
+        let at_jumps = ends.iter().filter_map(|[a, b]| high_contact::jump_between(f1, f2, [points[*a], points[*b]], h));
+        let at_border = high_contact::on_border(f1, &points, dom, h);
+        return distinct_inside(found.chain(at_jumps).chain(at_border).filter(|p| high_contact::holds(f1, *p, h) && high_contact::holds(f2, *p, h)), dom, 2, DISTINCT * h);
+    }
+    distinct_inside(found, dom, 2, DISTINCT * h)
 }
 
 /// 曲線 F₁ = 0 の切れ目をまたいで F₂ の符号が変わる所の種。F₁ がちょうど 0 になる格子点（`(x + i y)³ − 1` の Re の (1, 0)。
@@ -824,15 +868,24 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
                 hi = b;
             }
         }
-        let Some(q) = along(0.5 * (lo + hi)) else { continue };
+        let at = 0.5 * (lo + hi);
+        let Some(q) = along(at) else { continue };
         let v = eval(f2, q);
+        // 両隣の 1 マス先で、どちらへも離れていくか。ほとんど重なって進む 2 本（sin x と x の原点のまわり）では、差そのものが下の箱より小さく、
+        // 交わっていない点まで接点になる。片側で符号が逆なら横切る交点で、上の道が見つける
+        // （曲線がそこまで無い側は見ない）
+        let apart = [at - reach / 1.5, at + reach / 1.5].map(value).into_iter().filter(|w| w.is_finite()).collect::<Vec<f64>>();
+        // 値が跳ぶ式では、跳びの片側の値がここに出るので、呼ぶ側（跳びの所ちょうどの値）で決める
+        if !high_contact::may_jump(f2) && (apart.iter().any(|w| *w < -10.0 * v.abs()) || v.abs() > 1e-4 * apart.iter().copied().fold(0.0, f64::max)) {
+            continue;
+        }
         let rad = 1e-6 * h;
         let boxes = [Interval::new(q[0] - rad, q[0] + rad), Interval::new(q[1] - rad, q[1] + rad), Interval::point(0.0)];
         let ok = match f2.eval_interval(&boxes) {
             Range::Known(i) => i.lo <= 0.0 && 0.0 <= i.hi,
             Range::Unknown => v.abs() <= 1e-9 * around,
         };
-        if ok {
+        if ok || high_contact::may_jump(f2) {
             out.push([q[0], q[1], 0.0]);
         }
     }
@@ -1925,7 +1978,24 @@ pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> b
     }
     let scale = values_of(f2)(&grid).into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
     let on = values_of(f2)(&pos);
-    on.iter().all(|v| v.is_finite() && v.abs() <= 1e-7 * scale.max(f64::MIN_POSITIVE))
+    if !on.iter().all(|v| v.is_finite() && v.abs() <= 1e-7 * scale.max(f64::MIN_POSITIVE)) {
+        return false;
+    }
+    // 全体の最大だけで比べると、値の大きさが場所で何桁も違う式（±50 の $y=e^x$ と $y=x^2$。最大は 5 × 10²¹）では、まるで違う曲線も同じになる。
+    // 点ごとに、表示範囲の幅の 1/20 離れた所の値とも比べる
+    let mut around: Vec<[f64; 3]> = Vec::with_capacity(6 * pos.len());
+    for p in &pos {
+        for s in 0..6 {
+            let d = 0.05 * (dom.hi[s / 2] - dom.lo[s / 2]);
+            around.push([0, 1, 2].map(|a| if a == s / 2 { p[a] + if s % 2 == 0 { d } else { -d } } else { p[a] }));
+        }
+    }
+    let near = values_of(f2)(&around);
+    on.iter().zip(near.chunks_exact(6)).all(|(v, w)| {
+        let size = w.iter().filter(|w| w.is_finite()).fold(0.0f64, |m, w| m.max(w.abs()));
+        // まわりも 0（面積のある解・恒等式）なら、全体の大きさで
+        size == 0.0 || v.abs() <= 1e-6 * size
+    })
 }
 
 /// 不等式の領域の境目の面どうしの間の、ふつうの厚さ（面ごとの重心から、ほかの面 G_j = 0 までの距離の見積もり |G_j| / |∇G_j| の

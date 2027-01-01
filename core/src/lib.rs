@@ -11155,7 +11155,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     let more = |line: &mut Vec<f32>| add_narrow_extrema(line, expr, prog, names, axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
                     let c = cut_curve::Cuts { cuts, strict };
                     let run = || cut_curve::trace(prog, &eqs[0], axis, &c, dom, ctx.size * 1e-4, res2, breaks.clone(), more);
-                    b.inner = if prog.has_slow_pointwise() { mesh::with_curve_ms(1000.0, run) } else { run() };
+                    // 表示範囲の遠く外（y = e^{x²} の上）まで同じ細かさにしない（範囲の無いときと同じ）
+                    b.inner = mesh::with_window(ctx.window(None), || if prog.has_slow_pointwise() { mesh::with_curve_ms(1000.0, run) } else { run() });
                     // 境目に接するだけの点は、マスごとに頂点のある線から探す（1 次の条件 0 ≤ x < 1 だけなら、接する所は無い）
                     if c.straight(axis, dom) { Vec::new() } else { mesh::implicit_curve_2d(&eqs[0], dom, res2).positions }
                 } else {
@@ -11207,6 +11208,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             }
             2 => {
                 // 2 本の式が同じ曲線になる（定数倍・恒等式）: その曲線が解
+                let mut shared = None;
                 for (first, second) in [(0, 1), (1, 0)] {
                     let (mut line, mut extra) = mesh::implicit_curve_2d_parts(&eqs[first], dom, res2);
                     let whole = mesh::Mesh { positions: [line.positions.clone(), extra.clone()].concat(), ..Default::default() };
@@ -11221,11 +11223,25 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         (b.inner, b.extra) = (line, extra);
                         return Ok(b);
                     }
+                    if first == 0 {
+                        shared = system::overlap::part(&eqs[0], &eqs[1], &line.positions, dom);
+                    }
                 }
                 let pts = system::with_exact(system::flat_points(&eqs[0], &eqs[1], dom, res2), exact[1].as_deref(), dom, 2);
                 let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
                 let pts = system::points_inside(pts, cuts, strict, h, 2);
                 b.curve = true;
+                // 一部だけ重なる 2 本（y = |x| と y = x）: 重なる線と、そこから離れた交点
+                if let Some(mut line) = shared {
+                    let pts: Vec<[f64; 3]> = pts.into_iter().filter(|p| !system::overlap::near(&line, *p, 2.0 * h)).collect();
+                    for (i, g) in cuts.iter().enumerate() {
+                        system::clip_segments(&mut line, &mut system::values_on_curve(&eqs[0], g, strict.get(i) == Some(&true), dom, res2), 12);
+                    }
+                    let more = if pts.is_empty() { String::new() } else { format!("と、交わる点 {} 個", pts.len()) };
+                    b.kind = format!("連立方程式の曲線（2 本の式が一部で重なる）{more}");
+                    b.inner = mesh::merge(vec![mesh::Mesh { positions: line, ..Default::default() }, system::points_mesh(&pts)], true);
+                    return Ok(b);
+                }
                 b.kind = format!("連立方程式の点（{} 個）", pts.len());
                 b.inner = system::points_mesh(&pts);
             }
@@ -11309,7 +11325,8 @@ fn split_thin_parts(set: &boundary::SetScene, o: &mut boundary::Outline2d, dom: 
 /// 標本の間に隠れた細い山・谷（y = 1/(1 + 10²⁰ (x − 0.234567)²) の高さ 1 の山。幅 10⁻¹⁰ で、どの標本にも乗らない。#206）を曲線に足す。
 /// 導関数 f′ を記号微分して 1,000 点で調べ（符号の変わる所が 200 を超える波打つ式は調べない）、符号が変わる所を二分法で詰めて極値の点 x* を求める。そこでの f(x*) が、
 /// 曲線（両隣の頂点を結んだ線分）から `tol` より離れていれば、頂点 (x*, f(x*)) を曲線に差し込む。
-/// すぐ隣の値がどちらも f(x*) から離れていれば、1 点だけの値なので差し込まない（曲線とその点が縦線でつながる）
+/// すぐ隣の値のどちらかが f(x*) から離れていれば、1 点だけの値か跳びの端なので差し込まない（曲線とその点が縦線でつながる。
+/// $y = x^2\ (x < 1),\ 3 - x$ の x = 1 では、左の枝の端 (1, 1) の前に (1, 2) が入って、跳びの両側がつながっていた）
 fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, params: &eval::Params, dom: mesh::Domain, tol: f64) {
     if timing::is_paused() {
         return;
@@ -11372,7 +11389,7 @@ fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval
             continue;
         }
         let near = 4.0 * f64::EPSILON * x.abs().max(1e-3 * (hi - lo));
-        if holes::curve_samples(prog, &[x - near, x + near]).iter().all(|v| (v - y).abs() > 0.5 * (y - line).abs()) {
+        if holes::curve_samples(prog, &[x - near, x + near]).iter().any(|v| (v - y).abs() > 0.5 * (y - line).abs()) {
             continue;
         }
         let mut p = [0.0f32; 3];
@@ -11625,8 +11642,7 @@ fn strict_margin(g: &eval::Program, dom: mesh::Domain) -> f64 {
     let n = 33;
     let at = |a: usize, k: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * k as f64 / (n - 1) as f64;
     let pts: Vec<[f64; 3]> = (0..n * n).map(|k| [at(0, k % n), at(1, k / n), 0.0]).collect();
-    let max = system::values_of(g)(&pts).into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
-    (1e-6 * max).max(1e-300)
+    (1e-6 * boundary::usual_size(&system::values_of(g)(&pts))).max(1e-300)
 }
 
 /// 3D の陰関数を光線で描くためのもの（[`Gpu3d`]）と、使えないときの理由（2D 表示では、画素ごとの描き方を使えない理由）。

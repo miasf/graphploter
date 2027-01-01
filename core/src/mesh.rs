@@ -7,6 +7,7 @@ use num_complex::Complex64 as C;
 // 見かけの境界（`crate::apparent`）が接平面の QEF（`crease::qef`）を使う
 mod again;
 pub(crate) mod crease;
+mod fine_cells;
 mod pieces;
 mod scan;
 mod singular;
@@ -2901,8 +2902,8 @@ fn implicit_solid_with(
                             } else if ranges.is_empty() && !jumps_only && q[a] >= 1 && q[a] + 2 <= n {
                                 let v = [buf[l - st], f0, f1, buf[l + 2 * st]];
                                 let around = || same_sign_around(|r| buf[view.at(r)], m, q, a);
-                                if let Some((s, outer)) = touch_candidate(v, around) {
-                                    touch_cands.push((3 * idx(i, j, k) + a, q, a, s, outer));
+                                if let Some((s, outer, bent)) = touch_candidate(v, around) {
+                                    touch_cands.push((3 * idx(i, j, k) + a, q, a, s, outer, bent));
                                 }
                             }
                         }
@@ -6840,12 +6841,12 @@ fn find_touches(prog: &Program, f: &[f32], dom: Domain, n: usize) -> crate::adap
     touch_search(prog, touch_candidates_dense(f, n), dom, n)
 }
 
-/// 接する所の候補: (辺の番号, 始点 p, 向き a, F の符号, 外側の |F| の平均)
-type TouchCand = (usize, [usize; 3], usize, f64, f64);
+/// 接する所の候補: (辺の番号, 始点 p, 向き a, F の符号, 外側の |F| の平均, V の字に折れているか)
+type TouchCand = (usize, [usize; 3], usize, f64, f64, bool);
 
-/// 4 点 p − e, p, p + e, p + 2e の値 v から、辺 p → p + e が接する所の候補になるか（なるなら (F の符号, 外側の |F| の平均)）。
+/// 4 点 p − e, p, p + e, p + 2e の値 v から、辺 p → p + e が接する所の候補になるか（なるなら (F の符号, 外側の |F| の平均, V の字に折れているか)）。
 /// `around` は辺を囲む4セルの角の符号がそろっているか（[`same_sign_around`]。必要なときだけ呼ぶ）
-fn touch_candidate(v: [f32; 4], around: impl FnOnce() -> bool) -> Option<(f64, f64)> {
+fn touch_candidate(v: [f32; 4], around: impl FnOnce() -> bool) -> Option<(f64, f64, bool)> {
     // まず安い判定: 内側の2点が外側より 0 に近い（ほとんどの辺はここで終わる）
     if !(v[1].abs() < v[0].abs() && v[2].abs() < v[3].abs()) {
         return None;
@@ -6859,7 +6860,10 @@ fn touch_candidate(v: [f32; 4], around: impl FnOnce() -> bool) -> Option<(f64, f
         return None;
     }
     let g = v.map(|x| x.abs() as f64);
-    (g[1] + g[2] < 0.25 * (g[0] + g[3]) && around()).then_some((s as f64, 0.5 * (g[0] + g[3])))
+    // 丸く接する所か、V の字に折れて接する所（max(x − y, y − x) = 0。両側の直線を延ばすと、同じ点で 0 になる）
+    let round = g[1] + g[2] < 0.25 * (g[0] + g[3]);
+    let sharp = || g[1] / (g[0] - g[1]) + g[2] / (g[3] - g[2]) <= 1.05;
+    ((round || sharp()) && around()).then_some((s as f64, 0.5 * (g[0] + g[3]), !round))
 }
 
 /// 接する所の候補を、密な格子（全部の格子点の値 f）から集める（速くする前の版との比較用）
@@ -6886,8 +6890,8 @@ fn touch_candidates_dense(f: &[f32], n: usize) -> Vec<TouchCand> {
                 for (off, (((&w0, &w1), &w2), &w3)) in cols[0].iter().zip(cols[1]).zip(cols[2]).zip(cols[3]).enumerate() {
                     let p = [lo + off, j, k];
                     let get = |q: [usize; 3]| f[idx(q)];
-                    if let Some((s, outer)) = touch_candidate([w0, w1, w2, w3], || same_sign_around(get, m, p, a)) {
-                        cands.push((3 * idx(p) + a, p, a, s, outer));
+                    if let Some((s, outer, bent)) = touch_candidate([w0, w1, w2, w3], || same_sign_around(get, m, p, a)) {
+                        cands.push((3 * idx(p) + a, p, a, s, outer, bent));
                     }
                 }
             }
@@ -6909,7 +6913,7 @@ fn touch_search(prog: &Program, cands: Vec<TouchCand>, dom: Domain, n: usize) ->
     let mut cols: [Vec<f64>; 3] = [vec![0.0; len], vec![0.0; len], vec![0.0; len]];
     let mut out = vec![C::new(0.0, 0.0); len];
     let fill = |cols: &mut [Vec<f64>; 3], ts: &dyn Fn(usize) -> [f64; 2]| {
-        for (c, &(_, p, a, _, _)) in cands.iter().enumerate() {
+        for (c, &(_, p, a, ..)) in cands.iter().enumerate() {
             let t2 = ts(c);
             for (h, t) in t2.iter().enumerate() {
                 for ax in 0..3 {
@@ -6919,7 +6923,9 @@ fn touch_search(prog: &Program, cands: Vec<TouchCand>, dom: Domain, n: usize) ->
             }
         }
     };
-    for _ in 0..ROUNDS {
+    // V の字に折れた候補があれば長く（2D の [`touches_2d`] と同じ）
+    let bent = cands.iter().any(|c| c.5);
+    for _ in 0..if bent { 44 } else { ROUNDS } {
         fill(&mut cols, &|c| {
             let d = (hi[c] - lo[c]) / 3.0;
             [lo[c] + d, hi[c] - d]
@@ -6947,9 +6953,10 @@ fn touch_search(prog: &Program, cands: Vec<TouchCand>, dom: Domain, n: usize) ->
     });
     prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
     let mut touch = crate::adaptive::HashMap::default();
-    for (c, &(id, _, _, s, outer)) in cands.iter().enumerate() {
+    for (c, &(id, _, _, s, outer, _)) in cands.iter().enumerate() {
         let t = 0.5 * (lo[c] + hi[c]);
         let g = s * as_real(out[2 * c]);
+        let t = if t.abs() < 1e-6 { 0.0 } else { t };
         // 極小がほぼ 0 なら接している。はっきり負なら、マスの中で2回交わっているだけ（接していない）。
         // 隣の辺と同じ極小を2回数えないよう、t が [0, 1) に入る辺だけに付ける
         if (0.0..1.0).contains(&t) && g.abs() <= 1e-3 * outer {
@@ -7602,13 +7609,53 @@ impl Field {
         let f = self.values(cols.clone());
         // 中身なら負になる値
         let mut g: Vec<f64> = if self.negative { f } else { f.iter().map(|v| -v).collect() };
-        // 厳密な不等式 G < 0 は、G ≤ −ε（ε はこの面の格子での |G| の最大の 10⁻⁹ 倍）にする。境目の上を中身に入れない
-        let margin = |v: &[f64]| (1e-9 * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300);
-        let g_eps = if self.strict.first() == Some(&true) { margin(&g) } else { 0.0 };
+        // 厳密な不等式 G < 0 は、G ≤ −ε にする。境目の上を中身に入れない。ε はこの面の格子での |G| の最大の 10⁻⁹ 倍で、両隣の |G| の
+        // 小さいほう（縦と横の大きいほうの向き）の 10⁻⁶ 倍まで。指数関数の入った $9^x - 4\cdot3^x + 3 > 0$ では、全体の最大だけで決めると、
+        // 値の小さい左半分が消えた
+        const HUGE: f64 = 1e300;
+        let margins = |v: &[f64]| -> Vec<f64> {
+            let size = |k: usize| Some(v[k].abs()).filter(|x| *x < HUGE);
+            let most = (1e-9 * (0..v.len()).filter_map(size).fold(0.0f64, f64::max)).max(1e-300);
+            let least = |a: Option<f64>, b: Option<f64>| a.into_iter().chain(b).fold(f64::INFINITY, f64::min);
+            let near = |k: usize| {
+                let across = least((k % mu > 0).then(|| size(k - 1)).flatten(), (k % mu + 1 < mu).then(|| size(k + 1)).flatten());
+                let along = least((k >= mu).then(|| size(k - mu)).flatten(), (k + mu < v.len()).then(|| size(k + mu)).flatten());
+                if across.is_finite() && along.is_finite() { across.max(along) } else { across.min(along) }
+            };
+            // 中か外かが変わりうるのは |G| ≤ ε の点だけ。ほかの点では、まわりを見ずに全体で決めた値にする
+            (0..v.len()).map(|k| if v[k].abs() < 4.0 * most { most.min(1e-6 * near(k)).max(1e-300) } else { most }).collect()
+        };
+        // 隣も同じ向きにあふれた ±∞ は、極でなく大きすぎる値（y < e^{x²} の遠く）。符号は決まっているので、大きい数として扱う
+        for vals in std::iter::once(&mut g).chain(also.iter_mut()).filter(|v| v.iter().any(|x| x.is_infinite())) {
+            let huge: Vec<usize> = (0..mu * mv)
+                .filter(|&k| vals[k].is_infinite() && [(k % mu > 0, k.wrapping_sub(1)), (k % mu + 1 < mu, k + 1), (k >= mu, k.wrapping_sub(mu)), (k + mu < mu * mv, k + mu)].iter().filter(|(ok, q)| *ok && vals[*q] == vals[k]).count() >= 2)
+                .collect();
+            let sides: Vec<bool> = huge.iter().map(|&k| (k % mu > 0 && vals[k - 1] == vals[k]) || (k % mu + 1 < mu && vals[k + 1] == vals[k])).collect();
+            // 縦・横のどちらか 1 列だけに並ぶ ∞ は、極（1/x の x = 0）
+            let tall: Vec<bool> = huge.iter().map(|&k| (k >= mu && vals[k - mu] == vals[k]) || (k + mu < mu * mv && vals[k + mu] == vals[k])).collect();
+            for ((k, side), up) in huge.into_iter().zip(sides).zip(tall) {
+                if side && up {
+                    vals[k] = HUGE.copysign(vals[k]);
+                }
+            }
+            // 隣の有限の値がもう同じ向きに巨大なら、角の 1 点だけの ∞ もあふれ（e^{xy} の角）
+            for k in 0..mu * mv {
+                if vals[k].is_infinite() {
+                    let next = [(k % mu > 0, k.wrapping_sub(1)), (k % mu + 1 < mu, k + 1), (k >= mu, k.wrapping_sub(mu)), (k + mu < mu * mv, k + mu)];
+                    if next.iter().any(|&(ok, q)| ok && vals[q].is_finite() && vals[q] * vals[k].signum() > 1e200) {
+                        vals[k] = HUGE.copysign(vals[k]);
+                    }
+                }
+            }
+        }
+        let mut g_eps = 0.0;
         for (k, vals) in std::iter::once(&mut g).chain(also.iter_mut()).enumerate() {
             if self.strict.get(k) == Some(&true) {
-                let eps = margin(vals);
-                vals.iter_mut().for_each(|x| *x += eps);
+                let eps = margins(vals);
+                if k == 0 {
+                    g_eps = eps.iter().copied().fold(f64::INFINITY, f64::min);
+                }
+                vals.iter_mut().zip(eps).for_each(|(x, e)| *x += e);
             }
         }
         // 不等式の領域で、G が 0 を通らずに符号を変える辺（極・値が飛ぶ所。境目の面は [`implicit_jumps`]）の、二分で求めた飛ぶ所
@@ -8785,6 +8832,8 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
         let right = finite(&ps[(k + 1) * d..][..d]);
         let (mut on, mut off) = if right { (ts[k + 1], ts[k]) } else { (ts[k], ts[k + 1]) };
         let mut end = w.at(&ps[if right { k + 1 } else { k } * d..][..d]);
+        // 続けて値の無かった回数。境目の点 (√x の x = 0) に値があるときは、そこへ寄り切った先で、丸めの許しに入った点に値が出ることがある
+        let mut missed = 0;
         let mut more: Vec<(f64, Vec<f64>)> = Vec::new();
         for _ in 0..HALVINGS {
             let m = on + 0.5 * (off - on);
@@ -8795,7 +8844,11 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
             let p = eval(&[m]);
             if !finite(&p[..d]) {
                 off = m;
+                missed += 1;
                 continue;
+            }
+            if missed >= 16 {
+                break;
             }
             let next = w.at(&p[..d]);
             // 見えないほどしか動かない点は足さない（(√x)² の境目のすぐ外 x = −10⁻¹⁸ は、途中の i·10⁻⁹ が丸めの許しに入って値が有ると読まれる）
@@ -9015,7 +9068,10 @@ fn curve_nd_ts_passes(
     let count = ts.len();
     let at = |k: usize| nth(&ps, d, k);
     let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(at(k - 1), at(k)) > tol;
-    let far = |k: usize| k > 0 && todo[k - 1] && finite(at(k - 1)) && finite(at(k)) && dist(at(k - 1), at(k)) > jump;
+    // 狭めきった区間なら、線の太さ（大きさの 1/1000）を超える段で飛びとみなす（広い範囲で見た高さ 1 の矩形の波が、縦の線でつながっていた）
+    let finest = (t.1 - t.0).abs() / n.max(2) as f64 / f64::from(1 << 12);
+    let least = |k: usize| if ts[k] - ts[k - 1] <= finest { tol * 10.0 } else { jump };
+    let far = |k: usize| k > 0 && todo[k - 1] && finite(at(k - 1)) && finite(at(k)) && dist(at(k - 1), at(k)) > least(k);
     // ただし、間の 3 点へ順に進んでいる区間は、飛びではなく急な坂（y = 10¹²(x − 1)² の谷の腕）なので切らない
     let long: Vec<usize> = (0..count).filter(|&k| far(k) && !stairs).collect();
     let quarters: Vec<f64> =
@@ -9953,12 +10009,7 @@ pub(crate) fn sampled_limit_curve(points: &[[f64; 2]], report: &crate::limit::Re
 /// `prog` の変数は (横, 奥, 縦) の3つか、縦の無い (横, 奥) の2つ（`z = f(x, y)` の切り口 f = 0 など）
 pub fn implicit_curve_2d(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let (mut curve, extra) = implicit_curve_2d_parts(prog, dom, n);
-    if !extra.is_empty() {
-        if !curve.positions.is_empty() {
-            curve.positions.extend_from_slice(&[f32::NAN; 3]);
-        }
-        curve.positions.extend(extra);
-    }
+    push_cut(&mut curve.positions, &extra);
     curve
 }
 
@@ -9972,13 +10023,20 @@ fn curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f32>) {
     let (mut curve, mut extra) = implicit_curve_2d_raw(prog, dom, n);
     let mut dots = take_dots(&mut curve.positions);
     drop_dots_on_curve(&mut dots, &curve.positions, dom, n);
-    if !dots.is_empty() {
-        if !extra.is_empty() {
-            extra.extend_from_slice(&[f32::NAN; 3]);
-        }
-        extra.extend(dots);
-    }
+    push_cut(&mut extra, &dots);
     (curve, extra)
+}
+
+/// 線分の並び（2 点と NaN の組）`more` を `to` の後ろに足す。`to` がもう NaN で終わっていれば、区切りを重ねない
+/// （重ねると 9 個ずつの組がずれて、組で読む所が、後ろの線分を全部読み飛ばす）
+fn push_cut(to: &mut Vec<f32>, more: &[f32]) {
+    if more.is_empty() {
+        return;
+    }
+    if to.last().is_some_and(|v| !v.is_nan()) {
+        to.extend_from_slice(&[f32::NAN; 3]);
+    }
+    to.extend_from_slice(more);
 }
 
 /// 孤立した点の候補（[`take_dots`] の点 2 つと NaN の列）のうち、なぞった線の頂点から格子の 1 マス以内にあるものを除く（文書 21 の RD9）。
@@ -10051,21 +10109,15 @@ fn implicit_curve_2d_raw(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f3
     if changed {
         let mut curves = Vec::new();
         let mut extras = Vec::new();
-        for f in factors.iter().filter(|f| !f.is_constant()) {
-            if !factor_may_vanish(f, dom, true) {
-                // merge が入れる因数間の区切りも維持する。
-                curves.push(Mesh::default());
-                extras.push(Mesh::default());
-                continue;
-            }
+        for f in factors.iter().filter(|f| !f.is_constant() && factor_may_vanish(f, dom, true)) {
             let mut m = implicit_curve_2d_single(f, dom, n);
             let mut e = Mesh { positions: jump_lines(f, dom, n), ..Default::default() };
             drop_undefined_2d(&mut m, prog, f, dom, n);
             drop_undefined_2d(&mut e, prog, f, dom, n);
-            curves.push(m);
-            extras.push(e);
+            push_cut(&mut curves, &m.positions);
+            push_cut(&mut extras, &e.positions);
         }
-        return (merge(curves, true), merge(extras, true).positions);
+        return (Mesh { positions: curves, ..Default::default() }, extras);
     }
     (implicit_curve_2d_single(prog, dom, n), jump_lines(prog, dom, n))
 }
@@ -11043,7 +11095,41 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let edge_id = |ka: usize, kb: usize| 2 * ka.min(kb) + (ka.abs_diff(kb) == m) as usize;
     let exact = exact_crossings_2d(prog, &f, &xs, &ys, &crossings);
     // F が符号を変えずに 0 に接するだけの所（(x² + y² − 4)² = 0 の円など）。格子の線ごとに探す
-    let touch = touches_2d(prog, &f, &xs, &ys, m);
+    let (touch, twice) = touches_2d(prog, &f, &xs, &ys, m);
+    // 角の値だけでは足りないマス（値の有る角と無い角が混ざる・辺を 2 回横切る）は、細かい格子で描く（[`fine_cells`]）
+    let fine: crate::adaptive::HashSet<usize> = {
+        let mut cells = fine_cells::ragged(prog, &f, dom, n);
+        // 辺を 2 回横切る所ばかりなら、格子より細かい波か、どこまで細かくしても同じ形（[`crate::unresolved`]）。
+        // 細かい格子の点が、全体の格子の点の 1/5 を超えない数まで
+        if twice.len() <= m * m / 800 {
+            for id in &twice {
+                let (i, j) = (id / 2 % m, id / 2 / m);
+                let across = if id % 2 == 0 { [(Some(i), Some(j)), (Some(i), j.checked_sub(1))] } else { [(Some(i), Some(j)), (i.checked_sub(1), Some(j))] };
+                cells.extend(across.into_iter().filter_map(|(i, j)| Some((i?, j?))).filter(|&(i, j)| i < n && j < n).map(|(i, j)| j * n + i));
+            }
+        }
+        // 曲線が跳び（⌊x⌋ の段の端）に当たって終わるマス: 零点のある辺が 1 本だけなので、線分を作れずに 1 マス手前で切れていた
+        if !not_zero.is_empty() {
+            let mut ends: Vec<usize> = Vec::new();
+            for id in &not_zero {
+                let (i, j) = (id / 2 % m, id / 2 / m);
+                let across = if id % 2 == 0 { [(Some(i), Some(j)), (Some(i), j.checked_sub(1))] } else { [(Some(i), Some(j)), (i.checked_sub(1), Some(j))] };
+                for (i, j) in across.into_iter().filter_map(|(i, j)| Some((i?, j?))).filter(|&(i, j)| i < n && j < n) {
+                    let k = j * m + i;
+                    let real = |a: usize, b: usize| (f[a] < 0.0) != (f[b] < 0.0) && f[a].is_finite() && f[b].is_finite() && !not_zero.contains(&edge_id(a, b));
+                    if [(k, k + 1), (k + 1, k + m + 1), (k + m, k + m + 1), (k, k + m)].into_iter().filter(|&(a, b)| real(a, b)).count() % 2 == 1 {
+                        ends.push(j * n + i);
+                    }
+                }
+            }
+            ends.sort_unstable();
+            ends.dedup();
+            if ends.len() <= m * m / 800 {
+                cells.extend(ends);
+            }
+        }
+        cells.into_iter().collect()
+    };
     // 接するだけの所がある辺の印（マスごとに表を引くと遅いので、先に印で絞る）
     let mut has_touch = vec![false; if touch.is_empty() { 0 } else { 2 * m * m }];
     for &id in touch.keys() {
@@ -11083,11 +11169,13 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
             // マスの4つの角（反時計回り）
             let ks = [j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i];
             let v = ks.map(|k| f[k]);
-            if v.iter().any(|x| !x.is_finite()) {
+            if v.iter().any(|x| !x.is_finite()) || !fine.is_empty() && fine.contains(&(j * n + i)) {
                 continue;
             }
-            // 角の符号がそろっていれば、符号の変わる線は通らない。接するだけの所があれば、それを結ぶ
-            if v.iter().all(|&x| (x < 0.0) == (v[0] < 0.0)) {
+            // 角の符号がそろっていれば、符号の変わる線は通らない。接するだけの所があれば、それを結ぶ。
+            // 負の側から接する線が角をちょうど通る（min(x − y, y − x) = 0）ときの 0 は、どちらの符号でもない
+            let level = || !touch.is_empty() && v.iter().all(|&x| x <= 0.0) && ks.iter().any(|&c| has_touch[2 * c] || has_touch[2 * c + 1]);
+            if v.iter().all(|&x| (x < 0.0) == (v[0] < 0.0)) || level() {
                 if touch.is_empty() {
                     continue;
                 }
@@ -11168,6 +11256,12 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
                 pts.extend_from_slice(&[f32::NAN; 3]);
             }
         }
+    }
+    if !fine.is_empty() {
+        // 出る順が流すたびに変わらないように、番号の順に
+        let mut cells: Vec<usize> = fine.iter().copied().collect();
+        cells.sort_unstable();
+        fine_cells::trace(prog, dom, n, &cells, &mut pts);
     }
     // 0 に接するだけの1点（x² + y² = 0 の原点など）: 描画側が丸を付ける「長さの無い曲線」にする。
     // 格子の線の上で見つかったのに線分の端にならなかった点と、格子点の周りで |F| が一番小さい所を探して見つけた点
@@ -11328,9 +11422,10 @@ fn touches_2d(
     xs: &[f64],
     ys: &[f64],
     m: usize,
-) -> crate::adaptive::HashMap<usize, ([f64; 2], f64)> {
+) -> (crate::adaptive::HashMap<usize, ([f64; 2], f64)>, Vec<usize>) {
     // 候補: (辺の番号, 始点, 向き（0: 横, 1: 縦）, 符号, 外側の |F| の平均)
     let mut cands: Vec<(usize, usize, usize, f64, f64)> = Vec::new();
+    let mut bent = false;
     let same_sign = |ks: &[usize], s: f64| ks.iter().all(|&k| f[k].is_finite() && f[k] * s >= 0.0);
     for dir in 0..2 {
         let step = if dir == 0 { 1 } else { m };
@@ -11342,7 +11437,10 @@ fn touches_2d(
             let s = a.signum();
             if d * s <= 0.0 || b * s < 0.0 || c * s < 0.0 { return true; }
             let outer = 0.5 * a.abs() + 0.5 * d.abs();
-            if b.abs() + c.abs() >= 0.5 * outer { return true; }
+            // 丸く接する所か、V の字に折れて接する所（max(x − y, y − x) = 0。両側の直線を延ばすと、同じ点で 0 になる）
+            let sharp = || b.abs() / (a.abs() - b.abs()) + c.abs() / (d.abs() - c.abs()) <= 1.05;
+            if b.abs() + c.abs() >= 0.5 * outer && !sharp() { return true; }
+            let bend = b.abs() + c.abs() >= 0.5 * outer;
             let across = if dir == 0 { m } else { 1 };
             let side = if dir == 0 { j } else { i };
             let around = || {
@@ -11352,6 +11450,7 @@ fn touches_2d(
             };
             if around() {
                 cands.push((2 * k + dir, k, dir, s, outer));
+                bent |= bend;
             }
             cands.len() < TOUCH_2D_MAX.max(m * m / 16)
         });
@@ -11360,8 +11459,9 @@ fn touches_2d(
         }
     }
     let mut out = crate::adaptive::HashMap::default();
+    let mut twice = Vec::new();
     if cands.is_empty() {
-        return out;
+        return (out, twice);
     }
     let at = |c: &(usize, usize, usize, f64, f64), t: f64| -> [f64; 2] {
         let (k, dir) = (c.1, c.2);
@@ -11373,7 +11473,8 @@ fn touches_2d(
     // 三分探索（すべての候補をまとめて計算する）。区間は辺の前後1マスずつを含めた [−1, 2]
     let mut lo = vec![-1.0f64; cands.len()];
     let mut hi = vec![2.0f64; cands.len()];
-    for _ in 0..24 {
+    // V の字に折れた候補があれば長く（放物線と違い、格子点にちょうどある折れ目は、幅を下の 10⁻⁶ まで詰めないと、隣の辺にも自分の辺にも入らない）
+    for _ in 0..if bent { 44 } else { 24 } {
         let (mut px, mut py) = (Vec::with_capacity(2 * cands.len()), Vec::with_capacity(2 * cands.len()));
         for (c, cand) in cands.iter().enumerate() {
             let d = (hi[c] - lo[c]) / 3.0;
@@ -11400,6 +11501,11 @@ fn touches_2d(
     for (c, cand) in cands.iter().enumerate() {
         // 格子点にちょうどある極小は、t がほんのわずかずれても同じ辺の始点（t = 0）とみなす
         let t = if ts[c].abs() < 1e-6 { 0.0 } else { ts[c] };
+        // 符号が逆になった: 辺を 2 回横切る（細い所が辺をまたいでいる）
+        if (0.0..1.0).contains(&t) && cand.3 * vals[c] < -1e-9 * cand.4 {
+            twice.push(cand.0);
+            continue;
+        }
         if (0.0..1.0).contains(&t) && vals[c].abs() <= 1e-3 * cand.4 {
             let p = if t == 0.0 { [xs[cand.1], ys[cand.1]] } else { ps[c] };
             // 三分探索の幅（マスの 2×10⁻⁴ ほど）より広い箱で、本当に 0 になりうるかを確かめる
@@ -11409,7 +11515,7 @@ fn touches_2d(
             }
         }
     }
-    out
+    (out, twice)
 }
 
 /// 格子の線の上には無い、0 に接するだけの1点（(x − 0.3)² + (y − 0.21)² = 0 など）を探す。
