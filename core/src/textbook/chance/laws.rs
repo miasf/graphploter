@@ -51,14 +51,27 @@ pub(super) fn title(name: &str) -> &'static str {
         "Exp" => "指数分布",
         "Beta" => "ベータ分布",
         "Gamma" => "ガンマ分布",
+        LATEST => "指数分布の最大値",
         _ => "カイ二乗分布",
+    }
+}
+
+/// 独立な 2 つの指数分布の大きいほう（母数は 2 つの λ）。名前では書けない
+pub(super) const LATEST: &str = "最大";
+
+/// 分布の行の右の、名前と母数の文
+pub(super) fn row(right: &str) -> Option<(&'static str, Vec<String>)> {
+    let t = right.trim();
+    match t.strip_prefix(LATEST).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')) {
+        Some(inner) => Some((LATEST, crate::views::set_of_sets::split(inner, |c| c == ',').into_iter().map(String::from).collect())),
+        None => crate::views::random_law(t),
     }
 }
 
 impl Law {
     pub fn new(name: &'static str, args: Vec<Frac>) -> Option<Law> {
         let want = match name {
-            "N" | "U" | "Bin" | "Beta" | "Gamma" => 2,
+            "N" | "U" | "Bin" | "Beta" | "Gamma" | LATEST => 2,
             "Exp" | "Poisson" | "Ber" | "Geom" | "χ²" => 1,
             _ => return None,
         };
@@ -74,6 +87,16 @@ impl Law {
             "χ²" => vec![Role::Count],
             _ => vec![Role::Positive; self.args.len()],
         }
+    }
+
+    /// 母数の値が、分布の決まりに合うか
+    pub fn fits(&self, v: &[f64]) -> bool {
+        self.roles().iter().zip(v).all(|(r, v)| match r {
+            Role::Share => *v > 0.0 && *v < 1.0,
+            Role::Count => *v > 0.0 && v.fract() == 0.0,
+            Role::Positive => *v > 0.0,
+            Role::Real => true,
+        }) && (self.name != "U" || v[0] < v[1])
     }
 
     /// 階乗積率 $E[X(X-1)\cdots(X-r+1)]$ の決まる分布
@@ -128,6 +151,12 @@ impl Law {
                 sum.div(&int(k + 1))
             }
             "Exp" => int((1..=k).product()).div(&a.pow(k)?),
+            // max^k = X^k + Y^k − min^k
+            LATEST => {
+                let b = &self.args[1];
+                let part = |r: &Frac| int((1..=k).product()).div(&r.pow(k)?);
+                part(a)?.add(&part(b)?)?.sub(&part(&a.add(b)?)?)
+            }
             "Gamma" => rising(a)?.mul(&self.args[1].pow(k)?),
             "χ²" => rising(&a.div(&int(2))?)?.mul(&int(2).pow(k)?),
             "Beta" => rising(a)?.div(&rising(&a.add(&self.args[1])?)?),

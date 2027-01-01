@@ -24,7 +24,7 @@ const TABLE: &[Named] = &[
     Named { names: &["Bin"], args: 2 },
     Named { names: &["Poisson", "Po", "Poi", "Pois"], args: 1 },
     Named { names: &["Beta"], args: 2 },
-    Named { names: &["Gamma"], args: 2 },
+    Named { names: &["Gamma", "gamma"], args: 2 },
     Named { names: &["Ber", "Bernoulli", "Bern"], args: 1 },
     Named { names: &["Geom", "Geo", "Ge", "Geometric"], args: 1 },
     Named { names: &["NB", "NegBin", "NegativeBinomial"], args: 2 },

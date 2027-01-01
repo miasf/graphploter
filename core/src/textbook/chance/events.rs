@@ -63,7 +63,7 @@ impl Space<'_> {
                 return Some(self.all() & !self.set(inner)?);
             }
         }
-        for head in ["conj", "@complement"] {
+        for head in ["conj", "@complement", "@cl"] {
             if let Some(inner) = t.strip_prefix(head).map(str::trim).filter(|r| r.starts_with('(') && matching(r) == Some(r.len() - 1)) {
                 return Some(self.all() & !self.set(&inner[1..inner.len() - 1])?);
             }
@@ -109,15 +109,19 @@ fn names(text: &str, out: &mut Vec<String>) {
     }
 }
 
-/// 条件: 重ならない $A\cap B=\emptyset$・含む $A\subset B$（部分が 0 になる）と、独立（2 つの事象だけ）
+/// 条件: 重ならない $A\cap B=\emptyset$・含む $A\subset B$（部分が 0 になる）と、独立 $P(A\cap B)=P(A)P(B)$（3 つ以上の $P(A\cap B\cap C)=P(A)P(B)P(C)$ も）
 enum Given {
     Empty(String, String),
-    Independent,
+    Independent(Vec<String>),
 }
 
 fn given(text: &str) -> Option<Given> {
     let t = bare(text);
     let squeezed = t.replace(' ', "");
+    // 全体を覆う $\Omega=A_1\cup A_2\cup A_3$
+    if let Some(r) = ["{Omega}=", "Ω="].iter().find_map(|h| squeezed.strip_prefix(h)).or_else(|| squeezed.strip_suffix("={Omega}").or_else(|| squeezed.strip_suffix("=Ω"))) {
+        return r.contains('∪').then(|| Given::Empty(format!("({r})^(c)"), t.to_string()));
+    }
     if let Some((l, r)) = t.split_once(['⊆', '⊂']) {
         return (event(bare(l)).is_some() && event(bare(r)).is_some()).then(|| Given::Empty(format!("({l})∖({r})"), t.to_string()));
     }
@@ -125,12 +129,34 @@ fn given(text: &str) -> Option<Given> {
         return (l.contains('∩') && !l.contains('P')).then(|| Given::Empty(l.trim().to_string(), t.to_string()));
     }
     if let Some((a, b)) = t.split_once(['⟂', '⊥']) {
-        return (event(bare(a)).is_some() && event(bare(b)).is_some()).then_some(Given::Independent);
+        return Some(Given::Independent(vec![event(bare(a))?, event(bare(b))?]));
     }
     let (l, r) = squeezed.split_once('=')?;
-    let pair = l.strip_prefix("P(")?.strip_suffix(')')?;
-    let (a, b) = pair.split_once('∩')?;
-    (event(a).is_some() && event(b).is_some() && (r == format!("P({a})P({b})") || r == format!("P({b})P({a})"))).then_some(Given::Independent)
+    let whole = l.strip_prefix("P(")?.strip_suffix(')')?;
+    // $P(A\mid B)=P(A)$
+    if let Some((a, b)) = whole.split_once('∣') {
+        return (r == format!("P({a})")).then_some(Given::Independent(vec![event(a)?, event(b)?]));
+    }
+    let list: Vec<String> = whole.split('∩').map(event).collect::<Option<_>>()?;
+    let mut right: Vec<String> = r.strip_prefix("P(")?.strip_suffix(')')?.split(")P(").map(event).collect::<Option<_>>()?;
+    let mut left = list.clone();
+    left.sort();
+    right.sort();
+    (list.len() >= 2 && left == right).then_some(Given::Independent(list))
+}
+
+/// 番号の文字の付いた事象 `A_(k)` を、番号 9 の事象に。返すのは替えた文・替えた名前・画面の名前
+pub(super) fn lettered(line: &str) -> Option<(String, String, String)> {
+    if line.contains('@') || !line.contains("P(") || line.contains("_9") {
+        return None;
+    }
+    let at = line.find("_(")?;
+    let name = line[..at].chars().next_back().filter(char::is_ascii_uppercase)?;
+    let end = matching(&line[at + 1..])? + at + 1;
+    let k = line[at + 2..end].trim();
+    (k.len() == 1 && k.starts_with(|c: char| c.is_ascii_lowercase())).then_some(())?;
+    let new = line.replace(&format!("{name}_({k})"), &format!("{name}_9"));
+    (!new.contains("_(")).then(|| (new, format!("{name}9"), format!("{name}_{k}")))
 }
 
 pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
@@ -164,8 +190,18 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
     }
     let mut used = Vec::new();
     let mut valued = false;
+    // ほかの事象についての条件
+    let strange = |g: &Given| match g {
+        Given::Empty(s, _) => {
+            let mut own = Vec::new();
+            names(s, &mut own);
+            own.iter().any(|n| !list.contains(n))
+        }
+        Given::Independent(v) => v.iter().any(|n| !list.contains(n)),
+    };
     for l in sheet.others.iter().filter(|l| l.trim() != line && l.trim() != whole) {
         match given(l) {
+            Some(g) if strange(&g) => valued |= matches!(g, Given::Empty(..)),
             Some(g) => {
                 used.extend(list.iter().cloned());
                 facts.push(g);
@@ -177,16 +213,15 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
     let count = 1usize << list.len();
     // 部分の確率（条件で 0 になる部分を除く）
     let mut empty = 0u32;
-    let mut independent = false;
+    let mut groups: Vec<&Vec<String>> = Vec::new();
     for f in &facts {
         match f {
             Given::Empty(s, _) => empty |= space.set(s)?,
-            Given::Independent => independent = true,
+            Given::Independent(v) => groups.push(v),
         }
     }
-    if independent && list.len() != 2 {
-        return None;
-    }
+    // 2 つの事象だけなら積で書ける。3 つ以上は、確率の等式として
+    let independent = list.len() == 2 && !groups.is_empty() && empty == 0;
     let alive: Vec<usize> = (0..count).filter(|a| empty >> a & 1 == 0).collect();
     let letter = |a: usize| Poly::var(&format!("p{a}"));
     let raw: Vec<Poly> = (0..count).map(|a| if alive.contains(&a) { letter(a) } else { Poly::num(Rat::ZERO) }).collect();
@@ -210,11 +245,22 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
         raw.clone()
     };
     let (l, r) = made(&weights)?;
+    let relations: Vec<Poly> = if independent {
+        Vec::new()
+    } else {
+        groups
+            .iter()
+            .map(|g| {
+                let all = g.iter().try_fold(space.all(), |s, n| Some(s & space.set(n)?))?;
+                let product = g.iter().try_fold(Poly::num(Rat::ONE), |p, n| p.mul(&space.sum(space.set(n)?, &weights)))?;
+                Some(space.sum(all, &weights).sub(&product))
+            })
+            .collect::<Option<_>>()?
+    };
     let whose = if list.is_empty() { "どの確率でも".to_string() } else if list.len() == 1 { format!("どの事象 {} でも", list[0]) } else { format!("どの事象 {} でも", list.join("、")) };
     let mut under: Vec<String> = facts.iter().filter_map(|f| if let Given::Empty(_, t) = f { Some(t.replace('⊆', "⊂")) } else { None }).collect();
-    if independent {
-        under.push(format!("{} と {} は独立", list[0], list[1]));
-    }
+    under.extend(groups.iter().map(|g| if let [a, b] = g.as_slice() { format!("{a} と {b} は独立") } else { let v = g.join("∩"); format!("P({v}) = {}", g.iter().map(|n| format!("P({n})")).collect::<String>()) }));
+    under.dedup();
     let under = if under.is_empty() { String::new() } else { format!("（条件 {} のもとで）", under.join("、")) };
     let ratio = found.iter().any(|f| f.1.contains('∣')) || !l.1.letters().is_empty() || !r.1.letters().is_empty();
     let ratio = if ratio { "。割る確率が 0 でないとき" } else { "" };
@@ -226,12 +272,21 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
     let gap = r.sub(&l)?;
     let zero = rest(&gap.0)?.is_zero();
     let proved = match sign {
-        Sign::Eq => zero,
+        Sign::Eq => zero || !relations.is_empty() && follows(&rest(&gap.0)?, &relations.iter().map(&rest).collect::<Option<Vec<_>>>()?),
         Sign::Le => zero || !independent && positive(&gap, &alive),
         Sign::Lt => false,
     };
     if proved {
         return Some((format!("成り立つ（真）。{whose}{under}（互いに重ならない部分に分けて比べた{ratio}）"), used));
+    }
+    // $P(A)=\frac12$・$P(A\mid B)=0.3$ だけの行は、値を与えた行
+    let given = |p: &str, v: &str| {
+        let alone = lifted(p, &HEADS).is_some_and(|f| f.1.len() == 1 && f.0.trim() == super::placeholder(0));
+        let share = crate::parser::parse(v).ok().and_then(|e| super::poly::read(&e, &|_| None)).and_then(|f| f.eval(&|_| None)).is_some_and(|v| v >= Rat::ZERO && v <= Rat::ONE);
+        alone && share
+    };
+    if sign == Sign::Eq && facts.is_empty() && !list.is_empty() && (given(&left, &right) || given(&right, &left)) {
+        return Some((format!("条件: 事象 {} の確率の値（確率の公式の行が使います）", list.join("、")), used));
     }
     // 反例: 部分の確率を、小さい整数の比で動かす
     let top = if alive.len() > 8 { 2u32 } else { 3 };
@@ -249,6 +304,13 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
         }
         break;
     }
+    // 積の確率と、どの 2 つも独立だが 3 つまとめては独立でない確率
+    if !relations.is_empty() && list.len() == 3 {
+        let mark = |f: &dyn Fn(usize) -> u32| alive.iter().map(|a| f(*a)).collect::<Vec<u32>>();
+        order.push(mark(&|a| u32::from((a & 1) ^ (a >> 1 & 1) == a >> 2 & 1)));
+        order.push(mark(&|a| u32::from((a & 1) ^ (a >> 1 & 1) != a >> 2 & 1)));
+        order.push(mark(&|a| (0..3).map(|k| if a >> k & 1 == 1 { 1 } else { k + 1 }).product()));
+    }
     for w in &order {
         let total: u32 = w.iter().sum();
         if total == 0 && !independent {
@@ -260,6 +322,9 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
             alive.iter().zip(w).map(|(a, x)| (format!("p{a}"), Rat::from(*x) / Rat::from(total))).collect()
         };
         let look = |n: &str| at.get(n).cloned();
+        if relations.iter().any(|p| p.eval(&look) != Some(Rat::ZERO)) {
+            continue;
+        }
         let (Some(x), Some(y)) = (l.eval(&look), r.eval(&look)) else { continue };
         let bad = match sign {
             Sign::Eq => x != y,
@@ -287,6 +352,17 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
         return Some((format!("成り立たない（偽）。どの事象でも成り立つわけではありません{under}。反例: {}左辺 {}・右辺 {}{hint}", if told.is_empty() { String::new() } else { format!("{} のとき、", told.join("、")) }, shown(&x), shown(&y)), used));
     }
     (!valued).then(|| (UNSURE.to_string(), used))
+}
+
+/// 確率の等式の条件から出るか（イデアルで）
+fn follows(gap: &Poly, relations: &[Poly]) -> bool {
+    let Some(last) = gap.mul(&Poly::var("#t")) else { return false };
+    let mut ps = relations.to_vec();
+    ps.push(last.sub(&Poly::num(Rat::ONE)));
+    let mut names: Vec<String> = ps.iter().flat_map(Poly::letters).collect();
+    names.sort();
+    names.dedup();
+    names.len() <= 12 && super::super::given_equations::apart::<12>(&ps, &names) == Some(true)
 }
 
 /// 差 $\frac nd$（$d$ は確率の積）が 0 以上か: 次数をそろえた $n\cdot d$ の係数がどれも 0 以上

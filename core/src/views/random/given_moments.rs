@@ -353,6 +353,14 @@ pub(super) fn open(now: &mut Vec<String>, rows: &mut [String], params: &Params, 
                 }
             }
         }
+        // 値は決まらなくても、条件からいつも成り立つ（成り立たない）主張
+        if trouble.is_some() && known.possible() && row.contains(['=', '<', '>', '≤', '≥']) {
+            if let Some(answer) = crate::textbook::chance::under_values(row, &texts, params, !before.is_empty()) {
+                *row = answer;
+                told = true;
+                continue;
+            }
+        }
         if let Some(own) = own.filter(|o| trouble.is_some() || matches!(o[0], Fact::Apart(..)) || before.is_empty()) {
             let whole = Known::solve(&before.iter().cloned().chain(own.clone()).collect::<Vec<_>>());
             let mut names: Vec<String> = own.iter().flat_map(letters).map(|n| crate::expand::screen_name(&n)).collect();
