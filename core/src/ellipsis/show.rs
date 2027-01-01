@@ -64,6 +64,16 @@ fn tex_at(e: &Expr, min: u8) -> String {
     }
 }
 
+/// − の後ろの式。負の数は括弧に入れる: 2-\left(-2\right)
+fn taken_away(e: &Expr) -> String {
+    let s = tex_at(e, 2);
+    if s.starts_with('-') {
+        wrap_tex(s)
+    } else {
+        s
+    }
+}
+
 /// 階乗の中身（Γ(x + 1) の x）
 fn factorial_arg(arg: &Expr) -> Option<Expr> {
     match arg {
@@ -106,12 +116,16 @@ pub fn tex(e: &Expr) -> String {
             Constant::Catalan => "G".into(),
         },
         Expr::Var(n) => var_tex(n),
-        Expr::Neg(a) => format!("-{}", tex_at(a, 2)),
+        Expr::Neg(a) => format!("-{}", taken_away(a)),
         Expr::Bin(BinOp::Add, a, b) => match &**b {
-            Expr::Neg(bb) => format!("{}-{}", tex(a), tex_at(bb, 2)),
-            _ => format!("{}+{}", tex(a), tex(b)),
+            Expr::Neg(bb) => format!("{}-{}", tex(a), taken_away(bb)),
+            // 負の数で始まる項は、そのまま続ける: -2-2（-2+-2 と書かない）
+            _ => match tex(b) {
+                r if r.starts_with('-') => format!("{}{r}", tex(a)),
+                r => format!("{}+{r}", tex(a)),
+            },
         },
-        Expr::Bin(BinOp::Sub, a, b) => format!("{}-{}", tex(a), tex_at(b, 2)),
+        Expr::Bin(BinOp::Sub, a, b) => format!("{}-{}", tex(a), taken_away(b)),
         Expr::Bin(BinOp::Mul, a, b) => {
             let (l, r) = (tex_at(a, 2), tex_at(b, 3));
             if needs_dot(a, b) {

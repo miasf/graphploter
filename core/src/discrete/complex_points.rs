@@ -221,6 +221,11 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     if free.is_empty() || free.len() > 4 || !free.iter().all(|n| complex_letter(n) || real(n)) {
         return None;
     }
+    // 漸化式 $z_{n+1}=z_n^2+c$ のある一覧の $|z_{20}|=2$ は、決めた数列の項
+    let term = |n: &String| n.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_').to_string();
+    if free.iter().any(|n| term(n).len() < n.len() && crate::expand::seq_def(&term(n)).is_some()) {
+        return None;
+    }
     // 4 次元以上の $w$・$w_2$ は、空間の座標
     if free.iter().any(|n| crate::equation::coord_index(n).is_some_and(|k| (3..row.space.dims).contains(&k))) {
         return None;
@@ -240,6 +245,9 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     let (mut good, mut broken) = (0, None);
     for k in 0..24 {
         let at = all.at(k);
+        if !crate::textbook::letter_conditions::allows(&at.iter().cloned().chain(row.params.iter().map(|(n, v)| (n.clone(), *v))).collect()) {
+            continue;
+        }
         let (Some(a), Some(b)) = (all.value(l, &at), all.value(r, &at)) else { continue };
         let room = if a.1 || b.1 { 1e-4 } else { 1e-9 } * a.0.norm().max(b.0.norm()).max(1.0);
         let bad = match rel {

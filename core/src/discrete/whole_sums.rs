@@ -105,6 +105,9 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
             free.iter().enumerate().map(|(j, n)| (n.clone(), C::new(RE[(k + 2 * j) % 5], if complex(n) { IM[(k + 3 * j) % 5] } else { 0.0 }))).collect();
         let mut own = row.params.clone();
         own.extend(at.iter().cloned());
+        if !crate::textbook::letter_conditions::allows(&own) {
+            continue;
+        }
         let (Some(p), Some(q)) = (value(&a, &own), value(&b, &own)) else { continue };
         seen += 1;
         if (p.0 - q.0).norm() > 1e-7 * p.0.norm().max(q.0.norm()).max(1.0) {

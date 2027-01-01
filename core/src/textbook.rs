@@ -254,6 +254,8 @@ pub(crate) mod orthogonal_forms;
 pub(crate) mod matrix_rules;
 pub(crate) mod vector_heads;
 pub(crate) mod vector_rules;
+pub(crate) mod letter_conditions;
+pub(crate) mod beta_letter;
 mod sequences;
 mod set_statements;
 pub(crate) mod terms;

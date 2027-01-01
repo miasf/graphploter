@@ -112,6 +112,20 @@ for (const [rows, want, values] of [
   [[R`y_i=ax_i+b`, R`\sum_{i=1}^n(y_i-\bar y)^2=a^2\sum_{i=1}^n(x_i-\bar x)^2`], '0'],
   [[R`X\sim N(0,1)`, R`Y\sim N(0,1)`], ''],
   [[R`Y\sim N(0,1)`, R`E[X]=3`], ''],
+  // 文字の範囲だけの行は、積分・極限・関数のある主張の条件に
+  [[R`a>0`, R`\int_{-\infty}^{\infty}e^{-ax^2}dx=\sqrt{\frac{\pi}{a}}`], '0'],
+  [[R`n\in\mathbb{N}`, R`\int_0^{2\pi}\sin^2nx\,dx=\pi`], '0'],
+  [[R`m,n\in\mathbb{N}`, R`m\ne n`, R`\int_0^{2\pi}\sin mx\sin nx\,dx=0`], '0,1'],
+  [[R`|r|<1`, R`\lim_{n\to\infty}r^n=0`], '0'],
+  [[R`0<\theta<\pi`, R`\sqrt{1-\cos^2\theta}=\sin\theta`], '0'],
+  [[R`a>b`, R`b>0`, R`c>0`, R`\int_0^{2\pi}\frac{d\theta}{a+b\cos\theta}=\frac{2\pi}{\sqrt{a^2-b^2}}`], '0,1'],
+  [[R`a>0`, R`\int_0^{\infty}e^{-ax}dx=\frac1a`], '', ['a']],
+  [[R`a>0`, R`y=\sin ax`], ''],
+  [[R`a>0`, R`f(x)=e^{-ax}`], ''],
+  [[R`x>0`, R`\sqrt{x^2}=x`], ''],
+  [[R`b>0`, R`\int_0^{\infty}e^{-ax}dx=\frac1a`], ''],
+  // 写像 D の行があれば、D は「どの行列でも」の文字でない
+  [[R`D:V\to V,\ p\mapsto p'`, R`D^{2}=O`, R`D^{3}=O`], ''],
   // 使わない行・値の決まった名前
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],
   [[R`m=\frac{a+b}2`, R`2m=a+b`], '', ['m']],

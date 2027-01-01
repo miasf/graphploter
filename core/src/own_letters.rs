@@ -109,7 +109,7 @@ fn functions(src: &str, rows: &mut [String], params: &Params) -> Option<Opened> 
     let mut own: Vec<Own> = Vec::new();
     for l in lines.iter().filter(|l| candidate(l)) {
         if let Some(o) = Scan::new(l).and_then(|s| head(&s, &shaped, params)) {
-            if !own.iter().any(|w| w.letter.name == o.letter.name) {
+            if !own.iter().any(|w| w.letter.name == o.letter.name) && !standard(l, &o, params) {
                 own.push(o);
             }
         }
@@ -128,6 +128,29 @@ fn functions(src: &str, rows: &mut [String], params: &Params) -> Option<Opened> 
         }
     }
     Some(Opened { src, notes })
+}
+
+/// 組み込みの関数の定義の式そのもの $\Gamma(s)=\int_0^\infty t^{s-1}e^{-t}dt$・$\zeta(s)=\sum n^{-s}$ か（右辺が組み込みの関数と同じ値）。
+/// 同じなら自分の関数でなく、組み込みの関数についての等式として読む
+fn standard(row: &str, o: &Own, params: &Params) -> bool {
+    let func = match o.letter.tok {
+        Tok::Func(f @ (Func::Gamma | Func::Zeta)) if o.arity == 1 => f,
+        _ => return false,
+    };
+    let Some((_, right)) = row.split_once('=') else { return false };
+    // 計算の要る式だけ（ζ(x)=x+1 の型の定義は、値を見ずに自分の関数）
+    if !["@int(", "@sum(", "@prod(", "@lim(", "@sumset(", "@prodset(", "!"].iter().any(|w| right.contains(w)) {
+        return false;
+    }
+    let Ok(right) = crate::parser::parse(right) else { return false };
+    let arg = o.args.trim().to_string();
+    [2.5, 4.0].iter().all(|v| {
+        let mut at = params.clone();
+        at.insert(arg.clone(), num_complex::Complex64::new(*v, 0.0));
+        let own = crate::parser::Expr::Call(func, vec![crate::parser::Expr::Num(*v)]);
+        let of = |e: &crate::parser::Expr| crate::discrete::letters::number(e, &at).map(|n| n.0);
+        of(&right).zip(of(&own)).is_some_and(|(a, b)| (a - b).abs() < 1e-5 * b.abs())
+    })
 }
 
 /// 行の中で、自分の関数と読んだか・定数と読んだか

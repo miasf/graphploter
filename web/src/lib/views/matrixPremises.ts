@@ -75,11 +75,17 @@ const sized = (s: string) => s.includes('@dim')
 /** `name=数` だけの行（スライダーになる行）か */
 const value = (s: string) => /^[A-Za-z]_?\d?=-?[\d.]+$/.test(tight(s))
 
+/** 写像の行 D:V→V, p↦p' が決める名前。下の D³=O の D は、どの行列でもの文字でない */
+const mapped = perText((source): string | null => {
+  const m = /^@arrow([A-Za-z])=|^([A-Za-z]):[^=]*→/.exec(tight(source))
+  return m === null ? null : (m[1] ?? m[2])
+})
+
 /** 行 `at` の文に渡す、上の行の番号 */
 export function conditionRowsFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   const mine = own === null ? null : lettersOf(own)
-  if (own === null || mine === null || worded(own) !== null || mine.some((n) => values.has(n))) return []
+  if (own === null || mine === null || worded(own) !== null || mine.some((n) => values.has(n) || rows.some((r) => r !== null && mapped(r) === n))) return []
   const letters = new Set(mine)
   const out: number[] = []
   for (let grown = true; grown; ) {

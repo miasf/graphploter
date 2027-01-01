@@ -116,8 +116,14 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     let title = |n: &String| crate::expand::screen_name(n).to_string();
     let (mut good, mut broken) = (0, None);
     let mut gaps: Vec<C> = Vec::new();
-    for k in 0..SAMPLES.len() {
-        let at: Vec<(String, f64)> = free.iter().enumerate().map(|(i, n)| (n.clone(), sample(n, i, k))).collect();
+    // 上の行に文字の範囲 $0<\theta<\pi$ があれば、その中の値で
+    let limited = crate::textbook::letter_conditions::about(&free);
+    let chosen: Vec<Vec<(String, f64)>> = if limited {
+        crate::textbook::letter_conditions::points(&free, &whole(&free), &[], params, SAMPLES.len())
+    } else {
+        (0..SAMPLES.len()).map(|k| free.iter().enumerate().map(|(i, n)| (n.clone(), sample(n, i, k))).collect()).collect()
+    };
+    for at in chosen {
         let mut own = params.clone();
         own.extend(at.iter().map(|(n, v)| (n.clone(), C::new(*v, 0.0))));
         let values: Option<Vec<(C, bool)>> = sides.iter().map(|e| value(e, &own)).collect();
@@ -171,7 +177,7 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         format!("成り立つ（真）。両辺が決まるどの {} でも（両辺を別々に計算した式が同じ）", about.join("、"))
     } else {
         format!("調べた {good} 組の値では成り立つ（すべてで成り立つかは決められません）")
-    };
+    } + if limited { crate::textbook::letter_conditions::SAID } else { "" };
     Some(Shaped::Scene(Scene::new(kind)))
 }
 
