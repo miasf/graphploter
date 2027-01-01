@@ -171,6 +171,10 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         found
     });
     INSIDE.with(|i| i.set(false));
+    if found.as_ref().is_some_and(|f| f.2.contains("差集合")) {
+        // {1} は集合と読んだので、小数部分と読んだ断りは残さない
+        crate::ellipsis::forget_readings("小数部分");
+    }
     let Some((k, notes, why, plot)) = found else {
         aside.iter().for_each(|n| crate::expand::add_note(n));
         return read;

@@ -29,7 +29,6 @@ pub(super) struct Way {
 
 impl Way {
     fn new(src: String, row: String, name: &str, read: &str, usual: &str) -> Way {
-        // 英字・数字で始まる読みの前は、1 字あける
         Way { src, row, why: format!("{name} は、{read}と読みました（{usual}と読むと、成り立ちません）"), aside: None, both: Some(format!("{name} を、{read}と読んでも、成り立ちません")) }
     }
 }
@@ -93,10 +92,10 @@ fn listed(text: &str) -> String {
     format!("{}⦃{}⦄{}", &text[..k], &inner[1..end], listed(&inner[end + 1..]))
 }
 
-/// 自分で決めた $e$
-fn own_base(text: &str) -> Option<String> {
+/// 自分で決めた $e$。`value` は、名前 `{e}`（スライダー）か、決めた行の右辺（画面では、$e=3$ の行はスライダーにならない）
+fn own_base(text: &str, value: &str) -> Option<String> {
     let s = Scan::new(text)?;
-    let at: Vec<(usize, usize, &str)> = (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Const(Constant::E))).map(|k| (s.start(k), s.end(k), "{e}")).collect();
+    let at: Vec<(usize, usize, &str)> = (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Const(Constant::E))).map(|k| (s.start(k), s.end(k), value)).collect();
     (!at.is_empty()).then(|| replaced(text, at))
 }
 
@@ -137,9 +136,13 @@ fn multiplied(text: &str) -> Option<(String, String)> {
     Some((out + rest, first?))
 }
 
-/// 行が、数 $e$ を決めているか
-fn names_e(line: &str) -> bool {
-    line.trim_start().strip_prefix('e').is_some_and(|r| r.trim_start().starts_with('='))
+/// 数 $e$ を決める行 $e=3$ の右辺（数の式だけ）
+fn named_e(line: &str) -> Option<&str> {
+    let right = line.trim_start().strip_prefix('e')?.trim_start().strip_prefix('=')?.trim();
+    let s = Scan::new(right)?;
+    // 置換 e=(1 2) は数でない
+    let pair = (1..s.len_tokens()).any(|k| matches!((s.tok(k - 1), s.tok(k)), (Some(Tok::Num(_)), Some(Tok::Num(_)))));
+    (s.len_tokens() > 0 && !pair && s.names().is_empty() && !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Const(Constant::E) | Tok::Rel(_) | Tok::Op(_))))).then_some(right)
 }
 
 pub(super) fn ways(src: &str, row: &str) -> Vec<Way> {
@@ -162,8 +165,14 @@ pub(super) fn ways(src: &str, row: &str) -> Vec<Way> {
             out.push(Way::new(src.into(), t, "ord_p(a)", "p を法とする位数（aᵏ ≡ 1 となる最小の正の整数 k）", "p で割り切れる回数"));
         }
     }
-    if !names_e(row) && (src.lines().any(names_e) || crate::expand::is_slider("e")) {
-        if let Some(t) = own_base(row) {
+    if named_e(row).is_some() {
+        // e=3 の行そのもの: 比べた相手と、下の行での使い方
+        let aside = Some("e は、自然対数の底と比べました。この行で e を決めたと読むなら、下の e のある行は、自然対数の底では成り立たないときに、この行の値で読み直します".to_string());
+        out.push(Way { src: src.into(), row: "1=1".into(), why: String::new(), aside, both: None });
+    } else {
+        let line = src.lines().find_map(named_e).map(|v| format!("({v})"));
+        let value = if crate::expand::is_slider("e") { Some("{e}".to_string()) } else { line };
+        if let Some(t) = value.and_then(|v| own_base(row, &v)) {
             out.push(Way::new(src.into(), t, "e", "ほかの行で決めた数", "自然対数の底"));
         }
     }

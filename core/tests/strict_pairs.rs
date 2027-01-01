@@ -90,6 +90,18 @@ fn the_other_reading_is_told() {
     assert!(k.contains("（偽）") && k.contains("素数の個数と読んでも、成り立ちません"), "{k}");
     let k = read(&["@mixed(1,1,2)=((1)/(2))"]);
     assert!(k.contains("（偽）") && k.contains("積 1 × 1/2 と読むと、成り立ちます"), "{k}");
+    // 画面では e=3 の行はスライダーにならない。その右辺の値で読む
+    let plain = |t: &str| row_table::answer("line all view=10", t)[1].clone();
+    let k = plain("e=3 ; e^(2)=9");
+    assert!(k.starts_with("成り立つ（真）") && k.contains("ほかの行で決めた数"), "{k}");
+    assert!(plain("e=3 ; e^(2)=8").contains("読んでも、成り立ちません"));
+    assert!(plain("e=3").contains("この行の値で読み直します"));
+    // 置換の単位元 e=(1 2) は、数ではない
+    assert!(!plain("e=(1 2) ; s=(1 2 3) ; s^(3)=e").contains("ほかの行で決めた数"));
+    // 元 1 つの {1} を小数部分と読んだ断りを残さない
+    let _ = graph_core::ellipsis::take_readings();
+    let k = plain("A=(⦃1,2,3⦄) ; B=(⦃2,3,4⦄) ; A-B= @fracpart(1)");
+    assert!(k.starts_with("成り立つ（真）") && graph_core::ellipsis::take_readings().iter().all(|r| !r.latex.contains("小数部分")), "{k}");
     // 置換の名前 π・円周率の積には、素数の個数の注を付けない
     let k = read(&["@forall(g∈(0,∞)) @int(x,-∞,∞)(((1)/(pi (g^(2)+x^(2))))) =1"]);
     assert!(k.contains("（偽）") && !k.contains("素数"), "{k}");
