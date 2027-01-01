@@ -688,6 +688,13 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if (unread || basis || value) && !verdicts.iter().all(|v| matches!(v, Verdict::Always)) {
         return None;
     }
+    // $a=\sqrt2$ の下の $ab=2$ は、条件の行に無い文字 b を決める方程式
+    if let (Formula::Chain(Chain { exprs, .. }), false, false) = (&own, arrow_sign, letters.iter().any(|n| n.starts_with("vec_"))) {
+        let new = |n: &String| rows > 0 && !given.iter().any(|r| names(r).contains(n)) && exprs.iter().filter(|e| e.uses_var(n)).count() == 1;
+        if exprs.len() == 2 && mine.iter().any(new) && verdicts.iter().any(|v| matches!(v, Verdict::Broken(_))) {
+            return None;
+        }
+    }
     let count = match rows {
         0 => String::new(),
         1 => "上の行を条件にすると、".to_string(),

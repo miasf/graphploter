@@ -427,8 +427,10 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         let w = written(n);
         heads.iter().any(|h| [format!("{h}({w})"), format!("{h}( {w} )"), format!("{h} {w}"), format!("{h} ({w})")].iter().any(|p| source.match_indices(p.as_str()).any(|(k, _)| !source[k + p.len()..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '^')))))
     };
+    // $0<a<b\Rightarrow\dots$ の a・b は、条件がもう正の数と言っている（文をそのまま判定に渡す）
+    let above_zero = |n: &str| logic && source.split(['(', ')', '∧', '⇒', '⇔']).any(|p| p.trim().strip_prefix("0<").is_some_and(|r| r.split('<').any(|x| x.trim() == n)));
     let range = |n: &str| {
-        if small(n) || logic && inside(n, &["ln", "log"]) {
+        if small(n) || logic && inside(n, &["ln", "log"]) && !above_zero(n) {
             "(0,∞)"
         } else if whole(n) {
             "ℤ"
