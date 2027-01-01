@@ -8,6 +8,7 @@
 //! | [`matrices`]: 対称・交代・直交・ユニタリ・エルミート・冪零・三角・正定値・相似・可換・固有値・階数 | $A^{\mathsf T}=A$ など |
 //! | [`analysis`]: 極値・最大値・解・調和関数・保存場 | $\exists\delta>0\ \forall x\ (\lvert x-a\rvert<\delta\Rightarrow f(x)\ge f(a))$ など |
 //! | [`things`]: 図形の上の点・直線の平行と垂直・事象の独立・互いに素な集合・同値関係と順序・偶数と奇数 | $P\in C$ など |
+//! | [`wholes`]: 決めた関数・数列・集合・群・環の、定数・上に有界・微分可能・有限集合・群・環 | $\forall a,b\ f(a)=f(b)$ など |
 //! | [`graphs`]: 頂点と辺で決めたグラフの連結・木・二部グラフ | 頂点と辺をたどって調べる（定義の式も同じ計算で読む） |
 //!
 //! - 文は「主語 は 述語」（英語なら「主語 is / are 述語」）。∀・∃・⇒・⇔・∧・∨・¬ と括弧の中の文も、1 つずつ書き直す
@@ -30,6 +31,7 @@ mod matrices;
 mod regions;
 mod things;
 mod vectors;
+mod wholes;
 
 /// 書き直した一覧と、これから読む行に付ける注・使った名前
 pub(crate) struct Opened {
@@ -389,7 +391,7 @@ impl<'a> Sheet<'a> {
     /// 文 1 つを、どれかの表で
     fn sentence(&mut self, t: &str) -> Text {
         type Family = fn(&mut Sheet, &Said) -> Text;
-        const FAMILIES: [Family; 5] = [matrices::read, vectors::read, graphs::read, things::read, analysis::read];
+        const FAMILIES: [Family; 6] = [matrices::read, vectors::read, graphs::read, things::read, analysis::read, wholes::read];
         for s in sentences(t) {
             // 「A は正定値でも負定値でもない」「A は正定値と負定値のどちらでもない」は、どの言葉も当てはまらない
             let none = s.word.strip_suffix("でもない").map(|w| match w.strip_suffix("のどちら").or_else(|| w.strip_suffix("のいずれ")) {
@@ -602,7 +604,7 @@ fn denied(text: String, no: bool) -> String {
 
 /// 言葉か、直す形の記号があるかを、字の並びだけで見る
 fn about(l: &str) -> bool {
-    l.contains(['は', 'が', '∥', '∼']) || l.contains("なら") || l.contains(" is") || l.contains(" are") || l.contains('\'') || curves::about(l) || l.contains("@intset((") || formulas::about(l)
+    l.contains(['は', 'が', '∥', '∼']) || l.contains("{vec_") || l.contains("なら") || l.contains(" is") || l.contains(" are") || l.contains('\'') || curves::about(l) || l.contains("@intset((") || formulas::about(l)
 }
 
 /// 一覧 `src`（改行区切り）とこれから読む行 `rows` を書き直す
@@ -622,7 +624,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
         }
         let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && *l != old).collect();
         let mut sheet = Sheet { page: Page { lines, params }, scope: Vec::new(), notes: Vec::new(), whole: true };
-        let Some(new) = sheet.walk(&old)? else { continue };
+        // 点 A・B の間のベクトルは、先に B − A に
+        let joined = wholes::joined(&sheet, &old);
+        let Some(new) = sheet.walk(joined.as_deref().unwrap_or(&old))?.or(joined) else { continue };
         // 定義の中だけにあるスライダーも（計算した答えの行には式が残らないので、数えないと、動かしても前の値の答えが残る）
         out.uses.extend(sheet.reached(&old).into_iter().filter(|n| sheet.page.taken(n)));
         out.notes.extend(sheet.notes.iter().map(|n| (k, n.clone())));

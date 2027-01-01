@@ -1493,6 +1493,8 @@ const BEFORE_SINGLE_SET = /^$|^(?![xyzwrteiuv]=)(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+
 const ALWAYS_SINGLE_SET = /^(?:[A-Z]|\{\w+\})(?:'+|_\([^()=]+\)'*)=$|\w\^\(-1\)\($/
 /** 個数の縦棒 |\\{5\\}|。整数の小数部分は 0 なので、整数だけの波括弧は集合 */
 const COUNTED_SINGLE_SET = /(?:^|[^A-Za-z@])abs\($/
+/** 集合についてだけ言う言葉の文の、主語の後ろ */
+const SET_WORDS = /^\s*\\text\s*\{\s*は[^⇒]*?(?:集合|コンパクト|連結|部分群|部分空間|稠密)/
 /** 集合の記号で始まる左辺の `=` の後（[0,1]=\{a+1\}・⦃0⦄∪(1,2)=\{0\}。文書 26 の SN12） */
 const AFTER_SET_EQUAL = /^(?:[⦃[∅]|[ℝℤℕℚ][∪∩∖△]).*[⦄\])∅ℝℤℕℚ][=≠]$/s
 /** 括弧の外の字句 */
@@ -5500,6 +5502,8 @@ class Converter {
     const joined = next !== undefined && ['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\bigtriangleup', '∪', '∩', '∖', '△'].includes(next)
     // ⋃・⋂ の中身 \bigcup_n\{n\} も集合（文書 42 の D2）
     const gathered = bracesAreSets && GATHERED.test(this.out)
+    // 「\{2\} は T の閉集合」のように、集合の言葉が続けば 1 要素の集合（数の言葉「\{2.7\} は有理数」は小数部分のまま）
+    const worded = bracesAreSets && SET_WORDS.test(joinToks(this.toks.slice(close + (end === '\\right' ? 2 : 1))))
     // 関数・名前のすぐ後の波括弧は引数の括弧（\sin^{2}\left\lbrace x\right\rbrace・f^{p+1}\{x\}）
     if (/[A-Za-z}]\s*(?:\^\([^()]*\))?\s*$/.test(this.out)) return false
     const saved = this.out
@@ -5507,7 +5511,7 @@ class Converter {
     this.seq(end)
     this.i = close + (end === '\\right' ? 2 : 1)
     const x = this.out.trim()
-    this.out = joined || gathered ? `${saved}⦃${x}⦄` : `${saved} @fracpart(${x}) `
+    this.out = joined || gathered || worded ? `${saved}⦃${x}⦄` : `${saved} @fracpart(${x}) `
     return true
   }
 

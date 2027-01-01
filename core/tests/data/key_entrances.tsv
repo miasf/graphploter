@@ -258,3 +258,44 @@
 256	測度/f=g a.e.	f\left(x\right)=x^{2}+1;;\operatorname{ess\,inf}_{\left[0,2\right]}f=2	偽	1
 257	式変形/Res	u\left(x,y\right)=x^{2}-y^{2};;v\left(x,y\right)=2xy;;v\text{ は }u\text{ の調和共役}	真	z² の実部と虚部
 258	式変形/Res	u\left(x,y\right)=x^{2}-y^{2};;v\left(x,y\right)=-2xy;;v\text{ は }u\text{ の調和共役}	偽	z̄² は正則でない
+259	数論/Z(G)	S_3\text{ は群}	真	3 つのものの置換
+260	数論/Z(G)	K=\left(\mathbb{Z}/6\mathbb{Z},\times\right);;K\text{ はアーベル群}	偽	交換法則は成り立つが、0 に逆元が無い
+261	数論/Z(G)	K=\left(\mathbb{Z},+\right);;K\text{ はアーベル群}	真	整数の足し算
+262	数論/Z(G)	K=\left(\mathbb{N},+\right);;K\text{ は群}	偽	1 の逆元が無い
+263	数論/Z(G)	K=\left(\left\{1,2,3\right\},\left(a,b\right)\mapsto\max\left(a,b\right)\right);;K\text{ は群}	偽	単位元 1 はあるが、2 に逆元が無い
+264	数論/Z(G)	K=\left(\left\{1,2,3,4\right\},\left(a,b\right)\mapsto\operatorname{mod}\left(ab,5\right)\right);;K\text{ はアーベル群}	真	5 で割った余りの掛け算
+265	数論/Z(G)	K=\left(\left\{0,1,2\right\},\left(a,b\right)\mapsto\operatorname{mod}\left(a-b,3\right)\right);;K\text{ は群}	偽	引き算は結合法則を満たさない
+266	数論/Z(G)	G\text{ は群};;a,b\in G;;\left(ab\right)^{-1}=b^{-1}a^{-1}	真	条件として使う行
+267	数論/Z(G)	G\text{ は群};;a,b\in G;;\left(ab\right)^{-1}=a^{-1}b^{-1}	偽	可換でない群
+268	環・体・加群/M[n]	M_3\left(\mathbb{R}\right)\text{ は環}	真	行列の和と積
+269	環・体・加群/M[n]	S=\mathbb{Z}/10\mathbb{Z};;S\text{ は可換環}	真	名前を付けた余りの環
+270	環・体・加群/M[n]	S=\mathbb{Z}/10\mathbb{Z};;S\text{ は整域}	偽	2·5 = 0
+271	環・体・加群/M[n]	R\text{ は可換環};;a,b\in R;;\left(a+b\right)^{2}=a^{2}+2ab+b^{2}	真	条件として使う行
+272	環・体・加群/M[n]	R\text{ は環};;a,b\in R;;\left(a+b\right)^{2}=a^{2}+2ab+b^{2}	偽	行列の環
+273	無限と p 進/|A|	\mathbb{N}\text{ は無限集合}	真	自然数
+274	無限と p 進/|A|	\left\{3,1,4\right\}\text{ は無限集合}	偽	3 個
+275	無限と p 進/|A|	B=\left\{2n\mid n\in\mathbb{N}\right\};;B\text{ は有限集合}	偽	偶数は限りなくある
+276	無限と p 進/|A|	B=\left\{x\in\mathbb{R}\mid x^{3}=4x\right\};;B\text{ は有限集合}	真	−2, 0, 2
+277	無限と p 進/|A|	B=\left\{n\in\mathbb{N}\mid n\ge5\right\};;B\text{ は無限集合}	真	5, 6, 7, …
+278	無限と p 進/|A|	B=\left[2,5\right];;B\text{ は有限集合}	偽	長さ 3 の区間（|B| = 3 は長さ）
+279	無限と p 進/|A|	B=\left\{x\in\mathbb{R}\mid x^{2}\le0\right\};;B\text{ は無限集合}	偽	0 だけ
+280	論理・定義/微分可能	g\left(x\right)=\left|x^{2}-4\right|;;g\text{ は微分可能}	偽	x = ±2 で折れる
+281	論理・定義/微分可能	g\left(x\right)=\left|x^{2}+4\right|;;g\text{ は微分可能}	真	中身が 0 にならない
+282	論理・定義/微分可能	g\left(x\right)=\left(x-2\right)\left|x-2\right|;;g\text{ は微分可能}	真	x = 2 で左右とも傾き 0
+283	論理・定義/微分可能	g\left(x\right)=e^{-x^{2}}\cos3x;;g\text{ は微分可能}	真	指数・三角関数の積
+284	論理・定義/微分可能	f\text{ は連続}\Rightarrow f\text{ は微分可能}	偽	絶対値
+285	論理・定義/微分可能	f\text{ は微分可能}\Rightarrow f\text{ は連続}	真	定理
+286	論理・定義/微分可能	g\left(x\right)=\left(x+1\right)^{2}-x^{2}-2x;;g\text{ は定数}	真	1
+287	論理・定義/微分可能	g\left(x,y\right)=\left(x+y\right)^{2}-\left(x-y\right)^{2}-4xy;;g\text{ は定数}	真	0
+288	論理・定義/微分可能	g\left(x,y\right)=\left(x+y\right)^{2}-\left(x-y\right)^{2};;g\text{ は定数}	偽	4xy
+289	論理・定義/収束	b_n=\frac{\left(-1\right)^{n}}{n};;b_n\text{ は上に有界}	真	1/2 以下
+290	論理・定義/収束	b_n=3-n;;b_n\text{ は上に有界}	真	2 以下
+291	極限・上限/crit	f\left(x\right)=x^{3}-6x^{2};;\left(2,5\right)\text{ は }f\text{ の変曲点}	偽	f(2) = −16 なので、グラフの上の点でない
+292	極限・上限/crit	f\left(x\right)=x^{3}-6x^{2};;x=2\text{ は }f\text{ の変曲点}	真	x の値で書いた形
+293	乱数/Xₖ∼	X_1,\ldots,X_n\sim U\left(0,6\right);;\bar{X}_n\xrightarrow{P}3	真	並べて書いた独立な乱数
+294	乱数/Xₖ∼	X_1,\ldots,X_n\sim U\left(0,6\right);;\bar{X}_n\xrightarrow{P}6	偽	平均は 3
+295	ベクトル/v⃗	P=\left(0,0,1\right);;Q=\left(2,1,3\right);;\left|\overrightarrow{PQ}\right|=3	真	(2, 1, 2) の長さ
+296	ベクトル/v⃗	P=\left(1,1\right);;Q=\left(4,2\right);;S=\left(0,4\right);;\overrightarrow{PQ}\cdot\overrightarrow{PS}=0	真	(3, 1)・(−1, 3)
+297	ベクトル/v⃗	P=\left(1,1\right);;Q=\left(4,2\right);;S=\left(0,5\right);;\overrightarrow{PQ}\cdot\overrightarrow{PS}=0	偽	−3 + 4
+298	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\left\{1,2,3,4\right\}^{2}\mid x+y=5\right\};;R\text{ は対称的}	真	x + y は入れ替えても同じ
+299	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\left\{1,2,3,4\right\}^{2}\mid x+y=5\right\};;R\text{ は推移的}	偽	(1, 4), (4, 1) があるのに (1, 1) が無い

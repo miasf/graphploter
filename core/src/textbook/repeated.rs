@@ -67,6 +67,15 @@ fn names(s: &Scan, from: usize) -> Option<BTreeSet<String>> {
     (from..s.len_tokens()).filter(|&k| s.tok(k) == Some(&Tok::Sub)).map(|k| if k > from { letter(s.tok(k - 1)) } else { None }).collect()
 }
 
+/// 測度の部分 `{nu}_(pp)(集合)`・`{nu}_(pp)([0,3])` の行か
+fn measure_part(line: &str) -> bool {
+    let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    t.match_indices("_(pp)(").any(|(k, m)| {
+        let (head, set) = (&t[..k], &t[k + m.len()..]);
+        ["mu", "nu", "{mu}", "{nu}", "{lambda}"].iter().any(|n| head.ends_with(n)) || set.starts_with(['[', '⦃'])
+    })
+}
+
 /// 行の文と、注
 struct Change {
     text: String,
@@ -76,6 +85,10 @@ struct Change {
 fn change(line: &str, lines: &[&str], params: &Params) -> Option<Change> {
     // a_1b_1+…+a_nb_n の n は、項の数
     if !line.contains("_(") && !line.contains("@cdiff(") || line.contains(['…', '⋯']) {
+        return None;
+    }
+    // ルベーグ分解の部分の名前 ν_pp([0,3]) の pp は、2 回出る番号 p ではない
+    if measure_part(line) {
         return None;
     }
     let s = Scan::new(line)?;

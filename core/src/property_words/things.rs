@@ -267,7 +267,8 @@ fn relation(sheet: &Sheet, subject: &str) -> Option<Relation> {
             let ground = inner.contains('∣').then(|| {
                 let (_, after) = inner.split_once('∈')?;
                 let side: String = after.chars().take_while(|c| !matches!(c, '×' | '∧' | ')')).collect();
-                Some(side)
+                // (x,y)∈⦃1,2,3⦄^(2) の台は ⦃1,2,3⦄
+                Some(side.strip_suffix("^(2").map(str::to_string).unwrap_or(side))
             });
             let w = crate::views::written(&n);
             return Some(Relation { holds: Box::new(move |a, b| format!("({a},{b})∈{w}")), ground: ground.flatten().filter(|g| !g.is_empty() && !g.contains('=')), name: crate::expand::screen_name(&n) });
