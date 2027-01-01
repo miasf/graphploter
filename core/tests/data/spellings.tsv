@@ -1,0 +1,95 @@
+1	分数	\dfrac{1}{2}+\tfrac{1}{3}=\cfrac{5}{6}	真	3/6+2/6
+2	分数	\dfrac{1}{2}+\tfrac{1}{3}=\cfrac{2}{5}	偽	5/6
+3	分数	{3 \over 4}+{1 \over 4}=1	真	―
+4	分数	{3 \over 4}+{1 \over 4}={4 \over 8}	偽	1
+5	二項係数	{7 \choose 2}=21	真	7·6/2
+6	二項係数	{7 \choose 2}=42	偽	21
+7	括弧	3\bigl(2+\Bigl(1+4\Bigr)\bigr)=21	真	3·7
+8	括弧	3\mleft(2+\mleft(1+4\mright)\mright)=11	偽	21
+9	括弧	\lparen 1+2\rparen\lparen 3+4\rparen=21	真	3·7
+10	絶対値	\forall u\in\mathbb R\ \bigl|u\bigr|=\lvert -u\rvert	真	―
+11	絶対値	\forall u\in\mathbb R\ \bigl|u\bigr|=\lvert u+1\rvert	偽	u=0
+12	絶対値	∀u∈ℝ ∣u∣²=u²	真	―
+13	絶対値	∀u∈ℝ ∣u∣³=u³	偽	u=-1
+14	ノルム	\vec p=(3,4);;\lVert\vec p\rVert=5	真	3-4-5
+15	ノルム	\vec p=(3,4);;\bigl\|\vec p\bigr\|=7	偽	5
+16	ノルム	\vec p=(3,4);;‖\vec p‖=5	真	―
+17	空き	\int_1^2 s\;\mathrm{d}s\;=\;\dfrac{3}{2}	真	(4-1)/2
+18	空き	\int_1^2 s\!\mathrm ds\,=\,\dfrac{5}{2}	偽	3/2
+19	空き	\int_1^2 s\hspace{0.2em}ds=\frac32\phantom{1}	真	―
+20	空き	\int_1^2 s\mspace{3mu}ds=\frac12	偽	3/2
+21	微分の d	\int_0^2 v^2\,\differentialD v=\frac83	真	―
+22	微分の d	\int_0^2 v^2\mathop{}\!\mathrm{d}v=\frac43	偽	8/3
+23	微分の d	\forall x\in\mathbb R\ \frac{\mathrm d}{\mathrm dx}x^4=4x^3	真	―
+24	微分の d	\forall x\in\mathbb R\ \frac{\operatorname d}{\operatorname dx}x^4=3x^4	偽	x=1
+25	微分の d	\iint_{0\le x\le1,0\le y\le2}xy\,\operatorname dx\,\operatorname dy=1	真	1/2·2
+26	微分の d	\iint_{0\le x\le1,0\le y\le2}xy\,\operatorname dx\,\operatorname dy=2	偽	1
+27	定数	{\mathrm{e}}^{{\mathrm{i}}\pi}+1=0	真	―
+28	定数	\exponentialE^{\imaginaryI\pi}-1=0	偽	-2
+29	関数	\forall x\in\mathbb R\ \operatorname{sin}^{2}{\left(x \right)}+\operatorname{cos}^{2}{\left(x \right)}=1	真	―
+30	関数	\forall x\in\mathbb R\ \operatorname{sin}^{2}{\left(x \right)}-\operatorname{cos}^{2}{\left(x \right)}=1	偽	x=0
+31	関数	{\rm log}_{2}32=5	真	―
+32	関数	\mathrm{log}_{2}32=4	偽	5
+33	関数	\operatorname*{max}_{0\leqslant t\leqslant3}(4t-t^2)=4	真	t=2
+34	関数	\operatorname*{max}_{0\leqslant t\leqslant3}(4t-t^2)=3	偽	4
+35	極限	\mathop{\mathrm{lim}}\limits_{h\rightarrow0}\frac{\sin 3h}{h}=3	真	―
+36	極限	\underset{h\to0}{\lim}\frac{\sin 3h}{h}=1	偽	3
+37	極限	\operatorname{lim}_{n\longrightarrow\infty}\frac{2n+1}{n}=2	真	―
+38	極限	\displaystyle\lim_{n→∞}\frac{2n+1}{n}=1	偽	2
+39	和	\sum\nolimits_{k=1}^{6}k=21	真	―
+40	和	∑_{k=1}^{6}k=20	偽	21
+41	関係	2\leqq3	真	―
+42	関係	3⩽2	偽	―
+43	関係	7\not=7	偽	―
+44	関係	4\not\in\{1,2,3\}	真	―
+45	ならば	\forall x\in\R\ (x>2\;\implies\;x^2>4)	真	―
+46	ならば	\forall x\in\R\ (x^2>4\;\Longrightarrow\;x>2)	偽	x=-3
+47	集合	\{k\in\mathbb Z|1\leq k\leq4\}=\{1,2,3,4\}	真	―
+48	集合	\left\{k\in\Z\;\middle|\;1\leq k\leq4\right\}=\{1,2,3\}	偽	4
+49	集合	\left\{\left.k\in\mathds{Z}\;\right|\;0<k<3\right\}=\bigl\{1,2\bigr\}	真	―
+50	集合	\left\{k\in\Bbb Z\left|\;0<k<3\right.\right\}=\bigl\{1,3\bigr\}	偽	2
+51	集合	\{d\in\mathbb N|d|10\}=\{1,2,5,10\}	真	約数
+52	集合	\{d\in\mathbb N\vert d\vert10\}=\{1,2,10\}	偽	5
+53	集合	(1,3)\;\cup\;[3,5)\,=\,(1,5)	真	―
+54	集合	\mathbf{Q}\subset\mathbf{R}	真	―
+55	集合	\mathbf{R}\subset\mathbf{Q}	偽	√2
+56	行列	A=\left[\begin{matrix}1 & 2\\3 & 7\end{matrix}\right];;\det A=1	真	7-6
+57	行列	A=\left(\begin{array}{cc} 1 & 2 \\ 3 & 7 \\\end{array}\right);;\det A=13	偽	1
+58	行列	\left|\begin{array}{cc}2&1\cr5&4\end{array}\right|=3	真	8-5
+59	行列	\pmatrix{1&0\cr 0&2}\pmatrix{1\cr 1}=\pmatrix{1\cr 3}	偽	(1,2)
+60	行列	B=\begin{bmatrix*}[r]1&-1\\[4pt]0&2\end{bmatrix*};;B^{\mathrm T}=\begin{pmatrix}1&0\\-1&2\end{pmatrix}	真	―
+61	場合分け	f(x)=\left\{\begin{array}{ll}x+1&\mbox{if }x>0\\2x&\mbox{otherwise}\end{array}\right.;;f(3)+f(-1)=2	真	4-2
+62	場合分け	f(x)=\begin{dcases}x+1,&\text{if }x>0,\\2x,&\text{otherwise}.\end{dcases};;f(3)+f(-1)=3	偽	2
+63	囲み	$2^{10}=1024$.	真	―
+64	囲み	\[2^{10}=1000.\]	偽	1024
+65	囲み	\begin{equation}\label{a}9^{1/2}=3\end{equation}	真	―
+66	囲み	{\displaystyle {\frac {1}{2}}+{\frac {1}{2}}=2.}	偽	1
+67	続き	\begin{align*}(2+3)^2&=25\\&=5^2\end{align*}	真	―
+68	続き	\begin{align*}(2+3)^2&=25\\&=6^2\end{align*}	偽	36
+69	全角	３×４＝１２	真	―
+70	全角	（１＋２）×３＝７	偽	9
+71	全角	∀ｘ∈ℝ （ｘ＋１）＾２＝ｘ＾２＋２ｘ＋１	真	―
+72	Unicode	√9+2³=11	真	3+8
+73	Unicode	√(9+16)=7	偽	5
+74	Unicode	∫₀¹ t² dt = ⅓	真	―
+75	Unicode	∫₀¹ t² dt = ½	偽	1/3
+76	Unicode	𝑎=5;;𝑎² − 20 ≥ 𝑎	真	5≥5
+77	Unicode	𝑎=5;;𝑎² − 20 > 𝑎	偽	5>5
+78	Unicode	∀α∈ℝ sin²α+cos²α=1	真	―
+79	Unicode	∀α∈ℝ sin²α−cos²α=1	偽	α=0
+80	数	12{,}500=12500	真	桁の区切り
+81	数	12\,500=1250	偽	―
+82	添字	a_{1}=3;;a₁+1=4	真	―
+83	添字	a_1=3;;a_{1}+1=5	偽	4
+84	プライム	g(x)=x^3;;g^{\prime}(2)=12	真	3·4
+85	プライム	g(x)=x^3;;g′′(2)=6	偽	12
+86	文字の d	d=4;;d^2-d=12	真	d は数
+87	文字の d	a=2;;d=4;;ad=10	偽	8
+88	縦線	3|12	真	割り切る
+89	縦線	5∣12	偽	割り切らない
+90	番号	6\cdot7=42\quad\cdots(1)	真	式の番号
+91	番号	6\cdot7=48 …①	偽	42
+92	命令	\abs{-3}+\norm{(3,4)}=8	真	3+5
+93	命令	\forall x\in\mathbb R\ \dv{x}x^2=3x	偽	2x
+94	ならば	\forall x\in[0,\infty)(x+1>0)	真	―
+95	ならば	\exists x\in[0,\infty)(x+1=0)	偽	x+1≥1

@@ -6,8 +6,8 @@ X∼U(0,1) ; Y=- ln X ; f_(Y)(y)=e^(-y)
 X∼U(0,1) ; Y=- ln X ; f_(Y)(y)=e^(y)
 X∼U(0,1) ; Y=2X+1 ; f_(Y)(y)=((1)/(2))
 X∼U(0,1) ; Y=2X+1 ; f_(Y)(y)=2
-X∼ Exp ( {lambda} ) ; Y=X^( 2) ; f_(Y)(y)=(({lambda})/(2 sqrt(y)))e^(- {lambda} sqrt(y))
-X∼ Exp ( {lambda} ) ; Y=X^( 2) ; f_(Y)(y)= {lambda} e^(- {lambda} sqrt(y))
+X∼ {Exp} ( {lambda} ) ; Y=X^( 2) ; f_(Y)(y)=(({lambda})/(2 sqrt(y)))e^(- {lambda} sqrt(y))
+X∼ {Exp} ( {lambda} ) ; Y=X^( 2) ; f_(Y)(y)= {lambda} e^(- {lambda} sqrt(y))
 X∼N(0,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(sqrt(2 pi y)))e^(-((y)/(2)))
 X∼N(0,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(2 pi y)))e^(-((y)/(2)))
 X∼N(0,1) ; Y=e^(X) ; f_(Y)(y)=((1)/(y sqrt(2 pi)))e^(-((( ln y)^(2))/(2)))
@@ -131,14 +131,14 @@ X∼N(0,1) ; Y=2X+3 ; f_(Y)(y)=((1)/(2 sqrt(2 pi)))e^(-(((y-3)^(2))/(8)))
 X∼N(0,1) ; Y=2X+3 ; f_(Y)(y)=((1)/(sqrt(2 pi)))e^(-(((y-3)^(2))/(8)))
 X∼N(0,1) ; Y= abs(X) ; f_(Y)(y)=((2)/(sqrt(2 pi)))e^(-((y^(2))/(2)))
 X∼N(0,1) ; Y= abs(X) ; f_(Y)(y)=((1)/(sqrt(2 pi)))e^(-((y^(2))/(2)))
-X∼ Exp (1) ; Y=e^(-X) ; f_(Y)(y)=1
-X∼ Exp (1) ; Y=e^(-X) ; f_(Y)(y)=y
-X∼ Exp ( {lambda} ) ; Y= sqrt(X) ; f_(Y)(y)=2 {lambda} ye^(- {lambda} y^(2))
-X∼ Exp ( {lambda} ) ; Y= sqrt(X) ; f_(Y)(y)= {lambda} ye^(- {lambda} y^(2))
+X∼ {Exp} (1) ; Y=e^(-X) ; f_(Y)(y)=1
+X∼ {Exp} (1) ; Y=e^(-X) ; f_(Y)(y)=y
+X∼ {Exp} ( {lambda} ) ; Y= sqrt(X) ; f_(Y)(y)=2 {lambda} ye^(- {lambda} y^(2))
+X∼ {Exp} ( {lambda} ) ; Y= sqrt(X) ; f_(Y)(y)= {lambda} ye^(- {lambda} y^(2))
 X∼U(-1,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(y)))
 X∼U(-1,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(4 sqrt(y)))
-X∼ Exp ( {lambda} ) ; Y=3X ; F_(Y)(y)=1-e^(-(({lambda} y)/(3)))
-X∼ Exp ( {lambda} ) ; Y=3X ; F_(Y)(y)=1-e^(-3 {lambda} y)
+X∼ {Exp} ( {lambda} ) ; Y=3X ; F_(Y)(y)=1-e^(-(({lambda} y)/(3)))
+X∼ {Exp} ( {lambda} ) ; Y=3X ; F_(Y)(y)=1-e^(-3 {lambda} y)
 E[g(Y)h(Y)X]=E[g(Y)h(Y)E[X∣Y]]
 E[g(Y)h(Z)E[X∣Y]]=E[g(Y)h(Z)X]
 V[g(Y)X∣Y]=g(Y)^(2)V[X∣Y]
@@ -294,7 +294,7 @@ X∼U(0,1) ; Y=X^( 2) ; f_(Y)(x)=((1)/(2 sqrt(x)))
 X∼U(0,1) ; Y=X^( 2) ; f_(Y)(t)=((1)/(2 sqrt(t)))
 X∼U(0,1) ; Y=X^( 2) ; f_(Y)(y)= @cases(((1)/(2 sqrt(y))), (0<y<1); 0)
 X∼U(0,1) ; Y=X^( 2) ; f_(Y)(y)= @cases(((1)/(2 sqrt(y))),0<y<2)
-X∼ Exp ( {lambda} ) ; Y= {lambda} X ; f_(Y)(y)=e^(-y)
+X∼ {Exp} ( {lambda} ) ; Y= {lambda} X ; f_(Y)(y)=e^(-y)
 X∼N(0,1) ; Y= sigma X+ mu ; f_(Y)(y)=((1)/(sqrt(2 pi) sigma))e^(-(((y- mu )^(2))/(2 sigma ^(2))))
 X∼N(0,1) ; Y= sigma X+ mu ; f_(Y)(y)=((1)/(sqrt(2 pi)))e^(-(((y- mu )^(2))/(2 sigma ^(2))))
 E[g(Y)∣Y]=g(Y)

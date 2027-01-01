@@ -85,7 +85,7 @@ function spaced(toks: string[]): string[] {
     if (!/^[A-Za-z]$|^\\(?:alpha|beta|gamma|delta|varepsilon|epsilon|lambda|theta)$/.test(name)) { k = j - 1; continue }
     out.push(name)
     k = j
-    const rest = toks.slice(j + 1).filter((t) => !/^\s+$/.test(t))
+    const rest = toks.slice(j + 1).filter((t) => !/^(?:\s+|\\left|\\right)$/.test(t))
     // ∃z x<z<y は、変数を挟む不等式。∃ab>0 の b は、並べた変数かもしれない
     const own = rest.slice(1).includes(name) && (!/^(?:[<>=,]|\\(?:in|ne|neq|[lg]eq?))$/.test(rest[1] ?? '') || rest[2] === name)
     if (rest[0] === '\\neg' || rest[0] === '\\lnot' || (/^[A-Z]$/.test(rest[0] ?? '') && rest[1] === '(') || (/^[a-z\d|]$/.test(rest[0] ?? '') && own)) out.push('\\,')

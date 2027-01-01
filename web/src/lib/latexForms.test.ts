@@ -131,7 +131,7 @@ for (const [latex, want] of [
   [R`\mathcal{L}[t]`, '@laplace(t)(t)'],
   [R`\delta_{ij}`, '@cdiff(ij)'],
   [R`a\star b`, 'a⋆b'],
-  [R`\mathrm{vol}(V)`, 'vol(V)'],
+  [R`\mathrm{vol}(V)`, '{vol}(V)'],
   [R`\int_0^1x\,dx+1`, '@int(x,0,1)(x)+1'],
   [R`\int_0^1x+y\,dx`, '@int(x,0,1)(x+y)'],
   [R`\iint_Df\,dA`, '@intset((x,y),(x,y)∈D;{d_A})(f)'],
