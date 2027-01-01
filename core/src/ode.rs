@@ -424,14 +424,15 @@ pub fn solve_tol(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64]
     let n = y0.len();
     let mut points = vec![(t0, y0.to_vec())];
     let truncated = solve_with_tol(f, t0, y0, t1, opt, tol, &mut |s: &Step| {
-        // 弦が長ければ、エルミートの 3 次補間で間を埋める
+        // 弦が長いか、歩の中で弦から離れて曲がっていれば、密な出力で間を埋める（y′ = cos x の山は、両端の高さが同じでも曲がっている）
         let chord = (0..opt.arc_dims.min(n)).map(|i| (s.y1[i] - s.y0[i]).powi(2)).sum::<f64>().sqrt();
-        if chord > opt.chord && opt.chord > 0.0 {
-            let m = ((chord / opt.chord).ceil() as usize).min(64);
+        let bend = if opt.chord > 0.0 { bend(s, opt.arc_dims.min(n)) } else { 0.0 };
+        if opt.chord > 0.0 && (chord > opt.chord || bend > BEND * opt.chord) {
+            let m = ((chord / opt.chord).ceil() as usize).min(64).max(((bend / (BEND * opt.chord)).sqrt().ceil() as usize).min(200));
             for j in 1..m {
                 let theta = j as f64 / m as f64;
                 let mut p = vec![0.0; n];
-                s.hermite(theta, &mut p);
+                s.at(theta, &mut p);
                 points.push((s.t0 + theta * s.h, p));
             }
         }
@@ -439,6 +440,22 @@ pub fn solve_tol(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64]
         true
     });
     Solution { points, truncated }
+}
+
+/// 弦からの離れの許し（[`Options::chord`] に対する割合。弦の目安が画面の 1/400 なら、画面の 1/8000）
+const BEND: f64 = 0.05;
+
+/// 歩の中の点が、両端を結ぶ線（時刻にも比例して進む点）から離れる大きさ
+fn bend(s: &Step, dims: usize) -> f64 {
+    let mut p = vec![0.0; s.y0.len()];
+    [0.25, 0.5, 0.75]
+        .iter()
+        .map(|&a| {
+            s.at(a, &mut p);
+            (0..dims).map(|i| (p[i] - s.y0[i] - a * (s.y1[i] - s.y0[i])).powi(2)).sum::<f64>().sqrt()
+        })
+        .filter(|v| v.is_finite())
+        .fold(0.0, f64::max)
 }
 
 /// [`solve`] と同じ解き方で、受け入れた歩ごとに `on_step` を呼ぶ（false を返したら、そこで止める）。

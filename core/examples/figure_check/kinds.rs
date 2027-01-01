@@ -171,7 +171,8 @@ impl Drawn {
         // 長さの無い線は点
         runs.retain(|r| {
             let point = r.iter().all(|p| *p == r[0]);
-            if point {
+            // 1 つだけの頂点は、画面に出ない（点は同じ点 2 つ）
+            if point && r.len() > 1 {
                 dots.push(r[0]);
             }
             !point
@@ -371,14 +372,18 @@ fn box_map<'a>(set: &'a [Program], ranges: &[(f64, f64)], turn: &'a Turn) -> Map
 
 struct Clause {
     zero: Vec<Program>,
-    /// 左 − 右 ≤ 0（厳密も同じ。縁は見ない）
-    below: Vec<Program>,
+    /// 左 − 右 ≤ 0 と、厳密か
+    below: Vec<(Program, bool)>,
     /// 左 − 右 ≠ 0
     apart: Vec<Program>,
 }
 
 /// 行の集合を、描く道とは別に読んで、標本の点の並びにする
-fn set_maps<'a>(src: &str, ps: &Params, turn: &'a Turn) -> Option<Vec<Map<'a>> {
+fn set_maps<'a>(src: &str, defs: &str, ps: &Params, turn: &'a Turn) -> Option<Vec<Map<'a>>> {
+    // ほかの行の定義（関数・集合の名前）を、読む間だけ入れる
+    let mut rows = [src.to_string()];
+    let _defs = graph_core::generic::install(defs, &mut rows, ps).ok()?;
+    let src = &rows[0];
     let set = graph_core::parser::parse_set(src, &graph_core::expand::names()).ok()?;
     let mut sets = vec![set];
     let mut out = Vec::new();
@@ -391,14 +396,15 @@ fn set_maps<'a>(src: &str, ps: &Params, turn: &'a Turn) -> Option<Vec<Map<'a>> {
         match s {
             SetE::Named(n) => sets.push(graph_core::expand::set_def(&n)?),
             SetE::Union(a, b) => sets.extend([*a, *b]),
-            SetE::Builder { point, cond } => out.push(builder(&point, &cond, ps, turn)?),
+            SetE::Builder { point, cond } => out.extend(builder(&point, &cond, ps, turn)?),
             _ => return None,
         }
     }
     Some(out)
 }
 
-fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, turn: &'a Turn) -> Option<Map<'a>> {
+/// 「または」で分けた条件ごとに 1 つの写像
+fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, turn: &'a Turn) -> Option<Vec<Map<'a>>> {
     use graph_core::parser::{BinOp, Expr};
     let point = graph_core::expand::expand(point, ps).ok()?;
     let items = if let Expr::Tuple(v) = point { v } else { vec![point] };
@@ -414,9 +420,12 @@ fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, tu
     if vars.is_empty() || vars.len() > 4 || items.len() > 3 {
         return None;
     }
-    let comps: Vec<Program> = items.iter().map(|e| Program::compile_with(e, &vars, ps).ok()).collect::<Option<_>>()?;
-    let mut clauses = Vec::new();
+    if lits.len() > 300 {
+        return None;
+    }
+    let mut out = Vec::new();
     for c in &lits {
+        let comps: Vec<Program> = items.iter().map(|e| Program::compile_with(e, &vars, ps).ok()).collect::<Option<_>>()?;
         let mut k = Clause { zero: vec![], below: vec![], apart: vec![] };
         for l in c {
             let d = Expr::Bin(BinOp::Sub, Box::new(graph_core::expand::expand(&l.l, ps).ok()?), Box::new(graph_core::expand::expand(&l.r, ps).ok()?));
@@ -424,22 +433,40 @@ fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, tu
             match l.op {
                 Op::Eq => k.zero.push(p),
                 Op::Ne => k.apart.push(p),
-                _ => k.below.push(p),
+                _ => k.below.push((p, l.op == Op::Lt)),
             }
         }
-        clauses.push(k);
+        out.push(clause_map(comps, k, vars.len(), turn, if lits.len() > 20 { 2_000 } else { 40_000 }));
     }
-    let dims = vars.len();
+    Some(out)
+}
+
+/// 変数 1 つが整数という条件（sin(πx) = 0）なら、その変数
+fn whole(p: &Program, dims: usize) -> Option<usize> {
+    let used: Vec<usize> = (0..dims).filter(|&k| p.uses_var_index(k)).collect();
+    let [k] = used[..] else { return None };
+    let at = |v: f64| {
+        let mut cols = vec![vec![0.0]; dims];
+        cols[k] = vec![v];
+        real(p, &cols)[0].abs()
+    };
+    ((-3..=40).all(|n| at(n as f64) < 1e-9) && at(0.5) > 0.1 && at(1.3) > 0.1).then_some(k)
+}
+
+fn clause_map<'a>(comps: Vec<Program>, clause: Clause, dims: usize, turn: &'a Turn, n: usize) -> Map<'a> {
+    let integer: Vec<bool> = (0..dims).map(|k| clause.zero.iter().any(|p| whole(p, dims) == Some(k))).collect();
+    let fixed: Vec<Program> = clause.zero.iter().filter(|p| whole(p, dims).is_none()).cloned().collect();
+    let clauses = vec![clause];
     let holds = move |cols: &[Vec<f64>]| -> Vec<bool> {
         let n = cols[0].len();
         let mut any = vec![false; n];
         for c in &clauses {
             let mut ok = vec![true; n];
             for p in &c.zero {
-                ok.iter_mut().zip(real(p, cols)).for_each(|(o, v)| *o &= v.abs() < 1e-9);
+                ok.iter_mut().zip(real(p, cols)).for_each(|(o, v)| *o &= v.abs() < 1e-7);
             }
-            for p in &c.below {
-                ok.iter_mut().zip(real(p, cols)).for_each(|(o, v)| *o &= v <= 1e-12);
+            for (p, strict) in &c.below {
+                ok.iter_mut().zip(real(p, cols)).for_each(|(o, v)| *o &= if *strict { v < 0.0 } else { v <= 1e-12 });
             }
             for p in &c.apart {
                 ok.iter_mut().zip(real(p, cols)).for_each(|(o, v)| *o &= v != 0.0);
@@ -448,14 +475,6 @@ fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, tu
         }
         any
     };
-    // 等式があれば、乱数の点を等式の上へ詰める（1 本の「かつ」だけ）
-    let fixed: Vec<Program> = match lits.len() {
-        1 => lits[0].iter().filter(|l| l.op == Op::Eq).filter_map(|l| Program::compile_with(&Expr::Bin(BinOp::Sub, Box::new(graph_core::expand::expand(&l.l, ps).ok()?), Box::new(graph_core::expand::expand(&l.r, ps).ok()?)), &vars, ps).ok()).collect(),
-        _ => Vec::new(),
-    };
-    if lits.len() > 1 && lits.iter().flatten().any(|l| l.op == Op::Eq) {
-        return None;
-    }
     let at = move |cols: &[Vec<f64>]| -> Vec<P3> {
         let ok = holds(cols);
         let v: Vec<Vec<f64>> = comps.iter().map(|p| real(p, cols)).collect();
@@ -466,7 +485,6 @@ fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, tu
     let mut rand = || { counter += 1; hash(counter) };
     for round in 0..12 {
         // 前半は広さを変えた箱から、後半は見つかった点のまわりから
-        let n = 40_000;
         let ts: Vec<Vec<f64>> = (0..n)
             .map(|k| {
                 let size = [0.5, 1.5, 4.0, 10.0, 30.0][k % 5];
@@ -481,24 +499,44 @@ fn builder<'a>(point: &graph_core::parser::Expr, cond: &Formula, ps: &Params, tu
             .collect();
         let mut cols: Vec<Vec<f64>> = (0..dims).map(|c| ts.iter().map(|t| t[c]).collect()).collect();
         if !fixed.is_empty() {
-            descend(&fixed, &mut cols);
+            descend(&fixed, &mut cols, &integer);
+        }
+        // 整数の変数は、いちばん近い整数。全部が整数なら、小さい組から順に全部
+        let wholes = integer.iter().filter(|i| **i).count();
+        if wholes == dims && fixed.is_empty() {
+            let side = [0, n, 201, 35, 13][dims];
+            let skip = round * n;
+            for (k, c) in cols.iter_mut().enumerate() {
+                c.iter_mut().enumerate().for_each(|(i, v)| {
+                    let j = if dims == 1 { i + skip } else { (i + skip) / side.pow(k as u32) % side };
+                    *v = if j % 2 == 0 { (j / 2) as f64 } else { -((j / 2 + 1) as f64) };
+                });
+            }
+        } else {
+            cols.iter_mut().zip(&integer).filter(|(_, i)| **i).flat_map(|(c, _)| c).for_each(|v| *v = v.round());
         }
         let got = at(&cols);
         seeds.extend((0..n).filter(|k| got[*k].iter().all(|v| (-0.05..=1.05).contains(v))).map(|k| (cols.iter().map(|c| c[k]).collect(), got[k])));
     }
-    let step = if fixed.is_empty() { vec![0.05; dims] } else { vec![0.0; dims] };
-    Some(Map { at: Box::new(at), dims, step, seeds })
+    let step = (0..dims).map(|k| if fixed.is_empty() && !integer[k] { 0.05 } else { 0.0 }).collect();
+    Map { at: Box::new(at), dims, step, seeds }
 }
 
 /// 等式を 1 本ずつ、勾配の向きに詰める（ニュートン法の繰り返し）。整数の条件 sin(πx) = 0 は、いちばん近い整数へ
-fn descend(zero: &[Program], cols: &mut [Vec<f64>]) {
+fn descend(zero: &[Program], cols: &mut [Vec<f64>], integer: &[bool]) {
     let (n, dims) = (cols[0].len(), cols.len());
+    for (c, _) in cols.iter_mut().zip(integer).filter(|(_, i)| **i) {
+        c.iter_mut().for_each(|v| *v = v.round());
+    }
     for _ in 0..40 {
         for p in zero {
             let f = real(p, cols);
             let h = 1e-6;
             let grad: Vec<Vec<f64>> = (0..dims)
                 .map(|c| {
+                    if integer[c] {
+                        return vec![0.0; n];
+                    }
                     let moved = |s: f64, cols: &[Vec<f64>]| { let mut m = cols.to_vec(); m[c].iter_mut().for_each(|v| *v += s); real(p, &m) };
                     moved(h, cols).iter().zip(moved(-h, cols)).map(|(a, b)| (a - b) / (2.0 * h)).collect()
                 })
@@ -876,7 +914,7 @@ fn arrows(progs: &[Program], d: &Drawn, frame: Frame, truth: &[(String, Vec<Stri
     }
     // 値のある所に矢印があるか（2D は矢印の間隔の格子、3D は 9 等分）
     let gap = list.iter().flat_map(|a| list.iter().take(200).map(move |b| size(&std::array::from_fn(|k| a.0[k] - b.0[k])))).filter(|d| *d > 1e-6 * frame.size[0]).fold(f64::INFINITY, f64::min);
-    if gap.is_finite() && frame.flat {
+    if gap.is_finite() && frame.flat && list.len() < 3000 {
         let near = |p: &P3| list.iter().any(|a| size(&std::array::from_fn(|k| a.0[k] - p[k])) < 0.75 * gap);
         for k in 0..900 {
             let p = frame.world([0.03 + 0.94 * hash(2 * k + 1), 0.03 + 0.94 * hash(2 * k + 2), 0.0]);
@@ -928,6 +966,17 @@ fn colors(prog: &Program, r: &Row, d: &Drawn, frame: Frame, out: &mut Found) {
             continue;
         }
         let (v, p) = (c[k], d.raw[k]);
+        // 座標の f32 の丸めだけで値が大きく変わる所（零点・極・枝の切れ目のすぐそば）は見ない
+        let rough = [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].iter().any(|s| {
+            let e = 2e-6 * frame.size[0];
+            let (x, y) = ([p[0] + e * s[0]], [p[1] + e * s[1]]);
+            let mut near = [Complex64::default()];
+            prog.eval_batch(&[&x[..], &y[..]][..prog.vars().len()], &mut near);
+            !((near[0] - w).norm() < 5e-4 * w.norm())
+        });
+        if rough {
+            continue;
+        }
         let arg = ((v[0] as f64 - w.re / w.norm()).powi(2) + (v[1] as f64 - w.im / w.norm()).powi(2)).sqrt();
         let size = (v[2] as f64 - w.norm().log2()).abs() * 0.5;
         let height = match r.more.mode { 1 => w.norm(), 2 => w.re, 3 => w.im, _ => w.arg() };
@@ -962,7 +1011,7 @@ pub fn answer(r: &Row, look: &Look, frame: Frame, names: &[String], values: &[f6
     let span = |v: &str| graph_core::expand::param_range(v).or_else(|| r.more.range(v, names, values)).unwrap_or((0.0, TAU));
     let ranges: Vec<(f64, f64)> = vars.iter().map(|v| span(v)).collect();
     // 図を作ると定義が空になるので、集合は先に読む
-    let sets = if truth.is_empty() && matches!(&look.plot, Plot::SetImage(_) | Plot::Multi(_)) { set_maps(r.src, &ps, &turn) } else { None };
+    let sets = if truth.is_empty() && matches!(&look.plot, Plot::SetImage(_) | Plot::Multi(_)) { set_maps(r.src, defs, &ps, &turn) } else { None };
     let make = || {
         let t = Instant::now();
         draw(r.src, defs, names, values, &vars, r).map(|m| Drawn::new(m, frame, t.elapsed().as_millis()))
@@ -979,7 +1028,13 @@ pub fn answer(r: &Row, look: &Look, frame: Frame, names: &[String], values: &[f6
         return Some(told("矢印", &d, out));
     }
     if !truth.is_empty() {
-        let Some(d) = make() else { return failed() };
+        let Some(mut d) = make() else { return failed() };
+        // 番号ごとの曲線・点の族は、絵の線と点
+        if let Plot::Scene(s) = &look.plot {
+            let list = |l: &graph_core::scene::Layer| -> Vec<Vec<P3>> { l.points.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect::<Vec<_>>().split(|p| p[0].is_nan()).filter(|r| !r.is_empty()).map(|r| r.iter().map(|p| frame.unit(*p)).collect()).collect() };
+            d.runs.extend(s.lines.iter().flat_map(list));
+            d.dots.extend(s.points.iter().flat_map(list).flatten());
+        }
         known(truth, &ps, &d, frame, &mut out);
         return Some(told("答えの分かる形", &d, out));
     }
@@ -1035,18 +1090,17 @@ fn known(truth: &[(String, Vec<String>)], ps: &Params, d: &Drawn, frame: Frame, 
     let lines: Vec<[P3; 3]> = d.segments().into_iter().chain(if d.tris.is_empty() && frame.flat { d.outline.iter().flat_map(|r| r.windows(2).map(|w| [w[0], w[1], w[1]])).collect() } else { Vec::new() }).collect();
     let near = Near::new([lines.clone(), d.points()].concat(), LINE[2] * 2.0);
     let mut reference: Vec<[P3; 3]> = Vec::new();
-    let mut maps = Vec::new();
     let base = Turn::new(3, &[], frame);
     let faces: Vec<(Vec<Program>, Vec<(f64, f64)>)> = truth
         .iter()
         .filter(|t| t.0 == "face")
         .filter_map(|t| {
             let num = |k: usize| compile_vars(&t.1[k], &[], ps).ok().map(|p| real(&p, &[])[0]);
-            let comps = t.1[4..].iter().map(|s| compile_vars(s, &["u", "v"], ps).ok()).collect::<Option<Vec<_>>()?;
+            let comps = t.1[4..].iter().map(|s| compile_vars(s, &["u", "v"], ps).ok()).collect::<Option<Vec<_>>>()?;
             Some((comps, vec![(num(0)?, num(1)?), (num(2)?, num(3)?)]))
         })
         .collect();
-    faces.iter().for_each(|(c, r)| maps.push(box_map(c, r, &base)));
+    let maps: Vec<Map> = faces.iter().map(|(c, r)| box_map(c, r, &base)).collect();
     if !maps.is_empty() {
         image(&maps, d, frame, out);
     }

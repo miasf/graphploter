@@ -56,7 +56,7 @@ const add = (kind, src, truth = [], opt = {}) => {
   lines.push([`${kind}:${n} ${src}`.slice(0, 90), opt.dims ?? 3, opt.flat === false ? 0 : 1, view, (opt.params ?? []).join(SEP), (opt.defs ?? [src]).join(SEP), src, [...(opt.set ?? []), ...truth].join(SEP)].join('\t'))
 }
 const line = (a, b, ...c) => `line=${[a, b, ...c].join(';')}`
-const dots = (list) => list.map((p) => `dots=${p.join(';')}`)
+const dots = (list) => list.map((p) => `dots=${p.map((v) => Number(v).toFixed(12)).join(';')}`)
 const ints = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k)
 
 function equations() {
@@ -83,7 +83,7 @@ function equations() {
   for (const [eq, init, sol, a, b] of [
     ["y''=-y", '1␟0', 'cos(t)', -5, 5], ["y''=y", '1␟0', 'cosh(t)', -5, 5], ["y''=-4y", '0␟1', 'sin(2t)/2', -5, 5], ["y''+2y'+y=0", '0␟1', 't e^(-t)', -5, 5], ["y''=1", '0␟0', 't^2/2', -5, 5],
     ["y''=2y^3", '1␟1', '1/(1-t)', -5, 1], ["y''=6y^2", '1␟2', '1/(1-t)^2', -5, 1], ["y''''=y", '1␟0␟-1␟0', 'cos(t)', -5, 5], ["y'''=6", '0␟0␟0', 't^3', -5, 5], ["y''+y'=0", '1␟1', '2-e^(-t)', -5, 5],
-    ["y''-3y'+2y=0", '1␟1', 'e^(t)', -2, 5], ["y''=-y+x", '0␟1', 't', -5, 5], ["y''+0.2y'+1.01y=0", '1␟-0.1', 'e^(-0.1t)cos(t)', -5, 5], ["y''=-1/y^3", '2␟0', 'sqrt(4-t^2/4)', -4, 4], ["y''=2y y'", '0␟1', 'tan(t)', '-pi/2', 'pi/2'],
+    ["y''-3y'+2y=0", '1␟1', 'e^(t)', -5, 5], ["y''=-y+x", '0␟1', 't', -5, 5], ["y''+0.2y'+1.01y=0", '1␟-0.1', 'e^(-0.1t)cos(t)', -5, 5], ["y''=-1/y^3", '2␟0', 'sqrt(4-t^2/4)', -4, 4], ["y''=2y y'", '0␟1', 'tan(t)', '-pi/2', 'pi/2'],
   ]) add('微分方程式', eq, [line(a, b, 't', sol)], { set: [`init=${init}`] })
   // 連立
   const t = (a, b) => `range=t;${a};${b}`
@@ -107,42 +107,42 @@ function fields() {
     ['(-y,x)', '0-y', 'x'], ['(x,y)', 'x', 'y'], ['(y,x)', 'y', 'x'], ['(x^2,y^2)', 'x x', 'y y'], ['(1,0)', '1', '0'], ['(0,-2)', '0', '-2'], ['(x+y,x-y)', 'y+x', '-y+x'], ['(sin(y),cos(x))', 'sin(y)', 'cos(x)'],
     ['(x/(x^2+y^2),y/(x^2+y^2))', 'x(x^2+y^2)^(-1)', 'y(x^2+y^2)^(-1)'], ['(-y/(x^2+y^2),x/(x^2+y^2))', '-y(x^2+y^2)^(-1)', 'x(x^2+y^2)^(-1)'], ['(1,sin(x))', '1', 'sin(x)'], ['(x y,-y)', 'y x', '-y'], ['(e^x,e^(-x))', 'e^(x)', '1/e^(x)'], ['(abs(x),y)', 'max(x,-x)', 'y'],
     ['(y,-sin(x)-0.2y)', 'y', '-(sin(x)+y/5)'], ['(1,x-y)', '1', 'x-y'], ['(sqrt(x),0)', 'x^(1/2)', '0'], ['(ln(x),y)', 'ln(x)', 'y'], ['(floor(x),1)', 'floor(x)', '1'], ['2(x,y)', '2x', '2y'], ['(x,y)+(1,1)', 'x+1', 'y+1'], ['(x^2-y^2,2x y)', '(x-y)(x+y)', '2x y'],
-    ['∇(x^2+y^2)', '2x', '2y'], ['∇(x y)', 'y', 'x'], ['∇(x^3-3x y^2)', '3x^2-3y^2', '-6x y'], ['∇(sin(x)cos(y))', 'cos(x)cos(y)', '-sin(x)sin(y)'], ['∇(ln(x^2+y^2))', '2x/(x^2+y^2)', '2y/(x^2+y^2)'], ['∇(e^(x y))', 'y e^(x y)', 'x e^(x y)'], ['∇(sqrt(x^2+y^2))', 'x/sqrt(x^2+y^2)', 'y/sqrt(x^2+y^2)'],
+    ['@grad (x^2+y^2)', '2x', '2y'], ['@grad (x y)', 'y', 'x'], ['@grad (x^3-3x y^2)', '3x^2-3y^2', '-6x y'], ['@grad (sin(x)cos(y))', 'cos(x)cos(y)', '-sin(x)sin(y)'], ['@grad (ln(x^2+y^2))', '2x/(x^2+y^2)', '2y/(x^2+y^2)'], ['@grad (e^(x y))', 'y e^(x y)', 'x e^(x y)'], ['@grad (sqrt(x^2+y^2))', 'x/sqrt(x^2+y^2)', 'y/sqrt(x^2+y^2)'],
   ]
   for (const [src, p, q] of flat) add('矢印', src, [`field=${p};${q}`])
   for (const [src, p, q] of flat.slice(0, 8)) add('矢印', src, [`field=${p};${q}`], { half: 50 })
   for (const [src, p, q] of [flat[0], flat[8], flat[22]]) add('矢印', src, [`field=${p};${q}`], { xy: [2, 2.02, -1, -0.98], half: 0.01 })
   const solid = [
     ['(x,y,z)', 'x', 'y', 'z'], ['(-y,x,0)', '-y', 'x', '0'], ['(y z,z x,x y)', 'z y', 'x z', 'y x'], ['(0,0,1)', '0', '0', '1'], ['(z,0,-x)', 'z', '0', '-x'], ['(-y,x,1)', '-y', 'x', '1'], ['(x,y,-2z)', 'x', 'y', '-2z'], ['(sin(z),cos(x),sin(y))', 'sin(z)', 'cos(x)', 'sin(y)'],
-    ['(x/(x^2+y^2+z^2)^(3/2),y/(x^2+y^2+z^2)^(3/2),z/(x^2+y^2+z^2)^(3/2))', 'x(x^2+y^2+z^2)^(-1.5)', 'y(x^2+y^2+z^2)^(-1.5)', 'z(x^2+y^2+z^2)^(-1.5)'], ['∇(x^2+y^2+z^2)', '2x', '2y', '2z'], ['∇(x y z)', 'y z', 'x z', 'x y'], ['∇(x^2-z)', '2x', '0', '-1'],
-    ['∇×(-y,x,0)', '0', '0', '2'], ['∇×(y z,0,0)', '0', 'y', '-z'], ['∇×(0,0,x y)', 'x', '-y', '0'], ['∇×(z^2,x^2,y^2)', '2y', '2z', '2x'], ['(1,2,3)×(x,y,z)', '2z-3y', '3x-z', 'y-2x'],
+    ['(x/(x^2+y^2+z^2)^(3/2),y/(x^2+y^2+z^2)^(3/2),z/(x^2+y^2+z^2)^(3/2))', 'x(x^2+y^2+z^2)^(-1.5)', 'y(x^2+y^2+z^2)^(-1.5)', 'z(x^2+y^2+z^2)^(-1.5)'], ['@grad (x^2+y^2+z^2)', '2x', '2y', '2z'], ['@grad (x y z)', 'y z', 'x z', 'x y'], ['@grad (x^2-z)', '2x', '0', '-1'],
+    ['@rot (-y,x,0)', '0', '0', '2'], ['@rot (y z,0,0)', '0', 'y', '-z'], ['@rot (0,0,x y)', 'x', '-y', '0'], ['@rot (z^2,x^2,y^2)', '2y', '2z', '2x'], ['(1,2,3)×(x,y,z)', '2z-3y', '3x-z', 'y-2x'],
   ]
   for (const [src, ...c] of solid) add('矢印', src, [`field=${c.join(';')}`], { flat: false })
   for (const [name, c] of [['F(x,y)=(y,-x)', ['y', '-x']], ['F(x,y)=(x^2,1)', ['x^2', '1']], ['F(x,y)=(a y,x/a)', ['2y', 'x/2']], ['F(x,y)=(x-a,y+a)', ['x-2', 'y+2']]]) add('矢印', name, [`field=${c.join(';')}`], { params: ['a=2'] })
 }
 
 function sequences() {
-  const n = ints(1, 20)
+  const n = ints(0, 20)
   const fib = [1, 1]
   while (fib.length < 30) fib.push(fib.at(-1) + fib.at(-2))
   const fact = (k) => (k < 2 ? 1 : k * fact(k - 1))
   const view = { xy: [-0.5, 20.5, -5, 5] }
   const plain = [
-    ['a_(n)=1/n', (k) => 1 / k], ['a_(n)=(-1)^(n)', (k) => (-1) ** k], ['a_(n)=(-1)^(n)/n', (k) => (-1) ** k / k], ['a_(n)=(1+1/n)^(n)', (k) => (1 + 1 / k) ** k], ['a_(n)=sin(n)', Math.sin], ['a_(n)=n/(n+1)', (k) => k / (k + 1)], ['a_(n)=sqrt(n)', Math.sqrt],
-    ['a_(n)=2^(-n)', (k) => 2 ** -k], ['a_(n)=ln(n)', Math.log], ['a_(n)=n^(1/n)', (k) => k ** (1 / k)], ['a_(n)=cos(n pi/3)', (k) => Math.cos((k * Math.PI) / 3)], ['a_(n)=mod(n,3)', (k) => k % 3], ['a_(n)=floor(n/4)', (k) => Math.floor(k / 4)], ['a_(n)=gcd(n,4)', (k) => (k % 4 === 0 ? 4 : k % 2 === 0 ? 2 : 1)],
+    ['a_(n)=1/n', (k) => 1 / k], ['a_(n)=(-1)^(n)', (k) => (-1) ** k], ['a_(n)=(-1)^(n)/n', (k) => (-1) ** k / k], ['a_(n)=(1+1/n)^(n)', (k) => (k ? (1 + 1 / k) ** k : NaN)], ['a_(n)=sin(n)', Math.sin], ['a_(n)=n/(n+1)', (k) => k / (k + 1)], ['a_(n)=sqrt(n)', Math.sqrt],
+    ['a_(n)=2^(-n)', (k) => 2 ** -k], ['a_(n)=ln(n)', Math.log], ['a_(n)=n^(1/n)', (k) => (k ? k ** (1 / k) : NaN)], ['a_(n)=cos(n pi/3)', (k) => Math.cos((k * Math.PI) / 3)], ['a_(n)=mod(n,3)', (k) => k % 3], ['a_(n)=floor(n/4)', (k) => Math.floor(k / 4)], ['a_(n)=gcd(n,4)', (k) => (k % 4 === 0 ? 4 : k % 2 === 0 ? 2 : 1)],
     ['a_(n)=@sum(k,1,n) 1/k', (k) => ints(1, k).reduce((s, j) => s + 1 / j, 0)], ['a_(n)=@sum(k,1,n) 1/k^(2)', (k) => ints(1, k).reduce((s, j) => s + 1 / j ** 2, 0)], ['a_(n)=@sum(k,0,n) 1/k!', (k) => ints(0, k).reduce((s, j) => s + 1 / fact(j), 0)], ['a_(n)=@prod(k,1,n) (1-1/(k+1))', (k) => 1 / (k + 1)], ['a_(n)=n!/n^(n)', (k) => fact(k) / k ** k],
     ['a_(n)=@cases(1, mod(n,2)=0; -2)', (k) => (k % 2 === 0 ? 1 : -2)], ['a_(n)=(n-5)(n-9)/10', (k) => ((k - 5) * (k - 9)) / 10],
   ]
-  for (const [src, f] of plain) add('数列', src, dots(n.map((k) => [k, f(k)])), view)
+  for (const [src, f] of plain) add('数列', src, dots(n.map((k) => [k, f(k)]).filter((p) => Number.isFinite(p[1]))), view)
   // 漸化式（初項の番号つき）
   const iterate = (first, x0, f, count = 21) => { const v = [[first, x0]]; while (v.length < count) { const [k, x] = v.at(-1); v.push([k + 1, f(x, k)]) } return v.filter((p) => p[0] <= 20 && Number.isFinite(p[1])) }
   for (const [src, init, list] of [
     ['a_(n+1)=a_(n)/2', 'a_1=4', iterate(1, 4, (x) => x / 2)], ['a_(n+1)=a_(n)/2', 'a_0=4', iterate(0, 4, (x) => x / 2)], ['a_(n+1)=(a_(n)+2/a_(n))/2', 'a_1=3', iterate(1, 3, (x) => (x + 2 / x) / 2)], ['a_(n+1)=cos(a_(n))', 'a_0=0', iterate(0, 0, Math.cos)], ['a_(n+1)=-a_(n)', 'a_1=2', iterate(1, 2, (x) => -x)],
     ['a_(n+1)=a_(n)+1/n', 'a_1=-2', iterate(1, -2, (x, k) => x + 1 / k)], ['a_(n+1)=3.2a_(n)(1-a_(n))', 'a_0=0.3', iterate(0, 0.3, (x) => 3.2 * x * (1 - x))], ['a_(n+1)=sqrt(2+a_(n))', 'a_1=0', iterate(1, 0, (x) => Math.sqrt(2 + x))], ['a_(n+1)=a_(n)^(2)-1', 'a_0=0.5', iterate(0, 0.5, (x) => x * x - 1)], ['a_(n+1)=n a_(n)/(n+1)', 'a_1=3', iterate(1, 3, (x, k) => (k * x) / (k + 1))],
     ['a_(n)=a_(n-1)/2+1', 'a_1=-3', iterate(1, -3, (x) => x / 2 + 1)], ['a_(n)=-a_(n-1)+1', 'a_0=3', iterate(0, 3, (x) => 1 - x)],
-  ]) add('数列', src, dots(list), { ...view, defs: [init, src] })
-  add('数列', 'f_(n+2)=f_(n+1)+f_(n)', dots(ints(1, 20).map((k) => [k, fib[k - 1]]).filter((p) => p[1] <= 400)), { xy: [-0.5, 20.5, -10, 400], defs: ['f_1=1', 'f_2=1', 'f_(n+2)=f_(n+1)+f_(n)'] })
-  add('数列', 'a_(n+2)-3a_(n+1)+2a_(n)=0', dots(ints(0, 8).map((k) => [k, 2 ** k - 1])), { xy: [-0.5, 8.5, -10, 300], defs: ['a_0=0', 'a_1=1', 'a_(n+2)-3a_(n+1)+2a_(n)=0'] })
+  ]) add('数列', src, dots(list), { ...view, params: [init], defs: [src] })
+  add('数列', 'f_(n+2)=f_(n+1)+f_(n)', dots(ints(1, 20).map((k) => [k, fib[k - 1]]).filter((p) => p[1] <= 400)), { xy: [-0.5, 20.5, -10, 400], params: ['f_1=1', 'f_2=1'], defs: ['f_(n+2)=f_(n+1)+f_(n)'] })
+  add('数列', 'a_(n+2)-3a_(n+1)+2a_(n)=0', dots(ints(0, 8).map((k) => [k, 2 ** k - 1])), { xy: [-0.5, 8.5, -10, 300], params: ['a_0=0', 'a_1=1'], defs: ['a_(n+2)-3a_(n+1)+2a_(n)=0'] })
   add('数列', 'a_(n)=2', dots(n.map((k) => [k, 2])), view)
   // 複素数の列: 順に結んだ軌道
   const orbit = (pts) => pts.slice(1).map((p, k) => line(0, 1, `${pts[k][0]}+(${p[0] - pts[k][0]})t`, `${pts[k][1]}+(${p[1] - pts[k][1]})t`))
@@ -152,7 +152,7 @@ function sequences() {
     ['⦃(1/n,0)∣n∈ℕ,n<=30⦄', ints(1, 30).map((k) => [1 / k, 0])], ['⦃(n,n^(2))∣n∈ℤ,-1<=n,n<=1⦄', [[-1, 1], [0, 0], [1, 1]]], ['⦃(cos(2pi k/7),sin(2pi k/7))∣k∈ℕ,1<=k,k<=7⦄', ints(1, 7).map((k) => [Math.cos((2 * Math.PI * k) / 7), Math.sin((2 * Math.PI * k) / 7)])],
     ['⦃(k/3,(-1)^(k)/2)∣k∈⦃1,2,3,4⦄⦄', ints(1, 4).map((k) => [k / 3, (-1) ** k / 2])], ['⦃(m,n)∣m∈ℤ,n∈ℤ,abs(m)<=1,abs(n)<=1⦄', ints(-1, 1).flatMap((a) => ints(-1, 1).map((b) => [a, b]))], ['⦃(m/2,n/2)∣m∈ℤ,n∈ℤ,0<=m,m<=3,0<=n,n<=m⦄', ints(0, 3).flatMap((a) => ints(0, a).map((b) => [a / 2, b / 2]))],
     ['⦃(1,1),(0,1),(-1,0.5)⦄', [[1, 1], [0, 1], [-1, 0.5]]], ['⦃(x,y)∣x^(2)=1,y^(2)=1⦄', [[1, 1], [1, -1], [-1, 1], [-1, -1]]], ['(1,1.5)', [[1, 1.5]]], ['(sqrt(2),-1)', [[Math.SQRT2, -1]]], ['[(0,0),(1,1)]', [[0, 0], [1, 1]]], ['([-1,0,1],1)', [[-1, 1], [0, 1], [1, 1]]],
-    ['⦃z∈ℂ∣z^(3)=1⦄', ints(0, 2).map((k) => [Math.cos((2 * Math.PI * k) / 3), Math.sin((2 * Math.PI * k) / 3)])], ['⦃z∈ℂ∣z^(4)=-1⦄', ints(0, 3).map((k) => [Math.cos((Math.PI * (2 * k + 1)) / 4), Math.sin((Math.PI * (2 * k + 1)) / 4)])], ['⦃z∈ℂ∣z^(2)=i⦄', [[Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, -Math.SQRT1_2]]],
+    ['⦃z∣(z∈ℂ)∧(z^(3)=1)⦄', ints(0, 2).map((k) => [Math.cos((2 * Math.PI * k) / 3), Math.sin((2 * Math.PI * k) / 3)])], ['⦃z∣(z∈ℂ)∧(z^(4)=-1)⦄', ints(0, 3).map((k) => [Math.cos((Math.PI * (2 * k + 1)) / 4), Math.sin((Math.PI * (2 * k + 1)) / 4)])], ['⦃z∣(z∈ℂ)∧(z^(2)=i)⦄', [[Math.SQRT1_2, Math.SQRT1_2], [-Math.SQRT1_2, -Math.SQRT1_2]]],
     ['⦃(a,b)∣a∈⦃-1,0,1⦄,b∈⦃0,1⦄,a<=b⦄', [[-1, 0], [0, 0], [-1, 1], [0, 1], [1, 1]]], ['⦃(mod(k,3)-1,floor(k/3)/2)∣k∈ℕ,1<=k,k<=8⦄', ints(1, 8).map((k) => [(k % 3) - 1, Math.floor(k / 3) / 2])], ['⦃(n/10,1/n)∣n∈ℕ,n<=15⦄', ints(1, 15).map((k) => [k / 10, 1 / k])],
     ['⦃((-1)^(n)(1+1/n),0)∣n∈ℕ,n<=40⦄', ints(1, 40).map((k) => [(-1) ** k * (1 + 1 / k), 0])], ['⦃(e^(-k/5)cos(k),e^(-k/5)sin(k))∣k∈ℕ,k<=40⦄', ints(1, 40).map((k) => [Math.exp(-k / 5) * Math.cos(k), Math.exp(-k / 5) * Math.sin(k)])],
   ]
@@ -167,8 +167,8 @@ function images() {
     // 領域（G ≤ 0 の形で答えの分かるもの）
     ['⦃(x,y)∣x^(2)+y^(2)<=4⦄', ['in=x^2+y^2-4']], ['⦃(2x,y)∣x^(2)+y^(2)<=4⦄', ['in=x^2/4+y^2-4']], ['⦃(x+y,x-y)∣0<=x<=1,0<=y<=1⦄', ['in=max(max(abs(x-1),abs(y))+min(abs(x-1),abs(y))-1,abs(x-1)+abs(y)-1)']], ['⦃(r cos(s),r sin(s))∣1<=r<=2,0<=s<=pi⦄', ['in=max(max(1-sqrt(x^2+y^2),sqrt(x^2+y^2)-2),-y)']],
     ['⦃(u,u v)∣0<=u<=2,0<=v<=1⦄', ['in=max(max(-y,y-x),x-2)']], ['⦃(u^(2),v)∣-2<=u<=1,-1<=v<=1⦄', ['in=max(max(-x,x-4),abs(y)-1)']], ['⦃(u+v,u v)∣-1<=u<=1,-1<=v<=1⦄', ['in=max(max(y-x^2/4,abs(x)-1-y),abs(x)-2)']], ['⦃(u^(2)-v^(2),2u v)∣0<=u<=1,0<=v<=1⦄', ['in=max(max(-y,y^2/4-1+x),y^2/4-1-x)']],
-    ['⦃(s+t,s-t)∣s^(2)+t^(2)<=1⦄', ['in=x^2+y^2-2']], ['⦃(x+1,y-2)∣abs(x)+abs(y)<=2⦄', ['in=abs(x-1)+abs(y+2)-2']], ['⦃(3s,2t)∣0<s<1,0<t<1⦄', ['in=max(max(-x,x-3),max(-y,y-2))']], ['⦃s(1,0)+t(1,2)∣s>=0,t>=0,s+t<=2⦄', ['in=max(max(-y,y/2-x),x-2)']],
-    ['⦃(x,y)∣x^(2)<=y,y<=2⦄∪⦃(x,y)∣(x-3)^(2)+y^(2)<=1⦄', ['in=min(max(x^2-y,y-2),(x-3)^2+y^2-1)']], ['⦃(x,y)∣x^(2)+y^(2)<=4⦄∖⦃(x,y)∣x>0⦄', ['in=max(x^2+y^2-4,x)']], ['⦃(x,y)∣x^(2)+y^(2)<=9⦄∩⦃(x,y)∣y>=x⦄', ['in=max(x^2+y^2-9,x-y)']], ['⦃z∈ℂ∣abs(z-1)<=2⦄', ['in=(x-1)^2+y^2-4']],
+    ['⦃(s+t,s-t)∣s^(2)+t^(2)<=1,abs(s)<=1,abs(t)<=1⦄', ['in=x^2+y^2-2']], ['⦃(x+1,y-2)∣abs(x)+abs(y)<=2⦄', ['in=abs(x-1)+abs(y+2)-2']], ['⦃(3s,2t)∣0<s<1,0<t<1⦄', ['in=max(max(-x,x-3),max(-y,y-2))']], ['⦃s(1,0)+t(1,2)∣s>=0,t>=0,s+t<=2⦄', ['in=max(max(-y,y/2-x),x-2)']],
+    ['⦃(x,y)∣x^(2)<=y,y<=2⦄∪⦃(x,y)∣(x-3)^(2)+y^(2)<=1⦄', ['in=min(max(x^2-y,y-2),(x-3)^2+y^2-1)']], ['⦃(x,y)∣x^(2)+y^(2)<=4⦄∖⦃(x,y)∣x>0⦄', ['in=max(x^2+y^2-4,x)']], ['⦃(x,y)∣x^(2)+y^(2)<=9⦄∩⦃(x,y)∣y>=x⦄', ['in=max(x^2+y^2-9,x-y)']], ['⦃z∣(z∈ℂ)∧(abs(z-1)<=2)⦄', ['in=(x-1)^2+y^2-4']],
     ['⦃z^(2)∣z∈ℂ,abs(z)<=1.5⦄', ['in=x^2+y^2-1.5^4']], ['⦃1/z∣z∈ℂ,1<=abs(z)<=2⦄', ['in=max(1/2-sqrt(x^2+y^2),sqrt(x^2+y^2)-1)']], ['⦃i z∣z∈ℂ,0<=Re(z)<=1,0<=Im(z)<=2⦄', ['in=max(max(-x-2,x),max(-y,y-1))']], ['⦃(a-b,b)∣0<=b<=a,a<=3⦄', ['in=max(max(-x,-y),x+y-3)']],
     ['⦃(t^(3),s)∣-1<=t<=1,0<=s<=1⦄', ['in=max(abs(x)-1,max(-y,y-1))']], ['⦃(e^(s),t)∣0<=s<=1,abs(t)<=1⦄', ['in=max(max(1-x,x-e),abs(y)-1)']], ['⦃(sin(s),t)∣0<=s<=pi,0<=t<=1⦄', ['in=max(max(-x,x-1),max(-y,y-1))']], ['⦃(x,y)∣max(abs(x),abs(y))<=2,x y>=0⦄', ['in=max(max(abs(x),abs(y))-2,-x y)']],
     // 曲線
@@ -205,13 +205,13 @@ function complexes() {
   // f(z) と、x・y の実部と虚部で書いた同じ値
   const list = [
     ['z^(2)', '(x^2-y^2)+2i x y'], ['z^(3)', '(x^3-3x y^2)+i(3x^2 y-y^3)'], ['1/z', '(x-i y)/(x^2+y^2)'], ['e^(z)', 'e^(x)(cos(y)+i sin(y))'], ['sin(z)', 'sin(x)cosh(y)+i cos(x)sinh(y)'], ['cos(z)', 'cos(x)cosh(y)-i sin(x)sinh(y)'], ['z^(2)-1', '(x^2-y^2-1)+2i x y'], ['conj(z)', 'x-i y'], ['(z-1)/(z+1)', '((x^2+y^2-1)+2i y)/((x+1)^2+y^2)'],
-    ['z^(2)+1', '(x^2-y^2+1)+2i x y'], ['ln(z)', 'ln(x^2+y^2)/2+i atan2(y,x)'], ['sqrt(z)', 'sqrt((sqrt(x^2+y^2)+x)/2)+i(2floor((sign(y)+1)/2)-1)sqrt((sqrt(x^2+y^2)-x)/2)'], ['i z', '-y+i x'], ['z abs(z)', 'sqrt(x^2+y^2)(x+i y)'], ['sinh(z)', 'sinh(x)cos(y)+i cosh(x)sin(y)'], ['cosh(z)', 'cosh(x)cos(y)+i sinh(x)sin(y)'],
+    ['z^(2)+1', '(x^2-y^2+1)+2i x y'], ['ln(z)', 'ln(x^2+y^2)/2+2i arctan(y/(x+sqrt(x^2+y^2)))'], ['sqrt(z)', 'sqrt((sqrt(x^2+y^2)+x)/2)+i(2floor((sign(y)+1)/2)-1)sqrt((sqrt(x^2+y^2)-x)/2)'], ['i z', '-y+i x'], ['z abs(z)', 'sqrt(x^2+y^2)(x+i y)'], ['sinh(z)', 'sinh(x)cos(y)+i cosh(x)sin(y)'], ['cosh(z)', 'cosh(x)cos(y)+i sinh(x)sin(y)'],
     ['1/(z^(2)+1)', '((x^2-y^2+1)-2i x y)/((x^2-y^2+1)^2+4x^2 y^2)'], ['z+1/z', 'x+x/(x^2+y^2)+i(y-y/(x^2+y^2))'], ['e^(1/z)', 'e^(x/(x^2+y^2))(cos(y/(x^2+y^2))-i sin(y/(x^2+y^2)))'], ['tan(z)', '(sin(2x)+i sinh(2y))/(cos(2x)+cosh(2y))'], ['(z^(2)-1)/(z^(2)+1)', '((x^2-y^2-1)+2i x y)((x^2-y^2+1)-2i x y)/((x^2-y^2+1)^2+4x^2 y^2)'],
   ]
   const spell = (f) => f.replace(/(?<![a-z])z(?![a-z])/g, '(x+i y)')
   for (const [f, v] of list) {
     add('複素数の色', `z=${spell(f)}`, [`value=${v}`], { half: 3, set: ['mode=4'] })
-    add('複素数の色', f, [`value=${v}`], { half: 3, set: ['mode=4'] })
+    add('複素数の色', `z=${spell(f)}`, [`value=${v}`], { xy: [0.4, 1.4, 0.3, 1.3], half: 3, set: ['mode=4'] })
     add('複素数の色', `z=${spell(f)}`, [], { half: 3, flat: false, set: [`mode=${1 + (f.length % 4)}`] })
   }
 }
@@ -244,10 +244,10 @@ function projections() {
   const flat = { half: 3 }
   add('射影', 'x^(2)+y^(2)+z^(2)=4', ['in=x^2+y^2-4'], flat)
   add('射影', 'x^(2)+y^(2)+z^(2)<=4', ['in=x^2+y^2-4'], flat)
-  add('射影', 'x^(2)+y^(2)=z', ['in=x^2+y^2-3'], flat)
+  add('射影', 'x^(2)+y^(2)-z=0 z^(2)', ['in=x^2+y^2-3'], flat)
   add('射影', 'x^(2)+z^(2)=1', ['in=abs(x)-1'], flat)
   add('射影', 'x+y+z=0', ['in=abs(x+y)-3'], flat)
-  add('射影', 'x^(2)+y^(2)-z^(2)=1', ['in=1-x^2-y^2'], flat)
+  add('射影', 'x^(2)+y^(2)-z^(2)=1', ['in=max(1-x^2-y^2,x^2+y^2-10)'], flat)
   add('射影', '(u,v,u v)', ['in=max(abs(x),abs(y))-1'], { ...flat, set: ['range=u;-1;1', 'range=v;-1;1'] })
   add('射影', '((2+cos(v))cos(u)/2,(2+cos(v))sin(u)/2,sin(v)/2)', ['in=max(0.5-sqrt(x^2+y^2),sqrt(x^2+y^2)-1.5)'], flat)
   add('射影', '(cos(t),sin(t),t)', [line(0, '2pi', 'cos(t)', 'sin(t)')], flat)

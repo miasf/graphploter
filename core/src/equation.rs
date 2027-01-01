@@ -6701,6 +6701,8 @@ pub struct Ode {
     pub boundary: Option<String>,
     /// 行に書いた独立変数の範囲（無い側は ±∞）
     pub span: Option<(f64, f64)>,
+    /// 右辺の分母（変数は `rhs` と同じ）。解に沿って 0 を通る所で、解の線を終える（[`crate::ode_edges`]）
+    pub barriers: Vec<Program>,
 }
 
 /// 状態の名前: 0 階は座標の名前そのもの、j 階の導関数は `#x1` のような書けない名前
@@ -7104,7 +7106,7 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         2 => {
             let (inits, t0, note) = boundary_value(&rhs, &rhs_exprs, &states, &labels, &given_at, (points[0], points[1]))?;
             crate::expand::set_ode_states(Vec::new());
-            return Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0: Some(t0), legacy: false, section: None, boundary: Some(note), span }))));
+            return Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0: Some(t0), legacy: false, section: None, boundary: Some(note), span, barriers: Vec::new() }))));
         }
         _ => return Err("条件の点は 1 つ（初期値問題）か 2 つ（境界値問題）にしてください".into()),
     }
@@ -7157,7 +7159,11 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         Some(src) => Some(section_spec(&src, &labels, params, &mut uses)?),
     };
     crate::expand::set_ode_states(labels);
-    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section, boundary: None, span }))))
+    let barriers = {
+        let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+        crate::ode_edges::barriers(&rhs_exprs, &names, &consts)
+    };
+    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section, boundary: None, span, barriers }))))
 }
 
 /// 点の書き方: π の簡単な倍（π/2・2π/3 など）なら π で、そうでなければ数
