@@ -1684,7 +1684,21 @@ fn on_chart(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option
 }
 
 /// 行の答え。`above` は上の行、`decided` は値の決まっている名前（スライダーなど）か
+/// 番号を倍にした項のある数列の決まり $a_n=a_{2n}$ の行か（2n は、番号 2 つの並びではない）
+fn stretched(line: &str) -> bool {
+    let Some((head, body)) = line.split_once('=') else { return false };
+    let Some((name, index)) = head.trim().strip_suffix(')').and_then(|h| h.split_once("_(")) else { return false };
+    let letter = index.trim();
+    letter.len() == 1 && letter.starts_with(|c: char| c.is_ascii_alphabetic()) && body.match_indices(&format!("{name}_(")).any(|(k, m)| {
+        let inner = body[k + m.len()..].split(')').next().unwrap_or_default().trim();
+        inner.strip_suffix(letter).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
 pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<Told> {
+    if above.iter().any(|l| stretched(l)) {
+        return None;
+    }
     if let Some((names, degree)) = declared(row).filter(|_| !row.contains('=') && row.contains("{Omega}")) {
         // α∈Ω^1(M)。中身を決めた ω なら、確かめる主張（views/closed_forms.rs）
         let open = names.iter().all(|n| (greek(n) || n.len() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic())) && !decided(n) && !above.iter().any(|l| l.contains('=') && heads(l).contains(n)));

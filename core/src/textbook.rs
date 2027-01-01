@@ -211,6 +211,7 @@ pub(crate) mod sum_inequalities;
 pub(crate) mod bit_lengths;
 pub(crate) mod growth_laws;
 pub(crate) mod difference_errors;
+pub(crate) mod own_rules;
 pub(crate) mod recurrence_claims;
 mod iterated;
 mod kernels;
@@ -373,6 +374,8 @@ pub(crate) struct Sheet<'a> {
     families: std::cell::OnceCell<index_rows::Table>,
     /// 関数の定義の行の、引数と右辺
     functions: std::cell::OnceCell<std::collections::HashMap<String, (Vec<String>, String)>>,
+    /// 定義をたどると自分に戻る名前
+    returning: std::cell::OnceCell<std::collections::BTreeSet<String>>,
 }
 
 /// 書き直しの段（上から順に掛ける）。`Vec` には行の注を足す
@@ -556,7 +559,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
 
 impl<'a> Sheet<'a> {
     pub(crate) fn new(params: &'a Params, others: &[String], rows: &[String]) -> Sheet<'a> {
-        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new(), functions: std::cell::OnceCell::new() }
+        Sheet { params, lines: others.iter().map(String::as_str).chain(rows.iter().map(|r| r.trim())).map(String::from).collect(), others: others.to_vec(), permutations: std::cell::OnceCell::new(), entries: std::cell::OnceCell::new(), families: std::cell::OnceCell::new(), functions: std::cell::OnceCell::new(), returning: std::cell::OnceCell::new() }
     }
 
     /// 一覧の行が名前 `n` を、数でないもの（演算 $D=\frac d{dx}$・$D(f)=f'$、行列、組、集合）に決めているか
@@ -567,6 +570,11 @@ impl<'a> Sheet<'a> {
     /// 一覧の行 `n(x)=…` が関数 `n` を決めているか（$d(x)=\dots$ の d は係数でない）
     pub(crate) fn applies(&self, n: &str) -> bool {
         self.lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == n))
+    }
+
+    /// 名前の定義をたどると自分に戻るか（[`crate::self_calls`]）。戻る名前は、式に開かない
+    pub(crate) fn returns(&self, name: &str) -> bool {
+        self.returning.get_or_init(|| crate::self_calls::names(&self.lines)).contains(name)
     }
 
     /// 関数の定義の行の表

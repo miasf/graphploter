@@ -21,7 +21,7 @@ fn mentions_parts(e: &Expr, depth: usize) -> bool {
         let hit = match x {
             Expr::Matrix { .. } | Expr::Tuple(_) => true,
             Expr::Var(n) | Expr::Apply { name: n, .. } | Expr::Index { name: n, .. } => match current_defs().get(n) {
-                Some(Def::Value(v) | Def::Function { body: v, .. }) => depth < 8 && mentions_parts(v, depth + 1),
+                Some(Def::Value(v) | Def::Function { body: v, .. }) => depth < 8 && !current_defs().returns(n) && mentions_parts(v, depth + 1),
                 _ => matches!(x, Expr::Index { .. }) && depth == 0,
             },
             _ => false,

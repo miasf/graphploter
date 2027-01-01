@@ -141,7 +141,7 @@ fn settle(e: &Expr, var: &str, x: &mut Expander, shifts: &mut [f64; 2], depth: u
             let Some((slope, shift)) = x.scalar(&args[0]).ok().and_then(|a| line(&a, var, x.params)).filter(|l| l.0 != 0.0) else { return e.clone() };
             let at = if slope == 1.0 { Expr::Var(var.into()) } else { crate::diff::mul(Expr::Num(slope), Expr::Var(var.into())) };
             let inner = match x.defs.get(name) {
-                Some(Def::Function { args, body }) if args.len() == 1 && is_boolean(body) && depth < 16 => Some((args[0].clone(), body.clone())),
+                Some(Def::Function { args, body }) if args.len() == 1 && is_boolean(body) && depth < 16 && !x.defs.returns(name) => Some((args[0].clone(), body.clone())),
                 _ => None,
             };
             let mut deeper = [0.0; 2];

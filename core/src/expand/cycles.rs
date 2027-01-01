@@ -32,6 +32,11 @@ pub(crate) fn broken_reason(name: &str) -> Option<&str> {
     name.strip_prefix(MARK)
 }
 
+/// 定義の無い集合の名前 `n` の誤り。たどれない名前なら、その理由
+pub(crate) fn undefined(n: &str) -> String {
+    broken_reason(n).map_or_else(|| format!("集合 {n} の定義がありません"), String::from)
+}
+
 /// たどれない集合の名前 → 理由の文。`lists` は波括弧の並び
 pub(super) fn find(map: &BTreeMap<String, Def>, lists: &BTreeMap<String, SetE>) -> BTreeMap<String, String> {
     let mut uses: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

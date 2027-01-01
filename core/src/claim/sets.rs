@@ -398,7 +398,7 @@ fn subset_claim(chars: &[char], source: &str, params: &Params) -> Result<Plot, S
             };
             let set = parse_set(text, &names).map_err(|e| e.message.clone()).and_then(|s| crate::views::topology::underived(&s)).map(open);
             if let Some(n) = undefined_name(text, set.as_ref().ok(), params) {
-                return Err(format!("集合 {n} の定義がありません"));
+                return Err(crate::expand::cycles::undefined(&n));
             }
             row.push(set);
         }

@@ -156,6 +156,12 @@ fn subscripts(text: &str, given: &[Given]) -> Option<String> {
     Some(out)
 }
 
+/// `name` の右辺をたどると `name` に戻るか
+fn comes_back(given: &[Given], name: &str) -> bool {
+    let uses = given.iter().map(|g| (g.name.clone(), crate::self_calls::called(&g.body).into_iter().filter(|n| !g.args.contains(n)).collect())).collect();
+    crate::self_calls::returning(&uses).contains(name)
+}
+
 /// 決めた関数の値・名前を右辺に
 fn inlined(e: &Expr, given: &[Given], depth: usize) -> Option<Expr> {
     const DEEP: usize = 6;
@@ -169,6 +175,11 @@ fn inlined(e: &Expr, given: &[Given], depth: usize) -> Option<Expr> {
             Expr::Var(n) => (given.iter().find(|g| g.name == *n)?, None),
             _ => return None,
         };
+        // 自分に戻る定義は、開いても残る
+        if comes_back(given, &g.name) {
+            failed.set(true);
+            return None;
+        }
         // f=F′ と読んだ f(ax+b)・f'(g(x)) は、F′(ax+b)・F''(g(x))
         if let (Some((primes, [arg])), Expr::Apply { name, primes: own, args: at }) = (args.map(|a| (a.0, a.1.as_slice())), &g.body) {
             if matches!(at.as_slice(), [Expr::Var(v)] if *v == g.args[0]) {

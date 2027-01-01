@@ -36,7 +36,7 @@ fn operated(e: &Expr, depth: usize) -> (bool, bool) {
                 if *primes > 0 {
                     found.set(true);
                     slope.set(slope.get() || moving);
-                } else if let (Some(Def::Function { body, .. }), true) = (defs.get(name), depth < 12) {
+                } else if let (Some(Def::Function { body, .. }), true) = (defs.get(name), depth < 12 && !defs.returns(name)) {
                     let (f, d) = operated(body, depth + 1);
                     found.set(found.get() || f);
                     slope.set(slope.get() || d && moving);

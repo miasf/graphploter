@@ -114,7 +114,7 @@ fn opened(x: &Expander, e: &Expr, depth: usize) -> Expr {
             _ => return None,
         };
         let body = match x.defs.get(name)? {
-            Def::Function { args: letters, body } if letters.len() == args.len() && !args.is_empty() => body.substitute(&|v| letters.iter().position(|l| l == v).map(|i| args[i].clone())),
+            Def::Function { args: letters, body } if letters.len() == args.len() && !args.is_empty() && !x.defs.returns(name) => body.substitute(&|v| letters.iter().position(|l| l == v).map(|i| args[i].clone())),
             Def::Value(body) if args.is_empty() && !x.params.contains_key(name) => body.clone(),
             _ => return None,
         };

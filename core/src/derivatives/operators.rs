@@ -131,7 +131,7 @@ fn layers(e: &Expr, depth: usize) -> usize {
         }
         let Expr::Apply { name, .. } = e else { return None };
         if crate::generic::hidden(name) {
-            if let Some(Def::Function { body, .. }) = defs.get(name) {
+            if let Some(Def::Function { body, .. }) = defs.get(name).filter(|_| !defs.returns(name)) {
                 let own = !body_is_plain(body);
                 best.set(best.get().max(usize::from(own) + layers(body, depth + 1).saturating_sub(usize::from(own && !calls(body)))));
             }
@@ -300,7 +300,7 @@ fn reaches(e: &Expr, n: &str, depth: usize) -> bool {
     e.rewrite(&|e| {
         if let Expr::Apply { name, .. } | Expr::Prime { name, .. } | Expr::Var(name) = e {
             // 関数どうしの式 f∘g・fg に付けた名前も、中まで見る
-            let inside = || depth < 24 && matches!(defs.get(name), Some(Def::Function { body, .. } | Def::Value(body)) if reaches(body, n, depth + 1));
+            let inside = || depth < 24 && (depth == 0 || !defs.returns(name)) && matches!(defs.get(name), Some(Def::Function { body, .. } | Def::Value(body)) if reaches(body, n, depth + 1));
             if name == n || !found.get() && inside() {
                 found.set(true);
             }

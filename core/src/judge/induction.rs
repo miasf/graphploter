@@ -80,6 +80,8 @@ pub(crate) fn opened(e: &Expr) -> Expr {
         let hit = Cell::new(false);
         let new = now.rewrite(&|x| {
             let out = match x {
+                // 自分に戻る定義は、開いても残る
+                Expr::Apply { name, .. } if defs.returns(name) => None,
                 Expr::Apply { name, primes: 0, args } => match defs.get(name) {
                     Some(Def::Function { args: ps, body }) if ps.len() == args.len() && !args.iter().any(|a| matches!(a, Expr::Tuple(_))) => put(body, ps, args),
                     _ => None,

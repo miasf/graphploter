@@ -199,7 +199,7 @@ impl Open<'_> {
             },
             Expr::Apply { name, primes: 0, args } => {
                 let defs = crate::expand::current_defs();
-                let Some(Def::Function { args: letters, .. }) = defs.get(name) else { return None };
+                let Some(Def::Function { args: letters, .. }) = defs.get(name).filter(|_| !defs.returns(name)) else { return None };
                 if letters.len() != args.len() {
                     return None;
                 }

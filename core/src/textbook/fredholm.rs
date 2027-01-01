@@ -308,7 +308,7 @@ fn open(e: &Expr, unknown: &str, sheet: &Sheet, names: &[String], depth: usize, 
             return Some(Expr::Apply { name: INNER.into(), primes: 0, args });
         }
         let (own, body) = sheet.functions().get(name)?;
-        if depth >= 16 || own.len() != args.len() {
+        if depth >= 16 || sheet.returns(name) && solved_elsewhere(name, sheet).is_none() || own.len() != args.len() {
             return None;
         }
         let (own, body) = match solved_elsewhere(name, sheet) {

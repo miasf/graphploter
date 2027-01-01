@@ -129,6 +129,8 @@ pub struct Converter<'a> {
     depth: usize,
     /// 求めた数列の項（漸化式を、番号ごとに 1 回だけ計算する）
     terms: HashMap<String, BTreeMap<i64, Term>>,
+    /// 自分に戻る関数 $f(n)=f(n-1)+f(n-2)$ の、求めた値（引数ごとに 1 回だけ計算する。覚えないと、番号ごとに 2 倍になる）
+    calls: HashMap<(String, String), Term>,
     /// 入力に小数の字句があった（答えも小数で出す。計画の 2.7）
     pub decimal: bool,
     /// 式そのものに小数があった（スライダーの値は数えない）
@@ -254,7 +256,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, matched: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, terms: HashMap::new(), calls: HashMap::new(), decimal: false, literal_decimal: false, rounded: false, as_written: false, analytic: false, matched: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, on_step: false, matrix_notes: Vec::new(), matrix_function: false, keep_order: false, near: Vec::new(), turns: Vec::new(), assume: assume::Assumptions::new() }
     }
 
     /// 定義とスライダー（ほかのファイルにある記法の計算が、式を読み直すのに使う）
@@ -1633,12 +1635,20 @@ impl<'a> Converter<'a> {
             Some(m) => m.a,
             None => args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?,
         };
+        // 近づき方（極限）・引数のほかの文字によらない、数だけの引数のときだけ覚える
+        let key = (self.defs.returns(name) && self.near.is_empty() && values.iter().all(|v| matches!(v, Term::Num(_)))).then(|| (name.to_string(), format!("{values:?}")));
+        if let Some(t) = key.as_ref().and_then(|k| self.calls.get(k)) {
+            return Ok(t.clone());
+        }
         let body = self.apart(&body, &values);
         self.frames.push(Frame { vars: formal.into_iter().zip(values).collect(), barrier: true });
         self.depth += 1;
         let r = self.term(&body);
         self.depth -= 1;
         self.frames.pop();
+        if let (Some(k), Ok(t)) = (key, &r) {
+            self.calls.insert(k, t.clone());
+        }
         r
     }
 

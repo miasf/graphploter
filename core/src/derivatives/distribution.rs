@@ -285,6 +285,10 @@ impl Reader<'_> {
             Expr::Var(n) if self.heaviside(n) => Some(Expr::Call(Func::Heaviside, vec![Expr::Var("x".into())])),
             Expr::Apply { name, primes: 0, args } => {
                 let (letters, body) = function(self.sheet, name)?;
+                if self.sheet.returns(name) {
+                    *failed.borrow_mut() = Some(format!("{name} の定義が {name} 自身を使っています"));
+                    return None;
+                }
                 let body = crate::parser::parse_with(&body, &crate::expand::names()).ok()?;
                 let body = body.substitute(&|v| letters.iter().position(|l| l == v).and_then(|k| args.get(k).cloned()));
                 match self.opened(&body, depth + 1) {

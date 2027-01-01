@@ -88,7 +88,7 @@ fn derived(e: &Expr, x: &str, params: &Params) -> Option<Expr> {
 pub(crate) fn defined(name: &str) -> Option<(String, Expr)> {
     let defs = crate::expand::current_defs();
     match defs.get(name)? {
-        Def::Function { args, body } if args.len() == 1 && integral(body) => Some((args[0].clone(), body.clone())),
+        Def::Function { args, body } if args.len() == 1 && integral(body) && !defs.returns(name) => Some((args[0].clone(), body.clone())),
         _ => None,
     }
 }

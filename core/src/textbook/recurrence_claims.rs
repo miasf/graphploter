@@ -171,6 +171,10 @@ fn rules(sheet: &Sheet, names: &[String]) -> Vec<Rule> {
             let (c, d) = line_in(a, var)?;
             let d = small(&d).filter(|_| c == Rat::ONE)?;
             let right = crate::parser::parse_with(&lettered(right, names), names).ok()?;
+            // 場合分けの決まりは、始めの値も右辺にある（own_rules.rs）
+            if matches!(&right, Expr::Op { op, .. } if op == "cases") {
+                return None;
+            }
             let back = put(&right, var, &bin(BinOp::Sub, Expr::Var(var.clone()), num(d)));
             let used = calls(&back, name);
             (!used.is_empty() && used.iter().all(|a| step(a, var).is_some())).then(|| Rule { name: name.into(), called, var: var.clone(), body: back, row: l.trim().into() })

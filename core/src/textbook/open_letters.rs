@@ -77,7 +77,7 @@ pub(super) fn inlined(e: &Expr, sheet: &Sheet, but: Option<&str>) -> Option<Expr
                 return None;
             }
             let body = (|| {
-                let (params, body) = sheet.functions().get(name)?;
+                let (params, body) = sheet.functions().get(name).filter(|_| !sheet.returns(name))?;
                 (params.len() == args.len()).then_some(())?;
                 let mut body = go(&crate::parser::parse_with(body, names).ok()?, sheet, but, names, deep + 1, bad);
                 if *primes > 0 {

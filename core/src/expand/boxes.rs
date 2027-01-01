@@ -124,7 +124,7 @@ fn opened(defs: &Defs, e: &Expr, var: &str, size: Option<(&str, f64)>, depth: us
     }
     e.rewrite(&|e| {
         let Expr::Apply { name, primes: 0, args } = e else { return None };
-        let Some(Def::Function { args: params, body }) = defs.get(name) else { return None };
+        let Some(Def::Function { args: params, body }) = defs.get(name).filter(|_| !defs.returns(name)) else { return None };
         if params.len() != args.len() {
             return None;
         }

@@ -293,6 +293,8 @@ fn member(line: &str, sheet: &Sheet) -> Option<String> {
         outside(l, |c| c == '=').first().is_some_and(|(k, _)| {
             let h = l[..*k].trim();
             h.split_once("_(").is_some_and(|(b, i)| name_of(b).as_deref() == Some(base) && step(i.trim_end_matches(')')).is_some_and(|s| s.1 == 0)) && l[k + 1..].contains(['⦃', '['])
+                // 前の番号で決める集合 A_n=A_{n-1}∪{n} の A_0 は、始めの段を決める行
+                && !sheet.returns(base)
         })
     });
     // 左辺が名前だけだと定義に見えるので、同じ集合の A∪A と書く
@@ -467,6 +469,13 @@ fn remember_member(line: &str, sheet: &Sheet) -> Option<()> {
     let mut old = None;
     MEMBERS.with(|m| m.borrow_mut().retain(|m| m.head != head || { old = Some(m.clone()); false }));
     (!right.is_empty() && plain(&c) && outside(right, |c| "=,<>≤≥∈∣".contains(c)).is_empty()).then_some(())?;
+    // 前の番号の式から作れる段は、式のまま比べる（[`super::own_rules`]）
+    if let Some((truth, why)) = super::own_rules::staged(line, sheet) {
+        let shown = format!("{}_{k}", crate::expand::screen_name(&c.name));
+        let text = if truth { format!("番号の式で決まる {shown} と、どの {} でも同じ: 成り立つ（真）", c.args.iter().map(|a| crate::expand::screen_name(a)).collect::<Vec<_>>().join("・")) } else { format!("番号の式で決まる {shown} とは違うので、成り立たない（偽）。反例: {why}。この一覧では {shown} だけを、この行の式に決め直して使います") };
+        MEMBERS.with(|m| m.borrow_mut().push(Member { head, shown, each: String::new(), text: String::new(), answer: Some((slider_key(sheet.params), Some(text))) }));
+        return Some(());
+    }
     // 始めの段の行（その段を、ほかの行の番号の式が決めていない）は、ここで None
     let body = stage(&c.name, k, &c.args, sheet, line, 0)?;
     let every: String = c.args.iter().map(|a| format!("@forall({a}∈ℝ) ")).collect();
@@ -479,11 +488,15 @@ fn remember_member(line: &str, sheet: &Sheet) -> Option<()> {
     Some(())
 }
 
+fn slider_key(params: &crate::eval::Params) -> String {
+    params.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join(",")
+}
+
 /// 定義の行 $P_2(x)=\frac{3x^2-1}2$ に添える文: 番号の式の $P_2$ と同じか（決められなければ何も言わない）
 pub(crate) fn member_note(line: &str, params: &crate::eval::Params) -> Option<String> {
     let head = compact(line.split_once('=')?.0);
     let m = MEMBERS.with(|m| m.borrow().iter().find(|m| m.head == head).cloned())?;
-    let key = params.iter().map(|(n, v)| format!("{n}={v}")).collect::<Vec<_>>().join(",");
+    let key = slider_key(params);
     if let Some((_, out)) = m.answer.filter(|a| a.0 == key) {
         return out;
     }

@@ -173,7 +173,7 @@ fn opened(e: &Expr, sheet: &Sheet, names: &[String], depth: usize) -> Option<Exp
     let out = e.rewrite(&|x| {
         let Expr::Apply { name, primes: 0, args } = x else { return None };
         let made = (|| {
-            let (own, body) = sheet.functions().get(name)?;
+            let (own, body) = sheet.functions().get(name).filter(|_| !sheet.returns(name))?;
             (own.len() == 1 && args.len() == 1 && depth <= 6).then_some(())?;
             let arg = opened(&args[0], sheet, names, depth + 1)?;
             let body = opened(&crate::parser::parse_with(body, names).ok()?, sheet, names, depth + 1)?;

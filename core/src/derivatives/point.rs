@@ -57,7 +57,7 @@ pub(super) fn body(sheet: &Sheet, name: &str) -> Option<(Vec<String>, Expr)> {
 }
 
 pub(super) fn opened(sheet: &Sheet, name: &str, args: &[Expr], depth: usize) -> Option<Expr> {
-    if depth > 8 {
+    if depth > 8 || sheet.returns(name) {
         return None;
     }
     let (letters, text) = super::function(sheet, name)?;

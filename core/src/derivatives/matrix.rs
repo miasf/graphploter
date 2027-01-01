@@ -546,6 +546,9 @@ impl Reader<'_> {
             }
             Expr::Apply { name, primes: 0, args } => {
                 let (letters, body) = function(self.sheet, name).ok_or_else(|| format!("関数 {name} が決まっていません"))?;
+                if self.sheet.returns(name) {
+                    return Err(format!("{name} の定義が {name} 自身を使っています"));
+                }
                 if letters.len() != args.len() {
                     return Err(format!("{name} の引数は {} 個です", letters.len()));
                 }

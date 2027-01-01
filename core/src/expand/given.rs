@@ -58,7 +58,7 @@ impl Expander<'_> {
         let Some(Def::Function { body, .. }) = self.defs.get(name) else { return false };
         any(body, &|e| match e {
             Expr::Op { op, .. } => ORDER_VALUES.contains(&op.as_str()),
-            Expr::Apply { name, .. } => depth < DEEP && self.takes_extent(name, depth + 1),
+            Expr::Apply { name, .. } => depth < DEEP && !self.defs.returns(name) && self.takes_extent(name, depth + 1),
             _ => false,
         })
     }
@@ -68,7 +68,7 @@ impl Expander<'_> {
         any(e, &|e| match e {
             Expr::Tuple(_) | Expr::Matrix { .. } => true,
             Expr::Var(n) => depth < DEEP && matches!(self.defs.get(n), Some(Def::Value(v)) if self.pointy(v, depth + 1)),
-            Expr::Apply { name, .. } => depth < DEEP && matches!(self.defs.get(name), Some(Def::Function { body, .. }) if self.pointy(body, depth + 1)),
+            Expr::Apply { name, .. } => depth < DEEP && !self.defs.returns(name) && matches!(self.defs.get(name), Some(Def::Function { body, .. }) if self.pointy(body, depth + 1)),
             _ => false,
         })
     }
@@ -79,7 +79,7 @@ impl Expander<'_> {
             Expr::Matrix { cols, .. } => *cols > 1,
             Expr::Op { op, .. } => matches!(op.as_str(), "dot" | "cross" | "transpose") || ORDER_VALUES.contains(&op.as_str()),
             Expr::Var(n) => depth < DEEP && matches!(self.defs.get(n), Some(Def::Value(v)) if self.multiplies(v, depth + 1)),
-            Expr::Apply { name, .. } => depth < DEEP && matches!(self.defs.get(name), Some(Def::Function { body, .. }) if self.multiplies(body, depth + 1)),
+            Expr::Apply { name, .. } => depth < DEEP && !self.defs.returns(name) && matches!(self.defs.get(name), Some(Def::Function { body, .. }) if self.multiplies(body, depth + 1)),
             _ => false,
         })
     }
@@ -163,7 +163,7 @@ fn catches(body: &Expr, vals: &[Expr]) -> bool {
 pub(crate) fn inlined(e: &Expr) -> Option<Expr> {
     let Expr::Apply { name, primes: 0, args } = e else { return None };
     let defs = super::current();
-    let Some(Def::Function { args: formal, body }) = defs.get(name) else { return None };
+    let Some(Def::Function { args: formal, body }) = defs.get(name).filter(|_| !defs.returns(name)) else { return None };
     let args = match args.as_slice() {
         [Expr::Tuple(items)] if formal.len() > 1 && items.len() == formal.len() => items,
         _ => args,

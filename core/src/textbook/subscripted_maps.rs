@@ -325,6 +325,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) {
         return;
     }
     let lines: Vec<String> = src.lines().map(|l| spelled(l.trim())).collect();
+    // 前の番号で決める F_k(x)=F_{k-1}(x)+k・互いに使う列は、開いても自分が残る（関数の列として、今までの道が読む）
+    let returning = crate::self_calls::names(&lines);
     for row in rows.iter_mut() {
         let own = spelled(row.trim());
         if !own.contains('=') || answered(&own).is_some() {
@@ -332,7 +334,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) {
         }
         // g_A(X)=X は、上に g を決める行があれば、その g についての文
         let end = lines.iter().position(|l| *l == own).unwrap_or(lines.len());
-        let Some(map) = lines[..end].iter().chain(lines.iter().filter(|l| **l != own && Map::read(&own).is_none())).filter_map(|l| Map::read(l)).find(|m| m.next(&own, 0).is_some()) else { continue };
+        let Some(map) = lines[..end].iter().chain(lines.iter().filter(|l| **l != own && Map::read(&own).is_none())).filter_map(|l| Map::read(l)).filter(|m| !returning.contains(m.name.trim_matches(['{', '}']))).find(|m| m.next(&own, 0).is_some()) else { continue };
         // 下の文字・引数に、値（スライダー）が決まっていれば今までの道
         if params.contains_key(&map.under) || Scan::new(&own).is_none() {
             continue;

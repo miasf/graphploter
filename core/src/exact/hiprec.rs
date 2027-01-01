@@ -1122,11 +1122,11 @@ impl Builder<'_> {
             Expr::Apply { name, args, .. } => {
                 args.iter().any(|x| self.has_binder(x, depth))
                     || match self.defs.get(name) {
-                        Some(Def::Function { body, .. }) | Some(Def::Value(body)) => self.has_binder(body, depth + 1),
+                        Some(Def::Function { body, .. }) | Some(Def::Value(body)) => !self.defs.returns(name) && self.has_binder(body, depth + 1),
                         _ => false,
                     }
             }
-            Expr::Var(name) => matches!(self.defs.get(name), Some(Def::Value(body)) if self.has_binder(body, depth + 1)),
+            Expr::Var(name) => !self.defs.returns(name) && matches!(self.defs.get(name), Some(Def::Value(body)) if self.has_binder(body, depth + 1)),
             Expr::Index { index, .. } => self.has_binder(index, depth),
             _ => false,
         }

@@ -382,7 +382,7 @@ const KRONECKER_SCALARS: &str = "⊗ は行列どうしで使えます（数ど�
 
 /// 定義の無い集合の名前の誤り（`cal_O` は 𝒪 のように、書いた形に近い名前で）
 pub(crate) fn undefined_set(name: &str) -> String {
-    format!("集合 {} の定義がありません", pretty_name(name))
+    super::cycles::broken_reason(name).map_or_else(|| format!("集合 {} の定義がありません", pretty_name(name)), String::from)
 }
 
 /// 定義の無い添字の付いた名前の誤り（添字 `sub` は書いた文字 1 つ。式なら n）

@@ -352,7 +352,7 @@ fn inlined(text: &str, line: &str, rules: &[(String, usize)], sheet: &Sheet) -> 
         let s = Scan::new(h).filter(|s| s.len_tokens() == 1)?;
         let Tok::Var(v) = s.tok(0)? else { return None };
         (!r.contains(['=', '⦃', '∈', '/']) || r.contains(")/(") && !r.contains(['=', '⦃', '∈'])).then(|| (v.clone(), r.trim()))
-    }).filter(|(v, _)| !sheet.params.contains_key(v) && !rules.iter().any(|r| r.0 == *v) && crate::equation::coord_index(v).is_none()).collect();
+    }).filter(|(v, _)| !sheet.returns(v) && !sheet.params.contains_key(v) && !rules.iter().any(|r| r.0 == *v) && crate::equation::coord_index(v).is_none()).collect();
     // ε に行き着く名前だけ
     let mut moving: Vec<String> = rules.iter().map(|r| r.0.clone()).collect();
     for _ in 0..named.len() {

@@ -77,7 +77,7 @@ fn opened(x: &Expander, e: &Expr, depth: usize) -> Expr {
     }
     e.rewrite(&|e| {
         let Expr::Apply { name, primes: 0, args } = e else { return None };
-        let Some(Def::Function { args: letters, body }) = x.defs.get(name) else { return None };
+        let Some(Def::Function { args: letters, body }) = x.defs.get(name).filter(|_| !x.defs.returns(name)) else { return None };
         if letters.len() != args.len() {
             return None;
         }

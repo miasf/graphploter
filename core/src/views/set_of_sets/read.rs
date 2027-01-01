@@ -368,12 +368,12 @@ fn ordinary(t: &str) -> Result<Set, String> {
         e => e,
     };
     if let Some(n) = crate::claim::undefined_name(t, set.as_ref().ok(), &crate::expand::sliders()) {
-        return Err(format!("集合 {n} の定義がありません"));
+        return Err(crate::expand::cycles::undefined(&n));
     }
     let set = set.map_err(|e| format!("集合「{}」を読めません: {e}", quoted(t)))?;
     if let SetE::Named(n) = &set {
         if crate::expand::set_def(n).is_none() {
-            return Err(format!("集合 {n} の定義がありません"));
+            return Err(crate::expand::cycles::undefined(&n));
         }
     }
     // 名前の先の、並べた集合

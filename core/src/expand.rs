@@ -297,6 +297,8 @@ pub struct Defs {
     factors: Rc<Vec<String>>,
     /// 自分自身を使う集合の定義（名前 → 理由の文。#387。[`cycles`]）。[`set_def`] は、たどれない集合にして返す
     broken: BTreeMap<String, String>,
+    /// 定義をたどると自分に戻る関数・値の名前と、数列（[`crate::self_calls`]）。開き続けないように、式に開く段はどれもここを見る
+    returning: (BTreeSet<String>, BTreeSet<String>),
     /// 集合の定義の行（名前 → 使われている行の文。輪の上の定義の行の誤りを、その行の名前で書くため）
     set_lines: BTreeMap<String, String>,
     /// もう定義してある関数の名前を左辺に書いた、別の行（`f(x, y) = 4`）。定義でなく方程式として読む（[`repeated_definition`]）
@@ -1025,9 +1027,10 @@ impl Defs {
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
             .collect_tree();
-        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
+        let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), returning: Default::default(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
+        out.returning = out.find_returning();
         // 表の中身も「たどれない集合」にする。`set_def` を通らずに表をたどる段が、輪を枝分かれしながら何億回も回らないように
         for (n, reason) in &out.broken {
             if let Some(Def::Set(s)) = out.map.get_mut(n) {
@@ -1035,6 +1038,21 @@ impl Defs {
             }
         }
         out
+    }
+
+    fn find_returning(&self) -> (BTreeSet<String>, BTreeSet<String>) {
+        let functions = self.map.iter().filter_map(|(n, d)| match d {
+            Def::Function { args, body } => Some((n.clone(), crate::self_calls::called(body).into_iter().filter(|m| !args.contains(m)).collect())),
+            Def::Value(body) => Some((n.clone(), crate::self_calls::called(body))),
+            Def::Set(_) => None,
+        });
+        let sequences = self.seqs.iter().map(|(n, s)| (n.clone(), s.rules.iter().flat_map(|r| crate::self_calls::indexed(&r.body)).collect()));
+        (crate::self_calls::returning(&functions.collect()), crate::self_calls::returning(&sequences.collect()))
+    }
+
+    /// 関数・値の名前 `name` の定義をたどると、`name` に戻るか（$f(x)=f(x-1)+1$・$a=b+1,\ b=a-1$）
+    pub(crate) fn returns(&self, name: &str) -> bool {
+        self.returning.0.contains(name)
     }
 
     /// 大文字・ギリシャ文字の添字の名前 `k_N`（字句では 1 つの名前 `{k_N}`。ボルツマン定数 k_B などのため）を、数列 k が定義されていて
@@ -4214,7 +4232,9 @@ impl<'a> Expander<'a> {
     }
 
     fn enter(&mut self, name: &str) -> Result<(), String> {
-        if self.stack.iter().any(|n| n == name) {
+        // 自分に戻る定義は、開き始めない（場合分け・極限の段が引数を替えて試し直すたびに枝分かれして、終わらなくなる）
+        if self.stack.iter().any(|n| n == name) || self.defs.returns(name) {
+            note_used(name);
             return Err(format!("{name} の定義が {name} 自身を使っています"));
         }
         if self.stack.len() >= MAX_DEPTH {
@@ -4660,6 +4680,11 @@ impl<'a> Expander<'a> {
             // χ_A(t)・m_A(t)（文書 37 の LN4）
             Expr::Apply { name, primes: 0, args } if args.len() == 1 && crate::views::matrix_functions::named(name).is_some() => {
                 Val::S(crate::views::matrix_functions::named_value(self, name, &args[0])?)
+            }
+            // 引数を開く前に（引数の中にも自分がいると、試し直すたびに枝分かれする）
+            Expr::Apply { name, .. } if self.defs.returns(name) => {
+                self.enter(name)?;
+                return Err("内部エラー: 自分に戻る定義".into());
             }
             Expr::Apply { name, primes, args } => {
                 // F(x)=∫_{-x}^{x}g(t)dt の値 F''(1): 原始関数に端を入れた式を 2 回微分すると、式がふくらみ続ける。端の規則で開いてから
@@ -5589,7 +5614,7 @@ impl<'a> Expander<'a> {
         let Some((rule, n)) = seq.rules.iter().find_map(|rule| rule.index.parameter(*k).map(|n| (rule, n))) else {
             return Err(if *k >= 0 { missing(*k) } else { format!("{name} の添字 {k} に対応する定義がありません") });
         };
-        if rule.recursive {
+        if rule.recursive || self.defs.returning.1.contains(name) {
             if rule.has_cases {
                 if *k < 0 {
                     return Err(missing(0));

@@ -88,7 +88,7 @@ fn inlined(e: &Expr, defs: &crate::expand::Defs) -> Expr {
     }
     fn go(e: &Expr, defs: &crate::expand::Defs, depth: usize) -> Expr {
         e.rewrite(&|x| match x {
-            Expr::Apply { name, primes: 0, args } if depth < 32 && marked(name, defs, &mut Vec::new()) => match defs.get(name) {
+            Expr::Apply { name, primes: 0, args } if depth < 32 && !defs.returns(name) && marked(name, defs, &mut Vec::new()) => match defs.get(name) {
                 Some(Def::Function { args: letters, body }) if letters.len() == args.len() => {
                     let args: Vec<Expr> = args.iter().map(|a| go(a, defs, depth)).collect();
                     Some(go(&body.substitute(&|v: &str| letters.iter().position(|l| l == v).map(|k| args[k].clone())), defs, depth + 1))

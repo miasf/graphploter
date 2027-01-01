@@ -133,7 +133,7 @@ pub(super) fn early(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read 
     let inlined = |t: &str, but: &str| {
         let mut t = t.to_string();
         for _ in 0..8 {
-            let new = rules.iter().filter(|r| r.arg.is_none() && r.name != but).fold(t.clone(), |t, r| super::super::direction::renamed(&t, &r.name, &format!("({})", r.body)));
+            let new = rules.iter().filter(|r| r.arg.is_none() && r.name != but && !sheet.returns(&r.name)).fold(t.clone(), |t, r| super::super::direction::renamed(&t, &r.name, &format!("({})", r.body)));
             if new == t {
                 break;
             }

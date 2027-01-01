@@ -76,6 +76,11 @@ fn measure_part(line: &str) -> bool {
     })
 }
 
+/// 番号をずらした項 `c_(n-1,k)` のある行か
+fn shifted(line: &str) -> bool {
+    line.match_indices("_(").any(|(k, _)| crate::views::set_of_sets::matching(&line[k + 1..]).is_some_and(|e| line[k + 1..k + 1 + e].contains("-1") || line[k + 1..k + 1 + e].contains("+1")))
+}
+
 /// 行の文と、注
 struct Change {
     text: String,
@@ -160,6 +165,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
         return None;
     }
     let mut hit = false;
+    // 2 つの番号の漸化式 c_{n,k}=c_{n-1,k-1}+c_{n-1,k} の c_{n,n}=1 は、対角の始めの値で、和ではない
+    let returning = std::cell::OnceCell::new();
+    let change = |l: &str, lines: &[&str], params: &Params| {
+        let c = change(l, lines, params)?;
+        let found: &BTreeSet<String> = returning.get_or_init(|| crate::self_calls::names(&lines.iter().filter(|l| shifted(l)).map(|l| l.to_string()).collect::<Vec<_>>()));
+        (!Scan::new(l)?.names().iter().any(|n| found.contains(n))).then_some(c)
+    };
     let out: Vec<String> = lines.iter().map(|l| change(l, &lines, params).inspect(|_| hit = true).map_or_else(|| l.to_string(), |c| c.text)).collect();
     let mut notes = Vec::new();
     for r in rows.iter_mut() {

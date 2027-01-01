@@ -887,7 +887,7 @@ fn holomorphic(e: &Expr, n: &str, depth: usize) -> bool {
     use crate::parser::BinOp;
     let on = |e: &Expr| holomorphic(e, n, depth);
     match e {
-        Expr::Apply { name, primes: 0, args } if depth < 8 => match crate::expand::current_defs().get(name) {
+        Expr::Apply { name, primes: 0, args } if depth < 8 && !crate::expand::current_defs().returns(name) => match crate::expand::current_defs().get(name) {
             Some(Def::Function { args: ps, body }) if ps.len() == args.len() => ps.iter().zip(args).all(|(p, a)| !a.uses_var(n) || on(a) && holomorphic(body, p, depth + 1)),
             _ => !e.uses_var(n),
         },

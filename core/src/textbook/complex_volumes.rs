@@ -379,7 +379,7 @@ fn inlined(e: &Expr, sheet: &Sheet, depth: usize) -> Expr {
     match e {
         Expr::Apply { name, primes, args } if depth < 8 => {
             let args: Vec<Expr> = args.iter().map(go).collect();
-            let found = sheet.functions().get(name).filter(|f| f.0.len() == args.len()).and_then(|(vars, right)| {
+            let found = sheet.functions().get(name).filter(|f| f.0.len() == args.len() && !sheet.returns(name)).and_then(|(vars, right)| {
                 let known: Vec<String> = sheet.functions().keys().cloned().collect();
                 Some((vars, crate::parser::parse_with(right, &known).ok()?))
             });

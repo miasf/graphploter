@@ -703,7 +703,7 @@ fn one_value(line: &str, sheet: &Sheet) -> Option<String> {
 
 /// 行列・ベクトルだけの和・最大・最小・残った番号の行を、ここで読めるか（`lines` は、この行も入った式の一覧）
 pub(crate) fn reads(line: &str, lines: &[String], params: &crate::eval::Params) -> bool {
-    let sheet = Sheet { params, lines: lines.to_vec(), others: Vec::new(), permutations: Default::default(), entries: Default::default(), families: Default::default(), functions: Default::default() };
+    let sheet = Sheet { params, lines: lines.to_vec(), others: Vec::new(), permutations: Default::default(), entries: Default::default(), families: Default::default(), functions: Default::default(), returning: Default::default() };
     matches!(read(line, &sheet, &mut Vec::new()), Ok(Some(_)))
 }
 
