@@ -218,6 +218,26 @@ fn measures_and_integrals_right_3() {
             &["f(x)= @cases(1, (x∈ℚ); 0, (x∉ℚ))", "@lebint([0,1]; mu)(f) =0"],
             &["mu ([0,1]∩ℚ)=0"],
             &["(Tf)(x)= @int(y,0,1)(xyf(y))", "f(x)=x", "(Tf)(x)=((x)/(3))"],
+            &["mu (A)=2 mu (B)", "mu (B)=3", "mu (A)=6"],
+            &["mu (A)+ mu (B)=5", "mu (A∪B)<=5"],
+            &["mu (A∪B)=7", "mu (A)=4", "mu (B)>=3"],
+            &["mu (A∪B)=7", "mu (A)=4", "mu (B∖A)=3"],
+            &["mu (A∩B)= mu (A)", "mu (A∖B)=0"],
+            &["mu (X)=1", "mu (A)=0", "mu (A^(c))=1"],
+            &["nu (A)= mu (A)+1", "mu (A)=2", "nu (A)=3"],
+            &["@int(x,a,b)(f(x)) =- @int(x,b,a)(f(x))"],
+        ],
+    );
+}
+
+/// 測度・積分・収束（textbook/any_sets.rs・any_integrals.rs・split_integrals.rs）
+#[test]
+fn measures_and_integrals_right_4() {
+    check(
+        "（真）",
+        &[
+            &["@int(x,a,b)(f(x)) + @int(x,b,c)(f(x)) = @int(x,a,c)(f(x))"],
+            &["@int(x,a,b)(f(x)) = @int(x,a,b)(f(a+b-x))"],
         ],
     );
 }
@@ -269,10 +289,7 @@ fn measures_and_integrals_wrong() {
             &["@int(x,0,2)((f(x)+1)) = @int(x,0,2)(f(x)) +1"],
             &["mu (A∩B)= mu (A) mu (B)"],
             &["mu (X)=1", "mu (A)<1"],
-            &["mu (A)=3", "mu (B)=5", "mu (A∪B)=8"],
-            &["mu (A)=3", "A⊂B", "mu (B)=3"],
             &["mu (X)=1", "mu (A)=((2)/(3))", "mu (B)=((2)/(3))", "mu (A∩B)>=((1)/(2))"],
-            &["mu (A)= mu (B)", "mu (A△B)=0"],
             &["mu (A∪B∪C)= mu (A)+ mu (B)+ mu (C)"],
             &["A∩B∩C=∅", "mu (A∪B∪C)= mu (A)+ mu (B)+ mu (C)"],
             &["f(x)=x^(2)", "@int(x,0,1)(f(x)) =((1)/(2))"],
@@ -285,9 +302,12 @@ fn measures_and_integrals_wrong() {
             &["f(x)=x^(2)", "@int(x,0,1)(f(x)) =((1)/(3))", "@int(x,0,2)(f(x)) =((7)/(3))"],
             &["@int(x,0,5)(f(x)) =10", "@int(x,0,2)(f(x)) =4", "@int(x,2,5)(f(x)) =14"],
             &["A=[0,1]", "mu (A)=2"],
-            &["A⊂B", "mu (A)=0", "mu (B)=0"],
             &["f(x)=((1)/(sqrt(2 pi)))e^(-x^(2)/2)", "@int(x,-∞,∞)(x^(2)f(x)) =((1)/(2))"],
             &["f(x)= @cases(1, (x∈ℚ); 0, (x∉ℚ))", "@lebint([0,1]; mu)(f) =1"],
+            &["(Tf)(x)= @int(y,0,1)(xyf(y))", "f(x)=x", "(Tf)(x)=((x)/(2))"],
+            &["mu (A)=2 mu (B)", "mu (B)=3", "mu (A)=5"],
+            &["@int(x,a,b)(f(x)) + @int(x,b,c)(f(x)) = @int(x,c,a)(f(x))"],
+            &["A⊂B", "mu (B)=2", "mu (A)=5"],
         ],
     );
 }
@@ -298,7 +318,24 @@ fn measures_and_integrals_wrong_2() {
     check(
         "（偽）",
         &[
-            &["(Tf)(x)= @int(y,0,1)(xyf(y))", "f(x)=x", "(Tf)(x)=((x)/(2))"],
+            &["mu (A)=3", "mu (B)=5", "mu (A∩B)=4"],
+            &["mu (A)=3", "mu (B)=5", "mu (A∪B)=9"],
+        ],
+    );
+}
+
+/// 測度・積分・収束（textbook/any_sets.rs・any_integrals.rs・split_integrals.rs）
+#[test]
+fn measures_and_integrals_open() {
+    check(
+        "上の行だけからは決まりません",
+        &[
+            &["@int(x,0,1)(f(x)) =2", "@int(x,0,1)(f(x)^(2)) =4"],
+            &["@int(x,0,1)(f(x)) =2", "@int(x,0,1)(g(x)) =3", "@int(x,0,1)(f(x)g(x)) =6"],
+            &["mu (A)=3", "A∩B=∅", "mu (B)=5"],
+            &["A∩B=∅", "mu (A)=3", "mu (B)=5"],
+            &["mu (A)=3", "mu (B)=5", "mu (A∩B)=1"],
+            &["@int(x,0,1)(f(x)) =2", "@int(x,1,3)(f(x)) =5"],
         ],
     );
 }
@@ -493,6 +530,33 @@ fn norms_and_operators_right_3() {
             &["@dot(f,g) = @int(x,- pi,pi)(f(x)g(x))", "f(x)= sin x", "g(x)= cos x", "@dot(f,g) =0"],
             &["@dot(f,g) = @int(x,- pi,pi)(f(x)g(x))", "f(x)= sin x", "@norm(f) = sqrt(pi)"],
             &["@dot(f,g) = @int(x,- pi,pi)(f(x)g(x))", "@dot(sin 2x,sin 3x) =0"],
+            &["@lpnorm(x,∞) <= @lpnorm(x,2)"],
+            &["@lpnorm(x,2) <= @lpnorm(x,1)"],
+            &["@lpnorm(x,1) <= sqrt(n) @lpnorm(x,2)"],
+            &["x=(1,2,3)", "@lpnorm(x,3) = surd(36,3)"],
+            &["x=(1,2,3)", "y=(3,2,1)", "@dot(x,y) =10"],
+            &["x=(1,2,3)", "y=(3,2,1)", "abs( @dot(x,y) )<= @norm(x) @norm(y)"],
+            &["@dot(u,v) =((1)/(4))( @norm(u+v) ^(2)- @norm(u-v) ^(2))"],
+            &["@norm(u-v) >= abs( @norm(u) - @norm(v) )"],
+            &["@norm(u) = @norm(v) =1", "@norm(u+v) <=2"],
+            &["@dot(u,v) = conj(@dot(v,u))"],
+            &["@dot({alpha} u,v) = {alpha} @dot(u,v)"],
+            &["@lpnorm(abs(f)^(2),2) = @lpnorm(f,4) ^(2)"],
+            &["p=2", "@lpnorm(f,p) <= @lpnorm(f,p)"],
+            &["@norm(u) =3", "@norm(v) =4", "@dot(u,v) =0", "@norm(u-v) =5"],
+            &["@lpnorm(x,1) <=n @lpnorm(x,∞)"],
+            &["@lpnorm(x,2) >= @lpnorm(x,∞)"],
+        ],
+    );
+}
+
+/// ノルム・内積・作用素・L^p（textbook/inner_products.rs・operator_norms.rs・function_norms.rs）
+#[test]
+fn norms_and_operators_right_4() {
+    check(
+        "（真）",
+        &[
+            &["@norm(u) = @norm(v) =1", "@dot(u,v) =0", "@norm(u-v) = sqrt(2)"],
         ],
     );
 }
@@ -541,7 +605,6 @@ fn norms_and_operators_wrong() {
             &["((1)/(1+ abs(x)))∈L^(1)(ℝ)"],
             &["p<q", "L^(p)([0,1])⊂L^(q)([0,1])"],
             &["@dot(x,x) = @norm(x)"],
-            &["@norm(x) =1", "@norm(y) =1", "@norm(x+y) =2"],
             &["@norm(x-y) <= @norm(x) - @norm(y)"],
             &["@norm(x-y) >= @norm(x) + @norm(y)"],
             &["f(x)=x^(2)", "@lpnormon(f,1,[0,1]) =((1)/(2))"],
@@ -559,10 +622,11 @@ fn norms_and_operators_wrong() {
             &["@norm({vec_a}) =2", "@norm({vec_b}) =3", "{vec_a} * {vec_b} =0", "@norm({vec_a} + {vec_b}) =5"],
             &["x=(1,2)", "@norm(x) =3"],
             &["x=(1,2)", "y=(3,4)", "@norm(x+y) = @norm(x) + @norm(y)"],
-            &["@dot(u,v) =0", "@dot(v,w) =0", "@dot(u,w) =0"],
-            &["@norm(u) =3", "@norm(v) =4", "@norm(u+v) =5"],
-            &["@norm(x) = @norm(y)", "@dot(x,y) =0"],
-            &["@norm(x) =1", "@norm(y) =1", "abs( @dot(x,y) )=1"],
+            &["@norm(x) =2", "@norm(-3x) =-6"],
+            &["@norm(u) =1", "@norm(v) =2", "@dot(u,v) =1", "@norm(u+v) ^(2)=5"],
+            &["x=(1,-2,2)", "@lpnorm(x,∞) =1"],
+            &["x=(1,2)", "@lpnorm(x,1) = sqrt(5)"],
+            &["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "f(x)=x", "g(x)=x^(2)", "@dot(f,g) =((1)/(5))"],
         ],
     );
 }
@@ -573,17 +637,30 @@ fn norms_and_operators_wrong_2() {
     check(
         "（偽）",
         &[
-            &["@norm(x) =2", "@norm(-3x) =-6"],
-            &["@norm(u) =1", "@norm(v) =2", "@dot(u,v) =1", "@norm(u+v) ^(2)=5"],
-            &["x=(1,-2,2)", "@lpnorm(x,∞) =1"],
-            &["x=(1,2)", "@lpnorm(x,1) = sqrt(5)"],
-            &["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "f(x)=x", "g(x)=x^(2)", "@dot(f,g) =((1)/(5))"],
             &["@dot(f,g) = @int(x,0,1)(f(x)g(x))", "f(x)=x", "@norm(f) =((1)/(3))"],
             &["((1)/(p))+((1)/(q))=2", "@lpnorm(fg,1) <= @lpnorm(f,p) @lpnorm(g,q)"],
-            &["@lpnorm(f,2) =2", "@lpnorm(g,2) =3", "@lpnorm(f+g,2) =5"],
             &["L^(2)(ℝ)⊂L^(1)(ℝ)"],
             &["@lpnorm(f,2) =1", "@lpnorm(2f,2) =4"],
             &["f(x)=e^(- abs(x))", "@lpnorm(f,2) =2"],
+            &["@lpnorm(x,1) <= @lpnorm(x,2)"],
+            &["@dot(u,v) =((1)/(2))( @norm(u+v) ^(2)- @norm(u-v) ^(2))"],
+            &["@lpnorm(f,1) ^(2)<= @lpnorm(f,2) @lpnorm(f,∞)"],
+            &["@norm(u) =3", "@norm(v) =4", "@dot(u,v) =13"],
+            &["@lpnorm(x,1) <= sqrt(n) @lpnorm(x,∞)"],
+            &["@lpnorm(x,1) = @lpnorm(x,2)"],
+            &["@norm(u) = @norm(v) =1", "@norm(u+v) <=1"],
+        ],
+    );
+}
+
+/// ノルム・内積・作用素・L^p（textbook/inner_products.rs・operator_norms.rs・function_norms.rs）
+#[test]
+fn norms_and_operators_open() {
+    check(
+        "上の行だけからは決まりません",
+        &[
+            &["@norm(u) =3", "@norm(v) =4", "@dot(u,v) =0"],
+            &["@norm(u) =3", "@norm(v) =4", "@norm(u+v) =5"],
         ],
     );
 }
@@ -622,6 +699,7 @@ fn special_functions_right() {
             &["zeta (s)= @prodset(p; ⊤) ((1)/(1-p^(-s)))"],
             &["zeta (-1)=-((1)/(12))"],
             &["zeta (0)=-((1)/(2))"],
+            &["zeta (1-s)=2(2 pi )^(-s) cos (((pi s)/(2))) gamma (s) zeta (s)"],
             &["erf (x)=((2)/(sqrt(pi))) @int(t,0,x)(e^(-t^(2)))"],
             &["erf (-x)=- erf (x)"],
             &["erfc (x)=1- erf (x)"],
@@ -653,7 +731,6 @@ fn special_functions_right() {
             &["H_(n)'(x)=2nH_(n-1)(x)"],
             &["H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2))"],
             &["H_(n)''(x)-2xH_(n)'(x)+2nH_(n)(x)=0"],
-            &["@int(x,-∞,∞)(H_(n)(x)^(2)e^(-x^(2))) =2^(n)n! sqrt(pi)"],
         ],
     );
 }
@@ -664,6 +741,7 @@ fn special_functions_right_2() {
     check(
         "（真）",
         &[
+            &["@int(x,-∞,∞)(H_(n)(x)^(2)e^(-x^(2))) =2^(n)n! sqrt(pi)"],
             &["@int(x,-∞,∞)(H_2(x)H_3(x)e^(-x^(2))) =0"],
             &["@sum(n,0,∞) ((H_(n)(x))/(n!))t^(n)=e^(2xt-t^(2))"],
             &["xL_(n)''(x)+(1-x)L_(n)'(x)+nL_(n)(x)=0"],
@@ -723,7 +801,6 @@ fn special_functions_right_2() {
             &["P_(n+1)'(x)-P_(n-1)'(x)=(2n+1)P_(n)(x)"],
             &["@int(x,-1,1)(P_(m)(x)P_(n)(x)) =((2)/(2m+1)) @cdiff(mn)"],
             &["@int(x,-∞,∞)(H_(m)(x)H_(n)(x)e^(-x^(2))) =2^(n)n! sqrt(pi) @cdiff(mn)"],
-            &["jacobiSN (0,m)=0"],
         ],
     );
 }
@@ -734,6 +811,7 @@ fn special_functions_right_3() {
     check(
         "（真）",
         &[
+            &["jacobiSN (0,m)=0"],
             &["jacobiCN (u,0)= cos u"],
             &["jacobiSN (u,0)= sin u"],
             &["jacobiSN (u,1)= tanh u"],
@@ -793,7 +871,6 @@ fn special_functions_right_3() {
             &["zeta (s)= @sum(n,1,∞) ((1)/(n^(s)))", "zeta (2)=((pi ^(2))/(6))"],
             &["F( {omega} )= @int(t,-∞,∞)(f(t)e^(-i {omega} t))", "f(t)=e^(- abs(t))", "F( {omega} )=((2)/(1+ {omega} ^(2)))"],
             &["((1)/(pi)) @int(x,- pi,pi)(sin ^(2)x) =1"],
-            &["@sum(n,1,∞) ((1)/(n^(2)))=((pi ^(2))/(6))"],
         ],
     );
 }
@@ -804,6 +881,7 @@ fn special_functions_right_4() {
     check(
         "（真）",
         &[
+            &["@sum(n,1,∞) ((1)/(n^(2)))=((pi ^(2))/(6))"],
             &["@sum(n,0,∞) ((1)/((2n+1)^(2)))=((pi ^(2))/(8))"],
             &["@int(x,0,∞)(((sin ^(2)x)/(x^(2)))) =((pi)/(2))"],
             &["( @int(x,0,1)(fg) )^(2)<= @int(x,0,1)(f^(2)) @int(x,0,1)(g^(2))"],
@@ -857,6 +935,31 @@ fn special_functions_right_4() {
             &["h(x)= @int(t,0,∞)(e^(-t)t^(x-1))", "h(5)=24"],
             &["B(x,y)=((gamma (x) gamma (y))/(gamma (x+y)))", "B(2,3)=((1)/(12))"],
             &["F(s)= @int(t,0,∞)(f(t)e^(-st))", "f(t)= sin t", "F(s)=((1)/(s^(2)+1))"],
+            &["P(A)=((1)/(2))", "P(B)=((1)/(3))", "P(A∩B)=((1)/(6))", "P(A∪B)=((2)/(3))"],
+            &["@int(x,0,∞)(e^(-sx)) =((1)/(s))"],
+            &["@int(x,0,1)(((ln (1+x))/(x))) =((pi ^(2))/(12))"],
+            &["@int(x,0,1)(((ln (1-x))/(x))) =-((pi ^(2))/(6))"],
+            &["@int(x,0,∞)(sin (x^(2))) =((1)/(2)) sqrt(((pi)/(2)))"],
+            &["@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(2 sqrt(2)))"],
+        ],
+    );
+}
+
+/// 特殊関数（textbook/special_rules.rs・special_forms.rs）
+#[test]
+fn special_functions_right_5() {
+    check(
+        "（真）",
+        &[
+            &["@int(x,0,∞)(x^(-1/2)e^(-x)) = sqrt(pi)"],
+            &["gamma (((1)/(4))) gamma (((3)/(4)))= pi sqrt(2)"],
+            &["gamma (((1)/(3))) gamma (((2)/(3)))=((2 pi)/(sqrt(3)))"],
+            &["((gamma '(s))/(gamma (s)))= psi (s)"],
+            &["zeta (2) zeta (4)=((pi ^(6))/(540))"],
+            &["@sum(n,1,∞) (((-1)^(n-1))/(n^(2)))=((pi ^(2))/(12))"],
+            &["@sum(n,1,∞) (((-1)^(n-1))/(n))= ln 2"],
+            &["@int(tau,0,t)(sin (t- tau ) sin tau) =((1)/(2))( sin t-t cos t)"],
+            &["B(p,q)= @int(x,0,1)(x^(p-1)(1-x)^(q-1))", "B(p+1,q)=((p)/(p+q))B(p,q)", "B(3,2)=((1)/(12))"],
         ],
     );
 }
@@ -947,6 +1050,10 @@ fn special_functions_wrong_2() {
             &["@int(x,-∞,∞)(e^(-ax^(2)+bx)) = sqrt(((pi)/(a)))e^(((b^(2))/(2a)))"],
             &["B(x,y)=((gamma (x) gamma (y))/(gamma (x+y)))", "B(2,3)=((1)/(24))"],
             &["F(s)= @int(t,0,∞)(f(t)e^(-st))", "f(t)= sin t", "F(s)=((s)/(s^(2)+1))"],
+            &["@int(x,0,∞)(((e^(-x)-e^(-2x))/(x))) = ln 3"],
+            &["@int(x,0,1)(((ln (1-x))/(x))) =-((pi ^(2))/(12))"],
+            &["@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(sqrt(2)))"],
+            &["gamma (((1)/(4))) gamma (((3)/(4)))= pi"],
         ],
     );
 }
@@ -1139,6 +1246,13 @@ fn transforms_and_distributions_right_3() {
             &["f(t)=t^(2)", "@at(@laplace(t)(f),x,s) =((2)/(s^(3)))"],
             &["{cal_F} [f]( {omega} )= @int(t,-∞,∞)(f(t)e^(-i {omega} t))", "{cal_F} [f']( {omega} )=i {omega} {cal_F} [f]( {omega} )"],
             &["{cal_F} [f]( {omega} )= @int(t,-∞,∞)(f(t)e^(i {omega} t))", "{cal_F} [f']( {omega} )=-i {omega} {cal_F} [f]( {omega} )"],
+            &["{cal_F} [ {delta} ]=1"],
+            &["{cal_F} [e^(- abs(x))]( {xi} )=((2)/(1+4 pi ^(2) {xi} ^(2)))"],
+            &["@at(@laplace(t)(1),x,s) =((1)/(s))"],
+            &["@at(@laplace(t)(H(t-a)),x,s) =((e^(-as))/(s))"],
+            &["@at(@laplace(t)(dirac (t)),x,s) =1"],
+            &["@at(@laplace(t)(t sin t),x,s) =((2s)/((s^(2)+1)^(2)))"],
+            &["@at(@laplace(t)(sinh at),x,s) =((a)/(s^(2)-a^(2)))"],
         ],
     );
 }
@@ -1221,6 +1335,7 @@ fn transforms_and_distributions_wrong_2() {
         &[
             &["f(t)=t^(2)", "@at(@laplace(t)(f),x,s) =((1)/(s^(3)))"],
             &["{cal_F} [f]( {omega} )= @int(t,-∞,∞)(f(t)e^(i {omega} t))", "{cal_F} [f']( {omega} )=i {omega} {cal_F} [f]( {omega} )"],
+            &["@at(@laplace(t)(t sin t),x,s) =((s)/((s^(2)+1)^(2)))"],
         ],
     );
 }

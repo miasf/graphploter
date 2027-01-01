@@ -206,6 +206,9 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
         (c, d)
     }).unzip();
     // 1 次でない式（μ(A∩B)=μ(A)μ(B)）は、小さい値で反例だけを探す
+    // 値だけを聞く行 μ(B)=5 の値が、上の行だけでは決まらない（成り立つ測度も、成り立たない測度もある）
+    let mut open = false;
+    let has = |t: &str| lifted(t, m, 0).is_some_and(|x| !x.1.is_empty());
     let bad: Option<Vec<Rat>> = match linear(&gap) {
         Some((mut c, plain)) => {
             use super::least_value::{least, Least};
@@ -213,6 +216,9 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
             let low = |c: &[Rat], plain: &Rat| least(&table, &values, c, &-plain.clone());
             let down = low(&c, &plain)?;
             let up = low(&c.iter().map(|v| -v.clone()).collect::<Vec<_>>(), &-plain.clone())?;
+            let below = match &down { Least::At(v, _) => v.clone() + plain.clone() <= Rat::ZERO, _ => true };
+            let above = match &up { Least::At(w, _) => w.clone() - plain.clone() <= Rat::ZERO, _ => true };
+            open = sign == '=' && has(&left) != has(&right) && below && above;
             match (sign, down, up) {
                 (_, Least::Empty, _) | (_, _, Least::Empty) => return told("上の条件を全部満たす測度はありません".into()),
                 ('=', Least::At(v, x), Least::At(w, y)) => {
@@ -243,7 +249,6 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     };
     let Some(x) = bad else { return told("真か偽か、この方法では決められません".into()) };
     // 値だけを聞く行 μ(A)=2 は、条件かもしれない
-    let has = |t: &str| lifted(t, m, 0).is_some_and(|x| !x.1.is_empty());
     if valued.is_empty() && has(&left) != has(&right) {
         return super::inner_products::premise();
     }
@@ -268,6 +273,9 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     } else {
         String::new()
     };
+    if open {
+        return told(format!("上の行だけからは決まりません（値の違う例: {}）", said.join("、")));
+    }
     told(format!("一般には成り立たない（偽）{under}。反例: {} のとき、左辺 {p}・右辺 {q}{hint}", said.join("、")))
 }
 

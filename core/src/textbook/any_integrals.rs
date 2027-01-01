@@ -393,7 +393,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if sign == '=' && given.is_empty() && !(has(&left) && has(&right)) {
         // 値の行があれば、その行だけでは決まらない（∫f=2・∫g=3 の下の ∫fg=6）
         if valued.iter().any(|l| has(l)) {
-            return told("真か偽か、上の行の積分の値だけでは決められません".into());
+            return told(OPEN.into());
         }
         // 1 行だけなら、「f への条件です」の答え（今までの道）
         if !valued.is_empty() && (abstract_space || number(&leaves[0].range)) && (number(&left) || number(&right)) {
@@ -411,7 +411,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return told(format!("成り立つ（真）。{whose}（{how}）"));
     }
     if !valued.is_empty() {
-        return told("真か偽か、上の行の積分の値だけでは決められません".into());
+        return told(if number(&left) || number(&right) { OPEN } else { "真か偽か、上の行の積分の値だけでは決められません" }.into());
     }
     let hit = if sign == '=' && !inner.is_empty() {
         // 両方の向きで 0 でない
@@ -428,6 +428,9 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         None => None,
     }
 }
+
+/// 値の行の、上の行だけでは決まらないとき（下の行の前提でもある。画面の条件の行の文は ExpressionItem.svelte の WAITING）
+const OPEN: &str = "上の行だけからは決まりません（この積分の値は、関数によって違います）";
 
 /// 値を決めた積分の行の 1 次結合か（等式だけ）
 fn combined(p: &Problem, range: &str, rows: &[&String], sign: char, notes: &mut Vec<String>) -> Option<String> {

@@ -372,7 +372,54 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(decided(t, sheet, notes))
 }
 
+/// 決めていないベクトル $x\in\mathbb R^n$ の $\lVert x\rVert_\infty\le\lVert x\rVert_2\le\lVert x\rVert_1\le\sqrt n\lVert x\rVert_2$。
+/// $\lVert x\rVert_p\le C\lVert x\rVert_q$ のいちばん小さい $C$ は、$p\ge q$ なら 1、$p<q$ なら $n^{1/p-1/q}$
+fn vectors(t: &str, sheet: &Sheet) -> Option<String> {
+    let (left, sign, right) = relation(bare(t))?;
+    // 係数 c n^k とノルム
+    let side = |s: &str| -> Option<(f64, f64, String, f64)> {
+        let mut own = Vec::new();
+        let text = lifted(s, &mut own)?;
+        let [n] = own.as_slice() else { return None };
+        let Expr::Var(x) = &n.inner else { return None };
+        if !matches!(x.as_str(), "x" | "y" | "z") || !n.range.is_empty() || n.inverse.keys().any(|k| !k.is_empty()) || crate::derivatives::taken(sheet, x) {
+            return None;
+        }
+        let front = text.replace("{hat_q9000}", "").replace(' ', "");
+        let front = front.trim_end_matches('*');
+        let (c, k) = match front {
+            "" => (1.0, 0.0),
+            "sqrt(n)" => (1.0, 0.5),
+            "n" => (1.0, 1.0),
+            c => (c.parse::<f64>().ok()?, 0.0),
+        };
+        Some((c, k, x.clone(), n.inverse.get("").map_or(0.0, |v| v.to_f64().value())))
+    };
+    let ((c, j, x, p), (d, k, y, q)) = (side(&left)?, side(&right)?);
+    if x != y || c <= 0.0 || d <= 0.0 || sheet.params.contains_key("n") || p == q && j == k {
+        return None;
+    }
+    let (room, need) = (d / c, (p - q).max(0.0));
+    if sign == '≤' && (k - j >= need - 1e-12 && room >= 1.0) {
+        return told(format!("成り立つ（真）。どのベクトル {x} ∈ ℝⁿ でも"));
+    }
+    // 反例: n = 2 の (1, 1)・(1, 0)
+    let (two, one) = (|c: f64, e: f64, r: f64| c * 2f64.powf(e + r), |c: f64, e: f64| c * 2f64.powf(e));
+    let num = crate::critical::num_text;
+    let off = |l: f64, r: f64| if sign == '≤' { l > r + 1e-9 } else { (l - r).abs() > 1e-9 };
+    for (v, l, r) in [("(1, 1)", two(c, j, p), two(d, k, q)), ("(1, 0)", one(c, j), one(d, k))] {
+        if off(l, r) {
+            let (l, r) = if t.contains(">=") || t.contains('≥') { (r, l) } else { (l, r) };
+            return told(format!("一般には成り立たない（偽）。反例: {x} = {v} のとき、左辺 {}・右辺 {}", num(l), num(r)));
+        }
+    }
+    None
+}
+
 fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    if let Some(said) = vectors(t, sheet) {
+        return Some(said);
+    }
     let parts = split(t, |c| c == '⇒');
     let (given, last) = match parts.as_slice() {
         [c] => (Vec::new(), *c),
@@ -573,7 +620,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         let shared = sheet.lines[..end].iter().any(|l| l.contains("@lpnorm") && crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|n| names.contains(n))));
         let fresh = valued.iter().all(|v| !norms.iter().any(|n| format!("{:?}", n.inner) == format!("{:?}", v.0.inner) && n.inverse == v.0.inverse));
         if shared && !(fresh && one_side(&a, &b) && norms.len() == 1 && matches!(norms[0].inner, Expr::Var(_))) {
-            return told("真か偽か、上の行の条件だけでは決められません".into());
+            return told(if sign == '=' && one_side(&a, &b) { "上の行だけからは決まりません（このノルムの値は、関数によって違います）" } else { "真か偽か、上の行の条件だけでは決められません" }.into());
         }
     }
     // 片側が数だけの ‖f‖₂=1 は、関数への条件

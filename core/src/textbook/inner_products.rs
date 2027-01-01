@@ -741,7 +741,12 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 上の行の条件 ⟨x,y⟩=0・‖x‖=1
     let mut above = 0;
     let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
-    for l in &sheet.lines[..end] {
+    // ‖u‖=‖v‖=1 は ‖u‖=‖v‖ と ‖v‖=1
+    let lines: Vec<String> = sheet.lines[..end].iter().flat_map(|l| {
+        let sides = split(l, |c| c == '=');
+        if sides.len() > 2 && !l.contains(['<', '>', '≤', '≥', '≠']) { sides.windows(2).map(|w| format!("{}={}", w[0], w[1])).collect() } else { vec![l.clone()] }
+    }).collect();
+    for l in &lines {
         let Some(c) = ["@norm(", "@dot(", "@lpnorm(", "vec_", "⟂"].iter().any(|w| l.contains(w)).then(|| claim(l)).flatten() else { continue };
         let (mut v, mut s, mut more) = (Vec::new(), Vec::new(), false);
         letters(&c.left, &mut v, &mut s, &mut more);
@@ -846,8 +851,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if scalars.len() > 3 {
         return None;
     }
-    let mut met = given.is_empty();
-    for k in 0..total.min(60_000) {
+    let chosen = |k: usize| {
         let mut rest = k;
         let mut pick = |n: usize| {
             let d = rest % n;
@@ -856,6 +860,11 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         };
         let v: BTreeMap<String, [i64; 2]> = vectors.iter().map(|n| (n.clone(), pool[pick(pool.len())])).collect();
         let s: BTreeMap<String, i64> = scalars.iter().map(|n| (n.clone(), numbers[pick(numbers.len())])).collect();
+        (v, s)
+    };
+    let mut met = given.is_empty();
+    for k in 0..total.min(60_000) {
+        let (v, s) = chosen(k);
         let p = Point { vectors: &v, scalars: &s, short: k % 2 == 1 };
         if !given.iter().all(|c| c.holds(&p) == Some(true)) {
             continue;
@@ -867,6 +876,15 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 return None;
             }
             let point = v.iter().map(|(n, c)| format!("{} = ({}, {})", crate::expand::screen_name(n), c[0], c[1])).chain(s.iter().map(|(n, c)| format!("{} = {c}", crate::expand::screen_name(n)))).collect::<Vec<_>>().join("、");
+            // 値だけを聞く行 ⟨u,v⟩=0 の値が、上の行だけでは決まらない
+            let number = [&claims.left, &claims.right].iter().any(|v| matches!(v, Value::Num(_)));
+            if one_sided && number && claims.sign == '=' && !series && (0..total.min(60_000)).any(|k| {
+                let (v, s) = chosen(k);
+                let p = Point { vectors: &v, scalars: &s, short: false };
+                given.iter().all(|c| c.holds(&p) == Some(true)) && claims.holds(&p) == Some(true)
+            }) {
+                return told(format!("上の行だけからは決まりません（値の違う例: {point}）"));
+            }
             let (l, r) = (p.at(&claims.left)?, p.at(&claims.right)?);
             let num = crate::critical::num_text;
             let orth = if series { if p.short { "、{eₙ} が (1, 0) だけ" } else { "、{eₙ} が (1, 0), (0, 1)" } } else { "" };

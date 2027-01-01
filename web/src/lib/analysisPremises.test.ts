@@ -17,6 +17,8 @@ check([r`\mu(X)=1`, r`y=x^2`, r`\mu(A^c)=1-\mu(A)`], [0])
 check([r`\|u\|=3`, r`\|v\|=4`, r`\langle u,v\rangle=0`, r`\|u+v\|=5`], [0, 1, 2])
 check([r`\|\vec a\|=2`, r`\vec a\cdot\vec b=0`, r`\|\vec a+\vec b\|=\sqrt{13}`], [0, 1])
 check([r`x=(1,2)`, r`\|x\|=\sqrt5`], [0])
+check([r`\|u\|=\|v\|=1`, r`\|u+v\|\le2`], [0])
+check([r`\|u\|=\|v\|`, r`\langle u+v,u-v\rangle=0`], [0])
 check([r`\|f\|_2=1`, r`\|g\|_2=1`, r`\|fg\|_1\le1`], [0, 1])
 check([r`\int_0^1f(x)dx=2`, r`\int_0^13f(x)dx=6`], [0])
 // 下の行・関わりの無い行は渡さない

@@ -22,7 +22,7 @@ const tight = perText((s) => s.replace(/\s+/g, ''))
 const sets = (s: string) => /^(?:[A-Z](?:_\d|\d|_\(\w(?:\+1)?\))?|[∩∪∅=⊆⊂⊇⊃()…,]|i≠j)+$/.test(s) && (/[⊆⊂⊇⊃]/.test(s) || /=∅(?:,?\(i≠j\))?$/.test(s)) && !/^[A-Z](?:_\d|\d)?=/.test(s)
 /** 数だけの右辺 3・sqrt(5)・((1)/(2)) */
 const NUMBER = String.raw`(?:[\d.()/+*^-]|sqrt|pi)+$`
-const inner = (s: string) => new RegExp(String.raw`^(?:@(?:dot|norm)\([^=<>]*|\{vec_\w\}\*\{vec_\w\})=` + NUMBER).test(s) || /^(?:\{vec_\w\}|[a-z])⟂(?:\{vec_\w\}|[a-z])$/.test(s)
+const inner = (s: string) => new RegExp(String.raw`^(?:(?:@(?:dot|norm)\([^=<>]*|\{vec_\w\}\*\{vec_\w\})=)+(?:@norm\([^=<>]*\)$|` + NUMBER + ')').test(s) || /^(?:\{vec_\w\}|[a-z])⟂(?:\{vec_\w\}|[a-z])$/.test(s)
 /** 測度の値 \mu(A)=3 */
 const measured = (s: string) => new RegExp(String.raw`^(?:mu|nu|m|lambda|\{(?:mu|lambda)\})\([A-Z∩∪∖^()c]+\)(?:=|<=?|>=?)` + NUMBER).test(s)
 /** 成分で決めたベクトル x=(1,2) */
