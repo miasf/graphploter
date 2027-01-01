@@ -223,6 +223,14 @@ pub(crate) mod related_things;
 mod polynomial_gcd;
 pub(crate) mod resultants;
 pub(crate) mod given_equations;
+// 体・楕円関数・位相の、文字のままの公式（入口は early_laws.rs）
+pub(crate) mod early_laws;
+mod field_letters;
+mod fixed_points;
+mod function_fields;
+mod jacobi_laws;
+mod number_fields;
+mod wp_laws;
 pub(crate) mod characteristic;
 pub(crate) mod closures;
 pub(crate) mod family_laws;

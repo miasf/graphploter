@@ -708,7 +708,9 @@ function normalizeStyles(toks: Token[]): Token[] {
       }
       const variable = toks[k + 3] ?? ''
       // 括弧の続く \operatorname{dn}(u, m) はヤコビの楕円関数 dn（文書 21 の RD1）で、微分記号 d n ではない
-      const jacobiDn = variable === 'n' && (toks[k + 5] === '(' || toks[k + 5] === '\\left' || toks[k + 5] === '^')
+      // 引数を括弧で囲まない \operatorname{dn}u・\operatorname{dn}'u も。微分記号の d n の後ろに、文字が続くことは無い
+      const after = toks[k + 5] ?? ''
+      const jacobiDn = variable === 'n' && (after === '(' || after === '\\left' || after === '^' || (t === '\\operatorname' && /^(?:[A-Za-z0-9']|\\(?:alpha|beta|theta|phi|xi|tau|prime))$/.test(after)))
       if ((/^[A-Za-z]$/.test(variable) || DIFF_GREEK.has(variable)) && toks[k + 4] === '}' && t !== '\\text' && t !== '\\textrm' && t !== '\\textup' && !jacobiDn) {
         out.push('\\mathrm', '{', 'd', '}', variable)
         k += 4
@@ -2580,9 +2582,10 @@ class Converter {
     if (c === 'R' && this.toks[k] === 'P') k++
     else if (c !== 'RP') return false
     const n = this.toks[k] !== '^' ? '' : this.toks[k + 1] === '{' && this.toks[k + 3] === '}' ? this.toks[k + 2] : this.toks[k + 1]
-    if (!/^[1-9]$/.test(n ?? '')) return false
+    if (!/^(?:[1-9]|[a-z])$/.test(n ?? '')) return false
     this.i = k + (this.toks[k + 1] === '{' ? 4 : 2)
-    this.out += `S^(${n})/(x∼-x)`
+    // 次元が文字の \mathbb{RP}^n は、公式の行（core/src/homotopy/families.rs）が読む名前で
+    this.out += /^[a-z]$/.test(n!) ? `ℝP^(${n})` : `S^(${n})/(x∼-x)`
     return true
   }
 

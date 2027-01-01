@@ -161,6 +161,12 @@ fn value(j: &str, inner: &str, page: &Page) -> Option<(String, String)> {
 fn generic(t: &str, page: &Page, names: &mut Vec<String>) -> Option<String> {
     let t = bare(t);
     let each = |parts: Vec<&str>, names: &mut Vec<String>| parts.into_iter().map(|p| generic(p, page, names)).collect::<Option<Vec<_>>>();
+    // 閉曲面の連結和: 円板を 1 枚ずつ除いて貼るので、2 を引く
+    let joined = split(t, |c| c == '⋕');
+    if joined.len() > 1 {
+        let n = 2 * (joined.len() - 1);
+        return Some(format!("({}-{n})", each(joined, names)?.join("+")));
+    }
     for (sign, by, extra) in [("⊔⨿", "+", false), ("∨", "+", true), ("×", "*", false)] {
         let parts = split(t, |c| sign.contains(c));
         if parts.len() > 1 {
@@ -210,7 +216,7 @@ fn identity(line: &str, page: &Page) -> Option<(String, Vec<String>)> {
         let (x, tail) = argument(&rest[k + 5..])?;
         out.push_str(&rest[..k]);
         out.push_str(&format!("({})", generic(x, page, &mut names)?));
-        drawn |= tight(x).contains(['×', '∨', '∪', '⊔', '⨿']) || x.contains("{Sigma}");
+        drawn |= tight(x).contains(['×', '∨', '∪', '⊔', '⨿', '⋕']) || x.contains("{Sigma}");
         rest = tail;
     }
     out.push_str(rest);

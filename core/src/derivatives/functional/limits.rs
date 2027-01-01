@@ -351,7 +351,7 @@ fn unbracketed(line: &str, names: &[String]) -> String {
 /// `F[u]=…` の行の F
 fn bracketed(line: &str) -> Option<String> {
     let (head, body) = line.split_once('=')?;
-    body.contains("@int(").then_some(())?;
+    (body.contains("@int(") || body.contains("@intset(")).then_some(())?;
     let s = Scan::new(head)?;
     let Tok::Var(f) = s.tok(0)? else { return None };
     let (args, next) = group(&s, 1)?;
@@ -379,7 +379,8 @@ fn uncoordinated(lines: &[String], line: &str) -> Renamed {
 
 /// `F[u]=…` の一覧の行を `F(u)=…` に。変わらなければ None
 pub(crate) fn plain_heads(src: &str, rows: &mut [String]) -> Option<String> {
-    if !src.contains("@int(") && !rows.iter().any(|r| r.contains("@int(")) {
+    let integral = |l: &str| l.contains("@int(") || l.contains("@intset(");
+    if !integral(src) && !rows.iter().any(|r| integral(r)) {
         return None;
     }
     let names: Vec<String> = src.lines().chain(rows.iter().map(String::as_str)).filter_map(|l| bracketed(l.trim())).collect();
