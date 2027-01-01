@@ -7,6 +7,16 @@ export function playOnce(playing: boolean, from: string, to: string, seconds?: n
   return `今の所から ${to} まで動かして止まる（${to} のときは ${from} から${seconds === undefined ? '' : `。端から端まで ${seconds} 秒`}）`
 }
 
+/** いつも初めの端から動く ▶（累積関数の x₀・射影と断面の札の断面） */
+export function playFromStart(playing: boolean, from: string, to: string, more = ''): string {
+  return playing ? '止める' : `${from}から${to}まで動かして止まる${more && `（${more}）`}`
+}
+
+/** 近いほうの端でなく、決まった向きの端まで動く ▶（座標系の移行） */
+export function playToward(playing: boolean, to: string, seconds: number): string {
+  return playing ? '止める' : `今の所から ${to} まで動かして止まる（端から端まで ${seconds} 秒）`
+}
+
 /** 最大値まで行ったら最小値から繰り返す ▶（パラメータのスライダー） */
 export function playAround(playing: boolean): string {
   return playing ? '止める' : '今の値から最大値まで動かし、最小値に戻って繰り返す'

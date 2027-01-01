@@ -1,6 +1,6 @@
 <script lang="ts">
   // 式の一覧の1行
-  import { playOnce } from './playWords'
+  import { playFromStart, playOnce } from './playWords'
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import { tick } from 'svelte'
@@ -2488,7 +2488,7 @@
             disabled={bound('accumAt')}
             onclick={onIntegralPlay}
             aria-label={integralView.playing ? '止める' : 'x₀ を動かす'}
-            title={integralView.playing ? '止める' : 'x₀ を横の表示範囲の左の端から右の端まで動かす（6 秒）'}>{integralView.playing ? '❚❚' : '▶'}</button
+            title={playFromStart(integralView.playing, 'x₀ を横の表示範囲の左の端', '右の端', '6 秒')}>{integralView.playing ? '❚❚' : '▶'}</button
           >
         </div>
         {@render fieldLineRows(fieldLines('accum'), true)}

@@ -1,6 +1,7 @@
 <script lang="ts">
   // 4 次元以上の行の、隠れた座標の一覧と、影・断面の並べ見（文書 44 の CN9・CN10。中身は shadowSection.ts）。
   // 式の下の「断面 w = 0.6」「影（…）」の行を押すと開く。グラフの左下に重ねるので、式の一覧の位置は動かない
+  import { playFromStart } from './playWords'
   import { onDestroy, untrack } from 'svelte'
   import EditableValue from './EditableValue.svelte'
   import PairPane from './PairPane.svelte'
@@ -1149,7 +1150,7 @@
       {:else}
         <span class="lead">切る値</span>
       {/if}
-      <button type="button" class="play" aria-label={playing2 ? '断面を止める' : '断面を動かす'} title={playing2 ? '止める' : '断面の値を端から端まで動かす。形の変わる値で短く止まる'} onclick={play}>{playing2 ? '❚❚' : '▶'}</button>
+      <button type="button" class="play" aria-label={playing2 ? '断面を止める' : '断面を動かす'} title={playFromStart(playing2, '断面の値を最小の端', '最大の端', '形の変わる値で 1 秒ずつ止まる。途中で止めた所からは続き')} onclick={play}>{playing2 ? '❚❚' : '▶'}</button>
       <span class="track">
         <input type="range" min={Math.min(sliderSpan[0], sliderValue)} max={Math.max(sliderSpan[1], sliderValue)} step={moving || stopAt >= 0 ? 'any' : step} value={sliderValue} aria-label="断面の値" oninput={(e) => slideTo(e.currentTarget.valueAsNumber)} />
         {#each stops as s, k (k)}<i class="tick" style:--at={(s - Math.min(sliderSpan[0], sliderValue)) / (Math.max(sliderSpan[1], sliderValue) - Math.min(sliderSpan[0], sliderValue) || 1)}></i>{/each}
