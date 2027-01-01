@@ -95,8 +95,9 @@ fn operand(text: &str) -> Option<(String, usize)> {
     Some((t[..end].to_string(), skip + end))
 }
 
-/// 条件の行と、この行を、対数の値の文字の文に
-pub(super) fn rewritten(row: &str, conditions: &[String]) -> Option<(Vec<String>, String)> {
+/// 条件の行と、この行を、対数の値の文字の文に。`loose` なら、底 10 の対数も自然対数の 1/k 倍（k は決めていない正の文字）にする。
+/// どの k でも成り立てば元の文も成り立つが、逆は言えないので、「真」だけを使うとき
+pub(super) fn rewritten(row: &str, conditions: &[String], loose: bool) -> Option<(Vec<String>, String)> {
     if !["@logbase(", "ln", "log"].iter().any(|w| row.contains(w)) || row.contains([',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '_', '…']) || conditions.is_empty() {
         return None;
     }
@@ -122,6 +123,7 @@ pub(super) fn rewritten(row: &str, conditions: &[String]) -> Option<(Vec<String>
         (!terms.is_empty()).then(|| format!("({})", terms.join("+")))
     };
     let (mut out, mut rest) = (String::new(), row);
+    let mut ten = false;
     loop {
         let found = ["@logbase(", "ln", "log"].iter().filter_map(|w| rest.find(w).map(|k| (k, *w))).min_by_key(|f| f.0);
         let Some((k, w)) = found else { break };
@@ -146,15 +148,22 @@ pub(super) fn rewritten(row: &str, conditions: &[String]) -> Option<(Vec<String>
             Some(b) => format!("(({top})/({b}))"),
             // 底 10 と自然対数は、両辺に同じ倍率が掛かる形のこともあるが、真偽が変わる式もあるので、自然対数だけ
             None if w == "ln" => top,
+            None if loose && !row.contains("ln") => {
+                ten = true;
+                format!("(({top})/(k))")
+            }
             None => return None,
         };
     }
     out += rest;
     // 対数の外に残った文字があれば、置き換えきれていない
-    if names(&out).iter().any(|n| letters.iter().any(|l| l.name == *n) || !fresh.contains(n)) {
+    if names(&out).iter().any(|n| letters.iter().any(|l| l.name == *n) || !fresh.contains(n) && !(ten && n == "k")) || ten && busy.iter().any(|n| n == "k") {
         return None;
     }
-    let given = letters.iter().zip(&fresh).filter_map(|(l, f)| if l.sign != 0 { Some(format!("{f}>0")) } else if l.apart { Some(format!("{f}≠0")) } else { None }).collect();
+    let mut given: Vec<String> = letters.iter().zip(&fresh).filter_map(|(l, f)| if l.sign != 0 { Some(format!("{f}>0")) } else if l.apart { Some(format!("{f}≠0")) } else { None }).collect();
+    if ten {
+        given.push("k>0".into());
+    }
     Some((given, out))
 }
 
@@ -169,7 +178,7 @@ pub(super) fn read(line: &str, others: &[&str], sheet: &crate::textbook::Sheet) 
         return None;
     }
     let conditions: Vec<String> = others.iter().filter(|l| names(l).iter().any(|n| own.contains(n))).map(|l| l.to_string()).collect();
-    let (given, claim) = rewritten(line, &conditions)?;
+    let (given, claim) = rewritten(line, &conditions, false)?;
     let heads: String = names(&claim)
         .iter()
         .map(|n| {
@@ -195,15 +204,18 @@ mod tests {
     #[test]
     fn logarithms_become_letters() {
         let given = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let (c, r) = rewritten("@logbase(a) b + @logbase(b) a>=2", &given(&["a>1", "b>1"])).unwrap();
+        let (c, r) = rewritten("@logbase(a) b + @logbase(b) a>=2", &given(&["a>1", "b>1"]), false).unwrap();
         assert_eq!(c, ["u>0", "v>0"]);
         assert_eq!(r, "((((1)*v))/(((1)*u))) + ((((1)*u))/(((1)*v)))>=2");
         // 0<a<1 の対数は負
-        assert_eq!(rewritten("@logbase(a) b<0", &given(&["0<a<1", "b>1"])).unwrap().1, "((((1)*v))/(((-1)*u)))<0");
+        assert_eq!(rewritten("@logbase(a) b<0", &given(&["0<a<1", "b>1"]), false).unwrap().1, "((((1)*v))/(((-1)*u)))<0");
         // 条件の無い文字・対数の外の文字・読めない条件
-        assert!(rewritten("@logbase(a) b=1", &given(&["a>1"])).is_none());
-        assert!(rewritten("a @logbase(a) b=1", &given(&["a>1", "b>0"])).is_none());
-        assert!(rewritten("@logbase(a) b=1", &given(&["a>1", "b>0", "a+b=3"])).is_none());
-        assert!(rewritten("ln ab=ln a+ln b", &given(&["a>0", "b>0"])).is_none());
+        assert!(rewritten("@logbase(a) b=1", &given(&["a>1"]), false).is_none());
+        assert!(rewritten("a @logbase(a) b=1", &given(&["a>1", "b>0"]), false).is_none());
+        assert!(rewritten("@logbase(a) b=1", &given(&["a>1", "b>0", "a+b=3"]), false).is_none());
+        assert!(rewritten("ln ab=ln a+ln b", &given(&["a>0", "b>0"]), false).is_none());
+        // 底 10 は、真だけを使うとき
+        assert!(rewritten("log a=1", &given(&["a>0"]), false).is_none());
+        assert_eq!(rewritten("log (ab)=log a+log b", &given(&["a>0", "b>0"]), true).unwrap().0, ["k>0"]);
     }
 }

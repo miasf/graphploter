@@ -237,12 +237,14 @@ pub(super) fn read(line: &str, others: &[&str], sheet: &Sheet) -> Option<String>
     if names.is_empty() {
         return None;
     }
+    // 補集合のある式は、全体集合の行も使う
+    let outer = ['U', 'ᶜ'].iter().any(|c| line.contains(*c)) || ["@cl(", "conj(", "^(c)"].iter().any(|w| line.contains(w));
     // 同じ集合の出てくる行（つながりをたどる）
     let mut used: Vec<&str> = Vec::new();
     loop {
         let before = used.len();
         for l in others {
-            if used.contains(l) || !l.chars().any(|c| names.iter().any(|n| n.starts_with(c))) && !(l.contains('U') && line.contains('U')) {
+            if used.contains(l) || !l.chars().any(|c| names.iter().any(|n| n.starts_with(c))) && !(l.contains('U') && outer) {
                 continue;
             }
             for n in sets_of(l)? {
@@ -260,7 +262,7 @@ pub(super) fn read(line: &str, others: &[&str], sheet: &Sheet) -> Option<String>
     // n(A) の n が関数・値の名前なら、ほかの意味
     let called = |t: &&str| ["n(", "n ("].iter().any(|h| t.contains(h));
     if used.iter().any(called) || called(&line) {
-        if sheet.params.contains_key("n") || sheet.names("n") || sheet.applies("n") {
+        if sheet.params.contains_key("n") || sheet.names("n") || sheet.lines.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == "n" && !h.1.iter().all(|a| a.chars().all(|c| c.is_ascii_uppercase())))) {
             return None;
         }
     }

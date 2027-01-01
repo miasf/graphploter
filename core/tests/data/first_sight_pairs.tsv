@@ -61,3 +61,11 @@
 60	命題	(P\lor Q)\land\neg Q\Rightarrow P	真	選言三段論法
 61	対称な積分	\int_0^{\pi}x\sin^2x\,dx=\frac{\pi^2}{4}	真	π/2·π/2
 62	有理化	\int_0^3\frac{dx}{\sqrt{x+1}-\sqrt{x}}=\frac{14}{3}+2\sqrt{3}	真	2/3(8−1)+2/3·3√3
+63	三角形	\triangle ABC ;; a+b>c	真	三角不等式
+64	三角形	\triangle ABC ;; a+b>2c	偽	細長い三角形
+65	集合の個数	n(A)=3 ;; n(B)=4 ;; n(A\cap B)=2 ;; n(A\cup B)=5	真	3+4−2
+66	恒等式	\log_2x+\log_2y=\log_2xy	真	対数の和
+67	三角関数の方程式	\sin x+\cos x=1,\ 0\leqq x<2\pi	文x=0,\ \frac{\pi}{2}	合成 √2 sin(x+π/4)=1
+68	三角関数の方程式	\cos 2\theta+\sin\theta=1\quad(0\leqq\theta<2\pi)	文\theta=0,\ \frac{\pi}{6},\ \frac{5\pi}{6},\ \pi	sinθ(1−2sinθ)=0
+69	微分方程式	(x^2+y^2)dx+2xy\,dy=0	文x^{3}+3xy^{2}=C_1	完全微分形
+70	微分方程式	\frac{d^2x}{dt^2}+4x=0	文x=C_1\cos 2t+C_2\sin 2t	特性根 ±2i

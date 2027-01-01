@@ -92,7 +92,7 @@ pub(crate) fn alternatives(src: &str, row: &str, params: &Params) -> Vec<Form> {
     if page.others.len() > 40 {
         return Vec::new();
     }
-    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, given_logarithms];
+    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, given_logarithms, implied_logarithms];
     WAYS.iter().filter_map(|w| w(&page)).collect()
 }
 
@@ -218,6 +218,18 @@ fn triangle(page: &Page) -> Option<Form> {
     if other.iter().any(|l| l.contains(['△', '⦃', '∈', '⟦', '(']) && names(l).iter().any(|n| known.contains(&n.as_str()))) {
         return None;
     }
+    let unequal = page.row.contains(['<', '>', '≤', '≥', '≠']);
+    // 辺だけの不等式: 内接円の接点までの長さ s, t, u > 0 で a = t + u、b = u + s、c = s + t（どの三角形もこの形）
+    if unequal && other.is_empty() && names(page.row).iter().all(|n| matches!(n.as_str(), "a" | "b" | "c")) {
+        let to = |n: &str| match n {
+            "a" => Some("(t+u)".to_string()),
+            "b" => Some("(u+s)".into()),
+            "c" => Some("(s+t)".into()),
+            _ => None,
+        };
+        let lines = ["s>0", "t>0", "u>0"].map(String::from).to_vec();
+        return Some(Form { either: true, ..page.form(lines, renamed(page.row, &to)?, "三角形の辺を a = t + u、b = u + s、c = s + t（s, t, u > 0 は、内接円の接点までの長さ）と置いて調べました") });
+    }
     let (sine_a, sine_b, sine_c) = ("sin {alpha}", "sin {beta}", "sin (pi-{alpha}-{beta})");
     let to = |n: &str| {
         Some(match n {
@@ -233,7 +245,10 @@ fn triangle(page: &Page) -> Option<Form> {
             _ => return None,
         })
     };
-    let lines = other.iter().map(|l| renamed(l, &to)).collect::<Option<Vec<_>>>()?;
+    let mut lines = other.iter().map(|l| renamed(l, &to)).collect::<Option<Vec<_>>>()?;
+    if unequal {
+        lines.extend(["{alpha}>0", "{beta}>0", "{alpha}+{beta}<pi", "p>0"].map(String::from));
+    }
     Some(Form { either: true, ..page.form(lines, renamed(page.row, &to)?, "三角形の辺 a, b, c は角 A, B, C の対辺（a = 2R sin A、C = π − A − B。α = A、β = B、p = R と置いて調べました）") })
 }
 
@@ -345,7 +360,7 @@ fn given_coordinates(page: &Page) -> Option<Form> {
     let to = |n: &str| AXES.iter().position(|a| *a == n).map(|k| letters[k].to_string());
     let mut lines = conditions.iter().map(|l| renamed(l, &to)).collect::<Option<Vec<_>>>()?;
     let mut claim = renamed(row, &to)?;
-    if let Some((given, text)) = logarithms::rewritten(&claim, &lines) {
+    if let Some((given, text)) = logarithms::rewritten(&claim, &lines, true) {
         (lines, claim) = (given, text);
     }
     Some(Form { drawn: true, keep: true, ..page.form(lines, claim, "上の行の条件を満たす所では、いつでも成り立つ（真）") })
@@ -358,8 +373,45 @@ fn given_logarithms(page: &Page) -> Option<Form> {
     if own.iter().any(|n| page.params.contains_key(n)) {
         return None;
     }
-    let (lines, row) = logarithms::rewritten(page.row, &conditions)?;
+    let (lines, row) = logarithms::rewritten(page.row, &conditions, true)?;
     Some(page.form(lines, row, "上の行を条件に、文字の対数を 1 つの文字に置いて調べました"))
+}
+
+/// 座標の対数の等式 $\log x+\log y=\log xy$: どの座標も、それだけの対数が式の中にあるので、両辺が決まる所では正の数
+fn implied_logarithms(page: &Page) -> Option<Form> {
+    use crate::functions::Func;
+    use crate::parser::Expr;
+    let row = page.row;
+    if !["@logbase(", "ln", "log"].iter().any(|w| row.contains(w)) || row.matches('=').count() != 1 || row.contains(['<', '>', '≤', '≥', '≠', ',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '\'']) {
+        return None;
+    }
+    let own = names(row);
+    if own.is_empty() || !own.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z") && !page.params.contains_key(n)) || own == ["z"] {
+        return None;
+    }
+    let (l, r) = row.split_once('=')?;
+    if single(l).is_some() {
+        return None;
+    }
+    let alone = std::cell::RefCell::new(Vec::new());
+    for side in [l, r] {
+        let _ = crate::parser::parse(side).ok()?.rewrite(&|e| {
+            if let Expr::Call(Func::Ln | Func::Log10, v) = e {
+                if let [Expr::Var(n)] = v.as_slice() {
+                    alone.borrow_mut().push(n.clone());
+                }
+            }
+            None
+        });
+    }
+    let alone = alone.into_inner();
+    if !own.iter().all(|n| alone.contains(n)) {
+        return None;
+    }
+    let positive: Vec<String> = own.iter().map(|n| format!("{n}>0")).collect();
+    let (lines, claim) = logarithms::rewritten(row, &positive, true)?;
+    let point = if let [n] = own.as_slice() { n.clone() } else { format!("({})", own.join(", ")) };
+    Some(Form { drawn: true, keep: true, ..page.form(lines, claim, &format!("両辺が決まるどの {point} でも等しい（真）。恒等式です")) })
 }
 
 /// 1 つの積分 `@int(x,A,B)(E)` の、変数・端・中身・後ろ

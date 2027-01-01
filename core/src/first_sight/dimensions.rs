@@ -65,7 +65,7 @@ fn linear_map(line: &str, others: &[&str], sheet: &Sheet) -> Option<String> {
         return None;
     }
     told(match ranks.iter().find(|r| !r.1) {
-        None => format!("成り立つ（真）。どの線型写像 {f}: ℝ^{m} → ℝ^{n} でも（dim ker {f} = {m} − rank {f}、0 ≦ rank {f} ≦ {}）", m.min(n)),
+        None => format!("成り立つ（真）。{}どの線型写像 {f}: ℝ^{m} → ℝ^{n} でも（dim ker {f} = {m} − rank {f}、0 ≦ rank {f} ≦ {}）", if given.is_empty() { "" } else { "上の行の条件を満たす、" }, m.min(n)),
         Some((r, _)) => format!("成り立たない（偽）。反例: rank {f} = {r} のとき（dim ker {f} = {}）", m - r),
     })
 }

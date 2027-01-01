@@ -60,3 +60,11 @@ ln (1-x)=x-((x^(2))/(2))+((x^(3))/(3))-…
 (P∨Q)∧¬Q⇒P
 @int(x,0,pi)(x sin ^(2)x) =((pi ^(2))/(4))
 @int(x,0,3)(((1)/(sqrt(x+1)- sqrt(x)))) =((14)/(3))+2 sqrt(3)
+△ABC ; a+b>c
+△ABC ; a+b>2c
+n(A)=3 ; n(B)=4 ; n(A∩B)=2 ; n(A∪B)=5
+@logbase(2) x+ @logbase(2) y= @logbase(2) xy
+sin x+ cos x=1, 0<=x<2 pi
+cos 2 theta + sin theta =1,0<= theta <2 pi
+(x^(2)+y^(2))dx+2xy dy=0
+@diff(t,2) x +4x=0
