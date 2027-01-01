@@ -61,6 +61,7 @@ const TABLES = {
     const [want, text] = c[0].split(' | ')
     return [{ want: want.trim(), rows: semi(text), how: SETS }]
   },
+  'high_school.tsv': (c) => [{ want: c[0] === '別' ? '' : c[0].replace(/^=/, '文'), rows: semi(c[2]), how: SHEET }],
   'integral_rows.tsv': (c) => [{ want: c[1] ? `=${c[1]}` : '', rows: two(c[0]), how: 'all view=10 value' }],
   // 分野の終わりに「未決」のある行は、反対の答えを言わないことだけを見る
   'letters_in_series.tsv': (c) => numbered(WIDE)(c[1].endsWith('未決') ? [c[0], c[1], c[2], `${c[3]}?`] : c),
@@ -87,6 +88,8 @@ const TABLES = {
     return ['line view=10', SHEET].map((how) => ({ want, rows: semi(text), how }))
   },
   'complex_given.txt': plain(SHEET),
+  'big_numbers.txt': plain(SHEET),
+  'fields_curves_topology.txt': (c) => [{ want: { T: '真', F: '偽' }[c[0]] ?? '', rows: semi(c[1]), how: SHEET }],
   'definition_pairs.txt': (c) => c.slice(6, 9).map((rows) => ({ want: '', rows: cut('␞')(rows), how: `${SETS} value`, given: sliders })),
   'letter_conditions.txt': (c) => {
     const [want, text] = c[0].split(' | ')
