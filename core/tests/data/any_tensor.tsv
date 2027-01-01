@@ -1,0 +1,518 @@
+# 成分を決めていないテンソル・場・形式・計量と、曲面の行。組 <TAB> 答え <TAB> 行。読み方は core/tests/any_tensor.rs。答えは手計算か、教科書の定義から
+イプシロン	真	{varepsilon}_(ijk) {varepsilon}_(imn)= @cdiff(jm) @cdiff(kn) - @cdiff(jn) @cdiff(km)
+イプシロン	偽	{varepsilon}_(ijk) {varepsilon}_(imn)= @cdiff(jm) @cdiff(kn) + @cdiff(jn) @cdiff(km)
+イプシロン	真	@sum(i,1,3) {varepsilon}_(ijk) {varepsilon}_(imn)= @cdiff(jm) @cdiff(kn) - @cdiff(jn) @cdiff(km)
+イプシロン	偽	@sum(i,1,3) {varepsilon}_(ijk) {varepsilon}_(imn)= @cdiff(jn) @cdiff(km) - @cdiff(jm) @cdiff(kn)
+イプシロン	真	@sumset(i; ⊤) {varepsilon}_(ijk) {varepsilon}_(imn)= @cdiff(jm) @cdiff(kn) - @cdiff(jn) @cdiff(km)
+イプシロン	真	{epsilon}_(ijk) {epsilon}_(ijn)=2 @cdiff(kn)
+イプシロン	偽	{epsilon}_(ijk) {epsilon}_(ijn)=3 @cdiff(kn)
+イプシロン	真	{varepsilon}_(ijk) {varepsilon}_(ijk)=6
+イプシロン	偽	{varepsilon}_(ijk) {varepsilon}_(ijk)=3
+イプシロン	真	@cdiff(ii) =3
+イプシロン	真	@cdiff(ij) @cdiff(jk) = @cdiff(ik)
+イプシロン	真	{varepsilon}_(ijk)=- {varepsilon}_(jik)
+イプシロン	偽	{varepsilon}_(ijk)= {varepsilon}_(jik)
+イプシロン	真	{varepsilon}_(ijk)= {varepsilon}_(jki)
+イプシロン	真	{varepsilon}_(pqr) {varepsilon}_(pst)= @cdiff(qs) @cdiff(rt) - @cdiff(qt) @cdiff(rs)
+イプシロン	真	{varepsilon}_(ijk) @cdiff(ij) =0
+イプシロン	偽	{varepsilon}_(ijk) @cdiff(ij) =1
+イプシロン	真	@det A= {varepsilon}_(ijk)A_(1i)A_(2j)A_(3k)
+イプシロン	偽	@det A=- {varepsilon}_(ijk)A_(1i)A_(2j)A_(3k)
+イプシロン	真	{varepsilon}_(ijk)a_(i)a_(j)=0
+イプシロン	真	{varepsilon}_(ijk)a_(i)b_(j)c_(k)= {vec_a} *( {vec_b} × {vec_c} )
+イプシロン	真	{varepsilon}_(ijk) {varepsilon}_(lmn)= @det ⟦@cdiff(il),@cdiff(im),@cdiff(in);@cdiff(jl),@cdiff(jm),@cdiff(jn);@cdiff(kl),@cdiff(km),@cdiff(kn)⟧
+イプシロン	真	{varepsilon}_(ijk) @diff(i) @diff(j) f=0
+イプシロン	真	{varepsilon}_(mu nu rho sigma) {varepsilon} ^(mu nu rho sigma)=-24
+イプシロン	真	{varepsilon}_(ijk) {varepsilon}_(klm) @diff(j) @diff(l) v_(m)= @diff(i) @diff(j) v_(j)- @diff(j) @diff(j) v_(i)
+イプシロン	真	{varepsilon}_(pqk) {varepsilon}_(pqk)=6
+イプシロン	真	{varepsilon}_(abc) {varepsilon}_(abd)=2 @cdiff(cd)
+イプシロン	偽	{varepsilon}_(abc) {varepsilon}_(abd)= @cdiff(cd)
+イプシロン	真	{varepsilon}_(ijk) {varepsilon}_(lmk)u_(i)v_(j)w_(l)z_(m)=(u_(i)w_(i))(v_(j)z_(j))-(u_(i)z_(i))(v_(j)w_(j))
+イプシロン	偽	@det A=((1)/(3)) {varepsilon}_(ijk) {varepsilon}_(lmn)A_(il)A_(jm)A_(kn)
+イプシロン	真	{varepsilon}_(ijk)A_(il)A_(jm)A_(kn)= {varepsilon}_(lmn) @det A
+上の行の条件	真	S_(ij)=S_(ji) ; A_(ij)=-A_(ji) ; S_(ij)A_(ij)=0
+上の行の条件	偽	S_(ij)=S_(ji) ; A_(ij)=-A_(ji) ; S_(ij)A_(ij)=1
+上の行の条件	真	A_(ij)=-A_(ji) ; A_(ii)=0
+上の行の条件	真	A_(ij)=-A_(ji) ; A_(ij)x_(i)x_(j)=0
+上の行の条件	偽	A_(ij)=A_(ji) ; A_(ij)x_(i)x_(j)=0
+上の行の条件	真	I_1= @tr A ; I_2=((1)/(2))(( @tr A)^(2)- @tr (A^(2))) ; I_3= @det A ; A^(3)-I_1A^(2)+I_2A-I_3I=0
+上の行の条件	真	A= ⟦2,1,0;1,3,1;0,1,4⟧ ; ((1)/(2))(( @tr A)^(2)- @tr (A^(2)))=24
+上の行の条件	偽	A= ⟦2,1,0;1,3,1;0,1,4⟧ ; ((1)/(2))(( @tr A)^(2)- @tr (A^(2)))=26
+上の行の条件	真	I_2= {lambda}_1 {lambda}_2+ {lambda}_2 {lambda}_3+ {lambda}_3 {lambda}_1 ; I_1= {lambda}_1+ {lambda}_2+ {lambda}_3 ; {lambda}_1^(2)+ {lambda}_2^(2)+ {lambda}_3^(2)=I_1^(2)-2I_2
+上の行の条件	偽	I_2= {lambda}_1 {lambda}_2+ {lambda}_2 {lambda}_3+ {lambda}_3 {lambda}_1 ; I_1= {lambda}_1+ {lambda}_2+ {lambda}_3 ; {lambda}_1^(2)+ {lambda}_2^(2)+ {lambda}_3^(2)=I_1^(2)+2I_2
+上の行の条件	真	T'_(ij)=R_(ik)R_(jl)T_(kl) ; R_(ik)R_(jk)= @cdiff(ij) ; T'_(ii)=T_(ii)
+上の行の条件	真	A= ⟦1,2;3,4⟧ ; B= ⟦0,1;1,1⟧ ; C_(ij)=A_(ik)B_(kj) ; C=AB
+上の行の条件	真	G_(mu nu)=R_(mu nu)-((1)/(2))Rg_(mu nu) ; @backdiff(mu) G_(mu nu)=0
+上の行の条件	真	{varepsilon}_(ij)=((1)/(2))( @diff(i) u_(j)+ @diff(j) u_(i)) ; {varepsilon}_(ij)= {varepsilon}_(ji)
+上の行の条件	真	{varepsilon}_(ij)=((1)/(2))( @diff(i) u_(j)+ @diff(j) u_(i)) ; {varepsilon}_(ii)= @div u
+上の行の条件	偽	{varepsilon}_(ij)=((1)/(2))( @diff(i) u_(j)+ @diff(j) u_(i)) ; {varepsilon}_(ii)=2 @div u
+上の行の条件	真	{sigma}_(ij)= {lambda} {varepsilon}_(kk) @cdiff(ij) +2 mu {varepsilon}_(ij) ; {sigma}_(kk)=(3 {lambda} +2 mu ) {varepsilon}_(kk)
+上の行の条件	偽	{sigma}_(ij)= {lambda} {varepsilon}_(kk) @cdiff(ij) +2 mu {varepsilon}_(ij) ; {sigma}_(kk)=( {lambda} +2 mu ) {varepsilon}_(kk)
+上の行の条件	真	s_(ij)= {sigma}_(ij)-((1)/(3)) {sigma}_(kk) @cdiff(ij) ; s_(ii)=0
+上の行の条件	偽	s_(ij)= {sigma}_(ij)- {sigma}_(kk) @cdiff(ij) ; s_(ii)=0
+上の行の条件	真	I_(ij)=m(r_(k)r_(k) @cdiff(ij) -r_(i)r_(j)) ; I_(ii)=2mr_(k)r_(k)
+上の行の条件	偽	I_(ij)=m(r_(k)r_(k) @cdiff(ij) -r_(i)r_(j)) ; I_(ii)=3mr_(k)r_(k)
+上の行の条件	真	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; F_(mu nu)=-F_(nu mu)
+上の行の条件	偽	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; F_(mu nu)=F_(nu mu)
+上の行の条件	真	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; @diff(lambda) F_(mu nu)+ @diff(mu) F_(nu {lambda})+ @diff(nu) F_({lambda} mu)=0
+上の行の条件	偽	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; @diff(lambda) F_(mu nu)+ @diff(mu) F_(nu {lambda})- @diff(nu) F_({lambda} mu)=0
+上の行の条件	真	F_(mu nu)=-F_(nu mu) ; @bdiff(mu) F^(mu nu)=((1)/(sqrt(abs(g)))) @diff(mu) ( sqrt(abs(g))F^(mu nu))
+上の行の条件	真	V_(i)=g_(ij)V^(j) ; V^(i)=g^(ij)V_(j)
+上の行の条件	真	e_(ij)=((1)/(2))(((∂u_(i))/(∂x_(j)))+((∂u_(j))/(∂x_(i)))) ; e_(kk)=((∂u_(k))/(∂x_(k)))
+上の行の条件	真	{omega}_(ij)=((1)/(2))( @diff(i) u_(j)- @diff(j) u_(i)) ; {omega}_(ij)=- {omega}_(ji)
+上の行の条件	真	R^(T)R=I ; B=RAR^(T) ; @tr B= @tr A
+上の行の条件	真	R_(ik)R_(jk)= @cdiff(ij) ; B_(ij)=R_(ik)R_(jl)A_(kl) ; B_(ii)=A_(ii)
+上の行の条件	真	T^(mu nu)=( rho +p)u^(mu)u^(nu)+pg^(mu nu) ; T^(mu nu)=T^(nu mu)
+上の行の条件	真	{omega} =((1)/(2)) {omega}_(ij)dx^(i)∧dx^(j) ; d {omega} =((1)/(2)) @diff(k) {omega}_(ij) dx^(k)∧dx^(i)∧dx^(j)
+上の行の条件	真	@bdiff(i) X_(j)+ @bdiff(j) X_(i)=0 ; @bdiff(i) X^(i)=0
+上の行の条件	真	S_(ij)=S_(ji) ; A_(ij)=-A_(ji) ; S^(ij)A_(ij)=0
+上の行の条件	真	R_(ijkl)=K(g_(ik)g_(jl)-g_(il)g_(jk)) ; R=n(n-1)K
+上の行の条件	真	w_(i)=-((1)/(2)) {varepsilon}_(ijk)W_(jk) ; W_(ij)=-W_(ji) ; W_(ij)=- {varepsilon}_(ijk)w_(k)
+上の行の条件	偽	w_(i)=-((1)/(2)) {varepsilon}_(ijk)W_(jk) ; W_(ij)=-W_(ji) ; W_(ij)= {varepsilon}_(ijk)w_(k)
+上の行の条件	真	P_(ij)= @cdiff(ij) -n_(i)n_(j) ; n_(i)n_(i)=1 ; P_(ij)P_(jk)=P_(ik)
+上の行の条件	偽	P_(ij)= @cdiff(ij) -n_(i)n_(j) ; n_(i)n_(i)=1 ; P_(ij)P_(jk)= @cdiff(ik)
+上の行の条件	真	n_(i)n_(i)=1 ; P_(ij)= @cdiff(ij) -n_(i)n_(j) ; P_(ii)=2
+上の行の条件	真	n_(i)n_(i)=1 ; P_(ij)= @cdiff(ij) -n_(i)n_(j) ; P_(ij)n_(j)=0
+上の行の条件	偽	A_(ij)=A_(ji) ; B_(ij)=B_(ji) ; A_(ij)B_(jk)-B_(ij)A_(jk)=0
+上の行の条件	真	@diff(i) v_(i)=0 ; @diff(i) (v_(i)v_(j))=v_(i) @diff(i) v_(j)
+上の行の条件	真	{sigma}_(ij)=-p @cdiff(ij) + mu ( @diff(i) v_(j)+ @diff(j) v_(i)) ; @diff(i) v_(i)=0 ; @diff(j) {sigma}_(ij)=- @diff(i) p+ mu @diff(j) @diff(j) v_(i)
+上の行の条件	偽	{sigma}_(ij)=-p @cdiff(ij) + mu ( @diff(i) v_(j)+ @diff(j) v_(i)) ; @diff(i) v_(i)=0 ; @diff(j) {sigma}_(ij)=- @diff(i) p+2 mu @diff(j) @diff(j) v_(i)
+上の行の条件	真	{sigma}_(ij)= {lambda} {varepsilon}_(kk) @cdiff(ij) +2 mu {varepsilon}_(ij) ; {varepsilon}_(ij)=((1)/(2 mu))( {sigma}_(ij)-(({lambda})/(3 {lambda} +2 mu)) {sigma}_(kk) @cdiff(ij) )
+上の行の条件	偽	{sigma}_(ij)= {lambda} {varepsilon}_(kk) @cdiff(ij) +2 mu {varepsilon}_(ij) ; {varepsilon}_(ij)=((1)/(2 mu))( {sigma}_(ij)- {lambda} {sigma}_(kk) @cdiff(ij) )
+上の行の条件	真	{sigma}_(ij)= {lambda} {varepsilon}_(kk) @cdiff(ij) +2 mu {varepsilon}_(ij) ; ((1)/(2)) {sigma}_(ij) {varepsilon}_(ij)=(({lambda})/(2)) {varepsilon}_(kk)^(2)+ mu {varepsilon}_(ij) {varepsilon}_(ij)
+上の行の条件	真	s_(ij)= {sigma}_(ij)-((1)/(3)) {sigma}_(kk) @cdiff(ij) ; s_(ij)s_(ij)= {sigma}_(ij) {sigma}_(ij)-((1)/(3)) {sigma}_(kk)^(2)
+上の行の条件	真	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; A'_(mu)= {A_mu} + @diff(mu) {chi} ; F'_(mu nu)= @diff(mu) A'_(nu)- @diff(nu) A'_(mu) ; F'_(mu nu)=F_(mu nu)
+上の行の条件	真	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; @diff(mu) @diff(nu) F^(mu nu)=0
+上の行の条件	真	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; @diff(mu) A^(mu)=0 ; @diff(mu) F^(mu nu)= @diff(mu) ∂^(mu)A^(nu)
+上の行の条件	偽	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; @diff(mu) F^(mu nu)= @diff(mu) ∂^(mu)A^(nu)
+上の行の条件	真	A_(ij)=A_(ji) ; {varepsilon}_(ijk)A_(jk)=0
+上の行の条件	真	{varepsilon}_(ijk)A_(jk)=0 ; A_(ij)=A_(ji)
+上の行の条件	真	@det (AB)= @det A @det B ; @det A=((1)/(6)) {varepsilon}_(ijk) {varepsilon}_(lmn)A_(il)A_(jm)A_(kn)
+上の行の条件	真	D_(ij)=((1)/(2))( @diff(i) v_(j)+ @diff(j) v_(i)) ; W_(ij)=((1)/(2))( @diff(i) v_(j)- @diff(j) v_(i)) ; @diff(i) v_(j)=D_(ij)+W_(ij)
+上の行の条件	偽	D_(ij)=((1)/(2))( @diff(i) v_(j)+ @diff(j) v_(i)) ; W_(ij)=((1)/(2))( @diff(i) v_(j)- @diff(j) v_(i)) ; @diff(i) v_(j)=D_(ij)-W_(ij)
+上の行の条件	真	D_(ij)=((1)/(2))( @diff(i) v_(j)+ @diff(j) v_(i)) ; W_(ij)=((1)/(2))( @diff(i) v_(j)- @diff(j) v_(i)) ; D_(ij)W_(ij)=0
+上の行の条件	真	e_(ij)=((1+ nu)/(E)) {sigma}_(ij)-((nu)/(E)) {sigma}_(kk) @cdiff(ij) ; e_(kk)=((1-2 nu)/(E)) {sigma}_(kk)
+上の行の条件	偽	e_(ij)=((1+ nu)/(E)) {sigma}_(ij)-((nu)/(E)) {sigma}_(kk) @cdiff(ij) ; e_(kk)=((1+2 nu)/(E)) {sigma}_(kk)
+上の行の条件	真	e_(ij)=((1)/(2))(u_(i,j)+u_(j,i)) ; e_(ij,kl)+e_(kl,ij)-e_(ik,jl)-e_(jl,ik)=0
+上の行の条件	偽	e_(ij)=((1)/(2))(u_(i,j)+u_(j,i)) ; e_(ij,kl)+e_(kl,ij)+e_(ik,jl)+e_(jl,ik)=0
+上の行の条件	真	J_2=((1)/(2))s_(ij)s_(ij) ; s_(ij)= {sigma}_(ij)-((1)/(3)) {sigma}_(kk) @cdiff(ij) ; J_2=((1)/(2)) {sigma}_(ij) {sigma}_(ij)-((1)/(6)) {sigma}_(kk)^(2)
+上の行の条件	偽	J_2=((1)/(2))s_(ij)s_(ij) ; s_(ij)= {sigma}_(ij)-((1)/(3)) {sigma}_(kk) @cdiff(ij) ; J_2=((1)/(2)) {sigma}_(ij) {sigma}_(ij)
+上の行の条件	真	T^(mu nu)=( rho +p)u^(mu)u^(nu)+p {eta} ^(mu nu) ; {u_mu} u^(mu)=-1 ; T^(mu nu) {u_nu} =- rho u^(mu)
+上の行の条件	偽	T^(mu nu)=( rho +p)u^(mu)u^(nu)+p {eta} ^(mu nu) ; {u_mu} u^(mu)=-1 ; T^(mu nu) {u_nu} = rho u^(mu)
+上の行の条件	真	T^(mu nu)=( rho +p)u^(mu)u^(nu)+p {eta} ^(mu nu) ; {u_mu} u^(mu)=-1 ; T^(mu)_(mu)=3p- rho
+上の行の条件	真	F_(mu nu)=-F_(nu mu) ; F_(mu nu)u^(mu)u^(nu)=0
+上の行の条件	真	{u_mu} u^(mu)=-1 ; u^(mu) @diff(nu) {u_mu} =0
+上の行の条件	真	h_(mu nu)= {eta}_(mu nu)+ {u_mu} {u_nu} ; {u_mu} u^(mu)=-1 ; h_(mu nu)u^(nu)=0
+上の行の条件	偽	h_(mu nu)= {eta}_(mu nu)- {u_mu} {u_nu} ; {u_mu} u^(mu)=-1 ; h_(mu nu)u^(nu)=0
+上の行の条件	真	T_(mu nu)=F_(mu {alpha}) {F_nu} ()^({alpha})-((1)/(4)) {eta}_(mu nu)F_({alpha} {beta})F^({alpha} {beta}) ; T^(mu)_(mu)=0
+上の行の条件	偽	T_(mu nu)=F_(mu {alpha}) {F_nu} ()^({alpha})-((1)/(2)) {eta}_(mu nu)F_({alpha} {beta})F^({alpha} {beta}) ; T^(mu)_(mu)=0
+上の行の条件	真	R_(ij)=R_(ji) ; R_(ij)-R_(ji)=0
+上の行の条件	真	@bdiff(i) X_(j)+ @bdiff(j) X_(i)=0 ; X^(i)X^(j) @bdiff(i) X_(j)=0
+上の行の条件	真	T(X,Y)= @bdiff(X) Y- @bdiff(Y) X-[X,Y] ; T(X,Y)=0
+上の行の条件	真	{vec_t} = sigma {vec_n} ; t_(i)= {sigma}_(ij)n_(j)
+上の行の条件	真	t_(i)= {sigma}_(ij)n_(j) ; t_(i)n_(i)= {sigma}_(ij)n_(i)n_(j)
+上の行の条件	偽	t_(i)= {sigma}_(ij)n_(j) ; t_(i)n_(i)= {sigma}_(ii)
+上の行の条件	真	g_(xx)=((1)/(y^(2))) ; g_(yy)=((1)/(y^(2))) ; K=-1
+上の行の条件	偽	g_(xx)=((1)/(y^(2))) ; g_(yy)=((1)/(y^(2))) ; K=1
+上の行の条件	真	g_(uu)=1 ; g_(vv)= cosh ^(2)u ; K=-1
+上の行の条件	真	r(u,v)=(f(u) cos v,f(u) sin v,u) ; r_(u)*r_(v)=0
+上の行の条件	真	T=T_(i)^(i) ; T=g_(ij)T^(ij)
+上の行の条件	真	W_(ij)= @bdiff(i) V_(j)- @bdiff(j) V_(i) ; W_(ij)= @diff(i) V_(j)- @diff(j) V_(i)
+上の行の条件	真	{cal_L}_(X)g=0 ; @bdiff(i) X^(i)=0
+上の行の条件	真	{omega}_(i)=((1)/(2)) {varepsilon}_(ijk) {Omega}_(jk) ; {Omega}_(ij)=- {Omega}_(ji) ; {Omega}_(ij)= {varepsilon}_(ijk) {omega}_(k)
+上の行の条件	真	r_(i)=x_(i) ; @diff(i) (x_(j)x_(j))=2x_(i)
+公式でない行	次元	⋆⋆ {omega} = {omega}
+公式でない行	条件	@falling(@diff(i) F_(jk),[ijk]) =0
+公式でない行	条件	x''^(i)+ {Gamma}_(jk)^(i)x'^(j)x'^(k)=0
+公式でない行	条件	@diff(i) {sigma}_(ij)+f_(j)=0
+公式でない行	条件	{sigma}_(ij) {varepsilon}_(ij)= {lambda} {varepsilon}_(kk)^(2)+2 mu {varepsilon}_(ij) {varepsilon}_(ij)
+公式でない行	次元	{alpha} ∧ {alpha} =0
+公式でない行	条件	T_(ij)=T_(ji)
+公式でない行	条件	@bdiff(i) X_(j)+ @bdiff(j) X_(i)=0
+公式でない行	条件	C_(ij)=A_(ik)B_(kj)
+公式でない行	条件	R_(ij)= {lambda} g_(ij)
+公式でない行	条件	d {omega} =0
+公式でない行	条件	@diff(mu) F^(mu nu)=J^(nu)
+公式でない行	条件	{sigma}_(ij)= {lambda} {varepsilon}_(kk) @cdiff(ij) +2 mu {varepsilon}_(ij)
+公式でない行	条件	@bdiff(X) X=0
+公式でない行	条件	{cal_L}_(X)g=0
+公式でない行	条件	R_(mu nu)-((1)/(2))Rg_(mu nu)=8 pi T_(mu nu)
+公式でない行	条件	F=dA
+公式でない行	条件	a_(mn)=a_(m)a_(n)
+公式でない行	条件	{varepsilon}_(ijk)A_(jk)=0
+公式でない行	条件	@bdiff(mu) (R^(mu nu)-g^(mu nu)R)=0
+公式でない行	条件	ds^(2)=dx^(2)+dy^(2) ; @bdiff(i) X_(j)+ @bdiff(j) X_(i)=0
+場の演算	真	@falling({vec_a} × {vec_b},i) = {varepsilon}_(ijk)a_(j)b_(k)
+場の演算	偽	@falling({vec_a} × {vec_b},i) = {varepsilon}_(ijk)a_(k)b_(j)
+場の演算	真	@falling(u⊗v,ij) =u_(i)v_(j)
+場の演算	偽	@falling(u⊗v,ij) =u_(j)v_(i)
+場の演算	真	A_(ij)B_(jk)= @falling(AB,ik)
+場の演算	偽	A_(ij)B_(jk)= @falling(BA,ik)
+場の演算	真	@falling({cal_L}_(X)g,ij) = @bdiff(i) X_(j)+ @bdiff(j) X_(i)
+場の演算	偽	@falling({cal_L}_(X)g,ij) = @bdiff(i) X_(j)- @bdiff(j) X_(i)
+場の演算	真	[X,Y]^(i)=X^(j) @diff(j) Y^(i)-Y^(j) @diff(j) X^(i)
+場の演算	偽	[X,Y]^(i)=X^(j) @diff(j) Y^(i)+Y^(j) @diff(j) X^(i)
+場の演算	真	{cal_L}_(X)Y=[X,Y]
+場の演算	偽	{cal_L}_(X)Y=[Y,X]
+場の演算	真	@bdiff(X) Y- @bdiff(Y) X=[X,Y]
+場の演算	偽	@bdiff(X) Y- @bdiff(Y) X=[Y,X]
+場の演算	真	X(f)=X^(i) @diff(i) f
+場の演算	真	@falling(@rot v,i) = {varepsilon}_(ijk) @diff(j) v_(k)
+場の演算	偽	@falling(@rot v,i) = {varepsilon}_(ijk) @diff(k) v_(j)
+場の演算	真	@falling(@bdiff(i) @bdiff(j),[ij]) f=0
+場の演算	真	{cal_L}_(X)g_(ij)=X^(k) @diff(k) g_(ij)+g_(kj) @diff(i) X^(k)+g_(ik) @diff(j) X^(k)
+場の演算	真	{cal_L}_([X,Y])=[ {cal_L}_(X), {cal_L}_(Y)]
+場の演算	真	g( @bdiff(X) Y,Z)+g(Y, @bdiff(X) Z)=X(g(Y,Z))
+場の演算	真	@bdiff(X) (fY)=X(f)Y+f @bdiff(X) Y
+場の演算	真	@bdiff(fX) Y=f @bdiff(X) Y
+場の演算	真	R(X,Y)Z= @bdiff(X) @bdiff(Y) Z- @bdiff(Y) @bdiff(X) Z- @bdiff([X,Y]) Z
+場の演算	真	R(X,Y)Z+R(Y,Z)X+R(Z,X)Y=0
+場の演算	真	g(R(X,Y)Z,W)=-g(R(X,Y)W,Z)
+場の演算	真	[X,[Y,Z]]+[Y,[Z,X]]+[Z,[X,Y]]=0
+場の演算	真	[fX,Y]=f[X,Y]-Y(f)X
+場の演算	真	@dot(@bdiff(X) Y,Z) + @dot(Y,@bdiff(X) Z) =X @dot(Y,Z)
+場の演算	真	[X,Y]f=X(Yf)-Y(Xf)
+場の演算	真	{cal_L}_(X)(fY)=X(f)Y+f {cal_L}_(X)Y
+場の演算	真	{cal_L}_(X)f=X(f)
+場の演算	真	{cal_L}_(X)f=df(X)
+場の演算	真	( {cal_L}_(X)g)(Y,Z)=g( @bdiff(Y) X,Z)+g(Y, @bdiff(Z) X)
+場の演算	真	@lap f= @backdiff(i) @bdiff(i) f
+場の演算	真	( @bdiff(X) Y)^(k)=X^(i) @diff(i) Y^(k)+ {Gamma}_(ij)^(k)X^(i)Y^(j)
+場の演算	真	@falling(A⊗B,ijkl) =A_(ij)B_(kl)
+場の演算	真	[ {cal_L}_(X),d]=0
+場の演算	真	@lap f= @div ( @grad f)
+場の演算	真	@lap f=((1)/(sqrt(abs(g)))) @diff(i) ( sqrt(abs(g))g^(ij) @diff(j) f)
+場の演算	真	{cal_L}_(X)(T(Y))=( {cal_L}_(X)T)(Y)+T( {cal_L}_(X)Y)
+場の演算	真	( {cal_L}_(X)Y)^(i)=X^(j) @diff(j) Y^(i)-Y^(j) @diff(j) X^(i)
+場の演算	真	@bdiff(X) (g(Y,Z))=g( @bdiff(X) Y,Z)+g(Y, @bdiff(X) Z)
+場の演算	偽	g( @bdiff(X) Y,Z)=g(Y, @bdiff(X) Z)
+場の演算	真	2g( @bdiff(X) Y,Z)=X(g(Y,Z))+Y(g(Z,X))-Z(g(X,Y))+g([X,Y],Z)-g([Y,Z],X)+g([Z,X],Y)
+場の演算	偽	2g( @bdiff(X) Y,Z)=X(g(Y,Z))+Y(g(Z,X))+Z(g(X,Y))+g([X,Y],Z)-g([Y,Z],X)+g([Z,X],Y)
+場の演算	真	@falling(A+A^(T),ij) =A_(ij)+A_(ji)
+場の演算	偽	@falling(A+A^(T),ij) =2A_(ij)
+場の演算	真	@falling(ABC,il) =A_(ij)B_(jk)C_(kl)
+場の演算	偽	@falling(ABC,il) =A_(ij)C_(jk)B_(kl)
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(theta theta)^(r)=-r
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {Gamma}_(r theta)^(theta)=((1)/(r))
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; R=0
+座標の計量	真	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R=2
+座標の計量	偽	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R=1
+座標の計量	真	ds^(2)=a^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; R=((2)/(a^(2)))
+座標の計量	真	ds^(2)=a^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; K=((1)/(a^(2)))
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; K=-1
+座標の計量	偽	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; K=1
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R=-2
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; {Gamma}_(xy)^(x)=-((1)/(y))
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R_(ij)=-g_(ij)
+座標の計量	偽	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R_(ij)=g_(ij)
+座標の計量	真	ds^(2)=((4(dx^(2)+dy^(2)))/((1-x^(2)-y^(2))^(2))) ; K=-1
+座標の計量	偽	ds^(2)=((4(dx^(2)+dy^(2)))/((1-x^(2)-y^(2))^(2))) ; K=-4
+座標の計量	真	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(phi theta phi)^(theta)= sin ^(2) theta
+座標の計量	偽	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(phi theta phi)^(theta)=- sin ^(2) theta
+座標の計量	真	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; R_(phi phi)= sin ^(2) theta
+座標の計量	真	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)=0
+座標の計量	偽	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)=g_(mu nu)
+座標の計量	真	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R=0
+座標の計量	真	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(tt)^(r)=((M)/(r^(2)))(1-((2M)/(r)))
+座標の計量	偽	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(tt)^(r)=((M)/(r^(2)))
+座標の計量	真	ds^(2)=-(1-((r_(s))/(r)))dt^(2)+(1-((r_(s))/(r)))^(-1)dr^(2)+r^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; R_(mu nu)=0
+座標の計量	真	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu rho sigma)R^(mu nu rho sigma)=((48M^(2))/(r^(6)))
+座標の計量	偽	ds^(2)=-(1-((2M)/(r)))dt^(2)+((dr^(2))/(1-((2M)/(r))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu rho sigma)R^(mu nu rho sigma)=((12M^(2))/(r^(6)))
+座標の計量	真	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(-y,x) ; @bdiff(i) X_(j)+ @bdiff(j) X_(i)=0
+座標の計量	偽	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(x,y) ; @bdiff(i) X_(j)+ @bdiff(j) X_(i)=0
+座標の計量	真	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(-y,x) ; {cal_L}_(X)g=0
+座標の計量	偽	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(x,y) ; {cal_L}_(X)g=0
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x,y) ; {cal_L}_(X)g=0
+座標の計量	偽	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(0,1) ; {cal_L}_(X)g=0
+座標の計量	真	ds^(2)=-A(r)dt^(2)+B(r)dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(tr)^(t)=((A'(r))/(2A(r)))
+座標の計量	偽	ds^(2)=-A(r)dt^(2)+B(r)dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(tr)^(t)=((A'(r))/(A(r)))
+座標の計量	真	ds^(2)=-A(r)dt^(2)+B(r)dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(theta theta)^(r)=-((r)/(B(r)))
+座標の計量	偽	ds^(2)=-A(r)dt^(2)+B(r)dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; {Gamma}_(tr)^(t)=0
+座標の計量	真	ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=-((f''(r))/(f(r)))
+座標の計量	偽	ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=((f''(r))/(f(r)))
+座標の計量	偽	ds^(2)=dr^(2)+f(r)^(2)d theta ^(2) ; K=0
+座標の計量	真	ds^(2)=E(u,v)du^(2)+G(u,v)dv^(2) ; {Gamma}_(uu)^(u)=((E_(u))/(2E))
+座標の計量	真	ds^(2)=e^(2 phi (x,y))(dx^(2)+dy^(2)) ; K=-e^(-2 phi)( {phi}_(xx)+ {phi}_(yy))
+座標の計量	真	ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; R_(tt)=-((3a''(t))/(a(t)))
+座標の計量	偽	ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; R_(tt)=((3a''(t))/(a(t)))
+座標の計量	偽	ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; R_(tt)=0
+座標の計量	真	ds^(2)=-dt^(2)+a(t)^(2)(dx^(2)+dy^(2)+dz^(2)) ; {Gamma}_(xx)^(t)=a(t)a'(t)
+座標の計量	真	ds^(2)=a^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; R_(ij)=((1)/(a^(2)))g_(ij)
+座標の計量	偽	ds^(2)=a^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; R_(ij)=a^(2)g_(ij)
+座標の計量	真	g= ⟦1,0;0,r^(2)⟧ ; {Gamma}_(theta theta)^(r)=-r
+座標の計量	真	g_(rr)=1 ; g_(theta theta)=r^(2) ; g_(r theta)=0 ; {Gamma}_(theta theta)^(r)=-r
+座標の計量	真	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; {cal_L}_(@diff(phi))g=0
+座標の計量	真	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; V( theta , phi )=(0,1) ; {cal_L}_(V)g=0
+座標の計量	真	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; V( theta , phi )=( sin phi , cot theta cos phi ) ; @bdiff(i) V_(j)+ @bdiff(j) V_(i)=0
+座標の計量	偽	ds^(2)=d theta ^(2)+ sin ^(2) theta d phi ^(2) ; V( theta , phi )=(1,0) ; {cal_L}_(V)g=0
+座標の計量	真	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(x,y) ; {cal_L}_(X)g=2g
+座標の計量	偽	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(x,y) ; {cal_L}_(X)g=g
+座標の計量	真	ds^(2)=dx^(2)+dy^(2) ; X(x,y)=(-y,x) ; @falling({cal_L}_(X)g,ij) =0
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R_1212=-((1)/(y^(4)))
+座標の計量	偽	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R_1212=((1)/(y^(4)))
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R_(ijkl)=-(g_(ik)g_(jl)-g_(il)g_(jk))
+座標の計量	偽	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; R_(ijkl)=g_(ik)g_(jl)-g_(il)g_(jk)
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; @bdiff(k) R_(ij)=0
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @lap f=f_(rr)+((1)/(r))f_(r)+((1)/(r^(2)))f_(theta theta)
+座標の計量	偽	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @lap f=f_(rr)+((1)/(r^(2)))f_(theta theta)
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) V^(i)= @diff(i) V^(i)+((1)/(r))V^(r)
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(k) g_(ij)=0
+座標の計量	真	ds^(2)=du^(2)+G(u,v)dv^(2) ; K=-((1)/(sqrt(G))) @diff(u) @diff(u) sqrt(G)
+座標の計量	偽	ds^(2)=du^(2)+G(u,v)dv^(2) ; K=((1)/(sqrt(G))) @diff(u) @diff(u) sqrt(G)
+座標の計量	真	ds^(2)=E(u,v)du^(2)+G(u,v)dv^(2) ; K=-((1)/(2 sqrt(EG)))( @diff(u) (((G_(u))/(sqrt(EG))))+ @diff(v) (((E_(v))/(sqrt(EG)))))
+座標の計量	偽	ds^(2)=E(u,v)du^(2)+G(u,v)dv^(2) ; K=-((1)/(2 sqrt(EG)))( @diff(u) (((E_(u))/(sqrt(EG))))+ @diff(v) (((G_(v))/(sqrt(EG)))))
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) V^(i)=((1)/(r)) @diff(r) (rV^(r))+ @diff(theta) V^(theta)
+座標の計量	偽	ds^(2)=dr^(2)+r^(2)d theta ^(2) ; @bdiff(i) V^(i)= @diff(r) V^(r)+ @diff(theta) V^(theta)
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; sqrt(abs(g))=r^(2) sin theta
+座標の計量	偽	ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; sqrt(abs(g))=r sin theta
+座標の計量	真	ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; @lap f=((1)/(r^(2))) @diff(r) (r^(2)f_(r))+((1)/(r^(2) sin theta)) @diff(theta) ( sin theta {f_theta} )+((1)/(r^(2) sin ^(2) theta))f_(phi phi)
+座標の計量	偽	ds^(2)=dr^(2)+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; @lap f=((1)/(r^(2))) @diff(r) (r^(2)f_(r))+((1)/(r^(2)))f_(theta theta)+((1)/(r^(2) sin ^(2) theta))f_(phi phi)
+座標の計量	真	ds^(2)=-f(r)dt^(2)+((dr^(2))/(f(r)))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R=-f''(r)-((4f'(r))/(r))+((2(1-f(r)))/(r^(2)))
+座標の計量	偽	ds^(2)=-f(r)dt^(2)+((dr^(2))/(f(r)))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R=-f''(r)-((2f'(r))/(r))+((2(1-f(r)))/(r^(2)))
+座標の計量	真	ds^(2)=-(1-(({Lambda} r^(2))/(3)))dt^(2)+((dr^(2))/(1-(({Lambda} r^(2))/(3))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)= {Lambda} g_(mu nu)
+座標の計量	偽	ds^(2)=-(1-(({Lambda} r^(2))/(3)))dt^(2)+((dr^(2))/(1-(({Lambda} r^(2))/(3))))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2) ; R_(mu nu)=- {Lambda} g_(mu nu)
+座標の計量	真	ds^(2)=-dt^(2)+a(t)^(2)(((dr^(2))/(1-kr^(2)))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2)) ; R=6(((a''(t))/(a(t)))+((a'(t)^(2)+k)/(a(t)^(2))))
+座標の計量	偽	ds^(2)=-dt^(2)+a(t)^(2)(((dr^(2))/(1-kr^(2)))+r^(2)d theta ^(2)+r^(2) sin ^(2) theta d phi ^(2)) ; R=6(((a''(t))/(a(t)))+((a'(t)^(2))/(a(t)^(2))))
+座標の計量	真	ds^(2)=R^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; K=((1)/(R^(2)))
+座標の計量	偽	ds^(2)=R^(2)(d theta ^(2)+ sin ^(2) theta d phi ^(2)) ; K=((1)/(R))
+座標の計量	真	ds^(2)=(R+a cos v)^(2)du^(2)+a^(2)dv^(2) ; K=((cos v)/(a(R+a cos v)))
+座標の計量	偽	ds^(2)=(R+a cos v)^(2)du^(2)+a^(2)dv^(2) ; K=((sin v)/(a(R+a cos v)))
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x^(2)-y^(2),2xy) ; {cal_L}_(X)g=0
+座標の計量	偽	ds^(2)=((dx^(2)+dy^(2))/(y^(2))) ; X(x,y)=(x^(2)+y^(2),2xy) ; {cal_L}_(X)g=0
+座標の計量	真	ds^(2)=((dx^(2)+dy^(2)+dz^(2))/(z^(2))) ; R_(ij)=-2g_(ij)
+座標の計量	真	ds^(2)=((a^(2)(dx^(2)+dy^(2)))/(y^(2))) ; K=-((1)/(a^(2)))
+微分形式	真	d(d {omega} )=0
+微分形式	真	d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} +(-1)^(p) {alpha} ∧d {beta}
+微分形式	偽	d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} -(-1)^(p) {alpha} ∧d {beta}
+微分形式	真	{cal_L}_(X) {omega} =d( {iota}_(X) {omega} )+ {iota}_(X)(d {omega} )
+微分形式	偽	{cal_L}_(X) {omega} =d( {iota}_(X) {omega} )- {iota}_(X)(d {omega} )
+微分形式	真	{cal_L}_(X)=d {iota_X} + {iota}_(X)d
+微分形式	偽	{cal_L}_(X)=d {iota_X} - {iota}_(X)d
+微分形式	真	{cal_L}_(X)d {omega} =d {cal_L}_(X) {omega}
+微分形式	真	{iota}_(X) {iota}_(X) {omega} =0
+微分形式	真	{iota}_(X) {iota}_(Y) {omega} =- {iota}_(Y) {iota}_(X) {omega}
+微分形式	偽	{iota}_(X) {iota}_(Y) {omega} = {iota}_(Y) {iota}_(X) {omega}
+微分形式	真	F^(∗)(d {omega} )=d(F^(∗) {omega} )
+微分形式	真	F^(∗)( {alpha} ∧ {beta} )=F^(∗) {alpha} ∧F^(∗) {beta}
+微分形式	真	(G∘F)^(∗) {omega} =F^(∗)(G^(∗) {omega} )
+微分形式	偽	(G∘F)^(∗) {omega} =G^(∗)(F^(∗) {omega} )
+微分形式	真	{omega} =x dy∧dz+y dz∧dx+z dx∧dy ; d {omega} =3 dx∧dy∧dz
+微分形式	偽	{omega} =x dy∧dz+y dz∧dx+z dx∧dy ; d {omega} =dx∧dy∧dz
+微分形式	真	{omega} =x dy∧dz+y dz∧dx+z dx∧dy ; X(x,y,z)=(y,z,x) ; {cal_L}_(X) {omega} =d( {iota}_(X) {omega} )+ {iota}_(X)d {omega}
+微分形式	真	⋆(dx∧dy)=dz
+微分形式	偽	⋆(dx∧dy)=-dz
+微分形式	真	⋆dx=dy∧dz
+微分形式	真	d {omega} (X,Y)=X( {omega} (Y))-Y( {omega} (X))- {omega} ([X,Y])
+微分形式	偽	d {omega} (X,Y)=X( {omega} (Y))-Y( {omega} (X))+ {omega} ([X,Y])
+微分形式	真	x=r cos theta ; y=r sin theta ; dx∧dy=r dr∧d theta
+微分形式	偽	x=r cos theta ; y=r sin theta ; dx∧dy=dr∧d theta
+微分形式	真	@intset((x,y),(x,y)∈M; {form})(d {omega}) = @intset((x,y),(x,y)∈∂(M); {form})({omega})
+微分形式	偽	@intset((x,y),(x,y)∈M; {form})(d {omega}) =- @intset((x,y),(x,y)∈∂(M); {form})({omega})
+微分形式	真	F=dA ; dF=0
+微分形式	真	{iota}_([X,Y])=[ {cal_L}_(X), {iota_Y} ]
+微分形式	真	{i_X} {omega} (Y)= {omega} (X,Y)
+微分形式	真	( {iota}_(X) {omega} )(Y)= {omega} (X,Y)
+微分形式	真	X⌟( {alpha} ∧ {beta} )=(X⌟ {alpha} )∧ {beta} +(-1)^(p) {alpha} ∧(X⌟ {beta} )
+微分形式	真	{iota}_(X)( {alpha} ∧ {beta} )=( {iota}_(X) {alpha} )∧ {beta} +(-1)^(p) {alpha} ∧( {iota}_(X) {beta} )
+微分形式	真	{iota}_(X)( {alpha} ∧ {beta} )= {iota}_(X) {alpha} ∧ {beta} +(-1)^(@deg {alpha}) {alpha} ∧ {iota}_(X) {beta}
+微分形式	真	d(f {omega} )=df∧ {omega} +f d {omega}
+微分形式	真	d (f {omega} )= d f∧ {omega} +f d {omega}
+微分形式	真	⋆⋆ {omega} =(-1)^(p(n-p)) {omega}
+微分形式	真	{alpha} ∧⋆ {beta} = {beta} ∧⋆ {alpha}
+微分形式	真	{alpha} ∧ {beta} =(-1)^(pq) {beta} ∧ {alpha}
+微分形式	真	{alpha} ∈ {Omega} ^(p)(M) ; d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} +(-1)^(p) {alpha} ∧d {beta}
+微分形式	真	{omega} = {omega}_(i)dx^(i) ; d {omega} = @diff(j) {omega}_(i) dx^(j)∧dx^(i)
+微分形式	真	dx^(i)∧dx^(j)=-dx^(j)∧dx^(i)
+微分形式	真	F^(∗)(f {omega} )=(f∘F)F^(∗) {omega}
+微分形式	真	@falling(d {omega},ij) = @diff(i) {omega}_(j)- @diff(j) {omega}_(i)
+微分形式	真	d {omega} =0 ; {cal_L}_(X) {omega} =d( {iota}_(X) {omega} )
+微分形式	真	{cal_L}_(X)( {alpha} ∧ {beta} )= {cal_L}_(X) {alpha} ∧ {beta} + {alpha} ∧ {cal_L}_(X) {beta}
+微分形式	真	{cal_L}_(fX) {omega} =f {cal_L}_(X) {omega} +df∧ {iota}_(X) {omega}
+微分形式	真	∂M=∅ ; @intset((x,y),(x,y)∈M; {form})(d {omega}) =0
+微分形式	真	@intset((x,y),(x,y)∈M; {form})(d {alpha} ∧ {beta}) = @intset((x,y),(x,y)∈∂(M); {form})({alpha} ∧ {beta}) -(-1)^(p) @intset((x,y),(x,y)∈M; {form})({alpha} ∧d {beta})
+微分形式	真	F=dA ; F=dA+d(df)
+微分形式	真	F=dA+A∧A ; dF+A∧F-F∧A=0
+微分形式	真	d( {alpha} ∧d {beta} )=d {alpha} ∧d {beta}
+微分形式	偽	d( {alpha} ∧d {beta} )= {alpha} ∧d {beta}
+微分形式	真	d {alpha} =0 ; d {beta} =0 ; d( {alpha} ∧ {beta} )=0
+微分形式	真	d {alpha} =0 ; d( {alpha} ∧ {beta} )=(-1)^(p) {alpha} ∧d {beta}
+微分形式	偽	d {alpha} =0 ; d( {alpha} ∧ {beta} )= {alpha} ∧d {beta}
+微分形式	真	theta =d {eta} ; d theta =0
+微分形式	真	{cal_L}_(X) {iota_X} = {iota}_(X) {cal_L}_(X)
+微分形式	真	d {cal_L}_(X)= {cal_L}_(X)d
+微分形式	真	phi ^(∗)∘d=d∘ phi ^(∗)
+微分形式	真	F^(∗)d=dF^(∗)
+微分形式	真	( {alpha} + {beta} )∧ {gamma} = {alpha} ∧ {gamma} + {beta} ∧ {gamma}
+微分形式	真	{iota}_(X)df=X(f)
+微分形式	真	( {alpha} ∧ {beta} )(X,Y)= {alpha} (X) {beta} (Y)- {alpha} (Y) {beta} (X)
+微分形式	偽	( {alpha} ∧ {beta} )(X,Y)= {alpha} (X) {beta} (Y)+ {alpha} (Y) {beta} (X)
+微分形式	真	d {omega} (X,Y,Z)=X {omega} (Y,Z)+Y {omega} (Z,X)+Z {omega} (X,Y)- {omega} ([X,Y],Z)- {omega} ([Y,Z],X)- {omega} ([Z,X],Y)
+微分形式	真	⋆d⋆df= @lap f
+微分形式	偽	⋆d⋆df=- @lap f
+微分形式	偽	{alpha} ∧ {beta} = {beta} ∧ {alpha}
+微分形式	真	@intset((x,y),(x,y)∈∂(M); {form})(f {omega}) = @intset((x,y),(x,y)∈M; {form})(df∧ {omega}) + @intset((x,y),(x,y)∈M; {form})(f d {omega})
+微分形式	真	@intset((x,y),(x,y)∈∂(M); {form})({omega}) = @intset((x,y),(x,y)∈M; {form})(d {omega})
+微分形式	真	({cal_L}_(X) {omega})_(i)=X^(j) @diff(j) {omega}_(i)+ {omega}_(j) @diff(i) X^(j)
+微分形式	偽	({cal_L}_(X) {omega})_(i)=X^(j) @diff(j) {omega}_(i)- {omega}_(j) @diff(i) X^(j)
+微分形式	真	@falling(d {omega},ij) = @bdiff(i) {omega}_(j)- @bdiff(j) {omega}_(i)
+微分形式	真	d( {iota}_(X) {omega} )= {cal_L}_(X) {omega} - {iota}_(X)d {omega}
+微分形式	真	{cal_L}_(X)(f {omega} )=X(f) {omega} +f {cal_L}_(X) {omega}
+微分形式	真	d( {alpha} ∧ {beta} ∧ {gamma} )=d {alpha} ∧ {beta} ∧ {gamma} +(-1)^(p) {alpha} ∧d {beta} ∧ {gamma} +(-1)^(p+q) {alpha} ∧ {beta} ∧d {gamma}
+微分形式	偽	d( {alpha} ∧ {beta} ∧ {gamma} )=d {alpha} ∧ {beta} ∧ {gamma} +(-1)^(p) {alpha} ∧d {beta} ∧ {gamma} +(-1)^(q) {alpha} ∧ {beta} ∧d {gamma}
+微分形式	真	{alpha} ∧⋆ {alpha} = @dot({alpha},{alpha}) ⋆1
+微分形式	真	{omega} =d theta ; {cal_L}_(X) {omega} =d( {iota}_(X) {omega} )
+微分形式	偽	d {omega} =0 ; {cal_L}_(X) {omega} =0
+微分形式	真	{omega} =df ; {omega} (X)=X(f)
+微分形式	真	F^(∗)( {iota}_(X) {omega} )=F^(∗)( {iota}_(X) {omega} )
+微分形式	真	@intset((x,y),(x,y)∈M; {form})({alpha} ∧d {beta}) = @intset((x,y),(x,y)∈M; {form})({alpha} ∧d {beta})
+微分形式	偽	F=dA+A∧A ; dF+A∧F+F∧A=0
+微分形式	偽	F=dA+A∧A ; dF=0
+微分形式	真	F=dA+A∧A ; d @tr (F∧F)=0
+微分形式	真	F=dA+A∧A ; @tr (F∧F)=d @tr (A∧dA+((2)/(3))A∧A∧A)
+微分形式	偽	F=dA+A∧A ; @tr (F∧F)=d @tr (A∧dA+((1)/(3))A∧A∧A)
+微分形式	真	{Omega} =d {omega} + {omega} ∧ {omega} ; d {Omega} = {Omega} ∧ {omega} - {omega} ∧ {Omega}
+微分形式	偽	{Omega} =d {omega} + {omega} ∧ {omega} ; d {Omega} = {omega} ∧ {Omega} - {Omega} ∧ {omega}
+微分形式	真	@tr (A∧B)=(-1)^(pq) @tr (B∧A)
+微分形式	偽	@tr (A∧B)= @tr (B∧A)
+微分形式	真	F=dA ; d(A∧F)=F∧F
+微分形式	真	d(⋆ {omega} )=0 ; d⋆ {omega} =0
+曲面	真	z=xy ; K(0,0)=-1
+曲面	真	h(x,y)=xy ; K=((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2))) ; K(0,0)=-1
+曲面	偽	h(x,y)=xy ; K=((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2))) ; K(0,0)=1
+曲面	真	h(x,y)=xy ; ((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2)))=-((1)/((1+x^(2)+y^(2))^(2)))
+曲面	偽	h(x,y)=xy ; ((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2)))=-((1)/(1+x^(2)+y^(2)))
+曲面	真	h(x,y)=xy ; K(h)=-((1)/((1+x^(2)+y^(2))^(2)))
+曲面	真	h(x,y)=xy ; K=-((1)/((1+x^(2)+y^(2))^(2)))
+曲面	偽	h(x,y)=xy ; K=((1)/((1+x^(2)+y^(2))^(2)))
+曲面	真	h(x,y)=xy ; H=-((xy)/((1+x^(2)+y^(2))^(3/2)))
+曲面	真	X(u,v)=((2+ cos v) cos u,(2+ cos v) sin u, sin v) ; K=((cos v)/(2+ cos v))
+曲面	偽	X(u,v)=((2+ cos v) cos u,(2+ cos v) sin u, sin v) ; K=((sin v)/(2+ cos v))
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; E=X_(u)*X_(u) ; F=X_(u)*X_(v) ; G=X_(v)*X_(v) ; G=1+u^(2)
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; X_(u)*X_(v)=0
+曲面	偽	X(u,v)=(u cos v,u sin v,v) ; X_(v)*X_(v)=u^(2)
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; n=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; X_(uu)*n=0
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; n=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; X_(uv)*n=-((1)/(sqrt(1+u^(2))))
+曲面	偽	X(u,v)=(u cos v,u sin v,v) ; n=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; X_(uv)*n=((1)/(1+u^(2)))
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; E=X_(u)*X_(u) ; F=X_(u)*X_(v) ; G=X_(v)*X_(v) ; n=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; L=X_(uu)*n ; M=X_(uv)*n ; N=X_(vv)*n ; ((LN-M^(2))/(EG-F^(2)))=-((1)/((1+u^(2))^(2)))
+曲面	偽	X(u,v)=(u cos v,u sin v,v) ; E=X_(u)*X_(u) ; F=X_(u)*X_(v) ; G=X_(v)*X_(v) ; n=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; L=X_(uu)*n ; M=X_(uv)*n ; N=X_(vv)*n ; ((LN-M^(2))/(EG-F^(2)))=((1)/((1+u^(2))^(2)))
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; E=X_(u)*X_(u) ; F=X_(u)*X_(v) ; G=X_(v)*X_(v) ; n=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; L=X_(uu)*n ; M=X_(uv)*n ; N=X_(vv)*n ; ((EN-2FM+GL)/(2(EG-F^(2))))=0
+曲面	真	H=(({kappa}_1+ {kappa}_2)/(2)) ; K= {kappa}_1 {kappa}_2 ; H^(2)-K=((({kappa}_1- {kappa}_2)/(2)))^(2)
+曲面	偽	H=(({kappa}_1+ {kappa}_2)/(2)) ; K= {kappa}_1 {kappa}_2 ; H^(2)-K=((({kappa}_1+ {kappa}_2)/(2)))^(2)
+曲面	真	f(x,y)=x^(2)+y^(2) ; K=((4)/((1+4x^(2)+4y^(2))^(2)))
+曲面	偽	f(x,y)=x^(2)+y^(2) ; K=((4)/(1+4x^(2)+4y^(2)))
+曲面	真	h(x,y)=xy ; K(0,0)=-1
+曲面	偽	h(x,y)=xy ; K(0,0)=1
+曲面	真	h(x,y)=xy ; K(x,y)=-((1)/((1+x^(2)+y^(2))^(2)))
+曲面	真	h(x,y)=xy ; H(0,0)=0
+曲面	真	h(x,y)=xy ; EG-F^(2)=1+x^(2)+y^(2)
+曲面	偽	h(x,y)=xy ; EG-F^(2)=1+x^(2)
+曲面	真	S(u,v)=( cos u, sin u,v) ; K(S)=0
+曲面	偽	S(u,v)=( cos u, sin u,v) ; H(S)=((1)/(2))
+曲面	真	S(u,v)=(a cos u sin v,a sin u sin v,a cos v) ; K(S)=((1)/(a^(2)))
+曲面	偽	S(u,v)=(a cos u sin v,a sin u sin v,a cos v) ; K(S)=((1)/(a))
+曲面	真	S(u,v)=( cos u sin v, sin u sin v, cos v) ; @int(u,0,2 pi)(@int(v,0,pi)(sin v)) =4 pi
+曲面	真	X(u,v)=(u,v,uv) ; N=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; N*X_(u)=0
+曲面	真	z=x^(2)-y^(2) ; K=-((4)/((1+4x^(2)+4y^(2))^(2)))
+曲面	真	f(x,y)=e^(x) cos y ; K(0,0)=-((1)/(4))
+直交座標	真	T_((ij))=((1)/(2))(T_(ij)+T_(ji))
+直交座標	偽	T_((ij))=((1)/(2))(T_(ij)-T_(ji))
+直交座標	真	T_(@gauss(ij))=((1)/(2))(T_(ij)-T_(ji))
+直交座標	偽	T_(@gauss(ij))=T_(ij)-T_(ji)
+直交座標	真	T_(ij)=T_((ij))+T_(@gauss(ij))
+直交座標	偽	T_(ij)=T_((ij))-T_(@gauss(ij))
+直交座標	真	(u⊗v)^(T)=v⊗u
+直交座標	偽	(u⊗v)^(T)=u⊗v
+直交座標	真	@tr (u⊗v)=u*v
+直交座標	真	(u⊗v)w=(v*w)u
+直交座標	偽	(u⊗v)w=(u*w)v
+直交座標	真	(a⊗b)(c⊗d)=(b*c)(a⊗d)
+直交座標	真	A_(ij)B_(ij)= @tr (A^(T)B)
+直交座標	偽	A_(ij)B_(ij)= @tr (AB)
+直交座標	真	A_(ij)B_(ji)= @tr (AB)
+直交座標	真	@diff(i) (fv_(i))=f @diff(i) v_(i)+v_(i) @diff(i) f
+直交座標	偽	@diff(i) (fv_(i))=f @diff(i) v_(i)-v_(i) @diff(i) f
+直交座標	真	@diff(i) x_(j)= @cdiff(ij)
+直交座標	真	@diff(i) x_(i)=3
+直交座標	真	((∂v_(i))/(∂x_(j)))= @diff(j) v_(i)
+直交座標	真	((∂x^(i))/(∂x^(j)))= @cdiff(ij)
+直交座標	真	{vec_a} ⊗ {vec_b} = {vec_a} {vec_b} ^(T)
+直交座標	真	A_(ij)=((1)/(2))(A_(ij)+A_(ji))+((1)/(2))(A_(ij)-A_(ji))
+直交座標	真	{vec_a} ×( {vec_b} × {vec_c} )=( {vec_a} * {vec_c} ) {vec_b} -( {vec_a} * {vec_b} ) {vec_c}
+直交座標	真	T_(ij,k)= @diff(k) T_(ij)
+直交座標	真	u_(i,j)= @diff(j) u_(i)
+直交座標	真	{eta} ^(mu nu) @diff(mu) @diff(nu) phi =∂^(mu) @diff(mu) phi
+直交座標	真	@tr (AB)=A_(ij)B_(ji)
+直交座標	真	abs( {vec_a} × {vec_b} )^(2)=a_(i)a_(i)b_(j)b_(j)-(a_(i)b_(i))^(2)
+直交座標	真	u_(i,j)=((1)/(2))(u_(i,j)+u_(j,i))+((1)/(2))(u_(i,j)-u_(j,i))
+直交座標	真	T_(@gauss(ijk))=((1)/(6))(T_(ijk)+T_(jki)+T_(kij)-T_(jik)-T_(ikj)-T_(kji))
+直交座標	偽	T_(@gauss(ijk))=((1)/(6))(T_(ijk)+T_(jki)+T_(kij)+T_(jik)+T_(ikj)+T_(kji))
+直交座標	真	T_((ijk))=((1)/(6))(T_(ijk)+T_(jki)+T_(kij)+T_(jik)+T_(ikj)+T_(kji))
+直交座標	偽	@diff(i) (v_(i)v_(j))=v_(i) @diff(i) v_(j)
+直交座標	真	@cdiff(ij) A_(ij)= @tr A
+直交座標	真	@tr ( sigma )= {sigma}_(ii)
+直交座標	真	{vec_u} *( {vec_v} ⊗ {vec_w} )=( {vec_u} * {vec_v} ) {vec_w}
+直交座標	真	{vec_u} ⊗( {vec_v} + {vec_w} )= {vec_u} ⊗ {vec_v} + {vec_u} ⊗ {vec_w}
+直交座標	偽	{vec_u} ⊗ {vec_v} = {vec_v} ⊗ {vec_u}
+直交座標	真	e_(ijk)e_(ijl)=2 @cdiff(kl)
+直交座標	真	@diff(j) (x_(i) {sigma}_(jk)-x_(k) {sigma}_(ji))= {sigma}_(ik)- {sigma}_(ki)+x_(i) @diff(j) {sigma}_(jk)-x_(k) @diff(j) {sigma}_(ji)
+直交座標	偽	@diff(i) (x_(j)x_(j))=x_(i)
+直交座標	真	@diff(i) @diff(i) (x_(j)x_(j))=6
+計量と曲率	真	R_(ijkl)=-R_(jikl)
+計量と曲率	偽	R_(ijkl)=R_(jikl)
+計量と曲率	真	R_(ijkl)=R_(klij)
+計量と曲率	真	R_(ijkl)+R_(iklj)+R_(iljk)=0
+計量と曲率	偽	R_(ijkl)+R_(iklj)-R_(iljk)=0
+計量と曲率	真	@bdiff(k) g_(ij)=0
+計量と曲率	真	@bdiff(k) g_(ij)= @diff(k) g_(ij)- {Gamma}_(ki)^(l)g_(lj)- {Gamma}_(kj)^(l)g_(il)
+計量と曲率	偽	@bdiff(k) g_(ij)= @diff(k) g_(ij)+ {Gamma}_(ki)^(l)g_(lj)+ {Gamma}_(kj)^(l)g_(il)
+計量と曲率	真	@bdiff(i) V^(j)= @diff(i) V^(j)+ {Gamma}_(ik)^(j)V^(k)
+計量と曲率	偽	@bdiff(i) V^(j)= @diff(i) V^(j)- {Gamma}_(ik)^(j)V^(k)
+計量と曲率	真	@bdiff(i) {omega}_(j)= @diff(i) {omega}_(j)- {Gamma}_(ij)^(k) {omega}_(k)
+計量と曲率	真	{Gamma}_(ij)^(k)=((1)/(2))g^(kl)( @diff(i) g_(jl)+ @diff(j) g_(il)- @diff(l) g_(ij))
+計量と曲率	偽	{Gamma}_(ij)^(k)=((1)/(2))g^(kl)( @diff(i) g_(jl)+ @diff(j) g_(il)+ @diff(l) g_(ij))
+計量と曲率	真	R_(jkl)^(i)= @diff(k) {Gamma}_(lj)^(i)- @diff(l) {Gamma}_(kj)^(i)+ {Gamma}_(km)^(i) {Gamma}_(lj)^(m)- {Gamma}_(lm)^(i) {Gamma}_(kj)^(m)
+計量と曲率	偽	R_(jkl)^(i)= @diff(k) {Gamma}_(lj)^(i)+ @diff(l) {Gamma}_(kj)^(i)+ {Gamma}_(km)^(i) {Gamma}_(lj)^(m)- {Gamma}_(lm)^(i) {Gamma}_(kj)^(m)
+計量と曲率	真	R_(ij)=R_(ikj)^(k)
+計量と曲率	真	R=g^(ij)R_(ij)
+計量と曲率	真	@backdiff(i) R_(ij)=((1)/(2)) @bdiff(j) R
+計量と曲率	偽	@backdiff(i) R_(ij)= @bdiff(j) R
+計量と曲率	真	[ @bdiff(i) , @bdiff(j) ]V^(k)=R_(lij)^(k)V^(l)
+計量と曲率	偽	[ @bdiff(i) , @bdiff(j) ]V^(k)=-R_(lij)^(k)V^(l)
+計量と曲率	真	@bdiff(i) @bdiff(j) V^(k)- @bdiff(j) @bdiff(i) V^(k)=R_(lij)^(k)V^(l)
+計量と曲率	偽	@bdiff(mu) F^(mu nu)=((1)/(sqrt(abs(g)))) @diff(mu) ( sqrt(abs(g))F^(mu nu))
+計量と曲率	真	@bdiff(i) V^(i)=((1)/(sqrt(g))) @diff(i) ( sqrt(g)V^(i))
+計量と曲率	真	{Gamma}_(ij)^(i)= @diff(j) ln sqrt(abs(g))
+計量と曲率	真	{Gamma}_(ij)^(i)= @diff(j) log sqrt(g)
+計量と曲率	真	@bdiff({lambda}) R^(rho)_(sigma mu nu)+ @bdiff(mu) R^(rho)_(sigma nu {lambda})+ @bdiff(nu) R^(rho)_(sigma {lambda} mu)=0
+計量と曲率	真	@bdiff(m) R_(ijkl)+ @bdiff(k) R_(ijlm)+ @bdiff(l) R_(ijmk)=0
+計量と曲率	真	R_(ij)= @diff(k) {Gamma}_(ij)^(k)- @diff(j) {Gamma}_(ik)^(k)+ {Gamma}_(kl)^(k) {Gamma}_(ij)^(l)- {Gamma}_(jl)^(k) {Gamma}_(ik)^(l)
+計量と曲率	真	R_(@gauss(ijk) l)=0
+計量と曲率	真	g^(ik)g_(kj)= @cdiff(ij)
+計量と曲率	真	T^(ij)=g^(ik)g^(jl)T_(kl)
+計量と曲率	真	{Gamma}_(ij)^(k)= {Gamma}_(ji)^(k)
+計量と曲率	真	@bdiff(i) @bdiff(j) f= @diff(i) @diff(j) f- {Gamma}_(ij)^(k) @diff(k) f
+計量と曲率	真	@bdiff(mu) @bdiff(nu) f= @bdiff(nu) @bdiff(mu) f
+計量と曲率	真	v_(i;j)= @diff(j) v_(i)- {Gamma}_(ij)^(k)v_(k)
+計量と曲率	真	R_(ij)=Kg_(ij)
+計量と曲率	真	R_(ijkl)=K(g_(ik)g_(jl)-g_(il)g_(jk))
+計量と曲率	真	@bdiff(i) (fV^(i))=f @bdiff(i) V^(i)+V^(i) @diff(i) f
+計量と曲率	偽	@bdiff(i) (fV^(i))=f @bdiff(i) V^(i)-V^(i) @diff(i) f
+計量と曲率	真	@bdiff(k) T^(ij)= @diff(k) T^(ij)+ {Gamma}_(kl)^(i)T^(lj)+ {Gamma}_(kl)^(j)T^(il)
+計量と曲率	偽	@bdiff(k) T^(ij)= @diff(k) T^(ij)+ {Gamma}_(kl)^(i)T^(lj)- {Gamma}_(kl)^(j)T^(il)
+計量と曲率	真	@bdiff(k) T_(j)^(i)= @diff(k) T_(j)^(i)+ {Gamma}_(kl)^(i)T_(j)^(l)- {Gamma}_(kj)^(l)T_(l)^(i)
+計量と曲率	偽	@bdiff(k) T_(j)^(i)= @diff(k) T_(j)^(i)+ {Gamma}_(kl)^(i)T_(j)^(l)+ {Gamma}_(kj)^(l)T_(l)^(i)
+計量と曲率	真	@diff(k) g_(ij)= {Gamma}_(ikj)+ {Gamma}_(jki)
+計量と曲率	真	@diff(k) g_(ij)=g_(lj) {Gamma}_(ki)^(l)+g_(il) {Gamma}_(kj)^(l)
+計量と曲率	真	@diff(k) g^(ij)=-g^(il) {Gamma}_(kl)^(j)-g^(lj) {Gamma}_(kl)^(i)
+計量と曲率	偽	@diff(k) g^(ij)=g^(il) {Gamma}_(kl)^(j)+g^(lj) {Gamma}_(kl)^(i)
+計量と曲率	真	@bdiff(i) @backdiff(i) f=((1)/(sqrt(abs(g)))) @diff(i) ( sqrt(abs(g))g^(ij) @diff(j) f)
+計量と曲率	偽	@bdiff(i) @backdiff(i) f=g^(ij) @diff(i) @diff(j) f
+計量と曲率	真	g^(jk)R_(ijkl)=-R_(il)
+計量と曲率	真	g^(ik)R_(ijkl)=R_(jl)
+計量と曲率	偽	g^(ik)R_(ijkl)=-R_(jl)
+計量と曲率	真	[ @bdiff(i) , @bdiff(j) ] {omega}_(k)=-R_(kij)^(l) {omega}_(l)
+計量と曲率	偽	[ @bdiff(i) , @bdiff(j) ] {omega}_(k)=R_(kij)^(l) {omega}_(l)
+計量と曲率	真	@bdiff(mu) (R^(mu nu)-((1)/(2))g^(mu nu)R)=0
+計量と曲率	真	T_(i)^(i)=g^(ij)T_(ij)
+計量と曲率	真	R_(ijkl)R^(ijkl)=R_(ijkl)R^(klij)
+計量と曲率	真	( @div X)= @bdiff(i) X^(i)

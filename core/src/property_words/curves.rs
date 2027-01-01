@@ -17,7 +17,7 @@ use super::*;
 use crate::parser::Tok;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Quantity {
+pub(super) enum Quantity {
     Bend,
     Twist,
     Gauss,
@@ -40,7 +40,7 @@ pub(super) fn about(l: &str) -> bool {
 }
 
 /// 名前の付いた曲線・曲面の、量の式。引数 `at` が無ければ、決めた行の文字で
-fn formula(sheet: &Sheet, q: Quantity, name: &str, at: Option<Vec<String>>) -> Option<(String, String)> {
+pub(super) fn formula(sheet: &Sheet, q: Quantity, name: &str, at: Option<Vec<String>>) -> Option<(String, String)> {
     let (args, body) = sheet.page.function(name)?;
     let f = crate::views::written(name);
     let size = {

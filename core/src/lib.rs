@@ -18,6 +18,7 @@ pub mod alive;
 pub mod depth;
 pub mod affine;
 pub(crate) mod algebra;
+pub(crate) mod any_tensor;
 mod angle_products;
 pub(crate) mod antiderivatives;
 pub(crate) mod structure;
