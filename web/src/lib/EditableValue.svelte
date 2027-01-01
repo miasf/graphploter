@@ -70,7 +70,7 @@
   }
 </script>
 
-<span class="ev" class:off={disabled} title={disabled ? undefined : 'タップして値を入力'} inert={disabled}>
+<span class="ev" class:off={disabled} title={disabled ? undefined : '押して値を入力'} inert={disabled}>
   {#if prefix}<span class="fix">{prefix}</span>{/if}
   <span class="field" style:--chars={chars ?? String(format ? format(value) : Number(value.toPrecision(6))).length}><NumberInput plain {value} {label} {format} onChange={change} {expr} {onExpr} {exprState} {onProblem} /></span>
   {#if suffix}<span class="fix">{suffix}</span>{/if}

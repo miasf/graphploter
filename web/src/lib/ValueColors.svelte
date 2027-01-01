@@ -1,5 +1,6 @@
 <script lang="ts">
   // 値の色の帯と、その設定。色で値を表す図は、どの行でもこの 1 つを使う（帯を押すと、すぐ下に設定が開く。帯の位置は動かない）
+  import { playOnce } from './playWords'
   import EditableValue from './EditableValue.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
   import ValueBar from './ValueBar.svelte'
@@ -80,7 +81,7 @@
         <span>高さ</span>
         <input type="range" min="0" max="1" step="0.005" value={lift.value} aria-label="面の高さ（0 で平面、1 で元の曲面）" oninput={(e) => lift.set(e.currentTarget.valueAsNumber)} />
         <span class="count">{lift.value.toFixed(2)}</span>
-        <button type="button" class="chip" aria-label={lift.playing ? '止める' : '平面から曲面へ動かす'} title={lift.playing ? '止める' : '0（平面）から 1（曲面）まで動かす'} onclick={lift.play}>{lift.playing ? '❚❚' : '▶'}</button>
+        <button type="button" class="chip" aria-label={lift.playing ? '止める' : '平面から曲面へ動かす'} title={playOnce(lift.playing, '0（平面）', '1（曲面）', 4)} onclick={lift.play}>{lift.playing ? '❚❚' : '▶'}</button>
       </div>
     {/if}
     {#if onRange && scale}

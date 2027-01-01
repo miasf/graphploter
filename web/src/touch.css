@@ -1,0 +1,177 @@
+/* 指の画面（スマホ・タブレット）で、押せるものを 44 × 44 px 以上にする（kc16）。
+   部品ごとに書かず、ここ 1 か所で全部の部品に効かせる。新しいボタンにも自動で効く。確かめ: scripts/check-phone.cjs
+
+   1. ふつうのボタン・選ぶ欄・数の欄: 箱そのものを 44 px まで広げる
+   2. 見た目の大きさに意味があるもの（行の左の色の丸・文の中の値・小窓の隅の ×）: 見た目はそのままで、当たり判定だけを広げる（::after）
+   3. 広げた分で並びが入らなくなる所（行のボタンの列・フォルダの見出し・グラフの右上の帯）: 並べ方を直す
+   マウスの画面（pointer: fine）の並びは変わらない。部品の側のクラスの指定より強くするため、.app を 2 つ重ねる */
+@media (pointer: coarse) {
+  /* ---- 1 ---- */
+  .app.app :is(button, select, summary, math-field, input:not([type='range'], [type='checkbox'], [type='radio'], [type='color'])) {
+    min-height: 44px;
+  }
+  .app.app :is(button, math-field.small) {
+    min-width: 44px;
+  }
+  .app.app select {
+    min-width: 52px;
+  }
+  .app.app math-field {
+    align-content: center;
+  }
+  .app.app input[type='range'] {
+    height: 44px;
+  }
+  /* チェックは、包む label ごと押せる */
+  .app.app label:has(> input:is([type='checkbox'], [type='radio'])) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .app.app label.check,
+  .app.app label.region-rev {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ---- 2 ---- */
+  .app.app .gutter .swatch,
+  .app.app :is(.shown-text, .witness, .approx, button.value, .deep-copy) {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+  .app.app .gutter .swatch::after,
+  .app.app :is(.shown-text, .witness, .approx, button.value, .deep-copy)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  /* 右端に寄せた短い値: 左へだけ広げる（右へ広げると、一覧が横に送れてしまう） */
+  .app.app .shown button.shown-text::after {
+    left: auto;
+    right: 0;
+    transform: translateY(-50%);
+  }
+  /* 小窓の隅の ×・−: 枠の外ははみ出しを切るので、内側（左下）へ広げる */
+  .app.app :is(.inset-fold, .julia-close) {
+    min-width: 0;
+    min-height: 0;
+  }
+  .app.app :is(.inset-fold, .julia-close)::after {
+    content: '';
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 44px;
+    height: 44px;
+  }
+  /* 行のつまみ（上）と色の丸（下）の当たり判定が重ならない間 */
+  .app.app .gutter {
+    gap: 16px;
+  }
+
+  /* ---- 3 ---- */
+  /* 行の右上のボタン 7 つ。幅 360 px でも 44 px ずつ並ぶ（間を空けない） */
+  .app.app .item .actions {
+    grid-template-columns: minmax(44px, max-content) repeat(6, 44px);
+    gap: 0;
+    padding-right: 0;
+  }
+  .app.app .item .actions .source-toggle {
+    white-space: nowrap;
+  }
+  @container actions (max-width: 350px) {
+    .app.app .item .actions .source-toggle span {
+      display: none;
+    }
+  }
+  /* フォルダの見出し: 狭い幅では、名前の段とボタンの段に分ける（1 段だと名前の欄が 14 px しか残らない） */
+  @media (max-width: 560px) {
+    .app.app .folder {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .app.app .folder .folder-name {
+      flex: 1 1 calc(100% - 180px);
+    }
+    .app.app .folder .folder-count + .folder-btn {
+      margin-left: auto;
+    }
+  }
+  /* 行列の大きさを選ぶ升 */
+  .app.app :is(.matrix-grid, .size-grid) {
+    grid-template-columns: repeat(6, 44px);
+    gap: 1px;
+  }
+  .app.app .matrix-bar .size-grid {
+    padding: 4px 0;
+  }
+  .app.app .matrix-bar .size-grid .cell {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* グラフの右上の帯（2D・3D の切り替え、視点、切り口、見る空間）: 1 段 44 px、段の間 4 px */
+  .app.app .mode-toggle {
+    right: 56px;
+    height: 44px;
+  }
+  .app.app .nd-menu .arrow {
+    width: 44px;
+    height: 44px;
+  }
+  .app.app .settings-anchor {
+    right: 104px;
+  }
+  .app.app :is(.flat-mode, .nd-look) {
+    top: 60px;
+  }
+  .app.app :is(.nd-turn, .many) {
+    top: 110px;
+  }
+  .app.app .nd-share,
+  .app.app .nd-tour {
+    top: 160px;
+  }
+  .app.app .nd-mix {
+    top: 196px;
+  }
+  .app.app .nd-turn,
+  .app.app .many .bar {
+    height: auto;
+    max-width: calc(100vw - 24px);
+  }
+  .app.app :is(.nd-turn, .many .bar) input[type='range'] {
+    flex: 1 1 104px;
+    min-width: 50px;
+  }
+  /* 切り口の帯。平面のボタンは［投影｜切り口］の左に並べ、位置の段を 1 つ上げる（広げた分だけ図を覆わないように） */
+  .app.app .flat-slice {
+    top: 60px;
+    gap: 4px;
+  }
+  .app.app .flat-slice .plane-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-height: 46px;
+    max-width: calc(100vw - 148px);
+    margin-right: 128px;
+  }
+  .app.app .flat-slice.compact .pos {
+    width: calc(100vw - 16px);
+    gap: 2px;
+  }
+  .app.app .flat-slice.compact .pos .value .field {
+    width: 58px;
+  }
+  .app.app .flat-slice.compact .pos input {
+    flex: 1 1 60px;
+    width: 60px;
+    min-width: 0;
+  }
+}

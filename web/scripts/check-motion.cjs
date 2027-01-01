@@ -131,10 +131,10 @@ async function run(browser, mobile) {
       if (v === 0.5 || v === 0.6) await shot(page, `${c.name}-${v}-${size}`)
     }
     // 切って、入れ直す: ボタンは同じ所・同じ幅。その上の行は動かない
-    const place = await button(page, [c.name, '元の図に戻す'])
+    const place = await button(page, [c.name])
     const upper = (await tops(page)).slice(0, 2)
-    await press(page, '元の図に戻す')
-    check(`${at} ${c.name}: 切ったときのボタンの位置`, await button(page, [c.name, '元の図に戻す']), place)
+    await press(page, c.name)
+    check(`${at} ${c.name}: 切ったときのボタンの位置`, await button(page, [c.name]), place)
     check(`${at} ${c.name}: 切ったときの上の行`, (await tops(page)).slice(0, 2), upper)
     await shot(page, `${c.name}-off-${size}`)
     // 元に戻す

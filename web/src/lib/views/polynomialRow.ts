@@ -87,10 +87,10 @@ export function polynomialOf(item: Row): PolynomialPicture | null {
 
 const KEYS = { term_arrows: 'terms', root_shadow: 'fold', amoebas: 'amptrop' } as const
 
-export const POLYNOMIAL_NAMES: Record<PolynomialPicture, { on: string; off: string; title: string }> = {
-  term_arrows: { on: '項を矢印でつなぐ', off: '項の矢印を消す', title: '点 z での各項の値を、頭と尾でつなぎます。閉じない隙間が f(z) で、根では閉じます（丸い点 z をつかめます）' },
-  root_shadow: { on: '重根をもつ所を見る', off: '元の図に戻す', title: '(x, y) の平面に、z の重根をもつ所（判別式 = 0）と、根が無限遠へ発散する所（最高次の係数 = 0）を、別の色で描きます' },
-  amoebas: { on: '最大の項の線を重ねる', off: '最大の項の線を消す', title: '絶対値が最大の項が 2 つ並ぶ折れ線を重ねます（像そのものではなく、近似の骨組みです）' },
+export const POLYNOMIAL_NAMES: Record<PolynomialPicture, { on: string; back: string; title: string }> = {
+  term_arrows: { on: '項を矢印でつなぐ', back: '項の矢印を消します', title: '点 z での各項の値を、頭と尾でつなぎます。閉じない隙間が f(z) で、根では閉じます（丸い点 z をつかめます）' },
+  root_shadow: { on: '重根をもつ所を見る', back: '図を閉じて、元の図に戻します', title: '(x, y) の平面に、z の重根をもつ所（判別式 = 0）と、根が無限遠へ発散する所（最高次の係数 = 0）を、別の色で描きます' },
+  amoebas: { on: '最大の項の線を重ねる', back: '最大の項の線を消します', title: '絶対値が最大の項が 2 つ並ぶ折れ線を重ねます（像そのものではなく、近似の骨組みです）' },
 }
 
 export const polynomialOn = (item: Row, picture: PolynomialPicture): boolean => item.view?.[KEYS[picture]] === true

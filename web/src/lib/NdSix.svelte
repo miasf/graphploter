@@ -214,7 +214,7 @@
     </div>
     <div class="controls">
       <div class="turn">
-        <button class="play" aria-label={playing ? '止める' : '0° と 90° の間を往復する'} title={playing ? '止める' : '0° と 90° の間を往復する'} onclick={() => (playing ? stop() : (playing = true))}>{playing ? '⏸' : '▶'}</button>
+        <button class="play" aria-label={playing ? '止める' : '0° と 90° の間を往復する'} title={playing ? '止める' : '0° と 90° の間を往復する'} onclick={() => (playing ? stop() : (playing = true))}>{playing ? '❚❚' : '▶'}</button>
         <input type="range" min="0" max="90" step="1" value={angle} aria-label="6 枚に共通の回転角" oninput={(e) => setAngle(e.currentTarget.valueAsNumber)} />
         <output>{Math.round(angle)}°</output>
       </div>

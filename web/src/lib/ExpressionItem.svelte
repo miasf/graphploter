@@ -1,5 +1,6 @@
 <script lang="ts">
   // 式の一覧の1行
+  import { playOnce } from './playWords'
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import { tick } from 'svelte'
@@ -2401,7 +2402,7 @@
             class:on={integralView.liftPlaying}
             onclick={() => onIntegralLiftPlay?.()}
             aria-label={integralView.liftPlaying ? '止める' : '持ち上げを再生する'}
-            title={integralView.liftPlaying ? '止める' : '0（平ら）から 1（元の高さ）まで 4 秒で動かす'}>{integralView.liftPlaying ? '❚❚' : '▶'}</button
+            title={playOnce(!!integralView.liftPlaying, '0（平ら）', '1（元の高さ）', 4)}>{integralView.liftPlaying ? '❚❚' : '▶'}</button
           >
         </div>
       {/if}
@@ -2431,7 +2432,7 @@
             class:on={fl.playing}
             onclick={() => onIntegralFlattenPlay?.()}
             aria-label={fl.playing ? '止める' : '平らに広げるのを再生する'}
-            title={fl.playing ? '止める' : '0（元の曲面）から 1（(u, v) の長方形）まで 4 秒で動かす'}>{fl.playing ? '❚❚' : '▶'}</button
+            title={playOnce(fl.playing, '0（元の曲面）', '1（(u, v) の長方形）', 4)}>{fl.playing ? '❚❚' : '▶'}</button
           >
         </div>
       {/if}
@@ -2458,7 +2459,7 @@
             class:on={un.playing}
             onclick={() => onIntegralUnrollPlay?.()}
             aria-label={un.playing ? '止める' : '幕を広げるのを再生する'}
-            title={un.playing ? '止める' : '0（元の幕）から 1（まっすぐ）まで 4 秒で動かす'}>{un.playing ? '❚❚' : '▶'}</button
+            title={playOnce(un.playing, '0（元の幕）', '1（まっすぐ）', 4)}>{un.playing ? '❚❚' : '▶'}</button
           >
         </div>
       {/if}
@@ -2508,8 +2509,8 @@
             class="sweep-play"
             class:on={integralView.playing}
             onclick={onIntegralPlay}
-            aria-label={integralView.playing ? '止める' : '0 から再生する'}
-            title={integralView.playing ? '止める' : '0 から 1 まで動かす'}>{integralView.playing ? '❚❚' : '▶'}</button
+            aria-label={integralView.playing ? '止める' : '進み具合を再生する'}
+            title={playOnce(integralView.playing, '0%', '100%', 6)}>{integralView.playing ? '❚❚' : '▶'}</button
           >
         </div>
       {/if}
@@ -2564,7 +2565,7 @@
                 disabled={bound('riemann.n')}
                 onclick={toggleRiemannPlay}
                 aria-label={riemannPlaying ? '止める' : 'n を増やしていく'}
-                title={riemannPlaying ? '止める' : 'n を 1 から 64 まで増やしていく'}>{riemannPlaying ? '❚❚' : '▶'}</button
+                title={riemannPlaying ? '止める' : '今の n から 64 まで増やして止まる（64 以上のときは 1 から）'}>{riemannPlaying ? '❚❚' : '▶'}</button
               >
             </div>
             {@render fieldLineRows(fieldLines('riemann'), true)}
@@ -3063,7 +3064,7 @@
           class:on={playingConformal}
           onclick={() => onPlayConformal?.()}
           aria-label={playingConformal ? '止める' : '移行を再生する'}
-          title={playingConformal ? '止める' : '0 から 1 まで動かす'}>{playingConformal ? '❚❚' : '▶'}</button
+          title={playOnce(playingConformal, '0', '1', 4)}>{playingConformal ? '❚❚' : '▶'}</button
         >
       </div>
     {/if}
@@ -3093,7 +3094,7 @@
           class:on={playingLinear}
           onclick={() => onPlayLinear?.()}
           aria-label={playingLinear ? '止める' : '移行を再生する'}
-          title={playingLinear ? '止める' : `0 から ${stageK} まで動かす`}>{playingLinear ? '❚❚' : '▶'}</button
+          title={playOnce(playingLinear, '0', `${stageK}`)}>{playingLinear ? '❚❚' : '▶'}</button
         >
         {#if detMarks.length > 0}
           <!-- 途中で潰れる所の小さな印（LX2）: スライダーと同じ升に重ね、つまみの中心の位置（両端に、スライダーの外の余白 2px とつまみの半分の幅 8px を空ける）に置く。押せない -->
@@ -3147,7 +3148,7 @@
           class:on={playingIterate}
           onclick={() => onPlayIterate?.()}
           aria-label={playingIterate ? '止める' : '回数 t を再生する'}
-          title={playingIterate ? '止める' : `0 から ${st.max} 回まで動かす（1 回 0.5 秒）`}>{playingIterate ? '❚❚' : '▶'}</button
+          title={playingIterate ? '止める' : `今の回数から ${st.max} 回まで動かして止まる（${st.max} 回のときは 0 回から。1 回 0.5 秒）`}>{playingIterate ? '❚❚' : '▶'}</button
         >
       </div>
       {#if st.busy}
@@ -3774,7 +3775,7 @@
                   disabled={bound('nestStage')}
                   onclick={() => onPlayNestStage?.()}
                   aria-label={playingNestStage ? '止める' : '段を 1 つずつ増やす'}
-                  title={bound('nestStage') ? BOUND_TITLE : playingNestStage ? '止める' : '段を 1 つずつ増やす'}>{playingNestStage ? '❚❚' : '▶'}</button
+                  title={bound('nestStage') ? BOUND_TITLE : playingNestStage ? '止める' : '今の段から 20 段まで、0.5 秒に 1 段ずつ増やす（極限・20 段以上のときは 0 段から）'}>{playingNestStage ? '❚❚' : '▶'}</button
                 >
               </span>
             </div>
@@ -5222,7 +5223,7 @@
                   </div>
                 </div>
                 <div class="sliders">
-                  <button type="button" class="play" aria-label={blobPlaying ? '点を止める' : '点を流す'} onclick={playBlobs}>{blobPlaying ? '❚❚' : '▶'}</button>
+                  <button type="button" class="play" aria-label={blobPlaying ? '点を止める' : '点を流す'} title={playOnce(blobPlaying, '0（始めの位置）', '1（終わりの位置）', 4)} onclick={playBlobs}>{blobPlaying ? '❚❚' : '▶'}</button>
                   <input
                     type="range"
                     min="0"

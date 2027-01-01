@@ -1,6 +1,7 @@
 <script lang="ts">
   // パラメータ（a = 1 など）の値を決める部品。
   // 実数モード: スライダー / 複素数モード: 複素平面の上で点を動かす
+  import { playAround } from './playWords'
   import ComplexPad from './ComplexPad.svelte'
   import MathInput from './MathInput.svelte'
   import { addButtons, formatShown, prettyName, sliderStep } from './params'
@@ -96,7 +97,7 @@
       class:on={playing}
       onclick={onPlay}
       aria-label="{displayName} を{playing ? '止める' : '自動で動かす'}"
-      title={playing ? '止める' : '最小値から最大値まで自動で動かす'}>{playing ? '❚❚' : '▶'}</button
+      title={playAround(playing)}>{playing ? '❚❚' : '▶'}</button
     >
     <div class="slider-wrap">
       <input

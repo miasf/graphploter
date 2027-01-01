@@ -1,5 +1,6 @@
 import { mount } from 'svelte'
 import './app.css'
+import './touch.css'
 import App from './App.svelte'
 import { setupKeyboard } from './lib/mathSetup'
 import { installTapGuard } from './lib/tapGuard'
