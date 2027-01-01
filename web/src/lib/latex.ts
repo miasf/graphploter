@@ -12,6 +12,7 @@ import { stirlingBraces } from './stirlingBraces.ts'
 import { propositionArrows } from './propositionArrows.ts'
 import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
 import { derivativeSpellings } from './derivativeSpellings.ts'
+import { sequenceArrows } from './sequenceArrows.ts'
 import { statementSpellings } from './statementSpellings.ts'
 import { trailingRange } from './trailingRange.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
@@ -13299,7 +13300,7 @@ function nearestInteger(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = derivativeSpellings(nearestInteger(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(trailingRange(tensorRankNames(statementSpellings(normalizeExternalLatex(latex))))))))))
+  latex = derivativeSpellings(nearestInteger(tensorNotation(digitKets(bareQuantifiers(trailingQuantifier(trailingRange(tensorRankNames(statementSpellings(sequenceArrows(normalizeExternalLatex(latex)))))))))))
   // 外積代数の教科書の書き方 T(V)/⟨v⊗v∣v∈V⟩・∀z∈Λ^nV（文書 40 の EA2）
   const exterior = exteriorRow(latex, convertLatex)
   if (exterior !== null) return exterior

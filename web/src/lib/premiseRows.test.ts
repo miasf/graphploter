@@ -60,6 +60,14 @@ for (const [rows, want, values] of [
   [[R`z=x^2-y^2`, R`x^2+y^2+z^2=4`], ''],
   [[R`|z|=1`, R`|w|=2`], ''],
   [[R`|z|=1`, R`x^2+y^2=1`], ''],
+  // 文字の範囲・数列の条件・関数の条件・媒介変数の式（views/rangeRows.ts）
+  [[R`a>0`, R`a+\frac1a\ge2`], '0'],
+  [[R`a>0`, R`a+\frac1a\ge2`], '', ['a']],
+  [[R`a>0`, R`b^2+1\ge2b`], ''],
+  [[R`a_n\to\alpha`, R`b_n\to\beta`, R`\lim_{n\to\infty}(a_n+b_n)=\alpha+\beta`], '0,1'],
+  [[R`0\le a_n\le b_n`, R`\sum_{n=1}^\infty b_n\text{ は収束}`, R`\sum_{n=1}^\infty a_n\text{ は収束}`], '0,1'],
+  [[R`f(-x)=-f(x)`, R`\int_{-a}^af(x)dx=0`], '0'],
+  [[R`x=a(t-\sin t)`, R`y=a(1-\cos t)`, R`\frac{dy}{dx}=\frac{\sin t}{1-\cos t}`], '0,1'],
   // 使わない行・値の決まった名前
   [[R`A\cap B=\emptyset`, R`A\cup B=B`], ''],
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],

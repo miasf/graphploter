@@ -30,6 +30,8 @@ enum Word {
     Continuous,
     /// 一様連続
     Uniform,
+    /// リプシッツ連続
+    Lipschitz,
     /// 増えるか・狭い意味か
     Monotone(bool, bool),
     /// 下に凸か・狭い意味か
@@ -45,6 +47,7 @@ const WORDS: &[(&[&str], Word)] = &[
     (&["周期関数", "周期的", "periodic"], Word::Periodic),
     (&["有界", "有界関数", "bounded"], Word::Bounded),
     (&["連続", "連続関数", "continuous"], Word::Continuous),
+    (&["リプシッツ連続", "リプシッツ", "lipschitz", "lipschitzcontinuous"], Word::Lipschitz),
     (&["一様連続", "一様連続関数", "uniformlycontinuous"], Word::Uniform),
     (&["狭義単調増加", "狭義の単調増加", "増加", "増加関数", "strictlyincreasing"], Word::Monotone(true, true)),
     (&["狭義単調減少", "狭義の単調減少", "減少", "減少関数", "strictlydecreasing"], Word::Monotone(false, true)),
@@ -245,6 +248,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             format!("{}{from} {f}({t})={f}({a})", all(a))
         }
         Word::Uniform => format!("@forall({{varepsilon}}∈(0,∞)) @exists({{delta}}∈(0,∞)) {}{}(abs({a}-{b})<{{delta}}⇒abs({f}({a})-{f}({b}))<{{varepsilon}})", all(a), all(b)),
+        Word::Lipschitz => format!("@exists({t}∈(0,∞)) {}{}abs({f}({a})-{f}({b}))<={t}*abs({a}-{b})", all(a), all(b)),
         Word::Monotone(up, strict) => {
             let sign = match (up, strict) {
                 (true, true) => "<",
@@ -280,6 +284,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         Word::Bounded => format!("∃{t} ∀{a} |{face}({a})| ≦ {t}"),
         Word::Continuous => format!("∀{a} lim({t} → {a}) {face}({t}) = {face}({a})"),
         Word::Uniform => format!("∀ε > 0 ∃δ > 0 ∀{a}, {b} (|{a} − {b}| < δ ⇒ |{face}({a}) − {face}({b})| < ε)"),
+        Word::Lipschitz => format!("∃{t} > 0 ∀{a}, {b} |{face}({a}) − {face}({b})| ≦ {t}|{a} − {b}|"),
         Word::Monotone(up, strict) => format!("∀{a}, {b} ({a} < {b} ⇒ {face}({a}) {} {face}({b}))", ["＞", "≧", "＜", "≦"][usize::from(up) * 2 + usize::from(!strict)]),
         Word::Convex(down, strict) => format!("∀{a}, {b} ∀{t} {face}({t}{a} + (1 − {t}){b}) {} {t}{face}({a}) + (1 − {t}){face}({b})", ["＞", "≧", "＜", "≦"][usize::from(down) * 2 + usize::from(!strict)]),
     };

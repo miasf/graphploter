@@ -44,6 +44,23 @@ fn joined(source: &str) -> Option<String> {
     Some(format!("{}⇒{}", given.join("∧"), claim))
 }
 
+/// 定理の形の不等式 $\lvert a+b\rvert\ge\lvert a\rvert+\lvert b\rvert$・$\frac{a+b}2\le\sqrt{ab}$ か: 2 つ以上の文字がどの辺にもあり、絶対値・根号があるか、
+/// どの辺も 2 次以上。$b^2<4ac$・$a+b>c$ のような、文字についての条件は受けない（偽と言わない）
+fn stated(source: &str, free: &[String]) -> bool {
+    use crate::views::set_of_sets::split;
+    let sides: Vec<&str> = split(source, |c| "=<>≤≥".contains(c)).into_iter().filter(|s| !s.trim().is_empty()).collect();
+    let all = |t: &str| Scan::new(t).is_some_and(|s| free.iter().all(|n| s.names().contains(n)));
+    let rooted = ["sqrt(", "surd(", "abs("].iter().any(|w| source.contains(w));
+    // 2 次以上の多項式か
+    let curved = |t: &str| {
+        let leaf = |n: &str| Some(crate::textbook::chance::poly::Frac::of(crate::textbook::chance::poly::Poly::var(n)));
+        t.contains("^(") || crate::parser::parse(t.trim_start_matches('=').trim()).ok().and_then(|e| crate::textbook::chance::poly::read(&e, &leaf)).is_some_and(|f| f.0 .0.keys().any(|k| k.values().sum::<u32>() > 1))
+    };
+    // 座標 x・y・z・w は、複素数の行を成分に開いたときの名前でもある。その行は、ほかの道が元の名前で答える
+    let own = !free.iter().all(|n| coordinate(n) || n == "w");
+    own && free.len() > 1 && sides.len() > 1 && sides.iter().all(|s| all(s)) && (rooted || sides.iter().all(|s| curved(s)))
+}
+
 /// 条件に、文字のある分母が 0 でないことを足した文
 fn divided(source: &str) -> Option<String> {
     let parts = crate::views::set_of_sets::split(source, |c| c == '⇒');
@@ -95,7 +112,10 @@ pub(crate) fn refuted(source: &str, params: &Params) -> bool {
 
 /// 省いた ∀ を補った文。試す順
 pub(crate) fn read(source: &str, params: &Params) -> Vec<Full> {
-    full(source, params).unwrap_or_default()
+    // 番号の文・条件を後ろに並べた文（unsaid_index.rs）
+    let mut out = super::unsaid_index::read(source, params);
+    out.extend(full(source, params).unwrap_or_default());
+    out
 }
 
 /// 決めてある数列の番号の文字 $F_{n+1}F_{n-1}-F_n^2=(-1)^n$ は、どの番号でも。ほかの文字（$a_n=a+(n-1)d$ の $a,d$）は、どの実数でも
@@ -351,17 +371,25 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     // 座標があれば、残りの文字は「どの値でも」を補う段（constants.rs）が読む
     if !points.is_empty() {
         let note = format!("∀ が省かれていると読みました（どの実数 {} でも）", list(&points.iter().collect::<Vec<_>>()));
+        // 両辺に同じ文字のある $(a^2+b^2)(x^2+y^2)\le(ax+by)^2$ は、どの文字でも
+        if !logic && stated(&source, &free) {
+            let all = format!("∀ が省かれていると読みました（どの実数 {} でも）", list(&free.iter().collect::<Vec<_>>()));
+            return Some(vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℝ")), note: all, both: true, integers: false }, Full { text: format!("{}({source})", heads(&points, &|_| "ℝ")), note, both: logic, integers: false }]);
+        }
         return Some(vec![Full { text: format!("{}({source})", heads(&points, &|_| "ℝ")), note, both: logic, integers: false }]);
     }
     let names = list(&free.iter().collect::<Vec<_>>());
-    let mut out = vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも）"), both: logic, integers: false }];
+    let claim = logic || stated(&source, &free);
+    // 根号のある $\frac{a+b}2\ge\sqrt{ab}$ の文字は正の数なので、負の数の反例は言わない
+    let signed = logic || claim && !["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w));
+    let mut out = vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも）"), both: signed, integers: false }];
     // $\frac ab=\frac cd\Rightarrow\frac{a+c}{b+d}=\frac ab$ の分母は 0 でない
     if let Some(text) = divided(&source).filter(|_| logic) {
         out.push(Full { text: format!("{}({text})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも。分母が 0 になる値は除きます）"), both: true, integers: false });
     }
     // 根号・対数のある $\frac{a+b}2\ge\sqrt{ab}$・$\ln a\le a-1$ の文字は、正の数
     if ["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w)) {
-        out.push(Full { text: format!("{}({source})", heads(&free, &|_| "(0,∞)")), note: format!("文字は正の数と読みました（どの正の数 {names} でも）"), both: false, integers: false });
+        out.push(Full { text: format!("{}({source})", heads(&free, &|_| "(0,∞)")), note: format!("文字は正の数と読みました（どの正の数 {names} でも）"), both: claim, integers: false });
     }
     Some(out)
 }

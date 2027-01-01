@@ -201,7 +201,8 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !matches!(shaped, Shaped::No) || crate::expand::notes().len() > notes {
         return Ok(shaped);
     }
-    Ok(super::identities::judged(row).map_or(Shaped::No, Shaped::Scene))
+    // 範囲を後ろに書いた主張（ranged_claims.rs）
+    Ok(super::identities::judged(row).or_else(|| super::ranged_claims::judged(row)).map_or(Shaped::No, Shaped::Scene))
 }
 
 /// 決めた 2 変数以上の関数の等式

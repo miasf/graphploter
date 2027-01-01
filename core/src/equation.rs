@@ -1478,8 +1478,11 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
+    let given = crate::second_reading::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
+    // 教科書の約束（log は自然対数・F は f の原始関数）で読むと成り立つ公式（second_reading.rs）
+    let read = crate::second_reading::settled(read, given, params, space);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
     }
@@ -1547,6 +1550,8 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
     }
     let unread = read.is_err();
     let mut varies = None;
+    // どの読みでも決まらなければ、誤りの文の代わりに「調べた値では成り立つ」
+    let mut partly: Option<crate::judge::unsaid::Full> = None;
     for full in crate::judge::unsaid::read(source, params) {
         if wrong && !full.integers {
             return read;
@@ -1575,12 +1580,22 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
         if unread && fine && full.integers && said.starts_with("成り立たない") {
             varies = said.split_once("反例: ").map(|(_, at)| at.to_string());
         }
+        if fine && read.is_err() && partly.is_none() && said.contains("値では成り立つ") {
+            partly = Some(full);
+        }
     }
     if let Some(at) = varies {
         crate::expand::clear_kind();
         crate::expand::clear_notes();
         crate::expand::set_kind(format!("文字の値によります（どの値でも成り立つわけではありません。成り立たない例: {at}）"));
         return Ok(Plot::Multi(Vec::new()));
+    }
+    if let Some(full) = partly {
+        crate::expand::clear_kind();
+        crate::expand::clear_notes();
+        let plot = compile_named(&full.text, params, space);
+        crate::expand::add_note(&full.note);
+        return plot;
     }
     read
 }

@@ -1121,6 +1121,45 @@ fn by_the_end(rule: &Rule, end: &Expr, written: &str) -> Option<(Rule, JEnd)> {
     found
 }
 
+/// $\frac1{n+1}+\frac1{n+2}+\cdots+\frac1{2n}$ のように、最後の項が $n+n$ をまとめた $2n$ で書いてあるときの番号:
+/// 番号を $\alpha n+\beta$ と置いた項が、最後の項と同じ値になるもの
+fn merged_end(rule: &Rule, end: &Expr) -> Option<JEnd> {
+    let mut moving = rule.windows.iter().enumerate().filter_map(|(i, w)| if let Win::Fam(f) = w { Some((i, f)) } else { None });
+    let (Some((own, Family::Arith { a, d })), None) = (moving.next(), moving.next()) else { return None };
+    let fixed = |i: usize| if let Some(Win::Fixed(e)) = rule.windows.get(i) { Some(e.clone()) } else { None };
+    let mut vars = Vec::new();
+    rule.template.collect_vars(&mut vars);
+    end.collect_vars(&mut vars);
+    vars.retain(|v| window_id(v).is_none());
+    vars.dedup();
+    let [s] = vars.as_slice() else { return None };
+    let value = |e: &Expr, at: f64| {
+        let p = crate::eval::Program::compile(e, &[s.as_str()]).ok()?;
+        let mut out = [0.0];
+        p.eval_batch_real(&[&[at]], &mut out);
+        out[0].is_finite().then_some(out[0])
+    };
+    let shared = {
+        let mut own = Vec::new();
+        rule.template.collect_vars(&mut own);
+        own.contains(s)
+    };
+    shared.then_some(())?;
+    for alpha in 1..=3i64 {
+        for beta in -2..=2i64 {
+            let fits = [3.0, 5.0, 8.0, 13.0].iter().all(|at| {
+                let w = a.to_f64() + d.to_f64() * (alpha as f64 * at + beta as f64);
+                let term = rule.template.substitute(&|n| window_id(n).and_then(|i| if i == own { Some(Expr::Num(w)) } else { fixed(i) }));
+                value(&term, *at).zip(value(end, *at)).is_some_and(|(x, y)| close(x, y))
+            });
+            if fits {
+                return Some(JEnd::Lin(vec![(s.clone(), Q::int(alpha))], Q::int(beta)));
+            }
+        }
+    }
+    None
+}
+
 /// 和の文字（項に使われていない名前）
 fn free_name(used: &[String], candidates: &[&str]) -> String {
     candidates.iter().find(|c| !used.iter().any(|u| u == *c)).copied().unwrap_or(candidates[0]).to_string()
@@ -1336,6 +1375,7 @@ fn finish(chain: &Chain, mut rule: Rule, written: &str) -> Result<Built, String>
         Some(e) => {
             let j = match end_index(&rule, &e.expr, written) {
                 Ok(j) => j,
+                Err(_) if merged_end(&rule, &e.expr).is_some() => merged_end(&rule, &e.expr).ok_or("")?,
                 // 書いた項が 2 つだけの 2, 4, …, 2^n・1, 4, …, n² は、最後の項の形で決める
                 Err(why) if m == 2 => {
                     let (other, j) = by_the_end(&rule, &e.expr, written).ok_or(why)?;

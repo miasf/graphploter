@@ -9,10 +9,10 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[super::transforms::read, super::distributions::read, crate::textbook::split_integrals::defined_norm, crate::textbook::special_rules::read, crate::textbook::function_norms::read, crate::textbook::inner_products::read, crate::textbook::any_sets::read, crate::textbook::any_integrals::read, crate::textbook::split_integrals::lengths, crate::textbook::split_integrals::unequal, crate::textbook::split_integrals::ranged, crate::textbook::function_norms::weighted, crate::textbook::split_integrals::members, crate::textbook::split_integrals::sequence_norm, crate::textbook::split_integrals::read, crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::complex_given::functions::read, crate::complex_given::operators::read_row, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read];
+const STEPS: &[Step] = &[super::transforms::read, super::distributions::read, crate::textbook::split_integrals::defined_norm, crate::textbook::special_rules::read, crate::textbook::function_norms::read, crate::textbook::inner_products::read, crate::textbook::any_sets::read, crate::textbook::any_integrals::read, crate::textbook::split_integrals::lengths, crate::textbook::split_integrals::unequal, crate::textbook::split_integrals::ranged, crate::textbook::function_norms::weighted, crate::textbook::split_integrals::members, crate::textbook::split_integrals::sequence_norm, crate::textbook::split_integrals::read, crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, super::any_order::read, crate::limits_state::convergence_words::read, super::formal_series::read, crate::textbook::sequence_laws::read, crate::textbook::function_laws::read, crate::complex_given::functions::read, crate::complex_given::operators::read_row, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::mean_values::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
-const FIRST: &[Step] = &[super::strict::read, crate::complex_given::bare_partials::read, crate::complex_given::cross_ratio::read];
+const FIRST: &[Step] = &[super::strict::read, super::parametric::read, crate::textbook::bare_bounds::read, crate::complex_given::bare_partials::read, crate::complex_given::cross_ratio::read];
 
 /// 読んだ行の文・注・使った名前
 type Told = (String, Vec<String>, Vec<String>);
@@ -51,6 +51,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         }
     }
     if let Some(read) = super::functional::plain_heads(src, rows) {
+        return Ok(Some(read));
+    }
+    // 極限の変数 h と、別の行の関数 h(x) を分ける
+    if let Some(read) = super::own_letters::open(src, rows, params) {
         return Ok(Some(read));
     }
     let mut told = |row: &str, note: String, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], names)));

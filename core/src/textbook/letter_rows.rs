@@ -80,7 +80,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         names.extend(rows.clone().filter_map(|l| l.split_once('∼')).flat_map(|(h, _)| h.split(',').filter_map(name_of).collect::<Vec<_>>()));
         // 条件の行 $\varepsilon>0$・$p\in(0,1)$ の文字も（条件を付けて読む道がある）
         for l in rows.filter(|l| !l.contains(['@', '=']) && !outside(l, |c| "<>≤≥≠∈".contains(c)).is_empty()) {
-            names.extend(crate::generic::Scan::new(l).map_or_else(Vec::new, |s| s.names()));
+            // 番号の文字は、辺がその文字だけの $n\ge5$ のときだけ。$1+\frac1{2^2}+\cdots+\frac1{n^2}<2$ は n の条件でなく、どの n でもの主張
+            let alone = |n: &str| !matches!(n, "i" | "j" | "k" | "l" | "m" | "n") || crate::views::set_of_sets::split(l, |c| "<>=≤≥≠∈,".contains(c)).iter().any(|s| s.trim() == n);
+            names.extend(crate::generic::Scan::new(l).map_or_else(Vec::new, |s| s.names()).into_iter().filter(|n| alone(n)));
         }
         WRITTEN.with(|w| *w.borrow_mut() = names);
     }

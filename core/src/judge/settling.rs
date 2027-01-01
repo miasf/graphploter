@@ -27,6 +27,7 @@ const GROW: usize = 24;
 const CELLS: usize = 2_000;
 
 /// 数列の行き先
+#[derive(Debug)]
 pub(crate) enum Fate {
     /// 近づく値のおよそ
     Settles(f64),
@@ -39,6 +40,11 @@ pub(crate) enum Fate {
 }
 
 impl Fate {
+    /// 近づく値のおよそ
+    pub(crate) fn goes(&self) -> Option<f64> {
+        if let Fate::Settles(v) = self { Some(*v) } else { None }
+    }
+
     pub(crate) fn bounded(&self) -> bool {
         !matches!(self, Fate::Escapes(_))
     }

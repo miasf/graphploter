@@ -23,6 +23,7 @@ use crate::parser::{BinOp, Expr};
 use crate::scene::{InputPoint, Label, Layer, Role, Scene, Write, BREAK, P3};
 use crate::views::{Claim, Known, Row, Shaped};
 
+mod classes;
 pub(crate) mod theorems;
 
 /// 向きの印
@@ -778,6 +779,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     if !(text.starts_with(TOWARD) || text.starts_with(LESS) || text.contains('∼') || mentions(text)) {
         return Ok(Shaped::No);
     }
+    let own = |n: &str| row.params.contains_key(n) || crate::expand::current_defs().get(n).is_some();
+    if mentions(text) && !NAMES.iter().any(|n| own(n)) {
+        if let Some(scene) = classes::told(text, row.params) {
+            return Ok(Shaped::Scene(scene));
+        }
+    }
     let Some(c) = read(row)? else { return Ok(Shaped::No) };
     let sequence = c.toward.var == "n" && c.toward.target.infinity_sign() == Some(1);
     let fix = |e: &Expr| -> Result<Expr, String> {
@@ -842,7 +849,11 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     let mut scene = Scene::new(kind);
     if row.draw && row.flat && c.sign != Sign::Same {
         let size = found.as_ref().map_or(1.0, |(_, r)| r.iter().map(|(_, r)| r.size()).fold(0.0, f64::max));
-        picture(row, &mut scene, &c, [&f, &g], h.as_ref(), size, sequence)?;
+        let drawn = picture(row, &mut scene, &c, [&f, &g], h.as_ref(), size, sequence);
+        // 番号の和 Σ_{k=1}^{n} は図にできない。答えが決まっていれば、答えだけ
+        if found.is_none() || !sequence {
+            drawn?;
+        }
     }
     Ok(Shaped::Scene(scene))
 }
