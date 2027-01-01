@@ -56,7 +56,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let lines: Vec<String> = sheet.lines.iter().filter(|x| x.trim() != t).cloned().collect();
     let (kind, latex) = crate::derivatives::with_definitions(&Sheet::new(sheet.params, &lines, &[]), || {
         let always = crate::views::look(&text, sheet.params, &crate::equation::Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").ok()?.kind;
-        if always.starts_with("成り立つ（真）") {
+        if always.starts_with("成り立つ（真）") || always.contains("成分") {
             return None;
         }
         let report = crate::exact::solve::equation_report(&text, sheet.params, crate::exact::DEFAULT_WORK / 5);

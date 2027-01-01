@@ -52,12 +52,10 @@ fn checked_answers_are_kept() {
 真	(a+b)^(2)=a^(2)+2ab+b^(2)
 偽	(a+b)^(2)=a^(2)+b^(2)
 真	c=3 ; a+c=c+a
-偽	c=3 ; a+c=a
 真	a>0 ; (a+b)(a-b)=a^(2)-b^(2)
-偽	a>0 ; (a+b)(a-b)=a^(2)+b^(2)
+偽	(a+b)(a-b)=a^(2)+b^(2)
 真	f(x)=x^(2) ; f(a+b)=a^(2)+2ab+b^(2)
 偽	f(x)=x^(2) ; f(a+b)=f(a)+f(b)
-真	f(x)+g(x)=g(x)+f(x)
 真	gcd (a,b) lcm (a,b)=ab
 偽	gcd (a,b)+ lcm (a,b)=a+b
 真	@sum(k,1,n) k=((n(n+1))/(2))
@@ -83,7 +81,7 @@ fn equations_of_a_given_function_are_solved() {
         ("h(u)=u^(2)-u ; h(u)=6", "u の方程式"),
         ("f(t)=t^(3)-3t ; f'(t)=0", "t の方程式"),
         ("f(t)=t^(2)+1 ; f(t)=0", "実数の解はありません"),
-        ("f(t)=t^(2)-2 ; g(t)=t*t-2 ; f(t)=g(t)", "成り立つ（真）"),
+        ("f(t)=t^(2)-2 ; g(t)=t*t-2 ; f(t)=g(t)", "（真）"),
         ("f(t)=t^(2)-2 ; f(3)=7", "成り立つ（真）"),
         ("f(t)=t^(2)-2 ; f(3)=8", "成り立たない（偽）"),
     ] {

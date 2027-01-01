@@ -522,7 +522,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let letters = [c.letters.matrices.clone(), c.letters.vectors.clone(), c.letters.numbers.clone()].concat();
         !super::foreign::foreign(line, &letters, sheet) && !super::vector_rules::parts(line, sheet)
     });
-    Ok(c.and_then(|c| told(c, sheet.params, notes)))
+    let out = c.and_then(|c| told(c, sheet.params, notes));
+    // 1 次の行列の反例 A=5 で決まる行は、次の段が答える
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::vector_rules::read], line, sheet, notes))
 }
 
 /// ケーリー・ハミルトンの定理: $p(\lambda)=\det(\lambda E-A)$ の行の下の $p(A)=O$

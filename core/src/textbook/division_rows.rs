@@ -23,9 +23,10 @@ fn var(e: &Expr) -> Option<&str> {
     if let Expr::Var(v) = e { Some(v) } else { None }
 }
 
-/// 1 つの鎖の行
+/// 1 つの鎖の行（$a,b>0$ のような並びは読まない）
 fn chain(line: &str) -> Option<(Vec<Expr>, Vec<Rel>)> {
-    if line.contains(['@', '⦃', '⟦', '∈', '⇒', '⇔', '∧', '∨', '¬', '≠', '∣', ',', ';', '…']) {
+    crate::views::set_of_sets::split(line, |c| c == ',').get(1).is_none().then_some(())?;
+    if line.contains(['@', '⦃', '⟦', '∈', '⇒', '⇔', '∧', '∨', '¬', '≠', '∣', ';', '…']) {
         return None;
     }
     let chains = crate::parser::parse_system_with(line, &[]).ok()?;

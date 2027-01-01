@@ -47,25 +47,14 @@ thread_local! {
     static INSIDE: Cell<bool> = const { Cell::new(false) };
 }
 
-/// 行の頭の、続けて書いた積 $ab=1$ を、字句の上でも積に（`ab=…` は 2 文字の名前の定義とも読める）。ギリシャ文字の名前はそのまま
-pub(crate) fn product(line: &str) -> String {
-    const NAMES: [&str; 7] = ["mu", "nu", "xi", "pi", "eta", "rho", "tau"];
-    let n = line.find(|c: char| !c.is_ascii_lowercase()).unwrap_or(0);
-    let rest = line[n..].trim_start();
-    if !matches!(n, 2 | 3) || !rest.starts_with(['=', '<', '>', '≤', '≥', '≠']) || NAMES.contains(&&line[..n]) || ["phi", "psi", "chi"].contains(&&line[..n]) {
-        return line.to_string();
-    }
-    format!("{}{}", line[..n].chars().map(String::from).collect::<Vec<_>>().join(" "), &line[n..])
-}
-
 /// 一覧を入れた後に、書いたままの文を覚える（[`crate::generic::install`]）
 pub(crate) fn remember(src: &str, row: Option<&String>, read: Option<&String>) {
     if INSIDE.with(Cell::get) {
         return;
     }
     let given = row.zip(read).filter(|(_, read)| crate::derivatives::answered(read).is_none() || crate::derivatives::told_ahead_of(read).is_empty()).map(|(row, read)| Given {
-        lines: src.lines().map(str::trim).filter(|l| !l.is_empty() && *l != row.trim() && !crate::consistent::whole(l)).map(product).collect(),
-        row: product(row.trim()),
+        lines: src.lines().map(str::trim).filter(|l| !l.is_empty() && *l != row.trim() && !crate::consistent::whole(l)).map(String::from).collect(),
+        row: row.trim().into(),
         read: read.clone(),
     });
     GIVEN.with(|g| *g.borrow_mut() = given);
@@ -138,7 +127,9 @@ fn role(line: &str, all: &[String], params: &Params) -> Line {
                 let rest = t.strip_prefix(&format!("{}_", crate::generic::written(&n)));
                 rest.is_some_and(|r| r.trim_start_matches(['(', ')']).trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(')').starts_with('=') && r.starts_with(['(', '0', '1', '2', '3']))
             };
-            if !crate::generic::uses(right, &n) || head.contains(")_(") || all.iter().any(first) || (0..4).any(|k| params.contains_key(&format!("{n}{k}"))) {
+            // 右辺の文字 a（a_n=ar^{n-1}）は、数列 a とは別
+            let again = Scan::new(right).is_none_or(|r| r.uses(&n).any(|k| r.tok(k + 1) == Some(&Tok::Sub)) || r.names().iter().any(|m| m.strip_prefix(n.as_str()).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))));
+            if !again || head.contains(")_(") || all.iter().any(first) || (0..4).any(|k| params.contains_key(&format!("{n}{k}"))) {
                 return Line::Names(n, Vec::new());
             }
         }
@@ -303,7 +294,7 @@ impl Facts<'_> {
     fn noncommutative(&self, names: &[String], space: &Space) -> bool {
         const AT: [&str; 2] = ["⟦1,2;0,1⟧", "⟦1,0;2,1⟧"];
         let used: Vec<&String> = names.iter().filter(|n| self.row.uses(n).next().is_some()).collect();
-        if used.is_empty() || used.len() > 2 || self.given.row.contains('@') || self.claims.len() > 1 || self.row.names().iter().any(|n| self.loose(n) && !used.contains(&n)) {
+        if used.is_empty() || used.len() > 2 || !self.definitions.is_empty() || self.given.row.contains('@') || self.claims.len() > 1 || self.row.names().iter().any(|n| self.loose(n) && !used.contains(&n)) {
             return false;
         }
         let at: Vec<(String, String)> = used.iter().zip(AT).map(|(n, m)| (n.to_string(), m.to_string())).collect();
@@ -323,9 +314,12 @@ impl Facts<'_> {
 
     /// 数ではない文字のある行: 真とも偽とも言えない理由
     fn kinds(&self, kind: &str, truth: bool, space: &Space) -> Option<String> {
+        self.elements(truth, space).or_else(|| self.functions(kind, truth, space)).or_else(|| self.moving())
+    }
+
+    /// 決めていない集合・群の元 $a,b\in G$ のある行
+    fn elements(&self, truth: bool, space: &Space) -> Option<String> {
         let s = &self.row;
-        let texts: Vec<Scan> = self.claims.iter().chain(self.definitions.iter().map(|d| &d.0)).filter_map(|l| Scan::new(l)).collect();
-        // 決めていない集合・群の元 a,b∈G
         for l in &self.claims {
             let Some((heads, set)) = l.split_once('∈') else {
                 if l.contains('は') {
@@ -345,10 +339,23 @@ impl Facts<'_> {
                 return Some(format!("{list} は {} の元で、数とは限りません", self.name(g)));
             }
         }
+        None
+    }
+
+    /// 上の行の文
+    fn texts(&self) -> Vec<Scan> {
+        self.claims.iter().chain(self.definitions.iter().map(|d| &d.0)).filter_map(|l| Scan::new(l)).collect()
+    }
+
+    /// 決めていない関数・作用素・ノルム・相似な行列のある行
+    fn functions(&self, kind: &str, truth: bool, space: &Space) -> Option<String> {
+        let s = &self.row;
+        let texts = self.texts();
         // 決めていない関数・作用素と、大きさ ‖A‖（A が行列か数か分からない）。呼び出しを 1 つの文字と見ても真なら、そのまま
         // ∇φ・f' のまま調べた「真」は、そのまま（値を入れた反例と、両辺を積と見た恒等式だけが使えない）
         let loose = |n: &str| self.loose(n);
-        let asked = |t: &Scan, n: &str| function(t, n, &loose) && (!truth || kind.contains("両辺が決まる") || !differentiated(t, n));
+        let constant = |t: &Scan, n: &str| t.uses(n).all(|k| t.close(k + 1).is_some_and(|c| (k + 2..c).all(|j| !matches!(t.tok(j), Some(Tok::Var(_))))));
+        let asked = |t: &Scan, n: &str| function(t, n, &loose) && (!truth || (kind.contains("両辺が決まる") || !differentiated(t, n)) && !constant(t, n));
         let function = s.names().into_iter().filter(|n| self.loose(n) && asked(s, n)).chain(texts.iter().flat_map(|t| t.names().into_iter().filter(|n| self.loose(n) && !self.definitions.iter().any(|d| d.1.contains(n)) && asked(t, n)).collect::<Vec<_>>())).next();
         let inside = |t: &Scan, open: usize| t.close(open).is_some_and(|c| (open..c).any(|j| matches!(t.tok(j), Some(Tok::Var(v)) if self.loose(v) && v != "T")));
         // κ(A)=‖A‖‖A⁻¹‖ のように、‖ ‖ で決めた名前の呼び出しも
@@ -375,12 +382,13 @@ impl Facts<'_> {
         if let Some(p) = similar {
             return Some(format!("{} は行列と思われ、積の順を替えられるとは限りません", self.name(p)));
         }
-        self.moving(&texts)
+        None
     }
 
     /// 微分する文字と、微分される名前の関係が書いていない行。書いていない文字を定数と読めば、$\frac{dE}{dt}=0$ はいつも真になる
-    fn moving(&self, texts: &[Scan]) -> Option<String> {
-        let all = || [&self.row].into_iter().chain(texts);
+    fn moving(&self) -> Option<String> {
+        let texts = self.texts();
+        let all = || [&self.row].into_iter().chain(&texts);
         for s in all() {
             for (v, from, to) in bodies(s) {
                 let inner: Vec<String> = (from..=to).filter_map(|k| if let Some(Tok::Var(n)) = s.tok(k) { Some(n.clone()) } else { None }).collect();
@@ -523,8 +531,9 @@ impl Facts<'_> {
         }
         let at = self.example(kind);
         let Some(at) = at else {
-            // 値の書いていない「偽」: 条件を使ったとは分からない
-            let open: Vec<&&str> = self.claims.iter().filter(|l| !l.contains('∈') && !l.contains('は') || l.contains("vec_P")).filter(|l| Scan::new(l).is_some_and(|s| s.names().iter().any(|n| self.loose(n) && !coordinate(n) && self.row.uses(n).next().is_some()))).collect();
+            // 値の書いていない「偽」: 条件を使ったとは分からない。$r\ne1$ は、等式の両辺の式が違うことを変えない
+            let apart = |l: &str| l.contains('≠') && !l.contains(['=', '<', '>', '≤', '≥']) && t.contains('=');
+            let open: Vec<&&str> = self.claims.iter().filter(|l| !l.contains('∈') && !l.contains('は') || l.contains("vec_P")).filter(|l| !apart(l)).filter(|l| Scan::new(l).is_some_and(|s| s.names().iter().any(|n| self.loose(n) && !coordinate(n) && self.row.uses(n).next().is_some()))).collect();
             return open.first().map(|l| format!("上の行 {} を使った判定ができません", shown(l)));
         };
         // ∈ ℝ^(2×3) のような、値を入れて調べられない宣言は、いつもの道が読んでいる
@@ -537,6 +546,30 @@ impl Facts<'_> {
             }
         }
         self.pointless(t, &at, space)
+    }
+
+    /// 決めていない関数の $\nabla^2f$・$\nabla f$ の等式の「偽」を、決めた関数 $f=x^2+y+2$（整数の文字は 3）で確かめる
+    fn fields(&self, space: &Space) -> Option<String> {
+        let names: Vec<&String> = self.free.iter().filter(|n| self.row.uses(n).next().is_some()).collect();
+        let (f, rest): (Vec<&String>, Vec<&String>) = names.into_iter().partition(|n| differentiated(&self.row, n));
+        let [f] = f[..] else { return None };
+        if !rest.iter().all(|n| matches!(n.as_str(), "n" | "m" | "k")) || !self.definitions.is_empty() {
+            return None;
+        }
+        let text = rest.iter().try_fold(self.given.row.clone(), |t, n| crate::varieties::order_sums::put(&t, n, "3"))?;
+        let line = format!("{f}(x,y)=x^(2)+y+2");
+        let found = crate::expand::isolated(|| {
+            let mut own = [text];
+            let _defs = crate::generic::install(&line, &mut own, self.params).ok()?;
+            let plot = crate::equation::compile_one(&own[0], self.params, space).ok()?;
+            let kind = crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
+            Some(kind.contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")) || kind.contains("としては偽"))
+        });
+        // 段ごとの「今の行」の記録を、この行のものに戻す
+        let mut own = [self.given.row.clone()];
+        crate::expand::isolated(|| drop(crate::generic::install(&self.given.lines.join("\n"), &mut own, self.params)));
+        let numbers: String = rest.iter().map(|n| format!("、{} = 3", self.name(n))).collect();
+        (found == Some(true)).then(|| format!("成り立たない（偽）。反例: {}(x, y) = x² + y + 2{numbers}", self.name(f)))
     }
 
     /// 矢印・太字の文字を数と読んだ「真」の、平面のベクトルの反例
@@ -585,7 +618,7 @@ impl Facts<'_> {
         for (k, end) in (0..self.row.len_tokens()).filter(|k| matches!(self.row.tok(*k), Some(Tok::Op(o)) if matches!(o.as_str(), "sum" | "prod"))).filter_map(|k| Some((k, self.row.close(k + 1)?))) {
             let args = self.row.arguments(k + 1, end);
             let Some(last) = args.get(2).filter(|a| a.contains("log") || a.contains('/') || a.contains("sqrt")) else { continue };
-            if self.placed(last, at).is_some_and(|e| self.judge(&format!("{e}∈ℤ"), space) != Some(true)) {
+            if self.placed(last, at).is_some_and(|e| e != *last && self.judge(&format!("{e}∈ℤ"), space) != Some(true)) {
                 return Some("見つけた反例では、Σ の終わりの番号が整数になりません".into());
             }
         }
@@ -677,7 +710,7 @@ fn plain(kind: &str, notes: &[String]) -> bool {
         let t = t.trim();
         // 反例の値が、数・ベクトル（行列 [[…]]・関数・導関数の記号でない）
         let called = |t: &str| t.char_indices().any(|(k, c)| c == '(' && t[..k].ends_with(char::is_alphabetic));
-        let numbers = |t: &str| !t.contains(['[', '′', '∂', '…']) && !["のとき 左", "のとき、左 ", "左辺 − 右辺"].iter().any(|w| t.contains(w)) && !called(t) && t.split(" = ").skip(1).all(|v| v.trim_start().starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '−' | '(' | 'i')));
+        let numbers = |t: &str| !t.contains(['[', '′', '∂', '…']) && !["のとき 左", "のとき、左 ", "左辺 − 右辺", "なら、"].iter().any(|w| t.contains(w)) && !called(t) && t.contains(" = ") && t.split(" = ").skip(1).all(|v| v.trim_start().starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '−' | '(' | 'i')));
         let sets = t.starts_with(": ") && t.contains("にあって");
         t.is_empty() || sets || t.strip_prefix("反例: ").or_else(|| t.strip_prefix("上の行を満たす反例: ")).is_some_and(numbers) || t.starts_with("両辺が決まるどの") || t.starts_with('(') && t.contains("左 − 右") || t.starts_with("∂_")
     };
@@ -723,11 +756,14 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     let truth = verdict(&kind);
     let notes = crate::expand::notes();
     let region = truth.is_none() && given.row.contains("mod(") && given.row.contains(['⇔', '⇒']);
+    // 図のまま、注で「恒等式（真）」「恒等式としては偽」と言った行
+    let drawn = truth.is_none() && !region && !matches!(plot, Plot::Scene(_)) && (kind.contains("恒等式") || notes.iter().any(|n| n.contains("恒等式")));
     let sets = truth == Some(false) && matches!(plot, Plot::Scene(s) if s.notes.iter().any(|n| n.contains("どの集合でもよい文字")));
-    if truth.is_none() && !region || !sets && matches!(plot, Plot::Scene(s) if !s.notes.is_empty()) {
+    if truth.is_none() && !region && !drawn || !sets && matches!(plot, Plot::Scene(s) if !s.notes.is_empty()) {
         return read;
     }
     enum Now {
+        Drawn(String),
         Said(bool, String),
         Other(String),
         Open(String),
@@ -735,6 +771,10 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     INSIDE.with(|i| i.set(true));
     let (now, ..) = crate::expand::recorded(|| {
         let facts = facts(&given, params)?;
+        if drawn {
+            let truth = format!("{kind}{}", notes.concat()).contains("真");
+            return facts.elements(truth, space).or_else(|| facts.moving()).map(Now::Drawn);
+        }
         // |V|=3 の反例 V=∅ が、上の行（木・部分群・要素の数）を満たすとは限らない
         if sets {
             let l = facts.claims.iter().chain(&given.lines.iter().map(String::as_str).collect::<Vec<_>>()).find(|l| l.contains(['は', '≤', '⊴']) || l.contains("abs(") || l.contains("<=")).map(|l| shown(l))?;
@@ -749,11 +789,17 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         if let Some(why) = facts.degrees(&notes) {
             return Some(Now::Open(why));
         }
+        // 直交行列の反例（軸のまわりの回転）は、AB=BA のような等式の条件を見ていない
+        if !truth && kind.contains("軸のまわりの") {
+            let l = facts.claims.iter().find(|l| l.contains('=') && !l.contains('∈'))?;
+            return Some(Now::Open(format!("見つけた反例が、上の行 {} を満たすか確かめられません", shown(l))));
+        }
         if !plain(&kind, &notes) {
             return None;
         }
         if let Some(why) = facts.kinds(&kind, truth, space) {
-            return Some(Now::Open(why));
+            let field = ["@lap", "@grad"].iter().any(|w| given.row.contains(w)) && !truth && facts.claims.is_empty();
+            return Some(field.then(|| facts.fields(space)).flatten().map_or(Now::Open(why), Now::Other));
         }
         if truth {
             return facts.vectors(space).map(Now::Other);
@@ -764,7 +810,17 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     INSIDE.with(|i| i.set(false));
     let Some(now) = now else { return read };
     crate::expand::clear_notes();
+    if let Now::Drawn(why) = now {
+        // 図は残し、恒等式かどうかの注だけを替える
+        notes.iter().filter(|n| !n.contains("恒等式") && !n.contains("関係しない文字")).for_each(|n| crate::expand::add_note(n));
+        crate::expand::add_note(&format!("いつも成り立つ式かは決められません: {why}"));
+        if kind.contains("恒等式") {
+            crate::expand::set_kind(kind.split('（').next().unwrap_or(&kind).to_string());
+        }
+        return read;
+    }
     crate::expand::set_kind(match now {
+        Now::Drawn(why) => why,
         Now::Said(v, note) => {
             crate::expand::add_note(&note);
             if v { "成り立つ（真）" } else { "成り立たない（偽）" }.into()
@@ -806,13 +862,6 @@ mod tests {
             ("成り立たない（偽）。反例: λ = 1（ポアソン分布の式を入れて比べました）", false),
         ] {
             assert_eq!(plain(t, none), want, "{t}");
-        }
-    }
-
-    #[test]
-    fn a_product_at_the_head() {
-        for (t, want) in [("ab=1", "a b=1"), ("pqr=8", "p q r=8"), ("mu=3", "mu=3"), ("a=3", "a=3"), ("sin(x)=1", "sin(x)=1"), ("AB=C", "AB=C")] {
-            assert_eq!(product(t), want);
         }
     }
 

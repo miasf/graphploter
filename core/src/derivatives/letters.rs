@@ -59,7 +59,7 @@ fn differentiated(s: &Scan, sheet: &Sheet) -> bool {
     let open = |k: usize| {
         let Some(Tok::Var(v)) = s.tok(k) else { return false };
         let bare = || !matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)) && super::function(sheet, v).is_some_and(|f| f.0.len() > 1 && f.0.iter().any(|a| a != "t" && crate::equation::coord_index(a).is_none()));
-        crate::equation::coord_index(v).is_none() && (!taken(sheet, v) || bare())
+        crate::equation::coord_index(v).is_none() && !taken(sheet, v) || bare()
     };
     (0..s.len_tokens()).any(|k| match s.tok(k) {
         Some(Tok::Op(o)) if matches!(o.as_str(), "diff" | "pdiff" | "bdiff" | "dirv" | "ddir") => s.close(k + 1).is_some_and(|e| open(e + 1)),
