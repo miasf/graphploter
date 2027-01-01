@@ -323,6 +323,13 @@ pub(crate) mod dimension_rows;
 mod foreign;
 pub(crate) mod orthogonal_forms;
 pub(crate) mod matrix_rules;
+// 行で決めていない [A,B]・A'・A⁺・R(θ)・g_a と、点 A(1,2)・平行（入口は generic.rs）
+pub(crate) mod matrix_notations;
+pub(crate) mod parallel_vectors;
+pub(crate) mod pseudo_inverses;
+pub(crate) mod rotations;
+pub(crate) mod subscripted_maps;
+pub(crate) mod written_points;
 pub(crate) mod vector_heads;
 pub(crate) mod vector_rules;
 pub(crate) mod letter_conditions;

@@ -15,6 +15,7 @@
 //!
 //! 偽と言うのは、小さい整数の行列（2 次か、書いてある大きさ）を入れて、仮定が成り立ち、結論が崩れた組を見つけたときだけ。どちらでもなければ None
 
+mod determinants;
 mod roots;
 
 use fieldnum::trees::CollectTree as _;
@@ -1048,6 +1049,11 @@ impl Calc {
                     if let Some(v) = self.raw(&i, &whole).and_then(|v| self.raw(&v, &i)) {
                         waiting.push(v);
                     }
+                    // Aᵀ = A なら (A⁻¹)ᵀ = A⁻¹
+                    let mixed = |t: bool| whole.words.keys().any(|(_, w)| w.len() == 1 && w[0].turned == t && !w[0].inverse && r.single().is_some_and(|((_, f), _)| f.len() == 1 && f[0].base == w[0].base));
+                    if mixed(true) && mixed(false) {
+                        waiting.extend(self.turned(&i).and_then(|t| self.raw(&t, &whole)).and_then(|v| self.raw(&v, &i)));
+                    }
                 }
             }
             // 前からの規則との重なり
@@ -1198,7 +1204,7 @@ impl Reader<'_> {
                 }
                 c.mul(&a, &c.inverse(&b)?)
             }
-            Expr::Bin(BinOp::Pow, a, n) if matches!(&**n, Expr::Var(t) if (t == "T" || t == "⊤") && !self.letters.knows(t)) => {
+            Expr::Bin(BinOp::Pow, a, n) if matches!(&**n, Expr::Var(t) if (t == "T" || t == "⊤") && !self.letters.numbers.contains(t)) => {
                 let a = self.val(a)?;
                 c.turned(&a)
             }
@@ -1463,6 +1469,19 @@ impl Proof<'_> {
                                     calc.assume(part(b))?;
                                 }
                             }
+                            // 対称な X・Y の e^X = e^Y なら X = Y
+                            if let Some((x, y)) = exponents(&v) {
+                                let even = calc.turned(&x).as_ref() == Some(&x) && calc.turned(&y).as_ref() == Some(&y);
+                                if even {
+                                    calc.assume(x.minus(&y)?)?;
+                                } else {
+                                    // e^{kX} = e^{kY}
+                                    for k in [-1, 2, -2] {
+                                        let d = calc.exp(&x.times_number(&rat(k)))?.minus(&calc.exp(&y.times_number(&rat(k)))?)?;
+                                        calc.assume(d)?;
+                                    }
+                                }
+                            }
                             calc.assume(v)?
                         }
                         None if v.matrix => {
@@ -1674,7 +1693,9 @@ impl Proof<'_> {
     /// 残ったトレース・行列式・階数を実数の文字に置いた文で
     fn real(&self, calc: &Calc, goal: &Claim, numbers: Vec<(Val, Option<Rel>)>) -> Option<bool> {
         let mut reals = Reals::default();
-        let goal = reals.formula(&measured(calc, goal))?;
+        let goal = measured(calc, goal);
+        let numbers = [numbers, determinants::facts(calc, &goal)].concat();
+        let goal = reals.formula(&goal)?;
         let mut all: Vec<Formula> = Vec::new();
         for (v, r) in numbers {
             let Some(e) = reals.expr(&v) else { continue };
@@ -1805,6 +1826,24 @@ impl Proof<'_> {
             self.holds(&crate::logic::substitute(body, &|n| (n == var).then(|| x.clone())), depth + 1)
         })
     }
+}
+
+/// 仮定 $c(e^X-e^Y)=0$ の X と Y
+fn exponents(v: &Val) -> Option<(Val, Val)> {
+    let mut out = Vec::new();
+    for ((s, f), _) in &v.words {
+        out.push(match f.as_slice() {
+            [] => Val::zero(true),
+            [Factor { base: Base::Exp(x), turned: false, inverse: false }] => x.clone(),
+            _ => return None,
+        });
+        if !s.is_empty() {
+            return None;
+        }
+    }
+    let total: Rat = v.words.values().cloned().fold(Rat::ZERO, |a, b| a + b);
+    let (2, y, x) = (out.len(), out.pop()?, out.pop()?) else { return None };
+    (total == Rat::ZERO && x != y).then_some((x, y))
 }
 
 /// 結論の等式（「または」でつないでもよい）が、条件の等式と $\ne$ から文字を消す計算で出るか
@@ -2300,6 +2339,13 @@ const POOL: [[f64; 4]; 29] = [
     [3.0, 0.0, 0.0, 3.0],
     [1.0, -1.0, 0.0, 1.0],
 ];
+/// $e^X=E$ となる $X\ne O$（$X=2\pi M$、$M^2=-E$）。指数関数のある文だけ、[`POOL`] の後に入れてみる
+const TURNS: [[f64; 4]; 2] = [[0.0, -std::f64::consts::TAU, std::f64::consts::TAU, 0.0], [std::f64::consts::TAU, -2.0 * std::f64::consts::TAU, std::f64::consts::TAU, -std::f64::consts::TAU]];
+
+fn pooled(k: usize) -> [f64; 4] {
+    POOL.get(k).copied().unwrap_or_else(|| TURNS[(k - POOL.len()).min(TURNS.len() - 1)])
+}
+
 /// 入れてみる 3 次の行列（2 次のものを広げたものの後に）
 const LARGER: [[f64; 9]; 5] = [
     [0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
@@ -2323,6 +2369,7 @@ fn longest(c: &Claim) -> usize {
 /// 仮定が成り立ち、結論が崩れる組。`n` は行列の大きさ
 fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option<Vec<(String, String)>> {
     let mut names: Vec<(String, u8)> = Vec::new();
+    let mut exponential = false;
     {
         let mut put = |n: &str, k: u8| if !names.iter().any(|x| x.0 == n) { names.push((n.into(), k)) };
         fn walk(c: &Claim, see: &mut dyn FnMut(Item)) {
@@ -2340,6 +2387,7 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option
             Item::Factor(Factor { base: Base::Letter(n), .. }) => put(n, 0),
             Item::Factor(Factor { base: Base::Vector(n), .. }) => put(n, 1),
             Item::Scalar(Scalar::Letter(n)) => put(n, 2),
+            Item::Factor(Factor { base: Base::Exp(_), .. }) => exponential = true,
             _ => {}
         });
     }
@@ -2350,18 +2398,19 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option
     // 4 次より大きいときは、n 乗で初めて 0 になる行列（1 つ上の対角線に 1）と、簡単なものだけ
     let own = match n { 0..=2 => 0, 3 => LARGER.len(), _ => 1 };
     let pool = if n <= 3 || fixed { POOL.len() } else { 5 };
-    let sizes: Vec<usize> = matrices.iter().map(|x| match kind(x) { 0 => own + pool, 1 => 9, _ => NUMBERS.len() }).collect();
+    let turns = if exponential && pool == POOL.len() { TURNS.len() } else { 0 };
+    let sizes: Vec<usize> = matrices.iter().map(|x| match kind(x) { 0 => own + pool + turns, 1 => 9, _ => NUMBERS.len() }).collect();
     let value = |x: &str, k: usize| -> Mat {
         // 縦長の行列は、終わりの列を除いたもの
         if letters.tall.iter().any(|t| t == x) {
-            let p = POOL[k.saturating_sub(own)];
+            let p = pooled(k.saturating_sub(own));
             return (0..n).map(|i| (0..n - 1).map(|j| if i < 2 && j < 2 { p[2 * i + j] } else if i == j { 1.0 } else { 0.0 }).collect()).collect();
         }
         match kind(x) {
             0 if k < own && n == 3 => LARGER[k].chunks(3).map(<[f64]>::to_vec).collect(),
             0 if k < own => (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(j == i + 1))).collect()).collect(),
             0 => {
-                let p = POOL[k - own];
+                let p = pooled(k - own);
                 (0..n).map(|i| (0..n).map(|j| if i < 2 && j < 2 { p[2 * i + j] } else if i == j { p[0] } else { 0.0 }).collect()).collect()
             }
             1 => {
@@ -2471,7 +2520,10 @@ fn pruned(c: &Claim, letters: &[&String], sizes: &[usize], kind: &dyn Fn(&str) -
 
 /// 反例の値の文
 fn shown(matrices: &[&String], at: &[usize], kind: &dyn Fn(&str) -> u8, value: &dyn Fn(&str, usize) -> Mat) -> Vec<(String, String)> {
-    let num = |v: f64| crate::critical::num_text(v);
+    let num = |v: f64| match v / std::f64::consts::PI {
+        t if v != 0.0 && t.fract() == 0.0 => format!("{}π", crate::critical::num_text(t)),
+        _ => crate::critical::num_text(v),
+    };
         matrices
             .iter()
             .zip(at.iter().copied())
