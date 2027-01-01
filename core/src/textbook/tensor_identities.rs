@@ -20,7 +20,7 @@ fn powers(own: &str) -> bool {
 
 /// 上の行の条件の下での、番号も微分も無い行列の式 $\det(B-\lambda E)=\det(A-\lambda E)$ か（E・I は単位行列。行列の段が読む）
 fn matrices(own: &str) -> bool {
-    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && ["@det", "det", "@tr", "@rank"].iter().any(|w| own.contains(w))
+    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && !own.contains("{vec_") && ["@det", "det", "@tr", "@rank", "abs("].iter().any(|w| own.contains(w))
 }
 
 /// これから読む行 `rows` を直す。`src` は式の一覧（読む行の自分も入っていることがある）。全部の行に答えたかを返す

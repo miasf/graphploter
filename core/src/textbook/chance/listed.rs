@@ -263,6 +263,10 @@ pub(super) fn data(t: &str, sheet: &Sheet) -> Told {
             return None;
         }
         let (n, squared) = head(a)?;
+        // $a_{n+1}=S_{n+1}-S_n$ は、データ a の量でなく、数列 a の等式
+        if n.split('_').next().is_some_and(|m| names.contains(m)) {
+            return None;
+        }
         return Some((format!("{}{} の定義（データ {} の量）", crate::expand::screen_name(n.split('_').next().unwrap_or(&n)), if squared { "²" } else { "" }, list(&names)), used.into_iter().collect()));
     }
     // 平均も名前の付いた量も無い等式は、数列の和の式（discrete/any_sequence.rs）

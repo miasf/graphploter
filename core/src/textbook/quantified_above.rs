@@ -57,6 +57,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     all.sort();
     all.dedup();
+    // 座標の文字の条件 |z|<1 は、この段では使えない（複素数の条件かもしれない）。見ないで答えない
+    let ranged = sheet.lines[..end].iter().map(|l| l.trim()).any(|l| l != t && l.contains(['<', '>', '≤', '≥', '≠', '∈']) && Scan::new(l).is_some_and(|s| s.names().iter().any(|n| coordinate(n) && all.contains(n))));
+    if ranged {
+        return None;
+    }
     let given: Vec<&str> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r.0).collect();
     // 名前を決めただけの行 D=b²−4ac は、開く道で
     let names = |l: &&str| matches!(crate::parser::parse(l.split('=').next().unwrap_or("")), Ok(crate::parser::Expr::Var(_))) && !l.contains(['<', '>', '≤', '≥', '≠']);
