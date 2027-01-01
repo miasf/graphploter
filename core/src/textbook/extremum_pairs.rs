@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use super::open_letters::guarded;
+use super::open_letters::{formula, guarded};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::{rat_of_literal, Rat};
@@ -259,7 +259,7 @@ fn sets(n: &Node, out: &mut Vec<(String, String)>) {
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
-    Ok(guarded(told(t, sheet, notes), t, sheet, &|_| false))
+    Ok(guarded(told(t, sheet, notes), t, sheet, &|l| formula(told(l, sheet, &mut Vec::new()))))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

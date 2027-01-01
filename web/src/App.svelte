@@ -46,6 +46,7 @@
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
   import { isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
+  import { statementRowsFor } from './lib/views/statementRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
@@ -4594,6 +4595,12 @@
     if (!isAux(except) && !except.param) {
       const rows = items.map((it, k) => (it.param || it.boolean || shadowedDefs[it.id] ? null : texts[k]))
       for (const k of premiseRowsFor(rows, items.indexOf(except), sliderNames)) if (!out.includes(rows[k]!)) out.push(rows[k]!)
+      // 漸化式 T(n)=2T(n/2)+n の下の一般項 T(n)=n log₂n は、同じ名前の 2 つ目の行だが、初めの項 T(1)=0 の行も要る
+      if (shadowedDefs[except.id]) {
+        const at = items.indexOf(except)
+        const all = rows.map((r, k) => (k === at ? texts[k] : r))
+        for (const k of statementRowsFor(all, at, sliderNames)) if (all[k] !== null && !out.includes(all[k]!)) out.push(all[k]!)
+      }
     }
     // 不定積分 F(x)=∫f dx の定数を決める行 F(0)=1（views/primitiveRows.ts）
     if (!isAux(except) && !except.param) {
