@@ -1265,6 +1265,9 @@ fn vector(text: &str) -> Vector {
     }
 }
 
+/// 1 つの番号で並べる式の数の上限（メモリの守り。1 つに 100 バイトほど使う）
+const MOST: i64 = 1 << 22;
+
 fn build(roots: &[String], all: &[Member], params: &Params, key: &str) -> Result<System, String> {
     let names = reached(roots, all);
     let mut lines: Vec<&Member> = all.iter().filter(|m| m.line.items.iter().any(|i| names.iter().any(|n| n == i.kind.name()))).collect();
@@ -1319,6 +1322,7 @@ fn build(roots: &[String], all: &[Member], params: &Params, key: &str) -> Result
         let (letter, ks) = match (index, &i.span) {
             (Index::At(t), _) => (String::new(), Some(vec![b.index(t, &format!("{} の番号", pretty(name)))?])),
             (Index::Letter(l), Some(s)) => match b.ends(s)? {
+                (Some(lo), Some(hi), _) if hi.saturating_sub(lo) > MOST => return Err(format!("式の数が多すぎて、メモリに入りません（番号 {l} は {} 個あります）", crate::timing::count_text(hi as f64 - lo as f64 + 1.0))),
                 (Some(lo), Some(hi), except) => (l.clone(), Some((lo..=hi).filter(|k| !except.contains(k)).collect())),
                 _ => return Err(format!("番号 {l} の範囲の端が、片方しか決まっていません（{l} = 1, …, n のように、両方の端を書いてください）")),
             },

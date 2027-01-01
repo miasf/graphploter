@@ -9213,8 +9213,8 @@ impl<'a> Expander<'a> {
             if pv { "pv" } else { "int" },
             &vars,
             &[lo, hi, body],
-            |v: &Option<Result<_, String>>| if let Some(Ok((v, a, b))) = v { Some(Value::Line(*v, *a, *b)) } else { None },
-            |v| if let Value::Line(v, a, b) = v { Some(Some(Ok((v, a, b)))) } else { None },
+            |v: &Option<Result<(num_complex::Complex64, bool, bool), String>>| Some(Value::Line(v.clone())),
+            |v| if let Value::Line(v) = v { Some(v) } else { None },
             |x| x.closed_integral_now(var, lo, hi, body, pv),
         )
     }
@@ -13235,8 +13235,8 @@ impl<'a> Expander<'a> {
             &format!("region {strict}"),
             vars,
             &parts,
-            |v: &Result<Option<Expr>, String>| if let Ok(Some(e @ Expr::Num(_))) = v { Some(Value::Region(e.clone())) } else { None },
-            |v| if let Value::Region(e) = v { Some(Ok(Some(e))) } else { None },
+            |v: &Result<Option<Expr>, String>| Some(Value::Region(v.clone())),
+            |v| if let Value::Region(v) = v { Some(v) } else { None },
             |x| x.general_region_now(vars, pairs, body),
         )
     }

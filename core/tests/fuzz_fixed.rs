@@ -509,3 +509,41 @@ fn nested_operators_and_stretching_maps_finish() {
         graph_core::views::look(&own[0], &params, &Space::standard(), [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], true, "").is_ok()
     }));
 }
+
+/// 2027-01-01 の種 901〜903（33,000 行）で落ちた行: 成分の数の違う集合の和・自分の中へ戻る呼び出し・波括弧の中の ∈ の位置
+#[test]
+fn mixed_sets_and_unreadable_calls_are_refused_without_a_crash() {
+    for line in [
+        "⦃x∣x∈ℝ,x(2)<2⦄∪0=y",
+        "⦃x∣x∈ℝ,x^(2)<2⦄∪0<=y<=4",
+        "J(p)=@int(t,0)(p(t,t))",
+        "J(p)= @int(t,0,x)(p(t,t))",
+        "⦃∈()∣ℂ⦄",
+        "⦃(∈1)/(z)∣z∈ℂ∖⦃0⦄⦄",
+    ] {
+        let _ = roomy(move || row(line));
+    }
+}
+
+/// 何億個も並べる文は、並べる前に断る（前はメモリがあふれた）。成分の足りない組は、何番目が無いかを書く
+#[test]
+fn endless_listings_are_refused_before_they_are_written_out() {
+    let chain = row("$n=2147483648 ; x=(1,2,3) ; x_1<x_2<…<x_(n)");
+    assert!(chain.as_ref().is_err_and(|e| e.contains("3 個")), "{chain:?}");
+    let system = row("$n=1000000000 ; x_(i)'=x_(i+1)-x_(i-1), i=[1,…],n, 0<=t<=10");
+    assert!(system.as_ref().is_err_and(|e| e.contains("多すぎ")), "{system:?}");
+}
+
+/// 倍精度に収まらない係数の、行列の指数関数の確かめ（前は 2³¹ 回の 2 乗で終わらなかった）
+#[test]
+fn an_overflowing_matrix_is_not_squared_forever() {
+    let _ = roomy(|| row("$k=1e+308 ; $c=0.2 ; {vec_r} ''=-k {vec_r} -c {vec_r} ' ; {vec_r} (0)=(2,0) ; {vec_r} '(0)=(0,3) ; E(t)=((1)/(2)) abs( {vec_r} '(t))^(2)+((k)/(2)) abs( {vec_r} (t))^(2) ; E'(t)=-c abs( {vec_r} '(t))^(2)"));
+}
+
+/// {0,1}ⁿ の条件つきの個数は、2ⁿ 個の点を並べない
+#[test]
+fn counting_points_of_a_cube_does_not_list_them() {
+    assert!(row("{count} (⦃v∣(v∈⦃0,1⦄^(30))∧(@sum(j,1,30) v_(j)=3)⦄) =4060").is_ok_and(|k| k.contains("（真）")));
+    assert!(row("{count} (⦃v∣(v∈⦃0,1⦄^(30))∧(@sum(j,1,30) v_(j)=3)⦄) =4061").is_ok_and(|k| k.contains("（偽）")));
+    let _ = row("$n=100 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@choicemin(j) v_(j)=0)⦄) =15");
+}

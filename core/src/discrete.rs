@@ -187,6 +187,9 @@ macro_rules! calls {
 calls!(fracd, capd, glfd, fraci, qdiff, qint, qnum, qfact, qbinom, tsdiff, tsint, tsnext, tsprev, tsgrain);
 
 fn call(x: &mut Expander, op: &str, args: &[Expr]) -> Result<Val, String> {
+    if let Some(joined) = fractional::joined(x, op, args) {
+        return call(x, "fraci", &joined);
+    }
     // (D^{1/2}f)・D_q f の f が関数の名前だけなら、答えも関数
     if let (true, [Expr::Var(var), head @ .., body]) = (keeps_variable(op), args) {
         if let Val::Fn { arity, body: f } = x.val(body)? {

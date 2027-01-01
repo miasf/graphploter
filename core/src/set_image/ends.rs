@@ -649,7 +649,8 @@ fn on_surface(p: &[f64], q: &Piece, tol: f64, view: Domain) -> bool {
     // 要素が入力そのものの組なら、入力は p から決まる
     let place = |v: &String| q.items.iter().position(|e| matches!(e, Expr::Var(n) if n == v));
     if let Some(at) = q.vars.iter().map(place).collect::<Option<Vec<_>>>() {
-        let u: Vec<f64> = at.iter().map(|&k| p[k]).collect();
+        // 成分の数が違う集合（⦃x∣…⦄ と平面の帯の和）の点は、この集合の点ではない
+        let Some(u) = at.iter().map(|&k| p.get(k).copied()).collect::<Option<Vec<f64>>>() else { return false };
         return distance(p, items.iter().map(|f| value(f, &u))) <= tol && holds(&u);
     }
     let equations: Vec<&Program> = conds.iter().filter(|c| c.1 == Op::Eq).map(|c| &c.0).collect();

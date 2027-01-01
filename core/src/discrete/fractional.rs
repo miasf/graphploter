@@ -65,9 +65,9 @@ fn whole(v: f64) -> bool {
 
 /// 重ねた積分 $I^\alpha I^\beta f=I^{\alpha+\beta}f$ と、積分の後の微分 $D^\alpha I^\beta f=I^{\beta-\alpha}f$（$\beta>\alpha$。どちらも同じ変数・同じ始まり）を、
 /// 1 回の積分に。求積の和を重ねると、項が点の数の 2 乗になる
-fn joined(x: &mut Expander, op: &str, args: &[Expr]) -> Option<[Expr; 4]> {
-    let [Expr::Var(var), alpha, start, Expr::Op { op: inner, args: own }] = args else { return None };
-    let [Expr::Var(v), beta, from, f] = own.as_slice() else { return None };
+pub(super) fn joined(x: &mut Expander, op: &str, args: &[Expr]) -> Option<[Expr; 4]> {
+    let [Expr::Var(var), alpha, start, Expr::Binder { op: inner, var: v, args: own, body: f }] = args else { return None };
+    let [beta, from] = own.as_slice() else { return None };
     if !matches!(op, "fraci" | "fracd") || inner != "fraci" || v != var || from != start {
         return None;
     }
@@ -77,7 +77,7 @@ fn joined(x: &mut Expander, op: &str, args: &[Expr]) -> Option<[Expr; 4]> {
         "fracd" if a > 0.0 && b > a => sub(beta.clone(), alpha.clone()),
         _ => return None,
     };
-    Some([Expr::Var(var.clone()), order, start.clone(), f.clone()])
+    Some([Expr::Var(var.clone()), order, start.clone(), (**f).clone()])
 }
 
 pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Result<Expr, String> {

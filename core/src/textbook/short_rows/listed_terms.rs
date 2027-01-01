@@ -13,6 +13,9 @@ use crate::parser::{Rel, Tok};
 /// 書き並べる項の数の限り（これより長ければ、番号の ∀ に）
 const LONG: i64 = 40;
 
+/// 1 行に並べる項の数の上限（文が大きくなりすぎないための守り）
+const MOST: i64 = 100_000;
+
 /// 名前 `x` の並び `x=(1,2,3)` の個数
 pub(super) fn size(name: &str, page: &Page) -> Option<i64> {
     let right = page.value(name)?;
@@ -269,6 +272,10 @@ fn chain(line: &str, page: &Page, told: &mut Told) -> Result<Option<String>, Str
     let last = page.term(&z.1, &[]).ok().and_then(|t| t.as_rat().and_then(crate::exact::num::as_int)).and_then(|v| i64::try_from(v).ok());
     match last {
         Some(l) if l < q => Err(format!("終わりの番号 {l} が、書いてある番号 {q} より前です")),
+        Some(l) if l - p > MOST && !sequence(name, page) => Err(match size(name, page) {
+            Some(m) => format!("{} の成分は {m} 個なので、{l} 番目の成分はありません", shown(name)),
+            None => format!("並べる項が多すぎます（{} 個）", crate::timing::count_text((l - p + 1) as f64)),
+        }),
         Some(l) => {
             told.uses(Scan::new(&z.1).map(|s| s.names()).unwrap_or_default().into_iter().filter(|v| page.params.contains_key(v)));
             if l - p <= LONG || !sequence(name, page) {

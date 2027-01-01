@@ -19,8 +19,22 @@ const MAX_TERMS: usize = 20_000;
 /// べきの係数のビット数の上限（$3^{34000000}$ を整数で作らない）
 const MAX_COEFF_BITS: u64 = 1 << 20;
 
+/// $v\mathrel{+}=c$。整数どうしなら、約分をしない
+fn add_to(v: &mut Rat, c: &Rat) {
+    if v.is_int() && c.is_int() {
+        *v = Rat::from(v.numerator() + c.numerator());
+    } else {
+        *v += c;
+    }
+}
+
+/// $ab$。整数どうしなら、約分をしない
+fn times(a: &Rat, b: &Rat) -> Rat {
+    if a.is_int() && b.is_int() { Rat::from(a.numerator() * b.numerator()) } else { a.clone() * b }
+}
+
 /// 多変数の多項式。鍵は変数ごとの指数（長さは変数の数）
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MPoly {
     pub n: usize,
     pub t: BTreeMap<Vec<u32>, Rat>,
@@ -87,7 +101,7 @@ impl MPoly {
         let mut t = self.t.clone();
         for (e, c) in &o.t {
             let v = t.entry(e.clone()).or_insert(Rat::ZERO);
-            *v += c;
+            add_to(v, c);
             if v.is_zero() {
                 t.remove(e);
             }
@@ -107,7 +121,7 @@ impl MPoly {
         if c.is_zero() {
             return MPoly::zero(self.n);
         }
-        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), v.clone() * c)).collect() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), times(v, c))).collect() }
     }
 
     pub fn mul(&self, o: &MPoly) -> Result<MPoly, Big> {
@@ -118,8 +132,7 @@ impl MPoly {
         for (e1, c1) in &self.t {
             for (e2, c2) in &o.t {
                 let e: Vec<u32> = e1.iter().zip(e2).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
-                let v = t.entry(e).or_insert(Rat::ZERO);
-                *v += c1.clone() * c2;
+                add_to(t.entry(e).or_insert(Rat::ZERO), &times(c1, c2));
             }
         }
         t.retain(|_, c| !c.is_zero());
@@ -202,7 +215,7 @@ impl MPoly {
                     // その場で足す（項ごとに全体を写すと、項の数の 2 乗の手間になる）
                     for (er, cr) in &r.t {
                         let e: Vec<u32> = e2.iter().zip(er).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
-                        *acc.t.entry(e).or_insert(Rat::ZERO) += c.clone() * cr;
+                        add_to(acc.t.entry(e).or_insert(Rat::ZERO), &times(c, cr));
                     }
                     super::spend(r.t.len() as u64);
                     if acc.t.len() > 2 * MAX_TERMS {

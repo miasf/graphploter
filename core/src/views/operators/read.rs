@@ -1135,6 +1135,11 @@ impl<'a> World<'a> {
         let table: RefCell<Vec<(String, Term)>> = RefCell::new(Vec::new());
         let fault: RefCell<Option<Halt>> = RefCell::new(None);
         let new = e.rewrite(&|n| match n {
+            // 読めない呼び出し p(t,t) そのもの（中身へ戻ると、終わらない）
+            Expr::Apply { .. } | Expr::Prime { .. } if std::ptr::eq(n, e) => {
+                fault.borrow_mut().get_or_insert(Halt::Curved);
+                Some(Expr::Num(0.0))
+            }
             Expr::Var(_) | Expr::Apply { .. } | Expr::Prime { .. } => {
                 let r = self.value(n, scope).and_then(|v| function(&v)).and_then(|f| if f.parts.is_empty() { Ok(f.rest) } else { Err(Halt::Curved) });
                 match r {

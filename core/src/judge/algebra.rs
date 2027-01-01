@@ -304,12 +304,17 @@ fn truth(sign: i32, s: Sign) -> Cond {
 /// 正の数を掛けて、係数を互いに素な整数にする。`either` なら符号もそろえる（= と ≠）
 pub(crate) fn primitive(p: MPoly, either: bool) -> MPoly {
     let mut den = Int::ONE;
-    for c in p.t.values() {
+    // 係数は、ほとんどいつも整数
+    for c in p.t.values().filter(|c| !c.is_int()) {
         den = num::lcm(&den, &Int::from(c.denominator().clone()));
     }
+    let whole = den == Int::ONE;
     let mut g = Int::ZERO;
     for c in p.t.values() {
-        g = num::gcd(&g, &(c.numerator() * (&den / Int::from(c.denominator().clone()))));
+        g = if whole { num::gcd(&g, c.numerator()) } else { num::gcd(&g, &(c.numerator() * (&den / Int::from(c.denominator().clone())))) };
+        if whole && g == Int::ONE {
+            break;
+        }
     }
     if g == Int::ZERO {
         return p;
@@ -384,6 +389,27 @@ impl Cond {
             }
         });
         seen.iter().enumerate().filter(|(_, s)| **s).map(|(i, _)| i).collect()
+    }
+
+    /// x の入った原子を、x の係数の並びと関係から作った条件に置き換える。同じ原子は何度も出てくるので、作った条件を使い回す
+    /// （仕事の量は、作り直したときと同じだけ数える。調べきれるかどうかが変わらないように）
+    fn placed(&self, x: usize, f: &mut dyn FnMut(&[MPoly], Sign) -> R<Cond>) -> R<Cond> {
+        type Made = (Sign, Cond, i64, u64);
+        let mut seen: std::collections::HashMap<MPoly, Vec<Made>> = std::collections::HashMap::new();
+        self.map(&mut |p, s| {
+            if p.deg_in(x) == 0 {
+                return Ok(Cond::Atom(p.clone(), s));
+            }
+            if let Some((_, c, work, exact)) = seen.get(p).and_then(|v| v.iter().find(|m| m.0 == s)) {
+                note(*work);
+                crate::exact::spend(*exact);
+                return Ok(c.clone());
+            }
+            let before = (used(), crate::exact::spent());
+            let c = f(&coefficients(p, x), s)?;
+            seen.entry(p.clone()).or_default().push((s, c.clone(), used() - before.0, crate::exact::spent().saturating_sub(before.1)));
+            Ok(c)
+        })
     }
 
     /// 原子を置き換える
@@ -565,13 +591,11 @@ pub(crate) enum End {
 /// x が `end` に行ったときの条件
 pub(crate) fn at_end(phi: &Cond, x: usize, end: &End) -> R<Cond> {
     let root = |l: &MPoly| Root { p: l.clone(), q: MPoly::zero(l.n), r: MPoly::zero(l.n), s: MPoly::one(l.n) };
-    let c = phi.map(&mut |p, s| {
-        place(p, s, x, &mut |g, s| match end {
-            End::Minus => Ok(far(g, s)),
-            End::Plus => Ok(far(&g.iter().enumerate().map(|(k, c)| if k % 2 == 1 { c.neg() } else { c.clone() }).collect::<Vec<_>>(), s)),
-            End::Right(l) => root(l).after(g, s),
-            End::On(l) => root(l).at(g, s),
-        })
+    let c = phi.placed(x, &mut |g, s| match end {
+        End::Minus => Ok(far(g, s)),
+        End::Plus => Ok(far(&g.iter().enumerate().map(|(k, c)| if k % 2 == 1 { c.neg() } else { c.clone() }).collect::<Vec<_>>(), s)),
+        End::Right(l) => root(l).after(g, s),
+        End::On(l) => root(l).at(g, s),
     })?;
     sized(c)
 }
@@ -618,7 +642,7 @@ fn eliminated(phi: &Cond, x: usize) -> R<Cond> {
                 if g.len() <= 3 && g.last().unwrap().as_constant().is_some() {
                     let mut out = Vec::new();
                     for (guard, root) in roots_of(&g)? {
-                        out.push(tidy(&and(vec![guard, phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.at(g, s)))?])));
+                        out.push(tidy(&and(vec![guard, phi.placed(x, &mut |g, s| root.at(g, s))?])));
                     }
                     return sized(or(out));
                 }
@@ -642,7 +666,7 @@ fn eliminated(phi: &Cond, x: usize) -> R<Cond> {
     if let Some(c) = timed("端", || format!("原子 {}", phi.size()), || ends_meet(&phi, x))? {
         return sized(c);
     }
-    let mut out = vec![tidy(&phi.map(&mut |p, s| place(p, s, x, &mut |g, s| Ok(far(g, s))))?)];
+    let mut out = vec![tidy(&phi.placed(x, &mut |g, s| Ok(far(g, s)))?)];
     if out[0] == Cond::True {
         return Ok(Cond::True);
     }
@@ -666,7 +690,7 @@ fn eliminated(phi: &Cond, x: usize) -> R<Cond> {
             if guard == Cond::False {
                 continue;
             }
-            let c = phi.map(&mut |p, s| place(p, s, x, &mut |g, s| if right { root.after(g, s) } else { root.at(g, s) }))?;
+            let c = phi.placed(x, &mut |g, s| if right { root.after(g, s) } else { root.at(g, s) })?;
             let c = tidy(&and(vec![guard, c]));
             if c == Cond::True {
                 return Ok(Cond::True);
@@ -824,10 +848,6 @@ fn sized(c: Cond) -> R<Cond> {
     if c.size() > MAX_ATOMS { Err(Stop::Big) } else { Ok(tidy(&c)) }
 }
 
-fn place(p: &MPoly, s: Sign, x: usize, f: &mut dyn FnMut(&[MPoly], Sign) -> R<Cond>) -> R<Cond> {
-    if p.deg_in(x) == 0 { Ok(Cond::Atom(p.clone(), s)) } else { f(&coefficients(p, x), s) }
-}
-
 /// 2 次以下の式の根と、それがあるための条件
 fn roots_of(g: &[MPoly]) -> R<Vec<(Cond, Root)>> {
     let n = g[0].n;
@@ -894,11 +914,11 @@ pub(crate) fn least(phi: &Cond, x: usize, y: usize, attained: bool) -> R<Least> 
     let below = eliminate(&and(vec![phi.clone(), less]), x)?;
     let mut cases = Vec::new();
     for (guard, root) in roots {
-        let mut near = vec![phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.at(g, s)))?];
+        let mut near = vec![phi.placed(x, &mut |g, s| root.at(g, s))?];
         if !attained {
-            near.push(phi.map(&mut |p, s| place(p, s, x, &mut |g, s| root.after(g, s)))?);
+            near.push(phi.placed(x, &mut |g, s| root.after(g, s))?);
         }
-        let before = below.map(&mut |p, s| place(p, s, y, &mut |g, s| root.at(g, s)))?;
+        let before = below.placed(y, &mut |g, s| root.at(g, s))?;
         let c = sized(tidy(&and(vec![guard, or(near), before.not()])))?;
         if c != Cond::False {
             cases.push((c, root));
