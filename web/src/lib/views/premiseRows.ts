@@ -75,11 +75,24 @@ export const isOpenClaim = (rows: (string | null)[], at: number, values: Readonl
   return r !== null && r !== undefined && equated(r) === null && open(r, knownIn(rows, values)) !== null
 }
 
+/** 分野ごとの前提の行（ほかのファイル）: なりうる行か・行 `at` に渡す行の番号 */
+type Field = Readonly<{ is: (source: string) => boolean; rowsFor: (rows: (string | null)[], at: number, values: ReadonlySet<string>) => number[] }>
+const FIELDS: readonly Field[] = [
+]
+
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null)
+export const isPremiseRow = (source: string | null) =>
+  source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null || FIELDS.some((f) => f.is(source)))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const own = rows[at] ?? null
+  if (own === null || own.includes('\n')) return []
+  return [...new Set([...formulaRowsFor(rows, at, values), ...FIELDS.flatMap((f) => f.rowsFor(rows, at, values))])].sort((a, b) => a - b)
+}
+
+/** 確率・名前の式・等式・大小の前提 */
+function formulaRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠∣⟂]/.test(own)) return []
   let text = tight(own)
