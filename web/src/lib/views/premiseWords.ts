@@ -6,6 +6,8 @@ export const PREMISE = '条件の行（下の行が、この条件のもとで�
 const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）|真偽は決められません（この形はまだ決められません。集合「[^」]*」を読めません）|真か偽か、この方法では決められません（上の[^·]*）|実数の [^·]*では、上の[^·]*同時には成り立ちません（[^·]*）|成り立たない（偽）(?:（上線[^）]*）)?(?= · |$))/
 /** 片側が数だけの条件 a⃗·b⃗=1 の、上の行だけを条件にした反例。a·b = 2 の点も入るので、終わりの「 · 32 ms」まで */
 const WAITING_VALUE = /^(?:成り立たない（偽）。上の[^。]*条件にすると、反例があります|いつも成り立つ式ではありません（文字を決める条件の式と読みました）。成り立たない例): .*?(?= · \d+ ms|$)/
+/** 上の行だけからは出ない等式 sin β = a/r。主張のこともあるので「偽」は残し、下の行の条件にもなっていることを添える */
+const NOT_FROM_ABOVE = /^(成り立たない（偽）。上の[^。]*条件にすると、反例があります: .*?)(?= · \d+ ms|$)/
 /** 複素数・文字の範囲 |w| < 1 の「いつでも成り立つ式ではありません（偽）。反例: w = 0.7 + 0.9i」 */
 const RANGE = /^いつでも成り立つ(?:式では|文では)(?:ありません|ない)（偽）(?:。(反例: [^·]*?))?(?=\s*(?:·|$))/
 /** 1 つの文字（か、その絶対値・実部・虚部）と数を比べる不等式 |w|<1・0<a・Re z>0 の LaTeX */
@@ -38,6 +40,7 @@ export function rowWords(text: string, { latex, premise, assumed }: PremiseRow):
   const waited = (/=\s*-?[\d.]+\s*$/.test(latex) ? text.replace(WAITING_VALUE, PREMISE) : text)
     .replace(WAITING, PREMISE)
     .replace(RANGE, (_, at?: string) => (at ? `${PREMISE}。いつも成り立つ式ではありません（${at}）` : PREMISE))
+  if (waited === text && NOT_FROM_ABOVE.test(text)) return text.replace(NOT_FROM_ABOVE, '$1。下の行では、この式も条件にしています')
   if (!assumed || waited !== text) return waited
   return text.replace(/^真か偽か、この方法では決められません/, PREMISE)
     .replace(/^[A-Z]・?[^（]{0,12} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での(反例: [^）]*)）。[^·]*/, `${PREMISE}。いつも成り立つ式ではありません（$1） `)

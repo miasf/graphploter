@@ -22,6 +22,9 @@ const chance = '成り立たない（偽）。どの確率変数でも成り立�
 for (const latex of [R`V[X]=\sigma^2`, R`\operatorname{Var}(X)=\sigma^{2}`, R`V\left[X\right]=4`]) check(`平均・分散の名前 ${latex}`, row(latex, chance), `${PREMISE} · 3 ms`)
 check('分散の主張', row(R`V[X+Y]=V[X]+V[Y]`, chance), chance)
 check('スライダーの混ざった条件', row('a+b=c', '成り立たない（偽）（a = 2 のとき）。反例: b = 9、c = -1 · 3 ms', true, true), `${PREMISE}。いつも成り立つ式ではありません（反例: b = 9、c = -1） · 3 ms`)
+const second = '成り立たない（偽）。上の 2 行を条件にすると、反例があります: cos β = 0.894427、sin β = 0.447214、a = −1、b = 2'
+check('sin β=a/r は、偽のまま条件とも言う', row(R`\sin\beta=\frac ar`, `${second} · 101 ms`), `${second}。下の行では、この式も条件にしています · 101 ms`)
+check('下に使う行が無ければ偽だけ', row(R`\sin\beta=\frac ar`, `${second} · 101 ms`, false), `${second} · 101 ms`)
 check('真はそのまま', row('|zw|=|z||w|', '成り立つ（真） · 3 ms'), '成り立つ（真） · 3 ms')
 
 // 下に使う行が無いとき: 1 文字と数の不等式は、まだ使われていない条件。ほかの式は、偽の主張のまま
