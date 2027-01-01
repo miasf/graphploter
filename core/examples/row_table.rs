@@ -4,7 +4,8 @@
 //!
 //! 行.tsv の欄: 鍵・読み方・文。文は「前の行 ; 調べる行」（`$a=2` はスライダー）。読み方は空白区切りの言葉で、
 //! `読めない`（画面の変換が断った行。計算エンジンには渡さない）・`line`（新しく打った行。⚙ の `line=true`）・`all`（定義の一覧に、調べる行も入れる）・`view=30`（表示範囲の半分。既定は 10）・
-//! `値`（式で決めた数の行の値を、スライダーの値として入れる）・`value`（厳密値と値も出す）。
+//! `値`（式で決めた数の行の値を、スライダーの値として入れる）・`value`（厳密値と値も出す）・`box=-1,1,-2,2`（表示範囲）・`3D`（3D の表示）。
+//! `↓` で始まる行は、調べる行より下にある行。` ⏭ ` でつないだ文は、同じスレッドで左から続けて読み、最後の組だけを答える（scripts/fuzz/around.mjs）。
 //! 出力の欄: 鍵・終わり方（答えた・誤り・時間切れ・止まった）・種類の文と図の注・厳密値・値・ms。
 //!
 //! 1 組ごとに新しいスレッドで読む（計算エンジンの状態はスレッドごとなので、前の組の記録は残らない）。組は、起こしたままの処理に順に渡す。
@@ -24,6 +25,16 @@ use std::time::{Duration, Instant};
 
 /// 1 組の答え（終わり方・種類の文・厳密値・値）
 pub fn answer(how: &str, line: &str) -> [String; 4] {
+    let mut sets = line.split(" ⏭ ");
+    let last = sets.next_back().unwrap_or_default();
+    for before in sets {
+        // 前の組の答えは捨てる。読むときに止まっても、後の組は読む
+        let _ = std::panic::catch_unwind(|| answer_one(how, before));
+    }
+    answer_one(how, last)
+}
+
+fn answer_one(how: &str, line: &str) -> [String; 4] {
     graph_core::mesh::set_fixed_timing(true);
     let wrong = |e: String| ["誤り".to_string(), e, String::new(), String::new()];
     let (sliders, rows): (Vec<&str>, Vec<&str>) = line.split(" ; ").partition(|r| r.starts_with('$') && r.contains('='));
@@ -33,17 +44,20 @@ pub fn answer(how: &str, line: &str) -> [String; 4] {
         let Ok(v) = v.trim().parse() else { return wrong(format!("スライダーの値が数でない: {s}")) };
         params.insert(n.trim().into(), Complex64::new(v, 0.0));
     }
+    let (below, rows): (Vec<&str>, Vec<&str>) = rows.into_iter().partition(|r| r.starts_with('↓'));
     let Some((last, above)) = rows.split_last() else { return wrong("調べる行が無い".into()) };
-    // 定義の行の族の座標の数は、表示の次元で決まる（画面の `plot` も、定義より先に入れる）
-    graph_core::equation::set_flat_view(true);
     let has = |w: &str| how.split(' ').any(|h| h == w);
+    // 定義の行の族の座標の数は、表示の次元で決まる（画面の `plot` も、定義より先に入れる）
+    let flat = !has("3D");
+    graph_core::equation::set_flat_view(flat);
     if has("読めない") {
         // 画面の変換が断った行。文の欄は、その誤りの文
         return wrong(line.to_string());
     }
     let half: f64 = how.split(' ').find_map(|h| h.strip_prefix("view=")).map_or(10.0, |v| v.parse().expect("表示範囲"));
     let mut own = [last.to_string()];
-    let defs = if has("all") { &rows[..] } else { above };
+    let mut defs = if has("all") { rows.clone() } else { above.to_vec() };
+    defs.extend(below.iter().map(|r| r.trim_start_matches('↓')));
     if has("値") {
         written_values(&defs.join("\n"), above, &mut params);
     }
@@ -51,8 +65,11 @@ pub fn answer(how: &str, line: &str) -> [String; 4] {
         Ok(d) => d,
         Err(e) => return wrong(e),
     };
-    let view = [-half, half, -half, half, -half, half];
-    let look = graph_core::views::look(&own[0], &params, &Space::standard(), view, true, if has("line") { "line=true" } else { "" });
+    let mut view = [-half, half, -half, half, -half, half];
+    if let Some(b) = how.split(' ').find_map(|h| h.strip_prefix("box=")) {
+        b.split(',').zip(view.iter_mut()).for_each(|(t, v)| *v = t.parse().expect("表示範囲"));
+    }
+    let look = graph_core::views::look(&own[0], &params, &Space::standard(), view, flat, if has("line") { "line=true" } else { "" });
     let (end, kind) = match look {
         Ok(l) => {
             let notes = if let Plot::Scene(s) = &l.plot { s.notes.join(" / ") } else { String::new() };

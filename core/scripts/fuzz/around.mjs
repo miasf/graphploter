@@ -1,0 +1,281 @@
+// 式は替えず、周り（関係の無い行・スライダー・表示範囲・2D と 3D・前に読んだ組）だけを替えて、答えが変わらないかを見る。
+//
+//   node around.mjs run [--seed 1] [--count 2000] [--only 表の名前の正規表現] [--ways 替え方の正規表現] [--jobs 4] [--out 置き場]
+//   node around.mjs make <行.tsv> [--seed …] [--count …] [--only …] [--ways …]    行だけを作る
+//   node around.mjs compare <行.tsv> <答え.tsv>                                     答えを比べるだけ
+//
+// run は make → core/examples/row_table → compare。種が同じなら、同じ行になる。行は core/tests/data の表から、表と分野ごとに同じ数ずつ選ぶ。
+//
+// ## 決まり（何が変わってよいか）
+//
+// 変わってはいけない: 真偽・値・厳密値・「決められない」か「図」か「誤り」かの別・種類の文。次の替え方は、どれも行の意味に関わらない。
+//   - 使わない名前だけの行（名前は、組のどの行にも出てこない字から選ぶ）・読めない行・空の行を、上・間・下に足す
+//   - 束縛された文字（∀・∃・∫・Σ・lim・集合の中・関数の引数）と同じ名前のスライダーか行を足す。**その文字が、束縛の外に 1 度も出ない組だけ**に足す
+//     （外にも出る文字は、値が入れば答えが変わって正しい）
+//   - 同じ行を 2 回書く・使わないスライダーの値を変える・前に別の組を読む
+// 表示範囲・2D と 3D は、真偽・値・厳密値だけを比べる。変わってよい: 図の種類の文、「表示範囲では」と断った文。
+//   **どちらかの答えが真か偽なのに、もう片方と違い、どちらにも「表示範囲」と書いていない**ものは出す
+// 変わってよい（出さない）: 時間の守りで終わらない行（もとの行も遅いもの）
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { make } from '../rows/tables.mjs'
+import { parse, verdict } from '../rows/compare.mjs'
+
+const root = resolve(fileURLToPath(import.meta.url), '../../../..')
+const args = process.argv.slice(2)
+const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
+
+/** 種を決めた乱数（gen.mjs と同じ mulberry32） */
+export function randomOf(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), state | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// ---- 文字の読み取り（計算エンジンの文） ----
+
+/** 1 文字の名前（sin の s・{lambda} の中・@int の中を除く）の場所 */
+function letters(text) {
+  const found = []
+  const words = /@[A-Za-z]+|\{\w+\}(?:_\d+)?|[A-Za-z]+(?:_\d+)?/g
+  for (const m of text.matchAll(words)) {
+    const w = m[0]
+    if (w.startsWith('@')) continue
+    if (w.startsWith('{')) found.push([w, m.index])
+    else if (/^(?:sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|asin|acos|atan|sinh|cosh|tanh|exp|ln|log|sqrt|surd|abs|max|min|det|mod|floor|ceil|gcd|lcm|sgn|Re|Im|arg|conj|pi|mu|nu|psi|phi|theta|rho|sigma|tau)$/.test(w.replace(/_\d+$/, ''))) found.push([w, m.index])
+    else for (let k = 0; k < w.replace(/_\d+$/, '').length; k++) found.push([w[k], m.index + k])
+  }
+  return found
+}
+
+const OPEN = '([{⦃⟦⟨'
+const CLOSE = ')]}⦄⟧⟩'
+/** 開く括弧 `at` の閉じる場所 */
+function closing(text, at) {
+  let depth = 0
+  for (let k = at; k < text.length; k++) {
+    if (OPEN.includes(text[k])) depth++
+    else if (CLOSE.includes(text[k]) && --depth === 0) return k
+  }
+  return -1
+}
+/** `from` から、いまの括弧の終わりか、深さ 0 の `stop` の字まで */
+function until(text, from, stop) {
+  let depth = 0
+  for (let k = from; k < text.length; k++) {
+    if (OPEN.includes(text[k])) depth++
+    else if (CLOSE.includes(text[k]) && --depth < 0) return k
+    else if (depth === 0 && k > from && stop.includes(text[k])) return k
+  }
+  return text.length
+}
+
+/** 行の中で文字を束縛する範囲 [文字, 始め, 終わり]。狭めに取る（外と見た文字は、足す相手から外れるだけ） */
+function scopes(text) {
+  const out = []
+  const binder = /@(forall|exists|unique|int|sum|prod|lim|limsup|liminf|bigcup|bigcap|sumset|prodset)\(([A-Za-z])(?=[,;∈)])/g
+  for (const m of text.matchAll(binder)) {
+    const head = m.index + m[1].length + 1
+    const shut = closing(text, head)
+    if (shut < 0) continue
+    out.push([m[2], head + 1, head + 2])
+    if (/forall|exists|unique/.test(m[1])) out.push([m[2], shut, until(text, shut + 1, '')])
+    else if (m[1] === 'int') {
+      if (text[shut + 1] === '(') out.push([m[2], shut, closing(text, shut + 1)])
+    } else out.push([m[2], shut, until(text, shut + 1, '+-=<>≤≥≠∈∉,;∧∨⇒⇔∼')])
+    // Σ の条件の中（@sumset(k;…) の全部）
+    if (/set$/.test(m[1])) out.push([m[2], head, shut])
+  }
+  for (let k = 0; k < text.length; k++) {
+    if (text[k] !== '⦃') continue
+    const end = closing(text, k)
+    const bar = until(text, k + 1, '∣')
+    if (end < 0 || text[bar] !== '∣') continue
+    const m = /^⦃\s*(?:([a-z])|\(([a-z](?:,[a-z])*)\))\s*(?:∈[^∣]*)?∣/.exec(text.slice(k))
+    if (m) for (const v of (m[1] ?? m[2]).split(',')) out.push([v, k, end])
+  }
+  const f = /^\s*(?:[A-Za-z]|\{\w+\})(?:_\d+)?\(([a-z](?:,[a-z])*)\)\s*=(?!.*=)/.exec(text)
+  if (f) for (const v of f[1].split(',')) out.push([v, 0, text.length])
+  return out
+}
+
+/** どの行でも、束縛の中だけに出てくる文字 */
+export function boundLetters(rows) {
+  const bound = new Set()
+  const free = new Set()
+  for (const text of rows) {
+    const spans = scopes(text)
+    for (const [v] of spans) bound.add(v)
+    for (const [v, at] of letters(text)) if (!spans.some(([w, a, b]) => w === v && at >= a && at < b)) free.add(v)
+    // a_n の番号・x_k の字は、{…} でない添字
+    for (const m of text.matchAll(/_\(?([a-z])\b/g)) if (!spans.some(([w, a, b]) => w === m[1] && m.index >= a && m.index < b)) free.add(m[1])
+  }
+  // 定数・微分の字と読む文字は、束縛されていても相手にしない
+  return [...bound].filter((v) => !free.has(v) && !/^[dei]$/.test(v))
+}
+
+// ---- 替え方 ----
+
+const pick = (random, list) => list[Math.floor(random() * list.length)]
+
+/** 組 { sliders, above, own, how } → 替えた組の一覧 { way, text, how } */
+export function around(set, random, before) {
+  const { sliders, above, own, how } = set
+  const all = [...above, own]
+  const whole = all.join(' ') + sliders.join(' ')
+  const unused = (names) => names.filter((n) => !whole.includes(n))
+  const text = (s, a, b = []) => [...s, ...a, own, ...b.map((r) => `↓${r}`)].join(' ; ')
+  const out = []
+  const add = (way, line, h = how) => out.push({ way, text: line, how: h })
+
+  // (ア) 使わない名前だけの行
+  const [num, fun, mat, set0] = [unused(['q', 'h', 'm', 'c', 'b'])[0], unused(['w', 'h', 'g', 'u'])[0], unused(['Q', 'K', 'W', 'L'])[0], unused(['U', 'W', 'J', 'Z'])[0]]
+  const arg = unused(['s', 'r', 'v'])[0]
+  const noise = []
+  if (fun && arg) noise.push(['関数', `${fun}(${arg})=${arg}^(2)`])
+  if (mat) noise.push(['行列', `${mat}= ⟦1,2;3,4⟧`])
+  if (set0) noise.push(['集合', `${set0}=(⦃1,2⦄)`])
+  noise.push(['曲線', 'y=sin(x)'], ['読めない行', 'y=(('], ['空の行', ''])
+  if (num) {
+    add('使わないスライダー', text([...sliders, `$${num}=3`], above))
+    add('使わないスライダーの値', text([...sliders, `$${num}=-1.37`], above))
+    noise.push(['数の行', `${num}=3`])
+  }
+  const place = { 上: (r) => text(sliders, [r, ...above]), 間: (r) => text(sliders, [...above, r]), 下: (r) => text(sliders, above, [r]) }
+  for (const [name, row] of noise) {
+    const where = above.length ? pick(random, ['上', '間', '下']) : pick(random, ['上', '下'])
+    add(`使わない${name}（${where}）`, place[where](row))
+  }
+  const many = noise.map((n) => n[1])
+  add('使わない行を全部', text(num ? [...sliders, `$${num}=3`] : sliders, [...many.slice(0, 3), ...above], many.slice(3)))
+
+  // (イ) 束縛された文字と同じ名前
+  for (const v of boundLetters(all)) {
+    const n = pick(random, [2, 3, 5, -1, 0.5])
+    if (!/^[xyz]$/.test(v)) add('束縛と同じ名前のスライダー', text([...sliders, `$${v}=${n}`], above))
+    add('束縛と同じ名前の行（上）', text(sliders, [`${v}=${n}`, ...above]))
+    add('束縛と同じ名前の行（下）', text(sliders, above, [`${v}=${n}`]))
+  }
+
+  // (ウ) 表示範囲・(オ) 3D
+  const box = (b) => `${how} box=${b.join(',')}`
+  add('範囲: 狭い', text(sliders, above), box([-0.5, 0.5, -0.5, 0.5, -0.5, 0.5]))
+  add('範囲: 広い', text(sliders, above), box([-1000, 1000, -1000, 1000, -1000, 1000]))
+  add('範囲: 原点の外', text(sliders, above), box([37, 52, 21, 33, 5, 9]))
+  add('3D', text(sliders, above), `${how} 3D`)
+
+  // (カ) 同じ行を 2 回
+  add('同じ行を下にもう 1 度', text(sliders, above, [own]))
+  // (キ) 前に別の組
+  if (before.length) add('前に別の組', [...before, text(sliders, above)].join(' ⏭ '))
+  return out
+}
+
+/** 表の行を、表と分野ごとに同じ数ずつ選ぶ */
+function chosen(rows, count, random) {
+  const groups = Map.groupBy(rows, (r) => r.at.replace(/:.*/, ''))
+  const mixed = [...groups.values()].map((g) => g.map((r) => [random(), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]))
+  const out = []
+  for (let k = 0; out.length < count && mixed.some((g) => g.length > k); k++) for (const g of mixed) if (g.length > k && out.length < count) out.push(g[k])
+  return out
+}
+
+async function build(file) {
+  const random = randomOf(Number(opt('--seed', '1')))
+  const ways = new RegExp(opt('--ways', '.'))
+  const only = new RegExp(opt('--only', '.'))
+  const { rows } = await make({ only })
+  const sets = chosen(rows.filter((r) => r.how !== '読めない' && !r.text.includes('↓')), Number(opt('--count', '2000')), random)
+  const lines = []
+  const about = []
+  const split = (r) => {
+    const parts = r.text.split(' ; ')
+    const slides = parts.filter((p) => p.startsWith('$') && p.includes('='))
+    const rest = parts.filter((p) => !(p.startsWith('$') && p.includes('=')))
+    return { sliders: slides, above: rest.slice(0, -1), own: rest.at(-1), how: r.how }
+  }
+  for (const [k, r] of sets.entries()) {
+    lines.push(`${k}\t${r.how}\t${r.text}`)
+    about.push([k, 'もと', r.at, r.want, r.text].join('\t'))
+    const same = sets.filter((o) => o !== r && o.how === r.how)
+    const before = same.length ? [pick(random, same), pick(random, same), pick(random, same)].map((o) => o.text) : []
+    for (const [n, v] of around(split(r), random, before).entries()) {
+      if (!ways.test(v.way)) continue
+      lines.push(`${k}.${n}\t${v.how}\t${v.text}`)
+      about.push([`${k}.${n}`, v.way, r.at, r.want, v.text].join('\t'))
+    }
+  }
+  writeFileSync(file, `${lines.join('\n')}\n`)
+  writeFileSync(`${file}.about`, `${about.join('\n')}\n`)
+  console.log(`組 ${sets.length}・行 ${lines.length}`)
+}
+
+const near = (a, b) => a === b || (a !== '' && b !== '' && Math.abs(Number(a) - Number(b)) <= 1e-9 * (1 + Math.abs(Number(b))))
+const LATE = new Set(['時間切れ', '止まった'])
+
+/** 2 つの答えの違い（無ければ null）。狭い: 真偽と値だけを比べる（表示範囲・3D） */
+export function differs(a, b, narrow) {
+  const [u, v] = [verdict(a), verdict(b)]
+  const told = /表示範囲|画面の範囲|見えている範囲/
+  if (u !== v) {
+    const both = (x) => x === '真' || x === '偽'
+    if (narrow && (told.test(a.kind) || told.test(b.kind))) return null
+    if (both(u) && both(v)) return '1 真偽が逆'
+    if (LATE.has(u) || LATE.has(v)) return '5 時間切れ・止まった'
+    if (narrow && !both(u) && !both(v)) return null
+    return both(u) || both(v) ? '3 真偽が無くなる・現れる' : '4 読み方が変わる'
+  }
+  if (!near(a.value, b.value)) return a.value === '' || b.value === '' ? '3 値が無くなる・現れる' : '2 値が違う'
+  if (a.exact !== b.exact) return '2 厳密値が違う'
+  if (!narrow && a.kind !== b.kind) return '6 文が違う'
+  return null
+}
+
+function compare(file, answers) {
+  const got = parse(readFileSync(answers, 'utf8'))
+  const rows = readFileSync(`${file}.about`, 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t'))
+  const bases = new Map(rows.filter((r) => r[1] === 'もと').map((r) => [r[0], r]))
+  const groups = new Map()
+  let count = 0
+  for (const [key, way, at, want, text] of rows) {
+    if (way === 'もと') continue
+    const base = key.split('.')[0]
+    const [a, b] = [got.get(base), got.get(key)]
+    count++
+    const d = differs(a, b, /^範囲|^3D/.test(way))
+    if (!d) continue
+    const g = groups.get(d) ?? groups.set(d, []).get(d)
+    g.push({ way, at, want, text, a, b, base: bases.get(base)[4] })
+  }
+  const short = (t) => (t.length > 400 ? `${t.slice(0, 400)}…` : t)
+  const out = [`比べた行 ${count}・違う行 ${[...groups.values()].reduce((s, g) => s + g.length, 0)}`]
+  for (const [d, g] of [...groups].sort()) {
+    const ways = [...Map.groupBy(g, (r) => r.way)].map(([w, l]) => `${w} ${l.length}`)
+    out.push(`\n## ${d}（${g.length} 行・${new Set(g.map((r) => r.base)).size} 組）: ${ways.join('・')}`)
+    for (const r of g) out.push(`- 〔${r.way}〕${r.at}［答え ${r.want}］ ${short(r.text)}\n  - もと: ${short(r.a.kind)} ${r.a.exact} ${r.a.value}\n  - 替えた: ${short(r.b.kind)} ${r.b.exact} ${r.b.value}`)
+  }
+  return out.join('\n')
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const mode = args[0]
+  if (mode === 'make') await build(resolve(args[1]))
+  else if (mode === 'compare') console.log(compare(args[1], args[2]))
+  else if (mode === 'run') {
+    const dir = resolve(opt('--out', join(root, 'core/target/around')))
+    mkdirSync(dir, { recursive: true })
+    const [file, answers, report] = ['rows.tsv', 'answers.tsv', 'report.md'].map((f) => join(dir, f))
+    await build(file)
+    execFileSync('cargo', ['build', '--profile', 'fasttest', '--example', 'row_table'], { cwd: join(root, 'core'), stdio: 'inherit' })
+    execFileSync(join(root, 'core/target/fasttest/examples/row_table'), [file, answers, '--jobs', opt('--jobs', '4')], { stdio: 'inherit' })
+    const text = compare(file, answers)
+    writeFileSync(report, `${text}\n`)
+    console.log(`${text.split('\n').filter((l) => !/^- |^ {2}- /.test(l)).join('\n')}\n全部: ${report}`)
+  } else throw Error('使い方: around.mjs run|make|compare（ファイルの頭）')
+}
