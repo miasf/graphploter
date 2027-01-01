@@ -2047,7 +2047,7 @@
 
   <div class="actions">
     <button type="button" class="icon source-toggle" class:active={editingSource}
-      aria-pressed={editingSource} aria-label="LaTeX ソース" onclick={toggleSource}>LaTeX<span> ソース</span></button>
+      aria-pressed={editingSource} aria-label="LaTeX ソース" title={editingSource ? '数式の欄に戻す' : '式を LaTeX の文で書く'} onclick={toggleSource}>LaTeX<span> ソース</span></button>
     {#if !editingSource}
       <button
         class="icon keyboard-icon"
@@ -2068,7 +2068,7 @@
         class="icon settings-icon"
         class:active={item.showSettings}
         bind:this={settingsButton}
-        title="式の設定（見た目・格子線・回転）"
+        title="式の設定（見た目・格子線・回転・座標系）"
         aria-label="式の設定"
         aria-expanded={item.showSettings}
         aria-controls={item.showSettings ? `row-settings-${item.id}` : undefined}
@@ -5751,7 +5751,7 @@
     font-size: 13px;
     display: inline-block;
     margin-right: 0.8em;
-    max-width: 100%;
+    max-width: calc(100% - 0.8em); /* 右の余白の分。足りないと一覧が横に送れる */
     overflow-x: auto;
     vertical-align: middle;
   }
@@ -6700,7 +6700,8 @@
   .sequence-key { border-top-style: dotted; }
   .limit-result dl {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    /* 長い式（等分点の積など）では、左は 6 割までで折り返し、値が右へはみ出さない */
+    grid-template-columns: fit-content(60%) minmax(0, 1fr);
     gap: 3px 8px;
     margin: 0;
   }

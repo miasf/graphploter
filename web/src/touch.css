@@ -19,6 +19,10 @@
   .app.app math-field {
     align-content: center;
   }
+  /* 数の欄の幅（字数で決まる）も 44 px から */
+  .app.app .ev .field {
+    min-width: 44px;
+  }
   .app.app input[type='range'] {
     height: 44px;
   }
@@ -27,7 +31,6 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .app.app label.check,
   .app.app label.region-rev {
     display: inline-flex;
     align-items: center;
@@ -102,6 +105,44 @@
     .app.app .folder .folder-count + .folder-btn {
       margin-left: auto;
     }
+  }
+  /* 多変数の見方のボタン: 横に送って隠さず、並び切らなければ 2 段にする（段の数は行の種類で決まる） */
+  .app.app .multi-strip .buttons {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .app.app .multi-strip .buttons button {
+    height: 44px;
+  }
+  .app.app .multi-strip .line.tall {
+    height: 48px;
+  }
+  /* 隠れた座標の範囲の段（最小・名前・最大・［ℝ 全体］・［動かす］が 1 段） */
+  .app.app .cut.span {
+    gap: 2px;
+  }
+  .app.app .cut.span .chip {
+    padding: 0 3px;
+  }
+  /* ▶ の棒: 名前が長いときは、名前だけを上の段に置く */
+  .app.app .frames {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .app.app .frames input[type='range'] {
+    flex: 1 1 90px;
+  }
+  /* 回転の角: 1 段目に名前・角度・▶・⟲、2 段目につまみ（狭い幅の並べ方と同じ） */
+  .app.app .rotation .plane {
+    grid-template-columns: auto minmax(0, 1fr) 44px 44px;
+    gap: 2px 4px;
+  }
+  .app.app .rotation .plane input[type='range'] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .app.app .back-color {
+    min-height: 48px;
   }
   /* 行列の大きさを選ぶ升 */
   .app.app :is(.matrix-grid, .size-grid) {

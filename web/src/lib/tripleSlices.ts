@@ -175,6 +175,9 @@ const MARGIN = 8
 const GAP = 4
 /** 枠の上（題・ボタン）と、下（点の座標 1 行）の高さ。値は行ごとに 1 行 */
 export const HEAD_PX = 28
+/** 指の画面: 44 px のボタンの段と、ボタン 5 つが並ぶ枠の幅（1 枚ずつのとき） */
+export const TOUCH_HEAD_PX = 48
+export const TOUCH_MIN_W = 252
 export const LINE_PX = 18
 const SIDES: Record<TripleSize, number> = { s: 168, m: 232, l: 320 }
 
@@ -207,17 +210,17 @@ export interface TripleLayout {
  * 枠の大きさと場所。w・h はグラフの見えている所、lines は値の行の数。狭い画面では 1 枚ずつ（切り替え式）。
  * 図に収まらなければ小窓を小さくする（下限 96）
  */
-export function tripleLayout(w: number, h: number, narrow: boolean, view: PlotItem['view'], lines: number): TripleLayout {
+export function tripleLayout(w: number, h: number, narrow: boolean, view: PlotItem['view'], lines: number, touch = false): TripleLayout {
   const size = tripleSize(view)
   const big = tripleBig(view)
   const planes: FlatPlane[] = narrow ? [big ?? 2] : big !== null ? [big] : [...TRIPLE_PLANES]
-  const extra = HEAD_PX + (1 + lines) * LINE_PX + 6
+  const extra = (touch ? TOUCH_HEAD_PX : HEAD_PX) + (1 + lines) * LINE_PX + 6
   // 1 つだけ大きく見るときは、3 つ並べたときの幅まで
   const want = !narrow && big !== null ? 2 * SIDES[size] + GAP : SIDES[size]
   const n = planes.length
   const fit = Math.min((w - 2 * MARGIN - (n + 1) * GAP) / n, h - 2 * MARGIN - extra)
   const side = Math.round(Math.max(96, Math.min(want, fit)))
-  const [fw, fh] = [n * side + (n + 1) * GAP, side + extra]
+  const [fw, fh] = [Math.max(touch ? Math.min(TOUCH_MIN_W, w - 2 * MARGIN) : 0, n * side + (n + 1) * GAP), side + extra]
   const free: [number, number] = [Math.max(0, w - 2 * MARGIN - fw), Math.max(0, h - 2 * MARGIN - fh)]
   const share = (key: string, initial: number) => {
     const v = view?.[key]

@@ -69,7 +69,7 @@ const settle = async (page, least = 120, most = 6000) => {
   await page.waitForTimeout(least)
   let last = ''
   for (let quiet = 0; quiet < 2 && Date.now() - t < most; ) {
-    const now = await page.evaluate(() => { const l = document.querySelector('.panel-body .list'); return `${l?.innerText.includes('計算中') ? 'busy' : ''}${l?.scrollHeight}|${l?.innerText.length}` })
+    const now = await page.evaluate(() => { const l = document.querySelector('.panel-body .list'); return `${window.__check.busy() || l?.innerText.includes('計算中') ? 'busy' : ''}${l?.scrollHeight}|${l?.innerText.length}` })
     quiet = now === last && !now.startsWith('busy') ? quiet + 1 : 0
     last = now
     await page.waitForTimeout(70)
@@ -103,16 +103,20 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
     // 図は描かない（位置だけを見る。ソフトウェアの描画では、描くと数倍遅い）。--draw で描く
     await plain()
   }
+  /** 一覧を空にする（読み直すと、計算担当が WASM を読み込み直して 5 秒ほどかかるので、40 個に 1 回だけ） */
+  let opened = 0
+  const empty = async () => {
+    if (opened++ % 40 === 0) return opened > 1 ? fresh() : undefined
+    await page.evaluate(() => { document.querySelector('.settings-back')?.click(); window.__check.clear() }).catch(fresh)
+  }
   await fresh()
   const labels = await page.evaluate(() => [...document.querySelectorAll('details.samples button.chip')].map((b) => b.textContent.trim()))
   const picked = labels.map((l, i) => [l, i]).filter(([l]) => (!only || l.includes(only)) && (!listed || listed.has(l))).filter((_, n) => n % stride === 0).filter((_, n) => n % shards === shard)
   const results = []
   const pressed = new Set()
-  let used = false
   const open = async (i) => {
     // サンプルの行は今の一覧の下に足されるので、毎回、空のグラフから始める
-    if (used) await fresh()
-    used = true
+    await empty()
     await page.evaluate((i) => document.querySelectorAll('details.samples button.chip')[i].click(), i)
     await page.waitForTimeout(150)
     await ready()
@@ -201,6 +205,7 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
       await fresh().catch(() => {})
     }
     done++
+    if (done % 5 === 0) save()
     if (done % 25 === 0) { console.log(`… ${done}/${picked.length}（${Math.round((Date.now() - t0) / 1000)} 秒）`); save() }
   }
   await browser.close()

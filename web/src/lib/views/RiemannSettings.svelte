@@ -68,6 +68,7 @@
 
   .shape {
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* 長い選択肢で、幅の狭い欄からはみ出さない */
   }
 
   .name {
