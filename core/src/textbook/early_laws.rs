@@ -30,27 +30,43 @@ fn maybe(row: &str, src: &str) -> bool {
         || src.contains("]=@int(")
 }
 
-/// これから読む行 `rows` を開く
-pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<(), String> {
+/// これから読む行 `rows` を開く。返すのは、書き足した一覧（変わらなければ None）
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if crate::implicit_maps::fragment() {
-        return Ok(());
+        return Ok(None);
     }
+    let mut changed = None;
     for k in 0..rows.len() {
         let row = rows[k].trim().to_string();
         if row.is_empty() || !maybe(&row, src) || row.contains('\n') || crate::derivatives::answered(&row).is_some() {
             continue;
         }
-        let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+        let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+        // 範囲を書いていない曲線
+        let mut notes = Vec::new();
+        if let Some(now) = super::fixed_points::ranged(&row, &Sheet::new(params, &lines, &[]), &mut notes) {
+            changed = Some(now.join("\n"));
+            lines = now;
+        }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+        let mut done = None;
         for step in STEPS {
-            let mut notes = Vec::new();
             crate::derivatives::used();
-            let Some(new) = crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut notes))? else { continue };
-            let names = crate::derivatives::used();
-            crate::derivatives::told_with(&new, notes, names);
-            rows[k] = new;
-            break;
+            let mut own = Vec::new();
+            if let Some(new) = crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut own))? {
+                notes.append(&mut own);
+                done = Some((new, crate::derivatives::used()));
+                break;
+            }
+        }
+        match done {
+            Some((new, names)) => {
+                crate::derivatives::told_with(&new, notes, names);
+                rows[k] = new;
+            }
+            None if !notes.is_empty() => crate::derivatives::told_with(&row, notes, Vec::new()),
+            None => {}
         }
     }
-    Ok(())
+    Ok(changed)
 }

@@ -39,8 +39,8 @@ fn members_of_fields_and_rings() {
         ("1+sqrt(-5)∈ℤ @gauss(sqrt(-5))", true),
     ]);
     all(&["K=ℚ(sqrt(2))"], &[("1+sqrt(2)∈K", true), ("sqrt(3)∈K", false)]);
-    // 決められない数は、偽と言わない
-    assert!(read(&["sqrt(2+sqrt(2))∈ℚ(sqrt(2))"]).contains("判定できません"));
+    // 数体の次数（2 次に √(2+√2) を添えると 4 次）
+    assert!(read(&["sqrt(2+sqrt(2))∈ℚ(sqrt(2))"]).contains("偽"));
 }
 
 #[test]

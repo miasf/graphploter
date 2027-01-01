@@ -632,6 +632,11 @@ impl<'a> Stage<'a> {
         let low = e.rewrite(&|e| match e {
             Expr::Var(n) if *n == self.of => Some(Expr::Var(format!("{JET}0"))),
             Expr::Prime { name, order } if *name == self.of => Some(Expr::Var(format!("{JET}{order}"))),
+            // 前の文字に続けて書いた η（uv の v）
+            Expr::Var(n) if self.along.as_deref().is_some_and(|h| h.trim_matches(['{', '}']) == n) => Some(Expr::Var(format!("{SIDE}0"))),
+            Expr::Prime { name, order } if self.along.as_deref().is_some_and(|h| h.trim_matches(['{', '}']) == name) => Some(Expr::Var(format!("{SIDE}{order}"))),
+            // 前の文字に続けて書いた汎関数・被積分関数は、ここでは開いていない
+            Expr::Var(n) if self.functionals.iter().any(|f| f.name == *n) || self.bodies.iter().any(|b| b.0 == *n) => miss(),
             Expr::Apply { name, primes, args } if *name == self.of => match args.as_slice() {
                 [Expr::Var(v)] if *v == self.by => Some(Expr::Var(format!("{JET}{primes}"))),
                 _ => miss(),

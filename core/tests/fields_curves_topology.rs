@@ -61,8 +61,6 @@ fn nothing_is_said_without_the_conditions() {
     for rows in [
         // 値の間に無い値は、取るかもしれない
         &["f:[0,2]→[-∞,∞] は連続", "f(0)=-3", "f(2)=5", "@exists(x,0,2) f(x)=6"][..],
-        // 運動方程式の下でだけ成り立つ式
-        &["Lq''+Rq'+((q)/(C))=0", "W=((1)/(2))Lq'^(2)+((q^(2))/(2C))", "@diff(t) W =-Rq'^(2)"],
         // s=sn u の行が無い
         &["jacobiSN (3u)=((3s-4(1+k^(2))s^(3)+6k^(2)s^(5)-k^(4)s^(9))/(1-6k^(2)s^(4)+4k^(2)(1+k^(2))s^(6)-3k^(4)s^(8)))"],
         // a・b の方程式
@@ -74,6 +72,14 @@ fn nothing_is_said_without_the_conditions() {
         let k = kind(rows);
         assert_eq!(truth(&k), '?', "{rows:?}\n    → {k}");
     }
+}
+
+/// 運動方程式の行の下でだけ成り立つ式を、条件を見ずに偽と言わない
+#[test]
+fn equations_of_motion_are_conditions() {
+    let energy = ["W=((1)/(2))Lq'^(2)+((q^(2))/(2C))", "@diff(t) W =-Rq'^(2)"];
+    assert_eq!(truth(&kind(&[&["Lq''+Rq'+((q)/(C))=0"], &energy[..]].concat())), 'T');
+    assert_ne!(truth(&kind(&[&["Lq''+Rq'+((q)/(C))=1"], &energy[..]].concat())), 'T');
 }
 
 /// 楕円関数の行は、スライダーの値を見ずに恒等式を答えるが、決めた値でだけ成り立つかもしれない式を偽と言わない
