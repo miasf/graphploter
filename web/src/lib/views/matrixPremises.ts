@@ -85,14 +85,16 @@ const mapped = perText((source): string | null => {
 export function conditionRowsFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   const mine = own === null ? null : lettersOf(own)
-  if (own === null || mine === null || worded(own) !== null || mine.some((n) => values.has(n) || rows.some((r) => r !== null && mapped(r) === n))) return []
+  // 単位行列・零行列の名前 E・I・O も、スライダーの値があれば数
+  const numeric = (r: string) => ['E', 'I', 'O'].some((n) => values.has(n) && new RegExp(`(?<![A-Za-z{@_])${n}(?![a-z_(])`).test(r))
+  if (own === null || mine === null || numeric(own) || worded(own) !== null || mine.some((n) => values.has(n) || rows.some((r) => r !== null && mapped(r) === n))) return []
   const letters = new Set(mine)
   const out: number[] = []
   for (let grown = true; grown; ) {
     grown = false
     for (let k = 0; k < at; k++) {
       const r = rows[k]
-      const by = r === null || out.includes(k) || value(r) ? null : lettersOf(r)
+      const by = r === null || out.includes(k) || value(r) || numeric(r) ? null : lettersOf(r)
       if (by === null || !by.some((n) => letters.has(n)) || by.some((n) => values.has(n))) continue
       out.push(k)
       by.forEach((n) => letters.add(n))
