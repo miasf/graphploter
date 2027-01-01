@@ -44,6 +44,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let (n, rest) = r.split_once(')').unwrap_or((r, ""));
         t = format!("ℝ^(2({n})){rest}");
     }
+    let betti = of_one_shape(&t, line.trim(), sheet);
+    let shaped = betti != t;
+    t = betti;
     let ours = ["{pi}_", "H_", "H}_", "{chi}", "b_", "{beta}_", "は単連結", "は可縮", "はコンパクト", "は向き付け可能", "は連結"].iter().any(|w| t.contains(w)) || t.contains(['≃', '≄', '≅', '≇']) || line.contains('∂') && t.contains("S^(");
     if !ours || t.contains(['⇒', '⇔', '∧', '∀', '∃', '→']) || t.contains("{partial}") {
         return Ok(None);
@@ -55,7 +58,39 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Ok(truth(v, "ℂ∖{0} は円周 S¹ とホモトピー同値です"));
         }
     }
-    Ok(numbered(&t, sheet, notes).or_else(|| lettered(&t, sheet, notes)))
+    Ok(numbered(&t, sheet, notes).or_else(|| lettered(&t, sheet, notes)).or_else(|| {
+        // 図形を補った行は、ホモロジーの今までの道で
+        shaped.then(|| {
+            notes.push("bₖ は、同じ行の図形のベッチ数と読みました".into());
+            t.clone()
+        })
+    }))
+}
+
+/// $b_0-b_1+b_2=\chi(T^2)$ の $b_k$ は、同じ行の図形のベッチ数 $b_k(T^2)$（$b_k$ を決めた行・スライダーが無いとき）
+fn of_one_shape(t: &str, row: &str, sheet: &Sheet) -> String {
+    let shapes: Vec<&str> = t.match_indices("{chi}(").filter_map(|(k, h)| {
+        let open = k + h.len() - 1;
+        Some(&t[open..=open + crate::views::set_of_sets::matching(&t[open..])?])
+    }).collect();
+    let [shape] = shapes[..] else { return t.into() };
+    let own = |n: &str| sheet.params.contains_key(n) || sheet.lines.iter().filter(|l| l.trim() != row).any(|l| l.split('=').next().is_some_and(|h| h.trim().trim_matches(['{', '}']).starts_with(n)));
+    if own("b") || (0..=9).any(|k| own(&format!("b{k}")) || own(&format!("b_{k}"))) {
+        return t.into();
+    }
+    let mut out = String::new();
+    let mut from = 0;
+    for (k, _) in t.match_indices("b_") {
+        let digits = t[k + 2..].bytes().take_while(u8::is_ascii_digit).count();
+        let end = k + 2 + digits;
+        if digits == 0 || t[end..].starts_with(['(', '_', '^']) || t[..k].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        out += &t[from..end];
+        out += shape;
+        from = end;
+    }
+    out + &t[from..]
 }
 
 /// 番号の文字か

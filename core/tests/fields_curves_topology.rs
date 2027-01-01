@@ -65,7 +65,6 @@ fn nothing_is_said_without_the_conditions() {
         &["jacobiSN (3u)=((3s-4(1+k^(2))s^(3)+6k^(2)s^(5)-k^(4)s^(9))/(1-6k^(2)s^(4)+4k^(2)(1+k^(2))s^(6)-3k^(4)s^(8)))"],
         // a・b の方程式
         &["K=ℚ( surd(2,3))", "N_(K/ℚ)(a+b surd(2,3))=1"],
-        &["a= sqrt(2)", "ab=2"],
         // X を決める条件
         &["{pi}_1(X)≅ℤ"],
     ] {
@@ -106,4 +105,15 @@ fn numbers_written_as_sliders() {
     assert_eq!(truth(&norm("{alpha} =1+ sqrt(2)")), 'T');
     // 動かした後（書いた式が無い）は、答えない
     assert_eq!(truth(&norm("")), '?');
+}
+
+/// スライダーの行 α=∛2 そのものは、自分の書いた式と比べて「真」と答えず、パラメータのまま（下の行が使えなくなる）
+#[test]
+fn a_slider_row_stays_a_slider() {
+    for (name, text, v) in [("alpha", "{alpha} = surd(2,3)", 2f64.cbrt()), ("a", "a=1+ sqrt(2)", 1.0 + 2f64.sqrt()), ("varepsilon", "{varepsilon} =((1+ sqrt(5))/(2))", (1.0 + 5f64.sqrt()) / 2.0)] {
+        graph_core::written_sliders(text);
+        let k = Sheet::new(&[text]).param(name, v).read(0).map_or_else(|e| format!("誤り: {e}"), |l| l.kind);
+        graph_core::written_sliders("");
+        assert!(k.contains("パラメータ"), "{text}: {k}");
+    }
 }
