@@ -28,7 +28,7 @@ use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &[&str], &Sheet) -> Option<String>;
-const STEPS: &[Step] = &[venn_counts::read, permutation_words::read, ranged_equations::read, dimensions::read];
+const STEPS: &[Step] = &[venn_counts::read, permutation_words::read, ranged_equations::read, dimensions::read, logarithms::read];
 
 /// ほかの段より先に読む行
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {

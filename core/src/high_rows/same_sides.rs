@@ -67,9 +67,45 @@ pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
     if free.len() > 1 && !alike(&l, &r, &free, params) {
         return None;
     }
-    let Zero::Always(now) = gap(&l, &r, &free, params)? else { return None };
+    let now = match gap(&l, &r, &free, params)? {
+        Zero::Always(now) => now,
+        Zero::Unknown if free.len() == 1 && free[0] == "x" && steady(&l, &r, params) => false,
+        _ => return None,
+    };
     let when = if now { "スライダーの今の値で、" } else { "" };
     Some(format!("{when}{}両辺が決まるどの {} でも等しい（真）。恒等式です", if given { "条件の下で、" } else { "" }, if let [v] = free.as_slice() { v.clone() } else { format!("({})", free.join(", ")) }))
+}
+
+/// 逆三角関数の等式 $\sin^{-1}x+\cos^{-1}x=\frac\pi2$: 差の導関数が 0 で、$x=0$ で等しく、値のある所が $0$ を含む 1 つの区間なら、いつも等しい
+fn steady(l: &Expr, r: &Expr, params: &Params) -> bool {
+    use crate::functions::Func::{Acos, Asin, Atan};
+    let arc = std::cell::Cell::new(false);
+    let d = Expr::Bin(BinOp::Sub, Box::new(l.clone()), Box::new(r.clone()));
+    let _ = d.rewrite(&|e| {
+        arc.set(arc.get() || matches!(e, Expr::Call(Asin | Acos | Atan, _)));
+        None
+    });
+    let free = ["x".to_string()];
+    if !arc.get() {
+        return false;
+    }
+    let Ok((t, asm)) = vanish::expr_with(&d, params, &free) else { return false };
+    let Ok(slope) = crate::exact::diff::diff(&t, "x") else { return false };
+    if !slope.is_zero() && vanish::decide(&slope, &asm, &[], params) != Zero::Always(false) {
+        return false;
+    }
+    // 割り算のある式は、途中に値の無い点がありうる。分母は、平方根（0 になる所の無いもの）だけを、値で確かめる
+    let Some(p) = crate::expand::expand(&d, params).ok().and_then(|e| crate::eval::Program::compile_with(&e, &["x"], params).ok()) else { return false };
+    let xs: Vec<f64> = (-400..=400).map(|k| f64::from(k) / 20.0).collect();
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); xs.len()];
+    p.eval_batch(&[&xs], &mut out);
+    let real: Vec<bool> = out.iter().map(|v| v.re.is_finite() && v.im.abs() < 1e-12).collect();
+    let (Some(a), Some(b)) = (real.iter().position(|v| *v), real.iter().rposition(|v| *v)) else { return false };
+    if !real[a..=b].iter().all(|v| *v) || !(a..=b).contains(&400) || out[a..=b].iter().any(|v| v.re.abs() > 1e-9) {
+        return false;
+    }
+    let at = d.substitute(&|v| (v == "x").then_some(Expr::Num(0.0)));
+    vanish::expr_with(&at, params, &[]).is_ok_and(|(t, asm)| t.is_zero() || vanish::decide(&t, &asm, &[], params) == Zero::Always(false))
 }
 
 /// 3 つの点の値が同じか（違えば恒等式でないので、式の計算をしない。描くたびに通るので）

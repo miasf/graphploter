@@ -546,6 +546,10 @@ pub fn solve_zero(h: &Term, x: &str, budget: &Budget, depth: u32) -> Result<Solu
     if let Some(s) = solve_trig_pair(h, &ks, x, budget, depth)? {
         return Ok(s);
     }
+    // 三角関数の合成・倍角
+    if let Some(s) = solve_trig_sum(h, &ks, x, budget, depth)? {
+        return Ok(s);
+    }
     // 対数の和: Σ c ln g = k → ∏ g^c = e^k（c は整数）
     if let Some(s) = solve_logs(h, &ks, x, budget, depth)? {
         return Ok(s);
@@ -848,6 +852,72 @@ fn rat_gcd(a: &Rat, b: &Rat) -> Rat {
     let (p, q) = (a.numerator().clone(), Int::from(a.denominator().clone()));
     let (r, s) = (b.numerator().clone(), Int::from(b.denominator().clone()));
     Rat::from_parts_signed(num::gcd(&(p * &s), &(r * &q)), q * s)
+}
+
+/// sin・cos の方程式のうち、合成と倍角で 1 つの三角関数にできるもの
+/// - $A\sin L+B\cos L+C=0$ → $\sin(L+\varphi)=-\frac C{\sqrt{A^2+B^2}}$（$\tan\varphi=\frac BA$。$C=0$ なら $\tan L=-\frac BA$）
+/// - $\sin2L$・$\cos2L$ と $\sin L$・$\cos L$ → 倍角の公式で $L$ にそろえ、共通の因子 $\sin L$・$\cos L$ をくくり出す
+///
+/// 解は [`verify`] が元の式に入れて確かめる
+fn solve_trig_sum(h: &Term, ks: &[Term], x: &str, budget: &Budget, depth: u32) -> Result<Option<Solutions>, Stop> {
+    let arg = |t: &Term| match t {
+        Term::Fn(f @ (Func::Sin | Func::Cos), v) if v.len() == 1 => Some((*f, v[0].clone())),
+        _ => None,
+    };
+    let Some(args) = ks.iter().map(arg).collect::<Option<Vec<_>>>() else { return Ok(None) };
+    // いちばん小さい角 L と、その倍の角だけか
+    let twice = |l: &Term| mul(vec![Term::int(2), l.clone()]);
+    let Some(l) = args.iter().map(|a| &a.1).find(|l| args.iter().all(|a| a.1 == **l || a.1 == twice(l))).cloned() else { return Ok(None) };
+    let (su, cu) = (Term::Sym("\u{1}s".into()), Term::Sym("\u{1}c".into()));
+    let doubled = args.iter().any(|a| a.1 != l);
+    let mut hp = h.clone();
+    for (k, (f, a)) in ks.iter().zip(&args) {
+        let with = match (f, *a == l) {
+            (Func::Sin, true) => su.clone(),
+            (_, true) => cu.clone(),
+            (Func::Sin, false) => mul(vec![Term::int(2), su.clone(), cu.clone()]),
+            // cos 2L は、もう片方が sin だけなら sin で
+            _ if args.iter().any(|b| b.1 == l && b.0 == Func::Sin) => add(vec![Term::one(), mul(vec![Term::int(-2), pow(su.clone(), Term::int(2))])]),
+            _ => add(vec![mul(vec![Term::int(2), pow(cu.clone(), Term::int(2))]), Term::int(-1)]),
+        };
+        hp = replace(&hp, k, &with);
+    }
+    let (s, c) = (Term::Fn(Func::Sin, vec![l.clone()]), Term::Fn(Func::Cos, vec![l.clone()]));
+    let back = |t: &Term| replace(&replace(t, &su, &s), &cu, &c);
+    let Some(pc) = poly_in(&hp, "\u{1}c") else { return Ok(None) };
+    // 共通の因子
+    for (name, kernel) in [("\u{1}c", &c), ("\u{1}s", &s)] {
+        let Some(p) = poly_in(&hp, name) else { return Ok(None) };
+        if p.len() > 1 && p[0].is_zero() {
+            let var = Term::Sym(name.into());
+            let rest = add(p.iter().enumerate().skip(1).map(|(k, t)| mul(vec![t.clone(), pow(var.clone(), Term::int(k as i64 - 1))])).collect());
+            let mut out = solve_zero(kernel, x, budget, depth + 1)?;
+            out.merge(solve_zero(&back(&rest), x, budget, depth + 1)?);
+            return Ok(Some(out));
+        }
+    }
+    if doubled {
+        let same = back(&hp);
+        return if same == *h { Ok(None) } else { solve_zero(&same, x, budget, depth + 1).map(Some) };
+    }
+    // A sin L + B cos L + C
+    let [rest, b] = pc.as_slice() else { return Ok(None) };
+    let Some(ps) = poly_in(rest, "\u{1}s") else { return Ok(None) };
+    let [k, a] = ps.as_slice() else { return Ok(None) };
+    if [a, b, k].iter().any(|t| contains(t, x) || contains(t, "\u{1}s")) {
+        return Ok(None);
+    }
+    let (Some(sa), Some(sb), Some(sk)) = (sign(a), sign(b), sign(k)) else { return Ok(None) };
+    if sa == 0 || sb == 0 {
+        return Ok(None);
+    }
+    let ratio = term::div(b.clone(), a.clone());
+    if sk == 0 {
+        return invert(&Term::Fn(Func::Tan, vec![l]), &neg(ratio), x, budget, depth).map(Some);
+    }
+    let size = mul(vec![Term::int(i64::from(sa)), sqrt(add(vec![pow(a.clone(), Term::int(2)), pow(b.clone(), Term::int(2))]))]);
+    let turned = Term::Fn(Func::Sin, vec![add(vec![l, call(Func::Atan, vec![ratio])])]);
+    invert(&turned, &neg(term::div(k.clone(), size)), x, budget, depth).map(Some)
 }
 
 fn solve_trig_pair(h: &Term, ks: &[Term], x: &str, budget: &Budget, depth: u32) -> Result<Option<Solutions>, Stop> {
@@ -1345,6 +1415,9 @@ pub(crate) fn points_latex(points: &[Term], st: &super::latex::Style) -> String 
 
 /// 1 変数の方程式の解の LaTeX（`x = …`）
 pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> String {
+    // θ などの文字は \theta と書く
+    let shown = super::latex::to_latex(&Term::Sym(x.into()), st);
+    let x = shown.as_str();
     if s.all {
         return format!("{x}\\in\\mathbb{{R}}");
     }

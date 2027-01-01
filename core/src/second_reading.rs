@@ -104,6 +104,11 @@ fn kind(plot: &Plot) -> String {
     crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())
 }
 
+/// 定義の行の種類の文（$a_n$ の定義など）も入れた種類
+fn full_kind(plot: &Plot) -> String {
+    crate::expand::kind_label().or_else(crate::expand::def_line_label).unwrap_or_else(|| plot.kind_label())
+}
+
 /// 真偽を言っていない、等式・不等式の図の種類か
 fn undecided_picture(k: &str) -> bool {
     ["陰関数", "不等式の領域", "常微分方程式の解曲線"].iter().any(|w| k.starts_with(w)) && !k.contains("（真）") && !k.contains("（偽）") && !k.contains("の解です") && !k.contains("の解ではありません") && !crate::expand::noted(&|n| n.contains("（真）") || n.contains("偽") || n.contains("恒等式") || n.contains("の解"))
@@ -123,7 +128,7 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         Err(_) => true,
     };
     // 図だけで、真偽を言っていない行
-    let pictured = !open && matches!(&read, Ok(plot) if undecided_picture(&kind(plot)));
+    let pictured = !open && matches!(&read, Ok(plot) if undecided_picture(&full_kind(plot)));
     if !open && !pictured {
         return read;
     }
@@ -153,7 +158,11 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
                 // 底 10 では偽でも、自然対数なら決められない式を、偽とは言わない
                 let drawn = k.starts_with("陰関数") && crate::expand::noted(&|n| n.contains("収束する範囲")) && !crate::expand::noted(&|n| n.contains("としては偽"));
                 let open = why.starts_with("log") && (k.contains("値では成り立つ") || said_false && (k.contains("決められません") || drawn));
-                let sure = sure || k.contains("でも同じ（真）");
+                // 数列の定義の行は、図のまま、ほかの行と同じ数列であることだけを足す
+                let (sure, keep, why) = match full_kind(&plot).split_once("数列の点。") {
+                    Some((_, r)) if r.contains("でも同じ（真）") => (true, true, r.trim_end_matches('）').to_string() + "）"),
+                    _ => (sure, keep, why),
+                };
                 // 元の読みが誤りだった行は、偽の答えも
                 let refuted = (either && refused || misread) && (k.starts_with("成り立たない（偽）") || k.starts_with("一般には成り立たない（偽）") || crate::expand::noted(&|n| n.contains("としては偽")));
                 (sure || open || refuted).then(|| (k, crate::expand::notes(), why, plot, keep))
@@ -172,7 +181,7 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         return read;
     }
     // 図のまま、注で真と言った行・決められない行
-    if k.starts_with("陰関数") || k.contains("数列の点") || !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
+    if k.starts_with("陰関数") || !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
         crate::expand::clear_notes();
         notes.iter().chain((!why.is_empty()).then_some(&why)).for_each(|n| crate::expand::add_note(n));
         return Ok(plot);

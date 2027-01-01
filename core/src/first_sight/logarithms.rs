@@ -2,7 +2,7 @@
 //! $u=\ln a>0,\ v=\ln b>0$ と置くと $\frac vu+\frac uv\ge2$。
 //!
 //! 対数の底と中身が、条件のある文字の積・累乗（と正の数の倍）のときだけ。条件は $a>1$・$0<a<1$・$a>0$・$a\ne1$ の形だけ。
-//! ほかの条件があれば読まない（条件を 1 つも落とさない）。書き直した文が「真」のときだけ使う
+//! ほかの条件があれば読まない（条件を 1 つも落とさない）。$a=e^u$ は 1 対 1 なので、書き直した文は元の文と同じ意味
 
 use super::names;
 use crate::parser::{BinOp, Expr};
@@ -156,6 +156,36 @@ pub(super) fn rewritten(row: &str, conditions: &[String]) -> Option<(Vec<String>
     }
     let given = letters.iter().zip(&fresh).filter_map(|(l, f)| if l.sign != 0 { Some(format!("{f}>0")) } else if l.apart { Some(format!("{f}≠0")) } else { None }).collect();
     Some((given, out))
+}
+
+/// 条件の行のある、対数だけの主張。範囲の付いた ∀ の文にして調べる
+pub(super) fn read(line: &str, others: &[&str], sheet: &crate::textbook::Sheet) -> Option<String> {
+    if !["@logbase(", "ln", "log"].iter().any(|w| line.contains(w)) || !line.contains(['=', '<', '>', '≤', '≥', '≠']) {
+        return None;
+    }
+    let own = names(line);
+    // 座標の行は、図を描く（真偽は注で）
+    if own.is_empty() || own.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") || sheet.params.contains_key(n) || sheet.names(n)) {
+        return None;
+    }
+    let conditions: Vec<String> = others.iter().filter(|l| names(l).iter().any(|n| own.contains(n))).map(|l| l.to_string()).collect();
+    let (given, claim) = rewritten(line, &conditions)?;
+    let heads: String = names(&claim)
+        .iter()
+        .map(|n| {
+            let range = if given.contains(&format!("{n}>0")) { "∈(0,∞)" } else if given.contains(&format!("{n}≠0")) { "∈(-∞,0)∪(0,∞)" } else { "" };
+            format!("@forall({n}{range}) ")
+        })
+        .collect();
+    let said = crate::expand::isolated(|| {
+        crate::expand::clear_kind();
+        crate::judge::statement_row(&format!("{heads}({claim})"), sheet.params)?.ok()?;
+        crate::expand::kind_label()
+    })?;
+    if said.starts_with("成り立つ（真）") {
+        return super::told("成り立つ（真）（上の行を条件に、文字の対数 ln を 1 つの文字に置いて調べました）".into());
+    }
+    said.starts_with("成り立たない（偽）").then(|| super::told("成り立たない（偽）（上の行を条件に、文字の対数 ln を 1 つの文字に置いて調べました）".into())).flatten()
 }
 
 #[cfg(test)]
