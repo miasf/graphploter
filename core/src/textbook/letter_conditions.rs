@@ -57,6 +57,10 @@ fn conditions(line: &str) -> Option<Vec<Condition>> {
     if line.contains(['@', '⦃', '⟦', '[', ';', '⇒', '⇔', '∧', '∨', '¬', '∣', '…', '\'', '⊂', '⊆']) || !line.contains(['<', '>', '≤', '≥', '≠', '∈']) {
         return None;
     }
+    // Re s>1 は複素数の条件で、そちらの道（high_rows）が読む
+    if ["Re ", "Re(", "Im ", "Im(", "conj", "arg"].iter().any(|w| line.contains(w)) {
+        return None;
+    }
     let expr = |t: &str| crate::parser::parse(t.trim()).ok();
     let mut out: Vec<Condition> = Vec::new();
     // 関係の付いていない名前 m, n∈ℕ・a, b>0
@@ -149,7 +153,8 @@ fn holds(c: &Condition, at: &Params) -> Option<bool> {
                 'ℕ' => whole && v.re >= 1.0,
                 '₀' => whole && v.re >= 0.0,
                 'ℤ' => whole,
-                _ => v.im == 0.0,
+                // 実数の宣言 w∈ℝ は、複素数を入れて比べる道（discrete/complex_points.rs）が自分で見る
+                _ => return None,
             }
         }
         What::Apart(a, b) => (value(a)? - value(b)?).abs() > 1e-12,
