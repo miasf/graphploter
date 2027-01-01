@@ -114,7 +114,11 @@ try {
   }
   const resize = (w, h) => page.setViewportSize({ width: w, height: h })
   const openKeyboard = async () => {
-    const box = await page.locator('.tap-cover:visible, math-field:visible').first().boundingBox()
+    const field = page.locator('.tap-cover:visible, math-field:visible').first()
+    // サンプルの説明が長いと、式の欄はシートの見えている所より下にある
+    await field.evaluate((el) => el.scrollIntoView({ block: 'nearest' }))
+    await page.waitForTimeout(500)
+    const box = await field.boundingBox()
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await page.waitForFunction(() => window.mathVirtualKeyboard.visible)
   }
@@ -242,7 +246,7 @@ try {
   await verify('マンデルブロの式を開いた')
   {
     const box = await page.locator('main.viewer').boundingBox()
-    await page.touchscreen.tap(box.x + box.width * 0.45, box.y + box.height * 0.4)
+    await page.touchscreen.tap(box.x + box.width * 0.45, box.y + box.height * 0.65)
   }
   await page.locator('.pick-label:not([hidden])').first().waitFor()
   await verify('グラフをタップして札が出た')

@@ -1048,6 +1048,8 @@
   /** 面積の図・分類を出す積分の行か（W を決めずに書いた ∫ 2W dW も、計算エンジンが確率積分と読んだら出さない。文書 41 の CG5） */
   const pictured = $derived(hasIntegral(item.latex) && item.scene?.feature !== 'sde')
   const kinds = $derived(pictured && reversedRegions.length >= 0 ? integralKinds(item.latex, withSheetSets(regions, sheetSets), pathNames) : [])
+  /** 値の色の無い図（曲線の図形など）では、色の段は選べない */
+  const BANDS_OFF = '図を値の色で塗っている間だけ選べます（上の「図」に［値の色］があれば、それを選ぶ）'
   const integralBandsAvailable = $derived(integralView?.colorScale !== undefined || integralView?.surface !== undefined)
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(pictured ? integralTargets(item.latex, regions) : [])
@@ -2333,7 +2335,7 @@
             class:on={!integralView.bands}
             aria-pressed={!integralView.bands}
             disabled={!integralBandsAvailable}
-            title="値をなめらかな色で塗る"
+            title={integralBandsAvailable ? '値をなめらかな色で塗る' : BANDS_OFF}
             onclick={() => onIntegralBands(undefined)}>なめらか</button
           >
           <button
@@ -2341,7 +2343,7 @@
             class:on={!!integralView.bands}
             aria-pressed={!!integralView.bands}
             disabled={!integralBandsAvailable}
-            title="色をきりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数）で区切った段にし、境に細い線を引く（地図の等高線のように「ここから先は 0.5 以上」と読める）"
+            title={integralBandsAvailable ? '色をきりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数）で区切った段にし、境に細い線を引く（地図の等高線のように「ここから先は 0.5 以上」と読める）' : BANDS_OFF}
             onclick={() => onIntegralBands(BANDS_DEFAULT)}>帯</button
           >
         </div>

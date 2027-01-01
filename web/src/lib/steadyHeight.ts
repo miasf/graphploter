@@ -24,7 +24,7 @@ export function nextHeight(kept: number, now: number): number {
   return now > kept + 0.5 ? now : kept
 }
 
-/** つかんでいる部品（一覧の中のスライダー）か、最後に押したボタン（次にどこかを押すまで。▶ を止める・元に戻すために、同じ所をもう一度押せるように）と、そのときの画面での高さ */
+/** つかんでいる部品（一覧の中のスライダー）か、最後に押したボタン（次にどこかを押す・文字を打つ・ほかの欄へ移るまで。▶ を止める・元に戻すために、同じ所をもう一度押せるように）と、そのときの画面での高さ */
 let grip: { el: Element; top: number; list: Element; button: boolean } | null = null
 
 /** 上から送れる一番近い祖先 */
@@ -37,7 +37,7 @@ function watchGrip(): void {
   // 留めていない所（成分の段・式の欄そのもの）が伸び縮みしたときも、つかんだ物を残す: 一覧の全体の高さを見る
   const rows = new ResizeObserver(keepGrip)
   const down = (ev: Event) => {
-    const el = ev.target instanceof Element ? ev.target.closest('input[type="range"], [role="slider"], button') : null
+    const el = ev.target instanceof Element ? ev.target.closest('input[type="range"], [role="slider"], li button') : null
     const list = el && scrollerOf(el)
     grip = el && list ? { el, top: el.getBoundingClientRect().top, list, button: el.matches('button') } : null
     rows.disconnect()
@@ -56,6 +56,8 @@ function watchGrip(): void {
   }
   addEventListener('pointerdown', down, true)
   addEventListener('resize', () => (grip = null))
+  // 打ち始めたら、打っている欄のほうを見せる（残したままだと、行が伸びるたびに一覧が送られて、欄が画面の外へ出る）
+  for (const t of ['keydown', 'focusin']) addEventListener(t, (ev) => { if (grip?.button && ev.target !== grip.el) grip = null }, true)
   for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, up, true)
   // 欄の中のボタン・チェックで中身を減らしたときは、その行だけ中身の高さに戻す（空いた余白を残さない）
   addEventListener('click', (ev) => {
