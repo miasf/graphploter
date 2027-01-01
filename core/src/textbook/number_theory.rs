@@ -332,6 +332,15 @@ fn powers(head: &str, cond: &str, values: &mut Values) -> Option<String> {
 
 /// 法が素数でない $\operatorname{ord}_n(a)$: $a^k\equiv1\pmod n$ となるいちばん小さい $k\ge1$
 fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<String>, String> {
+    orders_by(line, sheet, notes, false)
+}
+
+/// 添字が素数でも、$p$ を法とする位数と読む（[`crate::second_reading`]）
+pub(crate) fn orders_modulo(line: &str, sheet: &Sheet) -> Result<Option<String>, String> {
+    orders_by(line, sheet, &mut Vec::new(), true)
+}
+
+fn orders_by(line: &str, sheet: &Sheet, notes: &mut Vec<String>, primes: bool) -> Result<Option<String>, String> {
     const HEAD: &str = "{ord}_";
     if !line.contains(HEAD) || decided(sheet, &["ord"]) {
         return Ok(None);
@@ -339,6 +348,7 @@ fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<S
     let mut out = line.to_string();
     let mut from = 0;
     let mut hit = false;
+    let mut prime = false;
     let mut values = Values { params: sheet.params, used: Vec::new() };
     while let Some(k) = out[from..].find(HEAD).map(|k| from + k) {
         let at = k + HEAD.len();
@@ -353,9 +363,10 @@ fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<S
         let gap = out[next..].len() - out[next..].trim_start().len();
         let Some(close) = out[next + gap..].starts_with('(').then(|| matching(&out[next + gap..])).flatten() else { continue };
         let (Some(n), Some(a)) = (values.of(&index), values.of(&out[next + gap + 1..next + gap + close])) else { continue };
-        if n < 2 || n > 1 << 40 || i64::try_from(n).is_ok_and(crate::functions::is_prime) {
+        if n < 2 || n > 1 << 40 || !primes && i64::try_from(n).is_ok_and(crate::functions::is_prime) {
             continue;
         }
+        prime |= i64::try_from(n).is_ok_and(crate::functions::is_prime);
         let Some(order) = order(a, n) else {
             // 互いに素でなければ、どのべきも 1 にならない
             if crate::rings::numbers::gcd(a, n) != 1 {
@@ -372,7 +383,8 @@ fn orders(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Result<Option<S
     if hit {
         super::depends(&out, values.used);
     }
-    Ok(hit.then_some(out))
+    // 素数の添字が無ければ、ふつうの読みと同じ
+    Ok((hit && (prime || !primes)).then_some(out))
 }
 
 /// $a$ の法 $n$ の位数（互いに素でなければ None）。$\varphi(n)$ の約数を、素因数で割りながら小さくする

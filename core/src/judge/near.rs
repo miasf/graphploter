@@ -12,11 +12,23 @@ const APART: f64 = 1e-3;
 
 thread_local! {
     static USED: Cell<bool> = const { Cell::new(false) };
+    /// 今入れた数に、表示範囲の外のものがあるか
+    static FAR: Cell<bool> = const { Cell::new(false) };
 }
 
 /// 近似で決めた印を消す（数を 1 つ入れて調べる前に）
-pub(super) fn reset() {
+pub(super) fn reset(values: &[Expr]) {
     USED.set(false);
+    let view = crate::expand::view_box();
+    let inside = |v: f64| view.chunks(2).all(|r| r[0] <= v && v <= r[1]);
+    FAR.set(values.iter().any(|e| {
+        let parts = if let Expr::Tuple(v) = e { v.as_slice() } else { std::slice::from_ref(e) };
+        parts.iter().any(|e| !crate::eval::Program::compile_with(e, &[], &Params::new()).ok().is_some_and(|p| {
+            let mut out = [num_complex::Complex64::default()];
+            p.eval_batch(&[], &mut out);
+            out[0].im == 0.0 && inside(out[0].re)
+        }))
+    }));
 }
 
 /// 直前に入れた数で、近似で決めていれば、そう書く
@@ -51,6 +63,10 @@ pub(super) fn apart(f: &crate::parser::Formula, params: &Params) -> bool {
 
 /// 並んだ関係の真偽。近い値が 1 つでもあって、それで決まるなら None
 pub(super) fn decide(rels: &[Rel], sides: &[Expr], params: &Params) -> Option<bool> {
+    // ∞ までの和を途中で止めた式は、表示範囲の点だけで項の小ささを見ている。範囲の外の点（x = 100）の値は使えない
+    if FAR.get() && crate::expand::noted(&|n| n.contains("表示範囲")) {
+        return None;
+    }
     let value = |e: &Expr| -> Option<f64> {
         let mut out = [num_complex::Complex64::default()];
         Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);

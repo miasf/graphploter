@@ -2116,7 +2116,7 @@ impl Search<'_> {
                     }
                     let before = algebra::used();
                     // 数だけになった等式・不等式は、値の差の符号で
-                    near::reset();
+                    near::reset(&c);
                     let got = match crate::expand::isolated(|| numbers(&h, self.params)) {
                         Some(t) => Some(Tried { truth: Some(t), used: Vec::new() }),
                         None => attempt(&h, self.params, TRY_WORK, &[true, false]),
@@ -2178,7 +2178,7 @@ impl Search<'_> {
                 })
                 .collect();
             let (h, _, names) = put(f, 0, &values)?;
-            near::reset();
+            near::reset(&values);
             // 数だけになるので、すぐ決まる（決まらない形なら、ほかの道へ）
             let truth = crate::expand::isolated(|| numbers(&h, self.params)).or_else(|| attempt(&h, self.params, TRY_WORK, &[true])?.truth)?;
             self.tried += 1;

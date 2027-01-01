@@ -4,9 +4,12 @@
 //! |---|---|
 //! | 底を書かない $\log$ は自然対数（このアプリでは底 10） | $(a^x)'=a^x\log a$・$\log2=1-\frac12+\frac13-\cdots$・$\sum_{k=1}^n\frac1k\sim\log n$ |
 //! | 大文字の $F$ は $f$ の原始関数 | $\int f(ax+b)\,dx=\frac1aF(ax+b)+C$・$\int_a^bf(x)\,dx=F(b)-F(a)$ |
+//! | 同じ書き方の、もう 1 つのふつうの読み（[`usual`]） | $\pi(100)=25$・$A-B=\{1\}$・$\operatorname{ord}_7(2)=3$ |
 //!
 //! ふつうに読んだ答えが偽か、決まらないときだけ、約束のとおりに読み直し、**真と決まれば**そう断って答える。
 //! そのまま真の行（$\log100=2$）・図になる行・どちらで読んでも偽の行の答えは変えない。$\ln$ と $\log$ を書き分けた行は、底 10 のまま
+
+mod usual;
 
 use crate::equation::{Plot, Space};
 use crate::eval::Params;
@@ -85,7 +88,7 @@ pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>) {
     if INSIDE.with(Cell::get) {
         return;
     }
-    let given = row.zip(read).filter(|(r, _)| !alternatives(src, r).is_empty()).map(|(row, read)| Given { src: src.into(), row, read: read.clone() });
+    let given = row.zip(read).filter(|(r, _)| !alternatives(src, r).is_empty() || !usual::ways(src, r).is_empty()).map(|(row, read)| Given { src: src.into(), row, read: read.clone() });
     GIVEN.with(|g| *g.borrow_mut() = given);
 }
 
@@ -98,6 +101,31 @@ pub(crate) fn kept(source: &str) -> Kept {
 
 fn kind(plot: &Plot) -> String {
     crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())
+}
+
+/// 読み直した答え: 種類の文・注・断り・図
+type Found = (String, Vec<String>, String, Plot);
+
+/// 偽と答えた行の、もう 1 つのふつうの読み（[`usual`]）で、真になるもの。どちらの読みでも偽なら、`aside` に注を足す
+fn usually(given: &Given, params: &Params, space: &Space, aside: &mut Vec<String>) -> Option<Found> {
+    for way in usual::ways(&given.src, &given.row) {
+        let read = crate::expand::isolated(|| {
+            let mut own = [way.row.clone()];
+            let _defs = crate::generic::install(&way.src, &mut own, params).ok()?;
+            let plot = crate::equation::compile_with(&own[0], params, space).ok()?;
+            Some((kind(&plot), crate::expand::notes(), plot))
+        });
+        let Some((k, notes, plot)) = read else { continue };
+        let holds = k.starts_with("成り立つ（真）") || k.starts_with("集合として等しい") || k.starts_with("等しい（真）");
+        match way.aside {
+            Some(n) if holds => aside.push(n),
+            Some(_) => {}
+            None if holds => return Some((k, notes, way.why, plot)),
+            None if k.contains("（偽）") => aside.extend(way.both),
+            None => {}
+        }
+    }
+    None
 }
 
 /// 真にならなかった行を、約束のとおりに読み直す
@@ -120,6 +148,7 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         Err(_) => false,
     };
     INSIDE.with(|i| i.set(true));
+    let mut aside: Vec<String> = Vec::new();
     let (found, ..) = crate::expand::recorded(|| {
         let found = alternatives(&given.src, &given.row).into_iter().find_map(|(src, row, why)| {
             crate::expand::isolated(|| {
@@ -135,13 +164,17 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
                 (sure || open).then(|| (k, crate::expand::notes(), why, plot))
             })
         });
+        let found = found.or_else(|| if said_false { usually(&given, params, space, &mut aside) } else { None });
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
         crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
         found
     });
     INSIDE.with(|i| i.set(false));
-    let Some((k, notes, why, plot)) = found else { return read };
+    let Some((k, notes, why, plot)) = found else {
+        aside.iter().for_each(|n| crate::expand::add_note(n));
+        return read;
+    };
     // 図のまま、注で真と言った行・決められない行
     if k.starts_with("陰関数") || !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
         crate::expand::clear_notes();

@@ -228,6 +228,10 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     }
     // テイラー多項式の係数も、展開すると小数になる
     let limits = row.source.contains("@lim(") || sums;
+    // 積分が近似の求積の式になるなら、その式が 0 かを式のまま調べても、時間がかかるだけで何も分からない
+    if !integrals && !limits && row.source.contains("@int(") && [&l, &r].iter().any(|e| crate::expand::isolated(|| crate::expand::expand_exactly(e, params)).1) {
+        return None;
+    }
     let whole = |e: &Expr| if integrals || limits { Some(vec![e.clone()]) } else { components(e, params) };
     let (mut a, mut b) = (whole(&l)?, whole(&r)?);
     let n = a.len().max(b.len());

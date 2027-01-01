@@ -691,8 +691,13 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     let given = rows.first().cloned();
     crate::views::any_letters::remember(src, rows);
+    // 決めていない関数に掛けた作用素 (T_1(T_4f))(x) は、作用素の定義の式に開く
+    if let Some(t) = rows.first().and_then(|r| crate::late::operators_opened(src, r, params)) {
+        rows[0] = t;
+    }
     let out = install_rows(src, rows, params)?;
     crate::second_reading::remember(src, given.clone(), rows.first());
+    crate::late::remember(src, given.clone(), rows.first());
     crate::consistent::remember(src, given, rows.first());
     Ok(out)
 }
