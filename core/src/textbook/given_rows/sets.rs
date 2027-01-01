@@ -56,16 +56,31 @@ enum Item {
     Point(usize),
 }
 
+/// $B\in\mathcal P(A)$ だけの行を $B\subset A$ に
+fn powers(text: &str) -> String {
+    match text.split_once('∈') {
+        Some((b, r)) if b.trim().len() == 1 && b.trim().starts_with(|c: char| c.is_ascii_uppercase()) => match r.trim().strip_prefix("{cal_P}").map(|r| r.trim()) {
+            Some(a) if a.starts_with('(') && a.ends_with(')') => format!("{b}⊂{a}"),
+            _ => text.to_string(),
+        },
+        _ => text.to_string(),
+    }
+}
+
 fn number(t: &str) -> Option<Rat> {
     poly::read(&crate::parser::parse(t.trim()).ok()?, &|_| None)?.eval(&|_| None)
 }
 
 fn tokens(text: &str) -> Option<Vec<T>> {
+    // B∈𝒫(A) は B⊂A
+    let text = powers(text);
     let text = text.replace("<=", "≤").replace(">=", "≥").replace("{count}", "abs").replace('⊆', "⊂").replace('⊇', "⊃");
     let c: Vec<char> = text.chars().collect();
     let (mut out, mut k) = (Vec::new(), 0);
     while k < c.len() {
         let word = |k: usize| c.get(k).is_some_and(|x| x.is_ascii_alphanumeric());
+        // 元 -1∈B の負の数
+        let alone = c[k] == '-' && matches!(out.last(), None | Some(T::Sign('(' | '⇒' | '⇔' | '∧' | '∨' | '¬'))) && c.get(k + 1).is_some_and(char::is_ascii_digit);
         match c[k] {
             ' ' => k += 1,
             'a' if c[k..].starts_with(&['a', 'b', 's']) => {
@@ -103,8 +118,9 @@ fn tokens(text: &str) -> Option<Vec<T>> {
                 out.push(T::Point(x.to_string()));
                 k += 1;
             }
-            x if x.is_ascii_digit() => {
+            x if x.is_ascii_digit() || alone => {
                 let from = k;
+                k += 1;
                 while c.get(k).is_some_and(|x| x.is_ascii_digit() || *x == '.') {
                     k += 1;
                 }
@@ -388,6 +404,50 @@ struct Found {
     no: Option<String>,
 }
 
+/// 元が多いとき: 条件も主張も元ごとに決まる文は、元を 1 つずつ調べれば足りる
+fn apart(given: &[F], own: &F, names: &Names, mut masks: Vec<Vec<u32>>, rest: &[u32]) -> Option<Found> {
+    for f in given {
+        match f {
+            F::Rel(..) | F::In(Item::Number(_), _) => {}
+            F::Not(g) => match &**g {
+                F::In(Item::Number(i), s) => masks[*i].retain(|b| !has(s, Some(*i), *b)),
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    if masks.iter().any(Vec::is_empty) {
+        return Some(Found { yes: None, no: None });
+    }
+    // 元 i の、主張が成り立つ（成り立たない）ときのビット
+    let good = |i: Option<usize>, b: u32| -> Option<bool> {
+        Some(match own {
+            F::Rel(l, c, r) => fits(l, *c, r, i, b),
+            F::In(Item::Number(k), s) => i != Some(*k) || has(s, i, b),
+            F::Not(g) => match &**g {
+                F::In(Item::Number(k), s) => i != Some(*k) || !has(s, i, b),
+                _ => return None,
+            },
+            _ => return None,
+        })
+    };
+    good(None, 0)?;
+    let least = |m: &[u32], want: &dyn Fn(u32) -> bool| m.iter().copied().filter(|b| want(*b)).min_by_key(|b| b.count_ones());
+    let case = |all: Vec<(Option<usize>, u32)>| shown(names, &Case { all: &all, points: &[] });
+    let yes: Option<Vec<_>> = masks.iter().enumerate().map(|(i, m)| Some((Some(i), least(m, &|b| good(Some(i), b) == Some(true))?))).collect();
+    let plain: Vec<(Option<usize>, u32)> = masks.iter().enumerate().map(|(i, m)| (Some(i), least(m, &|_| true).unwrap_or(0))).collect();
+    let no = masks.iter().enumerate().find_map(|(i, m)| {
+        let b = least(m, &|b| good(Some(i), b) == Some(false))?;
+        let mut all = plain.clone();
+        all[i].1 = b;
+        Some(all)
+    }).or_else(|| {
+        let b = least(rest, &|b| good(None, b) == Some(false))?;
+        Some(plain.iter().copied().chain([(None, b)]).collect())
+    });
+    Some(Found { yes: yes.map(&case), no: no.map(&case) })
+}
+
 /// 上の行 `given` を満たす場合を全部調べる
 fn search(given: &[F], own: &F, names: &Names) -> Option<Found> {
     let types = 1u32 << names.sets.len();
@@ -417,8 +477,9 @@ fn search(given: &[F], own: &F, names: &Names) -> Option<Found> {
         let masks: Vec<Vec<u32>> = (0..count).map(|i| allowed(Some(i), points)).collect();
         let rest: Vec<u32> = allowed(None, points).into_iter().filter(|b| *b > 0).collect();
         debug_assert!(rest.len() <= free);
-        let total = masks.iter().try_fold(1usize << rest.len(), |n, m| n.checked_mul(m.len()))?;
-        left = left.checked_sub(total)?;
+        let total = masks.iter().try_fold(1usize << rest.len(), |n, m| n.checked_mul(m.len())).filter(|t| *t <= left);
+        let Some(total) = total else { return if spots.len() == 1 { apart(given, own, names, masks, &rest) } else { None } };
+        left -= total;
         for k in 0..total {
             let (mut k, mut all) = (k, Vec::with_capacity(count + rest.len()));
             for (i, m) in masks.iter().enumerate() {
@@ -470,6 +531,8 @@ pub(super) fn listed(line: &str) -> Option<String> {
 
 /// 並べた要素を 1 つの名前に替えた文（条件の形を見るため）
 fn shortened(line: &str) -> String {
+    // 条件の形としては、含まれない A⊄B も含む A⊂B も同じ
+    let line = &powers(line).replace(['⊄', '⊈'], "⊂");
     let mut out = String::new();
     for (k, part) in line.split('⦃').enumerate() {
         out += if k == 0 { part } else { part.split_once('⦄').map_or("", |p| p.1) };
@@ -496,7 +559,9 @@ pub(super) fn told(t: &str, sheet: &Sheet) -> Option<String> {
         return None;
     }
     let own = tokens(t)?;
-    let naming = head(&own).cloned();
+    // 要素を並べて決めた A の入った A=B は、決める行でなく等式
+    let fixed: Vec<String> = sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != t).filter_map(listed).collect();
+    let naming = head(&own).filter(|n| !fixed.contains(n)).cloned();
     // 集合の文にしか書かない記号（大文字は、行列・確率変数・群でもある）
     let signed = |t: &[T]| t.iter().any(|x| matches!(x, T::Listed(_)) || matches!(x, T::Sign(c) if SIGNS.contains(c)));
     let up = above(t, sheet);

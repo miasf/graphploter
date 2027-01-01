@@ -40,10 +40,10 @@ pub(super) fn role(t: &str, (given, count): (&str, usize), letters: &[String], b
     Some(answer(Answer { kind, latex: String::new() }))
 }
 
-/// 絶対値の条件の下の $a=b$ は、長さの計算（`vector_rules.rs`）が「偽」と言う前に
+/// 絶対値・根号のある $|a|=b$ の下の $a=b$・$a^2=b$ の下の $a=\sqrt b$ は、長さの計算（`vector_rules.rs`）が「偽」と言う前に
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
-    if t.contains("vec_") || !sheet.lines.iter().any(|l| l.trim() != t && l.contains("abs(") && !l.contains("vec_")) {
+    if t.contains("vec_") || !t.contains("sqrt(") && !sheet.lines.iter().any(|l| l.trim() != t && l.contains("abs(") && !l.contains("vec_")) {
         return Ok(None);
     }
     Ok(super::above::undecided(t, sheet))

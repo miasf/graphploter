@@ -249,3 +249,58 @@
 247	行列の等式の行	A^2=I ;; A=I	偽	A=-I
 248	行列の等式の行	A^2=I ;; A=A^{-1}	真	両辺に A^{-1}
 249	行列の等式の行	A^TA=I ;; A^{-1}=A^T	真	直交行列
+250	等式の行	a+b=c ;; a=c-b	真	移項
+251	等式の行	a+b=c ;; b=c+a	中	a=0 のときだけ
+252	等式の行	p=mv ;; m=\frac pv	真	割り算
+253	等式の行	p=mv ;; v=\frac mp	中	逆数になっている
+254	等式の行	K=\frac12mv^2 ;; m>0 ;; v>0 ;; v=\sqrt{\frac{2K}m}	真	正の平方根
+255	等式の行	a^2=b ;; a=\sqrt b	中	a<0 もある
+256	等式の行	a^2=b ;; a>0 ;; a=\sqrt b	真	正の平方根
+257	等式の行	a=\sqrt b ;; a^2=b	真	両辺を 2 乗
+258	等式の行	|a|=b ;; a=b	中	a<0 もある
+259	等式の行	|a|=b ;; a\ge0 ;; a=b	真	絶対値が外れる
+260	等式の行	a^2=b^2 ;; a\ge0 ;; b\ge0 ;; a=b	真	正の数では 2 乗が単調
+261	等式の行	a^2<b^2 ;; a<b	偽	a=0、b=-1
+262	等式の行	a^2<b^2 ;; a>0 ;; b>0 ;; a<b	真	正の数では 2 乗が単調
+263	等式の行	2^a=2^b ;; a=b	真	指数関数は単調
+264	等式の行	\log_2a=\log_2b ;; a=b	真	対数は単調
+265	等式の行	a\equiv b\pmod7 ;; a^2\equiv b^2\pmod7	真	合同式の累乗
+266	等式の行	a^2\equiv b^2\pmod7 ;; a\equiv b\pmod7	偽	2²≡5² (mod 7)
+267	等式の行	\gcd(a,b)=1 ;; a=b	中	a=b=1 のときだけ
+268	等式の行	m=2k ;; n=2l ;; m+n=2(k+l)	真	偶数の和
+269	等式の行	m=2k+1 ;; n=2l+1 ;; mn=2(2kl+k+l)+1	真	奇数の積
+270	等式の行	m=2k+1 ;; n=2l+1 ;; mn=2(kl+k+l)+1	偽	2kl が足りない
+271	集合の等式の行	A\subset B ;; B\subset C ;; A\subset C	真	推移
+272	集合の等式の行	A\cap B=\emptyset ;; A\subset B ;; A=\emptyset	真	A=A∩B
+273	集合の等式の行	A\cap B=\emptyset ;; B=\emptyset	中	A={1}、B=∅ と B={1}、A=∅
+274	片方だけ決めた集合	A=\{1,2\} ;; B=\{2,3\} ;; A\cap C=B	偽	3 は A に無い
+275	片方だけ決めた集合	A=\{1,2\} ;; A\cup C=A ;; C\subset A	真	和が増えない
+276	片方だけ決めた集合	A=\{1,2\} ;; A\cap C=C ;; C\subset A	真	共通部分が C
+277	片方だけ決めた集合	A=\{1,2,3,4,5,6,7,8,9,10\} ;; B\subset A ;; |B|=10 ;; A=B	真	10 個の部分集合は全体
+278	片方だけ決めた集合	A=\{1,2,3,4,5,6,7,8,9,10\} ;; B\subset A ;; C\subset A ;; B\cup C\subset A	真	部分集合の和
+279	片方だけ決めた集合	A=\{1,2\} ;; B\in\mathcal P(A) ;; B\subset A	真	べき集合の定義
+280	片方だけ決めた集合	A=\{1,2\} ;; A\not\subset B ;; A\cap B=\emptyset	中	B={2} でも A は含まれない
+281	片方だけ決めた行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; A+B=O ;; B=-A	真	移項
+282	片方だけ決めた行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; B=kA ;; \det B=-2k^2	真	det(kA)=k² det A
+283	片方だけ決めた行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; B=kA ;; \det B=-2k	偽	k の 2 乗
+284	片方だけ決めた行列	A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; AB=BA ;; B^T=B	真	AB=BA なら B=[[p,q],[q,p]]
+285	片方だけ決めた行列	A=\begin{pmatrix}1&0\\0&0\end{pmatrix} ;; B^2=B ;; AB=B	偽	B=E
+286	片方だけ決めた行列	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; A\vec x=\vec b ;; \vec x=A^{-1}\vec b	真	det A=-2
+287	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec b=(x,y) ;; \vec a\cdot\vec b=x+2y	真	成分の内積
+288	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\perp\vec b ;; |\vec a-\vec b|^2=5+|\vec b|^2	真	|a|²=5
+289	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\perp\vec b ;; |\vec a-\vec b|^2=5-|\vec b|^2	偽	符号が逆
+290	片方だけ決めたベクトル	\vec u=(1,1,1) ;; \vec u\cdot\vec v=0 ;; \vec u\cdot\vec w=0 ;; \vec u\cdot(\vec v+\vec w)=0	真	分配
+291	片方だけ決めたベクトル	\vec u=(1,1,1) ;; \vec u\cdot\vec v=0 ;; \vec v\cdot\vec w=0 ;; \vec u\cdot\vec w=0	偽	w=u など
+292	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; E[Y]=\frac13	真	∫x²dx
+293	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(x)=\frac1{2\sqrt x}	真	引数の文字を変えた形
+294	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(t)=\frac1{2\sqrt t}	真	引数の文字を変えた形
+295	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(y)=\begin{cases}\frac1{2\sqrt y}&(0<y<1)\\0&(\text{その他})\end{cases}	真	場合分けの形
+296	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{2\sqrt y}\ (0<y<2)	偽	範囲が 2 まで
+297	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=\lambda X ;; f_Y(y)=e^{-y}	真	P(λX≤y)=1-e^(-y)
+298	変換の密度	X\sim N(0,1) ;; Y=\sigma X+\mu ;; f_Y(y)=\frac1{\sqrt{2\pi}\sigma}e^{-\frac{(y-\mu)^2}{2\sigma^2}}	真	N(μ,σ²)
+299	変換の密度	X\sim N(0,1) ;; Y=\sigma X+\mu ;; f_Y(y)=\frac1{\sqrt{2\pi}}e^{-\frac{(y-\mu)^2}{2\sigma^2}}	偽	1/σ が無い
+300	条件つき平均	E[g(Y)|Y]=g(Y)	真	Y の関数
+301	条件つき平均	E[XE[Y|X]]=E[XY]	真	繰り返し平均
+302	条件つき平均	E[g(X)h(Y)]=E[g(X)]E[h(Y)]	偽	独立でない
+303	条件つき平均	X\perp Y ;; E[g(X)h(Y)]=E[g(X)]E[h(Y)]	真	独立な量の積
+304	条件つき平均	X\perp Y ;; E[g(X)\mid Y]=E[g(X)]	真	独立な条件

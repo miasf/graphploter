@@ -18,8 +18,9 @@ const tight = perText((s) => s.replace(/\s+/g, ''))
 const listed = perText((source): string | null => /^([A-Z](?:_\d+)?)=\(?(?:⦃[^⦃⦄]*⦄|∅|[[(][^⟦]*,[^⟦]*[\])])\)?$/.exec(tight(source))?.[1] ?? null)
 /** 集合の文（1 つの記号の関係か、その中の ∪・∩・∖）の大文字の名前 */
 const setNames = perText((source): readonly string[] | null => {
-  const s = tight(source)
-  if (!/[⊂⊆⊃⊇⊊⊋∪∩∖△∅∈∉=≠]/.test(s) || /[⦃⦄]/.test(s) && !/^[^=]*[∪∩∖=⊂⊆∈].*$/.test(s)) return null
+  // B∈𝒫(A) は B⊂A
+  const s = tight(source).replace(/^([A-Z])∈\{cal_P\}\(([A-Z])\)$/, '$1⊂$2')
+  if (!/[⊂⊆⊃⊇⊊⊋⊄⊈∪∩∖△∅∈∉=≠]/.test(s) || /[⦃⦄]/.test(s) && !/^[^=]*[∪∩∖=⊂⊆∈].*$/.test(s)) return null
   const rest = s.replace(/⦃[^⦃⦄∣]*⦄/g, ' ').replace(/abs(?=\()|\{count\}/g, ' ')
   if (!/^[A-Z\d_ ().a-z∪∩∖△∅∈∉⊆⊂⊄⊈⊇⊃⊊⊋=≠<>+\-⇒⇔∧∨¬]+$/.test(rest) || /[a-z]{2}|[A-Z]{2}|[A-Za-z]\(/.test(rest)) return null
   // 元の条件 x∈A は、x でもつながる
@@ -28,7 +29,15 @@ const setNames = perText((source): readonly string[] | null => {
 /** 集合の条件の行: 関係 1 つで、名前を決める行でないもの */
 const setCondition = (source: string) => {
   const s = tight(source)
-  return setNames(source) !== null && (s.match(/[⊂⊆⊃⊇⊊⊋∈∉=≠]/g) ?? []).length === 1 && !/[<>⇒⇔∧∨¬]/.test(s) && (/[⊂⊆⊃⊇⊊⊋∈∉∪∩∖△∅]|abs/.test(s)) && !/^[A-Z](?:_\d+)?=/.test(s)
+  return setNames(source) !== null && (s.match(/[⊂⊆⊃⊇⊊⊋⊄⊈∈∉=≠]/g) ?? []).length === 1 && !/[<>⇒⇔∧∨¬]/.test(s) && (/[⊂⊆⊃⊇⊊⊋⊄⊈∈∉∪∩∖△∅]|abs/.test(s)) && !/^[A-Z](?:_\d+)?=/.test(s)
+}
+
+/** 読めない条件の行 A^c={1}・「A は開集合」の大文字。条件を黙って落とさず、計算エンジンに「使えない条件がある」と分かるように渡す */
+const capitals = (source: string): readonly string[] | null => {
+  const s = tight(source)
+  if (/^[A-Z](?:_\d+)?=/.test(s) || /[∼:→]/.test(s)) return null
+  const out = [...new Set(s.match(/(?<![A-Za-z{_])[A-Z](?:_\d+)?(?![A-Za-z}])/g) ?? [])]
+  return out.length > 0 ? out : null
 }
 
 const GREEK = /\{?(?:alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau)\}?(?![a-z])/g
@@ -63,7 +72,7 @@ const each = perText((source): Readonly<{ name: string; by: string }> | null => 
 })
 
 /** 下の行の条件になりうる行か */
-export const isHalfPremise = (source: string) => setCondition(source) || range(source) !== null || numbers(source) !== null || product(source) !== null || (grids(source) !== null && source.includes('⟦') && grid(source) === null)
+export const isHalfPremise = (source: string) => setCondition(source) || capitals(source) !== null || range(source) !== null || numbers(source) !== null || product(source) !== null || (grids(source) !== null && source.includes('⟦') && grid(source) === null)
 
 /** 名前でつながる上の行。`open`: 行の、決めていない名前（読まない行は null） */
 function linked(rows: readonly (string | null)[], at: number, mine: readonly string[], open: (row: string) => readonly string[] | null): number[] {
@@ -85,15 +94,15 @@ function linked(rows: readonly (string | null)[], at: number, mine: readonly str
 /** 行 `at` に渡す、上の条件の行の番号 */
 export function halfPremisesFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[=<>≤≥≠⊂⊆⊃⊇⊊⊋∈∉]/.test(own)) return []
+  if (own === null || own.includes('\n') || !/[=<>≤≥≠⊂⊆⊃⊇⊊⊋⊄⊈∈∉]/.test(own)) return []
   const out: number[] = []
   // 集合: 要素を並べて決めた名前が、この行か上の条件にあるとき
   const sets = setNames(own)
   const known = new Set(rows.flatMap((r, k) => (r !== null && k !== at && listed(r) !== null ? [listed(r)!] : [])))
   if (sets !== null && sets.length > 0 && known.size > 0) {
     const undecided = (v: readonly string[]) => v.filter((n) => !known.has(n))
-    const found = linked(rows, at, undecided(sets), (r) => (setCondition(r) ? undecided(setNames(r)!) : null))
-    if ([own, ...found.map((k) => rows[k]!)].some((r) => setNames(r)!.some((n) => known.has(n)))) out.push(...found)
+    const found = linked(rows, at, undecided(sets), (r) => (setCondition(r) ? undecided(setNames(r)!) : setNames(r) === null && capitals(r) !== null ? undecided(capitals(r)!) : null))
+    if ([own, ...found.map((k) => rows[k]!)].some((r) => (setNames(r) ?? capitals(r) ?? []).some((n) => known.has(n)))) out.push(...found)
   }
   // 数: スライダーの文字と、値の無い文字の両方があるとき
   const letters = numbers(own)

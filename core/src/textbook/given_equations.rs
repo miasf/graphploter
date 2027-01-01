@@ -81,10 +81,16 @@ pub(crate) fn apart<const MOST: usize>(ps: &[Poly], names: &[String]) -> Option<
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet))
+    Ok(told(line.trim(), sheet, false))
 }
 
-fn told(t: &str, sheet: &Sheet) -> Option<String> {
+/// $m=2k+1,\ n=2l+1$ の下の $mn=2(2kl+k+l)+1$: 名前を決めた行だけの条件。右辺に開く道が読まなかったとき
+pub(crate) fn opened(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    let t = line.trim();
+    Ok(if defines(t) { None } else { told(t, sheet, true) })
+}
+
+fn told(t: &str, sheet: &Sheet, named: bool) -> Option<String> {
     if defines(t) && parse(t.split_once('=')?.1).is_ok_and(|e| matches!(e, crate::parser::Expr::Num(_))) {
         return None;
     }
@@ -125,7 +131,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         let name = |row: &str| row.split_once('=').map(|(h, _)| crate::views::unwritten(h.trim()));
         name(t).is_some_and(|v| d.letters().contains(&v)) && name(l).is_some_and(|s| own.letters().contains(&s)) && name(t) != name(l)
     });
-    if given.is_empty() || !each_other && given.iter().all(|(l, _)| defines(l)) {
+    if given.is_empty() || !each_other && !named && given.iter().all(|(l, _)| defines(l)) {
         return None;
     }
     // 分母 d には、u d = 1
@@ -169,6 +175,25 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         (true, true) => format!("{count}を同時に満たす {list} の値がありません"),
         (true, false) => format!("成り立つ（真）。{count}を満たす、どの {list} でも（等式から文字を消して確かめました）"),
         (false, true) => format!("成り立たない（偽）。{count}を満たす {list} では、決して成り立ちません"),
+        (false, false) if each_other => format!("{count}だけからは決まりません（満たす値によって変わります）"),
+        // 名前を決めただけの行の下: 右辺の文字に数を入れて、反例を作る
+        (false, false) if named => {
+            let heads: Vec<(String, &str)> = given.iter().filter_map(|(l, _)| l.split_once('=').map(|(h, r)| (crate::views::unwritten(h.trim()), r))).collect();
+            let at = [[1, 2], [2, 1], [1, 3], [2, 5]].iter().find_map(|v| {
+                let mut at: BTreeMap<String, Rat> = letters.iter().filter(|n| !heads.iter().any(|h| h.0 == **n)).enumerate().map(|(k, n)| (n.clone(), Rat::from(v[k % 2]))).collect();
+                for _ in 0..heads.len() {
+                    for (h, r) in &heads {
+                        let v = fraction(&parse(r).ok()?, &|n| at.get(n).cloned().map(|v| Frac::of(Poly::num(v)))).and_then(|f| f.eval(&|_| None));
+                        if let Some(v) = v {
+                            at.insert(h.clone(), v);
+                        }
+                    }
+                }
+                let wrong = letters.iter().all(|n| at.contains_key(n)) && own.eval(&|n| at.get(n).cloned())? != Rat::ZERO && given.iter().all(|g| g.1.eval(&|n| at.get(n).cloned()) == Some(Rat::ZERO));
+                wrong.then_some(at)
+            })?;
+            format!("成り立たない（偽）。反例: {}", at.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), v.to_string().replace('-', "−"))).collect::<Vec<_>>().join("、"))
+        }
         (false, false) => return None,
     };
     Some(answer(Answer { kind, latex: String::new() }))

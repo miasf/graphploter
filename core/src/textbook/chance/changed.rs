@@ -162,6 +162,29 @@ fn exponent(e: &Expr) -> Option<(f64, f64)> {
     .filter(|(p, q)| p.fract() == 0.0 && q.fract() == 0.0)
 }
 
+/// 多項式の式
+fn written(p: &Poly) -> Option<Expr> {
+    let whole = |n: &crate::exact::num::Int| i64::try_from(n.clone()).ok().filter(|n| n.abs() < 1 << 50).map(|n| num(n as f64));
+    let mut out: Option<Expr> = None;
+    for (key, c) in &p.0 {
+        let mut t = bin(BinOp::Div, whole(c.numerator())?, whole(&c.denominator().clone().into())?);
+        for (n, e) in key {
+            t = mul(t, bin(BinOp::Pow, Expr::Var(n.clone()), num(f64::from(*e))));
+        }
+        out = Some(out.map_or_else(|| t.clone(), |o| bin(BinOp::Add, o, t.clone())));
+    }
+    Some(out.unwrap_or_else(|| num(0.0)))
+}
+
+/// $\frac{(\sigma x)^2}{2\sigma^2}=\frac{x^2}2$: 四則だけの指数は、約した形にそろえる
+fn even_exponent(k: &Expr) -> Expr {
+    let short = || {
+        let f = super::transforms::reduced(&poly::read(k, &|n| Some(Frac::of(Poly::var(n))))?)?;
+        Some(bin(BinOp::Div, written(&f.0)?, written(&f.1)?))
+    };
+    short().unwrap_or_else(|| k.clone())
+}
+
 /// $(x^a)^{p/q}=x^{ap/q}$・$\ln e^u=u$・$e^{\ln u}=u$・$\sqrt{x^2}=x$（x は正。x の範囲が実数なら `positive` でなく、累乗はまとめない）
 fn tame(e: &Expr, x: &str, positive: bool) -> Expr {
     let go = |e: &Expr| tame(e, x, positive);
@@ -169,8 +192,8 @@ fn tame(e: &Expr, x: &str, positive: bool) -> Expr {
         Expr::Neg(a) => Expr::Neg(Box::new(go(a))),
         Expr::Bin(BinOp::Pow, a, k) => {
             let (a, k) = (go(a), go(k));
-            if let (Expr::Const(Constant::E), Some(u)) = (&a, logarithm(&k)) {
-                return u;
+            if let Expr::Const(Constant::E) = &a {
+                return logarithm(&k).unwrap_or_else(|| call(Func::Exp, even_exponent(&k)));
             }
             if let (true, Expr::Bin(BinOp::Pow, b, j), Some((p, q))) = (positive, &a, exponent(&k)) {
                 if let (Expr::Var(n), Some(j)) = (&**b, number(j)) {
@@ -204,7 +227,7 @@ fn tame(e: &Expr, x: &str, positive: bool) -> Expr {
         },
         Expr::Call(Func::Exp, v) => {
             let a = go(&v[0]);
-            logarithm(&a).unwrap_or_else(|| call(Func::Exp, a))
+            logarithm(&a).unwrap_or_else(|| call(Func::Exp, even_exponent(&a)))
         }
         Expr::Call(Func::Sqrt, v) => match go(&v[0]) {
             Expr::Bin(BinOp::Pow, b, k) if positive && matches!(&*b, Expr::Var(n) if n == x) && number(&k).is_some_and(|k| k % 2.0 == 0.0) => bin(BinOp::Pow, *b, num(number(&k).unwrap_or(0.0) / 2.0)),
@@ -299,7 +322,7 @@ fn ranged(t: &str, letter: &str) -> Option<(String, Option<(Expr, Expr)>)> {
         _ => return None,
     };
     let [f, cond] = split(&inner, |c| c == ',')[..] else { return None };
-    let cond = cond.replace("<=", "<").replace(">=", ">").replace('≤', "<").replace('≥', ">");
+    let cond = crate::views::set_of_sets::bare(cond).replace("<=", "<").replace(">=", ">").replace('≤', "<").replace('≥', ">");
     let down = cond.contains('>');
     (!(down && cond.contains('<'))).then_some(())?;
     let mut sides: Vec<&str> = cond.split(['<', '>']).map(str::trim).collect();
@@ -440,7 +463,16 @@ pub(super) fn read(t: &str, sheet: &Sheet) -> Told {
             }).collect();
             let (a, b) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
             let near = |p: f64, q: f64| p == q || (p - q).abs() <= 1e-9 * (1.0 + p.abs());
-            (near(a, raw(from, &at)) && near(b, raw(to, &at))).then_some(())?;
+            let (from, to) = (raw(from, &at), raw(to, &at));
+            // 値の範囲の外まで式が 0 でなければ、その点が反例。狭い範囲だけを書いた行は読まない
+            let beyond = if to > b && !near(b, to) { Some((b, to.min(b + 2.0))) } else if from < a && !near(a, from) { Some((from.max(a - 2.0), a)) } else { None };
+            if let Some((p, q)) = beyond.filter(|_| kind == Kind::Density) {
+                let v = (p + q) / 2.0;
+                at.insert(letter.clone(), v);
+                let wrong = value(&claim, &at).filter(|w| w.abs() > 1e-6)?;
+                return tell(format!("成り立たない（偽）。反例: {letter} = {} のとき、{what}は 0・右辺は {}", shown(v), shown(wrong)));
+            }
+            (near(a, from) && near(b, to)).then_some(())?;
         }
         for s in [0.25, 0.5, 0.75, 0.125, 0.9] {
             at.insert("x".into(), lo + s * (hi - lo));

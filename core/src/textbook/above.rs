@@ -28,8 +28,16 @@ fn matrix(n: &str) -> bool {
     n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase())
 }
 
-/// 直交 $\vec a\perp\vec b$ は内積 0
+/// 直交 $\vec a\perp\vec b$ は内積 0。底が同じ数の $\log_2a=\log_2b$ は $\ln a=\ln b$
 fn upright(row: &str) -> String {
+    if let Some((l, r)) = row.split_once('=') {
+        let side = |t: &str| t.trim().strip_prefix("@logbase(").and_then(|r| r.split_once(')')).and_then(|(b, x)| Some((b.trim().parse::<f64>().ok().filter(|b| *b > 1.0)?, x.trim().to_string()))).filter(|(_, x)| !x.contains(['@', '+', '-', '=']));
+        if let (Some((a, x)), Some((b, y))) = (side(l), side(r)) {
+            if a == b {
+                return format!(" ln ({x})= ln ({y})");
+            }
+        }
+    }
     match row.split_once('⟂') {
         Some((l, r)) if row.contains("vec_") && !r.contains('⟂') => format!("({})*({})=0", l.trim(), r.trim()),
         _ => row.to_string(),

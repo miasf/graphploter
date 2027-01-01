@@ -23,7 +23,7 @@ pub(crate) fn maybe(row: &str, src: &str) -> bool {
 
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
-    if t.starts_with("@derived") || t.contains(['∀', '…', ';']) && !t.contains('⟦') && !t.starts_with("@prob(") || t.contains(":=") || t.contains('≔') {
+    if t.starts_with("@derived") || t.contains(['∀', '…', ';']) && !t.contains('⟦') && !t.starts_with("@prob(") && !t.starts_with("f_(") && !t.starts_with("F_(") || t.contains(":=") || t.contains('≔') {
         return Ok(None);
     }
     if contents(t) {
