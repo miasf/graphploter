@@ -25,7 +25,7 @@ pub mod accumulation;
 pub mod components;
 pub mod faces;
 pub mod integral;
-mod outline;
+pub(crate) mod outline;
 pub mod probe;
 pub use components::{components_2d, Components};
 pub use faces::FaceTyping;

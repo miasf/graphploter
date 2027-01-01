@@ -7,6 +7,8 @@
 //! 今は、$A^2 + B^2 = 0$ のように式の形から「面にならず、線・点だけになる」と分かる陰関数に使う
 //! （[`crate::eval::Program::common_zero_sets`]）。複素数の陰関数 $\operatorname{Re} F = \operatorname{Im} F = 0$・連立方程式の土台にもなる。
 
+mod high_contact;
+
 use crate::eval::{as_real, Program};
 use crate::mesh::{self, Domain, Mesh, Refine};
 use num_complex::Complex64 as C;
@@ -669,7 +671,21 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     let g = values_of(f2)(&points);
     let mut seeds = sign_changes(&points, &segs, &g);
     seeds.extend(gap_seeds(&points, &segs, &g, h));
-    let crossing = newton_onto_in(&[f1, f2], &seeds, h, 2).into_iter().flatten();
+    // 線分の上の種: ほとんど重なって進む 2 本の曲線（sin x = x の原点）は、ニュートン法では寄らない・余分な点に寄るので、二分で詰める
+    let ends: Vec<[usize; 2]> = segs.iter().filter(|[a, b]| g[*a].is_finite() && g[*b].is_finite() && (g[*a] < 0.0) != (g[*b] < 0.0)).copied().collect();
+    let slopes = steepness(f2, &seeds, &values_of(f2)(&seeds), 1e-4 * h, 2);
+    let crossing: Vec<[f64; 3]> = newton_onto_in(&[f1, f2], &seeds, h, 2)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(k, p)| {
+            // 切れ目の種（`gap_seeds`）は、両脇で符号が違う所だけ
+            let Some(&[a, b]) = ends.get(k) else { return p.filter(|p| high_contact::crosses(f1, f2, *p, h)) };
+            let length = (points[a][0] - points[b][0]).hypot(points[a][1] - points[b][1]);
+            let along = g[a].abs().max(g[b].abs()) < 1e-3 * slopes[k] * length;
+            if along || p.is_none() { high_contact::bisect(f1, f2, [points[a], points[b]], h).or(p.filter(|_| !along)) } else { p }
+        })
+        .collect();
+    let crossing = crossing.into_iter();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
     let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
     distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
@@ -807,8 +823,16 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
                 hi = b;
             }
         }
-        let Some(q) = along(0.5 * (lo + hi)) else { continue };
+        let at = 0.5 * (lo + hi);
+        let Some(q) = along(at) else { continue };
         let v = eval(f2, q);
+        // 両隣の 1 マス先で、どちらへも離れていくか。ほとんど重なって進む 2 本（sin x と x の原点のまわり）では、差そのものが下の箱より小さく、
+        // 交わっていない点まで接点になる。片側で符号が逆なら横切る交点で、上の道が見つける
+        // （曲線がそこまで無い側は見ない）
+        let apart = [at - reach / 1.5, at + reach / 1.5].map(value).into_iter().filter(|w| w.is_finite()).collect::<Vec<f64>>();
+        if apart.iter().any(|w| *w < -10.0 * v.abs()) || v.abs() > 1e-4 * apart.iter().copied().fold(0.0, f64::max) {
+            continue;
+        }
         let rad = 1e-6 * h;
         let boxes = [Interval::new(q[0] - rad, q[0] + rad), Interval::new(q[1] - rad, q[1] + rad), Interval::point(0.0)];
         let ok = match f2.eval_interval(&boxes) {

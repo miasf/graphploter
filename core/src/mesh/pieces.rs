@@ -61,7 +61,10 @@ pub(super) fn implicit_by_pieces(prog: &Program, dom: Domain, n: usize, refine: 
         Some((num, den)) => (num, Some(den)),
         None => (prog, None),
     };
-    let nonzero: Vec<&Program> = den.into_iter().collect();
+    // 分母は、累乗を外した因数ごとに「0 か」を見る。$(x^2+y^2+z^2)^8$ のまま大きさで見ると、原点から 0.5 離れた所でも最大の 10⁻⁷ 倍より小さく、
+    // 球面反転した式 $P=\frac{x}{x^2+y^2+z^2},\dots$ の面が、原点のまわりの大きな球の中で消えていた
+    let den_factors: Vec<Program> = den.map_or_else(Vec::new, |d| d.zero_factors().0.into_iter().filter(|f| !f.is_constant()).collect());
+    let nonzero: Vec<&Program> = den_factors.iter().collect();
     let (factors, split_changed) = base.zero_factors();
     let changed = split_changed || rational.is_some();
     let branched = |f: &Program| (1..=MAX_BRANCH_SITES).contains(&f.branch_sites());
