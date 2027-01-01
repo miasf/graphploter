@@ -794,7 +794,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     // ζ(s)=… の行は、組み込みの名前の定義に見えるので、定義に入れない
-    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != line.trim()).cloned().collect();
+    // B(p,q)=B(q,p) のように右辺にも同じ名前のある行は、公式で、定義ではない
+    let formula = |l: &str| crate::parser::definition_head(l).zip(l.split_once('=')).is_some_and(|((n, _), (_, r))| crate::generic::Scan::new(r).is_some_and(|s| s.uses(&n).any(|k| s.tok(k + 1) == Some(&crate::parser::Tok::LParen))));
+    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != line.trim() && !formula(l)).cloned().collect();
     let sheet = &Sheet::new(sheet.params, &others, &[]);
     // 微分形式 L_X(x dy)・方向微分 DJ(p)[h]・汎関数 DN(u) は、ここの L・D ではない
     if t.contains("@gauss(") || differential(t) || sheet.lines.iter().any(|l| differential(l)) {
