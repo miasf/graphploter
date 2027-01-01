@@ -882,6 +882,11 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         }
         page = Page { map: Some((f, None)), numbers: Some(numbers), ..Page::default() };
     }
+    // 宣言 f:X→Y を使わない行は、写像の無い文として読む
+    let mut alone = Page::default();
+    if page.map.is_some() && read_row(line, &mut alone).is_some_and(|_| alone.map.is_none() && !alone.letters.iter().any(|n| page.letters.contains(n))) {
+        page = Page::default();
+    }
     let Some(goal) = read_row(line, &mut page) else { return Ok(None) };
     let settled = |n: &str| sheet.params.contains_key(n) || sheet.lines.iter().any(|l| l.trim() != line.trim() && declared(l).is_none() && crate::views::unnamed_sets::settles(l, n));
     let drawn = |f: &str| sheet.lines.iter().any(|l| crate::parser::definition_head(l.trim()).is_some_and(|d| d.0 == f));
