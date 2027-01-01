@@ -415,7 +415,12 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     let names = list(&free.iter().collect::<Vec<_>>());
     // $\varepsilon$ は正の数、$\lfloor\ \rfloor$ のある文の番号の文字は整数
     let round = calls("floor") || calls("ceil");
-    let whole = |n: &str| round && matches!(n, "k" | "l" | "m" | "n");
+    // $4n+3=a^2+b^2\Rightarrow n=0$: 番号の文字とほかの文字の、四則と累乗だけの等式の「ならば」は、整数の文
+    let diophantine = logic && equal && !order && !source.contains(['/', '@', '.', '∈']) && free.len() > 1
+        && free.iter().any(|n| matches!(n.as_str(), "k" | "m" | "n"))
+        && free.iter().all(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()))
+        && (0..s.len_tokens()).all(|k| !matches!(s.tok(k), Some(Tok::Func(_))));
+    let whole = |n: &str| diophantine || round && matches!(n, "k" | "l" | "m" | "n");
     let small = |n: &str| matches!(n, "varepsilon" | "epsilon");
     // $a\ge b\Rightarrow\sqrt a\ge\sqrt b$ の、根号・対数の中に 1 文字だけで入る文字は、値のある範囲
     let inside = |n: &str, heads: &[&str]| {

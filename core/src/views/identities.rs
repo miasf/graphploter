@@ -290,6 +290,11 @@ pub(super) fn judged(row: &Row) -> Option<Scene> {
     let (k, point, gap) = verdicts.into_iter().enumerate().find_map(|(k, v)| if let Zero::Never(p, d) = v { Some((k, p, d)) } else { None })?;
     let which = if n > 1 { format!("{} 番目の成分の ", k + 1) } else { String::new() };
     let at = if point.is_empty() { "どの点でも、".to_string() } else { format!("{} で ", vanish::point_text(&point)) };
+    // $\nabla f=(2x,2y)$ は、勾配を書いた文（$\nabla f=0$・$\nabla f=\lambda\nabla g$ は、点を求める方程式）
+    let stated = row.source.split_once('=').is_some_and(|(l, r)| l.trim_start().starts_with("@grad") && r.trim_start().starts_with('(') && !l.contains('+') && !r.contains("@grad"));
+    if n > 1 && stated {
+        return Some(Scene::new(format!("成り立たない（偽）。{at}{which}左 − 右 = {}", crate::critical::num_text(gap))));
+    }
     crate::expand::add_note(&format!("恒等式としては偽: {at}{which}左 − 右 = {}。図は、成り立つ点", crate::critical::num_text(gap)));
     None
 }

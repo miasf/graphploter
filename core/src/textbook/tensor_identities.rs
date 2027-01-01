@@ -9,13 +9,26 @@ use crate::eval::Params;
 /// 読む行の長さの上限（長い並びの行は、字句に分けずに帰る）
 const LONGEST: usize = 2_000;
 
+/// 番号の無い、累乗のある式 $A^n\vec v=\lambda^n\vec v$・$z^{ab}=z^az^b$ か（右上の文字は、番号でなく累乗の指数）
+fn powers(own: &str) -> bool {
+    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && !own.contains("@d") && own.match_indices("^(").any(|(k, _)| {
+        let inner: String = own[k + 2..].chars().take_while(|c| *c != ')').filter(|c| !c.is_whitespace()).collect();
+        !inner.is_empty() && inner != "T" && inner.chars().all(|c| c.is_ascii_lowercase())
+    })
+}
+
+/// 上の行の条件の下での、番号も微分も無い行列の式 $\det(B-\lambda E)=\det(A-\lambda E)$ か（E・I は単位行列。行列の段が読む）
+fn matrices(own: &str) -> bool {
+    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && ["@det", "det", "@tr", "@rank"].iter().any(|w| own.contains(w))
+}
+
 /// これから読む行 `rows` を直す。`src` は式の一覧（読む行の自分も入っていることがある）。全部の行に答えたかを返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> bool {
     let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let mut whole = !rows.is_empty();
     for row in rows.iter_mut() {
         let own = row.trim().to_string();
-        if own.len() > LONGEST || !own.contains('=') || answered(&own).is_some() {
+        if own.len() > LONGEST || powers(&own) || !own.contains('=') || answered(&own).is_some() {
             whole = false;
             continue;
         }
@@ -25,6 +38,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> bool {
             whole = false;
             continue;
         };
+        if told.kind.contains("（偽）") && told.kind.contains("上の行の条件の下で") && matrices(&own) {
+            whole = false;
+            continue;
+        }
         *row = answer(Answer { kind: told.kind, latex: String::new() });
         told.notes.iter().for_each(|n| super::tell(row, n));
         super::depends(row, told.names);

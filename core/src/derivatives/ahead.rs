@@ -202,6 +202,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         if row.is_empty() || super::answered(&row).is_some() {
             continue;
         }
+        let own = row.clone();
         // 番号で書いた偏微分は、引数の名前で
         if let Some(whole) = super::numbered::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();
@@ -212,6 +213,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             rows[k] = whole.clone();
             row = whole;
         }
+        // 直した行の、元の文は一覧から外す（自分の主張を、条件の行と読まない）
+        let first = own;
+        let mut lines = std::borrow::Cow::Borrowed(&lines);
+        let mut swap = |lines: &mut std::borrow::Cow<Vec<String>>, now: &str| {
+            if now != first && lines.contains(&first) {
+                lines.to_mut().iter_mut().filter(|l| **l == first).for_each(|l| *l = now.to_string());
+            }
+        };
+        swap(&mut lines, &row);
         for step in FIRST {
             let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
             let mut notes = Vec::new();
@@ -220,8 +230,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             trace(1000, &row, &new);
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
+            drop(sheet);
             rows[k] = new.trim().into();
             row = rows[k].clone();
+        }
+        if super::answered(&row).is_none() {
+            swap(&mut lines, &row);
         }
         if super::answered(&row).is_some() {
             continue;

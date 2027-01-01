@@ -309,7 +309,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     let moving: Vec<String> = chain.exprs.iter().flat_map(crate::discrete::moving::letters).collect();
-    let known = |n: &String| sheet.params.contains_key(n) || crate::expand::is_defined(n) || super::letter_rows::has_row(n);
+    let known = |n: &String| sheet.params.contains_key(n) || crate::expand::is_defined(n) || super::letter_rows::has_row(n) || sheet.others.iter().any(|l| l.trim() != t && crate::generic::left_name(l).as_ref() == Some(n));
     let mut free = names(&chain.exprs.iter().collect::<Vec<_>>());
     free.retain(|n| !moving.contains(n) && !known(n));
     // 決めていない関数 f(x)・座標の文字は、ほかの道で
@@ -392,6 +392,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         other => other,
     };
     let (truth, kind) = found?;
+    // 等式の行 $\omega^3=1$ にある文字は、その等式に合わない値で調べているので、真と示せたときだけ
+    if tied(&letters) && !kind.contains("（真）") {
+        return None;
+    }
     // 片側が数だけの等式・大小の文は、次の条件や方程式のつもりかもしれないので、真のときだけ
     let constant = chain.exprs.iter().any(|e| names(&[e]).is_empty()) && !calculus;
     if !truth && (constant || chain.rels.iter().any(|r| *r != Rel::Eq)) {

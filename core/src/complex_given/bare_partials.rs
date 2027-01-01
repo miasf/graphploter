@@ -41,6 +41,23 @@ fn functions(sheet: &Sheet, line: &str) -> Vec<Function> {
         .collect()
 }
 
+/// 添字の偏微分 $u_r$・$u_{rr}$・$u_{xy}$ の、微分する順の変数と、終わりの括弧の番号
+fn subscripts(s: &Scan, k: usize, f: &Function) -> Option<(Vec<String>, usize)> {
+    (s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).then_some(())?;
+    let end = s.close(k + 2)?;
+    (end > k + 3 && s.tok(end + 1) != Some(&Tok::LParen)).then_some(())?;
+    let mut by = Vec::new();
+    for j in k + 3..end {
+        let Some(Tok::Var(v)) = s.tok(j) else { return None };
+        if f.args.contains(v) {
+            by.push(v.clone());
+        } else {
+            by.extend(v.chars().map(String::from));
+        }
+    }
+    by.iter().all(|v| f.args.contains(v)).then_some((by, end))
+}
+
 fn told(line: &str, sheet: &Sheet) -> Option<String> {
     if !line.contains('=') || !(line.contains("@diff(") || line.contains('_')) || line.contains(['⇒', '⦃', '∈', ';']) {
         return None;
@@ -54,7 +71,7 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
     let call = |f: &Function| format!("{}({})", written(&f.name), f.args.iter().map(|a| written(a)).collect::<Vec<_>>().join(","));
     // 微分に続く略した名前が、決めていない文字のある関数のときだけ、ほかの所の略した名前も補う
     let bare = |k: usize| !matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Sub | Tok::Prime)) && !(matches!(k.checked_sub(1).and_then(|j| s.tok(j)), Some(Tok::LParen)) && s.tok(k + 1) == Some(&Tok::RParen));
-    let fill = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|e| matches!(s.tok(e + 1), Some(Tok::Var(v)) if bare(e + 1) && all.iter().any(|f| f.open && f.name == *v && matches!(s.tok(k + 2), Some(Tok::Var(by)) if f.args.contains(by))))));
+    let fill = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if all.iter().any(|f| f.name == *v && f.open && subscripts(&s, k, f).is_some()))) || (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|e| matches!(s.tok(e + 1), Some(Tok::Var(v)) if bare(e + 1) && all.iter().any(|f| f.open && f.name == *v && matches!(s.tok(k + 2), Some(Tok::Var(by)) if f.args.contains(by))))));
     // f(z)=u(x,y)+iv(x,y) の f'(z) は、z=x+iy の x での微分
     let parts: Vec<(String, String)> = sheet.lines.iter().filter(|l| l.trim() != line).filter_map(|l| {
         let (head, body) = l.split_once('=')?;
@@ -76,14 +93,11 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
             continue;
         }
         // 決めていない文字のある関数は、添字の微分も同じ形に
-        let sub = s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen) && s.tok(k + 4) == Some(&Tok::RParen) && s.tok(k + 5) != Some(&Tok::LParen);
-        if let (true, Some(f), Some(Tok::Var(by))) = (sub, all.iter().find(|f| f.name == *v && f.open), s.tok(k + 3)) {
-            if f.args.contains(by) {
-                out.push_str(&s.chars(from, s.start(k)));
-                out.push_str(&format!("(@diff({}) ({}))", written(by), call(f)));
-                from = s.end(k + 4);
-                continue;
-            }
+        if let Some((f, by, end)) = all.iter().find(|f| f.name == *v && f.open).and_then(|f| subscripts(&s, k, f).map(|(by, end)| (f, by, end))) {
+            out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(&by.iter().fold(call(f), |inner, x| format!("(@diff({}) ({inner}))", written(x))));
+            from = s.end(end);
+            continue;
         }
         let new = if let Some(f) = all.iter().find(|f| f.name == *v && f.open && fill && bare(k)) {
             format!("({})", call(f))

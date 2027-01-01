@@ -288,6 +288,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let (left, right) = (body[..*at].trim(), body[at + 1..].trim());
     let (mark, of, main) = error_term(right)?;
     let s = Scan::new(body)?;
+    // $o(x)+o(x)=o(x)$・$O(x)o(x)=o(x^2)$ は誤差の記号どうしの計算で、展開した式ではない
+    if (0..s.len_tokens()).filter(|&k| matches!(s.tok(k), Some(Tok::Var(v)) if v == "o" || v == "O") && s.tok(k + 1) == Some(&Tok::LParen)).count() > 1 {
+        return None;
+    }
     // 誤差の中の文字が、小さくする文字
     let small = Scan::new(&of)?.names();
     let h = match (toward, small.as_slice()) {

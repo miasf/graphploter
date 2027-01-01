@@ -602,11 +602,18 @@ pub(crate) fn unequal(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Rea
         if t.contains("_(") {
             return Ok(None);
         }
-        let whole = format!("@forall({a}∈ℕ) @forall({b}∈ℕ) ({a}≠{b}⇒{t})");
+        // $m,n\in\mathbb Z$ の行があれば整数（$m=-n$ が残る）
+        let range = |n: &str| sheet.lines.iter().filter_map(|l| super::whole_claims::ranged(l.trim())).find(|r| r.0.iter().any(|m| m == n)).map_or("ℕ", |r| r.1);
+        let (of_a, of_b) = (range(a), range(b));
+        if !matches!((of_a, of_b), ("ℕ" | "ℤ", "ℕ" | "ℤ")) {
+            return Ok(None);
+        }
+        let whole = format!("@forall({a}∈{of_a}) @forall({b}∈{of_b}) ({a}≠{b}⇒{t})");
         if let Some(v) = super::inner_products::judged(&whole, sheet) {
             notes.push("上の行を条件にしました".into());
-            let said = if v { "成り立つ（真）。違う自然数" } else { "成り立たない（偽）。違う自然数" };
-            return Ok(super::inner_products::told(format!("{said} {a}・{b} の{}", if v { "どの組でも" } else { "組で、成り立たないものがあります" })));
+            let said = if v { "成り立つ（真）。違う" } else { "成り立たない（偽）。違う" };
+            let kind = if of_a == "ℕ" && of_b == "ℕ" { "自然数" } else { "整数" };
+            return Ok(super::inner_products::told(format!("{said}{kind} {a}・{b} の{}", if v { "どの組でも" } else { "組で、成り立たないものがあります" })));
         }
     }
     Ok(None)
