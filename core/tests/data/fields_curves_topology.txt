@@ -694,6 +694,7 @@ F	@quotmap(f;S^(1);S^(1);z;z^(n)) ; @quotmap(g;S^(1);S^(1);z;z^(m)) ; @deg (g∘
 T	{gamma} (t)= @cases(e^(int),0<=t<=2 pi) ; n( {gamma} ,0)=n	\gamma(t)=e^{int},\ 0\le t\le2\pi;;n(\gamma,0)=n
 F	{gamma} (t)= @cases(e^(int),0<=t<=2 pi) ; n( {gamma} ,0)=-n	\gamma(t)=e^{int},\ 0\le t\le2\pi;;n(\gamma,0)=-n
 T	{gamma} (t)= @cases(e^(it),0<=t<=2 pi) ; @intset({gamma}; {d_z})(((1)/(z))) =2 pi i	\gamma(t)=e^{it},\ 0\le t\le2\pi;;\oint_\gamma\frac{dz}{z}=2\pi i
+T	{gamma} (t)= @cases(a+re^(it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-a))) =1	\gamma(t)=a+re^{it},\ 0\le t\le2\pi;;\frac{1}{2\pi i}\oint_\gamma\frac{dz}{z-a}=1
 T	f(z)=z^(2)(z-3) ; ((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((f'(z))/(f(z)))) =2	f(z)=z^2(z-3);;\frac{1}{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=2
 F	f(z)=z^(2)(z-3) ; ((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((f'(z))/(f(z)))) =3	f(z)=z^2(z-3);;\frac{1}{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=3
 T	K=ℚ( sqrt(5)) ; {cal_O}_(K)=ℤ @gauss(((1+ sqrt(5))/(2)))	K=\mathbb{Q}(\sqrt{5});;\mathcal{O}_K=\mathbb{Z}\left[\frac{1+\sqrt{5}}{2}\right]
@@ -736,3 +737,20 @@ T	J[y]=@int(x,0,1)(L(x,y,y')) ; @diff(y) L - @diff( x) ((∂L)/(∂y'))=(({delta
 # 運動方程式の下でのエネルギーの減り方
 T	Lq''+Rq'+((q)/(C))=0 ; W=((1)/(2))Lq'^(2)+((q^(2))/(2C)) ; @diff(t) W =-Rq'^(2)	Lq''+Rq'+\frac qC=0;;W=\frac12Lq'^2+\frac{q^2}{2C};;\frac{dW}{dt}=-Rq'^2
 F	Lq''+Rq'+((q)/(C))=0 ; W=((1)/(2))Lq'^(2)+((q^(2))/(2C)) ; @diff(t) W =Rq'^(2)	Lq''+Rq'+\frac qC=0;;W=\frac12Lq'^2+\frac{q^2}{2C};;\frac{dW}{dt}=Rq'^2
+# 全体のテストで見つけた取り違え
+T	F[u]=@int(x,0,1)(u(x)^(2)) ; {delta} F[u;v]=2 @int(x,0,1)(uv)	F[u]=\int_0^1u(x)^2dx;;\delta F[u;v]=2\int_0^1uv\,dx
+F	F[u]=@int(x,0,1)(u(x)^(2)) ; {delta} F[u;v]=3 @int(x,0,1)(uv)	F[u]=\int_0^1u(x)^2dx;;\delta F[u;v]=3\int_0^1uv\,dx
+T	F[u]=@int(x,0,1)(u'(x)^(2)) ; {delta} F[u;v]=2 @int(x,0,1)(u'v')	F[u]=\int_0^1u'(x)^2dx;;\delta F[u;v]=2\int_0^1u'v'\,dx
+F	F[u]=@int(x,0,1)(u'(x)^(2)) ; {delta} F[u;v]=2 @int(x,0,1)(uv)	F[u]=\int_0^1u'(x)^2dx;;\delta F[u;v]=2\int_0^1uv\,dx
+T	{gamma} (t)= @cases(e^(it),0<=t<= pi) ; @intset({gamma}; {d_z})(((1)/(z))) = pi i	\gamma(t)=e^{it},\ 0\le t\le\pi;;\int_\gamma\frac{dz}{z}=\pi i
+F	{gamma} (t)= @cases(e^(it),0<=t<= pi) ; @intset({gamma}; {d_z})(((1)/(z))) =2 pi i	\gamma(t)=e^{it},\ 0\le t\le\pi;;\int_\gamma\frac{dz}{z}=2\pi i
+T	C(t)=e^(it) ; @intset(C; {d_z})(((1)/(z))) =2 pi i	C(t)=e^{it};;\oint_C\frac{dz}{z}=2\pi i
+F	C(t)=e^(it) ; @intset(C; {d_z})(((1)/(z))) = pi i	C(t)=e^{it};;\oint_C\frac{dz}{z}=\pi i
+T	C(t)=2e^(it) ; @intset(C; {d_z})(((1)/(z-1))) =2 pi i	C(t)=2e^{it};;\oint_C\frac{dz}{z-1}=2\pi i
+T	C(t)=2e^(it) ; @intset(C; {d_z})(((1)/(z-3))) =0	C(t)=2e^{it};;\oint_C\frac{dz}{z-3}=0
+T	C(t)=2e^(it) ; @intset(C; {d_z})(((1)/(z^(2)+1))) =0	C(t)=2e^{it};;\oint_C\frac{dz}{z^2+1}=0
+T	{gamma} (t)=e^(2 pi it) ; @intset({gamma}; {d_z})(((1)/(z))) =2 pi i	\gamma(t)=e^{2\pi it};;\oint_\gamma\frac{dz}{z}=2\pi i
+T	{gamma} (t)= @cases(a+re^(it),0<=t<=2 pi) ; n( {gamma} ,a)=1	\gamma(t)=a+re^{it},\ 0\le t\le2\pi;;n(\gamma,a)=1
+F	{gamma} (t)= @cases(a+re^(it),0<=t<=2 pi) ; n( {gamma} ,a)=0	\gamma(t)=a+re^{it},\ 0\le t\le2\pi;;n(\gamma,a)=0
+T	{gamma} (t)= @cases(a+re^(2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-a))) =2	\gamma(t)=a+re^{2it},\ 0\le t\le2\pi;;\frac{1}{2\pi i}\oint_\gamma\frac{dz}{z-a}=2
+F	{gamma} (t)= @cases(a+re^(2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-a))) =1	\gamma(t)=a+re^{2it},\ 0\le t\le2\pi;;\frac{1}{2\pi i}\oint_\gamma\frac{dz}{z-a}=1

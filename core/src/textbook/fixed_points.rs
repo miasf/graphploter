@@ -28,7 +28,7 @@ fn truth(v: bool, why: &str) -> Option<String> {
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = tight(line);
-    Ok(points(&t, sheet, notes).or_else(|| degree(&t, sheet, notes)).or_else(|| winding(&t, sheet, notes)).or_else(|| along(&t, sheet, notes)))
+    Ok(points(&t, sheet, notes).or_else(|| degree(&t, sheet, notes)).or_else(|| winding(&t, sheet, notes)))
 }
 
 /// 集合の形
@@ -522,11 +522,34 @@ fn degree(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
 // 回転数
 // ---------------------------------------------------------------------------
 
+/// 回転数の書き方
+const WINDING: [&str; 6] = ["n(", "W(", "w(", "I(", "{ind}(", "{wind}("];
+
 /// $n(\gamma,a)$・$W(\gamma,a)$・$\operatorname{ind}$ を、曲線の積分の文に
 fn winding(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let mut text = t.to_string();
     let mut hit = false;
-    for head in ["n(", "W(", "w(", "I(", "{ind}(", "{wind}("] {
+    // 定義の積分のまま書いた行
+    for c in ["{gamma}", "C", "{Gamma}"] {
+        let head = format!("((1)/(2pii))@intset({c};{{d_z}})(((1)/(");
+        let Some(k) = text.find(&head) else { continue };
+        let open = k + head.len() - 3;
+        let open = text[..open + 1].rfind("(((1)")?;
+        let end = open + matching(&text[open..])?;
+        let inner = text[open + 1..end].strip_prefix("((1)/(")?.strip_suffix("))")?.to_string();
+        let p = if inner == "z" { "0" } else { inner.strip_prefix("z-")? };
+        // z−a−b は、中心 a のまわりではない
+        if p.contains(['+', '-', ')', '(', 'z']) {
+            continue;
+        }
+        let curve = curve(c, sheet)?;
+        let Some(now) = steady(&curve, p, sheet) else { continue };
+        period_note(&curve, notes);
+        crate::derivatives::use_name(c.trim_matches(['{', '}']));
+        text.replace_range(k..=end, &now);
+        hit = true;
+    }
+    for head in WINDING {
         while let Some(k) = text.find(head) {
             if text[..k].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '{') {
                 return None;
@@ -538,15 +561,40 @@ fn winding(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             if !matches!(name.as_str(), "gamma" | "C" | "c" | "Gamma") {
                 return None;
             }
-            let integral = turned(c, a, sheet, notes)?;
+            let curve = curve(c, sheet)?;
             crate::derivatives::use_name(&name);
-            text.replace_range(k..=end, &integral);
+            let steady = steady(&curve, a, sheet).inspect(|_| period_note(&curve, notes));
+            text.replace_range(k..=end, &steady.unwrap_or_else(|| format!("(((1)/(2 pi i)) @intset({c}; {{d_z}})(((1)/(z-({a})))) )")));
             hit = true;
         }
     }
     hit.then(|| {
-        notes.push("回転数 (1/2πi)∮ dz/(z − a) を、曲線の式を入れた積分で計算しました".into());
+        notes.push("回転数は、(1/2πi)∮ dz/(z − a) です".into());
         text
+    })
+}
+
+/// 文字の入った円 $\gamma=p+ce^{imt}$ の、中心 $p$ のまわりの回転数 $\frac{m(b-a)}{2\pi}$ の文。
+/// $\frac{\gamma'}{\gamma-p}$ が $t$ に依らない数のときだけ（数だけの曲線は、今までの周回積分で）
+fn steady(c: &Curve, p: &str, sheet: &Sheet) -> Option<String> {
+    use crate::exact::term::{mul, pow, sub, Term};
+    use crate::exact::{diff, latex, vanish};
+    let [body] = c.parts.as_slice() else { return None };
+    let (body, p) = (crate::parser::parse(body).ok()?, crate::parser::parse(p).ok()?);
+    let mut names = Vec::new();
+    body.collect_vars(&mut names);
+    names.iter().any(|n| *n != c.by && !["i", "e", "pi"].contains(&n.as_str()) && !sheet.params.contains_key(n)).then_some(())?;
+    p.collect_vars(&mut names);
+    let term = |e: &Expr| vanish::expr_with(e, &Default::default(), &names).ok().map(|t| t.0);
+    let away = sub(term(&body)?, term(&p)?);
+    let speed = diff::diff(&away, &c.by).ok()?;
+    let start = |t: &Term| diff::subst(t, &c.by, &Term::int(0));
+    let (from, rate) = (start(&away), start(&speed));
+    let rest = sub(mul(vec![speed, from.clone()]), mul(vec![rate.clone(), away]));
+    let zero = rest.is_zero() || matches!(vanish::decide(&crate::exact::commands::expand(&rest), &Default::default(), &[], sheet.params), vanish::Zero::Always(_));
+    (zero && !from.is_zero()).then(|| {
+        let turn = mul(vec![rate, pow(from, Term::int(-1))]);
+        format!("((({})*(({})-({})))/(2 pi i))", latex::to_engine(&turn), c.range.1, c.range.0)
     })
 }
 
@@ -597,59 +645,17 @@ fn period_note(c: &Curve, notes: &mut Vec<String>) {
     }
 }
 
-/// $\frac1{2\pi i}\int_a^b\frac{\gamma'(t)}{\gamma(t)-p}dt$ の文
-fn turned(c: &str, p: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    let c = curve(c, sheet)?;
-    // 平面の組 (cos t, sin t) は cos t + i sin t
-    let body = match c.parts.as_slice() {
-        [x, y] => format!("({x})+i*({y})"),
-        [z] => z.clone(),
-        _ => return None,
-    };
+/// 範囲を書いていない曲線の行 $\gamma(t)=e^{2\pi it}$・$\gamma(t)=(\cos t,\sin t)$ に、1 周分の範囲を書き足した一覧。
+/// $2e^{it}$ のように、今までの道が $0\le t\le2\pi$ と読む行は、そのまま
+pub(crate) fn ranged(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Vec<String>> {
+    let t = tight(t);
+    let name = ["{gamma}", "C", "{Gamma}"].into_iter().find(|n| t.contains(&format!("@intset({n};")) || t.contains(&format!("(x,y)∈{n};")) || WINDING.iter().any(|h| t.contains(&format!("{h}{n},"))) || t.contains(&format!("@ind({n};")))?;
+    let c = curve(name, sheet).filter(|c| c.guessed && (c.parts.len() == 2 || tight(&c.parts[0]).contains("^(2pii") || tight(&c.parts[0]).contains("^(-2pii")))?;
     period_note(&c, notes);
-    let (t, (a, b)) = (&c.by, &c.range);
-    Some(format!("(((1)/(2 pi i))*@int({t},{a},{b})((@diff({t}) ({body}))/(({body})-({p}))))"))
-}
-
-/// 範囲を書いていない曲線の上の積分 $\int_\gamma f\,dz$・$\int_\gamma P\,dx$ を、1 周分の積分の文に
-fn along(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    let mut text = t.to_string();
-    let mut hit = false;
-    while let Some(k) = text.find("@intset(") {
-        let open = k + "@intset".len();
-        let end = open + matching(&text[open..])?;
-        let (place, by) = text[open + 1..end].rsplit_once(';').map(|(a, b)| (a.to_string(), b.to_string()))?;
-        let name = ["{gamma}", "C", "{Gamma}"].into_iter().find(|n| place == *n || place == format!("(x,y),(x,y)∈{n}"))?;
-        let c = curve(name, sheet).filter(|c| c.guessed)?;
-        let after = &text[end + 1..];
-        after.starts_with('(').then_some(())?;
-        let close = end + 1 + matching(after)?;
-        let mut body = crate::parser::parse(&text[end + 1..=close]).ok().map(|_| text[end + 1..=close].to_string())?;
-        let own: Vec<(&str, &String)> = match (by.as_str(), c.parts.as_slice()) {
-            ("{d_z}", [z]) => vec![("z", z)],
-            ("{d_x}" | "{d_y}", [x, y]) => vec![("x", x), ("y", y)],
-            _ => return None,
-        };
-        let moved = own.iter().find(|(v, _)| by == format!("{{d_{v}}}"))?.1.clone();
-        // 同時に入れる
-        let s = crate::generic::Scan::new(&body)?;
-        let (mut out, mut from) = (String::new(), 0);
-        for j in 0..s.len_tokens() {
-            if let Some(crate::parser::Tok::Var(v)) = s.tok(j) {
-                if let Some((_, by)) = own.iter().find(|(n, _)| n == v) {
-                    out += &format!("{}({by})", s.chars(from, s.start(j)));
-                    from = s.end(j);
-                }
-            }
-        }
-        body = out + &s.chars(from, s.len());
-        let (v, (a, b)) = (&c.by, &c.range);
-        text.replace_range(k..=close, &format!("(@int({v},{a},{b})(({body})*(@diff({v}) ({moved}))))"));
-        if !hit {
-            period_note(&c, notes);
-        }
-        crate::derivatives::use_name(name.trim_matches(['{', '}']));
-        hit = true;
-    }
-    hit.then_some(text)
+    let body = if c.parts.len() == 2 { format!("({},{})", c.parts[0], c.parts[1]) } else { c.parts[0].clone() };
+    let now = format!("@cases({body},{}<={}<={})", c.range.0, c.by, c.range.1);
+    Some(sheet.lines.iter().map(|l| match l.split_once('=') {
+        Some((h, _)) if tight(h) == format!("{name}({})", c.by) => format!("{h}= {now}"),
+        _ => l.clone(),
+    }).collect())
 }

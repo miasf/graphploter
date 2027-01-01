@@ -74,6 +74,14 @@ fn nothing_is_said_without_the_conditions() {
     }
 }
 
+/// 運動方程式の行の下でだけ成り立つ式を、条件を見ずに偽と言わない
+#[test]
+fn equations_of_motion_are_conditions() {
+    let energy = ["W=((1)/(2))Lq'^(2)+((q^(2))/(2C))", "@diff(t) W =-Rq'^(2)"];
+    assert_eq!(truth(&kind(&[&["Lq''+Rq'+((q)/(C))=0"], &energy[..]].concat())), 'T');
+    assert_ne!(truth(&kind(&[&["Lq''+Rq'+((q)/(C))=1"], &energy[..]].concat())), 'T');
+}
+
 /// 楕円関数の行は、スライダーの値を見ずに恒等式を答えるが、決めた値でだけ成り立つかもしれない式を偽と言わない
 #[test]
 fn sliders_do_not_make_a_false_answer() {

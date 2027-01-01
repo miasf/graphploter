@@ -723,7 +723,8 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let spelled = edges::spelled(src, rows, params);
     let src = spelled.as_deref().unwrap_or(src);
     // 数体・楕円関数・変分・写像度の公式（textbook/early_laws.rs）。自分の形の行だけを答えに替える
-    crate::textbook::early_laws::open(src, rows, params)?;
+    let early = crate::textbook::early_laws::open(src, rows, params)?;
+    let src = early.as_deref().unwrap_or(src);
     // 数学の性質を言葉で書いた行を、定義の式に（property_words.rs）。定義の式を打った行と同じ道を通すため、いちばん先に
     let worded = crate::property_words::open(src, rows, params)?;
     let src = worded.as_ref().map_or(src, |w| w.src.as_str());
