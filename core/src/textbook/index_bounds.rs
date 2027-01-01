@@ -5,7 +5,7 @@
 //! 範囲を略した $\sup_n$ は、決めた数列の番号 $n$ だけ、自然数の全体と読む。
 
 use super::{depends, Read, Sheet};
-use crate::views::set_of_sets::{matching, name_of, outside};
+use crate::views::set_of_sets::{name_of, outside};
 
 const HEADS: [(&str, &str); 8] = [("@choicesup(", "@supof("), ("@choiceinf(", "@infof("), ("@choicemax(", "@maxof("), ("@choicemin(", "@minof("), ("@sup(", "@supof("), ("@inf(", "@infof("), ("@max(", "@maxof("), ("@min(", "@minof(")];
 
@@ -45,7 +45,7 @@ fn side(text: &str, sheet: &Sheet) -> Option<(String, Option<String>)> {
     let t = text.trim();
     let (head, set) = HEADS.iter().find(|h| t.starts_with(h.0))?;
     let rest = &t[head.len() - 1..];
-    let end = matching(rest)?;
+    let end = crate::views::set_of_sets::thin(rest)?;
     let (range, body) = (rest[1..end].trim(), rest[end + 1..].trim());
     if body.is_empty() || body.contains('@') || !body.contains('(') && crate::generic::Scan::new(body)?.names().is_empty() || !outside(body, |c| ",;∣∈".contains(c)).is_empty() {
         return None;

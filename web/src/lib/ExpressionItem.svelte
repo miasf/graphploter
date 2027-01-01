@@ -470,6 +470,8 @@
     onSlope: () => void
     /** 下の行の公式の条件に使われている行か（文字の値が無くても、誤りではない） */
     premise?: boolean
+    /** 条件の行のうち、単独では「どの値でも」の主張と読まれる行か（a⃗·b⃗=0。views/premiseRows.ts） */
+    assumed?: boolean
     onAddSlider: (name: string, range?: RangeSlider, as?: 'slider') => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
@@ -759,6 +761,7 @@
     onPlayParam,
     onSlope,
     premise = false,
+    assumed = false,
     onAddSlider,
     onSplitRow,
     onRewriteEllipsis,
@@ -943,6 +946,15 @@
   /** 下の行の条件に使われている行（ω³ = 1 など）の説明と、その代わりに出さない真偽（ほかの条件だけで調べた答え） */
   const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
   const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）)/
+  /** a⃗·b⃗=0・AB=BA の行は、いつも成り立つ式ではないのが当たり前なので、反例は添えるだけにする */
+  const asPremise = (text: string) => {
+    if (!premise) return text
+    const waited = text.replace(WAITING, PREMISE)
+    if (!assumed || waited !== text) return waited
+    return text.replace(/^真か偽か、この方法では決められません/, PREMISE)
+      .replace(/^[A-Z]・?[^（]{0,12} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での(反例: [^）]*)）。[^·]*/, `${PREMISE}。いつも成り立つ式ではありません（$1） `)
+      .replace(/^成り立たない（偽）。(反例: [^·]*?)(?=\s*(?:·|$))/, `${PREMISE}。いつも成り立つ式ではありません（$1）`)
+  }
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
@@ -3263,7 +3275,7 @@
            そうしないと、1桁 ⇔ 2桁で改行の位置が変わり、下の行が上下にカクカク動く -->
       {#snippet infoText(text: string)}
         <!-- 「伝達関数」は霧だけの呼び名。同じ格子を透かし・3 断面などでも描くので、値と書く -->
-        {@const shown = (premise ? text.replace(WAITING, PREMISE) : text).replace(/(?:の値)?の伝達関数（/, 'の値（')}
+        {@const shown = asPremise(text).replace(/(?:の値)?の伝達関数（/, 'の値（')}
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
         {#if m}<Scripts text={m[1]} /><span class="ms">{m[2]} ms</span><Scripts text={m[3]} />{:else}<Scripts text={shown} />{/if}
       {/snippet}

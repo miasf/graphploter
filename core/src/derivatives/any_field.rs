@@ -375,7 +375,34 @@ fn law(row: &str, read: &dyn Fn(&str) -> Option<Expr>) -> Option<(String, Law)> 
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    Ok(told(line, sheet))
+    match missing(line.trim(), sheet) {
+        Some(e) => Err(e),
+        None => Ok(told(line, sheet)),
+    }
+}
+
+/// 等式でない $\nabla(fg)$・$\nabla(\mathbf F\cdot\mathbf G)$・$\Delta(fg)$ の場が決まっていなければ、その案内（決めていない文字を定数と読むと、いつも 0 になる）
+fn missing(text: &str, sheet: &Sheet) -> Option<String> {
+    let op = ["@grad", "@lap", "@div", "@rot", "@curl"].iter().find(|w| text.starts_with(**w))?;
+    if text.contains(|c| "=≠<>≤≥∈⦃⇔⇒∧∨¬∣;⟦[,…".contains(c)) || text.contains("{delta}") {
+        return None;
+    }
+    let mut used = Scan::new(text)?.names();
+    used.sort();
+    used.dedup();
+    let field = |n: &String| (n.starts_with("vec_") || SCALARS.contains(&n.as_str())) && !matches!(n.as_str(), "u" | "v") && !taken(sheet, n) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n);
+    // 1 つだけの ∇f は、展開の誤りの文がそのことを言う
+    if used.len() < 2 || !used.iter().all(field) {
+        return None;
+    }
+    let shown = |n: &String| n.strip_prefix("vec_").map_or_else(|| crate::expand::screen_name(n), |n| format!("ベクトル場 {n}"));
+    let sign = match *op {
+        "@grad" => "∇",
+        "@lap" => "∇²",
+        "@div" => "∇·",
+        _ => "∇×",
+    };
+    Some(format!("{sign} の相手の {} が決まっていません。式を決める行を足すか、等式の形で書いてください（等式なら、どの場でも成り立つかを答えます）", used.iter().map(shown).collect::<Vec<_>>().join("・")))
 }
 
 fn told(line: &str, sheet: &Sheet) -> Option<String> {

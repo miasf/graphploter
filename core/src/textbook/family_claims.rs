@@ -340,7 +340,7 @@ fn fixed(text: &str, at: usize) -> Option<(i64, Call)> {
     let name = name_of(&rest[..sub])?;
     let more = &rest[sub + 1..];
     let (index, used) = if more.starts_with('(') {
-        let close = matching(more)?;
+        let close = crate::views::set_of_sets::thin(more)?;
         (more[1..close].to_string(), close + 1)
     } else {
         let digits = more.len() - more.trim_start_matches(|c: char| c.is_ascii_digit()).len();

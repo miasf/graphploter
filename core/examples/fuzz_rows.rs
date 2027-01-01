@@ -146,8 +146,12 @@ struct Server {
 impl Server {
     fn start(l: &Limits) -> Self {
         // メモリの上限はシェルの ulimit で（エンジンに新しい依存を足さない）
-        let mut c = Command::new("sh");
-        c.args(["-c", &format!("ulimit -v {}; ulimit -c 0; exec \"$0\" \"$@\"", l.mem * 1024 * 1024), &l.me, "--serve", &l.stack.to_string()]);
+        // （Windows のシェルは exec で入れ替わらず、止めても中身のプロセスが残るので、じかに起こす）
+        let mut c = Command::new(if cfg!(windows) { l.me.as_str() } else { "sh" });
+        if !cfg!(windows) {
+            c.args(["-c", &format!("ulimit -v {}; ulimit -c 0; exec \"$0\" \"$@\"", l.mem * 1024 * 1024), &l.me]);
+        }
+        c.args(["--serve", &l.stack.to_string()]);
         if l.fixed {
             c.arg("--fixed");
         }

@@ -58,6 +58,18 @@ pub(crate) fn has_row(name: &str) -> bool {
     WRITTEN.with(|w| w.borrow().iter().any(|n| n == name))
 }
 
+/// 覚えた名前を外して `f` を動かす。一覧のほかの段より先に読む段（[`crate::derivatives`] の ahead）では、まだ前に読んだ行の名前が残っているため
+pub(crate) fn aside<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(Vec<String>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            WRITTEN.with(|w| std::mem::swap(&mut *w.borrow_mut(), &mut self.0));
+        }
+    }
+    let _back = Back(WRITTEN.take());
+    f()
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
     // 定義だけを入れ直す仮の行 `0` では、覚えた名前を消さない

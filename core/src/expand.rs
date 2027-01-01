@@ -14624,7 +14624,7 @@ impl<'a> Expander<'a> {
         // 項の中の ∞ までの和は、番号に数を入れてから ∞ まで足す（番号が文字のままだと、打ち切った和の式になる）
         let own = [var.to_string()];
         let whole = !self.whole_tails && self.endless_within(body, &own);
-        if whole && (b - a) as u64 >= MAX_TERMS as u64 {
+        if whole && b.abs_diff(a) >= MAX_TERMS as u64 {
             // 初めの項が発散するなら、その誤り
             self.scalar(&body.substitute(&|v: &str| (v == var).then_some(Expr::Num(a as f64))))?;
         } else if whole {
@@ -14634,23 +14634,38 @@ impl<'a> Expander<'a> {
             }
         }
         // 番号と範囲を付けた族の項は、番号を入れてから 1 つずつ（範囲の外の番号は、そこで誤りになる）
-        if (b - a) as u64 >= MAX_TERMS as u64 && crate::views::index_rows::used(self, body) {
-            return self.numbered_terms(sum, &[var.to_string()], (a..=b).map(|k| vec![k as f64]), (b - a + 1) as usize, body);
+        if b.abs_diff(a) >= MAX_TERMS as u64 && crate::views::index_rows::used(self, body) {
+            return self.numbered_terms(sum, &[var.to_string()], (a..=b).map(|k| vec![k as f64]), (b.saturating_sub(a).saturating_add(1)) as usize, body);
         }
-        if (b - a) as u64 >= MAX_TERMS as u64 {
+        if b.abs_diff(a) >= MAX_TERMS as u64 {
+            // 番号の入らない項は、数えずに項の数を掛ける（何億項でも終わる）
+            let mut names = Vec::new();
+            body.collect_vars(&mut names);
+            if !names.iter().any(|n| n == var) {
+                let one = self.scalar(body)?;
+                // u=k+1 と決めた u のように、開くと番号が出てくる項は 1 つずつ
+                one.collect_vars(&mut names);
+                if !matches!(one, Expr::Tuple(_) | Expr::Matrix { .. }) && !names.iter().any(|n| n == var) {
+                    let many = Expr::Num(b.abs_diff(a) as f64 + 1.0);
+                    return Ok(match (&one, &many) {
+                        (Expr::Num(v), Expr::Num(n)) => Expr::Num(if sum { v * n } else { v.powf(*n) }),
+                        _ => Expr::Bin(if sum { BinOp::Mul } else { BinOp::Pow }, Box::new(one), Box::new(many)),
+                    });
+                }
+            }
             if let Some(e) = self.looped(sum, var, (a, b), body) {
                 return Ok(e);
             }
-            return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", b - a + 1));
+            return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", b.saturating_sub(a).saturating_add(1)));
         }
-        let mut terms = Vec::with_capacity((b - a + 1) as usize);
+        let mut terms = Vec::with_capacity((b.saturating_sub(a).saturating_add(1)) as usize);
         let mut nodes = 0;
         // 先に中身を記号のまま 1 回展開して、数を入れる（中の微分・差分は、その変数の式になってから数が入る）。
         // 展開できなければ（範囲が束縛する変数で決まる入れ子の Σ など）、項ごとに数を入れてから展開する
         let symbolic = if whole { None } else { self.scalar(body).ok() };
         let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
         // 展開すると木が大きくなりすぎる和（$\sum_{i=1}^{1000}\sum_{j=1}^{1000}$）は、項の多い和と同じに、展開せずに番号を回す
-        if symbolic.as_ref().is_some_and(|s| !matches!(s, Expr::Tuple(_) | Expr::Matrix { .. }) && s.node_count().saturating_mul((b - a + 1) as usize) > MAX_NODES) {
+        if symbolic.as_ref().is_some_and(|s| !matches!(s, Expr::Tuple(_) | Expr::Matrix { .. }) && s.node_count().saturating_mul((b.saturating_sub(a).saturating_add(1)) as usize) > MAX_NODES) {
             if let Some(e) = self.looped(sum, var, (a, b), body) {
                 return Ok(e);
             }

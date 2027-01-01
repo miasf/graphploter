@@ -658,7 +658,7 @@ fn size(text: &str, values: &mut Values) -> Option<i128> {
     }
     let (special, rest) = ["GL_", "{GL}_", "SL_", "{SL}_"].iter().find_map(|w| Some((w.contains('S'), text.strip_prefix(w)?)))?;
     let (n, rest) = if rest.starts_with('(') {
-        let e = matching(rest)?;
+        let e = crate::views::set_of_sets::thin(rest)?;
         (values.of(&rest[1..e])?, &rest[e + 1..])
     } else {
         let d = rest.find(|c: char| !c.is_ascii_digit())?;

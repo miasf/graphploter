@@ -257,7 +257,7 @@ fn value(text: &str) -> Option<Result<Card, String>> {
     while !rest.is_empty() {
         let (own, after): (Result<Card, String>, &str) = if let Some(r) = rest.strip_prefix(ALEPH) {
             let (k, r) = if r.starts_with('(') {
-                let e = matching(r)?;
+                let e = crate::views::set_of_sets::thin(r)?;
                 (&r[1..e], &r[e + 1..])
             } else {
                 r.split_at(r.find(|c: char| !c.is_ascii_digit()).unwrap_or(r.len()))
@@ -268,7 +268,7 @@ fn value(text: &str) -> Option<Result<Card, String>> {
         } else if let Some(r) = ["abs", "{count}", "{card}", "{omicron}"].iter().find_map(|h| rest.strip_prefix(h)) {
             let r = r.trim_start();
             let (inner, after) = if r.starts_with('(') {
-                let e = matching(r)?;
+                let e = crate::views::set_of_sets::thin(r)?;
                 (&r[1..e], &r[e + 1..])
             } else {
                 let c = r.chars().next().filter(|c| "ℕℤℚℝℂ".contains(*c))?;
@@ -276,7 +276,7 @@ fn value(text: &str) -> Option<Result<Card, String>> {
             };
             (set(inner, 0).ok_or_else(|| format!("{} の濃度は、形から決められません", quoted(inner.trim()))), after)
         } else if rest.starts_with('(') {
-            let e = matching(rest)?;
+            let e = crate::views::set_of_sets::thin(rest)?;
             (value(&rest[1..e])?, &rest[e + 1..])
         } else {
             let k = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());

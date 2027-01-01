@@ -45,7 +45,7 @@
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
-  import { isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
+  import { isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
@@ -4764,10 +4764,13 @@
   const lastPrimitive = new Map<number, string>()
   /** 下の行の公式の条件として渡している行（α+β=3 など。値が無くても誤りではない。views/premiseRows.ts） */
   let premiseIds = $state.raw<ReadonlySet<number>>(new Set())
+  /** そのうち、単独では「どの値でも」の主張と読まれる行（a⃗·b⃗=0・AB=BA） */
+  let assumedIds = $state.raw<ReadonlySet<number>>(new Set())
   function notePrimitives(item?: PlotItem) {
     const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
     if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null || formalCondition(r) || isPremiseRow(r))) {
       if (premiseIds.size > 0) premiseIds = new Set()
+      if (assumedIds.size > 0) assumedIds = new Set()
       return
     }
     const premises = new Set<number>()
@@ -4781,6 +4784,8 @@
       if (now !== before && it !== item) schedule(it, 0)
     })
     if (premises.size !== premiseIds.size || [...premises].some((id) => !premiseIds.has(id))) premiseIds = premises
+    const assumed = new Set(items.flatMap((it, k) => (premises.has(it.id) && isOpenClaim(rows, k, sliderNames) ? [it.id] : [])))
+    if (assumed.size !== assumedIds.size || [...assumed].some((id) => !assumedIds.has(id))) assumedIds = assumed
   }
 
   function noteCompanion(item: PlotItem, source: string | null) {
@@ -15407,6 +15412,7 @@
             {item}
             {draft}
             premise={premiseIds.has(item.id)}
+            assumed={assumedIds.has(item.id)}
             onToggleSequenceTable={() => {
               item.showSequenceTable = !item.showSequenceTable
               if (item.showSequenceTable) schedule(item, 0)

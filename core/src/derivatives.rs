@@ -115,6 +115,7 @@ mod index_families;
 mod solutions;
 mod total;
 mod uncalled;
+mod unknown;
 mod vector_step;
 pub(crate) mod whole;
 pub(crate) mod wirtinger;

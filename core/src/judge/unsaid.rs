@@ -64,6 +64,35 @@ fn divided(source: &str) -> Option<String> {
     (!dens.is_empty() && !source.contains('⇔')).then(|| format!("({given}){}⇒{claim}", dens.iter().map(|d| format!("∧({d}≠0)")).collect::<String>()))
 }
 
+/// 大小の文 $\lvert x\rvert^p+\lvert y\rvert^p<1$ が、わかりやすい点で成り立たないことを区間演算で示せるか。
+/// 「どの値でも真」はありえないので、真偽の判定を全部流さずに、値の無い文字の案内を出せる
+pub(crate) fn refuted(source: &str, params: &Params) -> bool {
+    use crate::interval::{Dec, Interval};
+    use crate::parser::{Formula, Rel};
+    if source.contains(['@', '⇒', '⇔', '∣', '{', ',']) || !source.contains(['<', '>', '≤', '≥']) {
+        return false;
+    }
+    let Some(names) = Scan::new(source).map(|s| s.names()) else { return false };
+    let Ok(Formula::Chain(c)) = crate::parser::parse_formula(source, &crate::expand::names()) else { return false };
+    let mut free: Vec<&str> = names.iter().map(String::as_str).filter(|n| !params.contains_key(*n)).collect();
+    free.sort_unstable();
+    free.dedup();
+    let ready = |e: &crate::parser::Expr| {
+        let e = crate::expand::isolated(|| crate::expand::expand(e, params)).ok().filter(super::literal::faithful)?;
+        crate::eval::Program::compile_with(&e, &free, params).ok().filter(crate::eval::Program::supports_interval)
+    };
+    let Some(sides) = c.exprs.iter().map(ready).collect::<Option<Vec<_>>>() else { return false };
+    [[2.0, 2.0], [1.0, 2.0], [3.0, 0.5], [0.5, 3.0]].iter().any(|at| {
+        let point: Vec<Interval> = (0..free.len()).map(|k| Interval::point(at[k % 2])).collect();
+        let v: Vec<_> = sides.iter().map(|p| p.eval_interval_dec(&point)).collect();
+        v.iter().all(|v| v.dec >= Dec::Def && !v.is_empty() && v.bounded()) && c.rels.iter().enumerate().any(|(k, r)| match r {
+            Rel::Lt | Rel::Le => v[k].lo > v[k + 1].hi,
+            Rel::Gt | Rel::Ge => v[k].hi < v[k + 1].lo,
+            Rel::Eq => false,
+        })
+    })
+}
+
 /// 省いた ∀ を補った文。試す順
 pub(crate) fn read(source: &str, params: &Params) -> Vec<Full> {
     full(source, params).unwrap_or_default()
@@ -77,7 +106,7 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     let logic = s.outside(|t| matches!(t, Tok::Sym('⇒' | '⇔')));
     let order = s.outside(|t| matches!(t, Tok::Rel(r) if *r != crate::parser::Rel::Eq));
     let equal = s.outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)));
-    let divides = s.outside(|t| matches!(t, Tok::Sym('∣')));
+    let divides = source.contains('∣');
     if !(logic || order || equal || divides || source.contains("mod(")) {
         return None;
     }

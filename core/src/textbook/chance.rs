@@ -18,7 +18,7 @@ pub(crate) mod poly;
 use super::{depends, Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::Rat;
-use crate::views::set_of_sets::{matching, outside};
+use crate::views::set_of_sets::outside;
 
 /// 答え: 種類の文と、使った行の名前
 type Told = Option<(String, Vec<String>)>;
@@ -80,7 +80,7 @@ fn lifted(text: &str, heads: &[&str]) -> Option<(String, Vec<(usize, String)>)> 
             if !body.starts_with(['(', '[']) {
                 continue;
             }
-            let end = matching(body)?;
+            let end = crate::views::set_of_sets::thin(body)?;
             out += &format!(" {} ", placeholder(found.len()));
             found.push((k, body[1..end].trim().to_string()));
             at += h.len() + gap + end + 1;

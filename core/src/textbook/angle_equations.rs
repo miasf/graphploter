@@ -311,9 +311,12 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         }
     }
     let table = Table { solved, unit: unit.into_inner(), roots: RefCell::new(Vec::new()), values: RefCell::new(Vec::new()) };
-    let difference = |(l, r): &Sides| table.frac(l)?.sub(&table.frac(r)?);
+    let difference = |(l, r): &Sides| {
+        let d = table.frac(l)?.sub(&table.frac(r)?)?;
+        Some(Frac(folded(&d.0)?, d.1))
+    };
     let mut own = difference(&own[0])?;
-    let mut given: Vec<Frac> = rest.iter().map(|s| difference(s)).collect::<Option<_>>()?;
+    let mut given: Vec<Frac> = rest.iter().map(|s| difference(s)).collect::<Option<Vec<_>>>()?.into_iter().filter(|f| !f.0.is_zero()).collect();
     let one = Poly::num(Rat::ONE);
     let circles: Vec<Poly> = table.unit.keys().map(|n| {
         let (s, c) = (Poly::var(&format!("#s{n}")), Poly::var(&format!("#c{n}")));
@@ -339,7 +342,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         })
     })) {
         // 消した後に、分母が 0 でない条件だけの行は残らない
-        let put = |f: &Frac| instead(&f.0, &n, &by)?.div(&instead(&f.1, &n, &by)?);
+        let put = |f: &Frac| {
+            let f = instead(&f.0, &n, &by)?.div(&instead(&f.1, &n, &by)?)?;
+            Some(Frac(folded(&f.0)?, f.1))
+        };
         own = put(&own)?;
         given.remove(k);
         given = given.iter().map(put).collect::<Option<Vec<_>>>()?.into_iter().filter(|f| !f.0.is_zero()).collect();
@@ -420,6 +426,21 @@ fn linear(p: &Poly, n: &str) -> Option<(Poly, Poly)> {
         }
     }
     (!c.is_zero()).then_some((c, r))
+}
+
+/// $s^2$ を $1-c^2$ に置き換えた形（同じ角の式なら、正しい等式の差は 0 になる）
+fn folded(p: &Poly) -> Option<Poly> {
+    let mut out = Poly::num(Rat::ZERO);
+    for (key, v) in &p.0 {
+        let mut one = Poly(BTreeMap::from([(key.iter().map(|(n, e)| (n.clone(), if n.starts_with("#s") { e % 2 } else { *e })).filter(|(_, e)| *e > 0).collect(), v.clone())]));
+        for (n, e) in key.iter().filter(|(n, e)| n.starts_with("#s") && **e > 1) {
+            let c = Poly::var(&format!("#c{}", &n[2..]));
+            let less = Poly::num(Rat::ONE).sub(&c.mul(&c)?);
+            one = (0..e / 2).try_fold(one, |p, _| p.mul(&less))?;
+        }
+        out = out.add(&one);
+    }
+    Some(out)
 }
 
 /// 多項式の文字 n に、分数の式を入れる

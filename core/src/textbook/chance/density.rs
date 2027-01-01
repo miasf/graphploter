@@ -151,7 +151,7 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Option<(String, String, String)
     while let Some(at) = rest.find(HEAD) {
         out += &rest[..at];
         let body = &rest[at + "@prob".len()..];
-        let end = matching(body)?;
+        let end = crate::views::set_of_sets::thin(body)?;
         let inside = body[1..end].trim();
         // 記憶の無い性質 $P(X>s+t\mid X>s)=P(X>t)$
         if let [one, given] = split(inside, |c| c == ',').as_slice() {
@@ -189,7 +189,7 @@ pub(super) fn read(line: &str, sheet: &Sheet) -> Option<(String, String, String)
     for (head, kind) in NAMED {
         while let Some(at) = out.find(head) {
             let body = &out[at + head.len() - 1..];
-            let end = matching(body)?;
+            let end = crate::views::set_of_sets::thin(body)?;
             let args = body[end + 1..].trim_start();
             let close = args.starts_with('(').then(|| matching(args)).flatten()?;
             let (x, law) = laws.iter().find(|(n, _)| name_of(&body[1..end]).as_deref() == Some(n.as_str()))?;

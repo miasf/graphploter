@@ -295,7 +295,7 @@ impl Names {
                 return None;
             }
             if let Ok(n) = rest.parse::<usize>() {
-                return Some((Ok(n), k + 1));
+                return Some((sized(n as f64), k + 1));
             }
             if rest.is_empty() && s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen) {
                 let end = s.close(k + 2)?;
@@ -350,6 +350,18 @@ fn size(s: &Scan, a: usize, b: usize, sheet: &Sheet) -> Result<usize, String> {
         }
         _ => return Err(format!("対称群 S_{0} の {0} の値が決まっていません（スライダー {0} = 3 を足すか、S_3 のように数で書いてください）", text.trim())),
     };
+    sized(v)
+}
+
+/// 数で書いた $S_{25}$ の 25（個数 $n!$ を小数で持てる所まで）
+fn written_size(s: &Scan, k: usize) -> Option<usize> {
+    let Some(Tok::Var(v)) = s.tok(k) else { return None };
+    let v = v.strip_prefix("frak_").unwrap_or(v);
+    v.strip_prefix('S')?.parse().ok().filter(|m| (1..=170).contains(m))
+}
+
+/// 対称群の大きさにできる数か
+fn sized(v: f64) -> Result<usize, String> {
     if v.fract() != 0.0 || !(1.0..=MAX as f64).contains(&v) {
         return Err(format!("対称群 S_n の n は、1 から {MAX} までの整数にしてください（今は {v}）"));
     }
@@ -536,6 +548,11 @@ impl Line<'_> {
                     found = true;
                     continue;
                 }
+                // 番号を付けられない大きさでも、数で書いた n なら個数は言える
+                if role == Role::Count && written_size(s, k).is_some() {
+                    found = true;
+                    continue;
+                }
                 let n = n?;
                 found = true;
                 // 個数は n! を直に書くので、大きくてもよい
@@ -621,7 +638,9 @@ impl Line<'_> {
             return Role::Count;
         }
         let from = if matches!(head(s), Some((_, false))) { 2 } else { 0 };
-        if self.names.set_from(s, from, self.sheet).is_some() { Role::Whole } else { Role::Other }
+        // 行がその群だけなら、大きすぎるときの理由も言う
+        let alone = k == from && next == s.len_tokens();
+        if alone || self.names.set_from(s, from, self.sheet).is_some() { Role::Whole } else { Role::Other }
     }
 
     /// 字句 `k` の文字を動かしている束縛の範囲と、全部の置換を調べるもの（Σ・Π・∀・∃・{…}）か
@@ -816,7 +835,11 @@ impl Line<'_> {
                                 FREE.with(|f| *f.borrow_mut() = Some(m.clone()));
                                 format!("(({m})!)")
                             }
-                            None => format!("({})", group::factorial(n?)),
+                            // 数で書いた n なら、番号を付けられない大きさでも個数は言える
+                            None => match written_size(s, k + 2) {
+                                Some(m) => format!("({})", group::order(m)),
+                                None => format!("({})", group::factorial(n?)),
+                            },
                         };
                         k = next + 1;
                         continue;

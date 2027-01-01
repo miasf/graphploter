@@ -7,7 +7,14 @@ mod view;
 use view::Sheet;
 
 fn kind(rows: &[&str]) -> String {
-    match Sheet::new(rows).set("line", true).read(rows.len() - 1) {
+    // 打ち切りの時間は、組み立ての設定（最適化の無い版）で変わる
+    graph_core::mesh::set_fixed_timing(true);
+    let sheet = Sheet::new(rows).set("line", true);
+    // 画面と同じく、上の行から順に読む（前の行で覚えたことが、次の行の答えを変えないように）
+    for k in 0..rows.len() - 1 {
+        let _ = sheet.read(k);
+    }
+    match sheet.read(rows.len() - 1) {
         Ok(l) => l.kind,
         Err(e) => format!("誤り: {e}"),
     }
@@ -151,6 +158,60 @@ fn equations_above() {
             &["((a)/(b))=((c)/(d))⇒((a-b)/(a+b))=((c+d)/(c-d))"],
             &["{omega} ^(3)=1", "{omega} ≠1", "{omega} ^(2)- {omega} +1=0"],
             &["{omega} ^(2)+ {omega} +1=0", "{omega} ^(10)+ {omega} ^(5)+1=3"],
+        ],
+    );
+}
+
+/// 上の行を条件にした、ベクトル・行列・合同式・整除・大小の主張（textbook/above.rs）
+#[test]
+fn claims_under_rows_above() {
+    check(
+        "成り立つ（真）",
+        &[
+            &["{vec_a} * {vec_b} =0", "abs( {vec_a} + {vec_b} )^(2)= abs( {vec_a} )^(2)+ abs( {vec_b} )^(2)"],
+            &["{vec_a} ⟂ {vec_b}", "abs( {vec_a} + {vec_b} )= abs( {vec_a} - {vec_b} )"],
+            &["@norm({vec_u}) =1", "@norm({vec_v}) =1", "( {vec_u} + {vec_v} )*( {vec_u} - {vec_v} )=0"],
+            &["{vec_a} ⟂ {vec_b}", "{vec_a} ⟂ {vec_c}", "{vec_a} *( {vec_b} + {vec_c} )=0"],
+            &["{vec_a} ⟂ {vec_b}", "{vec_a} ⟂ {vec_c}", "{vec_a} ⟂(2 {vec_b} -3 {vec_c} )"],
+            &["{vec_a} ⟂ {vec_b}", "abs( {vec_a} × {vec_b} )= abs( {vec_a} ) abs( {vec_b} )"],
+            &["{vec_a} × {vec_b} =0", "abs( {vec_a} * {vec_b} )= abs( {vec_a} ) abs( {vec_b} )"],
+            &["AB=BA", "(A+B)^(2)=A^(2)+2AB+B^(2)"],
+            &["AB=BA", "(A+B)(A-B)=A^(2)-B^(2)"],
+            &["A^( 2)=A", "(I-A)^(2)=I-A"],
+            &["A^( 2)=O", "(I-A)(I+A)=I"],
+            &["A^(T)=A", "B^(T)=B", "(A+B)^(T)=A+B"],
+            &["A^(T)=A", "B^(T)=B", "AB=BA", "(AB)^(T)=AB"],
+            &["mod((a)-(1),3)=0", "mod((a^(2))-(1),3)=0"],
+            &["mod((a)-(2),3)=0", "mod((a^(2))-(1),3)=0"],
+            &["mod((a)-(b),n)=0", "mod((a^(2))-(b^(2)),n)=0"],
+            &["mod((a)-(b),n)=0", "mod((c)-(d),n)=0", "mod((ac)-(bd),n)=0"],
+            &["gcd (a,b)=1", "a∣bc", "a∣c"],
+            &["a∣b", "b∣c", "a∣c"],
+            &["a>b", "a+c>b+c"],
+            &["a>b", "c>0", "ac>bc"],
+            &["a+b=1", "ab<=((1)/(4))"],
+            &["a+b=1", "a^(2)+b^(2)>=((1)/(2))"],
+            &["a>0", "b>0", "ab=4", "a+b>=4"],
+            &["a>0", "b>0", "a+b=1", "((1)/(a))+((1)/(b))>=4"],
+            &["a>b", "b>c", "a>c"],
+            &["a^(2)+b^(2)=1", "abs(a+b)<= sqrt(2)"],
+            &["a^(2)+b^(2)=1", "c^(2)+d^(2)=1", "abs(ac+bd)<=1"],
+        ],
+    );
+    check(
+        "成り立たない（偽）",
+        &[
+            &["{vec_a} * {vec_b} =0", "abs( {vec_a} + {vec_b} )= abs( {vec_a} )+ abs( {vec_b} )"],
+            &["{vec_a} ⟂ {vec_b}", "abs( {vec_a} + {vec_b} )= abs( {vec_a} )"],
+            &["AB=BA", "(A-B)^(2)=A^(2)+B^(2)"],
+            &["A^( 2)=A", "(I-A)^(2)=I+A"],
+            &["A^(T)=A", "B^(T)=B", "(AB)^(T)=AB"],
+            &["mod((a)-(b),n)=0", "mod((c)-(d),n)=0", "mod((ac)-(b+d),n)=0"],
+            &["a∣bc", "a∣c"],
+            &["a>b", "ac>bc"],
+            &["a+b=1", "ab<=((1)/(5))"],
+            &["a>0", "b>0", "ab=4", "a+b>=5"],
+            &["a>b", "c>b", "a>c"],
         ],
     );
 }
@@ -359,6 +420,8 @@ fn triangles_and_values_of_sines() {
             &["sin ^(2) theta + cos ^(2) theta =1"],
             &["A+B+C= pi", "((a)/(sin A))=2R", "((b)/(sin B))=2R", "((c)/(sin C))=2R", "a^(2)=b^(2)+c^(2)-2bc cos A"],
             &["{omega} ≠1", "{omega} ^(3)=1", "{omega} ^(2)+ {omega} +1=0"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))=((c)/(sin C))", "c^(2)=a^(2)+b^(2)-2ab cos C", "tan A+ tan B+ tan C= tan A tan B tan C", "cos (A+B)=- cos C"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))=((c)/(sin C))", "cos A=((b^(2)+c^(2)-a^(2))/(2bc))"],
         ],
     );
     check(
@@ -379,6 +442,7 @@ fn triangles_and_values_of_sines() {
             &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))", "((b)/(sin B))=((c)/(sin C))", "c^(2)=a^(2)+b^(2)+2ab cos C"],
             &["sin ( pi + theta )= sin theta"],
             &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))=((c)/(sin C))", "a=b cos C-c cos B"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))=((c)/(sin C))", "c^(2)=a^(2)+b^(2)-2ab cos C", "tan A+ tan B+ tan C= tan A tan B tan C", "sin (A+B)= cos C"],
         ],
     );
 }

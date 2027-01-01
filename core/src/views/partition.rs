@@ -466,6 +466,10 @@ impl Solver<'_, '_> {
         if (v - r).abs() > 1e-9 || r < 1.0 {
             return Err(format!("分割の区間の数は、1 以上の整数にしてください（今は {}）", plain(v)));
         }
+        // 数として 1 ずつ区別できる大きさまで（10^100 を、別の数に丸めて「… 個の区間」と書かない）
+        if r >= 9_007_199_254_740_992.0 {
+            return Err("分割の区間の数が大きすぎます（9007199254740991 まで）".into());
+        }
         Ok(r as usize)
     }
 
@@ -901,7 +905,7 @@ fn value(x: &mut Expander, claim: &Claim, of: &Use) -> Result<Option<Val>, Strin
 /// 点の並びの式
 fn list(n: &Nodes) -> Result<Expr, String> {
     let mut out: Vec<Expr> = Vec::new();
-    out.try_reserve_exact(n.n + 1).map_err(|_| "分割の点が多すぎて、並びにできません")?;
+    out.try_reserve_exact(n.n.saturating_add(1)).map_err(|_| "分割の点が多すぎて、並びにできません")?;
     out.extend((0..=n.n).map(|k| n.expr(k)));
     Ok(Expr::list(out))
 }
@@ -1115,19 +1119,31 @@ impl<'a, 'r> Axis<'a, 'r> {
         let along = if self.vertical { 2 } else { 0 };
         let step = (self.row.view[along + 1] - self.row.view[along]) / FINE;
         let mut out = vec![self.at(n.a, 0.0), self.at(n.b, 0.0), BREAK];
-        let mut last = f64::NEG_INFINITY;
-        for k in 0..=n.n {
-            // 点が何億個もあると、画面の 1 画素より細かい点を飛ばすだけで終わらない
-            if k % 4096 == 0 && crate::timing::overtime() {
+        let mut next = Some(0);
+        let mut done = 0usize;
+        while let Some(k) = next {
+            done += 1;
+            if done % 4096 == 0 && crate::timing::overtime() {
                 crate::expand::add_note(&format!("分割の点は、{} 個のうち {} 個まで描きました", crate::timing::count_text(n.n as f64 + 1.0), crate::timing::count_text(k as f64)));
                 break;
             }
-            let v = n.at(k);
-            if k > 0 && k < n.n && v - last < step {
-                continue;
-            }
-            last = v;
-            out.extend([self.at(v, -1.0), self.at(v, 1.0), BREAK]);
+            let last = n.at(k);
+            out.extend([self.at(last, -1.0), self.at(last, 1.0), BREAK]);
+            // 1 本の線に見える近さの点は、数えずに飛ばす（点は小さい順なので、幅を倍ずつ広げてから半分ずつ狭める。点が何億個あっても終わる）
+            next = (k < n.n).then(|| {
+                let near = |k: usize| k < n.n && n.at(k) - last < step;
+                let (mut lo, mut wide) = (k, 1usize);
+                while near(lo.saturating_add(wide).min(n.n)) {
+                    lo = lo.saturating_add(wide);
+                    wide = wide.saturating_mul(2);
+                }
+                let mut hi = lo.saturating_add(wide).min(n.n);
+                while hi - lo > 1 {
+                    let mid = lo + (hi - lo) / 2;
+                    if near(mid) { lo = mid } else { hi = mid }
+                }
+                hi
+            });
         }
         out
     }
@@ -1270,7 +1286,7 @@ fn draw(row: &Row, claim: &Claim, own: bool, index: Option<Expr>) -> Result<Scen
         let dots: Vec<P3> = (0..=n).map(|k| axis.at(nodes.at(k), 0.0)).collect();
         s.point(Layer::new(Role::Main, &dots));
     }
-    for k in (0..=n).filter(|&k| n <= LABELS || k == 0 || k == n) {
+    for k in (0..=n).step_by(if n <= LABELS { 1 } else { n.max(1) }) {
         s.labels.push(Label { at: axis.at(nodes.at(k), -2.4), text: format!("{letter}{}", subscript(k)), role: Role::Main });
     }
     let made = !settings_of(row, claim, own).text("split").unwrap_or("").is_empty();

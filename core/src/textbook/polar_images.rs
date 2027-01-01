@@ -31,7 +31,7 @@ fn turned(point: &str, z: &str, s: &str) -> Option<String> {
             let gap = rest.len() - rest.trim_start().len();
             let rest = rest.trim_start();
             let used = if rest.starts_with('(') {
-                let e = matching(rest)?;
+                let e = crate::views::set_of_sets::thin(rest)?;
                 (name_of(&rest[1..e])? == z).then_some(e + 1)?
             } else {
                 rest.starts_with(&w).then_some(w.len())?

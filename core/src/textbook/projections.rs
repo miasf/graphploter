@@ -46,7 +46,7 @@ fn components(text: &str, sheet: &Sheet, depth: usize) -> Option<usize> {
 /// 添字 `1`・`(x)`・`(x,y)` の、残す成分の番号と、添字の長さ
 fn kept(text: &str) -> Option<(Vec<usize>, usize)> {
     let (list, len) = if text.starts_with('(') {
-        let end = matching(text)?;
+        let end = crate::views::set_of_sets::thin(text)?;
         (&text[1..end], end + 1)
     } else {
         let end = text.find(|c: char| !c.is_ascii_digit()).filter(|e| *e > 0)?;

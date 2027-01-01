@@ -883,7 +883,20 @@ impl<'a> Calc<'a> {
                         (1, 1..=3) => format!("{f}{}", "'".repeat(total as usize)),
                         (1, n) => format!("{f}^{{({n})}}"),
                         _ => {
-                            let letters: Vec<String> = at.iter().map(|a| self.latex(a)).collect();
+                            // 引数の場所の名前: 文字 x・関数の値 x(t) はその字、ほかの式 2x・1 なら x, y, z
+                            let place = |a: &Term| match a {
+                                Term::Sym(_) => match self.marks_in(a).next() {
+                                    Some((_, Kind::Fun { name, order, .. })) if order.iter().all(|o| *o == 0) => Some(super::show::name_latex(&name)),
+                                    Some(_) => None,
+                                    None => Some(self.latex(a)),
+                                },
+                                _ => None,
+                            };
+                            let letters: Vec<String> = match at.iter().map(place).collect::<Option<Vec<_>>>() {
+                                Some(v) if (1..v.len()).all(|k| !v[..k].contains(&v[k])) => v,
+                                _ if at.len() <= 3 => ["x", "y", "z"].iter().take(at.len()).map(|v| v.to_string()).collect(),
+                                _ => at.iter().map(|a| self.latex(a)).collect(),
+                            };
                             let by: String = order.iter().zip(&letters).map(|(o, l)| l.repeat(usize::from(*o))).collect();
                             format!("{f}_{{{by}}}")
                         }

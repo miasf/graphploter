@@ -608,7 +608,7 @@ pub(crate) fn chain(raw: &[f32], tol: f64) -> (Vec<Vec<P>>, Vec<P>) {
         let (kx, ky) = key(p);
         for dx in -1..=1 {
             for dy in -1..=1 {
-                if let Some(v) = grid.get(&(kx + dx, ky + dy)) {
+                if let Some(v) = grid.get(&(kx.saturating_add(dx), ky.saturating_add(dy))) {
                     if let Some(&i) = v.iter().find(|&&i| dist(nodes[i], p) <= tol) {
                         return i;
                     }

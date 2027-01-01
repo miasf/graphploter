@@ -205,6 +205,20 @@ fn ordinal_statements() {
     says(&s, "{omega} ^(2)+ {omega} *3+1", &["順序数 ω² + ω·3 + 1", "後続順序数", "最小の無限順序数"]);
 }
 
+/// 順序数の行をいくつ並べても、実数の条件と読まない（前は、1+ω≠ω+1 の行が自分を条件にして偽になった）
+#[test]
+fn ordinal_statements_side_by_side() {
+    let s = page(&["1+ {omega} ≠ {omega} +1", "1+ {omega} = {omega}", "{omega} *2= {omega} + {omega}", "2* {omega} = {omega}"]);
+    truths(&s, &[
+        ("1+ {omega} ≠ {omega} +1", true),
+        ("1+ {omega} = {omega}", true),
+        ("{omega} *2= {omega} + {omega}", true),
+        ("2* {omega} = {omega}", true),
+        ("1+ {omega} = {omega} +1", false),
+        ("2* {omega} = {omega} *2", false),
+    ]);
+}
+
 /// ω は、ふつうは数の文字: スライダー・座標・三角関数のある行は、今までのまま
 #[test]
 fn omega_as_a_number() {
