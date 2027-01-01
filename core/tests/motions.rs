@@ -119,3 +119,45 @@ fn alternating_rows_stay_properties() {
     let k = kind(&["D(au+bv,w)=a D(u,w)+b D(v,w)", "D(e_1,e_2)=1", "D(u,v)=-D(v,u)"]);
     assert!(k.contains("D の性質"), "{k}");
 }
+
+/// 決めた量の無い、関数の値だけの食い違いは、その関数への条件なので偽と言わない。決まった関数の積分の値は、自由な文字ではない
+#[test]
+fn equations_for_functions_are_not_false() {
+    for rows in [&["f'(x)=kf(x)", "f''(x)=kf(x)"][..], &["@div {vec_F} =f", "@div (g {vec_F} )= @grad g* {vec_F}"], &["@diff(x) u=f'(x)"], &["F(x)= @int(x)(((1)/(2+cos x)))", "F(2pi)-F(0)=((2pi)/(sqrt(3)))"]] {
+        let k = kind(rows);
+        assert!(!k.contains("（偽）"), "{rows:?}: {k}");
+    }
+}
+
+/// ほかの段の書き方: シュワルツ微分 {f,x}、固定する文字の添字、2 階の偏導関数が原点で食い違う関数
+#[test]
+fn other_readings_stay() {
+    let k = kind(&["f(x)=e^(x)", "⦃f,x⦄=-((1)/(2))"]);
+    assert!(k.contains("（真）") && !k.contains("ポアソン"), "{k}");
+    let k = kind(&["f(x,y)=x^(2)+y^(2)", "u(x,y)=x+y", "@falling(@diff(x) f(x,s-x),s) =4x-2s"]);
+    assert!(k.contains("（真）"), "{k}");
+    let k = kind(&["f(x,y)= @cases(((xy(x^(2)-y^(2)))/(x^(2)+y^(2))), ((x,y)≠(0,0)); 0, ((x,y)=(0,0)))", "f_(xy)=f_(yx)"]);
+    assert!(k.contains("（偽）"), "{k}");
+}
+
+/// (fg)'(x) の (x) は点。波括弧の中が数だけなら集合
+#[test]
+fn values_of_derivatives_of_groups() {
+    let k = kind(&["f(x)=-x sin ((x))", "g(x)=(-3x-3)^(3)", "(fg)'(x)=f'(x)g(x)+f(x)g'(x)"]);
+    assert!(k.contains("（真）"), "{k}");
+    let k = kind(&["f(x)=x^(3)+3x", "(f^(-1))'(4)=((1)/(f'(1)))"]);
+    assert!(k.contains("（真）"), "{k}");
+    let k = kind(&["A⋆B=(A∪B)∖(A∩B)", "⦃1,2⦄⋆⦃2,3⦄=⦃1,2⦄"]);
+    assert!(k.contains("（偽）"), "{k}");
+}
+
+/// 系の行・求める方程式の行は、図のまま。極座標の式のラプラシアンは、極座標の段
+#[test]
+fn systems_and_polar_rows_stay() {
+    for rows in [&["H(q,p)=(p^(2))/(2)+(q^(2))/(2)", "q'= @diff(p) H , p'=- @diff(q) H"], &["B=⟦0,1;2,0⟧", "@diff(t) {vec_u} =B {vec_u}"]] {
+        let k = kind(rows);
+        assert!(!k.contains("成り立"), "{rows:?}: {k}");
+    }
+    let k = kind(&["f(r,theta)=r^(3) cos(2 theta)+r", "@lap f=5r cos(2 theta)+((1)/(r))"]);
+    assert!(k.contains("（真）"), "{k}");
+}

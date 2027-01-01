@@ -329,6 +329,23 @@ impl<'a> Ring<'a> {
         Term::Sym(symbol)
     }
 
+    /// 場の値を決める条件 $f=\nabla\cdot\mathbf F$ を、逆向きに（いちばん高い導関数を $f$ で）入れた式
+    pub fn turned(&self, t: &Term) -> Option<Term> {
+        let rules: Vec<(String, usize, Vec<u8>, Term)> = self.rules.borrow().iter().filter(|r| r.order.iter().all(|o| *o == 0)).map(|r| (r.name.clone(), r.part, r.order.clone(), r.to.clone())).collect();
+        let mut now = t.clone();
+        for (name, part, order, to) in rules {
+            let top = symbols(&to).into_iter().filter_map(|s| self.jet_of(&s)).max_by_key(|j| (j.order.iter().sum::<u8>(), j.order.clone()))?.symbol;
+            let c = expanded(&diff(&to, &top).ok()?);
+            let rest = expanded(&crate::exact::diff::subst_checked(&to, &top, &Term::zero()).ok()?);
+            if c.is_zero() || [&c, &rest].iter().any(|t| symbols(t).contains(&top)) {
+                return None;
+            }
+            let value = mul(vec![sub(self.letter(&name, part, &order), rest), inverse(c)]);
+            now = expanded(&crate::exact::diff::subst_checked(&now, &top, &value).ok()?);
+        }
+        Some(now)
+    }
+
     /// 導関数。条件の行で決まるものは、書き直した式
     pub fn jet(&self, name: &str, part: usize, order: &[u8]) -> Option<Term> {
         let found = self.rules.borrow().iter().find(|r| r.name == name && r.part == part && r.order.iter().zip(order).all(|(a, b)| a <= b)).map(|r| (r.to.clone(), r.order.clone()));
@@ -421,7 +438,7 @@ impl<'a> Ring<'a> {
 
     /// まだ積分の残る式か（文字の値で 0 でないとは言えない）
     pub fn unsummed(&self, t: &Term) -> bool {
-        symbols(t).iter().any(|s| self.kernel_of(s).is_some())
+        symbols(t).iter().any(|s| self.kernel_of(s).is_some() || self.outer_of(s).is_some_and(|o| self.primitives.borrow().iter().any(|p| p.0 == o.name && !symbols(&p.2).iter().any(|s| self.outer_of(s).is_some() || self.jet_of(s).is_some()))))
     }
 
     /// 端の同じ積分の 1 次式を 1 つの積分にまとめ、中身が 0 なら消す

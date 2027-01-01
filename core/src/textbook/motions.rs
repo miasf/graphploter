@@ -184,7 +184,17 @@ fn primed(text: &str, by: &str) -> Option<String> {
             return None;
         }
         let after = s.after_primes(end);
-        let new = format!("{}(@diff({},{}) {}) {}", s.until(k), written(by), after - end - 1, s.chars(s.start(k), s.end(end)), s.from(after));
+        // (fg)'(x) の (x) は、掛け算でなく値を見る点
+        let rest = if s.tok(after) == Some(&Tok::LParen) {
+            let close = s.close(after)?;
+            if unwritten(s.chars(s.end(after), s.start(close)).trim()) != by {
+                return None;
+            }
+            close + 1
+        } else {
+            after
+        };
+        let new = format!("{}(@diff({},{}) {}) {}", s.until(k), written(by), after - end - 1, s.chars(s.start(k), s.end(end)), s.from(rest));
         if new.len() > 20_000 {
             return None;
         }
@@ -215,7 +225,7 @@ fn indexed(text: &str, lines: &[String]) -> bool {
     let Some(s) = Scan::new(text) else { return true };
     let rows: Vec<(String, Vec<String>, String)> = lines.iter().filter_map(|l| definition(l.trim())).collect();
     (0..s.len_tokens()).any(|k| match (s.tok(k), s.tok(k + 1), s.tok(k + 3), s.tok(k + 4)) {
-        (Some(Tok::Var(n)), Some(Tok::Sub), Some(Tok::Var(a)), Some(Tok::RParen)) => matches!(a.as_str(), "n" | "m" | "k" | "N") || rows.iter().any(|d| d.0 == *a || d.0 == *n && d.1.contains(a)),
+        (Some(Tok::Var(n)), Some(Tok::Sub), Some(Tok::Var(a)), Some(Tok::RParen)) => matches!(a.as_str(), "n" | "m" | "k" | "N" | "t") || rows.iter().any(|d| d.0 == *a || d.0 == *n && d.1.contains(a)),
         _ => false,
     })
 }
@@ -367,14 +377,22 @@ fn called(texts: &[&str], inner: &dyn Fn(&str) -> bool) -> Vec<String> {
 
 /// 集合の波括弧でなく、ポアソン括弧か
 fn brackets(own: &str, sheet: &Sheet) -> bool {
-    if !own.contains('⦃') || own.contains(['∣', '∈', '⊆', '⊂', '∪', '∩', '∅', '|']) {
+    if !own.contains('⦃') || own.contains(['⋆', '∘', '∖', '×', '∣', '∈', '⊆', '⊂', '∪', '∩', '∅', '|']) {
         return false;
     }
     // {f,g}=∂f/∂q… の行があれば、その括弧
     let defined = sheet.lines.iter().any(|l| l.trim() != own && l.trim().starts_with('⦃') && l.contains("@diff("));
+    // f(x)=… の {f,x} は、シュワルツ微分
+    let pairs: Vec<Vec<String>> = Scan::new(own).map(|s| (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Sym('⦃'))).filter_map(|k| Some(s.arguments(k, s.close(k)?).iter().map(|a| unwritten(a.trim())).collect())).collect()).unwrap_or_default();
+    if sheet.lines.iter().filter_map(|l| definition(l.trim())).any(|d| pairs.iter().any(|p| matches!((p.as_slice(), d.1.as_slice()), ([f, x], [a]) if *f == d.0 && x == a))) {
+        return false;
+    }
     let pairs_only = |t: &str| {
         let Some(s) = Scan::new(t) else { return false };
-        (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Sym('⦃'))).all(|k| s.close(k).is_some_and(|e| s.arguments(k, e).len() == 2))
+        (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Sym('⦃'))).all(|k| s.close(k).is_some_and(|e| {
+            let inside = s.arguments(k, e);
+            inside.len() == 2 && inside.iter().all(|a| !names(a).is_empty())
+        }))
     };
     if !pairs_only(own) {
         return false;
@@ -469,6 +487,10 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(t) = swapped(line, sheet) {
         return Ok(Some(t));
     }
+    let own = names(line);
+    if sheet.lines.iter().filter(|l| l.contains('→')).filter_map(|l| l.split_once(':')).any(|(h, _)| own.contains(&unwritten(h.trim()))) {
+        return Ok(None);
+    }
     Ok(crate::expand::isolated(|| told(line, sheet, notes, false)))
 }
 
@@ -522,7 +544,9 @@ fn curve_claim(line: &str, sheet: &Sheet) -> bool {
         return true;
     }
     let hit: Vec<(String, Vec<String>, String)> = sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line).filter_map(definition).filter(|d| own.contains(&d.0) && names(&d.2).iter().any(|n| n == "t")).collect();
-    hit.len() > 1 && hit.iter().any(|d| !COORDINATES.contains(&d.0.as_str())) && !line.contains('⦃')
+    // 定数の文字の無い f(t)=g(t) は、t を求める方程式
+    let constants = hit.iter().any(|d| names(&d.2).iter().any(|n| !COORDINATES.contains(&n.as_str())));
+    hit.len() > 1 && constants && hit.iter().any(|d| !COORDINATES.contains(&d.0.as_str())) && !line.contains('⦃')
 }
 
 /// 決めていない定数の残る関数の値 $T(0)=T_0$・$N(\frac{\ln2}\lambda)=\frac{N_0}2$・$u(x,0)=\phi(x)$ と、導関数で決めた量の 2 つ目の行 $W(x)=e^{2x}$
@@ -548,7 +572,7 @@ fn value_claim(line: &str, sheet: &Sheet) -> bool {
     if graph && !names(line).iter().any(|n| n == "x") && s.uses("y").all(|k| s.tok(k + 1) == Some(&Tok::LParen)) && s.uses("y").next().is_some() {
         return true;
     }
-    sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line).filter_map(definition).filter(|d| !d.1.is_empty()).any(|d| {
+    sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line).filter_map(definition).filter(|d| d.1.iter().any(|a| COORDINATES.contains(&a.as_str()) || matches!(a.as_str(), "r" | "s" | "theta" | "n"))).any(|d| {
         let marked = d.2.contains('\'') || d.2.contains("@diff(");
         // T_a は関数 T の名前を使うが、別の定数
         let open = names(&d.2).iter().any(|n| !d.1.contains(n) && !COORDINATES.contains(&n.as_str()) && (free(n) || *n == d.0));
@@ -749,7 +773,7 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     let defined = |n: &str| reached.iter().any(|&k| heads[k].as_ref().is_some_and(|d| d.0 == n));
     let text_of = |k: usize| lines[k].as_str();
     let everything: Vec<&str> = claims.iter().map(String::as_str).chain(reached.iter().map(|&k| text_of(k))).collect();
-    if everything.iter().any(|t| t.contains("@sum") || t.contains("@lim") || t.contains("@intset")) {
+    if everything.iter().any(|t| ["@sum", "@lim", "@intset", "@falling", "@restrict"].iter().any(|w| t.contains(w))) {
         return None;
     }
 
@@ -801,6 +825,11 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
                 }).collect::<Vec<_>>()
             }).collect();
             if !poisson && !radial && by.iter().any(|v| v == "x") && by.iter().any(|v| v == "y") && !everything.iter().any(|t| t.contains('\'')) && !by.iter().any(|v| v == "t") {
+                return None;
+            }
+            // ∂_t(e^{-t}sin x)=∂_x^2(e^{-t}sin x) の x は、t の関数ではない
+            let still = |v: &str| by.iter().any(|b| b == v) && !everything.iter().any(|t| moving(t, "t").iter().any(|n| n == v));
+            if !poisson && !radial && by.iter().any(|v| v == "t") && ["x", "y", "z"].iter().any(|v| still(v)) && !everything.iter().any(|t| t.contains('\'')) && slots.is_empty() {
                 return None;
             }
             let bare_primes: Vec<String> = everything.iter().flat_map(|t| moving(t, "#")).collect();
@@ -934,6 +963,9 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             unread |= !range(t, &mut assume);
             continue;
         }
+        if t.contains("@cases(") && definition(t).is_none() {
+            return None;
+        }
         match definition(t) {
             Some(d) if !given.iter().any(|g| g.0 == d.0) && !sheet.params.contains_key(&d.0) && !ring.axes.contains(&d.0) => given.push(d),
             _ => match split(t, |c| matches!(c, '∧' | ',')).into_iter().map(|p| sides(bare(p)).map(|_| bare(p).to_string())).collect::<Option<Vec<_>>>() {
@@ -1065,6 +1097,19 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             return None;
         }
     }
+    // 式で決めた関数だけの等式は、ほかの段
+    if ask.alone && !ask.space && !given.is_empty() && ring.scalars.is_empty() && ring.vectors.is_empty() && ring.open.is_empty() && ring.hidden.iter().all(|h| h.0.starts_with('#')) {
+        return None;
+    }
+    // 正準方程式を並べた系の行 q'=∂H/∂p, p'=-∂H/∂q
+    let set = |n: &String| given.iter().any(|g| g.0 == *n);
+    if targets.len() > 1 && !poisson && mode == Mode::Motion && targets.iter().all(|t| sides(t).and_then(|c| derivative_of(&c.left)).is_some_and(|n| !set(&n))) {
+        return None;
+    }
+    // 極座標の式 f(r,θ)=… の Δf
+    if mode == Mode::Space && given.iter().any(|g| g.1.iter().any(|a| !COORDINATES.contains(&a.as_str())) && own_names(&targets).contains(&g.0) && g.1.len() > 1) {
+        return None;
+    }
     // 自分で決めた作用素 D(p)=p' は、ほかの段
     if given.iter().any(|g| !g.1.is_empty() && Scan::new(&g.2).is_some_and(|s| g.1.iter().any(|a| s.uses(a).any(|k| s.tok(k + 1) == Some(&Tok::Prime)) || g.2.contains(&format!(") {a}")) && g.2.contains("@diff(") && !COORDINATES.contains(&a.as_str())))) {
         return None;
@@ -1156,6 +1201,8 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     let mut open = false;
     let mut seen: Vec<String> = Vec::new();
     let mut rooted = false;
+    // 左 − 右 に、導関数が残らないか
+    let mut valued = true;
     // 左 − 右 が、動く文字によらない定数か
     let mut settled = true;
     for t in &targets {
@@ -1183,6 +1230,7 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
                     found = Zero::Always(false);
                 }
             }
+            valued &= symbols(&ring.turned(&plain).unwrap_or_else(|| plain.clone())).iter().filter_map(|s| ring.jet_of(s)).all(|j| j.order.iter().all(|o| *o == 0));
             settled &= !matches!(found, Zero::Never(..)) || symbols(&plain).iter().filter(|s| ring.jet_of(s).is_some()).all(|s| ring.partial(&plain, s).is_some_and(|d| vanish::vanishes(&d)));
             match found {
                 Zero::Always(_) => {}
@@ -1220,16 +1268,18 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     // |r|=R の下の r·r'=R: 左 − 右 が定数だけなら、r の選び方によらない
     let constant_gap = settled && mode == Mode::Motion && !ring.vectors.is_empty();
     if broken.is_some() && plain_number && (!poisson && only_constants && !line.contains('\'') && !line.contains("@diff(") || poisson && !ring.hidden.is_empty()) {
-        let mut on: Vec<String> = if poisson { ring.hidden.iter().map(|h| crate::expand::screen_name(&h.0)).collect() } else { seen.iter().map(|n| crate::expand::screen_name(n)).collect() };
+        let mut on: Vec<String> = if poisson { ring.hidden.iter().map(|h| letter_name(&h.0)).collect() } else { seen.iter().map(|n| letter_name(n)).collect() };
         on.sort();
         on.dedup();
         return Some(Verdict { broken: None, unknown: Some(format!("{} への条件です。どの値でも成り立つ等式ではなく、この等式を満たすものだけで成り立ちます", on.join("・"))), note: told, general: false, gaps: Vec::new() });
     }
     match &broken {
         None if open => return None,
+        // f'=kf の下の f''=kf、∇·F=f の下の ∇·(gF)=∇g·F: 決めた量が無く、左 − 右 に関数の値だけが残る行は、それが 0 になる関数への条件
+        Some(_) if given.is_empty() && !conditions.is_empty() && !ask.space && !poisson && before.is_empty() && !ring.relates() && (mode == Mode::Motion && !composite || mode == Mode::Space && valued) => return None,
         Some(_) if mode == Mode::Space && before.is_empty() && !ask.space && !poisson && law(&targets, &given, &conditions, &ring, &parse, unread) => {
             // ∇ の無い u_y=-v_x は、ほかの段も読む
-            return claims.iter().any(|c| space(c)).then(|| Verdict { broken: None, unknown: Some("真か偽か、この一覧では決められません（上の行からは出ない、場を決める方程式です。下の行の計算では、条件として使います）".into()), note: String::new(), general: false, gaps: Vec::new() });
+            return (claims.iter().any(|c| space(c)) && (given.is_empty() || given.iter().any(|g| own_names(&targets).contains(&g.0)))).then(|| Verdict { broken: None, unknown: Some("真か偽か、この一覧では決められません（上の行からは出ない、場を決める方程式です。下の行の計算では、条件として使います）".into()), note: String::new(), general: false, gaps: Vec::new() });
         }
         // 場の条件は、満たす場を実際に作って確かめる
         Some(_) if mode == Mode::Space && !conditions.is_empty() && (unread || !ring.evolves() || ring.tangled()) => {
@@ -1245,6 +1295,8 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             let (laws, own) = (gaps(&conditions)?, gaps(&targets)?);
             broken = Some(super::polynomial_fields::counterexample(&plain, &laws, &own, sheet.params)?);
         }
+        // (y^2)'=2xy' は、y を決める微分方程式
+        Some(_) if ask.alone && !ask.space && (targets.iter().any(|t| solved_for(t)) || mode == Mode::Motion && !radial && !constants && ring.scalars.len() == 1 && ring.vectors.is_empty() && ring.open.is_empty()) => return None,
         Some(_) if unread || ring.tangled() && !(ring.relates() && constant_gap) => return None,
         // 行に無い文字 λ のある ∇f=λ∇g は、λ と点を求める方程式
         Some(_) if !ask.space && !poisson && stray(&targets, &given, &conditions, &ring, sheet) => return None,
@@ -1295,7 +1347,27 @@ fn law(targets: &[String], given: &[(String, Vec<String>, String)], conditions: 
         return !conditions.is_empty() && !unread && sides.iter().all(|e| plain.eval(e).is_some_and(|v| !ring.rewrites(&plain, &v)));
     }
     let known: Vec<String> = given.iter().flat_map(|g| names(&g.2).into_iter().chain([g.0.clone()])).chain(conditions.iter().flat_map(|c| names(c))).collect();
+    if !own_names(targets).iter().any(|n| known.contains(n)) {
+        return true;
+    }
     own_names(targets).iter().any(|n| !known.contains(n) && (ring.scalars.contains(n) || ring.vectors.contains(n)))
+}
+
+/// 導関数 1 つだけの辺 $u_x$・$x'$・$\dot{\mathbf u}$ の、関数の名前
+fn derivative_of(side: &str) -> Option<String> {
+    let s = Scan::new(bare(side.trim()))?;
+    let mut k = 0;
+    while matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") {
+        k = s.close(k + 1)? + 1;
+    }
+    let Some(Tok::Var(n)) = s.tok(k) else { return None };
+    let end = s.after_primes(k);
+    ((k > 0 || end > k + 1) && (end == s.len_tokens() || s.close(end) == Some(s.len_tokens() - 1))).then(|| n.clone())
+}
+
+/// 片側が、もう片側に無い関数の導関数 1 つだけの等式か（$u_x=f'(x)$ は u を求める方程式）
+fn solved_for(t: &str) -> bool {
+    sides(t).is_some_and(|c| [(&c.left, &c.right), (&c.right, &c.left)].iter().any(|(a, b)| derivative_of(a).is_some_and(|n| !names(b).contains(&n))))
 }
 
 /// 続けて偏微分した回数のいちばん大きいもの
@@ -1377,6 +1449,10 @@ fn deep(targets: &[String], given: &[(String, Vec<String>, String)], ring: &Ring
     // 動き方を決める行の無い関数 y の y'+P(x)y=Q(x) は、y を求める方程式
     let sought = targets.iter().any(|t| Scan::new(t).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(n)) if (ring.scalars.contains(n) || ring.vectors.contains(n) && !ring.relates()) && ring.solved_order(n).is_none() && !given.iter().any(|g| names(&g.2).contains(n)) && s.tok(k + 1) == Some(&Tok::Prime)))));
     let of_given = |t: &str| Scan::new(t).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(n)) if given.iter().any(|g| g.0 == *n) && (s.tok(k + 1) == Some(&Tok::Prime) || k > 0 && s.tok(k - 1) == Some(&Tok::RParen) && t.contains("@diff(")))));
+    // 動き方を決める行の無い u の du/dt=Bu
+    if targets.iter().any(|t| sides(t).is_some_and(|c| [&c.left, &c.right].iter().filter_map(|s| derivative_of(s)).any(|n| ring.vectors.contains(&n) && !ring.relates() && ring.solved_order(&n).is_none() && !given.iter().any(|g| g.0 == n || names(&g.2).contains(&n))))) {
+        return false;
+    }
     // q'=p と並べた p'=-q（系の行）
     let system = sought && targets.len() > 1 && targets.iter().all(|t| sides(t).is_some_and(|c| Scan::new(&c.left).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(_))) && s.tok(1) == Some(&Tok::Prime) && s.after_primes(0) == s.len_tokens())));
     if system {
@@ -1412,6 +1488,11 @@ fn shown(ring: &Ring, n: &str) -> String {
 /// 計算の間だけの名前を、書いた文字に戻す
 fn typed_name(t: &str) -> String {
     t.replace(WAVE, "ψ").replace(FIELD_PHI, "φ").replace(POWER, "n")
+}
+
+/// 添字を 1 つの名前にした文字 T_a も、書いた形で
+fn letter_name(n: &str) -> String {
+    if n.contains(SUB) { face(n).replace(SUB, "_") } else { face(n) }
 }
 
 /// 反例に書く文字
