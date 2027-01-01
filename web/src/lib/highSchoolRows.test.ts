@@ -11,7 +11,7 @@ import { premiseRowsFor } from './views/premiseRows.ts'
 
 const file = join(dirname(fileURLToPath(import.meta.url)), '../../../core/tests/data/high_school.tsv')
 /** 値だけの行 a=2（スライダー） */
-const VALUE = /^(?:[a-zA-Z](?:_\d+)?|\{?[a-z]{2,6}\}?)=-?[0-9.]+$/
+const VALUE = /^(?:[a-zA-Z](?:_\d+)?|\{[a-z]{2,6}\}|theta|phi)=-?[0-9.]+$/
 const tight = (s: string) => s.replace(/\s/g, '')
 /** 定義として渡る行（数列・集合・点・名前を付けた文も） */
 const defines = (s: string) => sequenceDefinitionName(s) !== null || functionDefinitionName(s) !== null || /^(?:[A-Za-z]|\{\w+\})(?:\([^()]*\))?(?:=|⇔)/.test(tight(s))

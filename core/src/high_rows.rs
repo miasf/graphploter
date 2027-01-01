@@ -23,6 +23,7 @@ mod inline;
 mod numbered_curves;
 mod poles;
 mod ranges;
+pub(crate) use ranges::range_set;
 mod same_sides;
 mod volumes;
 

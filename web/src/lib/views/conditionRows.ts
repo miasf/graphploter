@@ -91,7 +91,7 @@ const settledIn = (rows: (string | null)[], values: ReadonlySet<string>) => {
 }
 
 /** スライダーの行 a=2・a_1=3 */
-const VALUE = /^(?:[A-Za-z]|\{\w+\}|[a-z]{2,7})(?:_\d+)?=-?[\d.]+$/
+const VALUE = /^(?:[A-Za-z]|\{\w+\}|theta|phi)(?:_\d+)?=-?[\d.]+$/
 
 /** ほかの行の条件になりうる行か（決めていない文字・関数のある等式・不等式） */
 export const mayCondition = (source: string) => {
@@ -148,6 +148,8 @@ export function conditionRowsFor(rows: (string | null)[], at: number, values: Re
       const law = o.functions.length > 0
       // 一般項も漸化式も無い数列 a の、階差の行 b_n=a_{n+1}-a_n
       const loose = o.terms.some((n) => /^[a-z]$/.test(n) && !rows.some((q) => q !== null && new RegExp(`^${n}_\\([^()]*\\)=`).test(tight(q))))
+      // 初項の無い漸化式 a_{n+1}=2a_n+1
+      const unstarted = /_\([nkm]\+\d+\)/.test(s) && !/[∧∨⇒⇔<>]/.test(s) && o.terms.length === 1 && !rows.some((q) => q !== null && new RegExp(`^${o.terms[0]}_\\(?\\d+\\)?=`).test(tight(q)))
       // 座標が指数だけにある a^x+a^{-x}=3
       const exponents = (t: string) => /\^\([^()]*[xyz]/.test(t) && !/[xyz]/.test(t.replace(/\^\([^()]*\)/g, ''))
       const capitals = o.letters.some((n) => /^[A-Z]$/.test(n))
@@ -156,6 +158,7 @@ export function conditionRowsFor(rows: (string | null)[], at: number, values: Re
       const kind =
         law ||
         (!defines && sequence && o.terms.length > 0 && /_\([nkm]/.test(s + tight(own)) && (loose || [...first.letters, ...o.letters].some((n) => !/^[ijklmnN]$/.test(n)))) ||
+        (!defines && sequence && unstarted) ||
         (!defines && identity && !ownLaw) ||
         (!defines && !plain && exponents(s) && exponents(tight(own))) ||
         (!defines && plain && o.terms.length === 0 && trigonometric.test(r)) ||

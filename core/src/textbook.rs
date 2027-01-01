@@ -71,6 +71,7 @@
 //! | [`claim_lists`] | 所属と包含をコンマで並べた $2\in A,\ 4\notin A$（「かつ」の文） |
 //! | [`index_bounds`] | 番号を動く上限・下限の等式 $\sup_{n\in\mathbb N}a_n=1$・$\sup_na_n=1$（集合の形に） |
 //! | [`function_conditions`] | 式を決めていない関数の等式を条件にした主張: $f(x+y)=f(x)+f(y)$ の下の $f(0)=0$、$P(x)=(x-a)Q(x)+R$ の下の $P(a)=R$ |
+//! | [`angle_letters`] | 三角関数の外に出る角: 範囲の条件の下の角の和の等式 $\alpha+\beta=\frac{3\pi}4$、$0<\theta<\pi$ の下の $\sin\theta>0$ |
 //! | [`angle_ranges`] | 象限の条件のある三角関数の値: $\sin\theta=\frac35,\ \frac\pi2<\theta<\pi$ の下の $\cos\theta=-\frac45$ |
 //! | [`exponent_equations`] | 指数・対数の等式を条件にした等式: $2^a=5^b=10$ の下の $\frac1a+\frac1b=1$ |
 //! | [`sequence_letters`] | 初項・公差などの文字を決めていない数列の等式: $a_n=a+(n-1)d$ の下の $a_{n+1}-a_n=d$・$\sum_{k=1}^na_k$ |
@@ -224,6 +225,7 @@ mod map_values;
 mod map_words;
 pub(crate) mod named_subscripts;
 mod angle_ranges;
+pub(crate) mod angle_letters;
 pub(crate) mod coefficients;
 pub(crate) mod exponent_equations;
 pub(crate) mod function_conditions;

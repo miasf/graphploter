@@ -572,7 +572,9 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
         let vals: Vec<Value> = l.gap.p.letters().iter().filter_map(|n| table.get(n)).collect();
         vals.iter().all(|v| v.k == 0) || vals.iter().any(|v| !l.vars.iter().any(|x| v.at.0 == Poly::var(x))) || vals.iter().any(|v| v.f != vals[0].f)
     });
-    if !functional {
+    // 定積分の値だけの条件 $\int_0^4f(x)dx=6$
+    let totals = world.laws.is_empty() && world.facts.iter().any(|g| g.p.letters().iter().any(|n| table.get(n).is_some_and(|v| v.k < 0)));
+    if !functional && !totals {
         return None;
     }
     // 式を決めた関数だけなら、今までの道
@@ -583,7 +585,7 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     // 係数の文字が残る f(x)=ax+b に値の条件 f(1)=3 があるか、同じ f(x)=… をもう一度書いた行は、ここで
     let open = world.laws.iter().any(|l| l.gap.p.letters().iter().any(|n| !n.starts_with('#') && n != "pi" && !l.vars.contains(n)));
     let again = head.is_some();
-    if world.laws.is_empty() || names.iter().all(defined) && !(open && (!world.facts.is_empty() || again)) {
+    if world.laws.is_empty() && !totals || names.iter().all(defined) && !(open && (!world.facts.is_empty() || again)) {
         return None;
     }
     let parts = split(body, |c| c == '∨');
@@ -593,7 +595,7 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     if any.iter().any(|g| g.p.is_zero()) {
         return None;
     }
-    let kind = world.decide(&Claim { any, sets, defines: head.is_some() }, &names, body)?;
+    let kind = world.decide(&Claim { any, sets: sets || totals, defines: head.is_some() }, &names, body)?;
     Some(answer(Answer { kind, latex: String::new() }))
 }
 
@@ -603,6 +605,11 @@ fn single_value(t: &str) -> bool {
         let open = s.after_primes(0);
         matches!(s.tok(0), Some(Tok::Var(n)) if NAMES.contains(&n.as_str())) && s.tok(open) == Some(&Tok::LParen) && s.close(open).is_some_and(|e| e + 1 == s.len_tokens())
     })
+}
+
+/// 積分の端が動く条件の等式があるか
+fn written_integral(laws: &[Law], t: &Table) -> bool {
+    laws.iter().any(|l| l.gap.p.letters().iter().filter_map(|n| t.get(n)).any(|v| v.k < 0 && l.vars.iter().any(|x| t.has(&v.at.0, x))))
 }
 
 impl World<'_> {
@@ -688,6 +695,11 @@ impl World<'_> {
                 v.at.0.letters().into_iter().filter(|n| index(n).is_none()).for_each(|n| offer(Frac::of(Poly::var(&n))));
                 offer(Frac(v.at.0.scale(&(Rat::ONE / rat(2))), v.at.1.clone()));
             }
+            // 積分の端の文字 $\int_a^xf$ の a
+            for l in &self.laws {
+                let still = |n: &String| index(n).is_none() && n != "pi" && !l.vars.contains(n);
+                l.gap.p.letters().iter().filter_map(|n| t.get(n)).filter(|v| v.k < 0).flat_map(|v| v.at.0.letters()).filter(still).for_each(|n| offer(Frac::of(Poly::var(&n))));
+            }
             for (l, guard) in self.laws.iter().zip(&guarded) {
                 let positive = |f: &Frac| !guard || [&f.0, &f.1].iter().all(|p| p.0.len() == 1 && p.0.values().all(|c| *c > Rat::ZERO));
                 let mut ways: Vec<Vec<Frac>> = Vec::new();
@@ -764,6 +776,10 @@ impl World<'_> {
             low = low.min(v.k);
             high = high.max(v.k);
         });
+        // $\int_0^xf(t)dt=x^2+x$ は、微分して f の等式に
+        if written_integral(&self.laws, t) {
+            high += 1;
+        }
         let written = self.laws.clone();
         self.extend(low, high);
         let (mut list, below) = self.instances(&claim.any);

@@ -324,6 +324,7 @@ pub(super) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     }
     // 途中の記録（注・種類の文）は、答えが出たときだけ替える
     let found = crate::expand::isolated(|| if claim_like(&claim) { judged(&claim, &letters, &given, again) } else { value(&claim, &letters, &given, params) });
+    let found = found.and_then(|k| firm(k, source, &letters, &given, params, again));
     let Some(text) = found.or_else(|| kind_within(&kind(), &given)) else { return old };
     said(text)
 }
@@ -352,6 +353,44 @@ fn possible(letters: &[String], given: &[Span], params: &Params, again: &dyn Fn(
     crate::expand::isolated(|| again(&format!("{head}{}", links.join("∧"))).ok().and_then(|_| crate::expand::kind_label())).is_some_and(|k| k.starts_with("成り立つ（真）"))
 }
 
+/// 範囲の行が決める、文字 `n` の集合。θ・φ は図の変数なので、ここでだけ文字と読む
+pub(crate) fn range_set(row: &str, n: &str, params: &Params) -> Option<String> {
+    const STAND: &str = "{kappa}";
+    if !row.contains(n) || row.contains("kappa") {
+        return None;
+    }
+    let text = row.replace(&format!("{{{n}}}"), STAND).replace(n, STAND);
+    let found = spans(&text, params)?;
+    if found.iter().any(|g| g.linked.is_some() || g.only_told || g.real_part || g.letter != "kappa") {
+        return None;
+    }
+    let sets: Vec<String> = found.iter().map(Span::set).collect();
+    Some(if let [one] = sets.as_slice() { one.clone() } else { sets.iter().map(|s| format!("({s})")).collect::<Vec<_>>().join("∩") })
+}
+
+/// 範囲でない条件が上の行にあるときの「偽」は、範囲の中のどの値でも成り立たない等式だけ
+fn firm(kind: String, source: &str, letters: &[String], given: &[Span], params: &Params, again: &dyn Fn(&str) -> Drawn) -> Option<String> {
+    if !kind.starts_with("成り立たない（偽）") || !conditioned(source, letters, params, again) {
+        return Some(kind);
+    }
+    let (l, r) = source.split_once('=').filter(|(l, r)| !r.contains('=') && !l.ends_with(['<', '>', '≠']))?;
+    crate::expand::isolated(|| judged(&format!("{l}≠{r}"), letters, given, again)).filter(|k| k.starts_with("成り立つ（真）"))?;
+    let text = given.iter().map(|g| g.text.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("、");
+    Some(format!("成り立たない（偽）。条件 {text} を満たすどの値でも、両辺は等しくなりません"))
+}
+
+/// 上の行に、範囲でない条件 $\tan\alpha=2$ があるか（どの値でも成り立つ等式は、条件でない）。あれば、範囲だけを見た「偽」は言わない
+fn conditioned(source: &str, letters: &[String], params: &Params, again: &dyn Fn(&str) -> Drawn) -> bool {
+    let lines = crate::expand::current_defs();
+    let lines = lines.views.lines();
+    let end = lines.iter().position(|l| l.trim() == source.trim()).unwrap_or(lines.len());
+    lines[..end].iter().map(|l| l.trim()).filter(|l| l.contains('=') && !l.contains(['⦃', '⟦', '⇒', '⇔', '@', '\'']) && crate::generic::left_name(l).is_none() && spans(l, params).is_none()).any(|l| {
+        let Some(own) = free(l, params).filter(|v| v.iter().any(|n| letters.contains(n))) else { return false };
+        let heads: String = own.iter().map(|v| format!("@forall({}∈ℝ) ", crate::views::written(v))).collect();
+        !crate::expand::isolated(|| again(&format!("{heads}{l}")).ok().and_then(|_| crate::expand::kind_label())).is_some_and(|k| k.starts_with("成り立つ（真）"))
+    })
+}
+
 /// 範囲の行 $\varepsilon>0$ のある文字を使う $\exists\delta>0,\ \delta<\varepsilon$: どの ε でも成り立つか
 fn over_ranges(source: &str, params: &Params, again: &dyn Fn(&str) -> Drawn) -> Option<String> {
     let mut given: Vec<Span> = others(source).iter().filter_map(|l| spans(l, params)).flatten().collect();
@@ -360,7 +399,7 @@ fn over_ranges(source: &str, params: &Params, again: &dyn Fn(&str) -> Drawn) -> 
     if given.is_empty() || letters.iter().any(|v| !given.iter().any(|g| g.letters().contains(v))) || !possible(&letters, &given, params, again) {
         return None;
     }
-    crate::expand::isolated(|| judged(source, &letters, &given, again))
+    crate::expand::isolated(|| judged(source, &letters, &given, again)).and_then(|k| firm(k, source, &letters, &given, params, again))
 }
 
 /// 決まらなかった $\forall r\in\mathbb R,\ \lvert r\rvert<1\Rightarrow\dots$ を、範囲を動く $\forall r\in(-1,1)$ の文に

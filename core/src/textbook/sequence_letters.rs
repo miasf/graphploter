@@ -50,6 +50,8 @@ enum Rule {
     Plain(String, Expr),
     /// 漸化式 `a_(n+1)=…a_(n)…` の両辺と番号の文字、始めの項
     Step { var: String, sides: (Expr, Expr), starts: Vec<(i64, Expr)>, order: i64, low: i64 },
+    /// 始めの項の足りない漸化式
+    Loose { var: String, sides: (Expr, Expr), order: i64, low: i64 },
 }
 
 /// 和 $\sum_{k=lo}^{n+c}$
@@ -70,6 +72,8 @@ struct Reader<'a> {
     bases: RefCell<Vec<Frac>>,
     sums: RefCell<Vec<Sum>>,
     depth: std::cell::Cell<u32>,
+    /// 漸化式で減らすときの、残す項の始めの番号（$n+c$ の c か、番号そのもの）
+    floor: std::cell::Cell<i64>,
 }
 
 impl Reader<'_> {
@@ -170,7 +174,7 @@ impl Reader<'_> {
                 self.depth.set(self.depth.get() - 1);
                 out
             }
-            Some((_, Rule::Step { .. })) => None,
+            Some((_, Rule::Step { var, sides, order, low, .. } | Rule::Loose { var, sides, order, low })) => self.lowered(name, at, var, sides, *order, *low),
             None => {
                 if let Some(k) = whole(at) {
                     return Some(Frac::of(Poly::var(&format!("#a{name}@{k}"))));
@@ -179,6 +183,37 @@ impl Reader<'_> {
                 Some(Frac::of(Poly::var(&format!("#a{name}+{k}"))))
             }
         }
+    }
+}
+
+impl Reader<'_> {
+    /// 漸化式 $a_{n+1}=2a_n+1$ で、始めの `order` 個の項の式に減らした項
+    fn lowered(&self, name: &str, at: &Frac, var: &str, sides: &(Expr, Expr), order: i64, low: i64) -> Option<Frac> {
+        let (k, text) = match whole(at) {
+            Some(k) => (k, format!("#a{name}@{k}")),
+            None => {
+                let k = whole(&at.sub(&Frac::of(Poly::var(&self.n)))?)?;
+                (k, format!("#a{name}+{k}"))
+            }
+        };
+        let above = k - self.floor.get();
+        if (0..order).contains(&above) {
+            return Some(Frac::of(Poly::var(&text)));
+        }
+        if !(0..=8).contains(&above) || self.depth.get() > 24 {
+            return None;
+        }
+        // いちばん後の項について解く
+        const TOP: &str = "#top";
+        let high = low + order;
+        let marked = |e: &Expr| e.rewrite(&|x| term_of(x).filter(|(_, i)| offset(i, var) == Some(high)).map(|_| Expr::Var(TOP.into())));
+        let env = [(var.to_string(), at.sub(&num(high))?), (TOP.to_string(), Frac::of(Poly::var(TOP)))];
+        self.depth.set(self.depth.get() + 1);
+        let gap = (|| self.read(&marked(&sides.0), &env)?.sub(&self.read(&marked(&sides.1), &env)?))();
+        self.depth.set(self.depth.get() - 1);
+        let parts = super::coefficients::by_degree(&gap?.0, TOP);
+        let [rest, by] = parts.as_slice() else { return None };
+        Frac::of(rest.clone()).neg().div(&Frac::of(by.clone()))
     }
 }
 
@@ -266,9 +301,8 @@ fn rules(lines: &[&str]) -> Vec<(String, Rule)> {
             let (m, Expr::Num(k)) = term_of(a)? else { return None };
             (m == name && terms(b).is_empty()).then(|| (k as i64, b.clone()))
         }).collect();
-        if starts.len() as i64 == high - low {
-            out.push((name, Rule::Step { var: n, sides: (l.clone(), r.clone()), starts, order: high - low, low: *low }));
-        }
+        let (var, sides, order, low) = (n, (l.clone(), r.clone()), high - low, *low);
+        out.push((name, if starts.len() as i64 == order { Rule::Step { var, sides, starts, order, low } } else { Rule::Loose { var, sides, order, low } }));
     }
     out
 }
@@ -314,7 +348,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if !names.iter().any(|m| rules.iter().any(|r| r.0 == *m)) {
         return None;
     }
-    let reader = Reader { sheet, rules: &rules, n: n.clone(), bases: RefCell::new(Vec::new()), sums: RefCell::new(Vec::new()), depth: Default::default() };
+    let reader = Reader { sheet, rules: &rules, n: n.clone(), bases: RefCell::new(Vec::new()), sums: RefCell::new(Vec::new()), depth: Default::default(), floor: Default::default() };
     // 決めていない文字が 1 つも無ければ、今までの道で
     let mut letters: Vec<String> = Vec::new();
     let mut gather = |e: &Expr| {
@@ -337,12 +371,17 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
                 gather(&sides.1);
                 starts.iter().for_each(|s| gather(&s.1));
             }
+            Some((_, Rule::Loose { sides, .. })) => {
+                gather(&sides.0);
+                gather(&sides.1);
+            }
             None => {}
         }
     }
     let open = names.iter().any(|m| rules.iter().all(|r| r.0 != *m));
     // 決めていない数列の、項の等式は、今までの道（`discrete/any_sequence.rs`）が答える。数列を決める形の行 a_n=… だけ
-    if letters.is_empty() && (!open || term_of(&l).is_none()) {
+    let stepped = names.iter().any(|m| rules.iter().any(|r| r.0 == *m && matches!(r.1, Rule::Step { .. } | Rule::Loose { .. })));
+    if letters.is_empty() && !stepped && (!open || term_of(&l).is_none()) {
         return None;
     }
     // ほかの行の条件（b²=ac など）に文字があれば、偽とは言わない
@@ -356,11 +395,40 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
 
     // 漸化式で決めた数列の一般項
     let recursive = own.iter().find_map(|t| rules.iter().find(|r| r.0 == t.0 && matches!(r.1, Rule::Step { .. })));
-    if let Some((name, Rule::Step { var, sides, starts, order, low })) = recursive {
-        let (m, Expr::Var(v)) = term_of(&l)? else { return None };
-        if m != *name || v != n || !terms(&r).is_empty() {
+    let closing = |name: &str| terms(&r).is_empty() && matches!(term_of(&l), Some((m, Expr::Var(v))) if m == name && v == n);
+    let recursive = recursive.filter(|(name, _)| closing(name));
+    if recursive.is_none() && stepped {
+        // $a_{n+1}+1=2(a_n+1)$: 漸化式で項を減らして比べる
+        if t.contains("@sum(") {
             return None;
         }
+        let low = own.iter().filter_map(|(_, i)| offset(i, &n)).min()?;
+        let gap = |env: &[(String, Frac)]| -> Option<Frac> { reader.read(&l, env)?.sub(&reader.read(&r, env)?) };
+        for floor in low - 2..=low {
+            reader.floor.set(floor);
+            if gap(&at(None, 0)).is_some_and(|d| d.0.is_zero()) {
+                return Some(said(&letters, "漸化式で番号の大きい項を小さい項の式に直すと、両辺が同じ式"));
+            }
+        }
+        // 始めの項の決まらない数列だけ、始めの項を選んで反例に。数列を決める形の行 a_(n+1)=… と、ほかの条件のある数列では言わない
+        let named = |l: &str, m: &str| l.contains(&format!("{m}_(")) || l.contains(&format!("{m}_")) || sides(l).is_some_and(|(a, b)| [terms(&a), terms(&b)].concat().iter().any(|t| t.0 == m));
+        let single = names.iter().all(|m| match rules.iter().find(|r| r.0 == *m).map(|r| &r.1) {
+            Some(Rule::Plain(..)) => true,
+            Some(Rule::Loose { .. }) => parts.iter().filter(|p| named(p, m) && !sides(p).is_some_and(|(a, _)| term_of(&a).is_some_and(|t| t.0 != *m && names.contains(&t.0)))).count() == 1,
+            _ => false,
+        });
+        if conditioned || open || !single || term_of(&l).is_some() {
+            return None;
+        }
+        return (2..=5).find_map(|k| {
+            let floor = k + low;
+            (floor >= 1).then_some(())?;
+            reader.floor.set(floor);
+            let d = gap(&at(Some(k), 0)).filter(|d| !d.0.is_zero())?;
+            chosen(&d, &letters, &format!("{n} = {k}"))
+        });
+    }
+    if let Some((_, Rule::Step { var, sides, starts, order, low })) = recursive {
         let closed = |x: &Frac| reader.read(&r, &[(n.clone(), x.clone())]);
         for (k, b) in starts {
             let d = closed(&num(*k))?.sub(&reader.read(b, &[])?)?;
@@ -504,6 +572,22 @@ fn unlike(d: &Frac, letters: &[String], at: &str) -> Option<String> {
     let shown: Vec<String> = names.iter().map(|m| format!("{}_k = k²", crate::expand::screen_name(m))).chain(std::iter::once(at.to_string())).chain(letters.iter().filter_map(|n| value(n).map(|v| format!("{} = {v}", crate::expand::screen_name(n))))).collect();
     let v = if v < Rat::ZERO { format!("−{}", -v) } else { v.to_string() };
     Some(answer(Answer { kind: format!("一般には成り立たない（偽）。反例: {} のとき、左辺 − 右辺 = {v}", shown.join("、")), latex: String::new() }))
+}
+
+/// 始めの項と文字の値を選んだ反例
+fn chosen(d: &Frac, letters: &[String], at: &str) -> Option<String> {
+    let free = d.letters();
+    (1..=3).find_map(|s| {
+        let value = |n: &str| free.iter().position(|m| m == n).map(|k| Rat::from(k as i64 + s));
+        let v = d.eval(&value).filter(|v| *v != Rat::ZERO)?;
+        let shown = |n: &String| match n.strip_prefix("#a").and_then(|t| t.split_once('@')) {
+            Some((m, k)) => format!("{}_{k}", crate::expand::screen_name(m)),
+            None => crate::expand::screen_name(n),
+        };
+        let used: Vec<String> = free.iter().filter(|n| n.starts_with("#a") || letters.contains(n)).filter_map(|n| value(n).map(|v| format!("{} = {v}", shown(n)))).collect();
+        let v = if v < Rat::ZERO { format!("−{}", -v) } else { v.to_string() };
+        Some(answer(Answer { kind: format!("一般には成り立たない（偽）。反例: {} のとき、左辺 − 右辺 = {v}", std::iter::once(at.to_string()).chain(used).collect::<Vec<_>>().join("、")), latex: String::new() }))
+    })
 }
 
 /// 差が 0 でない文字の値
