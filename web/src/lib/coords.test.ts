@@ -201,5 +201,14 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   for (const r of ['g=9.8', 'g(x)=x^2', 'g(x)=\\int_0^xt\\,dt', 'g=ab+d', 'r=\\cos\\theta']) check(`計量の行でない ${r}`, metric(r), false)
 }
 
+// 範囲を後ろに書いた θ だけの三角方程式は、曲線でなく方程式（kc35）
+{
+  const polar = (latex: string) => autoCoord(latexToText(latex), true, new Set())?.kind ?? null
+  check('θ の方程式', polar('2\\cos^2\\theta-\\cos\\theta-1=0\\quad(0\\leqq\\theta<2\\pi)'), null)
+  check('範囲付きの曲線', polar('r=1+2\\cos\\theta\\quad(0\\leqq\\theta\\leqq 2\\pi)'), 'polar')
+  check('範囲の無い θ の式は今までどおり', polar('\\sin\\theta=\\frac{1}{2}'), 'polar')
+  check('半直線', polar('\\theta=\\frac{\\pi}{3}'), 'polar')
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('coords.ts: すべて成功')
