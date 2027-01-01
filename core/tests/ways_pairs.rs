@@ -34,7 +34,7 @@ fn rewritten_rows_keep_their_answers() {
 /// 名前を決める行は、両辺を入れ替えて「偽」と答えない（`g(x)=f(x)+1` は、主張でなく定義かもしれない）
 #[test]
 fn definitions_are_not_claims() {
-    let text = "f(-x)=f(x) ; g(x)=f(x)+1\na^(2)=b^(2)+c^(2) ; a=b+c\ny=f^(-1)(x)\nS(a)= @int(x,0,a)(f(x))";
+    let text = "f(-x)=f(x) ; g(x)=f(x)+1\na^(2)=b^(2)+c^(2) ; a=b+c\ny=f^(-1)(x)\nS(a)= @int(x,0,a)(f(x))\nf(x)=x^(3)-5x ; g(x)=x-((f(x))/(f'(x)))\n0=∅";
     for e in tables::lines("行", text) {
         let last = tables::answers(&e, true).0;
         assert_ne!(tables::verdict(&last), Verdict::False, "{}: {last}", e.row);

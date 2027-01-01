@@ -295,7 +295,9 @@ fn backward(c: &Claim, src: &str) -> bool {
     if called(&c.right) && !head_like(&c.left) && own(&c.right).is_some_and(|n| c.left.contains(&format!("{n}^((")) && c.left.contains("@sum(")) {
         return true;
     }
-    if called(&c.left) && own(&c.left).is_some_and(|n| !others().any(|l| l.starts_with(&format!("{n}(")))) && others().filter_map(|l| crate::parser::definition_head(l)).any(|h| h.1.len() == 1 && c.right.contains(&format!("{}'", h.0))) {
+    // （引数も書いた g(x)=x-f(x)/f'(x) は、g を決める行）
+    let unargued = |n: &str| c.right.match_indices(&format!("{n}'")).any(|(k, m)| !c.right[k + m.len()..].trim_start_matches('\'').trim_start().starts_with('('));
+    if called(&c.left) && own(&c.left).is_some_and(|n| !others().any(|l| l.starts_with(&format!("{n}(")))) && others().filter_map(|l| crate::parser::definition_head(l)).any(|h| h.1.len() == 1 && unargued(&h.0)) {
         return true;
     }
     // 決めた関数の値・導関数だけの右辺 2x=f'(x)・(x-1)(x-2)=P(x)
@@ -341,7 +343,7 @@ fn backward(c: &Claim, src: &str) -> bool {
         return true;
     }
     // (1,2) は、共通部分・和集合・定義域との等式なら区間
-    if c.left.starts_with(['(', '[']) && ["@bigcap(", "@bigcup(", "{dom}", "{ran}", "Im(x↦", "@interior", "@cl("].iter().any(|w| squeezed.starts_with(w)) {
+    if c.left.starts_with(['(', '[']) && closing(&c.left) == Some(c.left.len() - 1) && ["@bigcap(", "@bigcup(", "{dom}", "{ran}", "Im(x↦", "@interior", "@cl("].iter().any(|w| squeezed.starts_with(w)) {
         return true;
     }
     // ほかの「名前だけの右辺」（4=M_12・1/2=h_12・ℤ=A）は、左に置くと定義の行になる
@@ -363,7 +365,7 @@ fn backward(c: &Claim, src: &str) -> bool {
         return true;
     }
     // ℤ=[0]∪[1]・ℝ=⋃(A+n)
-    if matches!(c.left.as_str(), "ℤ" | "ℕ" | "ℚ" | "ℝ" | "ℂ" | "∅") && (c.right.contains("@gauss(") || c.right.contains("@bigcup(")) || c.left == "0" && c.right != "0" {
+    if matches!(c.left.as_str(), "ℤ" | "ℕ" | "ℚ" | "ℝ" | "ℂ" | "∅") && (c.right.contains("@gauss(") || c.right.contains("@bigcup(")) || c.left == "0" && c.right != "0" && !c.right.contains(['∅', '⦃']) {
         return true;
     }
     // もう決めた E と、E から作ったもの E=E°（定義なら、右辺に自分の名前は無い）
@@ -393,7 +395,7 @@ fn backward(c: &Claim, src: &str) -> bool {
     }
     // 2xz=det J。r=rank [I_r O; O O] は、右辺に自分の名前があるので、r の定義ではない（定義と読むと、r の中の r を開き続けて止まる）
     let itself = || crate::generic::Scan::new(&c.right).is_some_and(|s| s.names().iter().any(|n| n == c.left.trim()));
-    if ["@det", "@tr", "@rank", "@div", "@lap", "@diff("].iter().any(|w| squeezed.starts_with(w)) && (!head_like(&c.left) || itself()) && !c.left.contains(['@', '⟦']) {
+    if ["@det", "@tr", "@rank", "@div", "@lap", "@diff("].iter().any(|w| squeezed.starts_with(w)) && (!head_like(&c.left) && !c.left.contains(|c: char| c.is_ascii_uppercase() || c == '{') || itself()) && !c.left.contains(['@', '⟦']) {
         return true;
     }
     // e=π^4 の e は、置換・群の元の式が相手なら単位元
@@ -868,7 +870,7 @@ mod tests {
         same!(of("A,B∈M_(n)(ℝ)", "I=AB-BA"), some("AB-BA=I"));
         same!(of("", "I=2A"), None);
         // 定義の行
-        for (src, row) in [("f(x,y)=xy", "g(x,y)=@diff(x) f"), ("K_(n)=⟦1⟧", "a_(n)=@det K_(n)"), ("x_(n+1)=y_(n)", "y_(n+1)=x_(n)"), ("", "B(x)=@int(x)(x)"), ("A=(⦃1,2⦄)", "ℤ=A"), ("O(x)=x^(2)", "@toward(x,0)sin x=O(x)"), ("R=ℤ/2ℤ", "R⊨x-y=0"), ("", "e^(2)=s"), ("", "4=M_12"), ("", "((1)/(2))=h_(1,2)"), ("f(t)=t^(2)", "Df(3)=f(1)"), ("f(x,y)=xy", "a^(2)=f(x,y)"), ("", "{Sing} (f)=((0,0))"), ("P(x,y)=x", "K(P,Q)(x,y)=@diff(x) Q")] {
+        for (src, row) in [("f(x,y)=xy", "g(x,y)=@diff(x) f"), ("K_(n)=⟦1⟧", "a_(n)=@det K_(n)"), ("x_(n+1)=y_(n)", "y_(n+1)=x_(n)"), ("", "B(x)=@int(x)(x)"), ("A=(⦃1,2⦄)", "ℤ=A"), ("O(x)=x^(2)", "@toward(x,0)sin x=O(x)"), ("R=ℤ/2ℤ", "R⊨x-y=0"), ("", "e^(2)=s"), ("", "0=∅"), ("f(x)=x^(3)", "g(x)=x-((f(x))/(f'(x)))"), ("", "S^(3)=@tr (S)S^(2)"), ("", "[0,5]∖A=@bigcap(i; i∈I) B_(i)"), ("", "4=M_12"), ("", "((1)/(2))=h_(1,2)"), ("f(t)=t^(2)", "Df(3)=f(1)"), ("f(x,y)=xy", "a^(2)=f(x,y)"), ("", "{Sing} (f)=((0,0))"), ("P(x,y)=x", "K(P,Q)(x,y)=@diff(x) Q")] {
             same!(of(src, row), None, "{row}");
         }
         holds!(rewritten("@lim(x,a) f(x)=f(a)").is_empty() && of("", "f(a)=@lim(x,a) f(x)") == some("@lim(x,a) f(x)=f(a)"));
