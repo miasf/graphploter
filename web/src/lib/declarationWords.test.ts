@@ -69,5 +69,5 @@ check('下で使っている宣言', rowWords(role, { latex: '', premise: true, 
 check('使っていない宣言', rowWords(role, { latex: '', premise: false, assumed: false }), role)
 check('図の無い答え', figurelessKind(role), true)
 
-if (failures > 0) process.exit(1)
+if (failures > 0) throw new Error(`宣言の行: ${failures} 個失敗`)
 console.log('宣言の行: すべて成功')
