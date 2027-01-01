@@ -384,6 +384,7 @@ impl Builder {
     // ---- 論理式 ----
 
     pub fn formula(&mut self, f: &Formula) -> R<F> {
+        crate::effort::pay(20).map_err(|_| No::Big)?;
         let two = |me: &mut Self, a: &Formula, b: &Formula| -> R<(F, F)> { Ok((me.formula(a)?, me.formula(b)?)) };
         Ok(match f {
             Formula::True => F::True,

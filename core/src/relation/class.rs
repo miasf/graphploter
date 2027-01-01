@@ -250,6 +250,9 @@ fn judged(r: &Relation, params: &Params, view: [f64; 4]) -> (Standing, Option<Ve
     let calm = |k: usize| is(k, Grade::NoCounterexample) || is(k, Grade::Proved);
     at.searched = !report.partial() && (calm(judge::REFLEXIVE) || at.irreflexive) && (at.partial || calm(judge::SYMMETRIC) && calm(judge::TRANSITIVE));
     let kernel = judge::prove::prove(r, params).kernel;
+    if crate::effort::over() {
+        return (at, kernel);
+    }
     JUDGED.with(|j| {
         let mut j = j.borrow_mut();
         if j.len() >= MAX_JUDGED {

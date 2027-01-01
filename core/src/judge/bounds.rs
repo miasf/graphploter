@@ -402,6 +402,9 @@ impl Job {
             let given = and(known.map(|(k, s)| algebra::atom(MPoly::var(super::build::N, k).neg(), s)).collect());
             if self.whole { self.integers(&phi, letters, &given) } else { self.reals(&phi, letters, &given) }
         })();
+        if crate::effort::over() {
+            return out;
+        }
         DONE.with(|d| {
             let mut d = d.borrow_mut();
             if d.len() > 256 {

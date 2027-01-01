@@ -239,6 +239,12 @@ impl Reader<'_> {
     pub fn induced_map(&self, name: &str, letters: &[String], body: &str) -> Got<Map> {
         let k = letters.len();
         let mut why = Halt::Not;
+        // $d(\alpha\wedge\beta)=d\alpha\wedge d\beta$ の右辺の $d$ は、決めている途中の写像そのもの（次元ごと・現れるごとに開くと、いつまでも終わらない）
+        if self.opening.borrow().iter().any(|n| n == name) {
+            return say("定義の入れ子が深すぎるか、自分自身を使っています");
+        }
+        self.opening.borrow_mut().push(name.to_string());
+        let _open = Opening(&self.opening);
         for n in self.sizes(None).into_iter().filter(|n| *n >= k || self.dim.is_some()) {
             let f = match self.multilinear(name, letters, body, n) {
                 Ok(f) => f,
@@ -1388,4 +1394,13 @@ pub(super) fn rewritten(line: &str, given: bool) -> Option<String> {
     }
     out.push_str(&s.chars(from, s.len()));
     Some(out)
+}
+
+/// 写像の中身を開いている間の印（捨てると 1 つ戻る）
+struct Opening<'a>(&'a std::cell::RefCell<Vec<String>>);
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        self.0.borrow_mut().pop();
+    }
 }

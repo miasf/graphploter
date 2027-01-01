@@ -141,6 +141,8 @@ impl MPoly {
         if self.t.len().saturating_mul(o.t.len()) > MAX_TERMS * 8 {
             return Err(Big);
         }
+        let bits = |p: &MPoly| p.t.values().next().map_or(0, |c| c.numerator().bit_len() + c.denominator().bit_len());
+        crate::effort::pay((self.t.len() * o.t.len()) as u64 * (4 + (bits(self) + bits(o)) as u64 / 64)).map_err(|_| Big)?;
         // 1 を掛けるなら、もう片方のまま
         for (a, b) in [(self, o), (o, self)] {
             if a.is_one() && b.t.values().all(|c| !c.is_zero()) {

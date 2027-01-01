@@ -7,7 +7,7 @@
 //! 行は、メモリとスタックの上限を付けた別のプロセスで順に流し、落ちたら作り直す。落ちた行は新しいプロセスで 1 行だけ流し直して確かめる
 //! （それで落ちなければ「前の行が残した状態で落ちた」として `state:` を付ける）。
 //! `--small`: 落ちた所ごとに 1 つ、行を縮めて（最小の再現）`出力.tsv.small` に書く。`--fixed`: 時間で描き方を変えない（答えを比べるとき）。
-//! `--stages`: 答えの終わりに、段ごとの時間を「‖‖ 定義 1・種類 250」（ms）の形で付ける（遅い行が、どの段で遅いか）。
+//! `--stages`: 答えの終わりに、段ごとの時間と仕事の量を「‖‖ 定義 1/20・種類 250/3100」（ms と、`graph_core::effort` の千単位）の形で付ける（遅い行が、どの段で遅いか）。
 
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
@@ -25,14 +25,14 @@ const VIEW: [f64; 6] = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
 
 thread_local! {
     /// 1 行の段と、始まった時刻（`--stages`）
-    static STAGES: std::cell::RefCell<Vec<(&'static str, Instant)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static STAGES: std::cell::RefCell<Vec<(&'static str, Instant, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// 覚えた段ごとの時間（「定義 1・種類 250」。ms）。読むと消える
+/// 覚えた段ごとの時間と、数えた仕事の量（「定義 1/20・種類 250/3100」。ms と、`effort` の千単位）。読むと消える
 fn stage_times() -> String {
     let all = STAGES.with(std::cell::RefCell::take);
-    let ends = all.iter().skip(1).map(|x| x.1).chain([Instant::now()]);
-    all.iter().zip(ends).map(|((s, from), to)| format!("{s} {}", to.duration_since(*from).as_millis())).collect::<Vec<_>>().join("・")
+    let ends = all.iter().skip(1).map(|x| (x.1, x.2)).chain([(Instant::now(), graph_core::effort::total())]);
+    all.iter().zip(ends).map(|((s, from, n), (to, m))| format!("{s} {}/{}", to.duration_since(*from).as_millis(), (m - n) / 1000)).collect::<Vec<_>>().join("・")
 }
 
 /// 画面と同じ順に、定義を開く → 種類と注 → 厳密値 → 図（2D と 3D）。答えの文と図のハッシュを返す
@@ -51,7 +51,7 @@ fn answer(line: &str) -> String {
     let defs = rows.join("\n");
     let stage = |s: &'static str| {
         eprintln!("段: {s}");
-        STAGES.with(|t| t.borrow_mut().push((s, Instant::now())));
+        STAGES.with(|t| t.borrow_mut().push((s, Instant::now(), graph_core::effort::total())));
     };
     stage("定義");
     // 画面（`plot`）と同じく、2D かどうかは定義を開く前に決める（ℂ の宣言の行を、空間で z = 0 の上に置くかが変わる）

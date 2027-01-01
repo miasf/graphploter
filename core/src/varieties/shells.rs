@@ -340,6 +340,9 @@ pub(crate) fn table(f: &MPoly) -> Option<Table> {
         return t;
     }
     let out = made(&f);
+    if crate::effort::over() {
+        return out;
+    }
     TABLES.with(|t| {
         let mut t = t.borrow_mut();
         if t.len() >= KEPT {

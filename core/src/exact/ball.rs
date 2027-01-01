@@ -495,6 +495,7 @@ fn constant(a: Atom, p: usize) -> Ball {
 
 /// 式の値を、作業の精度 `p` ビットで計算する
 pub fn eval(t: &Term, p: usize) -> Result<Ball, Undecided> {
+    crate::effort::pay(2 + p as u64 / 64).map_err(|_| Undecided::Precision)?;
     match t {
         Term::Num(q) => Ok(Ball::of_rat(q, p)),
         Term::Atom(a) => Ok(constant(*a, p)),

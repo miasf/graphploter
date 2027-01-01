@@ -273,6 +273,8 @@ pub(super) struct Reader<'a> {
     pub cliff: Option<super::clifford::Setting>,
     /// 和の中で動かしている番号の組 S（$A_S$ の読み。[`super::subsets`]）
     pub sets: RefCell<Vec<(String, Vec<usize>)>>,
+    /// 中身を開いている途中の、決めた写像の名前
+    pub opening: RefCell<Vec<String>>,
     depth: Cell<usize>,
 }
 
@@ -294,6 +296,7 @@ impl<'a> Reader<'a> {
             free: Cell::new(false),
             cliff: None,
             sets: RefCell::default(),
+            opening: RefCell::default(),
             depth: Cell::new(0),
         }
     }

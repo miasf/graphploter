@@ -418,7 +418,17 @@ pub fn count_text(n: f64) -> String {
 }
 
 /// 値の並びの指紋（16 桁の 16 進。`Debug` の文字を順に混ぜる。大きなリストでも長い文字列を作らない）。鍵に使う
+///
+/// 仕事の量を超えて行を断るたびに、世代（[`crate::effort::age`]）が進んで指紋が変わる: 途中で切れた計算の「決まらなかった」を、次の行が使わない
 pub fn digest(parts: &[&dyn std::fmt::Debug]) -> String {
+    match crate::effort::age() {
+        0 => format!("{:016x}", fingerprint(parts)),
+        age => format!("{:016x}", fingerprint(&[&age, &fingerprint(parts)])),
+    }
+}
+
+/// 値の並びの指紋。[`digest`] の、世代を混ぜないもの
+pub(crate) fn fingerprint(parts: &[&dyn std::fmt::Debug]) -> u64 {
     use std::hash::Hasher;
     struct Feed(std::collections::hash_map::DefaultHasher);
     impl std::fmt::Write for Feed {
@@ -431,7 +441,7 @@ pub fn digest(parts: &[&dyn std::fmt::Debug]) -> String {
     for p in parts {
         let _ = std::fmt::write(&mut f, format_args!("{p:?}\u{1}"));
     }
-    format!("{:016x}", f.0.finish())
+    f.0.finish()
 }
 
 thread_local! {

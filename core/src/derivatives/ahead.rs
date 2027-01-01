@@ -78,6 +78,11 @@ pub(super) fn tell(row: &str, names: Vec<String>) {
     TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));
 }
 
+/// 前の行の注を忘れる（新しい行を読み始めるとき）。同じ答えの文は同じ印になるので、残しておくと、別の行に前の行の注が付く
+pub(crate) fn forget() {
+    TOLD.with(|t| t.borrow_mut().clear());
+}
+
 /// 先に読んだ行の注を覚える
 pub(super) fn noted(row: &str, notes: Vec<String>) {
     note(row, notes);

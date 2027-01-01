@@ -241,6 +241,9 @@ fn singular_zeros(f: &MPoly, real: bool) -> Zeros {
         return z;
     }
     let z = zeros::zeros(&system(f), f.n, real);
+    if crate::effort::over() {
+        return z;
+    }
     SOLVED.with(|s| {
         let mut s = s.borrow_mut();
         if s.len() >= REMEMBERED {

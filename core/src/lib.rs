@@ -16,6 +16,8 @@ pub mod adaptive;
 pub mod alive;
 /// 行の入れ子の深さ（スタックの守り）
 pub mod depth;
+/// 1 行を読む仕事の量の守り（全部の段に共通）
+pub mod effort;
 pub mod affine;
 pub(crate) mod algebra;
 pub(crate) mod any_tensor;

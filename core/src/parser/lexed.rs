@@ -50,6 +50,7 @@ pub(super) fn keep_spread(text: &str, answer: &Spread) {
 
 /// `src` を字句に分ける（[`read_tokens`]）。文だけで決まるなら覚える
 pub(super) fn read(src: &str) -> Answer {
+    crate::effort::charge(src.len() as u64 * 2);
     let new = read_tokens(src);
     if !crate::textbook::principal::mentioned(src) {
         KNOWN.with(|k| {

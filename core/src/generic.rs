@@ -689,6 +689,16 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    if !crate::effort::counting() {
+        crate::derivatives::forget_told();
+    }
+    let asked = rows.to_vec();
+    crate::effort::within(&[&"一覧", &src, &asked, &params], || install_read(src, rows, params))
+}
+
+fn install_read(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 下の段は、一覧の文を何十回も読み直す
+    crate::effort::pay(20 * (src.len() + rows.iter().map(String::len).sum::<usize>()) as u64)?;
     let given = rows.first().cloned();
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);

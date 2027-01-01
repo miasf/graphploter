@@ -607,6 +607,7 @@ fn telescoping(n: &Poly, d: &Poly, k: &str, budget: &Budget) -> Result<Option<Re
         for (a, c) in items {
             let m = int_of(&(a.clone() - a0.clone())).unwrap_or(0);
             for i in 0..m {
+                crate::effort::pay(50).map_err(|_| Stop::TimeUp)?;
                 out.push(mul(vec![Term::Num(c.clone()), pow(add(vec![sym(k), Term::Num(a0.clone() + ri(i))]), Term::int(-(*j as i64)))]));
             }
         }

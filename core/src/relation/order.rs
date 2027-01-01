@@ -434,6 +434,9 @@ pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option
         }
         return Ok(e);
     }
+    if crate::effort::over() {
+        return Ok(e);
+    }
     MEMO.with(|m| {
         let mut m = m.borrow_mut();
         if m.len() >= MAX_MEMO {

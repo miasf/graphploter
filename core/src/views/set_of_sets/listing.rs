@@ -20,7 +20,33 @@ type Points = Vec<Vec<Num>>;
 
 /// 集合の点の全部（重なりは残る）。有限個と分からない・決まらない所があれば None
 pub(super) fn points(s: &SetE, params: &Params) -> Option<Points> {
-    Lister { params, until: crate::timing::now_ms() + TIME, steps: 0 }.set(s, 0)
+    // 1 行を読む間に、同じ集合を何度も聞かれる（2^20 組を調べる集合で、聞かれるたびに 1.5 秒）
+    let key = crate::timing::digest(&[&s, params, &crate::mesh::fixed_timing(), &crate::expand::current_defs()]);
+    if let Some(old) = LISTED.with(|l| l.borrow().iter().find(|x| x.0 == key).map(|x| x.1.clone())) {
+        // 使った定義・スライダー（変わったら、行を計算し直す）
+        old.1.iter().for_each(|n| crate::expand::note_used(n));
+        crate::expand::note_params(&old.2);
+        return old.0;
+    }
+    let (out, used, sliders) = crate::expand::recorded(|| Lister { params, until: crate::timing::now_ms() + TIME, steps: 0 }.set(s, 0));
+    LISTED.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.len() >= KEPT {
+            l.remove(0);
+        }
+        l.push((key, (out.clone(), used, sliders)));
+    });
+    out
+}
+
+type Listed = (Option<Points>, Vec<String>, Vec<String>);
+
+/// 覚えておく集合の数
+const KEPT: usize = 8;
+
+thread_local! {
+    /// 集合（と定義・スライダーの値）の鍵 → 並べた点と、使った定義・スライダー
+    static LISTED: std::cell::RefCell<Vec<(String, Listed)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// 数直線の区間と交わる整数 ℤ ∩ [2, 9] など、∩ の片方が整数の集合のときの、整数の条件の集合

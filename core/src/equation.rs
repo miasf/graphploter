@@ -1483,6 +1483,11 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    crate::effort::within(&[&"行", &source, &params, &crate::expand::current_defs()], || compile_read(source, params, space))
+}
+
+/// [`compile_with`] の、仕事の量の守りの中
+fn compile_read(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let given = crate::second_reading::kept(source);
     let read = compile_one(source, params, space);

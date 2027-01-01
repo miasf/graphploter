@@ -148,6 +148,7 @@ pub(crate) fn without_guess<T>(f: impl FnOnce() -> T) -> T {
 
 /// 正規化の仕事を `n` だけ数える（式の関数は Result を返さないので、超えたら印だけ付ける）
 pub(crate) fn spend(n: u64) {
+    crate::effort::charge(n);
     WORK.with(|w| {
         let (u, l) = w.get();
         w.set((u.saturating_add(n), l));
@@ -173,6 +174,7 @@ pub(crate) fn spent() -> u64 {
 /// 仕事の量が上限を超えたか（[`with_deadline`] の時刻を過ぎたときも）
 pub(crate) fn exhausted() -> bool {
     timed_out()
+        || crate::effort::over()
         || WORK.with(|w| {
             let (u, l) = w.get();
             u > l
@@ -364,6 +366,11 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    crate::effort::within(&[&"厳密値", &source, params, &work_limit, &crate::expand::current_defs()], || Ok(evaluate_read(source, params, work_limit))).unwrap_or_else(|e| Report::new(Outcome::NotFound(e)))
+}
+
+/// [`evaluate_with`] の、仕事の量の守りの中
+fn evaluate_read(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Err(e) = crate::depth::check(source) {
         return Report { outcome: Outcome::NotFound(e), ..evaluate_plain("", params, work_limit) };
     }
@@ -1070,7 +1077,8 @@ impl Budget {
     pub fn charge(&self, n: u64) -> Result<(), TimeUp> {
         let u = self.used.get().saturating_add(n);
         self.used.set(u);
-        if u > self.limit {
+        crate::effort::charge(n);
+        if u > self.limit || crate::effort::over() {
             Err(TimeUp)
         } else {
             Ok(())

@@ -689,6 +689,7 @@ impl Code {
     /// （式に出てこない変数の列は空でもよい）
     /// `run_inner` を呼び、かかった時間と点の数を記録する（[`crate::timing`]）
     fn run<S: Sink>(&self, inputs: &[&[f64]], n: usize, sink: &mut S) {
+        crate::effort::charge((n * self.ops.len()) as u64 / 64 + 1);
         let t = crate::timing::now_ms();
         self.run_inner(inputs, n, sink);
         crate::timing::record_eval(crate::timing::now_ms() - t, n);
@@ -875,6 +876,7 @@ impl Code {
     #[inline]
     fn interval(&self, boxes: &[Interval]) -> Option<Interval> {
         // 命令ごとの区間の置き場は使い回す（陽関数の細い山探しなどで、1 回の描画に何万回も呼ばれる）
+        crate::effort::charge(self.ops.len() as u64 / 4 + 1);
         let mut regs: Vec<Interval> = SCRATCH_IV.with(|c| c.take());
         regs.clear();
         let r = self.interval_with(boxes, &mut regs);
@@ -974,6 +976,7 @@ impl Code {
     #[inline]
     fn interval_dec(&self, boxes: &[Interval]) -> crate::interval::DecInterval {
         // 命令ごとの区間の置き場は使い回す（[`Code::interval`] と同じ）。取り出して使うので、中から呼び直されても（`Op::Sweep`）ぶつからない
+        crate::effort::charge(self.ops.len() as u64 / 4 + 1);
         let mut regs = SCRATCH_DEC.with(|c| c.take());
         regs.clear();
         let r = self.interval_dec_with(boxes, &mut regs);

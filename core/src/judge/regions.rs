@@ -212,6 +212,9 @@ fn settle(f: &Formula, params: &Params, names: &[String], most: usize) -> Option
     };
     // 軽い不等式だけで決まることが多い
     let out = if constants.is_empty() && !valued(&tree) { decide(false) } else { decide(true).or_else(|| decide(false)) };
+    if crate::effort::over() {
+        return out;
+    }
     DONE.with(|d| {
         let mut d = d.borrow_mut();
         if d.len() > 256 {

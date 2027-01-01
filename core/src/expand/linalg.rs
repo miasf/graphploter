@@ -102,6 +102,7 @@ impl Mat {
                 return Ok(m);
             }
         }
+        crate::effort::pay(size as u64)?;
         let mut items = Vec::with_capacity(self.rows * o.cols);
         for i in 0..self.rows {
             for j in 0..o.cols {

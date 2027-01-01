@@ -130,6 +130,7 @@ impl Wide {
 
     /// 区間 [lo, hi] での値の範囲
     pub(super) fn over(&self, lo: f64, hi: f64) -> Option<Span> {
+        crate::effort::pay(1).ok()?;
         match self {
             Wide::Mono(c, a, b) => mono(*c, *a, *b, lo, hi),
             Wide::Add(p, q) => {

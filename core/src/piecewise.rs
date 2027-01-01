@@ -354,6 +354,10 @@ impl Maker<'_> {
             return f;
         }
         let f = self.build(e).map(Rc::new);
+        // 仕事の量を超えた後の「作れない」は、覚えない（下の DONE も）
+        if crate::effort::over() {
+            return f;
+        }
         MADE.with(|m| {
             let mut m = m.borrow_mut();
             m.0 += f.as_ref().map_or(1, |f| f.polys.len());
@@ -652,6 +656,9 @@ fn sides(f: &Expr, var: &str, (a, b): (Q, Q)) -> Option<(Q, Q)> {
         })?;
         Some((up.total()?, down.total()?))
     })();
+    if crate::effort::over() {
+        return v;
+    }
     DONE.with(|d| {
         let mut d = d.borrow_mut();
         if d.len() > 1 << 14 {

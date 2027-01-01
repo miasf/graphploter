@@ -4503,6 +4503,7 @@ impl<'a> Expander<'a> {
         if crate::timing::overtime_now_and_then() {
             return Err(crate::timing::OVERTIME.into());
         }
+        crate::effort::pay(5)?;
         // 分野ごとの見方の機能が引き受けた名前の値（X・X_(k)・F_(5)(x)。文書 25）。引き受けた行が無ければ見ない
         if !self.defs.views.is_empty() {
             if let Some(v) = crate::views::claimed_value(self, e)? {

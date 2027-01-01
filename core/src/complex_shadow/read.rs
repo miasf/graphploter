@@ -349,8 +349,16 @@ impl Reader<'_> {
             return Ok(Val::Frac([p.pow((k / 2) as u32, &self.work)?, Pol::zero(self.n())], None));
         }
         let mut out = self.real(int(1));
-        for _ in 0..k {
-            out = self.times(&out, v)?;
+        // 繰り返し 2 乗（$z^{10^6}$ を 100 万回の掛け算にしない）
+        let (mut base, mut left) = (v.clone(), k);
+        while left > 0 {
+            if left & 1 == 1 {
+                out = self.times(&out, &base)?;
+            }
+            left >>= 1;
+            if left > 0 {
+                base = self.times(&base, &base)?;
+            }
         }
         Ok(out)
     }

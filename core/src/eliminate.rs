@@ -1026,6 +1026,9 @@ pub fn recall_excluded(key: &str) -> Option<Option<Result<excluded::Excluded, St
 }
 
 pub fn remember_excluded(key: String, value: Option<Result<excluded::Excluded, String>>) {
+    if crate::effort::over() {
+        return;
+    }
     MEMO_EXCLUDED.with(|m| {
         let mut m = m.borrow_mut();
         m.retain(|(k, _)| *k != key);
@@ -1041,6 +1044,9 @@ pub fn recall(key: &str) -> Option<Result<Equation, String>> {
 }
 
 pub fn remember(key: String, value: Result<Equation, String>) {
+    if crate::effort::over() {
+        return;
+    }
     MEMO.with(|m| {
         let mut m = m.borrow_mut();
         m.retain(|(k, _)| *k != key);

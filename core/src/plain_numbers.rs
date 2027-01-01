@@ -63,6 +63,9 @@ pub(crate) fn value(source: &str, definitions: &str) -> Option<f64> {
     let known = KNOWN.with(|k| k.borrow().get(source).copied());
     let found = known.unwrap_or_else(|| {
         let new = read(source);
+        if crate::effort::over() {
+            return new;
+        }
         KNOWN.with(|k| {
             let mut k = k.borrow_mut();
             if k.len() >= KEEP {

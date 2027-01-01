@@ -68,7 +68,9 @@ fn terms(s: &Scan, open: usize, close: usize) -> Vec<(bool, usize, usize)> {
 
 /// 項の終わりが、裸の微分か、演算子の括弧なら、その始まりの字句
 fn tail(s: &Scan, from: usize, to: usize) -> Option<usize> {
-    (from..to).rev().find(|&k| bare(s, k).is_some_and(|b| b.0 + 1 == to) || s.tok(k) == Some(&Tok::LParen) && operator(s, k).is_some_and(|e| e == to))
+    let ends = |k: usize| s.tok(k) == Some(&Tok::LParen) && s.close(k).is_some_and(|c| power(s, c + 1).0 == to);
+    // 中を調べるのは、終わりの合う括弧だけ（合わない括弧の中まで調べると、入れ子 1 段ごとに時間が倍になる）
+    (from..to).rev().find(|&k| bare(s, k).is_some_and(|b| b.0 + 1 == to) || ends(k) && operator(s, k).is_some())
 }
 
 /// 開く括弧 `k` が演算子の括弧 `(∂_x + y)`・`(∂_x + y)²` なら、次の字句

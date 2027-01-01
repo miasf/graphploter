@@ -286,9 +286,21 @@ pub(super) fn between(lo: Option<&Term>, hi: Option<&Term>) -> Result<[Term; 2],
         (None, Some(h)) => (f(h)? - 4.0, f(h)?),
         (None, None) => (-2.0, 2.0),
     };
+    // 幅が f64 の刻みより狭く見える・整数の番号に入らない、とても大きい境目 10^30 の近く
+    if a.abs().max(b.abs()) > 1e12 {
+        let (a, b) = if lo.is_none() { (b - b.abs(), b) } else if hi.is_none() { (a, a + a.abs()) } else { (a, b) };
+        let near = (1..8).filter_map(|j| crate::exact::num::rat_of_literal((a + (b - a) * f64::from(j) / 8.0).round())).filter(|q| ok(q) && !q.is_zero());
+        let mut near: Vec<Term> = near.map(Term::Num).collect();
+        near.dedup();
+        return match near.as_slice() {
+            [x, y, ..] => Ok([x.clone(), y.clone()]),
+            _ => Err(nf("条件の境目が近すぎます")),
+        };
+    }
     // 分母の小さい順に探す
     let mut found: Vec<Term> = Vec::new();
     for d in 1..=4096i64 {
+        crate::effort::pay(50).map_err(|_| Stop::TimeUp)?;
         let (mut n, last) = ((a * d as f64).floor() as i64, (b * d as f64).ceil() as i64);
         while n <= last {
             let q = Rat::from_parts_signed(Int::from(n), Int::from(d));

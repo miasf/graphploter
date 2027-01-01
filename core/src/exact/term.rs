@@ -147,6 +147,7 @@ fn with_coeff(c: Rat, rest: Term) -> Term {
 
 /// 和（正規化する）
 pub fn add(terms: Vec<Term>) -> Term {
+    crate::effort::charge(3 * terms.len() as u64);
     let mut constant = Rat::ZERO;
     let mut map: BTreeMap<Term, Rat> = BTreeMap::new();
     fn push(t: Term, constant: &mut Rat, map: &mut BTreeMap<Term, Rat>) {
@@ -231,6 +232,7 @@ fn collect(factors: Vec<Term>, coef: &mut Rat, bases: &mut BTreeMap<Term, Vec<Te
 
 /// 積（正規化する）
 pub fn mul(factors: Vec<Term>) -> Term {
+    crate::effort::charge(3 * factors.len() as u64);
     let mut coef = Rat::ONE;
     let mut bases: BTreeMap<Term, Vec<Term>> = BTreeMap::new();
     collect(factors, &mut coef, &mut bases);
