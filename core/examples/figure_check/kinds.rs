@@ -1053,7 +1053,12 @@ pub fn answer(r: &Row, look: &Look, frame: Frame, names: &[String], values: &[f6
         }
         Plot::SetImage(_) | Plot::Multi(_) if sets.is_some() => {
             let Some(d) = make() else { return failed() };
-            image(&sets.unwrap(), &d, frame, &mut out);
+            let sets = sets.unwrap();
+            image(&sets, &d, frame, &mut out);
+            if !frame.flat && !d.tris.is_empty() && sets.iter().any(|m| m.dims > 2) {
+                // 立体の像は面だけを描く
+                (out.solutions, out.lost) = (0, [0; 3]);
+            }
             Some(told("像集合", &d, out))
         }
         Plot::Solid { prog, ranges, pair: None, .. } if ranges.iter().all(|r| r.0.is_finite() && r.1.is_finite()) && ranges.len() <= 2 => {

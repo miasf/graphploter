@@ -12,8 +12,23 @@ use crate::parser::{BinOp, Expr};
 /// 分母を払った N。払う分母（変数を使うもの）が無いか、分母の 0 の所で N もいつも 0 になる（$y=x^2+\frac aa$ の $a=0$。払うと、
 /// 解でない点が全部入る）なら None。`ranged` は動かす文字と範囲、`axes` は画面の座標
 pub(crate) fn cleared(f: &Expr, ranged: &[(String, f64, f64)], axes: &[&str], params: &Params) -> Option<Expr> {
+    if let Some(e) = without_log(f) {
+        return Some(cleared(&e, ranged, axes, params).unwrap_or(e));
+    }
     let (n, d) = split(f);
     (varies(&d) && !shared_zero(&n, &d, ranged, axes, params)?).then_some(n)
+}
+
+/// $A=\ln g$（A は対数を含まない）なら $e^A-g$。$\ln$ は定義域の端で $-\infty$ に行くので、等分した点では端の近くの解が抜ける
+fn without_log(f: &Expr) -> Option<Expr> {
+    let Expr::Bin(BinOp::Sub, l, r) = f else { return None };
+    let (a, g) = match (&**l, &**r) {
+        (a, Expr::Call(Func::Ln, g)) | (Expr::Call(Func::Ln, g), a) => (a, g.first()?),
+        _ => return None,
+    };
+    let mut inner = Vec::new();
+    roots_and_logs(a, &mut inner);
+    (inner.is_empty() && varies(g)).then(|| Expr::Bin(BinOp::Sub, Box::new(Expr::Call(Func::Exp, vec![a.clone()])), Box::new(g.clone())))
 }
 
 /// 分母 D が動かす文字の範囲の中で 0 になる所の、半分より多くで N も 0 か（決まった点 30 個で見る）。計算できない式なら None

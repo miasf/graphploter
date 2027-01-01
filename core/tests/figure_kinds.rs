@@ -186,6 +186,13 @@ fn swept_regions_do_not_gain_points_from_cancelled_factors() {
             assert!(!fill.has(x, y), "{src}: ({x}, {y}) は余分な塗り");
         }
     }
+    // y = ln(a − x), 0 ≤ a ≤ 1 は e^y + x が 0〜1 の所。定義域の端（x = a）の近くで深く下がる
+    for src in ["y=ln(a-x)", "ln(a-x)=y"] {
+        let fill = Fill::of(&draw(src, 5.0, "", "", Some([0.0, 1.0]), [0.0, 1.0]));
+        for (x, y, want) in [(0.5, -4.5, true), (0.1, -3.0, true), (0.9, -2.5, true), (-2.0, 0.9, true), (-2.0, 0.5, false), (1.2, -3.0, false), (-1.0, -3.0, false)] {
+            assert_eq!(fill.has(x, y), want, "{src} の ({x}, {y})");
+        }
+    }
     // y = √a, −1 ≤ a ≤ 4 は 0 ≤ y ≤ 2
     let fill = Fill::of(&draw("y=sqrt(a)", 5.0, "", "", Some([-1.0, 4.0]), [0.0, 1.0]));
     for (y, want) in [(0.05, true), (1.0, true), (1.9, true), (2.1, false), (-0.1, false)] {
