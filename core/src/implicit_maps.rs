@@ -206,8 +206,20 @@ fn maybe(line: &str) -> bool {
 
 /// 条件を調べる間、ほかの行を定義として入れて `f` を呼ぶ。`rows` は一緒に読む文（文の定義の展開などを通す）
 fn with_sheet<T>(others: &str, rows: &mut [String], params: &Params, f: impl FnOnce(&[String]) -> T) -> Result<T, String> {
-    let _d = crate::generic::install(others, rows, params)?;
+    let before = FRAGMENT.replace(true);
+    let opened = crate::generic::install(others, rows, params);
+    FRAGMENT.set(before);
+    let _d = opened?;
     Ok(f(rows))
+}
+
+thread_local! {
+    static FRAGMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 定義の右辺の条件だけを、行として開いている間か。条件 $d\mid a\land d\mid b$ の文字は引数と値なので、「どの整数でも」の主張と読まない
+pub(crate) fn fragment() -> bool {
+    FRAGMENT.get()
 }
 
 /// 条件を調べる間の印（途中で帰っても外れる）

@@ -290,6 +290,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let above: Vec<&str> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != t && !l.is_empty()).collect();
     let say = |kind: String| Some(answer(Answer { kind, latex: String::new() }));
     if let Some((n, _, w)) = said(t) {
+        // R = ℤ/12ℤ のように決めた環は、今までの道が答える
+        if sheet.lines.iter().any(|l| l.trim().strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with(['=', ':']))) {
+            return None;
+        }
         return (!sheet.params.contains_key(&n)).then(|| answer(Answer { kind: format!("{n} は{w}です（下の行の条件に使います）"), latex: String::new() }));
     }
     if let Some(out) = known_ring(t) {

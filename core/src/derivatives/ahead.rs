@@ -9,7 +9,9 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::element_orders::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::kept::read];
+/// 決めていない群・環・整数の文字・番号の主張の段。条件で決める定義 `d=g(a,b):⇔d∣a∧…` には掛けない
+const CLAIMS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::element_orders::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read];
+const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read];
@@ -42,7 +44,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         return Ok(Some(read));
     }
     // 行で決めていない F_n・S(n,k)・p(n)（教科書で意味の決まった数）
-    if let Some(read) = crate::textbook::number_names::open(src, rows, params, &mut |row, note| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], Vec::new())))) {
+    if let Some(read) = if crate::implicit_maps::fragment() { None } else { crate::textbook::number_names::open(src, rows, params, &mut |row, note| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], Vec::new())))) } {
         return Ok(Some(read));
     }
     let mut used = |row: &str, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));
@@ -85,7 +87,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             continue;
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
-        for step in STEPS {
+        let defines = crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
+        for step in CLAIMS.iter().filter(|_| !defines).chain(STEPS) {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let Some(new) = step(&row, &sheet, &mut notes)? else { continue };

@@ -40,8 +40,9 @@ fn numbered(row: &str, n: &str) -> bool {
         t.chars().all(|c| !c.is_alphabetic() || matches!(c, 'i'..='t' | 'd' | 'a' | 'b'))
     };
     let squeezed: String = row.chars().filter(|c| !c.is_whitespace()).collect();
-    let applied = ["x", "y", "z", "t", "w"].iter().any(|v| squeezed.match_indices(&format!("){}", format_args!("({v})"))).any(|(k, _)| squeezed[..k].rfind('(').is_some_and(|at| squeezed[..at].ends_with(&format!("{n}_")))));
-    !all.is_empty() && all.iter().all(whole) && !applied
+    let applied = ["x", "y", "z", "t", "u", "v", "w"].iter().any(|v| squeezed.match_indices(&format!("){}", format_args!("({v})"))).any(|(k, _)| squeezed[..k].rfind('(').is_some_and(|at| squeezed[..at].ends_with(&format!("{n}_")))));
+    // 集合の列 F_{n+2}=F_{n+1}∪(F_n+4) も違う
+    !all.is_empty() && all.iter().all(whole) && !applied && !row.contains(['⦃', '⟦', '∪', '∩'])
 }
 
 /// 名前 `n` を決めている行・値があるか（`own` は、これから読む行）
@@ -184,6 +185,14 @@ fn called(t: &str, n: &str, by: &dyn Fn(&[String]) -> String) -> Option<String> 
 fn stirling(t: &str, lines: &[&str], params: &Params) -> Option<(String, String)> {
     if !t.contains("S(") || given("S", lines, t, params) || t.contains(['⦃', '⟦', '∈']) {
         return None;
+    }
+    // 曲面 S(u,v)=(…)・自作の関数 S(a,b)=a+b を決める行は、スターリング数ではない（S(n,k)=kS(n−1,k)+… は漸化式）
+    let head: String = t.split('=').next().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some([a, b]) = head.strip_prefix("S(").and_then(|h| h.strip_suffix(')')).map(|h| h.split(',').collect::<Vec<_>>()).as_deref() {
+        let letter = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase());
+        if letter(a) && letter(b) && a != b && !(matches!(*a, "m" | "n") && matches!(*b, "j" | "k" | "m" | "r")) {
+            return None;
+        }
     }
     // 組の数が数なら、累乗の式に: S(n,2) = (2^n − 2)/2
     let powers = |n: &str, k: &str| -> Option<String> {

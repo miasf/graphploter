@@ -420,7 +420,8 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     }
     let mut letters = free(&f);
     // 座標・決めた名前のある行は、ほかの道
-    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || super::letter_rows::has_row(n);
+    // （letter_rows::has_row は、この段ではまだ前に読んだ行の記録なので使わない）
+    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n);
     let bound = bound_letters(&own);
     // x ≡ 2 (mod 3), x ≡ 3 (mod 5) ⇔ x ≡ 8 (mod 15) の x は整数
     let solved = letters.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z")) && !letters.is_empty() && row.contains("mod(") && !row.contains('@') && matches!(f, Formula::Implies(..) | Formula::Iff(..));
@@ -440,7 +441,9 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     // 文字でつながる条件の行
     let mut given: Vec<(String, Formula)> = Vec::new();
     let mut unread = false;
-    let rows: Vec<&&str> = above.iter().filter(|l| ranged(l).is_none()).collect();
+    // 数列を決める行 b_n=gcd(n,a) は、条件ではない
+    let named_term = |l: &str| l.split_once('=').is_some_and(|(h, _)| matches!(crate::parser::parse(h.trim()), Ok(Expr::Index { .. }))) && !l.contains("mod(");
+    let rows: Vec<&&str> = above.iter().filter(|l| ranged(l).is_none() && !named_term(l)).collect();
     let mut used = vec![false; rows.len()];
     while let Some(k) = (0..rows.len()).find(|k| !used[*k] && letters.iter().any(|n| crate::generic::uses(rows[*k], n))) {
         used[k] = true;
@@ -501,7 +504,9 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         };
     }
     let named = matches!(&f, Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(_), _] | [_, Expr::Var(_)]) && c.rels == [Rel::Eq]);
-    if (given.is_empty() && different.is_empty() || named) && condition(&f) || condition(&f) && letters.len() == 1 {
+    // スライダーの値での、文字 1 つの条件 gcd(n,a)=n（a = 12）
+    let valued = given.is_empty() && letters.len() == 1 && matches!(&f, Formula::Chain(c) if c.rels == [Rel::Eq]) && free(&f).iter().any(|n| sheet.params.contains_key(n));
+    if (given.is_empty() && different.is_empty() || named) && condition(&f) || condition(&f) && letters.len() == 1 || valued {
         if let Some((false, at)) = judged() {
             let at: Vec<String> = at.iter().map(|(n, v)| format!("{n} {v}")).collect();
             return Some(answer(Answer { kind: format!("{} についての条件です（どの値でも成り立つわけではありません{}）", letters.join("、"), if at.is_empty() { String::new() } else { format!("。満たさない例: {}", at.join("、")) }), latex: String::new() }));
