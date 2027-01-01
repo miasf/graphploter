@@ -170,6 +170,7 @@ fn recurrences_without_first_terms_do_not_overflow() {
     let rows = ["a_(n+2)-5a_(n+1)+6a_(n)=0", "a_(n+2)=5a_(n+1)-6a_(n) ; a_(n+1)a_(n-1)-a_(n)^(2)=6^(n)", "2a_(n+1)=a_(n)+a_(n+2) ; a_(n+3)-a_(n+2)=a_(n+1)-a_(n)"];
     for text in rows {
         let k = std::thread::Builder::new().stack_size(2 << 20).spawn(move || kind(text)).expect("スレッド").join().expect("止まらない");
-        assert_ne!(said(&k), 'F', "{text}: {k}");
+        // 2 行目の等式は、始めの項によらずには成り立たない（a_1 = 1、a_2 = 2 なら左辺は 0）
+        assert!(said(&k) != 'F' || text.contains("6^(n)") && k.starts_with("一般には"), "{text}: {k}");
     }
 }

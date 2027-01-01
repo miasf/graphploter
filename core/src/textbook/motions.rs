@@ -559,6 +559,10 @@ pub(crate) fn identities(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> 
     if !line.contains('=') || !line.contains("@diff(") && !line.contains(")'") || line.contains(['∈', '∉', '∃', '∀', '⇔', '⇒', '∨', '¬', '∣', '⟦', '⦃', '≠', '<', '>', '≤', '≥', '[', '…']) || line.matches('{').count() != line.matches("{vec_").count() || line.matches('@').count() != line.matches("@diff(").count() {
         return Ok(None);
     }
+    // $(\frac d{dx}+x)(\frac d{dx}-x)f$ の、掛ける相手を後に書いた作用素は、関数の微分ではない
+    if split(line, |c| c == '@').iter().any(|p| p.starts_with("diff(") && p.split_once(')').is_some_and(|q| q.1.trim_start().starts_with(['+', '-', ')']))) || line.split("@diff(").skip(1).any(|p| p.split_once(')').is_some_and(|q| q.1.trim_start().starts_with(['+', '-', ')']))) {
+        return Ok(None);
+    }
     // 両辺に、微分した括弧か導関数のある等式だけ（片側だけなら、関数を求める方程式）
     let marked = |t: &str| t.contains('\'') || t.contains("@diff(") || t.contains("_(");
     let claim = sides(line).is_some_and(|c| marked(&c.left) && marked(&c.right) && (c.left.contains("@diff(") && split(&c.left, |c| c == '@').iter().any(|p| p.starts_with("diff(") && p.split_once(')').is_some_and(|q| q.1.trim_start().starts_with('('))) || c.left.contains(")'") || swapped_partials(&c.left, &c.right)));

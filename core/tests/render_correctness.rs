@@ -609,7 +609,9 @@ fn rc4_f64_enough_is_unchanged() {
         ("x^(2)+y^(2)=x^(2)+y^(2)", "陰関数（恒等式: 定義される所の全体）"),
     ] {
         let m = run_2d(src, (-2.0, 2.0));
-        assert_eq!(m.kind(), kind, "{src}");
+        // 恒等式には、後ろに「どの x でも等しい（真）」の注が付くことがある
+        let said = m.kind();
+        assert!(said == kind || kind.contains("恒等式") && said.starts_with(&format!("{kind}（両辺が決まる")), "{src}: {said}");
         assert!(m.ellipsis_reading().is_empty(), "{src}: {}", m.ellipsis_reading());
     }
     // 広い範囲（丸めの誤差が 10⁻¹³ を超える）でも同じ

@@ -89,7 +89,7 @@ fn many_terms_are_sliced_and_resumed() {
     assert_eq!(scalar(&twice), 0.0);
 
     // 10⁸ 項: 続けると知らせが消え、1 回で計算した値とビットまで同じ（Π も）
-    for src in ["@sum(k,1,10^(8)) ((1)/(k^(2)))", "@prod(k,2,3*10^(7)) (1-((1)/(k^(2))))"] {
+    for src in ["@sum(k,1,10^(8)) ((1)/(k^(2)))", "@prod(k,2,3*10^(7)) (1-((1)/(k^(2)+k+7)))"] {
         let (first, last, calls) = until_done(src, 20.0);
         assert!(calls > 2, "{src}: {calls} 回");
         assert!(!first.unfinished().is_empty() && first.kind().contains("途中の値"), "{src}: {}", first.kind());

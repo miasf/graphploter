@@ -151,8 +151,16 @@ pub(crate) enum Answer {
     Open { tried: usize },
 }
 
+/// ⇔ を長く並べた文か（1 つ開くごとに 2 倍になるので、文としては調べない。図の道が「複雑すぎる」と言う）
+pub(crate) fn endless_iffs(source: &str) -> bool {
+    source.matches('⇔').count() > 12
+}
+
 /// ∀・∃ の行（座標を使わないもの）の答え。受けない行は None（今までの道で）
 pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    if endless_iffs(source) {
+        return None;
+    }
     // 「∃δ > 0 (|x| < δ ⇒ …)」の x の、省いた ∀
     if let Some((full, note)) = implied::read(source, params) {
         let out = statement_row(&full, params);

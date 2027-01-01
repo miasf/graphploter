@@ -155,6 +155,11 @@ fn foreign(t: &str, sheet: &Sheet, open: &[String]) -> bool {
     if t.contains(['∗', '†', '♭', '♯', '⋆']) || open.iter().any(|n| n == "d") && rows().any(|l| ["dx", "dy", "dz", "dt"].iter().any(|d| l.contains(d))) {
         return true;
     }
+    // $B=P^{-1}AP$ の大文字は行列。積の順は変えられない
+    let inverse = |l: &str| l.match_indices("^(-1)").any(|(k, _)| l[..k].ends_with(|c: char| c.is_ascii_uppercase()));
+    if rows().any(inverse) {
+        return true;
+    }
     let functions = sheet.functions();
     // 中身が $u$ そのものを使わない引数だけ（$L(x)=y_0\frac{x-x_1}{x_0-x_1}+\dots$ の $x_1$ は、x の成分でない）
     let arguments: BTreeSet<&String> = functions.values().flat_map(|(args, body)| args.iter().filter(|a| !Scan::new(body).is_some_and(|s| s.names().contains(a)))).collect();

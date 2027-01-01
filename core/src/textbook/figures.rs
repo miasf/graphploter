@@ -163,7 +163,7 @@ fn ratios(line: &str) -> Option<String> {
 }
 
 /// 括弧で囲んだ 2 つの向き `(B-A) ⟂ (C-A)`・`(B-A) ∥ (D-C)` を、内積と長さの等式に
-fn signs(mut out: String) -> String {
+pub(crate) fn signs(mut out: String) -> String {
     use crate::views::set_of_sets::matching;
     let mut from = 0;
     while let Some((k, sign)) = out[from..].char_indices().find(|(_, c)| "⟂∥".contains(*c)).map(|(k, c)| (from + k, c)) {

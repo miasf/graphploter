@@ -101,6 +101,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         letters.sort();
         letters.dedup();
     }
+    // $2\omega=\omega$ の ω は順序数
+    if letters == ["omega"] {
+        return None;
+    }
     // $a,b\in G$・$A\in M_n$ の文字は、積の順を変えられない（any_group.rs・any_ring.rs）
     let ordered = |l: &String| l.split_once('∈').filter(|(h, _)| !h.contains('@')).is_some_and(|(h, set)| {
         let set = set.trim();

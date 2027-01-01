@@ -55,7 +55,11 @@ fn outer(source: &str) -> Vec<&str> {
 fn implication(source: &str, params: &Params) -> Option<String> {
     // 対数の底と、一般解の番号 ∃n∈ℤ は読む
     let plain = source.replace("@logbase(", "(").replace("@exists(n∈ℤ)", "").replace("@exists(k∈ℤ)", "").replace("@exists(m∈ℤ)", "");
-    if !source.contains(['⇒', '⇔']) || plain.contains(['@', '⦃', ';', '∈']) {
+    if !source.contains(['⇒', '⇔']) || plain.contains(['@', '⦃', ';', '∈']) || crate::judge::endless_iffs(source) {
+        return None;
+    }
+    // 関係を決める行 $x\mathrel Ry\Leftrightarrow x\le y$ は、文ではない（2 度目なら、決める道が誤りを言う）
+    if crate::parser::relation_head(source).is_some_and(|h| crate::expand::definable(&h.0)) {
         return None;
     }
     let s = Scan::new(source)?;

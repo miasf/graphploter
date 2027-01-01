@@ -452,7 +452,7 @@ fn vector_identities_are_true_or_false_not_a_picture() {
         let k = kind(&rows);
         assert!(k.starts_with(want), "{rows:?}: {k}");
     }
-    assert!(kind(&["f(x,y,z)=x^(2)y", "@grad f=(2xy,x^(2),1)"]).contains("第 3 成分の差（左 − 右）が −1"));
+    assert!(kind(&["f(x,y,z)=x^(2)y", "@grad f=(2xy,x^(2),1)"]).contains("3 番目の成分の 左 − 右 = −1"));
 }
 
 #[test]

@@ -357,8 +357,18 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if !names.iter().any(|m| rules.iter().any(|r| r.0 == *m)) {
         return None;
     }
-    // 成分を決めた並び u=[1,2,3]・行列 H は、決めていない数列ではない
-    if names.iter().any(|m| sheet.others.iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == m.as_str() && b.trim_start().starts_with(['[', '⟦'])))) {
+    // 成分を決めた並び u=[1,2,3]・組 p=(2,1)・行列 H は、決めていない数列ではない
+    let listed = |b: &str| b.starts_with(['[', '⟦']) || b.starts_with('(') && b.ends_with(')') && split(&b[1..b.len() - 1], |c| c == ',').len() > 1;
+    if names.iter().any(|m| sheet.others.iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == m.as_str() && listed(b.trim())))) {
+        return None;
+    }
+    // $X_k\sim U(0,1)$ の和 $S_n$ は、乱数
+    if sheet.others.iter().any(|l| l.contains('∼') && names.iter().any(|m| l.split('∼').next().is_some_and(|h| h.trim_start().starts_with(&format!("{m}_"))))) {
+        return None;
+    }
+    // $(E-3)b_n=0$ の E は、番号を 1 つ進める作用素
+    let shift = |l: &str| l.starts_with("(E") || l.contains(" E ") || l.contains("(E-") || l.contains("(E+") || l.contains("(E^(");
+    if shift(t) && !sheet.params.contains_key("E") && !sheet.others.iter().any(|l| l.split_once('=').is_some_and(|(a, _)| a.trim() == "E")) {
         return None;
     }
     let reader = Reader { sheet, rules: &rules, n: n.clone(), bases: RefCell::new(Vec::new()), sums: RefCell::new(Vec::new()), depth: Default::default(), floor: Default::default() };
@@ -410,6 +420,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let recursive = own.iter().find_map(|t| rules.iter().find(|r| r.0 == t.0 && matches!(r.1, Rule::Step { .. })));
     let closing = |name: &str| terms(&r).is_empty() && matches!(term_of(&l), Some((m, Expr::Var(v))) if m == name && v == n);
     let recursive = recursive.filter(|(name, _)| closing(name));
+    // 文字の無い数列の一般項は、今までの道（`discrete/letters.rs`。分母が 0 になる番号・違う数列の文も出す）
+    if recursive.is_some() && letters.is_empty() {
+        return None;
+    }
     if recursive.is_none() && stepped {
         // $a_{n+1}+1=2(a_n+1)$: 漸化式で項を減らして比べる
         if t.contains("@sum(") {

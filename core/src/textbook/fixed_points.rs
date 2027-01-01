@@ -141,7 +141,7 @@ fn quantified(t: &str) -> Option<(bool, String, String, &str)> {
         Some(r) => (true, r),
         None => (false, t.strip_prefix("@forall")?),
     };
-    let end = matching(r)?;
+    let end = matching(r).filter(|_| r.starts_with('('))?;
     let inner = &r[1..end];
     let (v, d) = match inner.split_once('∈') {
         Some((v, d)) => (v.to_string(), d.to_string()),

@@ -20,10 +20,18 @@ pub(super) fn total(t: &Term, k: &str, a: &Int, b: &Int, sum: bool) -> Option<Te
     if !defined(t, k, a, b, &budget) {
         return None;
     }
-    let low = Term::Num(Rat::from(a.clone()));
     let end = Term::Sym(END.into());
-    let closed = if sum { finite_sum::closed_form(t, k, &low, &end, &budget) } else { finite_prod::closed_form(t, k, &low, &end, &budget) }.ok()??;
-    super::diff::subst_checked(&closed, END, &Term::Num(Rat::from(b.clone()))).ok().filter(|v| !v.has_division_by_zero())
+    let whole = |v: &Int| Term::Num(Rat::from(v.clone()));
+    let value = |t: &Term, a: &Int, b: &Int| -> Option<Term> {
+        let (low, high) = (whole(a), whole(b));
+        let closed = if sum { finite_sum::closed_form(t, k, &low, &end, &budget) } else { finite_prod::closed_form(t, k, &low, &end, &budget) }.ok()??;
+        super::diff::subst_checked(&closed, END, &high).ok().filter(|v| !v.has_division_by_zero())
+    };
+    // 範囲の外の番号で分母が 0 になる項は、初めの番号を 0 にずらして
+    value(t, a, b).or_else(|| {
+        let moved = super::diff::subst_checked(t, k, &super::term::add(vec![Term::Sym(k.into()), whole(a)])).ok()?;
+        value(&moved, &Int::ZERO, &(b.clone() - a.clone()))
+    })
 }
 
 fn mentions(t: &Term, name: &str) -> bool {

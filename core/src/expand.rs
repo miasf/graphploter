@@ -5012,7 +5012,7 @@ impl<'a> Expander<'a> {
                         return Err(format!("関数 {n} が決まっていません（{n}(x, y) = … の行を足してください）"));
                     }
                     // P=∂f/∂x の f も
-                    if matches!(n.as_str(), "f" | "g" | "h") && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) {
+                    if matches!(n.as_str(), "f" | "g" | "h") && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) && !crate::value_logic::unread(n) {
                         return Err(format!("変数 '{n}' はここでは使えません（{n}(x, y) = … の行を足してください）"));
                     }
                     if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {

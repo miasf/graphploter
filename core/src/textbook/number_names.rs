@@ -85,7 +85,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params, tell: Tell) 
         if t.is_empty() || !t.contains(['=', '∣', '<', '>', '≤', '≥', '⇒']) {
             continue;
         }
-        if numbered(&t, "F") && !given("F", &lines, &t, params) {
+        // F_{ij}=δ_{ij}+∂u_i/∂x_j の F は、変形勾配のような 2 階のテンソル
+        let pair = t.strip_prefix("F_(").and_then(|r| r.split_once(')')).is_some_and(|(n, r)| n.trim().len() == 2 && n.trim().bytes().all(|b| b.is_ascii_lowercase()) && r.trim_start().starts_with('='));
+        if !pair && numbered(&t, "F") && !given("F", &lines, &t, params) {
             let lucas = numbered(&t, "L") && !given("L", &lines, &t, params);
             more.push(FIBONACCI);
             if lucas {

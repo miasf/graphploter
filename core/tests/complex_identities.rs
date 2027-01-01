@@ -588,9 +588,10 @@ fn functions_given_by_real_and_imaginary_parts() {
         let got = kind(&[square[0], row], row);
         assert!(got.contains(want), "{row}: {got}");
     }
-    // ふつうの式で決めた関数の 2 つ目の式は、等しいときだけ「真」。違えば今までどおり方程式の図
+    // ふつうの式で決めた関数の 2 つ目の式は、等しいときだけ「真」。違えば方程式の図のまま、上の行とは違うと言う
     assert!(kind(&["f(z)=z(z+1)", "f(z)=z^(2)+z"], "f(z)=z^(2)+z").contains("（真）"));
-    assert_eq!(kind(&["f(z)=z(z+1)", "f(z)=z^(2)+3"], "f(z)=z^(2)+3"), "陰関数");
+    let other = kind(&["f(z)=z(z+1)", "f(z)=z^(2)+3"], "f(z)=z^(2)+3");
+    assert!(other.starts_with("陰関数") && !other.contains("（真）"), "{other}");
     // もう決めた関数なら、2 つの式の照合
     let own = &["f(z)=z^(2)"][..];
     assert!(kind(own, "f(x+iy)=x^(2)-y^(2)+2ixy").contains("（真）"), "{}", kind(own, "f(x+iy)=x^(2)-y^(2)+2ixy"));

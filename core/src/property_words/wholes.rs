@@ -516,7 +516,8 @@ pub(super) fn joined(sheet: &Sheet, line: &str) -> Option<String> {
         }
         rest = &rest[end..];
     }
-    changed.then(|| out + rest)
+    // 垂直は、内積の等式に（`textbook/figures.rs` の段は、もう通り過ぎている）
+    changed.then(|| out + rest).map(|t| if t.contains('⟂') { crate::textbook::figures::signs(t) } else { t })
 }
 
 #[cfg(test)]

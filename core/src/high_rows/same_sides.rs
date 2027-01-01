@@ -66,6 +66,10 @@ pub(super) fn again(source: &str, params: &Params) -> Option<String> {
     let first = super::others(source).into_iter().find(|l| !l.contains(MARKS) && crate::parser::definition_head(l).is_some_and(|h| h.0 == name && h.1.len() == args.len()))?;
     let (_, own_args) = crate::parser::definition_head(&first)?;
     let (a, b) = (body(&first)?, body(source)?);
+    // $f(t)=0$・$f(t)=g(t)$ は、t を求める方程式
+    if !vars(&b).iter().any(|v| args.contains(v)) || matches!(&b, Expr::Apply { .. }) {
+        return None;
+    }
     let a = a.substitute(&|v| own_args.iter().position(|n| n == v).map(|k| Expr::Var(args[k].clone())));
     let used = [vars(&a), vars(&b)].concat();
     if used.iter().any(|v| !args.contains(v) && !params.contains_key(v)) || crate::antiderivatives::mentions(&b, std::slice::from_ref(&name)) {

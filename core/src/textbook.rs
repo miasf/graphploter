@@ -125,7 +125,7 @@ use std::cell::RefCell;
 
 use crate::eval::Params;
 
-mod figures;
+pub(crate) mod figures;
 mod again;
 mod arc_products;
 mod bounded_solutions;

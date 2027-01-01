@@ -87,13 +87,13 @@ mod tests {
     #[test]
     fn whole_conditions() {
         let params: Params = [("n".to_string(), num_complex::Complex64::new(12.0, 0.0)), ("c".to_string(), num_complex::Complex64::new(0.5, 0.0))].into();
-        let vars = ["i".to_string(), "j".to_string()];
+        let vars = ["m".to_string(), "j".to_string()];
         let holds = |text: &str, values: [f64; 2]| At { vars: &vars, values: &values, params: &params }.holds(&crate::parser::parse_formula(text, &[]).unwrap());
-        assert_eq!(holds("mod(i,3)=1", [-2.0, 0.0]), Some(true));
-        assert_eq!(holds("1<=i<j∧gcd(i,j)=1", [4.0, 9.0]), Some(true));
-        assert_eq!(holds("1<=i<j∧gcd(i,j)=1", [4.0, 10.0]), Some(false));
-        assert_eq!(holds("i*j=n", [3.0, 4.0]), Some(true));
-        assert_eq!(holds("i/2=j", [4.0, 2.0]), None);
-        assert_eq!(holds("i>c", [4.0, 2.0]), None);
+        assert_eq!(holds("mod(m,3)=1", [-2.0, 0.0]), Some(true));
+        assert_eq!(holds("1<=m<j∧gcd(m,j)=1", [4.0, 9.0]), Some(true));
+        assert_eq!(holds("1<=m<j∧gcd(m,j)=1", [4.0, 10.0]), Some(false));
+        assert_eq!(holds("m*j=n", [3.0, 4.0]), Some(true));
+        assert_eq!(holds("m/2=j", [4.0, 2.0]), None);
+        assert_eq!(holds("m>c", [4.0, 2.0]), None);
     }
 }

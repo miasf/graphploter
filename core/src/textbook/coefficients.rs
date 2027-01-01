@@ -277,7 +277,14 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     };
     // $d(x^2)=2x\,dx$ の d は、微分
     let differential = |l: &str| l.split(|c: char| !c.is_ascii_alphabetic()).any(|w| matches!(w, "dx" | "dy" | "dz" | "dt" | "dr" | "ds" | "du" | "dv")) && (l.starts_with("d(") || l.contains(" d(") || l.contains("=d("));
-    if !t.contains('=') || differential(t) || operator(t) || sheet.others.iter().any(|l| operator(l)) {
+    // $D=\frac d{dx}$・$D(f)=f'$ の D も、関数を受け取る作用素
+    let acts = |l: &str| l.split_once('=').is_some_and(|(a, b)| {
+        let (a, b): (String, &str) = (a.chars().filter(|c| !c.is_whitespace()).collect(), b.trim());
+        let bare = b.starts_with("@diff(") && b.ends_with(')') && !b[6..b.len() - 1].contains(['(', ')']);
+        let own = a.strip_suffix(')').and_then(|h| h.split_once('(')).is_some_and(|(n, f)| n.len() == 1 && f.len() == 1 && (b.contains(&format!("{f}'")) || b.contains(&format!("@diff(x) {f}"))));
+        bare && a.len() == 1 || own
+    });
+    if !t.contains('=') || differential(t) || operator(t) || sheet.others.iter().any(|l| operator(l) || acts(l)) {
         return Ok(None);
     }
     Ok(everywhere(t, sheet, notes).or_else(|| alone(t, sheet)).or_else(|| told(t, sheet, notes)))

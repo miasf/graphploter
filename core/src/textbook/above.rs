@@ -182,6 +182,10 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
     if found.as_ref().is_some_and(|f| f.0) && judged(&format!("{}⇒0=1", given.join("∧").replace("@norm(", "abs("))).is_some_and(|f| f.0) {
         return None;
     }
+    // $b^2=ac$ の下の $\frac ba=\frac cb$ の a=b=0 のように、主張に値の無い所は反例でない
+    if found.as_ref().is_some_and(|f| !f.0 && valueless(t, &f.1, sheet)) {
+        return None;
+    }
     match found {
         Some((truth, kind, note)) if truth || !open => {
             notes.push(format!("{count}。{note}"));
@@ -194,6 +198,19 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
             answer(Answer { kind: "真か偽か、この方法では決められません".into(), latex: String::new() })
         }),
     }
+}
+
+/// 答えの文の反例 `a = 0、b = 1` を入れると、主張 `t` のどれかの辺に値が無いか
+fn valueless(t: &str, kind: &str, sheet: &Sheet) -> bool {
+    let Some((_, at)) = kind.split_once("反例: ") else { return false };
+    let mut params = sheet.params.clone();
+    for part in at.split('、') {
+        let Some((n, v)) = part.split_once(" = ") else { return false };
+        let Ok(v) = v.trim().replace('−', "-").parse::<f64>() else { return false };
+        params.insert(crate::views::unwritten(n.trim()), num_complex::Complex64::new(v, 0.0));
+    }
+    let sides = crate::views::set_of_sets::split(t, |c| "=<>≤≥≠".contains(c));
+    sides.iter().map(|s| s.trim_start_matches('=').trim()).filter(|s| s.contains('/')).any(|s| crate::parser::parse(s).is_ok_and(|e| crate::discrete::letters::number(&e, &params).is_none()))
 }
 
 /// 写像の行 $D:V\to V,\ p\mapsto p'$（`@arrow D=…`）・$T:V\to W$ の名前。下の $D^3=O$ の D は「どの正方行列でも」でなく、この写像

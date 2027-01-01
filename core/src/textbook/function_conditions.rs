@@ -480,8 +480,17 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     if !lines.iter().any(|l| found(l)) {
         return None;
     }
-    // 値の無い文字だけの主張 a+b=3 は、条件の行にその文字があるとき
     let letters = |t: &str| Scan::new(t).map(|s| s.names()).unwrap_or_default();
+    // 元を並べた集合 $S=\{p,q,r\}$ の上の写像 $g(p)=u$ は、値の表で。$y=g(x)$ はグラフの行
+    let members: Vec<String> = sheet.lines.iter().filter_map(|l| l.split_once('=')).map(|(_, b)| b.trim().trim_start_matches('(')).filter(|b| b.starts_with('⦃')).filter_map(Scan::new).flat_map(|s| s.names()).collect();
+    let uses = |t: &str| Scan::new(t).is_some_and(|s| s.names().iter().any(|n| members.contains(n)));
+    if !members.is_empty() && lines.iter().map(String::as_str).chain([body]).any(|l| !called(l).is_empty() && uses(l)) {
+        return None;
+    }
+    if body.split_once('=').is_some_and(|(a, b)| matches!(a.trim(), "y" | "z") && !letters(b).iter().any(|n| n == a.trim())) {
+        return None;
+    }
+    // 値の無い文字だけの主張 a+b=3 は、条件の行にその文字があるとき
     let mut linked: BTreeSet<String> = letters(body).into_iter().collect();
     let mut used = vec![false; lines.len()];
     while let Some(k) = (0..lines.len()).find(|&k| {
@@ -496,6 +505,11 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     names.sort();
     names.dedup();
     if names.is_empty() || names.iter().any(|n| sheet.params.contains_key(n)) {
+        return None;
+    }
+    // ほかの行で決めた、この段の名前にない関数 $d(x)=\frac{f(2x)-f(x)}x$ は、文字の積 dx ではない
+    let texts = || lines.iter().zip(&used).filter(|(_, u)| **u).map(|(l, _)| l.as_str()).chain([body]);
+    if sheet.functions().keys().any(|n| !names.contains(n) && texts().any(|t| Scan::new(t).is_some_and(|s| s.uses(n).any(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen))))) {
         return None;
     }
     // 大文字の P は確率のこともある
