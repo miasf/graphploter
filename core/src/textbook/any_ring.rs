@@ -245,12 +245,70 @@ fn said(line: &str) -> Option<(String, Kind, &str)> {
     (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase())).then(|| (n.to_string(), kind, w))
 }
 
+/// 教科書で決まっている環の種類の文 `ℤ は整域`・`ℚ @gauss(x) は体`
+fn known_ring(t: &str) -> Option<String> {
+    let (r, w) = t.split_once('は')?;
+    let (r, w) = (r.trim(), w.trim());
+    let (base, over) = match r.split_once("@gauss(") {
+        Some((b, x)) => (b.trim(), Some(x.trim().strip_suffix(')')?.trim()).filter(|x| x.len() == 1)),
+        None => (r, None),
+    };
+    if !["ℤ", "ℚ", "ℝ", "ℂ"].contains(&base) || r.contains("@gauss(") && over.is_none() {
+        return None;
+    }
+    let field = base != "ℤ" && over.is_none_or(|x| x == "i");
+    let (truth, why) = match w {
+        "環" | "可換環" => (true, "和と積の決まりを満たします".to_string()),
+        "整域" => (true, "可換環で、0 でない元の積は 0 になりません".to_string()),
+        "体" | "可換体" if field => (true, "0 でない元に、どれも逆元があります".to_string()),
+        "体" | "可換体" => (false, format!("{} に逆元がありません", over.filter(|x| *x != "i").unwrap_or("2"))),
+        _ => return None,
+    };
+    Some(answer(Answer { kind: format!("{}。{why}", if truth { "成り立つ（真）" } else { "成り立たない（偽）" }), latex: String::new() }))
+}
+
+/// `ℤ/nℤ は体`（n は文字）を `n∈ℙ` に。直した文と文字
+fn residue_field(t: &str) -> Option<(String, String)> {
+    let (mut out, mut rest, mut letter) = (String::new(), t, None::<String>);
+    while let Some(at) = rest.find("ℤ/") {
+        let after = &rest[at + "ℤ/".len()..];
+        let n = after.chars().next().filter(|c| c.is_ascii_lowercase())?.to_string();
+        let tail = after[1..].strip_prefix('ℤ')?.trim_start().strip_prefix('は')?.trim_start();
+        let tail = ["整域", "体"].iter().find_map(|w| tail.strip_prefix(w))?;
+        if letter.get_or_insert(n.clone()) != &n {
+            return None;
+        }
+        out += &rest[..at];
+        out += &format!("({n}∈{})", super::whole_claims::PRIMES);
+        rest = tail;
+    }
+    Some((out + rest, letter?))
+}
+
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
     let above: Vec<&str> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != t && !l.is_empty()).collect();
     let say = |kind: String| Some(answer(Answer { kind, latex: String::new() }));
     if let Some((n, _, w)) = said(t) {
         return (!sheet.params.contains_key(&n)).then(|| answer(Answer { kind: format!("{n} は{w}です（下の行の条件に使います）"), latex: String::new() }));
+    }
+    if let Some(out) = known_ring(t) {
+        return Some(out);
+    }
+    if let Some((text, letter)) = residue_field(t) {
+        let typed = above.iter().any(|l| super::whole_claims::ranged(l).is_some_and(|r| r.0.contains(&letter)));
+        notes.push("ℤ/nℤ が体（整域）になるのは、n が素数のとき".into());
+        if typed && !text.contains(['⇔', '⇒', '∧', '∨']) {
+            let prime = above.iter().filter_map(|l| super::whole_claims::ranged(l)).any(|r| r.1 == super::whole_claims::PRIMES && r.0.contains(&letter));
+            return say(if prime { "成り立つ（真）".into() } else { format!("{letter} についての条件です（{letter} が素数のとき成り立ち、ほかの自然数では成り立ちません）") });
+        }
+        if !text.contains(['⇔', '⇒', '∧', '∨']) {
+            return say(format!("{letter} についての条件です（{letter} が素数のとき成り立ち、ほかの自然数では成り立ちません）"));
+        }
+        if let Some(own) = super::whole_claims::same_sides(&text) {
+            return say(if own { "成り立つ（真）" } else { "真か偽か、この方法では決められません" }.into());
+        }
+        return Some(format!("@forall({letter}∈ℕ) ({text})"));
     }
     let (ring, kind, word) = above.iter().find_map(|l| said(l))?;
     let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != t).any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('=')));

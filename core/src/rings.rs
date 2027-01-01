@@ -745,9 +745,24 @@ fn remember(line: &str, mut s: Shown, uses: Vec<String>) -> String {
 }
 
 /// 式の一覧の行 `src`（改行区切り）と、これから読む行 `rows` の、環の言葉を開く。返すのは書き直した `src`（変わらなければ None）
+/// 体 K の上で既約な多項式の文 `f は K 上既約` を、$K[x]/(f)$ は体、に（体の上の 1 変数の多項式では、同じこと）
+fn irreducible_over(line: &str) -> Option<String> {
+    let (f, rest) = line.split_once('は')?;
+    let rest = rest.trim().trim_end_matches("です").trim_end_matches("である").trim_end_matches("多項式").trim_end_matches('な').trim();
+    let k = rest.strip_suffix("既約")?.trim().trim_end_matches('で').trim().strip_suffix('上')?.trim().trim_end_matches('の').trim();
+    let number = k.strip_prefix("{vec_F}_").is_some_and(|q| q.trim_matches(['(', ')']).parse::<u64>().is_ok());
+    if !number && !["ℚ", "ℝ", "ℂ"].contains(&k) {
+        return None;
+    }
+    let names = crate::generic::Scan::new(f.trim())?.names();
+    let [x] = names.as_slice() else { return None };
+    (x.len() == 1 && !f.contains(['=', ','])).then(|| format!("{k} @gauss({x}) /({})は体", f.trim()))
+}
+
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Option<String>, String> {
     SHOWN.with(|s| s.borrow_mut().clear());
     READ.with(|s| s.borrow_mut().clear());
+    rows.iter_mut().for_each(|r| if let Some(t) = irreducible_over(r) { *r = t });
     LETTERS.with(|l| *l.borrow_mut() = written_letters(src.lines().map(str::trim)));
     let mut renamed = None;
     if src.contains("V_(") || rows.iter().any(|r| r.contains("V_(")) {
@@ -759,7 +774,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     }
     let whole = renamed.clone();
     let src = whole.as_deref().unwrap_or(src);
-    let stirred = |l: &str| l.contains(['≅', '≇']) && (l.contains("@gauss(") || l.contains("^(×)")) || ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
+    let stirred = |l: &str| l.contains(['≅', '≇']) && (l.contains("@gauss(") || l.contains("^(×)") || l.contains("ℚ(")) || ["{vec_F}_", "ℤ/", " in ", "ℤ^(2)/", "V_(", "N_(", "{Tr}_(", "{Nm}_("].iter().any(|w| l.contains(w)) || l.contains("@gauss(") && l.contains("/") || l.contains("既約") || l.contains("{minpoly}") || l.contains('∣') && !l.contains('⦃') || l.trim_end().ends_with("@gauss(x) )") || l.contains("@exists(") && ["∈ℚ @gauss(", "∈ℤ @gauss(", "∈ℝ @gauss(", "∈ℂ @gauss("].iter().any(|w| l.contains(w));
     if !src.lines().chain(rows.iter().map(String::as_str)).any(stirred) {
         return Ok(None);
     }

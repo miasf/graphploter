@@ -582,6 +582,11 @@ fn said(line: &str) -> Option<(String, &str)> {
     ["群", "有限群", "アーベル群", "可換群", "有限アーベル群", "巡回群"].contains(&word).then(|| (n.trim().trim_matches(['{', '}', '$']).to_string(), word))
 }
 
+/// 反例を探す小さい群
+pub(super) fn small_groups() -> Vec<std::rc::Rc<crate::groups::table::Group>> {
+    search::groups(false)
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
@@ -646,6 +651,14 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 letters.seen.retain(|(_, k)| *k < before);
                 unread |= crate::generic::uses(l, &group) || letters.seen.iter().any(|(n, _)| crate::generic::uses(l, n)) || letters.counts.iter().any(|(n, _)| crate::generic::uses(l, n));
             }
+        }
+    }
+    // |G| = n なら、どの元も n 乗すると単位元
+    if let S::Eq(W::Pow(_, p), W::Unit) = &own {
+        let size = above.iter().filter_map(|l| l.replace(' ', "").strip_prefix(&format!("abs({group})=")).map(String::from)).find_map(|n| letters.exponent(&parse(&n).ok()?));
+        if size.is_some_and(|n| n == *p) {
+            notes.push(format!("{group} は、どの有限群でもと読みました"));
+            return Some(answer(Answer { kind: "成り立つ（真）。有限群の元は、群の位数だけ掛けると単位元になります（ラグランジュの定理）".into(), latex: String::new() }));
         }
     }
     let abelian = kinds.iter().any(|k| k.0 == group && matches!(k.1, "アーベル群" | "可換群" | "有限アーベル群" | "巡回群"));

@@ -68,6 +68,16 @@ thread_local! {
     static MOVING: RefCell<Vec<(String, usize)>> = const { RefCell::new(Vec::new()) };
 }
 
+/// 巡回の書き方の置換を決める行 `σ=(1 2 3)∈S_3` は、`σ=(1 2 3)`（どの群の元かを書き添えたもの）
+pub(crate) fn plain(line: &str) -> Option<&str> {
+    let (head, group) = line.rsplit_once('∈')?;
+    let n: usize = group.trim().strip_prefix("S_")?.trim_matches(['(', ')']).parse().ok()?;
+    let (name, cycles) = head.split_once('=')?;
+    let numbers: Vec<usize> = cycles.split(|c: char| !c.is_ascii_digit()).filter(|t| !t.is_empty()).map(|t| t.parse().ok()).collect::<Option<_>>()?;
+    let shaped = cycles.trim().starts_with('(') && cycles.trim().ends_with(')') && cycles.contains(' ') && cycles.chars().all(|c| c.is_ascii_digit() || matches!(c, '(' | ')' | ' '));
+    (shaped && name.trim().chars().all(|c| c.is_ascii_lowercase()) && !name.trim().is_empty() && numbers.iter().all(|k| (1..=n).contains(k))).then(|| head.trim_end())
+}
+
 /// 式の一覧を読み直す前に、覚えた行を消す
 pub(super) fn forget() {
     FREE.with(|f| *f.borrow_mut() = None);

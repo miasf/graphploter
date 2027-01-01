@@ -116,3 +116,18 @@ fn other_recurrences_are_not_false() {
         assert!(!got.contains("（偽）") && !got.contains("（真）"), "{rows:?}: {got}");
     }
 }
+
+/// つないだ文の部分を、その文自身を条件にして「真」としない
+#[test]
+fn a_joined_row_does_not_assume_itself() {
+    for row in [
+        "mod((n^(2))-(0),3)=0∧mod((n^(2))-(1),3)=0",
+        "mod((n^(2))-(0),3)=0∨mod((n^(2))-(2),3)=0",
+        "mod((n)-(0),2)=0∧mod((n)-(1),2)=0",
+    ] {
+        let got = format!("{:?}", read(&[row]));
+        assert!(!got.contains("（真）"), "{row}: {got}");
+    }
+    let got = format!("{:?}", read(&["mod((n^(2))-(0),3)=0∨mod((n^(2))-(1),3)=0"]));
+    assert!(got.contains("（真）"), "{got}");
+}

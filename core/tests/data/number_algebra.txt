@@ -68,6 +68,7 @@ ceil(x)= floor(x)+1
 n∈ℤ ; floor(((n)/(2)))+ ceil(((n)/(2)))=n
 nCr((3)+(4)-1,4) =15
 abs(A×B)= abs(A) abs(B)
+V=4 ; E=6 ; F=4 ; V-E+F=2
 ℝ @gauss(x) /(x^(2)+1)≅ℂ
 ℝ @gauss(x) /(x^(2)-1)≅ℂ
 isprime (p)=1 ; mod((a^(p))-(a),p)=0
@@ -186,6 +187,230 @@ n∈ℕ ; @sumset(d; d∣n) phi (d)=n+1
 n∈ℕ ; 2^(n)>n
 n∈ℕ ; 2^(n)>n^(2)
 n∈ℕ ; n>=5 ; 2^(n)>n^(2)
+n∈ℤ ; n=2k+1 ; mod((n^(2))-(1),4)=0
+n∈ℤ ; n=2k+1 ; mod((n^(2))-(3),4)=0
+m,n∈ℤ ; mod((m)-(n),6)=0 ; mod((m)-(n),3)=0
+m,n∈ℤ ; mod((m)-(n),3)=0 ; mod((m)-(n),6)=0
+isprime (p)=1 ; p>=5 ; mod((p^(2))-(1),24)=0
+isprime (p)=1 ; p>=3 ; mod((p^(2))-(1),24)=0
+p は奇素数 ; mod((p)-(1),2)=0
+isprime (p)=1 ; mod((p)-(1),2)=0
+p∈ {vec_P} ; mod(((a+b+c)^(p))-(a^(p)+b^(p)+c^(p)),p)=0
+q∈ {vec_P} ; mod(((a-b)^(q))-(a^(q)-b^(q)),q)=0
+p∈ {vec_P} ; mod((a^(p^(3)))-(a),p)=0
+p∈ {vec_P} ; mod((a^(p+1))-(a),p)=0
+p∈ {vec_P} ; mod((a^(p+1))-(a^(2)),p)=0
+p∈ {vec_P} ; p∤a ; p∤b ; p∤ab
+p∈ {vec_P} ; p∤a ; p∤b ; p∤a+b
+gcd (a,m)=1 ; gcd (b,m)=1 ; gcd (ab,m)=1
+gcd (a,m)=1 ; gcd (b,m)=1 ; gcd (a+b,m)=1
+gcd (a,m)=1 ; mod((a^(2 phi (m)))-(1),m)=0
+gcd (a,10)=1⇒mod((a^(4))-(1),10)=0
+gcd (a,10)=1⇒mod((a^(2))-(1),10)=0
+p,q∈ {vec_P} ; p≠q ; phi (p^(2)q)=p(p-1)(q-1)
+p,q∈ {vec_P} ; p≠q ; phi (pq)=pq-1
+G_1=1 ; G_2=3 ; G_(n+2)=G_(n+1)+G_(n) ; G_(n+1)G_(n-1)-G_(n)^(2)=5(-1)^(n+1)
+6∣n⇔2∣n∧3∣n
+12∣n⇔2∣n∧6∣n
+R は環 ; a,b∈R ; (a+b)^(2)=a^(2)+ab+ba+b^(2)
+R は環 ; a,b∈R ; (a+b)^(2)=a^(2)+2ab+b^(2)
+R は可換環 ; a,b∈R ; (a+b)^(2)=a^(2)+2ab+b^(2)
+a,b∈R ; (-a)(-b)=ab
+a∈R ; 0a=0
+R は整域 ; ab=0⇒a=0∨b=0
+n∈ℕ ; 1+3+5+…+(2n-1)=n^(2)
+n∈ℕ ; 1+3+5+…+(2n-1)=n^(2)+1
+1+2+…+n=((n(n+1))/(2))
+1^(2)+2^(2)+…+n^(2)=((n(n+1)(2n+1))/(6))
+1^(2)+2^(2)+…+n^(2)=((n(n+1))/(2))
+1*2+2*3+…+n(n+1)=((n(n+1)(n+2))/(3))
+1+r+r^(2)+…+r^(n-1)=((1-r^(n))/(1-r))
+abs(A∖B)= abs(A)- abs(B)
+gcd (12,18)=6
+gcd (12,18)=3
+lcm (4,6)=12
+mod((7^(100))-(1),5)=0
+mod((7^(100))-(2),5)=0
+mod((17)-(5),12)=0
+phi (12)=4
+phi (100)=40
+mod((2^(10))-(1),11)=0
+mod((10!)-(-1),11)=0
+mod((10!)-(1),11)=0
+(((2)/(5)))=-1
+@sumset(d; d∣12) phi (d)=12
+mod((x)-(2),3)=0,mod(( x)-(3),5)=0⇔mod((x)-(8),15)=0
+mod((x)-(2),3)=0,mod(( x)-(3),5)=0⇔mod((x)-(7),15)=0
+isprime (p)=1⇒ phi (p)=p-1
+isprime (p)=1⇒mod((a^(p))-(a),p)=0
+@forall(p∈{vec_P}) phi (p)=p-1
+@forall(p∈{vec_P}) phi (p)=p
+@forall(n∈ℕ) gcd (n,n+1)=1
+@forall(a∈ℤ) @forall(b∈ℤ) @forall(p∈{vec_P}) p∣ab⇒p∣a∨p∣b
+@forall(a∈ℤ) @forall(b∈ℤ) @forall(n∈ℕ) n∣ab⇒n∣a∨n∣b
+P(1)∧ @forall(k∈ℕ) (P(k)⇒P(k+1))⇒ @forall(n∈ℕ) P(n)
+@forall(k∈ℕ) (P(k)⇒P(k+1))⇒ @forall(n∈ℕ) P(n)
+@sumset(d; d∣n) tau (d)^(3)=( @sumset(d; d∣n) tau (d))^(2)
+sigma (n)= @sumset(d; d∣n) d
+tau (n)= @sumset(d; d∣n) 1
+phi (n)=n @prodset(p; p∣n) (1-((1)/(p)))
+phi (n)=n @prodset(p; p∣n) (1+((1)/(p)))
+phi (n)={count} (⦃k∣(k∈ℕ)∧(k<=n, gcd (k,n)=1)⦄)
+n=qd+r ; 0<=r<d ; n%%d=r
+a∣b ; b∣a ; abs(a)= abs(b)
+a∣b ; a∣c ; a∣mb+nc
+a∣b ; a∣c ; a∣mb+n
+d∣a ; d∣b ; d∣ gcd (a,b)
+a∣c ; b∣c ; lcm (a,b)∣c
+a∣c ; b∣c ; ab∣c
+a∣c ; b∣c ; gcd (a,b)=1 ; ab∣c
+a∣bc ; gcd (a,b)=1 ; a∣c
+mod((a)-(b),n)=0⇔n∣a-b
+mod((a)-(b),n)=0⇔n∣a+b
+mod((a)-(a),n)=0
+mod((a)-(b),n)=0⇒mod((b)-(a),n)=0
+mod((a)-(b),n)=0,mod(( b)-(c),n)=0⇒mod((a)-(c),n)=0
+mod((a^(-1)a)-(1),p)=0
+mod((n^(2))-(0),3)=0∨mod((n^(2))-(1),3)=0
+mod((n^(2))-(0),3)=0∨mod((n^(2))-(2),3)=0
+mod((n^(3)-n)-(0),6)=0
+mod((n^(3)-n)-(0),12)=0
+mod((2^(2n))-(1),3)=0
+mod((2^(n))-(1),3)=0
+7∣2^(3n)-1
+9∣10^(n)-1
+((1)/(n(n+1)))=((1)/(n))-((1)/(n+1))
+((1)/(n(n+1)))=((1)/(n))+((1)/(n+1))
+@prod(k,1,n) ((k+1)/(k))=n+1
+a,b∈ℤ ; a∣b⇒a<=b
+a,b∈ℕ ; a∣b⇒a<=b
+n∈ℕ ; n^(2)+n+41∈ {vec_P}
+n∈ℕ ; mod((n(n+1))-(0),2)=0
+n∈ℕ ; mod((n^(2)+1)-(0),2)=0
+p∈ {vec_P} ; p≠2⇒mod((p)-(1),2)=0
+p∈ {vec_P} ; p≠3⇒mod((p)-(1),3)=0
+p∈ {vec_P} ; p>3⇒mod((p^(2))-(1),12)=0
+p∈ {vec_P} ; p∣n^(p)-n
+p∈ {vec_P} ; mod(((a+1)^(p))-(a^(p)+1),p)=0
+p∈ {vec_P} ; p∤a⇒ gcd (a,p)=1
+p∈ {vec_P} ; gcd (a,p)=1
+p∈ {vec_P} ; gcd (a,p)=1∨p∣a
+p,q∈ {vec_P} ; p≠q ; tau (pq)=4
+p,q∈ {vec_P} ; p≠q ; sigma (pq)=pq+p+q+1
+p,q∈ {vec_P} ; p≠q ; sigma (pq)=pq+1
+m,n∈ℕ ; gcd (m,n)<=m
+m,n∈ℕ ; gcd (m,n)=m
+m,n∈ℕ ; m∣n⇒ gcd (m,n)=m
+m,n∈ℕ ; m∣n⇒ lcm (m,n)=n
+a∣b ; gcd (a,b)=a∨ gcd (a,b)=-a
+k∈ℤ ; mod(((2k+1)^(2))-(1),8)=0
+n=2k+1 ; mod((n^(2))-(1),4)=0
+a=3m+1 ; mod((a^(2))-(1),3)=0
+a=3m+2 ; mod((a^(2))-(2),3)=0
+a∣b∧b∣a⇒ abs(a)= abs(b)
+a∣bc⇒a∣b∨a∣c
+gcd (a,b)=1∧a∣bc⇒a∣c
+gcd (a,b)= gcd (a,b-a)
+gcd (a,b)= gcd (a,2b)
+gcd (ka,kb)=k gcd (a,b)
+gcd (ka,b)=k gcd (a,b)
+mod((a)-(b),m)=0⇒mod((a+c)-(b+c),m)=0
+mod((a)-(b),m)=0⇒mod((ac)-(bc),m)=0
+mod((ac)-(bc),m)=0⇒mod((a)-(b),m)=0
+gcd (c,m)=1 ; mod((ac)-(bc),m)=0⇒mod((a)-(b),m)=0
+mod((a)-(b),m)=0 ; mod((c)-(d),m)=0 ; mod((ac)-(b+d),m)=0
+mod((a)-(b),m)=0 ; mod((a^(n))-(b^(n)),m)=0
+mod((a)-(b),m)=0⇔m∣a-b
+mod((a)-(b),mn)=0⇒mod((a)-(b),m)=0
+mod((a)-(b),m)=0⇒mod((a)-(b),mn)=0
+mod((n^(5)-n)-(0),30)=0
+6∣n(n+1)(2n+1)
+6∣n(n+1)(n+3)
+mod((n^(2))-(2),4)≠0
+mod((x^(2)+y^(2))-(3),4)≠0
+3∣a^(2)+b^(2)⇒3∣a∧3∣b
+5∣a^(2)+b^(2)⇒5∣a∧5∣b
+7∣10a+b⇔7∣a-2b
+7∣10a+b⇔7∣a+2b
+R は環 ; a∈R ; a*0=0
+R は環 ; a,b∈R ; (-a)(-b)=ab
+R は整域 ; a,b∈R ; ab=0⇒a=0∨b=0
+R は環 ; a,b∈R ; ab=0⇒a=0∨b=0
+a∣b∧a∣c⇒a∣mb+nc
+a∣b∧a∣c⇒a∣b+c+1
+a,b∈ℤ ; a∣b∧b∣a⇒a=b
+a,b∈ℕ ; a∣b∧b∣a⇒a=b
+mod((a)-(b),mn)=0⇒mod((a)-(b),n)=0
+mod((a)-(b),m)=0∧mod((a)-(b),n)=0⇒mod((a)-(b),mn)=0
+gcd (m,n)=1 ; mod((a)-(b),m)=0 ; mod((a)-(b),n)=0 ; mod((a)-(b),mn)=0
+mod((a)-(b),m)=0⇒mod((ka)-(kb),km)=0
+n∈ℕ ; mod((a^(2))-(b^(2)),n)=0⇒mod((a)-(b),n)=0∨mod((a)-(-b),n)=0
+n∈ℕ ; n∣a^(2)⇒n∣a
+gcd (a,b)=1⇒ gcd (a^(2),b^(2))=1
+gcd (a,b)=1∧ gcd (a,c)=1⇒ gcd (a,bc)=1
+gcd (a,b)=1∧ gcd (b,c)=1⇒ gcd (a,c)=1
+gcd (a,bc)=1⇔ gcd (a,b)=1∧ gcd (a,c)=1
+gcd (n,n+1)=1
+gcd (n,n+2)=1
+gcd (2n+1,n)=1
+gcd (a,b)∣ lcm (a,b)
+lcm (a,b)∣ gcd (a,b)
+gcd (a,b)<= lcm (a,b)
+lcm (a,b)∣ab
+lcm (a,b)=ab
+gcd (a,b)=1⇒ lcm (a,b)=ab
+4n+3=a^(2)+b^(2)⇒n=0
+n∈ℕ ; 2^(2^(n))+1∈ {vec_P}
+phi (p)=p-1 ; p∈ {vec_P} ; phi (p^(2))=p^(2)-p
+p∈ {vec_P} ; phi (2p)=p-1∨p=2
+n∈ℕ ; n>=3⇒mod(( phi (n))-(0),2)=0
+n∈ℕ ; mod(( phi (n))-(0),2)=0
+n∈ℕ ; phi (n)<=n
+n∈ℕ ; sigma (n)>=n
+n∈ℕ ; sigma (n)=n+1
+n∈ℕ ; tau (n)<=n
+@sumset(d; d∣n) phi (d)=n+1
+@sumset(d; d∣12) d=28
+sigma (28)=56
+sigma (27)=54
+mod((2^(5))-(1),11)=0
+mod((3^(100))-(1),101)=0
+mod((17x)-(1),43)=0⇔mod((x)-(38),43)=0
+mod((17x)-(1),43)=0⇔mod((x)-(37),43)=0
+@exists(x∈ℤ) mod((x^(2))-(-1),13)=0
+@exists(x∈ℤ) mod((x^(2))-(-1),7)=0
+@exists(x∈ℤ) @exists(y∈ℤ) 12x+18y=6
+@exists(x∈ℤ) @exists(y∈ℤ) 12x+18y=7
+¬ @exists(x∈ℤ) @exists(y∈ℤ) x^(2)-3y^(2)=2
+n∈ℤ ; mod (n,2)=1⇒ mod (n^(2),2)=1
+n∈ℤ ; mod (n^(2),2)=0⇒ mod (n,2)=0
+n∈ℤ ; mod (n^(2),2)=0⇒ mod (n,2)=1
+m, mod (n,2)=1 ; mod (m+n,2)=0
+m, mod (n,2)=1 ; mod (mn,2)=0
+@prod(k,1,n) (1+((1)/(k)))=n+1
+@prod(k,1,n) (1+((1)/(k)))=n
+@prod(k,2,n) (1-((1)/(k^(2))))=((n+1)/(2n))
+sign ( sigma tau )= sign ( sigma ) sign ( tau )
+(1 2)(2 3)=(1 2 3)
+(1 2)(2 3)=(1 3 2)
+sign (1 2 3)=1
+sign (1 2 3 4)=1
+ℤ は整域
+ℤ は体
+(a)⊆(b)⇔b∣a
+1+2+…+n=((n(n-1))/(2))
+1+3+5+…+(2n-1)=n^(2)
+1+3+5+…+(2n-1)=n^(2)+1
+1+r+r^(2)+…+r^(n)=((1-r^(n+1))/(1-r))
+x^(2)-2 は ℝ 上既約
+x^(2)+1 は ℝ 上既約
+x^(2)+1 は ℂ 上既約
+ℤ @gauss(i) /(3) は体
+ℤ @gauss(i) /(5) は体
+ℤ は環
+ℝ @gauss(x) は整域
+ℝ @gauss(x) は体
+(a)⊆(b)⇔a∣b
 nCr(n,k) = nCr(n,n-k)
 nCr(n,k) = nCr(n,k+1)
 nCr(n,k) = nCr(n-1,k) + nCr(n-1,k-1)
@@ -215,6 +440,7 @@ S(4,2)=7
 S(4,2)=6
 S(5,3)=25
 S(n,k)=kS(n-1,k)+S(n-1,k-1)
+S(n,k)=S(n-1,k)+S(n-1,k-1)
 B_4=15
 B_4=14
 B_(n+1)= @sum(k,0,n) nCr(n,k) B_(k)
@@ -262,6 +488,63 @@ nCr(2n,n) =(((2n)!)/((n!)^(2)))
 @sum(k,0,n) k^(2) nCr(n,k) =n(n+1)2^(n-2)
 @sum(k,1,n) k*k!=(n+1)!-1
 @sum(k,1,n) k*k!=n!-1
+nCr(n+1,2) + nCr(n,2) =n^(2)
+nCr(n+1,2) + nCr(n,2) =n^(2)+1
+nCr(n,0) + nCr(n,1) + nCr(n,2) =((n^(2)+n+2)/(2))
+(n+1)!=(n+1)*n!
+(n+1)!=n*n!
+((n!)/((n-1)!))=n
+@sum(k,1,n) ((1)/(k(k+1)))=((n)/(n+1))
+@sum(k,1,n) ((1)/(k(k+1)))=((n+1)/(n+2))
+@sum(k,0,n) nCr(m+k,m) = nCr(m+n+1,m+1)
+nCr(n,k) =((n)/(k)) nCr(n-1,k-1)
+@sum(k,0,n) (-1)^(k) nCr(n,k) ((1)/(k+1))=((1)/(n+1))
+nPr(n,r) =((n!)/((n-r)!))
+nPr(n,r) =((n!)/(r!))
+nCr((n)+(r)-1,r) = nCr(n+r-1,n-1)
+nPr(n,n) =n!
+nCr(n,0) =1
+5!=120
+5!=125
+nCr(5,2) =10
+nCr(5,2) =10
+abs(A∪B)<= abs(A)+ abs(B)
+(1+x)^(n)= @sum(k,0,n) nCr(n,k) x^(k)
+(1+x)^(n)= @sum(k,0,n) nCr(n,k) x^(2k)
+@sum(k,0,n) nCr(n,k) x^(k)y^(n-k)=(x+y)^(n)
+@sum(k,1,n) (2k-1)=n^(2)
+@sum(k,1,n) k(k+1)=((n(n+1)(n+2))/(3))
+@sum(k,1,n) r^(k-1)=((1-r^(n))/(1-r))
+@sum(k,1,n) kr^(k-1)=((1-(n+1)r^(n)+nr^(n+1))/((1-r)^(2)))
+@sum(k,1,n) r^(k-1)=((1-r^(n+1))/(1-r))
+S(3,2)=3
+S(5,2)=15
+S(5,2)=16
+S(n+1,k)=kS(n,k)+S(n,k-1)
+S(n,n)=1
+S(n,1)=1
+S(n,n-1)= nCr(n,2)
+p(1)=1
+p(4)=5
+p(100)=190569292
+C_(n+1)= @sum(k,0,n) C_(k)C_(n-k)
+(n+2)C_(n+1)=2(2n+1)C_(n)
+D_(n+1)=n(D_(n)+D_(n-1))
+nCr(2n,n) = @sum(k,0,n) nCr(n,k) ^(2)
+nCr(2n,n) = @sum(k,0,n) nCr(n,k)
+nCr(n,k) nCr(k,r) = nCr(n,r) nCr(n-r,k-r)
+k nCr(n,k) =n nCr(n-1,k)
+nPr(n,r) =r! nCr(n,r)
+n∈ℕ ; n>=2 ; @sum(k,1,n) ((1)/(k(k+1)))<1
+0!=1
+nCr(n,0) =1
+nCr(n,k) = nCr(n,n-k+1)
+nCr(n+1,k) = nCr(n,k) + nCr(n,k-1)
+@sum(k,0,n) nCr(n,k) 2^(k)=3^(n+1)
+abs(D_4)=8
+nCr(n,0) + nCr(n,1) +…+ nCr(n,n) =2^(n)
+nCr(n,0) + nCr(n,1) +…+ nCr(n,n) =2^(n+1)
+1*1!+2*2!+…+n*n!=(n+1)!-1
 @sumset(v; v∈V) @deg (v)=2 abs(E)
 @sumset(v; v∈V) @deg (v)= abs(E)
 2∣ @sumset(v; v∈V) @deg (v)
@@ -309,6 +592,55 @@ F_(2n+1)=F_(n)^(2)-F_(n+1)^(2)
 L_(n)=F_(n-1)+F_(n+1)
 F_(2n)=F_(n)L_(n)
 F_(n)=((1)/(sqrt(5)))((((1+ sqrt(5))/(2)))^(n)-(((1- sqrt(5))/(2)))^(n))
+mod((F_(3n))-(0),2)=0
+mod((F_(2n))-(0),2)=0
+F_(n+2)F_(n-1)-F_(n)F_(n+1)=(-1)^(n)
+F_(n+2)F_(n-1)-F_(n)F_(n+1)=(-1)^(n+1)
+F_(n)^(2)+F_(n+1)^(2)=F_(2n+1)
+@sum(k,1,n) F_(2k-1)=F_(2n)
+@sum(k,1,n) F_(2k-1)=F_(2n+1)
+L_(n)^(2)-5F_(n)^(2)=4(-1)^(n)
+abs(GL_2( {vec_F}_(q)))=q(q-1)^(2)(q+1)
+abs( {vec_F}_(q))=q
+x^(2)+x+1 は {vec_F}_2 上既約
+@forall(m∈ℕ) @forall(n∈ℕ) F_(gcd (m,n))= gcd (F_(m),F_(n))
+@forall(n∈ℕ) F_(n+1)F_(n-1)-F_(n)^(2)=(-1)^(n)
+@forall(n∈ℕ) F_(n+1)F_(n-1)-F_(n)^(2)=1
+@lim(n,∞) ((F_(n+1))/(F_(n)))=((1+ sqrt(5))/(2))
+@sum(n,1,∞) ((F_(n))/(2^(n)))=2
+a,b∈ {vec_F}_(p) ; (a+b)^(p)=a^(p)+b^(p)
+a,b∈ {vec_F}_(p) ; (a+b)^(p)=a^(p)-b^(p)
+a∈ {vec_F}_(p) ; a^(p)=a
+a∈ {vec_F}_(p) ; a^(p)=1
+a∈ {vec_F}_(p)^(×) ; a^(p-1)=1
+@forall(a∈{vec_F}_(p)) a^(p)=a
+@forall(a∈{vec_F}_7) a^(7)=a
+@forall(a∈{vec_F}_7) a^(6)=1
+@forall(a∈{vec_F}_7^(×)) a^(6)=1
+@sum(n,0,∞) F_(n)x^(n)=((x)/(1-x-x^(2)))
+L_(n+1)=L_(n)+L_(n-1) ; L_1=1 ; L_2=3 ; L_(n+1)L_(n-1)-L_(n)^(2)=5(-1)^(n+1)
+F_(n-1)+F_(n+1)=L_(n)
+F_(n+3)=2F_(n+1)+F_(n)
+F_(n+3)=2F_(n+1)-F_(n)
+3F_(n)=F_(n+2)+F_(n-2)
+mod((F_(kn))-(0),F_(n))=0
+F_(n)F_(n+1)= @sum(k,1,n) F_(k)^(2)
+@sum(k,1,n) F_(2k)=F_(2n+1)-1
+@sum(k,0,n) nCr(n-k,k) =F_(n+1)
+abs( {vec_F}_(p^(n)))=p^(n)
+abs(GL_2( {vec_F}_2))=6
+abs(SL_2( {vec_F}_3))=24
+abs(GL_2( {vec_F}_3))=24
+{vec_F}_4^(×)≅ℤ/3ℤ
+{vec_F}_4≅ℤ/4ℤ
+ℤ @gauss(i) /(2)≅ {vec_F}_2 @gauss(x) /(x+1)^(2)
+{vec_F}_2 @gauss(x) /(x^(2)+x+1) は体
+{vec_F}_2 @gauss(x) /(x^(2)+1) は体
+x^(2)+1 は {vec_F}_2 上既約
+x^(2)+1 は {vec_F}_3 上既約
+{vec_F}_3 @gauss(x) /(x+1)^(2)≅ {vec_F}_3 @gauss(x) /(x^(2))
+{vec_F}_3 @gauss(x) /(x+1)^(2)≅ {vec_F}_3× {vec_F}_3
+( {vec_F}_3 @gauss(x) /(x+1))^(2)≅ {vec_F}_3× {vec_F}_3
 a_(n)=a+(n-1)d ; S_(n)= @sum(k,1,n) a_(k) ; S_(n)=((n)/(2))(2a+(n-1)d)
 a_(n)=a+(n-1)d ; S_(n)= @sum(k,1,n) a_(k) ; S_(n)=((n)/(2))(2a+nd)
 a_(n)=a+(n-1)d ; @sum(k,1,n) a_(k)=((n(a_1+a_(n)))/(2))
@@ -364,6 +696,42 @@ a_1=1 ; a_2=3 ; a_(n+2)=4a_(n+1)-4a_(n) ; a_(n)=(n+1)2^(n-2)*1
 a_(n+1)=ra_(n) ; a_(n+2)=r^(2)a_(n)
 a_(n+1)=a_(n)+d ; a_(n+2)-a_(n)=2d
 S_(n)=3^(n)-1 ; a_(n)=S_(n)-S_(n-1) ; a_(n)=2*3^(n-1)
+a_1=1 ; a_(n+1)=((a_(n))/(2a_(n)+1)) ; a_(n)=((1)/(2n-1))
+a_1=1 ; a_(n+1)=((a_(n))/(2a_(n)+1)) ; a_(n)=((1)/(2n+1))
+a_1=1 ; a_(n+1)=(n+1)a_(n) ; a_(n)=n!
+a_1=1 ; a_(n+1)=2a_(n)+3 ; a_(n)=2^(n+1)-3
+a_1=1 ; a_(n+1)=2a_(n)+3 ; a_(n)=2^(n+1)+3
+a_1=0 ; a_2=1 ; a_(n+2)=((a_(n+1)+a_(n))/(2)) ; a_(n)=((2)/(3))(1-(-((1)/(2)))^(n-1))
+a_(n)=a+(n-1)d ; a_(m)-a_(n)=(m-n)d
+a_(n)=a+(n-1)d ; a_(m)-a_(n)=(m+n)d
+a_(n)=ar^(n-1) ; a_(m)a_(n)=a_(m+n-1)a
+c_(n)=u+nv ; c_(n-1)+c_(n+1)=2c_(n)
+@sum(k,1,n) (a_(k+1)-a_(k))=a_(n+1)-a_1
+@sum(n,0,∞) nCr(n+k,k) x^(n)=((1)/((1-x)^(k+1)))
+@sum(n,0,∞) x^(n)=((1)/(1-x))
+a_1=1 ; a_(n+1)=a_(n)+2n+1 ; a_(n)=n^(2)
+a_1=1 ; a_(n+1)=a_(n)+2n+1 ; a_(n)=n^(2)+1
+a_1=1 ; a_(n+1)=3a_(n)+2 ; a_(n+1)+1=3(a_(n)+1)
+a_1=2 ; a_(n+1)=((a_(n))/(1+a_(n))) ; a_(n)=((2)/(2n-1))
+a_1=4 ; a_(n+1)=((4a_(n)-9)/(a_(n)-2)) ; a_(n)=((6n-2)/(2n-1))∨a_(n)=((6n-2)/(2n-1))
+a_0=2 ; a_1=5 ; a_(n+2)=5a_(n+1)-6a_(n) ; a_(n)=2^(n)+3^(n)
+S_(n)=2a_(n)-1 ; a_1=1 ; a_(n+1)=2a_(n) ; a_(n)=2^(n-1)
+a_1=1 ; a_(n+1)=2a_(n)+1 ; a_(n)=2^(n)+1
+a_1=1 ; a_2=3 ; a_(n+2)=3a_(n+1)-2a_(n) ; a_(n)=2^(n)-1
+a_1=2 ; a_(n+1)=(n+1)a_(n) ; a_(n)=2*n!
+a_1=1 ; S_(n)=2a_(n)-1 ; a_(n)=2^(n-1)
+a_(n)=2n-1 ; a_(n+1)-a_(n)=2
+a_(n)=n^(2) ; a_(n+1)-a_(n)=2n+1
+a_(n)=n^(2) ; a_(n+1)-a_(n)=2n
+a_1=1 ; a_(n+1)=a_(n)+2n ; a_(n)=n^(2)-n+1
+a_1=1 ; a_(n+1)=a_(n)+2n ; a_(n)=n^(2)
+a_1=((1)/(2)) ; a_(n+1)=((a_(n))/(2-a_(n))) ; a_(n)=((1)/(2^(n-1)+1))
+a_1=1 ; b_1=0 ; a_(n+1)=a_(n)+2b_(n) ; b_(n+1)=a_(n)+b_(n) ; a_(n)^(2)-2b_(n)^(2)=(-1)^(n-1)
+a_(n)>0 ; a_1=1 ; a_(n+1)= sqrt(a_(n)^(2)+1) ; a_(n)= sqrt(n)
+a_0=1 ; a_(n)=na_(n-1) ; a_(n)=n!
+a_1=1 ; a_(n+1)=((n)/(n+1))a_(n) ; a_(n)=((1)/(n))
+S_(n)=n^(2) ; a_(n)=S_(n)-S_(n-1) ; a_(n)=2n-1
+S_(n)=3^(n)-1 ; a_(n)=S_(n)-S_(n-1) ; a_(n)=3^(n-1)
 abs(A∪B)= abs(A)+ abs(B)- abs(A∩B)
 abs(A∪B∪C)= abs(A)+ abs(B)+ abs(C)- abs(A∩B)- abs(B∩C)- abs(C∩A)+ abs(A∩B∩C)
 ab=ba ; (ab)^(n)=a^(n)b^(n)
@@ -496,3 +864,120 @@ G は群 ; a,b∈G ; aba^(-1)=b
 G は巡回群 ; @forall(a∈G) @forall(b∈G) ab=ba
 ab=ba ; (ab)^(3)=a^(3)b^(3)
 xy=yx ; (xy)^(n)=x^(n)y^(n)
+u∈G ; v∈G ; (uv)^(-1)=v^(-1)u^(-1)
+a,b∈G ; aba=b ; bab=a ; a^(2)=b^(2)
+a,b∈G ; a^(2)=b^(2) ; a=b
+a,b∈G ; a^(3)=e ; b^(2)=e ; ab=ba ; (ab)^(6)=e
+a,b∈G ; a^(3)=e ; b^(2)=e ; (ab)^(6)=e
+a,b∈G ; a^(3)=e ; b^(2)=e ; bab=a^(-1) ; (ab)^(2)=e
+a,b∈G ; (aba^(-1)b^(-1))^(-1)=bab^(-1)a^(-1)
+@forall(a∈G) @forall(b∈G) (ab=ba)⇒ @forall(a∈G) @forall(b∈G) (ab)^(2)=a^(2)b^(2)
+@forall(a∈G) @forall(b∈G) ((ab)^(-1)=a^(-1)b^(-1))⇒ @forall(a∈G) @forall(b∈G) ab=ba
+@exists(a∈G) (a^(2)=e)⇒ @forall(a∈G) @forall(b∈G) ab=ba
+K<=G ; abs(K)∣ abs(G)
+H<=G ; abs(G)=12 ; abs(H)∣12
+H<=G ; abs(G)=12 ; abs(H)=12
+H<=G ; abs(G)=7 ; abs(H)=1∨ abs(H)=7
+H<=G ; abs(G)=6 ; abs(H)=1∨ abs(H)=6
+a∈G ; abs(G)=5 ; {ord} (a)=1∨ {ord} (a)=5
+H⊴G ; K⊴G ; H∩K⊴G
+H<=G ; K<=G ; H∩K⊴G
+aℤ+bℤ+cℤ=gcd (a, gcd (b,c))ℤ
+[ℚ( sqrt(2), sqrt(3)):ℚ]=[ℚ( sqrt(2), sqrt(3)):ℚ( sqrt(2))][ℚ( sqrt(2)):ℚ]
+ℚ⊆ℚ( sqrt(2))
+sqrt(2)∈ℚ( sqrt(2))
+sqrt(3)∈ℚ( sqrt(2))
+x^(2)-2 は ℚ 上既約
+x^(2)-4 は ℚ 上既約
+abs(A∖B)= abs(A)- abs(A∩B)
+a,b∈G ; ab=ba⇒(ab)^(-1)=a^(-1)b^(-1)
+g∈G ; g^(-1)g=e
+g∈G ; gg^(-1)=e
+a,b,c∈G ; abc=cba
+a,b,c∈G ; abc=e⇒bca=e
+a,b,c∈G ; abc=e⇒bac=e
+a,b∈G ; aba^(-1)=b⇔ab=ba
+a,b∈G ; (ab)^(2)=e ; ab=b^(-1)a^(-1)
+a∈G ; a^(5)=e ; a^(-1)=a^(4)
+a∈G ; a^(5)=e ; a^(-1)=a^(3)
+a∈G ; a^(-n)=(a^(n))^(-1)
+a∈G ; a^(2n)=(a^(n))^(2)
+a∈G ; a^(2n)=a^(n)
+a,b∈G ; a^(n)b=ba^(n)⇔b^(-1)a^(n)b=a^(n)
+a,b∈G ; ab=ba ; a^(3)=e ; b^(5)=e ; (ab)^(15)=e
+a,b∈G ; ab=ba ; a^(3)=e ; b^(5)=e ; (ab)^(5)=e
+H<=G ; [G:H]∣ abs(G)
+H<=G ; K<=H ; abs(K)∣ abs(G)
+H<=G ; K<=G ; abs(H)∣ abs(K)
+N⊴G ; abs(G)= abs(N) abs(G/N)
+f:G→H ; abs(G/ @ker f)= abs( Im f)
+f:G→H ; abs( Im f)∣ abs(G)
+f:G→H ; abs( Im f)= abs(H)
+f:G→H ; abs( @ker f)=1
+G=S_4 ; abs(G)=24
+G=ℤ/12ℤ ; H= @gen(3) ; abs(H)=4
+G=ℤ/12ℤ ; H= @gen(3) ; [G:H]=3
+G=S_3 ; @forall(a∈G) @forall(b∈G) ab=ba
+G=ℤ/5ℤ ; @forall(a∈G) @forall(b∈G) a+b=b+a
+(ℤ/7ℤ)^(×)≅ℤ/6ℤ
+(ℤ/8ℤ)^(×)≅ℤ/4ℤ
+[ℚ( sqrt(2), sqrt(3)):ℚ]=2
+S_3/A_3≅ℤ/2ℤ
+abs(A_4)=24
+Z(S_3)= @fracpart(e)
+a∈G ; {ord} (a)=6 ; {ord} (a^(2))=3
+a∈G ; {ord} (a)=6 ; {ord} (a^(2))=6
+a∈G ; {ord} (a)=6 ; {ord} (a^(5))=6
+a∈G ; {ord} (a)=n ; {ord} (a^(k))=((n)/(gcd (n,k)))
+a∈G ; {ord} (a)= {ord} (a^(-1))
+a,b∈G ; {ord} (ab)= {ord} (ba)
+a,b∈G ; {ord} (ab)= {ord} (a) {ord} (b)
+a,g∈G ; {ord} (gag^(-1))= {ord} (a)
+abs(G)=p ; p∈ {vec_P} ; H<=G ; abs(H)=1∨ abs(H)=p
+abs(G)=12 ; H<=G ; abs(H)=5
+abs(G)=15 ; H<=G ; abs(H)≠4
+sigma =(1 2 3)∈S_3 ; sigma ^(3)=e
+sigma =(1 2 3)∈S_3 ; sigma ^(2)=e
+ℚ( sqrt(2))≅ℚ( sqrt(3))
+ℤ/nℤ は体 ⇔n∈ {vec_P}
+ℤ/7ℤは体
+ℤ/6ℤは体
+ℤ/6ℤは整域
+(4)+(6)=(2)
+(4)∩(6)=(12)
+(4)∩(6)=(24)
+sqrt(2)∉ℚ
+sqrt(2)+ sqrt(3)∉ℚ
+sqrt(4)∉ℚ
+@logbase(10) 2∉ℚ
+a+b sqrt(2)=0 ; a,b∈ℚ ; a=0∧b=0
+a,b,c,d∈ℚ ; a+b sqrt(2)=c+d sqrt(2)⇒a=c∧b=d
+ℚ @gauss(x) /(x^(2)-2) は体
+ℚ @gauss(x) /(x^(2)-1) は体
+x^(4)+1 は ℚ 上既約
+x^(4)+4 は ℚ 上既約
+x^(3)-2 は ℚ 上で既約
+ℚ は体
+ℤ/pℤ は体 ⇔p∈ {vec_P}
+p∈ {vec_P} ; ℤ/pℤは体
+n∈ℕ ; ℤ/nℤは体
+ℚ( sqrt(2))≅ℚ( sqrt(8))
+ℚ( sqrt(2))≅ℚ( sqrt(5))
+ℚ(i)≅ℚ( sqrt(2))
+a∈G ; a^(n)=e⇔ {ord} (a)∣n
+a∈G ; a^(n)=e⇔n∣ {ord} (a)
+a∈G ; {ord} (a)=12 ; {ord} (a^(8))=3
+a∈G ; {ord} (a)=12 ; {ord} (a^(8))=4
+a,b∈G ; ab=ba ; {ord} (a)=2 ; {ord} (b)=3 ; {ord} (ab)=6
+a,b∈G ; {ord} (a)=2 ; {ord} (b)=3 ; {ord} (ab)=6
+a,b∈G ; ab=ba ; gcd ( {ord} (a), {ord} (b))=1 ; {ord} (ab)= {ord} (a) {ord} (b)
+a,b∈G ; ab=ba ; {ord} (ab)= {ord} (a) {ord} (b)
+a∈G ; {ord} (a^(2))∣ {ord} (a)
+a∈G ; {ord} (a^(2))= {ord} (a)
+a∈G ; {ord} (a)=2⇔a≠e∧a^(2)=e
+a∈G ; abs(G)=7 ; a≠e ; {ord} (a)=7
+a∈G ; abs(G)=6 ; a≠e ; {ord} (a)=6
+a∈G ; p∈ {vec_P} ; abs(G)=p ; a≠e ; {ord} (a)=p
+a∈G ; abs(G)=n ; a^(n)=e
+p∈ {vec_P} ; abs(G)=p ; H<=G ; abs(H)=1∨ abs(H)=p
+n∈ℕ ; abs(G)=n ; H<=G ; abs(H)=1∨ abs(H)=n

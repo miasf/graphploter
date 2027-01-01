@@ -134,7 +134,12 @@ fn atom(t: &str) -> Option<String> {
     }
     for (sign, turned) in [('=', None), ('⊆', Some(false)), ('⊂', Some(false)), ('⊇', Some(true)), ('⊃', Some(true))] {
         if let [a, b] = split(t, |c| c == sign).as_slice() {
-            let (a, b) = (generator(a)?, generator(b)?);
+            // 1 つの文字で生成したイデアル (a)
+            let ideal = |t: &str| t.trim().strip_prefix('(').and_then(|t| t.strip_suffix(')')).filter(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase())).map(|n| format!("({n})"));
+            let (a, b) = match (ideal(a), ideal(b)) {
+                (Some(a), Some(b)) if turned.is_some() => (a, b),
+                _ => (generator(a)?, generator(b)?),
+            };
             return Some(match turned {
                 None => format!("{a}={b}"),
                 Some(false) => format!("{b}∣{a}"),
@@ -143,6 +148,11 @@ fn atom(t: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// イデアルの包含 `(a)⊆(b)` のある文か
+fn ideals(t: &str) -> bool {
+    ['⊆', '⊂', '⊇', '⊃'].iter().any(|c| t.contains(&format!("){c}(")))
 }
 
 /// 論理の記号でつないだ文の、直せる関係を全部直す
@@ -157,7 +167,7 @@ fn logic(t: &str, hit: &mut bool) -> String {
     if inner != t && inner.contains(['⇔', '⇒', '∨', '∧']) {
         return format!("({})", logic(inner, hit));
     }
-    match atom(t).filter(|_| t.contains('ℤ') && lettered(&t.replace('ℤ', " "))) {
+    match atom(t).filter(|_| (t.contains('ℤ') || ideals(t)) && lettered(&t.replace('ℤ', " "))) {
         Some(new) => {
             *hit = true;
             new
@@ -198,7 +208,7 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     }
     if !hit {
-        if !t.contains('ℤ') {
+        if !t.contains('ℤ') && !ideals(&t) {
             return None;
         }
         out = logic(&t, &mut hit);

@@ -35,6 +35,14 @@ thread_local! {
     static GIVEN: RefCell<Option<Given>> = const { RefCell::new(None) };
     /// 部分を読んでいる間（この段は 1 回だけ通る）
     static INSIDE: Cell<bool> = const { Cell::new(false) };
+    /// 部分を読んでいる間の、つないだままの行
+    static WHOLE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// 部分を読んでいる間の、つないだままの行 `line` か。この行は、名前の種類の手がかりにはなるが、条件（上の行）ではない:
+/// $n^2\equiv0\land n^2\equiv1\pmod3$ の部分を、この行を条件にして読むと、どの部分も真になる
+pub(crate) fn whole(line: &str) -> bool {
+    WHOLE.with(|w| w.borrow().as_deref().is_some_and(|w| w == line.trim()))
 }
 
 /// 一覧を入れた後に、書いたままの文を覚える（[`crate::generic::install`]）
@@ -214,7 +222,9 @@ pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params,
     let src = lines.join("\n");
     // 使った定義・スライダーの記録は、部分を読む間に消える
     let (found, ..) = crate::expand::recorded(|| {
+        WHOLE.with(|w| *w.borrow_mut() = Some(given.row.trim().to_string()));
         let found = shape.and_then(|p| derived(&p, &mut |t| part(t, &src, params, space, 0)));
+        WHOLE.with(|w| w.borrow_mut().take());
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
         crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));

@@ -101,6 +101,28 @@ fn holds(s: &S, w: &[bool], head: usize, at: usize) -> bool {
     }
 }
 
+/// 括弧で範囲を示した量化 `∀k (…)` を 1 つの文に: 後ろに続く「⇒」は、量化の外
+fn closed(t: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = t;
+    while let Some(k) = ["@forall(", "@exists("].iter().filter_map(|w| rest.find(w)).min() {
+        let open = k + "@forall".len();
+        let end = open + crate::views::set_of_sets::matching(&rest[open..])?;
+        let body = &rest[end + 1..];
+        let skip = body.len() - body.trim_start().len();
+        out += &rest[..k];
+        if body.trim_start().starts_with('(') {
+            let close = end + 1 + skip + crate::views::set_of_sets::matching(&body[skip..])?;
+            out += &format!("({}{})", &rest[k..=end + skip], closed(&rest[end + 1 + skip..=close])?);
+            rest = &rest[close + 1..];
+        } else {
+            out += &rest[k..=end];
+            rest = body;
+        }
+    }
+    Some(out + rest)
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
@@ -115,7 +137,8 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     // P(E) を floor(E) = 0 に
-    let (mut out, mut rest) = (String::new(), t);
+    let t = &closed(t)?;
+    let (mut out, mut rest) = (String::new(), t.as_str());
     while let Some(k) = rest.find("P(") {
         let end = k + 1 + crate::views::set_of_sets::matching(&rest[k + 1..])?;
         out += &rest[..k];

@@ -103,6 +103,15 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
         heads.push((var.clone(), (**r).clone()));
         body = b;
     }
+    // 合同式の e − 0 は e
+    let plain = body.rewrite_exprs(&|e| Some(e.rewrite(&|x| match x {
+        Expr::Call(Func::Mod, v) => match &v[0] {
+            Expr::Bin(crate::parser::BinOp::Sub, a, z) if **z == Expr::Num(0.0) => Some(Expr::Call(Func::Mod, vec![(**a).clone(), v[1].clone()])),
+            _ => None,
+        },
+        _ => None,
+    })));
+    let mut body = &plain;
     let claim = body;
     let mut given: Vec<Formula> = Vec::new();
     while let Formula::Implies(a, b) = body {

@@ -9,7 +9,7 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::kept::read];
+const STEPS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::element_orders::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read];
@@ -55,7 +55,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if let Some(read) = super::alike::open(src, rows, params, &mut used) {
         return Ok(Some(read));
     }
-    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !crate::consistent::whole(l)).collect();
     for k in 0..rows.len() {
         let mut row = rows[k].trim().to_string();
         if row.is_empty() || super::answered(&row).is_some() {

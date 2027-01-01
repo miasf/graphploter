@@ -290,6 +290,19 @@ impl Reader<'_> {
             return self.product(&right, depth + 1);
         }
         let chars: Vec<char> = text.chars().collect();
+        // R/(f)^k の肩は、イデアル (f) の冪 (f^k)。(R/(f))^k は下の、環の積
+        if let [top, by] = split_outside(text, '/')?.as_slice() {
+            let by = by.text.trim();
+            let c: Vec<char> = by.chars().collect();
+            let end = crate::views::matching(&c, 0).filter(|end| c.first() == Some(&'(') && c.get(end + 1) == Some(&'^'));
+            if let Some(end) = end {
+                let (f, k): (String, String) = (c[1..end].iter().collect(), c[end + 2..].iter().collect());
+                if f.contains(',') || k.trim_matches(['(', ')', ' ']).parse::<u32>().is_err() {
+                    return None;
+                }
+                return self.factor(&format!("{}/(({f})^{k})", top.text.trim()), depth + 1);
+            }
+        }
         // 肩の数だけ並べる
         if let Some((body, k)) = text.strip_suffix(')').and_then(|t| t.rsplit_once("^(")).and_then(|(b, k)| Some((b.trim(), k.trim().parse::<usize>().ok()?))) {
             if !(1..=12).contains(&k) {
@@ -621,9 +634,22 @@ pub(super) fn read(line: &str, params: &Params, known: &dyn Fn(&str) -> Option<S
     if line.contains(sign) && (line.contains("^(×)") || line.contains("^(∗)")) {
         return r.units(line, sign);
     }
+    // ℚ[x]/(f) は体・ℤ[i]/(3) は整域
+    if let Some((ring, word)) = line.split_once('は').map(|(r, w)| (r.trim(), w.trim().trim_end_matches("です").trim_end_matches("である"))) {
+        if ["体", "整域"].contains(&word) && ring.contains('/') && ["ℚ @gauss(", "ℝ @gauss(", "ℂ @gauss(", "ℤ @gauss("].iter().any(|w| ring.starts_with(w)) {
+            let v = r.product(ring, 0)?;
+            // 体の上の有限次元の環・有限の環では、整域と体は同じ
+            let truth = field(&v) || word == "整域" && match v.as_slice() {
+                [Part::Integers | Part::Polynomials(_)] => true,
+                [Part::Order(d)] => !square(*d),
+                _ => false,
+            };
+            return Some(Told::Kind(format!("{}: 環として {} と同型です", if truth { "成り立つ（真）" } else { "成り立たない（偽）" }, names(&v)), Vec::new(), None));
+        }
+    }
     if line.contains(sign) {
         // ℤ/6ℤ ≅ ℤ/2ℤ × ℤ/3ℤ だけの行は、群の同型（`groups.rs`）
-        if !line.contains("@gauss(") && !line.contains("{vec_F}_") {
+        if !line.contains("@gauss(") && !line.contains("{vec_F}_") && !line.contains("ℚ(") {
             return None;
         }
         if line.contains(|c| "∀∃⇒⇔∧∨¬=;".contains(c)) || line.contains("@forall") || line.contains("@exists") {

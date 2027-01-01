@@ -29,7 +29,7 @@ use crate::parser::parse_formula;
 const NAMES: &[&str] = &["G", "H", "K", "L", "M", "N"];
 
 /// 群の言葉の行を読む。最大公約数・最小公倍数は、1 つの言葉として
-fn read_line(l: &str) -> Option<Line> {
+pub(super) fn read_line(l: &str) -> Option<Line> {
     let worded = ["gcd", "lcm"].iter().fold(l.to_string(), |t, w| if t.contains(&format!("{{{w}}}")) { t } else { t.replace(w, &format!("{{{w}}}")) });
     crate::groups::read::line(&worded)
 }
@@ -183,7 +183,11 @@ impl Sizes {
                 _ => return None,
             },
             E::Word(w @ ("gcd" | "lcm"), _, v) if v.len() == 2 => format!("{w} ({},{})", self.number(&v[0])?, self.number(&v[1])?),
-            E::Index(a, b) => format!("(({})/({}))", self.size(a)?, self.size(b)?),
+            E::Index(a, b) => {
+                let (g, h) = (self.size(a)?, self.size(b)?);
+                // |G| = |H|·i と置いてあれば、i
+                g.strip_prefix(&format!("({h})*")).filter(|i| i.len() == 1).map_or_else(|| format!("(({g})/({h}))"), ToString::to_string)
+            }
             E::Bin(op @ ('+' | '-' | '/'), a, b) => format!("(({}){op}({}))", self.number(a)?, self.number(b)?),
             E::Bin('*' | '·', a, b) => format!("(({})*({}))", self.number(a)?, self.number(b)?),
             E::Bin('^', a, b) => format!("(({})^({}))", self.number(a)?, self.number(b)?),
@@ -378,6 +382,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let mut given: Vec<(String, E)> = Vec::new();
     let mut unread = false;
     let mut grouped = false;
+    let mut primes: Vec<String> = Vec::new();
     for l in &above {
         if let Some((n, w)) = l.split_once('は').map(|(n, w)| (n.trim(), w.trim())).filter(|(n, _)| NAMES.contains(n)) {
             if ["アーベル群", "可換群", "有限アーベル群", "巡回群", "有限巡回群"].contains(&w) {
@@ -386,6 +391,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 unread = true;
             }
             grouped = true;
+            continue;
+        }
+        if let Some((names, ..)) = super::whole_claims::ranged(l).filter(|r| r.1 == super::whole_claims::PRIMES) {
+            primes.extend(names);
             continue;
         }
         match read_line(l) {
@@ -480,9 +489,14 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // |G| = 12 のような行は、先に値を入れる
     for c in &shape {
         if let E::Rel('=', a, b) = c {
-            if let (E::Word("abs", _, v), E::Num(n)) = (&**a, &**b) {
+            let size = match &**b {
+                E::Num(n) if *n >= 1 => Some(n.to_string()),
+                E::Name(p) if primes.contains(p) => Some(p.clone()),
+                _ => None,
+            };
+            if let (E::Word("abs", _, v), Some(n)) = (&**a, size) {
                 if let [g] = v.as_slice() {
-                    if let Some(g) = group_name(g).filter(|g| *n >= 1 && sizes.look(g).is_none()) {
+                    if let Some(g) = group_name(g).filter(|g| sizes.look(g).is_none()) {
                         sizes.of.push((g.to_string(), format!("({n})")));
                     }
                 }
@@ -513,7 +527,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let goal = sizes.statement(&claim)?;
     let mut all: Vec<String> = sizes.given.iter().map(|g| format!("({g})")).collect();
     all.extend(own_conditions);
-    let heads: String = sizes.letters.iter().map(|l| l.0).chain(sizes.numbers.iter().copied()).map(|c| format!("@forall({c}∈ℕ) ")).collect();
+    let heads: String = sizes.letters.iter().map(|l| l.0).chain(sizes.numbers.iter().copied()).map(|c| if primes.contains(&c.to_string()) { format!("@forall({c}∈{}) ", super::whole_claims::PRIMES) } else { format!("@forall({c}∈ℕ) ") }).collect();
     let text = if all.is_empty() { format!("{heads}({goal})") } else { format!("{heads}(({})⇒({goal}))", all.join("∧")) };
     let f = parse_formula(&text, &[]).ok()?;
     notes.push(whole.into());
