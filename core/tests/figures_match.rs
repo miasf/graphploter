@@ -353,3 +353,34 @@ fn crossings_come_from_every_factor() {
     let p = draw("x(y-e^(x))(y+e^(x))=0,x^(2)+y^(2)=4", 5.0, true).points();
     assert_eq!(p.len(), 6, "{p:?}");
 }
+
+/// 段の端まで線が届き、段の端のそばの交点も抜けない
+#[test]
+fn steps_reach_their_ends() {
+    // tan x = ⌊x⌋ の |x| < 30 の根。区間 [n, n + 1) ごとに、tan x = n の根が入るかを数える
+    let mut want: Vec<f64> = Vec::new();
+    // （y = −30 は表示範囲の縁なので除く）
+    for n in -29..30 {
+        let n = f64::from(n);
+        for k in -11..=11 {
+            let x = n.atan() + f64::from(k) * std::f64::consts::PI;
+            if x >= n && x < n + 1.0 {
+                want.push(x);
+            }
+        }
+    }
+    want.sort_by(f64::total_cmp);
+    for src in ["y= tan x,y=floor(x)", "y=floor(x),y= tan x"] {
+        let p = draw(src, 30.0, true).points();
+        assert_eq!(p.len(), want.len(), "{src}: {p:?}\n{want:?}");
+        for (q, x) in p.iter().zip(&want) {
+            near(q[0], *x, 1e-3, src);
+        }
+    }
+    // y = ⌊x⌋ を陰関数で書いた線の、段 1 ≤ x < 2 の両端
+    let f = draw("floor(x)-y=0", 30.0, true);
+    for x in [1.02, 1.5, 1.98] {
+        assert!(f.distance(x, 1.0) < 0.03, "x = {x}: {}", f.distance(x, 1.0));
+    }
+    assert!(f.distance(2.0, 1.5) > 0.4);
+}

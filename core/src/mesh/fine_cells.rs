@@ -41,21 +41,64 @@ pub(super) fn ragged(prog: &Program, f: &[f64], dom: Domain, n: usize) -> Vec<us
     }
     let half = [(dom.hi[0] - dom.lo[0]) / (2 * n) as f64, (dom.hi[1] - dom.lo[1]) / (2 * n) as f64];
     out.retain(|c| may_vanish_2d(prog, [dom.at(0, (c % n) as f64 + 0.5, n), dom.at(1, (c / n) as f64 + 0.5, n)], half));
-    if out.len() > MOST { Vec::new() } else { out }
+    if out.len() > MOST {
+        return Vec::new();
+    }
+    let at = |c: usize| cell_of(dom, n, c);
+    let keep = changes_before_the_edge(prog, &out.iter().map(|c| at(*c)).collect::<Vec<_>>());
+    out.into_iter().zip(keep).filter(|(_, k)| *k).map(|(c, _)| c).collect()
+}
+
+/// マス（番号 i + j n）の左下と大きさ
+fn cell_of(dom: Domain, n: usize, c: usize) -> Cell {
+    let (a, b) = ([dom.at(0, (c % n) as f64, n), dom.at(1, (c / n) as f64, n)], [dom.at(0, (c % n) as f64 + 1.0, n), dom.at(1, (c / n) as f64 + 1.0, n)]);
+    (a, [b[0] - a[0], b[1] - a[1]])
+}
+
+/// 値の有る角と無い角が混ざるマスの中で、値のある所の縁までに符号が変わるか。角の符号と、値の有る角から無い角へ詰めた縁の値の符号が
+/// 1 つでも違えば真。曲線の無い縁（ほとんどの縁）を、等分せずに外す
+fn changes_before_the_edge(prog: &Program, cells: &[Cell]) -> Vec<bool> {
+    let corner = |(p, s): &Cell, k: usize| [p[0] + s[0] * [0.0, 1.0, 1.0, 0.0][k], p[1] + s[1] * [0.0, 0.0, 1.0, 1.0][k]];
+    let eval = |pts: &[[f64; 2]]| eval_2d(prog, &pts.iter().map(|p| p[0]).collect::<Vec<_>>(), &pts.iter().map(|p| p[1]).collect::<Vec<_>>());
+    let f = eval(&cells.iter().flat_map(|c| (0..4).map(move |k| corner(c, k))).collect::<Vec<_>>());
+    // マスごとの符号（負・正が出たか）
+    let mut seen = vec![[false; 2]; cells.len()];
+    // (マス, 値の有る側, 無い側, 有る側の値)。辺と対角線
+    let mut ways: Vec<(usize, [f64; 2], [f64; 2], f64)> = Vec::new();
+    for (i, c) in cells.iter().enumerate() {
+        let v = &f[4 * i..4 * i + 4];
+        v.iter().filter(|v| v.is_finite()).for_each(|v| seen[i][usize::from(*v >= 0.0)] = true);
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)] {
+            if v[a].is_finite() != v[b].is_finite() {
+                let (a, b) = if v[a].is_finite() { (a, b) } else { (b, a) };
+                ways.push((i, corner(c, a), corner(c, b), v[a]));
+            }
+        }
+    }
+    for _ in 0..12 {
+        ways.retain(|w| seen[w.0] != [true; 2]);
+        let mid: Vec<[f64; 2]> = ways.iter().map(|(_, a, b, _)| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]).collect();
+        for ((w, m), v) in ways.iter_mut().zip(&mid).zip(eval(&mid)) {
+            if v.is_finite() {
+                (w.1, w.3) = (*m, v);
+                seen[w.0][usize::from(v >= 0.0)] = true;
+            } else {
+                w.2 = *m;
+            }
+        }
+    }
+    seen.into_iter().map(|s| s == [true; 2]).collect()
 }
 
 /// マス `cells`（番号 i + j n）の中の曲線を、線分（2 点と NaN）にして `pts` に足す
 pub(super) fn trace(prog: &Program, dom: Domain, n: usize, cells: &[usize], pts: &mut Vec<f32>) {
-    let corner = |c: usize| [dom.at(0, (c % n) as f64, n), dom.at(1, (c / n) as f64, n)];
-    let size = |c: usize| {
-        let (a, b) = (corner(c), [dom.at(0, (c % n) as f64 + 1.0, n), dom.at(1, (c / n) as f64 + 1.0, n)]);
-        [b[0] - a[0], b[1] - a[1]]
-    };
-    let first: Vec<Cell> = cells.iter().map(|&c| (corner(c), size(c))).collect();
+    let first: Vec<Cell> = cells.iter().map(|&c| cell_of(dom, n, c)).collect();
     let scale = ((dom.hi[0] - dom.lo[0]) + (dom.hi[1] - dom.lo[1])) as f32;
     let mut fine = Vec::new();
     let mut mixed = march::<PARTS>(prog, &first, scale, &mut fine);
     mixed.retain(|(p, s)| may_vanish_2d(prog, [p[0] + 0.5 * s[0], p[1] + 0.5 * s[1]], [0.5 * s[0], 0.5 * s[1]]));
+    let mut keep = changes_before_the_edge(prog, &mixed).into_iter();
+    mixed.retain(|_| keep.next() == Some(true));
     // 定義域の縁が長いときは、等分を粗くする
     if mixed.len() <= 2 * MOST {
         march::<PARTS>(prog, &mixed, scale, &mut fine);

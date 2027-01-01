@@ -7621,8 +7621,8 @@ impl Field {
                 let along = least((k >= mu).then(|| size(k - mu)).flatten(), (k + mu < v.len()).then(|| size(k + mu)).flatten());
                 if across.is_finite() && along.is_finite() { across.max(along) } else { across.min(along) }
             };
-            // |G| が全体の 10⁻³ 倍より大きい点では、全体で決めた値
-            (0..v.len()).map(|k| if v[k].abs() < 1e6 * most { most.min(1e-6 * near(k)).max(1e-300) } else { most }).collect()
+            // 中か外かが変わりうるのは |G| ≤ ε の点だけ。ほかの点では、まわりを見ずに全体で決めた値にする
+            (0..v.len()).map(|k| if v[k].abs() < 4.0 * most { most.min(1e-6 * near(k)).max(1e-300) } else { most }).collect()
         };
         // 隣も同じ向きにあふれた ±∞ は、極でなく大きすぎる値（y < e^{x²} の遠く）。符号は決まっているので、大きい数として扱う
         for vals in std::iter::once(&mut g).chain(also.iter_mut()).filter(|v| v.iter().any(|x| x.is_infinite())) {
@@ -7635,6 +7635,15 @@ impl Field {
             for ((k, side), up) in huge.into_iter().zip(sides).zip(tall) {
                 if side && up {
                     vals[k] = HUGE.copysign(vals[k]);
+                }
+            }
+            // 隣の有限の値がもう同じ向きに巨大なら、角の 1 点だけの ∞ もあふれ（e^{xy} の角）
+            for k in 0..mu * mv {
+                if vals[k].is_infinite() {
+                    let next = [(k % mu > 0, k.wrapping_sub(1)), (k % mu + 1 < mu, k + 1), (k >= mu, k.wrapping_sub(mu)), (k + mu < mu * mv, k + mu)];
+                    if next.iter().any(|&(ok, q)| ok && vals[q].is_finite() && vals[q] * vals[k].signum() > 1e200) {
+                        vals[k] = HUGE.copysign(vals[k]);
+                    }
                 }
             }
         }
@@ -9059,7 +9068,8 @@ fn curve_nd_ts_passes(
     let at = |k: usize| nth(&ps, d, k);
     let narrow = |k: usize| stairs && ts[k] - ts[k - 1] <= 1e-5 * (t.1 - t.0).abs() && dist(at(k - 1), at(k)) > tol;
     // 狭めきった区間なら、線の太さ（大きさの 1/1000）を超える段で飛びとみなす（広い範囲で見た高さ 1 の矩形の波が、縦の線でつながっていた）
-    let least = |k: usize| if ts[k] - ts[k - 1] <= 1e-6 * (t.1 - t.0).abs() { tol * 10.0 } else { jump };
+    let finest = (t.1 - t.0).abs() / n.max(2) as f64 / f64::from(1 << 12);
+    let least = |k: usize| if ts[k] - ts[k - 1] <= finest { tol * 10.0 } else { jump };
     let far = |k: usize| k > 0 && todo[k - 1] && finite(at(k - 1)) && finite(at(k)) && dist(at(k - 1), at(k)) > least(k);
     // ただし、間の 3 点へ順に進んでいる区間は、飛びではなく急な坂（y = 10¹²(x − 1)² の谷の腕）なので切らない
     let long: Vec<usize> = (0..count).filter(|&k| far(k) && !stairs).collect();
@@ -11084,12 +11094,33 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     // 角の値だけでは足りないマス（値の有る角と無い角が混ざる・辺を 2 回横切る）は、細かい格子で描く（[`fine_cells`]）
     let fine: crate::adaptive::HashSet<usize> = {
         let mut cells = fine_cells::ragged(prog, &f, dom, n);
-        // 辺を 2 回横切る所ばかりなら、格子より細かい波（[`crate::unresolved`]）
-        if twice.len() <= 200 {
+        // 辺を 2 回横切る所ばかりなら、格子より細かい波か、どこまで細かくしても同じ形（[`crate::unresolved`]）。
+        // 細かい格子の点が、全体の格子の点の 1/5 を超えない数まで
+        if twice.len() <= m * m / 800 {
             for id in &twice {
                 let (i, j) = (id / 2 % m, id / 2 / m);
                 let across = if id % 2 == 0 { [(Some(i), Some(j)), (Some(i), j.checked_sub(1))] } else { [(Some(i), Some(j)), (i.checked_sub(1), Some(j))] };
                 cells.extend(across.into_iter().filter_map(|(i, j)| Some((i?, j?))).filter(|&(i, j)| i < n && j < n).map(|(i, j)| j * n + i));
+            }
+        }
+        // 曲線が跳び（⌊x⌋ の段の端）に当たって終わるマス: 零点のある辺が 1 本だけなので、線分を作れずに 1 マス手前で切れていた
+        if !not_zero.is_empty() {
+            let mut ends: Vec<usize> = Vec::new();
+            for id in &not_zero {
+                let (i, j) = (id / 2 % m, id / 2 / m);
+                let across = if id % 2 == 0 { [(Some(i), Some(j)), (Some(i), j.checked_sub(1))] } else { [(Some(i), Some(j)), (i.checked_sub(1), Some(j))] };
+                for (i, j) in across.into_iter().filter_map(|(i, j)| Some((i?, j?))).filter(|&(i, j)| i < n && j < n) {
+                    let k = j * m + i;
+                    let real = |a: usize, b: usize| (f[a] < 0.0) != (f[b] < 0.0) && f[a].is_finite() && f[b].is_finite() && !not_zero.contains(&edge_id(a, b));
+                    if [(k, k + 1), (k + 1, k + m + 1), (k + m, k + m + 1), (k, k + m)].into_iter().filter(|&(a, b)| real(a, b)).count() % 2 == 1 {
+                        ends.push(j * n + i);
+                    }
+                }
+            }
+            ends.sort_unstable();
+            ends.dedup();
+            if ends.len() <= m * m / 800 {
+                cells.extend(ends);
             }
         }
         cells.into_iter().collect()
