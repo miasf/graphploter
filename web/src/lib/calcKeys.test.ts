@@ -22,6 +22,8 @@ for (const page of [...CALC_PAGES, ...FUNCTION_PAGES, { title: '行列', rows: [
       if (/^\\(perp|parallel|bmod|equiv)$/.test(latex)) latex = `x${latex} 1`
       if (/^\\(exists|forall)/.test(latex)) latex = `${latex}x<1`
       if (/^\\pmod/.test(latex)) latex = `x\\equiv1${latex}`
+      // スターリング数の括弧の上下は、番号の文字か数
+      if (/^\{.*\\brac[ek]/.test(latex)) latex = latex.replace(/ x/g, ' n')
       // 名前の無い関数 x ↦ … は、一般の定義に渡す引数（文書 29）
       if (/^x\\mapsto/.test(latex)) latex = `T(${latex},1)`
       try {

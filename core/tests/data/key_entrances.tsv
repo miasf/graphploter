@@ -1,0 +1,260 @@
+# 数式キーボードの入れ口（web/src/lib/keyMore.ts）で打った行の、答えの表。真の行と偽の行を対にする
+# 1 行 = 番号 <TAB> 頁/キーの表示 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文。空欄の外はキーの入れる式のまま）<TAB> 正しい答え（真・偽）<TAB> 理由。答えは手計算
+1	微積/Σ	\sum_{\substack{1\le i\le3\\1\le j\le i}}ij=25	真	i=1: 1、i=2: 2·3=6、i=3: 3·6=18
+2	微積/Σ	\sum_{\substack{1\le i\le3\\1\le j\le i}}ij=36	偽	36 は j も 3 まで動かした和
+3	微積/d/dx	f\left(x\right)=5x^{3};;\frac{d\ln f}{d\ln x}=3	真	x f'/f = 15x³/5x³
+4	微積/d/dx	f\left(x\right)=5x^{3};;\frac{d\ln f}{d\ln x}=5	偽	係数は残らない
+5	微積/∂/∂x	\vec{u}\left(x,y,t\right)=\left(y,0\right);;T\left(x,y,t\right)=x+t;;\frac{DT}{Dt}=1+y	真	T_t + y T_x = 1 + y
+6	微積/∂/∂x	\vec{u}\left(x,y,t\right)=\left(y,0\right);;T\left(x,y,t\right)=x+t;;\frac{DT}{Dt}=1	偽	流れに乗った分 y が抜けている
+7	微積/f∘g	f\left(x\right)=2x+1;;g\left(x\right)=\frac{x-1}{2};;g\circ f=\operatorname{id}	真	(2x+1−1)/2 = x
+8	微積/f∘g	f\left(x\right)=2x+1;;g\left(x\right)=\frac{x+1}{2};;g\circ f=\operatorname{id}	偽	(2x+2)/2 = x+1
+9	微分の種類/D½	f\left(x\right)=x;;{}^{GL}D^{1/2}f\left(1\right)=\frac{2}{\sqrt{\pi}}	真	x の 1/2 階の微分は 2√(x/π)
+10	微分の種類/D½	f\left(x\right)=x;;{}^{GL}D^{1/2}f\left(1\right)=1	偽	2/√π = 1.128
+11	微分の種類/D₊f	f\left(x\right)=\left|x\right|;;D_{\mathrm{sym}}f\left(0\right)=0	真	(|h|−|−h|)/2h = 0
+12	微分の種類/D₊f	f\left(x\right)=x^{2};;D_{\mathrm{sym}}f\left(3\right)=5	偽	2·3 = 6
+13	微分の種類/Δₓ	f\left(x\right)=x^{3};;f\left[1,2,4\right]=7	真	x³ の 2 階の差分商は a+b+c
+14	微分の種類/Δₓ	f\left(x\right)=x^{3};;f\left[1,2,4\right]=8	偽	1+2+4 = 7
+15	微分の種類/n^k̲	5^{\overline{3}}=210	真	5·6·7
+16	微分の種類/n^k̲	5^{\overline{3}}=60	偽	60 は 5·4·3
+17	微分の種類/[n]_q	\binom{4}{2}_{q}=1+q+2q^{2}+q^{3}+q^{4}	真	ガウスの二項係数
+18	微分の種類/[n]_q	\binom{4}{2}_{q}=1+q+q^{2}+q^{3}+q^{4}	偽	q² の係数は 2
+19	ベクトル/v⃗	A=\left(1,2\right);;B=\left(4,6\right);;\left|\overrightarrow{AB}\right|=5	真	(3, 4) の長さ
+20	ベクトル/v⃗	A=\left(1,2\right);;B=\left(4,6\right);;\left|\overrightarrow{AB}\right|=7	偽	(3, 4) の長さは 5
+21	ベクトル/v⃗	u=\left(1,-2\right);;v=\left(-3,6\right);;3u+v=\mathbf{0}	真	(3−3, −6+6)
+22	ベクトル/v⃗	u=\left(1,-2\right);;v=\left(-3,6\right);;2u+v=\mathbf{0}	偽	(−1, 2)
+23	数論/S(n,k)	{4\brace 2}=7	真	4 個を 2 つの組に分ける
+24	数論/S(n,k)	{5\brace 3}=24	偽	25
+25	数論/S(n,k)	{4\brack 2}=11	真	巡回が 2 個の 4 個の置換
+26	数論/S(n,k)	{5\brack 2}=35	偽	50
+27	数論/Z(G)	G=\left(\mathbb{Z}/6\mathbb{Z},+\right);;G\text{ は群}	真	余りの足し算
+28	数論/Z(G)	G=\left(\mathbb{Z}/6\mathbb{Z},\times\right);;G\text{ は群}	偽	0 に逆元が無い
+29	数論/Z(G)	G=\left(\mathbb{Z}/6\mathbb{Z},+\right);;G\text{ はアーベル群}	真	足し算は可換
+30	数論/Z(G)	G=S_3;;G\text{ はアーベル群}	偽	(1 2)(2 3) ≠ (2 3)(1 2)
+31	数論/Z(G)	G=\mathbb{Z}/12\mathbb{Z};;G\text{ は巡回群}	真	1 が生成する
+32	数論/Z(G)	G=\mathbb{Z}/2\mathbb{Z}\times\mathbb{Z}/2\mathbb{Z};;G\text{ は巡回群}	偽	位数 4 の元が無い
+33	数論/Z(G)	G=\mathbb{Z}/12\mathbb{Z};;G\text{ は有限群}	真	12 個
+34	数論/Z(G)	G=\left(\mathbb{Z},+\right);;G\text{ は有限群}	偽	整数は無限個
+35	環・体・加群/M[n]	\mathbb{Z}/6\mathbb{Z}\text{ は環}	真	余りの和と積
+36	環・体・加群/M[n]	\mathbb{N}\text{ は環}	偽	引き算ができない
+37	環・体・加群/M[n]	\mathbb{Z}/6\mathbb{Z}\text{ は可換環}	真	積は可換
+38	環・体・加群/M[n]	M_2\left(\mathbb{R}\right)\text{ は可換環}	偽	行列の積は可換でない
+39	環・体・加群/M[n]	\mathbb{Z}/7\mathbb{Z}\text{ は整域}	真	7 は素数
+40	環・体・加群/M[n]	\mathbb{Z}/6\mathbb{Z}\text{ は整域}	偽	2·3 = 0
+41	環・体・加群/M[n]	x^{3}-2\text{ は }\mathbb{Q}\text{ 上既約}	真	有理数の根が無い 3 次式
+42	環・体・加群/M[n]	x^{4}+4\text{ は }\mathbb{Q}\text{ 上既約}	偽	(x²+2x+2)(x²−2x+2)
+43	無限と p 進/in ℚₚ	\frac{1}{3}\in\mathbb{Z}_{5}	真	3 は 5 で割れない
+44	無限と p 進/in ℚₚ	\frac{1}{10}\in\mathbb{Z}_{5}	偽	分母が 5 で割れる
+45	無限と p 進/|A|	A=\left\{x\in\mathbb{Z}\mid x^{2}<10\right\};;A\text{ は有限集合}	真	−3 から 3 の 7 個
+46	無限と p 進/|A|	A=\left\{x\in\mathbb{R}\mid x^{2}<10\right\};;A\text{ は有限集合}	偽	区間
+47	無限と p 進/|A|	A=\left\{x\in\mathbb{R}\mid x^{2}<10\right\};;A\text{ は無限集合}	真	区間
+48	無限と p 進/|A|	A=\left\{x\in\mathbb{Z}\mid x^{2}<10\right\};;A\text{ は無限集合}	偽	7 個
+49	無限と p 進/π₁(X)	S^{2}\text{ は単連結}	真	球面の閉じた道は縮む
+50	無限と p 進/π₁(X)	T^{2}\text{ は単連結}	偽	基本群は ℤ²
+51	無限と p 進/π₁(X)	D^{2}\text{ は可縮}	真	中心へ縮む
+52	無限と p 進/π₁(X)	S^{1}\text{ は可縮}	偽	基本群は ℤ
+53	無限と p 進/π₁(X)	T^{2}\text{ は向き付け可能}	真	トーラス
+54	無限と p 進/π₁(X)	\mathbb{RP}^{2}\text{ は向き付け可能}	偽	射影平面
+55	商・数の集合/Sⁿ	\pi_1\left(\mathbb{RP}^{2}\right)\cong\mathbb{Z}/2\mathbb{Z}	真	射影平面の基本群
+56	商・数の集合/Sⁿ	\pi_1\left(\mathbb{RP}^{2}\right)\cong\mathbb{Z}	偽	位数 2
+57	商・数の集合/Sⁿ	\chi\left(\mathbb{CP}^{2}\right)=3	真	0・2・4 次元の胞体 1 つずつ
+58	商・数の集合/Sⁿ	\chi\left(\mathbb{CP}^{2}\right)=2	偽	3
+59	集合/A×B	A=\left\{\left(1,5\right),\left(2,5\right),\left(2,7\right)\right\};;\operatorname{pr}_{1}\left(A\right)=\left\{1,2\right\}	真	1 番目の成分
+60	集合/A×B	A=\left\{\left(1,5\right),\left(2,5\right),\left(2,7\right)\right\};;\operatorname{pr}_{1}\left(A\right)=\left\{5,7\right\}	偽	それは 2 番目の成分
+61	極限・上限/crit	f\left(x,y\right)=x^{2}-4x+y^{2};;\left(2,0\right)\text{ は }f\text{ の臨界点}	真	∇f = (2x−4, 2y)
+62	極限・上限/crit	f\left(x,y\right)=x^{2}-4x+y^{2};;\left(1,0\right)\text{ は }f\text{ の臨界点}	偽	f_x = −2
+63	極限・上限/crit	f\left(x,y\right)=x^{2}-3y^{2};;\left(0,0\right)\text{ は }f\text{ の鞍点}	真	向きで符号が違う
+64	極限・上限/crit	f\left(x,y\right)=x^{2}+3y^{2};;\left(0,0\right)\text{ は }f\text{ の鞍点}	偽	極小
+65	極限・上限/crit	f\left(x\right)=x^{3}-6x^{2};;\left(2,-16\right)\text{ は }f\text{ の変曲点}	真	f'' = 6x−12
+66	極限・上限/crit	f\left(x\right)=x^{3}-6x^{2};;\left(0,0\right)\text{ は }f\text{ の変曲点}	偽	f''(0) = −12
+67	極限・上限/crit	f\left(x\right)=x^{2}-6x+2;;f\text{ の最小値は }-7	真	(x−3)² − 7
+68	極限・上限/crit	f\left(x\right)=x^{2}-6x+2;;f\text{ の最小値は }-9	偽	−7
+69	極限・上限/inf	S=\left\{x\mid2<x\le5\right\};;\inf S=2	真	下の端
+70	極限・上限/inf	S=\left\{x\mid2<x\le5\right\};;\inf S=5	偽	5 は上限
+71	極限・上限/inf	\inf\left\{x^{2}-2x\mid x\in\mathbb{R}\right\}=-1	真	(x−1)² − 1
+72	極限・上限/inf	\inf\left\{x^{2}-2x\mid x\in\mathbb{R}\right\}=0	偽	−1
+73	乱数/Xₖ∼	X_k\sim U\left(0,4\right);;\bar{X}_n\xrightarrow{P}2	真	大数の法則
+74	乱数/Xₖ∼	X_k\sim U\left(0,4\right);;\bar{X}_n\xrightarrow{P}1	偽	平均は 2
+75	乱数/Xₖ∼	X_k\sim N\left(3,4\right);;\frac{\bar{X}_n-3}{2/\sqrt{n}}\xrightarrow{d}N\left(0,1\right)	真	標準偏差は 2
+76	乱数/Xₖ∼	X_k\sim N\left(3,4\right);;\frac{\bar{X}_n-3}{2/\sqrt{n}}\xrightarrow{d}N\left(0,2\right)	偽	分散は 1
+77	乱数/quantile	L=\left[2,4,9\right];;\operatorname{mean}\left(L\right)=5	真	15/3
+78	乱数/quantile	L=\left[2,4,9\right];;\operatorname{mean}\left(L\right)=4	偽	4 は中央値
+79	乱数/quantile	L=\left[2,4,9\right];;\operatorname{var}\left(L\right)=\frac{26}{3}	真	(9+1+16)/3
+80	乱数/quantile	L=\left[2,4,9\right];;\operatorname{var}\left(L\right)=13	偽	13 は n−1 で割った値
+81	乱数/quantile	L=\left[2,4,9\right];;\operatorname{length}\left(L\right)=3	真	3 個
+82	乱数/quantile	L=\left[2,4,9\right];;\operatorname{length}\left(L\right)=4	偽	3 個
+83	測度/dν/dμ	\nu=\lambda+2\delta_{1};;\nu_{\mathrm{pp}}\left(\left[0,3\right]\right)=2	真	点 1 の重み
+84	測度/dν/dμ	\nu=\lambda+2\delta_{1};;\nu_{\mathrm{pp}}\left(\left[0,3\right]\right)=5	偽	5 は全体
+85	測度/dν/dμ	\nu=\lambda+2\delta_{1};;\nu_{\mathrm{sc}}\left(\left[0,3\right]\right)=0	真	残りは無い
+86	測度/dν/dμ	\nu=\lambda+2\delta_{1};;\nu_{\mathrm{sc}}\left(\left[0,3\right]\right)=2	偽	2 は点の重みの部分
+87	表・系・多値・有限の位相/(X,T)	X=\left\{1,2\right\};;T=\left\{\varnothing,\left\{1\right\},\left\{2\right\},X\right\};;\left(X,T\right)\text{ はハウスドルフ}	真	離散位相
+88	表・系・多値・有限の位相/(X,T)	X=\left\{1,2\right\};;T=\left\{\varnothing,\left\{1\right\},X\right\};;\left(X,T\right)\text{ はハウスドルフ}	偽	2 の開近傍は X だけ
+89	表・系・多値・有限の位相/(X,T)	X=\left\{1,2,3\right\};;T=\left\{\varnothing,\left\{1\right\},\left\{1,2\right\},X\right\};;T\text{ は }X\text{ の位相}	真	入れ子の族
+90	表・系・多値・有限の位相/(X,T)	X=\left\{1,2,3\right\};;T=\left\{\varnothing,\left\{1\right\},\left\{2\right\},X\right\};;T\text{ は }X\text{ の位相}	偽	{1} ∪ {2} が入らない
+91	表・系・多値・有限の位相/(X,T)	X=\left\{1,2,3\right\};;T=\left\{\varnothing,\left\{1\right\},\left\{1,2\right\},X\right\};;\left\{2,3\right\}\text{ は }T\text{ の閉集合}	真	補集合 {1} が開
+92	表・系・多値・有限の位相/(X,T)	X=\left\{1,2,3\right\};;T=\left\{\varnothing,\left\{1\right\},\left\{1,2\right\},X\right\};;\left\{2\right\}\text{ は }T\text{ の閉集合}	偽	補集合 {1, 3} は開でない
+93	テンソル/T₁₂₁	T\in\mathbb{R}^{2\times3\times4};;\operatorname{size}\left(T\right)=24	真	2·3·4
+94	テンソル/T₁₂₁	T\in\mathbb{R}^{2\times3\times4};;\operatorname{size}\left(T\right)=9	偽	24
+95	テンソル/T₁₂₁	T\in\mathbb{R}^{2\times3\times4};;\operatorname{ndim}\left(T\right)=3	真	軸は 3 本
+96	テンソル/T₁₂₁	T\in\mathbb{R}^{2\times3\times4};;\operatorname{ndim}\left(T\right)=4	偽	軸は 3 本
+97	テンソル/T₁₂₁	T\in\mathbb{R}^{2\times3\times4};;\operatorname{shape}\left(T\right)=\left(2,3,4\right)	真	宣言のとおり
+98	テンソル/T₁₂₁	T\in\mathbb{R}^{2\times3\times4};;\operatorname{shape}\left(T\right)=\left(4,3,2\right)	偽	軸の順が違う
+99	行列の雛形/Aᵀ	A=\begin{pmatrix}0&3\\-3&0\end{pmatrix};;A\text{ は交代行列}	真	Aᵀ = −A
+100	行列の雛形/Aᵀ	A=\begin{pmatrix}1&3\\-3&0\end{pmatrix};;A\text{ は交代行列}	偽	対角に 1
+101	行列の雛形/Aᵀ	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;A\text{ は半正定値}	真	固有値 0, 5
+102	行列の雛形/Aᵀ	A=\begin{pmatrix}1&3\\3&4\end{pmatrix};;A\text{ は半正定値}	偽	行列式 −5
+103	行列の雛形/Aᵀ	A=\begin{pmatrix}-3&1\\1&-2\end{pmatrix};;A\text{ は負定値}	真	−3 < 0、行列式 5
+104	行列の雛形/Aᵀ	A=\begin{pmatrix}-3&4\\4&-2\end{pmatrix};;A\text{ は負定値}	偽	行列式 −10
+105	行列の雛形/A†	H=\begin{pmatrix}2&i\\-i&5\end{pmatrix};;H\text{ はエルミート行列}	真	共役転置が同じ
+106	行列の雛形/A†	H=\begin{pmatrix}2&i\\i&5\end{pmatrix};;H\text{ はエルミート行列}	偽	(2, 1) は −i のはず
+107	行列の雛形/A†	U=\begin{pmatrix}0&i\\i&0\end{pmatrix};;U\text{ はユニタリ行列}	真	U†U = I
+108	行列の雛形/A†	U=\begin{pmatrix}1&i\\i&0\end{pmatrix};;U\text{ はユニタリ行列}	偽	1 列目の長さ √2
+109	行列の雛形/A†	N=\begin{pmatrix}2&-3\\3&2\end{pmatrix};;N\text{ は正規行列}	真	2I + 3J
+110	行列の雛形/A†	N=\begin{pmatrix}2&3\\0&2\end{pmatrix};;N\text{ は正規行列}	偽	せん断
+111	行列の雛形/A†	N=\begin{pmatrix}2&-4\\1&-2\end{pmatrix};;N\text{ は冪零行列}	真	トレース 0・行列式 0
+112	行列の雛形/A†	N=\begin{pmatrix}2&-4\\1&-1\end{pmatrix};;N\text{ は冪零行列}	偽	トレース 1
+113	行列の雛形/A†	P=\begin{pmatrix}2&-2\\1&-1\end{pmatrix};;P\text{ は冪等行列}	真	P² = P
+114	行列の雛形/A†	P=\begin{pmatrix}2&-2\\1&1\end{pmatrix};;P\text{ は冪等行列}	偽	行列式 4
+115	行列の雛形/A†	R=\begin{pmatrix}1&5&2\\0&3&4\\0&0&6\end{pmatrix};;R\text{ は上三角行列}	真	対角より下が 0
+116	行列の雛形/A†	R=\begin{pmatrix}1&5&2\\0&3&4\\7&0&6\end{pmatrix};;R\text{ は上三角行列}	偽	(3, 1) が 7
+117	行列の雛形/A†	D=\begin{pmatrix}4&0\\0&-1\end{pmatrix};;D\text{ は対角行列}	真	対角の外が 0
+118	行列の雛形/A†	D=\begin{pmatrix}4&1\\0&-1\end{pmatrix};;D\text{ は対角行列}	偽	(1, 2) が 1
+119	行列の雛形/A†	S=\begin{pmatrix}1&3\\3&2\end{pmatrix};;S\text{ は不定値}	真	行列式 −7
+120	行列の雛形/A†	S=\begin{pmatrix}2&1\\1&3\end{pmatrix};;S\text{ は不定値}	偽	正定値
+121	行列の雛形/rank	A=\begin{pmatrix}2&7\\1&4\end{pmatrix};;A\text{ は可逆}	真	行列式 1
+122	行列の雛形/rank	A=\begin{pmatrix}2&8\\1&4\end{pmatrix};;A\text{ は可逆}	偽	行列式 0
+123	行列の雛形/rank	A=\begin{pmatrix}1&2&3\\2&4&6\end{pmatrix};;A\text{ の階数は }1	真	2 行目は 1 行目の 2 倍
+124	行列の雛形/rank	A=\begin{pmatrix}1&2&3\\2&4&7\end{pmatrix};;A\text{ の階数は }1	偽	2
+125	行列の雛形/ker	u=\left(1,3\right);;v=\left(-2,-6\right);;u,v\text{ は一次従属}	真	v = −2u
+126	行列の雛形/ker	u=\left(1,3\right);;v=\left(-2,6\right);;u,v\text{ は一次従属}	偽	行列式 12
+127	行列の雛形/ker	u=\left(\frac{3}{5},\frac{4}{5}\right);;v=\left(-\frac{4}{5},\frac{3}{5}\right);;u,v\text{ は正規直交系}	真	長さ 1・内積 0
+128	行列の雛形/ker	u=\left(3,4\right);;v=\left(-4,3\right);;u,v\text{ は正規直交系}	偽	長さ 5
+129	行列の雛形/ker	\left\{\left(2,1\right),\left(1,1\right)\right\}\text{ は }\mathbb{R}^{2}\text{ の基底}	真	行列式 1
+130	行列の雛形/ker	\left\{\left(2,1\right),\left(4,2\right)\right\}\text{ は }\mathbb{R}^{2}\text{ の基底}	偽	平行
+131	行列の雛形/ker	u=\left(2,5\right);;v=\left(-5,2\right);;u\text{ と }v\text{ は直交}	真	−10+10
+132	行列の雛形/ker	u=\left(2,5\right);;v=\left(5,2\right);;u\text{ と }v\text{ は直交}	偽	20
+133	行列の雛形/eig	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;v=\left(1,-1\right);;v\text{ は }A\text{ の固有ベクトル}	真	Av = (2, −2)
+134	行列の雛形/eig	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;v=\left(1,1\right);;v\text{ は }A\text{ の固有ベクトル}	偽	Av = (4, 2)
+135	行列の雛形/eig	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;2\text{ は }A\text{ の固有値}	真	対角成分
+136	行列の雛形/eig	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;1\text{ は }A\text{ の固有値}	偽	固有値は 2 と 3
+137	行列の雛形/eig	A=\begin{pmatrix}3&1\\0&2\end{pmatrix};;B=\begin{pmatrix}2&0\\0&3\end{pmatrix};;A\text{ と }B\text{ は相似}	真	違う固有値 2, 3
+138	行列の雛形/eig	A=\begin{pmatrix}3&1\\0&3\end{pmatrix};;B=\begin{pmatrix}3&0\\0&3\end{pmatrix};;A\text{ と }B\text{ は相似}	偽	A は 3I でない
+139	行列の雛形/eig	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;A\text{ は実数の範囲で対角化可能}	真	対称行列
+140	行列の雛形/eig	A=\begin{pmatrix}0&-2\\2&0\end{pmatrix};;A\text{ は実数の範囲で対角化可能}	偽	固有値 ±2i
+141	行列の雛形/‖a‖	a=\left(3,-4\right);;\left\Vert a\right\Vert_{1}=7	真	3+4
+142	行列の雛形/‖a‖	a=\left(3,-4\right);;\left\Vert a\right\Vert_{1}=5	偽	5 は 2 ノルム
+143	行列の雛形/‖a‖	f\left(x\right)=x;;\left\Vert f\right\Vert_{L^{2}\left(0,3\right)}=3	真	∫x² = 9
+144	行列の雛形/‖a‖	f\left(x\right)=x;;\left\Vert f\right\Vert_{L^{2}\left(0,3\right)}=9	偽	平方根をとって 3
+145	論理・定義/微分可能	f\left(x\right)=x\left|x\right|;;f\text{ は微分可能}	真	f' = 2|x|
+146	論理・定義/微分可能	f\left(x\right)=\left|x-1\right|;;f\text{ は微分可能}	偽	x = 1 で折れる
+147	論理・定義/微分可能	f\left(x\right)=\left|x-1\right|;;f\text{ は }x=1\text{ で連続}	真	折れても連続
+148	論理・定義/微分可能	f\left(x\right)=\begin{cases}x & x<1\\ 3 & \text{otherwise}\end{cases};;f\text{ は }x=1\text{ で連続}	偽	1 から 3 へ跳ぶ
+149	論理・定義/微分可能	f\left(x\right)=x^{2};;f\text{ は }x=1\text{ で微分可能}	真	多項式
+150	論理・定義/微分可能	f\left(x\right)=\left|x-1\right|;;f\text{ は }x=1\text{ で微分可能}	偽	左右の傾きが −1 と 1
+151	論理・定義/微分可能	f\left(x\right)=x^{2};;f\text{ は }\left[0,3\right]\text{ で一様連続}	真	閉区間の上の連続関数
+152	論理・定義/微分可能	f\left(x\right)=\begin{cases}x & x<1\\ 3 & \text{otherwise}\end{cases};;f\text{ は }\left[0,3\right]\text{ で一様連続}	偽	1 で跳ぶ
+153	論理・定義/微分可能	f\left(x\right)=\sin2x;;f\text{ はリプシッツ連続}	真	|f'| ≤ 2
+154	論理・定義/微分可能	f\left(x\right)=x^{3};;f\text{ はリプシッツ連続}	偽	傾きに上限が無い
+155	論理・定義/微分可能	f\left(x\right)=3-2x;;f\text{ は狭義単調減少}	真	傾き −2
+156	論理・定義/微分可能	f\left(x\right)=x^{2};;f\text{ は狭義単調減少}	偽	x > 0 で増える
+157	論理・定義/微分可能	f\left(x\right)=\sin^{2}x+\cos^{2}x;;f\text{ は定数}	真	いつも 1
+158	論理・定義/微分可能	f\left(x\right)=\sin^{2}x-\cos^{2}x;;f\text{ は定数}	偽	−cos 2x
+159	論理・定義/微分可能	T\left(x,y\right)=\left(x+y,3x\right);;T\text{ は線形写像}	真	1 次の項だけ
+160	論理・定義/微分可能	T\left(x,y\right)=\left(x+y,3x+1\right);;T\text{ は線形写像}	偽	定数項がある
+161	論理・定義/微分可能	u\left(x,y\right)=x^{2}-y^{2};;u\text{ は調和関数}	真	2 − 2
+162	論理・定義/微分可能	u\left(x,y\right)=x^{2}+y^{2};;u\text{ は調和関数}	偽	Δu = 4
+163	論理・定義/収束	\sum_{n=1}^{\infty}\frac{1}{n^{2}}\text{ は収束}	真	p = 2
+164	論理・定義/収束	\sum_{n=1}^{\infty}\frac{1}{\sqrt{n}}\text{ は収束}	偽	p = 1/2
+165	論理・定義/収束	\sum_{n=1}^{\infty}\frac{1}{\sqrt{n}}\text{ は発散}	真	p = 1/2
+166	論理・定義/収束	\sum_{n=1}^{\infty}\frac{1}{n^{2}}\text{ は発散}	偽	p = 2
+167	論理・定義/収束	\sum_{n=1}^{\infty}\frac{\left(-1\right)^{n}}{n^{2}}\text{ は絶対収束}	真	Σ1/n²
+168	論理・定義/収束	\sum_{n=1}^{\infty}\frac{\left(-1\right)^{n}}{n}\text{ は絶対収束}	偽	条件収束
+169	論理・定義/収束	a_n=\frac{3n+1}{n};;a_n\text{ は }3\text{ に収束}	真	3 + 1/n
+170	論理・定義/収束	a_n=\frac{3n+1}{n};;a_n\text{ は }4\text{ に収束}	偽	3
+171	論理・定義/収束	a_n=\frac{n}{n+1};;a_n\text{ は単調増加}	真	1 − 1/(n+1)
+172	論理・定義/収束	a_n=\frac{\left(-1\right)^{n}}{n};;a_n\text{ は単調増加}	偽	符号が替わる
+173	論理・定義/収束	a_n=\frac{1}{n};;a_n\text{ は単調減少}	真	分母が増える
+174	論理・定義/収束	a_n=\frac{n}{n+1};;a_n\text{ は単調減少}	偽	増加する
+175	論理・定義/収束	a_n=\frac{n}{n+1};;a_n\text{ は上に有界}	真	1 より小さい
+176	論理・定義/収束	a_n=n^{2};;a_n\text{ は上に有界}	偽	いくらでも大きい
+177	論理・定義/収束	f_n\left(x\right)=\frac{x}{n};;f_n\text{ は }\left[0,2\right]\text{ で }0\text{ に一様収束}	真	sup = 2/n
+178	論理・定義/収束	f_n\left(x\right)=x+\frac{1}{n};;f_n\text{ は }\left[0,2\right]\text{ で }0\text{ に一様収束}	偽	極限は x
+179	論理・定義/収束	f_n\left(x\right)=\frac{x}{n};;f_n\text{ は }\left[0,2\right]\text{ で }0\text{ に各点収束}	真	x/n → 0
+180	論理・定義/収束	f_n\left(x\right)=x^{n};;f_n\text{ は }\left[0,1\right]\text{ で }0\text{ に各点収束}	偽	x = 1 で 1
+181	論理・定義/素数	97\text{ は素数}	真	2・3・5・7 で割れない
+182	論理・定義/素数	91\text{ は素数}	偽	7·13
+183	論理・定義/素数	18\text{ は偶数}	真	2·9
+184	論理・定義/素数	21\text{ は偶数}	偽	2·10+1
+185	論理・定義/素数	21\text{ は奇数}	真	2·10+1
+186	論理・定義/素数	18\text{ は奇数}	偽	2·9
+187	論理・定義/素数	\frac{12}{4}\text{ は整数}	真	3
+188	論理・定義/素数	\frac{12}{5}\text{ は整数}	偽	2.4
+189	論理・定義/素数	\sqrt{49}\text{ は有理数}	真	7
+190	論理・定義/素数	\sqrt{50}\text{ は有理数}	偽	5√2
+191	論理・定義/素数	\sqrt{3}\text{ は無理数}	真	3 は平方数でない
+192	論理・定義/素数	\sqrt{49}\text{ は無理数}	偽	7
+193	論理・定義/素数	144\text{ は平方数}	真	12²
+194	論理・定義/素数	150\text{ は平方数}	偽	12² と 13² の間
+195	論理・定義/素数	91\text{ は }7\text{ の倍数}	真	7·13
+196	論理・定義/素数	92\text{ は }7\text{ の倍数}	偽	7·13+1
+197	論理・定義/素数	35\text{ と }12\text{ は互いに素}	真	5·7 と 2²·3
+198	論理・定義/素数	35\text{ と }14\text{ は互いに素}	偽	公約数 7
+199	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid3\mid x-y\right\};;R\text{ は同値関係}	真	3 で割った余りが同じ
+200	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x\le y\right\};;R\text{ は同値関係}	偽	対称でない
+201	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x\le y\right\};;R\text{ は順序関係}	真	≤
+202	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid3\mid x-y\right\};;R\text{ は順序関係}	偽	反対称でない
+203	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x\le y\right\};;R\text{ は全順序}	真	どの 2 つも比べられる
+204	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\left\{1,2,3\right\}^{2}\mid x\mid y\right\};;R\text{ は全順序}	偽	2 と 3
+205	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x\le y\right\};;R\text{ は反射的}	真	x ≤ x
+206	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x<y\right\};;R\text{ は反射的}	偽	x < x は成り立たない
+207	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid3\mid x-y\right\};;R\text{ は対称的}	真	差の符号だけ
+208	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x\le y\right\};;R\text{ は対称的}	偽	1 ≤ 2
+209	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x\le y\right\};;R\text{ は反対称的}	真	両方なら等しい
+210	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid3\mid x-y\right\};;R\text{ は反対称的}	偽	0 と 3
+211	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid x<y\right\};;R\text{ は推移的}	真	<
+212	論理・定義/同値関係	R=\left\{\left(x,y\right)\in\mathbb{Z}^{2}\mid\left|x-y\right|\le1\right\};;R\text{ は推移的}	偽	0, 1, 2
+213	論理・定義/同値関係	V=\left\{1,2,3,4\right\};;E=\left\{\left\{1,2\right\},\left\{2,3\right\},\left\{2,4\right\}\right\};;G=\left(V,E\right);;G\text{ は木}	真	連結・辺 3 本
+214	論理・定義/同値関係	V=\left\{1,2,3\right\};;E=\left\{\left\{1,2\right\},\left\{2,3\right\},\left\{1,3\right\}\right\};;G=\left(V,E\right);;G\text{ は木}	偽	閉路
+215	論理・定義/同値関係	V=\left\{1,2,3,4\right\};;E=\left\{\left\{1,2\right\},\left\{2,3\right\},\left\{3,4\right\},\left\{4,1\right\}\right\};;G=\left(V,E\right);;G\text{ は二部グラフ}	真	長さ 4 の閉路
+216	論理・定義/同値関係	V=\left\{1,2,3\right\};;E=\left\{\left\{1,2\right\},\left\{2,3\right\},\left\{1,3\right\}\right\};;G=\left(V,E\right);;G\text{ は二部グラフ}	偽	長さ 3 の閉路
+217	論理・定義/ならば	x>2\text{ ならば }x^{2}>4	真	2 乗
+218	論理・定義/ならば	x^{2}>4\text{ ならば }x>2	偽	x = −3
+219	論理・定義/ならば	\forall x\in\mathbb{R}\ \left(x>2\text{ かつ }x<3\Rightarrow x^{2}<9\right)	真	2 < x < 3
+220	論理・定義/ならば	\forall x\in\mathbb{R}\ \left(x>2\text{ かつ }x<3\Rightarrow x^{2}<8\right)	偽	x = 2.9
+221	論理・定義/ならば	\forall x\in\mathbb{R}\ \left(x\ge1\text{ または }x<2\right)	真	どちらかは成り立つ
+222	論理・定義/ならば	\forall x\in\mathbb{R}\ \left(x\ge2\text{ または }x<1\right)	偽	x = 1.5
+223	論理・定義/ならば	f\text{ が単射}\Rightarrow f^{-1}\left(f\left(A\right)\right)=A	真	単射なら戻る
+224	論理・定義/ならば	f\text{ が単射}\Rightarrow f\left(f^{-1}\left(B\right)\right)=B	偽	全射が要る
+225	論理・定義/ならば	f\text{ が全射}\Rightarrow f\left(f^{-1}\left(B\right)\right)=B	真	全射なら届く
+226	論理・定義/ならば	f\text{ が全射}\Rightarrow f^{-1}\left(f\left(A\right)\right)=A	偽	単射が要る
+227	論理・定義/ならば	A_n=\begin{cases}\left[0,2\right] & n\text{ が偶数}\\ \left[1,3\right] & n\text{ が奇数}\end{cases};;\limsup A_n=\left[0,3\right]	真	どちらも何度でも現れる
+228	論理・定義/ならば	A_n=\begin{cases}\left[0,2\right] & n\text{ が偶数}\\ \left[1,3\right] & n\text{ が奇数}\end{cases};;\limsup A_n=\left[1,2\right]	偽	それは下極限
+229	論理・定義/ならば	A_n=\begin{cases}\left[0,2\right] & n\text{ が偶数}\\ \left[1,3\right] & \text{それ以外}\end{cases};;\liminf A_n=\left[1,2\right]	真	両方に入る点
+230	論理・定義/ならば	A_n=\begin{cases}\left[0,2\right] & n\text{ が偶数}\\ \left[1,3\right] & \text{それ以外}\end{cases};;\liminf A_n=\left[0,3\right]	偽	それは上極限
+231	論理・定義/… の上	P=\left(3,4\right);;C=\left\{\left(x,y\right)\mid x^{2}+y^{2}=25\right\};;P\text{ は }C\text{ の上にある}	真	9+16
+232	論理・定義/… の上	P=\left(3,3\right);;C=\left\{\left(x,y\right)\mid x^{2}+y^{2}=25\right\};;P\text{ は }C\text{ の上にある}	偽	18
+233	論理・定義/… の上	A=\left(0,1\right);;B=\left(1,3\right);;C=\left(3,7\right);;A,B,C\text{ は一直線上にある}	真	y = 2x+1
+234	論理・定義/… の上	A=\left(0,1\right);;B=\left(1,3\right);;C=\left(3,8\right);;A,B,C\text{ は一直線上にある}	偽	3 では 7
+235	論理・定義/… の上	u=\left(2,-1\right);;v=\left(-6,3\right);;u\text{ と }v\text{ は平行}	真	v = −3u
+236	論理・定義/… の上	u=\left(2,-1\right);;v=\left(-6,2\right);;u\text{ と }v\text{ は平行}	偽	行列式 −2
+237	論理・定義/… の上	u=\left(2,-1\right);;v=\left(3,6\right);;u\text{ と }v\text{ は垂直}	真	6 − 6
+238	論理・定義/… の上	u=\left(2,-1\right);;v=\left(3,5\right);;u\text{ と }v\text{ は垂直}	偽	1
+239	論理・定義/… の上	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,2\right\};;A\text{ と }B\text{ は独立}	真	1/6 = 1/2 · 1/3
+240	論理・定義/… の上	\Omega=\left\{1,2,3,4,5,6\right\};;A=\left\{2,4,6\right\};;B=\left\{1,3\right\};;A\text{ と }B\text{ は独立}	偽	共通部分が空
+241	論理・定義/… の上	x=3\text{ は }x^{2}-x-6=0\text{ の解}	真	9−3−6
+242	論理・定義/… の上	x=2\text{ は }x^{2}-x-6=0\text{ の解}	偽	4−2−6 = −4
+243	論理・定義/… の上	f\left(x\right)=x^{3}-3x;;f\text{ は }x=1\text{ で極小値 }-2\text{ をとる}	真	f'(1) = 0・f''(1) = 6
+244	論理・定義/… の上	f\left(x\right)=x^{3}-3x;;f\text{ は }x=-1\text{ で極小値 }2\text{ をとる}	偽	極大
+245	論理・定義/… の上	\vec{F}\left(x,y\right)=\left(2xy,x^{2}\right);;\vec{F}\text{ は保存場}	真	φ = x²y
+246	論理・定義/… の上	\vec{F}\left(x,y\right)=\left(-y,x\right);;\vec{F}\text{ は保存場}	偽	回転が 2
+247	論理・定義/… の上	\vec{F}\left(x,y\right)=\left(2xy,x^{2}\right);;\vec{F}\text{ は渦なし}	真	2x − 2x
+248	論理・定義/… の上	\vec{F}\left(x,y\right)=\left(-y,x\right);;\vec{F}\text{ は渦なし}	偽	回転が 2
+249	置換と成分・縮約/eᴬeᴮ	A=\begin{pmatrix}1&0\\0&2\end{pmatrix};;B=\begin{pmatrix}3&0\\0&1\end{pmatrix};;e^{A}e^{B}=e^{A+B}	真	可換な行列
+250	置換と成分・縮約/eᴬeᴮ	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;B=\begin{pmatrix}0&0\\1&0\end{pmatrix};;e^{A}e^{B}=e^{A+B}	偽	可換でない
+251	置換と成分・縮約/eᴬeᴮ	A=\begin{pmatrix}0&0\\\frac{1}{2}&0\end{pmatrix};;b=\left(0,1\right);;\operatorname{rkorder}\left(A,b\right)=2	真	中点法
+252	置換と成分・縮約/eᴬeᴮ	A=\begin{pmatrix}0&0\\\frac{1}{2}&0\end{pmatrix};;b=\left(0,1\right);;\operatorname{rkorder}\left(A,b\right)=3	偽	2 次
+253	置換と成分・縮約/eᴬeᴮ	K=\left[\left(1,2,3\right),\left(1,2,4\right),\left(1,3,4\right),\left(2,3,4\right)\right];;\operatorname{hodge}\left(K\right)=0	真	四面体の面は球面と同じ
+254	置換と成分・縮約/eᴬeᴮ	K=\left[\left(1,2,3\right),\left(1,2,4\right),\left(1,3,4\right),\left(2,3,4\right)\right];;\operatorname{hodge}\left(K\right)=1	偽	0
+255	測度/f=g a.e.	f\left(x\right)=x^{2}+1;;\operatorname{ess\,inf}_{\left[0,2\right]}f=1	真	x = 0 の近くで 1 に近い
+256	測度/f=g a.e.	f\left(x\right)=x^{2}+1;;\operatorname{ess\,inf}_{\left[0,2\right]}f=2	偽	1
+257	式変形/Res	u\left(x,y\right)=x^{2}-y^{2};;v\left(x,y\right)=2xy;;v\text{ は }u\text{ の調和共役}	真	z² の実部と虚部
+258	式変形/Res	u\left(x,y\right)=x^{2}-y^{2};;v\left(x,y\right)=-2xy;;v\text{ は }u\text{ の調和共役}	偽	z̄² は正則でない
