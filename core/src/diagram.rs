@@ -756,7 +756,7 @@ impl<'a> Arranger<'a> {
                 if xs.is_empty() { nodes[v][0] } else { xs.iter().sum::<f64>() / xs.len() as f64 }
             };
             let mut keyed: Vec<(f64, usize)> = layers[l].iter().map(|&v| (key(v), v)).collect();
-            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            keyed.sort_by(fieldnum::sorts::by_first);
             layers[l] = keyed.into_iter().map(|(_, v)| v).collect();
             nodes = self.place(layers);
         }

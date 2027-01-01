@@ -345,7 +345,7 @@ pub fn diagram_cut_rows(rows: &[(&[f32], f64)]) -> Vec<(Vec<f32>, usize)> {
                 cuts.push((a.max(0.0), b.min(total)));
             }
         }
-        cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+        cuts.sort_by(fieldnum::sorts::by_first);
         let mut merged: Vec<(f64, f64)> = Vec::new();
         for (a, b) in cuts {
             match merged.last_mut() {

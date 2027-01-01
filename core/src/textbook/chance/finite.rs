@@ -3,6 +3,7 @@
 //! 確率変数は、場合ごとの値の並び。平均・分散・条件つき平均 $E[X\mid Y]$（$Y$ の値ごとの平均。また確率変数になる）・確率を、定義のとおりに足して求める。
 //! どの分布でも成り立つという主張は、1 つの分布で両辺がはっきり違えば偽。値は小さい分数から作るので、差は丸めの誤差よりずっと大きい
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::tree::{index, Given, Head, Link, Tree};
@@ -273,7 +274,7 @@ impl Setting<'_> {
     fn world(&self, t: usize, dice: &mut Dice) -> World<'_> {
         if let Some(count) = &self.data {
             let cells = 2 + t % 3;
-            let random = self.random.iter().map(|(n, r)| (n.clone(), (0..cells).map(|_| pool(*r)[dice.next(pool(*r).len())]).collect())).collect();
+            let random = self.random.iter().map(|(n, r)| (n.clone(), (0..cells).map(|_| pool(*r)[dice.next(pool(*r).len())]).collect())).collect_tree();
             let mut fixed = self.constants(dice);
             fixed.insert(count.clone(), cells as f64);
             return World { tree: self.tree, spread: self.spread, weight: vec![1.0 / cells as f64; cells], random, fixed };
@@ -302,7 +303,7 @@ impl Setting<'_> {
                 1 => k >> 1,
                 _ => (k & 1) ^ (k >> 1),
             };
-            let random = names.iter().enumerate().map(|(at, n)| ((*n).clone(), (0..4).map(|k| mark(at, k) as f64 + 1.0).collect())).collect();
+            let random = names.iter().enumerate().map(|(at, n)| ((*n).clone(), (0..4).map(|k| mark(at, k) as f64 + 1.0).collect())).collect_tree();
             return World { tree: self.tree, spread: self.spread, weight: vec![0.25; 4], random, fixed: self.constants(dice) };
         }
         // 独立な文字は、別々のさいころで決める
@@ -339,7 +340,7 @@ impl Setting<'_> {
     }
 
     fn constants(&self, dice: &mut Dice) -> BTreeMap<String, f64> {
-        let mut out: BTreeMap<String, f64> = self.fixed.iter().map(|(n, r)| (n.clone(), pool(*r)[dice.next(pool(*r).len())])).collect();
+        let mut out: BTreeMap<String, f64> = self.fixed.iter().map(|(n, r)| (n.clone(), pool(*r)[dice.next(pool(*r).len())])).collect_tree();
         out.extend(self.values.iter().map(|(n, v)| (n.clone(), *v)));
         out
     }

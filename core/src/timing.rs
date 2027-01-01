@@ -314,7 +314,24 @@ pub enum Resumed<S> {
 
 /// 状態を覚える所（試しの計算の間は別の所）
 fn stored<T>(f: impl FnOnce(&mut Vec<Stored>) -> T) -> T {
-    if IN_TRIAL.with(Cell::get) { TRIALS.with(|r| f(&mut r.borrow_mut())) } else { RESUME.with(|r| f(&mut r.borrow_mut())) }
+    let place = if IN_TRIAL.with(Cell::get) { &TRIALS } else { &RESUME };
+    place.with(|r| f(&mut r.borrow_mut()))
+}
+
+/// [`resume`] の、型によらない所（型ごとの写しを小さくする）
+fn take_stored(key: &str) -> Option<Stored> {
+    stored(|r| r.iter().position(|s| s.key == key).map(|at| r.remove(at)))
+}
+
+/// [`save`] の、型によらない所
+fn put_stored(new: Stored) {
+    stored(|r| {
+        r.retain(|s| s.key != new.key);
+        if r.len() >= RESUME_SLOTS {
+            r.remove(0);
+        }
+        r.push(new);
+    });
 }
 
 /// 値を何度も入れ替えて試す計算（分割の幅を縮める極限）の 1 回分。途中で区切られたら真も返し（値は途中のもの。使わない）、
@@ -340,17 +357,14 @@ pub(crate) fn whole<T>(f: impl FnOnce() -> T) -> T {
 /// 型が違うものは無いものとする
 pub fn resume<S: 'static>(key: &str) -> Resumed<S> {
     let now = slice_id();
-    stored(|r| {
-        let Some(at) = r.iter().position(|s| s.key == key) else { return Resumed::Continue(None) };
-        let stored = r.remove(at);
-        let (done, slice) = (stored.done, stored.slice);
-        match stored.state.downcast::<S>() {
-            Err(_) => Resumed::Continue(None),
-            Ok(s) if done => Resumed::Done(*s),
-            Ok(s) if now.is_some() && now == Some(slice) => Resumed::Paused(*s),
-            Ok(s) => Resumed::Continue(Some(*s)),
-        }
-    })
+    let Some(stored) = take_stored(key) else { return Resumed::Continue(None) };
+    let (done, slice) = (stored.done, stored.slice);
+    match stored.state.downcast::<S>() {
+        Err(_) => Resumed::Continue(None),
+        Ok(s) if done => Resumed::Done(*s),
+        Ok(s) if now.is_some() && now == Some(slice) => Resumed::Paused(*s),
+        Ok(s) => Resumed::Continue(Some(*s)),
+    }
 }
 
 /// 仕事の状態を覚える（`done` なら最後まで終わった結果）。区切らないとき（頼みの外・`set_fixed_timing(true)`）の途中の状態は覚えない
@@ -359,13 +373,7 @@ pub fn save<S: 'static>(key: &str, state: S, done: bool) {
     if !done && slice.is_none() {
         return;
     }
-    stored(|r| {
-        r.retain(|s| s.key != key);
-        if r.len() >= RESUME_SLOTS {
-            r.remove(0);
-        }
-        r.push(Stored { key: key.to_string(), state: Box::new(state), done, slice: slice.unwrap_or(0) });
-    });
+    put_stored(Stored { key: key.to_string(), state: Box::new(state), done, slice: slice.unwrap_or(0) });
 }
 
 /// 覚えた仕事を全部忘れる（テスト用）

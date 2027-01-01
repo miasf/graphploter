@@ -5,6 +5,7 @@
 //! 書き戻し先（[`Grip`]）は、行の書き方を見分けずに探す: 行（と、その行が使う行）に書いてある数を 1 つずつ別の数に替えて読み直し、
 //! ベクトルの成分が 1 つだけ、その数の 1 次式で動けば、その数がその成分のつまみになる。`u=(3,1)`・`u=3e_1+e_2`・縦のベクトル・行列の成分が、同じ道で決まる
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::canonical::Ring;
 use fieldnum::exterior::{self as core, Ext, Plane};
 
@@ -248,7 +249,7 @@ fn element(r: &Reader, e: &Elem) -> Option<Block> {
         }
         Plane::Mixed { at } => {
             let first = now.terms.keys().next()?.clone();
-            let whole = Ext { terms: now.terms.iter().map(|(i, c)| (i.clone(), r.s.ring.number(c.clone()))).collect() };
+            let whole = Ext { terms: now.terms.iter().map(|(i, c)| (i.clone(), r.s.ring.number(c.clone()))).collect_tree() };
             out.mixed = Some(grades::relation(r, &whole, &first, &at, "ξ").unwrap_or_else(|| (format!("{} の係数の関係式", Style::Plain.basis(&at, false)), "0 以外".into())));
         }
     }

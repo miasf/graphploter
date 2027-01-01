@@ -14,6 +14,7 @@
 //! - 小文字の $a_{ij}$ を行列 A の成分と読むのは、a を決めた行もスライダーも無いときだけ
 //! - 偏微分の添字 $u_{xy}$ と紛れないように、座標の文字は番号の文字にしない
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Read, Sheet};
@@ -331,7 +332,7 @@ impl Tables {
             }
         }
         let blocks = super::block_literals::sizes(&scans, sheet.params);
-        out.arities = sheet.functions().iter().filter(|(_, f)| f.0.len() > 1).map(|(n, f)| (n.clone(), f.0.len())).collect();
+        out.arities = sheet.functions().iter().filter(|(_, f)| f.0.len() > 1).map(|(n, f)| (n.clone(), f.0.len())).collect_tree();
         for s in &scans {
             if let (Some(Tok::Var(name)), Some(Tok::Rel(Rel::Eq)), Some(Tok::LParen)) = (s.tok(0), s.tok(1), s.tok(2)) {
                 let whole = s.close(2).filter(|e| Some(*e) == s.len_tokens().checked_sub(1));

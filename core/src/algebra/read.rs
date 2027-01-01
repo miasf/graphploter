@@ -2,6 +2,7 @@
 //!
 //! 群・環・距離・関係・集合の族・作用の組（文書 31 の LF6）も、同じ読み手が受ける。何の組かは [`Shape`]、答えと図は `crate::structure`
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::eval::Params;
@@ -760,7 +761,7 @@ impl<'a> Lines<'a> {
         // 開集合の全部は、包含の順序で ∩・∪・int(ℝ∖U)
         if carrier.form == Form::Opens {
             let not = OpDef::Rule(vec![vec!["U".into()]], "@interior(ℝ∖U)".into());
-            let ops = [(Role::And, OpDef::Sign('∩')), (Role::Or, OpDef::Sign('∪')), (Role::Not, not)].into_iter().collect();
+            let ops = [(Role::And, OpDef::Sign('∩')), (Role::Or, OpDef::Sign('∪')), (Role::Not, not)].into_iter().collect_tree();
             return (sign == "⊆").then(|| Source { carrier: Some(carrier), ops, zero: Some("∅".into()), one: Some("ℝ".into()), ..Source::default() });
         }
         let from = carrier.named.then(|| unwritten(&carrier.text)).into_iter().chain((named || self.relations.contains(&name)).then(|| name.clone())).collect();

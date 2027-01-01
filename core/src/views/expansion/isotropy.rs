@@ -9,6 +9,7 @@
 //!
 //! $e^{QXQ^{\mathsf T}}=Qe^XQ^{\mathsf T}$ も使う（べきの和なので、多項式と同じ）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{plain, square, Row};
@@ -216,7 +217,7 @@ impl Open<'_> {
         for (q, t) in self.q.iter().flat_map(|q| [(&q.0, false), (&q.0, true)]) {
             let own = |l: Option<&(String, bool)>, t: bool| l.is_some_and(|l| l.0 == *q && l.1 == t);
             if s.keys().any(|k| !k.0.is_empty()) && s.keys().all(|k| k.0.is_empty() || k.0.len() > 1 && own(k.0.first(), t) && own(k.0.last(), !t)) {
-                let inside: Sum = s.iter().map(|((w, k), c)| ((if w.is_empty() { w.clone() } else { w[1..w.len() - 1].to_vec() }, k.clone()), c.clone())).collect();
+                let inside: Sum = s.iter().map(|((w, k), c)| ((if w.is_empty() { w.clone() } else { w[1..w.len() - 1].to_vec() }, k.clone()), c.clone())).collect_tree();
                 let word = vec![(q.clone(), t), (format!("e{inside:?}"), false), (q.clone(), !t)];
                 return Sum::from([((word, Scalars::new()), Rat::ONE)]);
             }
@@ -240,7 +241,7 @@ impl Open<'_> {
                 if s.keys().any(|k| end(&k.0).as_ref() != Some(&first)) {
                     break;
                 }
-                s = s.into_iter().map(|((mut w, k), c)| { w.remove(if left { 0 } else { w.len() - 1 }); ((w, k), c) }).collect();
+                s = s.into_iter().map(|((mut w, k), c)| { w.remove(if left { 0 } else { w.len() - 1 }); ((w, k), c) }).collect_tree();
             }
         }
         s

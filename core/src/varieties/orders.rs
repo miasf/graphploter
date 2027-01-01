@@ -13,6 +13,7 @@
 //! - 位数は、先頭の係数が 0 でないと厳密に分かったときだけ答える。係数に文字が残れば、その文字の値で変わると言う
 //! - $p$ 進の付値 $\operatorname{ord}_p(n)$・法の位数 $\operatorname{ord}_n(a)$ とは、引数が関数か、添字に $=$ があるかで分ける
 
+use fieldnum::trees::CollectTree as _;
 use super::field::Poly;
 use super::normals::function;
 use super::pieces::{fraction, Pc};
@@ -231,7 +232,7 @@ fn lowest(page: &Page, args: &[String], f: &Pc, at: &str, name: &str) -> Result<
     let Some(d) = near.t.keys().map(|e| e.iter().sum::<u32>()).min() else {
         return Err(format!("{} は恒等的に 0 なので、位数は有限の数になりません", screen(name)));
     };
-    let low = Poly { n, t: near.t.iter().filter(|(e, _)| e.iter().sum::<u32>() == d).map(|(e, c)| (e.clone(), c.clone())).collect() };
+    let low = Poly { n, t: near.t.iter().filter(|(e, _)| e.iter().sum::<u32>() == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree() };
     let faces: Vec<String> = args.iter().zip(&p).map(|(a, c)| if *c == Cx::zero() { screen(a) } else { format!("({} − ({}))", screen(a), super::pieces::number(c)) }).collect();
     let used = Scan::new(at).map_or(Vec::new(), |s| s.names()).into_iter().filter(|n| page.taken(n)).chain([name.to_string()]).collect();
     Ok((i64::from(d), format!("点のまわりで一番低い次数の部分は {} で、その次数が {} のこの点での重複度です（向き v に沿った重複度 ord_(λ=0) {1}(p+λv) は、この数以上）", super::pieces::text(&low, &faces), screen(name)), used))

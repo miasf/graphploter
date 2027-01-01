@@ -1156,7 +1156,7 @@ fn merge_families(fs: &mut Vec<(Term, Term, NRange)>, ok: &dyn Fn(&Term) -> Resu
                 continue;
             }
             let Some(pv) = approx(&p) else { continue };
-            group.sort_by(|a, b| a.0.total_cmp(&b.0));
+            group.sort_by(fieldnum::sorts::by_first);
             // 全部で等間隔、か、P/2 だけ離れた 2 つ
             let step = pv / k as f64;
             let even = group.windows(2).all(|w| ((w[1].0 - w[0].0) - step).abs() <= 1e-9 * pv);
@@ -1339,7 +1339,7 @@ pub(crate) fn points_latex(points: &[Term], st: &super::latex::Style) -> String 
             None => parts.push((approx(p).unwrap_or(0.0), super::latex::to_latex(p, st))),
         }
     }
-    parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    parts.sort_by(fieldnum::sorts::by_first);
     parts.into_iter().map(|p| p.1).collect::<Vec<_>>().join(",\\ ")
 }
 

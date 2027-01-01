@@ -3,6 +3,7 @@
 //! 決めていない $P(x,y)$ とその偏微分 $P_x$・$P_{xy}$ を、別々の文字（[`jet`]）に置いて、記号のまま比べる。偏微分の順は入れ替えてよい
 //! （なめらかと仮定し、行の下に書く）。係数の差が文字のまま 0 なら真。残れば「一般には成り立たない」と言い、成り立たない関数の例を 1 つ探す。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::algebra::Coord;
@@ -243,7 +244,7 @@ impl Book<'_> {
     pub(crate) fn readable(t: &Term) -> Term {
         let mut vars = Vec::new();
         crate::exact::solve::collect_syms(t, &mut vars);
-        let names: BTreeMap<String, String> = vars.into_iter().filter_map(|v| Some((v.clone(), shown(&v)?))).collect();
+        let names: BTreeMap<String, String> = vars.into_iter().filter_map(|v| Some((v.clone(), shown(&v)?))).collect_tree();
         names.iter().fold(t.clone(), |t, (v, s)| subst_checked(&t, v, &Term::Sym(s.clone())).unwrap_or(t))
     }
 }

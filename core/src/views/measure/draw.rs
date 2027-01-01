@@ -305,7 +305,7 @@ fn layers(scene: &mut Scene, line: &Line, atoms: &[Atom], role: Role) {
 
 /// 同じ点の重みを 1 つに足す
 fn gathered(mut atoms: Vec<Atom>) -> Vec<Atom> {
-    atoms.sort_by(|a, b| a.0.total_cmp(&b.0));
+    atoms.sort_by(fieldnum::sorts::by_first);
     let mut out: Vec<Atom> = Vec::new();
     for (x, w) in atoms {
         match out.last_mut() {

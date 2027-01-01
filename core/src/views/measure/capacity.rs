@@ -371,7 +371,7 @@ fn of_table(x: &mut Expander, name: &str, rows: &[(String, String)]) -> Result<C
             points.push((*v, e.clone()));
         }
     }
-    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    points.sort_by(fieldnum::sorts::by_first);
     if points.len() > 40 {
         return Err("計算が大きすぎます（表の点の数）".into());
     }

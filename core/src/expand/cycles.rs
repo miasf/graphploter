@@ -10,6 +10,7 @@
 //! - 数列は節にしない（漸化式は自分の前の項を使うのが普通で、集合を通っても番号が違えば輪でない。項の計算の守りに任せる）
 //! - 輪でなくても、とても深い入れ子（[`MAX_NESTING`] 段）は同じ形で止める（たどる再帰のスタックを守る）
 
+use fieldnum::trees::CollectTree as _;
 use super::Def;
 use crate::parser::{Expr, Formula, SetE};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -63,7 +64,7 @@ pub(super) fn find(map: &BTreeMap<String, Def>, lists: &BTreeMap<String, SetE>) 
         };
         known.contains(flipped).then(|| flipped.to_string())
     };
-    let graph: BTreeMap<String, Vec<String>> = uses.iter().map(|(n, u)| (n.clone(), u.iter().filter_map(target).collect())).collect();
+    let graph: BTreeMap<String, Vec<String>> = uses.iter().map(|(n, u)| (n.clone(), u.iter().filter_map(target).collect())).collect_tree();
     let mut out = BTreeMap::new();
     for name in &sets {
         if let Some(path) = shortest_loop(name, &graph) {
@@ -165,7 +166,7 @@ fn shortest_loop(start: &str, graph: &BTreeMap<String, Vec<String>>) -> Option<V
 
 /// 名前ごとの、定義の入れ子の段（輪の上の集合 `cut` は、たどらないので 0 段）。輪に乗った関数どうしは 1 回だけ数える
 fn nesting(graph: &BTreeMap<String, Vec<String>>, cut: &BTreeMap<String, String>) -> BTreeMap<String, usize> {
-    let mut depth: BTreeMap<String, usize> = cut.keys().map(|n| (n.clone(), 0)).collect();
+    let mut depth: BTreeMap<String, usize> = cut.keys().map(|n| (n.clone(), 0)).collect_tree();
     // 深い鎖でも再帰しないように、自分の積み重ねでたどる: (名前, 次に見る辺)
     for root in graph.keys() {
         if depth.contains_key(root) {

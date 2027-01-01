@@ -3,6 +3,7 @@
 //! 文字 1 つは、スライダー・名前だけの定数・∀ で動く成分・式のままの塊（$\sqrt2$・$\sin t$。[`Letter::Text`]）のどれか。塊どうしの関係
 //! （$\sqrt2^2=2$ など）はここでは知らないので、0 かどうかは、塊があれば厳密値の道（`exact/vanish.rs`）に渡して決める
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
@@ -202,7 +203,7 @@ impl Scalars {
             if let ([(m, _)], true) = (x.terms.iter().collect::<Vec<_>>().as_slice(), !out.terms.is_empty()) {
                 for (l, _) in m.iter() {
                     let low = out.terms.keys().map(|m| m.iter().find(|y| y.0 == *l).map_or(0, |y| y.1)).min().unwrap_or(0);
-                    out = C { terms: out.terms.into_iter().map(|(m, q)| (m.into_iter().map(|(w, k)| if w == *l { (w, k - low) } else { (w, k) }).filter(|y| y.1 > 0).collect(), q)).collect() };
+                    out = C { terms: out.terms.into_iter().map(|(m, q)| (m.into_iter().map(|(w, k)| if w == *l { (w, k - low) } else { (w, k) }).filter(|y| y.1 > 0).collect(), q)).collect_tree() };
                 }
             }
         }

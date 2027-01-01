@@ -18,6 +18,7 @@
 //!
 //! 種は宣言の行の ⚙（ほかの行へは [`super::Settings::of`] で届く）。テストは `core/tests/view_random.rs`
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -2689,7 +2690,7 @@ fn make_walks(name: &str, params: &Params) -> Result<Option<u64>, String> {
         return Ok(None);
     }
     // 初めの項
-    let found: Vec<BTreeMap<i64, Expr>> = names.iter().map(|m| (0..=LAST_START).filter_map(|k| Some((k, start_of(m, k, params)?))).collect()).collect();
+    let found: Vec<BTreeMap<i64, Expr>> = names.iter().map(|m| (0..=LAST_START).filter_map(|k| Some((k, start_of(m, k, params)?))).collect_tree()).collect();
     if (0..names.len()).any(|m| found[m].is_empty() && returns(m)) {
         // 初項が無い: 今までの道が、どの初項が要るかを言う
         return Ok(None);

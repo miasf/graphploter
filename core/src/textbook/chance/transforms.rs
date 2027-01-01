@@ -11,6 +11,7 @@
 //! その前に、母数と文字に数を入れて両辺を比べる（[`Row::outside`]）。分布の式の使えない所（$t<0$ の $P(X>t)$ は 1）も、そのままの確率で計算するので、
 //! $\forall t\in\mathbb R\ P(X>t)=e^{-\lambda t}$ は偽と分かる
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::claims::{sampled, settings, with, Conditions, Question, Reading};
@@ -113,8 +114,8 @@ fn reduced(f: &Frac) -> Option<Frac> {
         return Some(Frac::of(f.0.clone()));
     }
     let ((c, k, p), (d, l, q)) = (content(&f.0)?, content(&f.1)?);
-    let both: Key = k.iter().filter_map(|(n, e)| l.get(n).map(|f| (n.clone(), *e.min(f)))).collect();
-    let less = |k: &Key| -> Key { k.iter().filter_map(|(n, e)| Some((n.clone(), e - both.get(n).copied().unwrap_or(0))).filter(|t| t.1 > 0)).collect() };
+    let both: Key = k.iter().filter_map(|(n, e)| l.get(n).map(|f| (n.clone(), *e.min(f)))).collect_tree();
+    let less = |k: &Key| -> Key { k.iter().filter_map(|(n, e)| Some((n.clone(), e - both.get(n).copied().unwrap_or(0))).filter(|t| t.1 > 0)).collect_tree() };
     // 分母の初めの係数は正に
     let (p, q) = if q.0.values().next().is_some_and(|c| *c < Rat::ZERO) { (p.scale(&-Rat::ONE), q.scale(&-Rat::ONE)) } else { (p, q) };
     let scale = c / d;
@@ -1078,13 +1079,13 @@ fn alike(out: &str, q: &Question, heads: &BTreeMap<String, String>) -> bool {
     let mut tree = Tree::default();
     let Some(links) = tree.links(out) else { return false };
     let mut page = Page::new(&tree);
-    page.values = q.values.iter().filter_map(|(n, v)| Some((n.clone(), crate::exact::num::rat_of_literal(*v)?))).collect();
+    page.values = q.values.iter().filter_map(|(n, v)| Some((n.clone(), crate::exact::num::rat_of_literal(*v)?))).collect_tree();
     page.fixed = q.constants.iter().chain(heads.keys()).map(|n| (n.clone(), match heads.get(n).map(String::as_str) {
         Some("(0,∞)" | "(0,1)") => Range::Positive,
         Some("ℕ") => Range::Natural,
         Some("[0,∞)") => Range::AtLeastZero,
         _ => q.conditions.signs.get(n).copied().unwrap_or(Range::Real),
-    })).collect();
+    })).collect_tree();
     !links.is_empty() && links.iter().all(|(a, rel, b)| *rel == Rel::Eq && page.value(a).zip(page.value(b)).is_some_and(|(a, b)| page.same(&a, &b) == Some(true)))
 }
 

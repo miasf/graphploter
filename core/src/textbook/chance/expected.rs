@@ -9,6 +9,7 @@
 //!   $E[S_pS_q]=nE[X^{p+q}]+n(n-1)E[X^p]E[X^q]$（同じ番号になる組の分け方ごとの和）で個数の文字のまま開く
 //! - $\lvert ab\rvert=\lvert a\rvert\lvert b\rvert$・$\sqrt u^2=u$・$e^{a+b}=e^ae^b$
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -104,7 +105,7 @@ fn square_root(p: &Poly) -> Option<Poly> {
     }
     let part = |n: crate::exact::num::Int| crate::exact::num::exact_root(&n, 2);
     let lead = Rat::from(part(c.numerator().clone())?) / Rat::from(part(c.denominator().clone().into())?);
-    let first: Key = k.iter().map(|(n, e)| (n.clone(), e / 2)).collect();
+    let first: Key = k.iter().map(|(n, e)| (n.clone(), e / 2)).collect_tree();
     let mut out = Poly(BTreeMap::from([(first.clone(), lead.clone())]));
     for _ in 0..12 {
         let rest = p.sub(&out.mul(&out)?);
@@ -128,13 +129,13 @@ pub(super) fn content(p: &Poly) -> Option<(Rat, Key, Poly)> {
     let scale = if *lead < Rat::ZERO { -lead.clone() } else { lead.clone() };
     let mut common = first.clone();
     for k in p.0.keys() {
-        common = common.into_iter().filter_map(|(n, e)| k.get(&n).map(|f| (n, e.min(*f)))).collect();
+        common = common.into_iter().filter_map(|(n, e)| k.get(&n).map(|f| (n, e.min(*f)))).collect_tree();
     }
     let rest = p.0.iter().map(|(k, c)| {
-        let k = k.iter().filter_map(|(n, e)| Some((n.clone(), e - common.get(n).copied().unwrap_or(0))).filter(|t| t.1 > 0)).collect();
+        let k = k.iter().filter_map(|(n, e)| Some((n.clone(), e - common.get(n).copied().unwrap_or(0))).filter(|t| t.1 > 0)).collect_tree();
         (k, c.clone() / scale.clone())
     });
-    Some((scale.clone(), common.clone(), Poly(rest.collect())))
+    Some((scale.clone(), common.clone(), Poly(rest.collect_tree())))
 }
 
 impl<'a> Page<'a> {

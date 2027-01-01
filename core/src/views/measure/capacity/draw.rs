@@ -369,7 +369,7 @@ fn graph(row: &Row, x: &mut Expander, q: &Asked, l: &Layers) -> Option<(Graph, f
     let (view_lo, view_hi) = (row.view[0], row.view[1]);
     if !l.points.is_empty() {
         let mut p: Vec<(f64, f64)> = l.points.iter().map(|p| (p.0, p.1.value)).collect();
-        p.sort_by(|a, b| a.0.total_cmp(&b.0));
+        p.sort_by(fieldnum::sorts::by_first);
         let (a, b) = (p[0].0, p[p.len() - 1].0);
         return Some((Graph::Points(p), a, b));
     }

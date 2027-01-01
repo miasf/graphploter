@@ -3,6 +3,7 @@
 //! 段の右辺は、前の段が短い式ならそのまま入っている（`steps.rs` の `INLINE`）。中身と両端が、引数・スライダーの多項式なら、
 //! 積分も多項式で、次の段にもそのまま入る。数の表に移らないので、段が増えても値は正確で、`g_{30}(1)=1` の真偽も式で決まる。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::exact::num::{as_int, rat_of_literal, Int, Nat, Rat};
@@ -29,7 +30,7 @@ fn bits(r: &Rat) -> usize {
 }
 
 fn joined(a: &Mono, b: &Mono) -> Option<Mono> {
-    let mut all: BTreeMap<&str, u32> = a.iter().map(|(v, k)| (v.as_str(), *k)).collect();
+    let mut all: BTreeMap<&str, u32> = a.iter().map(|(v, k)| (v.as_str(), *k)).collect_tree();
     b.iter().for_each(|(v, k)| *all.entry(v).or_default() += k);
     (all.values().sum::<u32>() <= DEGREE).then(|| all.into_iter().map(|(v, k)| (v.to_string(), k)).collect())
 }

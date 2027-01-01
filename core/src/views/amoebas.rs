@@ -16,6 +16,7 @@
 
 pub(super) mod read;
 
+use fieldnum::trees::CollectTree as _;
 use super::{Row, Shaped};
 use crate::equation::Space;
 use crate::eval::Params;
@@ -238,8 +239,8 @@ impl Equation {
                 all.push(format!("{} = 0 の全体", if first { a } else { b }));
                 continue;
             }
-            let rest: Terms = self.top.iter().filter(|(k, _)| key(k).0 == low).map(|(k, c)| ((0, key(k).1), *c)).collect();
-            let under: Terms = self.under.iter().filter(|(k, _)| key(k).0 == base).map(|(k, c)| ((0, key(k).1), *c)).collect();
+            let rest: Terms = self.top.iter().filter(|(k, _)| key(k).0 == low).map(|(k, c)| ((0, key(k).1), *c)).collect_tree();
+            let under: Terms = self.under.iter().filter(|(k, _)| key(k).0 == base).map(|(k, c)| ((0, key(k).1), *c)).collect_tree();
             let mut roots = curve(&rest).swapped().upright();
             if rest.keys().map(|k| k.1).min().unwrap_or(0) > 0 {
                 roots.push((0.0, 0.0));
@@ -737,7 +738,7 @@ fn dominant(row: &Row, r: &Reading) -> Result<Scene, String> {
         };
         let all = parts.iter().map(|e| read::affine(e, row.params, &atom).ok_or_else(|| format!("max の中は、{} と {} の 1 次式にしてください", names[0], names[1]))).collect::<Result<Vec<_>, String>>()?;
         let text = |f: &Affine| {
-            let t: Terms = [((0, 0), f[0]), ((1, 0), f[1]), ((0, 1), f[2])].into_iter().filter(|(_, v)| *v != 0.0).map(|(k, v)| (k, C::new(v, 0.0))).collect();
+            let t: Terms = [((0, 0), f[0]), ((1, 0), f[1]), ((0, 1), f[2])].into_iter().filter(|(_, v)| *v != 0.0).map(|(k, v)| (k, C::new(v, 0.0))).collect_tree();
             sum_text(&t, &names)
         };
         (all.iter().map(|f| (*f, text(f))).collect(), format!("最大の 1 次式ごとの塗り分けと、最大が 2 つ以上並ぶ折れ線（{} 個の 1 次式）", all.len()))

@@ -388,7 +388,7 @@ impl Ask<'_> {
                         }
                     }
                 }
-                found.sort_by(|a, b| a.0.total_cmp(&b.0));
+                found.sort_by(fieldnum::sorts::by_first);
                 (found.len() > 1).then(|| (x, found.into_iter().map(|v| Given::Exact(v.1)).collect()))
             });
         }
@@ -446,7 +446,7 @@ pub(super) fn values(map: &Map, f: &Formula, x: &[Expr], params: &Params) -> Opt
                 out.push((near, b.value));
             }
         }
-        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out.sort_by(fieldnum::sorts::by_first);
         return Some(out.into_iter().map(|v| Given::Exact(v.1)).collect());
     }
     roots(map, f, x, params)

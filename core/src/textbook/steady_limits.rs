@@ -6,6 +6,7 @@
 //! - 不動点 $b_{n+1}=\sqrt{7+b_n}$ の $\lim_{n\to\infty}b_n=\frac{1+\sqrt{29}}2$（[`fixed`]）: 右辺が $L=f(L)$ をちょうど満たし、
 //!   $L$ を囲む区間で $|f'|\le\rho<1$（区間の計算）、ある項がその区間に入れば、そこから先は $L$ に縮む
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{Read, Sheet};
@@ -64,7 +65,7 @@ fn shift(e: &Expr, n: &str) -> Option<i64> {
 type Line = (BTreeMap<i64, Rat>, Rat);
 
 fn scaled(a: Line, k: &Rat) -> Line {
-    (a.0.into_iter().map(|(d, c)| (d, c * k)).collect(), a.1 * k)
+    (a.0.into_iter().map(|(d, c)| (d, c * k)).collect_tree(), a.1 * k)
 }
 
 fn line(e: &Expr, name: &str, n: &str, params: &Params) -> Option<Line> {
@@ -146,7 +147,7 @@ fn shared(names: &[String], line_of: &str, sheet: &Sheet) -> Option<Shared> {
         let s = step(name, line_of, sheet)?;
         if let Some(rule) = line(&s.body, name, &s.var, sheet.params).filter(|l| l.1.is_zero()) {
             // a_{n+2} = p a_{n+1} + q a_n（1 階なら q = 0）
-            let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect();
+            let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect_tree();
             if back.keys().any(|k| !(1..=2).contains(k)) {
                 return None;
             }
@@ -217,10 +218,10 @@ fn ratio(body: &Expr, n: &str, line_of: &str, sheet: &Sheet) -> Option<(String, 
     };
     let zero = |a: &Surd| a.0.is_zero() && a.1.is_zero();
     // 数列ごとの、根 r の成分 a₁ − r'a₀（共通の数で割ったもの）。重根では、どちらの成分も n 倍の項が残るので r だけ使う
-    let part = |other: &Surd| -> BTreeMap<&String, Surd> { starts.iter().map(|(k, (a, b))| (k, (b - &(&other.0 * a), -(&other.1 * a)))).collect() };
+    let part = |other: &Surd| -> BTreeMap<&String, Surd> { starts.iter().map(|(k, (a, b))| (k, (b - &(&other.0 * a), -(&other.1 * a)))).collect_tree() };
     let mut choice = (big.clone(), part(&small));
     if choice.1.values().all(zero) {
-        choice = if gap.is_zero() { (big, starts.iter().map(|(k, t)| (k, (t.0.clone(), Rat::ZERO))).collect()) } else { (small, part(&big)) };
+        choice = if gap.is_zero() { (big, starts.iter().map(|(k, t)| (k, (t.0.clone(), Rat::ZERO))).collect_tree()) } else { (small, part(&big)) };
     }
     let (r, weights) = choice;
     if zero(&r) {
@@ -318,7 +319,7 @@ fn series(body: &Expr, n: &str, from: i64, line_of: &str, sheet: &Sheet) -> Opti
     let [name] = names.as_slice() else { return None };
     let s = step(name, line_of, sheet)?;
     let rule = line(&s.body, name, &s.var, sheet.params).filter(|l| l.1.is_zero())?;
-    let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect();
+    let back: BTreeMap<i64, Rat> = rule.0.into_iter().map(|(d, c)| (s.left - d, c)).collect_tree();
     if back.keys().any(|k| !(1..=2).contains(k)) {
         return None;
     }

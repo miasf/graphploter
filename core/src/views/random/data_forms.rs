@@ -45,7 +45,7 @@ pub(super) fn form(defs: &crate::expand::Defs, params: &Params, op: &str, args: 
         ("std", [a]) => call(Func::Sqrt, vec![square(&items(&mut x, a)?)]),
         ("median", [a]) => {
             let mut v = items(&mut x, a)?.into_iter().map(|e| Some((constant(&e, params)?, e))).collect::<Option<Vec<_>>>()?;
-            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v.sort_by(fieldnum::sorts::by_first);
             let n = v.len();
             if n % 2 == 1 { v.swap_remove(n / 2).1 } else { div(add(v[n / 2 - 1].1.clone(), v[n / 2].1.clone()), num(2.0)) }
         }

@@ -88,6 +88,10 @@ impl Text {
 
     /// 括弧の外で `at` に当たる字句の位置
     pub(super) fn outside(&self, a: usize, b: usize, at: impl Fn(usize) -> bool) -> Vec<usize> {
+        self.outside_by(a, b, &at)
+    }
+
+    fn outside_by(&self, a: usize, b: usize, at: &dyn Fn(usize) -> bool) -> Vec<usize> {
         let mut depth = 0;
         let mut out = Vec::new();
         for k in a..b {

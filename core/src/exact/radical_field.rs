@@ -4,6 +4,7 @@
 //! 有理数の上で 1 次独立（ベシコヴィッチ）で、実部と虚部も別なので、係数を比べれば、等しいか・体に入るかがちょうど決まる。
 //! $\sqrt{2+\sqrt2}$ のように外れない入れ子・$\pi$ などは表せない（None。呼ぶ側は「決められない」と答える）
 
+use fieldnum::trees::CollectTree as _;
 use super::num::{factor_int, Int, Rat};
 use super::term::Term;
 use super::Budget;
@@ -26,16 +27,16 @@ fn gcd(a: u32, b: u32) -> u32 {
 
 impl Rad {
     pub fn rational(q: Rat) -> Rad {
-        Rad([((false, Vec::new()), q)].into_iter().filter(|x| !x.1.is_zero()).collect())
+        Rad([((false, Vec::new()), q)].into_iter().filter(|x| !x.1.is_zero()).collect_tree())
     }
 
     pub fn i() -> Rad {
-        Rad([((true, Vec::new()), Rat::ONE)].into_iter().collect())
+        Rad([((true, Vec::new()), Rat::ONE)].into_iter().collect_tree())
     }
 
     /// 根号 1 つ（係数 1）
     pub fn root_of(k: &Key) -> Rad {
-        Rad([(k.clone(), Rat::ONE)].into_iter().collect())
+        Rad([(k.clone(), Rat::ONE)].into_iter().collect_tree())
     }
 
     pub fn is_zero(&self) -> bool {
@@ -61,7 +62,7 @@ impl Rad {
 
     /// 複素共役
     pub fn conj(&self) -> Rad {
-        Rad(self.0.iter().map(|(k, q)| (k.clone(), if k.0 { -q.clone() } else { q.clone() })).collect())
+        Rad(self.0.iter().map(|(k, q)| (k.clone(), if k.0 { -q.clone() } else { q.clone() })).collect_tree())
     }
 
     /// 平方根 1 つ（$q$・$q\sqrt n$ と、$\sqrt{17+12\sqrt2}=3+2\sqrt2$ のように外れる入れ子。負の数は i を掛ける）。表せなければ None
@@ -98,7 +99,7 @@ impl Rad {
     }
 
     pub fn scale(&self, q: &Rat) -> Rad {
-        Rad(if q.is_zero() { BTreeMap::new() } else { self.0.iter().map(|(k, v)| (k.clone(), v * q)).collect() })
+        Rad(if q.is_zero() { BTreeMap::new() } else { self.0.iter().map(|(k, v)| (k.clone(), v * q)).collect_tree() })
     }
 
     pub fn mul(&self, o: &Rad) -> Rad {
@@ -109,7 +110,7 @@ impl Rad {
                 if *ia && *ib {
                     q = -q;
                 }
-                let mut e: BTreeMap<Int, (u32, u32)> = a.iter().map(|(p, n, d)| (p.clone(), (*n, *d))).collect();
+                let mut e: BTreeMap<Int, (u32, u32)> = a.iter().map(|(p, n, d)| (p.clone(), (*n, *d))).collect_tree();
                 for (p, n, d) in b {
                     let (m, c) = e.get(p).copied().unwrap_or((0, 1));
                     let (top, under) = (m * d + n * c, c * d);
@@ -198,7 +199,7 @@ impl Rad {
             let mut one = Rad::rational(Rat::from(p.clone())).pow(whole)?;
             if rest > 0 {
                 let g = gcd(rest as u32, under as u32);
-                one = one.mul(&Rad([((false, vec![(p, rest as u32 / g, under as u32 / g)]), Rat::ONE)].into_iter().collect()));
+                one = one.mul(&Rad([((false, vec![(p, rest as u32 / g, under as u32 / g)]), Rat::ONE)].into_iter().collect_tree()));
             }
             out = out.mul(&one);
         }

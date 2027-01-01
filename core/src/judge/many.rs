@@ -8,6 +8,7 @@
 //!
 //! どれも正確。言えないときは「言えない」で、数を入れただけの答えを「全部で」とは言わない。行列のことは知らない（直すのは [`super::matrices`]）。
 
+use fieldnum::trees::CollectTree as _;
 use crate::exact::mpoly::{Big, MPoly};
 use crate::exact::num::{Int, Rat};
 use crate::exact::Budget;
@@ -322,7 +323,7 @@ pub(crate) fn nonneg(p: &MPoly) -> bool {
         let twice = |i: usize| -> Option<bool> {
             let part = |k: u32| MPoly {
                 n: p.n,
-                t: p.t.iter().filter(|(e, _)| e[i] == k).map(|(e, c)| (e.iter().enumerate().map(|(j, v)| if j == i { 0 } else { *v }).collect(), c.clone())).collect(),
+                t: p.t.iter().filter(|(e, _)| e[i] == k).map(|(e, c)| (e.iter().enumerate().map(|(j, v)| if j == i { 0 } else { *v }).collect(), c.clone())).collect_tree(),
             };
             let (a, b, c) = (part(2), part(1), part(0));
             if !go(&a, depth - 1) {

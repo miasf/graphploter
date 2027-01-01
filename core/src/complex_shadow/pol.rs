@@ -2,6 +2,7 @@
 //!
 //! 符号・0 かどうかはちょうど決まる。長い計算は [`Work`] で仕事の量を数え、超えたら「決められない」にする（時計は見ない）
 
+use fieldnum::trees::CollectTree as _;
 use crate::exact::algebraic::QRad;
 use crate::exact::num::{self, Int, Rat};
 use std::cell::Cell;
@@ -107,11 +108,11 @@ impl Pol {
     }
 
     pub fn scale(&self, k: &K) -> Pol {
-        Pol { n: self.n, t: if k.is_zero() { BTreeMap::new() } else { self.t.iter().map(|(e, c)| (e.clone(), c.mul(k))).collect() } }
+        Pol { n: self.n, t: if k.is_zero() { BTreeMap::new() } else { self.t.iter().map(|(e, c)| (e.clone(), c.mul(k))).collect_tree() } }
     }
 
     pub fn neg(&self) -> Pol {
-        Pol { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), c.neg())).collect() }
+        Pol { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), c.neg())).collect_tree() }
     }
 
     pub fn sub(&self, o: &Pol) -> Pol {
@@ -234,7 +235,7 @@ impl Pol {
             e[i] -= k;
             e
         };
-        Pol { n: self.n, t: self.t.iter().map(|(e, c)| (less(e), c.clone())).collect() }
+        Pol { n: self.n, t: self.t.iter().map(|(e, c)| (less(e), c.clone())).collect_tree() }
     }
 
     /// 係数が全部有理数か

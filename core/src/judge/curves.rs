@@ -4,6 +4,7 @@
 //! 反例があれば $x$ の幅のある弧がある。$p$ の根の数と $q$ の符号は、判別式・終結式・最高次の係数の根の間では変わらないから、
 //! その区間ごとに有理数の $x$ を 1 つ選び、縦の線の上の $p$ の根の全部で $q$ の符号を見れば足りる（分数の計算と根の分離だけ）
 
+use fieldnum::trees::CollectTree as _;
 use super::open_cells::{between, cases, eliminated, minus, simple, Plane};
 use crate::eval::Params;
 use crate::exact::mpoly::MPoly;
@@ -30,7 +31,7 @@ fn slope(p: &MPoly, k: usize) -> MPoly {
         e2[k] -= 1;
         (e2, c.clone() * Rat::from(e[k]))
     });
-    MPoly { n: p.n, t: t.collect() }
+    MPoly { n: p.n, t: t.collect_tree() }
 }
 
 /// $y^j$ の係数

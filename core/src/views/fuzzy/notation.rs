@@ -15,6 +15,7 @@
 //! **共役との見分け**: 引数 2 つの関数の $\psi^*(x,t)$ は、前から共役と読んでいる。双対と読むのは、$S=T^*$ のように引数の無い形（前は誤り）と、
 //! 名前が英大文字で始まる関数の $T^*(a,b)$ だけ。式に $i$ か複素数のスライダーが入る関数は、いつも共役。双対と読んだ行には、そう書く（[`reading`]）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -94,7 +95,7 @@ pub(super) fn reading(row: &str) -> Option<String> {
 
 /// 値が複素数になるかもしれない関数の名前: 式に i か複素数のスライダーが、ほかの行をたどっても出てくる
 fn complex(lines: &[&str], params: &Params) -> BTreeSet<String> {
-    let texts: BTreeMap<String, &str> = lines.iter().filter_map(|l| l.split_once('=')).map(|(a, b)| (unwritten(a.split('(').next().unwrap_or(a)), b)).collect();
+    let texts: BTreeMap<String, &str> = lines.iter().filter_map(|l| l.split_once('=')).map(|(a, b)| (unwritten(a.split('(').next().unwrap_or(a)), b)).collect_tree();
     let mut out = BTreeSet::new();
     loop {
         let before = out.len();

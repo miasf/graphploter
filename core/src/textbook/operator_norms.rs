@@ -8,6 +8,7 @@
 //!
 //! 大文字を行で決めてあれば読まない。ノルムは作用素ノルム（行列では最大の特異値）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::inner_products::{relation, told};
@@ -381,7 +382,7 @@ fn triangular(small: &BTreeMap<Vec<Factor>, i64>, big: &BTreeMap<Vec<Factor>, i6
             all.push((sign * c, w));
         }
     }
-    let named = |c: i64, w: &Words| -> super::inner_products::Value2 { (Rat::from(c), w.iter().map(|(k, d)| (format!("{k:?}"), Poly::num(Rat::from(*d)))).collect()) };
+    let named = |c: i64, w: &Words| -> super::inner_products::Value2 { (Rat::from(c), w.iter().map(|(k, d)| (format!("{k:?}"), Poly::num(Rat::from(*d)))).collect_tree()) };
     let (up, down): (Vec<_>, Vec<_>) = all.into_iter().partition(|p| p.0 > 0);
     let [(c, w)] = down.as_slice() else { return false };
     super::inner_products::triangle(&named(-c, w), &up.iter().map(|(c, w)| named(*c, w)).collect::<Vec<_>>())

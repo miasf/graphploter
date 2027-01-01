@@ -2,6 +2,7 @@
 //!
 //! 作用素は $\sum a_\alpha\,\partial^\alpha$ の形（[`Oper`]）にそろえて、係数を式のまま比べる。変数が 1 つだけの行は [`super::differential`]。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{answered, Edit, Page, Scan, Told, Tok};
@@ -28,7 +29,7 @@ fn tidy(t: Term) -> Term {
 }
 
 fn gathered(parts: BTreeMap<Vec<usize>, Vec<Term>>) -> Oper {
-    parts.into_iter().map(|(k, v)| (k, tidy(add(v)))).filter(|x| !x.1.is_zero()).collect()
+    parts.into_iter().map(|(k, v)| (k, tidy(add(v)))).filter(|x| !x.1.is_zero()).collect_tree()
 }
 
 fn plus(a: &Oper, b: &Oper, minus: bool) -> Oper {
@@ -69,7 +70,7 @@ impl Book<'_> {
                     now = self.slope(j, &now)?;
                 }
             }
-            let scaled = gathered(now.into_iter().map(|(k, d)| (k, vec![mul(vec![c.clone(), d])])).collect());
+            let scaled = gathered(now.into_iter().map(|(k, d)| (k, vec![mul(vec![c.clone(), d])])).collect_tree());
             out = plus(&out, &scaled, false);
         }
         Ok(out)

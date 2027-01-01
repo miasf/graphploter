@@ -6,6 +6,7 @@
 //! - 固有値は、固有多項式（係数は主小行列式の和）から、対角の成分の中の根を割り出し、残りが 2 次なら根の公式。3 次のまま残れば、方程式だけを答える
 //! - スライダーだけの行列は、今までの行列の道が答える
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::canonical::Ring;
 use fieldnum::exterior::letters::Mono;
 use fieldnum::exterior::{self as core, Matrix};
@@ -43,7 +44,7 @@ fn lead(c: &C) -> Option<(&Mono, &Rat)> {
 }
 
 fn term(m: Mono, q: Rat) -> C {
-    C { terms: std::iter::once((m, q)).collect() }
+    C { terms: std::iter::once((m, q)).collect_tree() }
 }
 
 /// 割り切れるときの商
@@ -362,7 +363,7 @@ fn eigenvalues(r: &Reader, x: &Matrix<C>) -> Got<Shown> {
 /// 2 乗の項を前に書いた式 $a^2+d^2-2ad+4bc$
 fn squares_first(s: &Scalars, c: &C, style: Style) -> String {
     let (front, rest): (Vec<_>, Vec<_>) = c.terms.iter().map(|(m, q)| (m.clone(), q.clone())).partition(|(m, q)| matches!(m.as_slice(), [(_, 2)]) && num::sign(q) > 0);
-    let text = |v: Vec<(Mono, Rat)>| if v.is_empty() { String::new() } else { style.coef(s, &C { terms: v.into_iter().collect() }) };
+    let text = |v: Vec<(Mono, Rat)>| if v.is_empty() { String::new() } else { style.coef(s, &C { terms: v.into_iter().collect_tree() }) };
     let (a, b) = (text(front), text(rest));
     let (plus, minus) = if style == Style::Latex { ("+", "-") } else { (" + ", " − ") };
     match (a.is_empty(), b.is_empty(), b.strip_prefix(['-', '−'])) {

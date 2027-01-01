@@ -4,6 +4,7 @@
 //! 1 通りの形なので、文字がどれも独立なら「項が残らない」ことが恒等的に 0 と同じ。独立と限らない文字は [`OPAQUE`] の印を付け、
 //! 残った項の値が本当に 0 でないかを数で確かめてから「違う」と言う（[`Sum::at`]）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use num_complex::Complex64;
@@ -271,8 +272,8 @@ impl Sum {
             // 0 の正の累乗は 0、負の累乗は値なし
             return if self.is_zero() { if *q > Rat::ZERO { Ok(Sum::zero()) } else { Err(Fail::Endless) } } else { Err(Fail::Shape) };
         };
-        let arg: Arg = k.arg.iter().map(|(m, c)| (m.clone(), c.times(&Cq::real(q.clone())))).collect();
-        let mut mono: Mono = k.mono.iter().map(|(n, e)| (n.clone(), e.clone() * q.clone())).collect();
+        let arg: Arg = k.arg.iter().map(|(m, c)| (m.clone(), c.times(&Cq::real(q.clone())))).collect_tree();
+        let mut mono: Mono = k.mono.iter().map(|(n, e)| (n.clone(), e.clone() * q.clone())).collect_tree();
         if let Some(n) = whole(q) {
             let mut v = Cq::real(rat(1, 1));
             let b = if n < 0 { c.inverse() } else { c.clone() };

@@ -2,6 +2,7 @@
 //!
 //! 元は番号 0, 1, …, n−1。部分集合は、小さい順に並べた番号の列 [`Part`]。
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -123,7 +124,7 @@ impl Group {
                 return Err(too_many(&name, size as f64));
             }
             let all: Vec<Vec<usize>> = (1..=size).filter_map(|r| perm::unrank(n, r)).collect();
-            let index: BTreeMap<&[usize], usize> = all.iter().enumerate().map(|(k, p)| (p.as_slice(), k)).collect();
+            let index: BTreeMap<&[usize], usize> = all.iter().enumerate().map(|(k, p)| (p.as_slice(), k)).collect_tree();
             Ok(Group::new(name, Kind::Symmetric(n), all.iter().map(|p| cycles(p)).collect(), |a, b| {
                 let c: Vec<usize> = all[b].iter().map(|v| all[a][v - 1]).collect();
                 index[c.as_slice()]

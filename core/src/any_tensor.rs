@@ -26,6 +26,7 @@ mod functions;
 mod jet;
 mod read;
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -1233,7 +1234,7 @@ fn gaps(m: &mut Machine, sides: &[Node], strict: bool) -> R<Vec<(String, Val)>> 
     let free = free.unwrap_or_default();
     let mut out = Vec::new();
     for at in m.groups(free.len())? {
-        let env: Env = free.iter().cloned().zip(at.iter().copied()).collect();
+        let env: Env = free.iter().cloned().zip(at.iter().copied()).collect_tree();
         let v: Vec<Val> = sides.iter().map(|n| m.val(n, &env, &Vec::new())).collect::<R<_>>()?;
         for p in v.windows(2) {
             let (a, b) = (&p[0], &p[1]);

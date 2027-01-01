@@ -439,7 +439,7 @@ pub fn roots_latex(z: &str, roots: &[Term], st: &super::latex::Style) -> String 
             pairs.push((y.abs().atan2(x), text));
         }
     }
-    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    pairs.sort_by(fieldnum::sorts::by_first);
     parts.extend(pairs.into_iter().map(|p| p.1));
     // 残り: w と −w の組は ±(w)
     let rest: Vec<usize> = (0..other.len()).filter(|k| !used[*k]).collect();

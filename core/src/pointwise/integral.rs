@@ -394,7 +394,7 @@ impl At<'_> {
         let mut all: Vec<(f64, f64)> = us.iter().copied().zip(ys.iter().copied()).collect();
         // 山の値を境目にそろえた点は、同じ位置の標本より先に置いて残す
         all.splice(0..0, more);
-        all.sort_by(|p, q| p.0.total_cmp(&q.0));
+        all.sort_by(fieldnum::sorts::by_first);
         all.dedup_by(|p, q| p.0 == q.0);
         *us = all.iter().map(|p| p.0).collect();
         *ys = all.iter().map(|p| p.1).collect();

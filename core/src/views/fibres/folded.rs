@@ -171,7 +171,7 @@ impl Folded {
                 parts.push(if p.rising() { (p.a, x) } else { (x, p.b) });
             }
         }
-        parts.sort_by(|p, q| p.0.total_cmp(&q.0));
+        parts.sort_by(fieldnum::sorts::by_first);
         let mut out: Vec<(f64, f64)> = Vec::new();
         for (a, b) in parts {
             match out.last_mut() {

@@ -12,6 +12,7 @@
 //! その名前の行・スライダーが 1 つでもあれば、読まない。$S$・$B$・$D$・$C$ の漸化式は、これから名前を決める行かもしれないので、
 //! その数の漸化式として正しいときだけ答える（違うときは、今までの案内のまま）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::derivatives::{answer, Answer};
@@ -281,7 +282,7 @@ const COUNTS: &[Known] = &[
 pub(crate) fn alike(a: &Expr, b: &Expr) -> bool {
     let mut free = Vec::new();
     [a, b].into_iter().for_each(|e| e.collect_vars(&mut free));
-    let own: BTreeMap<String, String> = free.into_iter().map(|n| (n.clone(), n)).collect();
+    let own: BTreeMap<String, String> = free.into_iter().map(|n| (n.clone(), n)).collect_tree();
     matches!((shape(a, &own, 0), shape(b, &own, 0)), (Some(p), Some(q)) if p == q)
 }
 

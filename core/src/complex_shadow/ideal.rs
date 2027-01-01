@@ -5,6 +5,7 @@
 //! - 解が無限にある: 決めた点に最も近い点は、勾配と差のベクトルが 1 次従属の所にある。その連立が有限個の解なら、実数の解の有無で決まる。
 //!   不等式は、等号で効くものの選び方ごとに調べる。$g<0$ は $u^2g+1=0$、$g\ne0$ は $ug=1$ と、文字を 1 つ足して閉じた形にする
 
+use fieldnum::trees::CollectTree as _;
 use super::pol::{int, rat, signature, Mat, Pol, Stop, Work};
 use super::project::{Sys, R};
 use crate::exact::num::{self, Int, Rat};
@@ -48,7 +49,7 @@ fn terms<const N: usize>(p: &Pol) -> Terms<N> {
 
 fn basis_of<const N: usize>(ps: &[Pol], effort: u64) -> Option<Vec<RatPol>> {
     let b = reduced_basis::<N>(ps.iter().map(terms::<N>).collect(), &Budget::new(effort), f64::INFINITY, LONGEST)?;
-    Some(b.into_iter().map(|p| p.into_iter().map(|(m, c)| (m.to_vec(), Rat::from(c))).collect()).collect())
+    Some(b.into_iter().map(|p| p.into_iter().map(|(m, c)| (m.to_vec(), Rat::from(c))).collect_tree()).collect())
 }
 
 /// 連立 = 0 の剰余環（係数は有理数）
@@ -172,7 +173,7 @@ impl Quotient {
         // 符号 s ∈ {−1, 0, 1} の所だけ 1 の式: s < 0 は (s² − s)/2、s ≠ 0 は s²、s ≤ 0 は 1 − (s² + s)/2、s = 0 は 1 − s²。2^k 倍して整数で足す
         let mut terms: Vec<(i64, Vec<Rat>)> = vec![(1, one)];
         for (p, r) in cuts {
-            let g = self.reduce(p.t.iter().filter_map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect(), w)?;
+            let g = self.reduce(p.t.iter().filter_map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect_tree(), w)?;
             let g2 = self.times(&g, &g, w)?;
             let weights: [i64; 3] = match r {
                 R::Lt => [0, -1, 1],

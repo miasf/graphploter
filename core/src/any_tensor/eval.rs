@@ -5,6 +5,7 @@
 //! - 計量は $g_{ij}=\sum_aE^a_iE^a_j$（$E$ の成分は関係の無い関数）。だから $\sqrt{|g|}=\det E$ も展開のまま計算できる
 //! - 引き戻し $F^*\omega$ の $\omega$ は、別の点 $F(p)$ の展開。点は、通った写像の並びで区別する
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -692,7 +693,7 @@ impl<'a> Machine<'a> {
         } else {
             let mut c = Vec::new();
             for at in self.groups(rank)? {
-                let env: Env = g.slots.iter().map(|s| s.name.clone()).zip(at).collect();
+                let env: Env = g.slots.iter().map(|s| s.name.clone()).zip(at).collect_tree();
                 let v = self.val(&g.by, &env, pt)?;
                 if !v.up.is_empty() {
                     return no("成分でない右辺");
@@ -1237,7 +1238,7 @@ impl<'a> Machine<'a> {
         let mut up: Vec<bool> = free.iter().map(|f| f.1).collect();
         let (mut c, mut inner) = (Vec::new(), Vec::new());
         for at in self.groups(free.len())? {
-            let env: Env = free.iter().map(|f| f.0.clone()).zip(at).collect();
+            let env: Env = free.iter().map(|f| f.0.clone()).zip(at).collect_tree();
             let v = self.val(x, &env, pt)?;
             inner = v.up;
             c.extend(v.c);

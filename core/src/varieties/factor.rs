@@ -12,6 +12,7 @@
 //!
 //! 因子の式は、直線の上（1 変数）で最大公約数をとり、次数ごとに元の変数へ持ち上げる（[`lifted`]）。掛けて元の式に戻ることを確かめる。
 
+use fieldnum::trees::CollectTree as _;
 use num_complex::Complex64;
 
 use super::field::{inverse_mod, near, product, quotient, shared, sum, trimmed, Echelon, Field, Line, Poly, Sparse};
@@ -62,9 +63,9 @@ pub(crate) fn factors(f: &MPoly) -> Option<Vec<Rational>> {
     let free = numbers::squarefree(f)?;
     // 出てくる変数だけの式にする
     let used: Vec<usize> = (0..f.n).filter(|k| free.deg_in(*k) > 0).collect();
-    let small = MPoly { n: used.len(), t: free.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect() };
+    let small = MPoly { n: used.len(), t: free.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect_tree() };
     fn wide<F: Clone>(t: &std::collections::BTreeMap<Vec<u32>, F>, used: &[usize], n: usize) -> std::collections::BTreeMap<Vec<u32>, F> {
-        t.iter().map(|(e, c)| { let mut w = vec![0; n]; used.iter().zip(e).for_each(|(k, d)| w[*k] = *d); (w, c.clone()) }).collect()
+        t.iter().map(|(e, c)| { let mut w = vec![0; n]; used.iter().zip(e).for_each(|(k, d)| w[*k] = *d); (w, c.clone()) }).collect_tree()
     }
     let mut out = Vec::new();
     for mut r in squarefree(&small)? {
@@ -200,7 +201,7 @@ pub(crate) fn count<F: Field>(f: &Poly<F>) -> Option<usize> {
     match used.len() {
         0 => Some(0),
         1 => Some(f.degree() as usize),
-        _ => Some(closed_forms(&Poly { n: used.len(), t: f.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect() })?.len()),
+        _ => Some(closed_forms(&Poly { n: used.len(), t: f.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect_tree() })?.len()),
     }
 }
 
@@ -211,7 +212,7 @@ fn minimal(u: &[Rat], p: &[Rat]) -> Option<Line<Rat>> {
     let mut now: Line<Rat> = vec![Rat::ONE];
     // 列は、値の係数 d 個の後ろに、何乗かの印
     for k in 0..=d {
-        let mut r: Sparse<Rat> = now.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(j, c)| (j, c.clone())).collect();
+        let mut r: Sparse<Rat> = now.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(j, c)| (j, c.clone())).collect_tree();
         r.insert(d + k, Rat::ONE);
         let left = all.reduced(r.clone());
         if left.keys().next().is_none_or(|j| *j >= d) {

@@ -8,6 +8,7 @@
 //!   等式だけは、左と下の縁を含むマスで見る（点や直線が、隣り合う 2 つのマスに二度数えられないように）
 //! - `|u|`・`max`・`min` は、一次の形で入っていれば「かつ・または」に開く（縁がマスの線に重なる正方形・ひし形をちょうど数えるため）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -394,7 +395,7 @@ fn poly(e: &Expr) -> Option<Terms> {
         Expr::Num(v) => clean(single((0, 0), num::rat_of_literal(*v)?)),
         Expr::Var(n) if n == "x" => single((1, 0), Rat::from(1)),
         Expr::Var(n) if n == "y" => single((0, 1), Rat::from(1)),
-        Expr::Neg(a) => poly(a)?.into_iter().map(|(k, c)| (k, -c)).collect(),
+        Expr::Neg(a) => poly(a)?.into_iter().map(|(k, c)| (k, -c)).collect_tree(),
         Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
             let mut out = poly(a)?;
             for (k, c) in poly(b)? {
@@ -405,7 +406,7 @@ fn poly(e: &Expr) -> Option<Terms> {
         Expr::Bin(BinOp::Mul, a, b) => times(&poly(a)?, &poly(b)?)?,
         Expr::Bin(BinOp::Div, a, b) => {
             let d = value(&poly(b)?).filter(|d| !d.is_zero())?;
-            poly(a)?.into_iter().map(|(k, c)| (k, c / d.clone())).collect()
+            poly(a)?.into_iter().map(|(k, c)| (k, c / d.clone())).collect_tree()
         }
         Expr::Bin(BinOp::Pow, a, b) => {
             let n = i64::try_from(&num::as_int(&value(&poly(b)?)?)?).ok().filter(|n| n.abs() <= 64)?;

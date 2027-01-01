@@ -9,6 +9,7 @@
 //!
 //! として分子を計算する。分子が 0 になれば恒等的に 0。0 にならないときは何も言わない（根号どうしの関係を全部は知らないため）
 
+use fieldnum::trees::CollectTree as _;
 use super::mpoly::{Big, Frac, MPoly};
 use super::num::{Int, Nat, Rat};
 use super::term::{Atom, Term};
@@ -358,7 +359,7 @@ impl Field {
             if least < 2 || matches!(self.gens[k], Gen::I) {
                 continue;
             }
-            let rest = MPoly { n: NV, t: inner.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= 2; (e, c.clone()) }).collect() };
+            let rest = MPoly { n: NV, t: inner.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= 2; (e, c.clone()) }).collect_tree() };
             let g = MPoly::var(NV, k);
             let size = if self.positive(&g) { Frac::of(g) } else { Frac::of(self.var(Gen::Root(g.mul(&g)?))?) };
             let rest = self.root_of(&rest)?;

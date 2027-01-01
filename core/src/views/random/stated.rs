@@ -428,7 +428,7 @@ impl<'a> Page<'a> {
                     crate::expand::note_params(std::slice::from_ref(v));
                     Line::number((c.im == 0.0).then(|| exactly(c.re)).flatten()?)
                 }
-                None => Line { c: Rat::ZERO, at: [(v.clone(), Rat::ONE)].into_iter().collect() },
+                None => Line { c: Rat::ZERO, at: [(v.clone(), Rat::ONE)].into_iter().collect_tree() },
             },
             Expr::Neg(a) => self.line(a)?.times(&-Rat::ONE),
             Expr::Bin(BinOp::Add, a, b) => self.line(a)?.plus(&self.line(b)?, &Rat::ONE),
@@ -872,7 +872,7 @@ impl<'a> Page<'a> {
             }
         }
         // 値が有限個どうしは、値の組を全部
-        let mut out: BTreeMap<Rat, Rat> = [(Rat::ZERO, Rat::ONE)].into_iter().collect();
+        let mut out: BTreeMap<Rat, Rat> = [(Rat::ZERO, Rat::ONE)].into_iter().collect_tree();
         for f in &all {
             let Law::Finite(a) = f.law()? else { return None };
             let mut next: BTreeMap<Rat, Rat> = BTreeMap::new();

@@ -261,7 +261,7 @@ pub(in crate::views::measure) fn listed(x: &mut Expander, on: &SetE) -> Option<V
                 out.push((a, e));
             }
         }
-        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out.sort_by(fieldnum::sorts::by_first);
         return Some(out.into_iter().map(|p| p.1).collect());
     }
     let open = sets::opened(on, x.params);
@@ -319,7 +319,7 @@ pub(in crate::views::measure) fn by_levels(x: &mut Expander, v: &str, args: &[Ex
     if ends.iter().any(|e| lebesgue::rounded(&e.1)) {
         return None;
     }
-    ends.sort_by(|p, q| p.0.total_cmp(&q.0));
+    ends.sort_by(fieldnum::sorts::by_first);
     ends.insert(0, (a, lo.clone()));
     ends.push((b, hi.clone()));
     let mut terms = Vec::new();

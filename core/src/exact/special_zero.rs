@@ -11,6 +11,7 @@
 //!
 //! 係数が全部 0 なら、もとの数はちょうど 0（使ったのは恒等式だけ）。残りがあるときは**何も言わない**（ほかの関係があるかもしれない）
 
+use fieldnum::trees::CollectTree as _;
 use super::num::{self, Int, Nat, Rat};
 use super::separation;
 use super::term::{add, call, div, mul, neg, pow, sub, Atom, Term};
@@ -49,7 +50,7 @@ impl Mono {
     }
 
     fn pow(&self, q: &Rat) -> Mono {
-        Mono { exp: mul(vec![Term::Num(q.clone()), self.exp.clone()]), pows: self.pows.iter().map(|(b, e)| (b.clone(), e.clone() * q)).collect() }
+        Mono { exp: mul(vec![Term::Num(q.clone()), self.exp.clone()]), pows: self.pows.iter().map(|(b, e)| (b.clone(), e.clone() * q)).collect_tree() }
     }
 }
 

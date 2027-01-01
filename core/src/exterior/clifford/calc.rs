@@ -3,6 +3,7 @@
 //! 元は $\Lambda V$ と同じ [`Elem`]（$\wedge$ の基底）で、積だけが `fieldnum::exterior::clifford` のもの。[`Reader::cliff`] が無い行では、
 //! ここの関数はどれも「読まない」を返すので、外積の行の読みは変わらない
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -206,7 +207,7 @@ impl Reader<'_> {
             return plain();
         }
         let Some(x) = form.to_products(&self.s.ring, &e.x) else { return plain() };
-        let x = Ext { terms: x.terms.into_iter().map(|(k, q)| if k.len() == 2 && c.names.triple.is_some() && c.names.minus { let q = self.s.ring.neg(&q); (k, q) } else { (k, q) }).collect() };
+        let x = Ext { terms: x.terms.into_iter().map(|(k, q)| if k.len() == 2 && c.names.triple.is_some() && c.names.minus { let q = self.s.ring.neg(&q); (k, q) } else { (k, q) }).collect_tree() };
         (x, Sign::Product(c.names))
     }
 
@@ -523,7 +524,7 @@ impl Reader<'_> {
         let name = f.names()[0];
         self.touch();
         *at = b + 1;
-        let rest = Ext { terms: x.x.terms.iter().filter(|(k, _)| !k.is_empty()).map(|(k, c)| (k.clone(), c.clone())).collect() };
+        let rest = Ext { terms: x.x.terms.iter().filter(|(k, _)| !k.is_empty()).map(|(k, c)| (k.clone(), c.clone())).collect_tree() };
         let Some(base) = self.s.rational(&x.x.at(r, &[])) else {
             return say(format!("{name}(a + N)（N は何乗かで 0 になる元）は、a が分数のときに計算できます"));
         };
@@ -563,7 +564,7 @@ impl Reader<'_> {
         self.touch();
         *at = b + 1;
         let scalar = x.x.at(r, &[]);
-        let rest = Ext { terms: x.x.terms.iter().filter(|(k, _)| !k.is_empty()).map(|(k, c)| (k.clone(), c.clone())).collect() };
+        let rest = Ext { terms: x.x.terms.iter().filter(|(k, _)| !k.is_empty()).map(|(k, c)| (k.clone(), c.clone())).collect_tree() };
         if x.x.terms.values().any(|c| c.letters().iter().any(|v| self.s.moves(*v))) {
             return say("動く文字の元の指数は、まだ計算できません");
         }

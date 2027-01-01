@@ -6,6 +6,7 @@
 //! 使う側は、組をそのまま書いた $d((1,0,1),(0,0,1))$ と、値が組の名前だけを、ここで成分に開く。$v\in\{0,1\}^3$ の $v$ は [`super::vectors`] が開く。
 //! 2 つの点の間の値 $e(p,q)=\varphi(p)\oplus\varphi(q)$（格子の図。`generic/edges.rs`）と、$\varphi(p)$ だけの 2 成分の定義は、今までの道のまま
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::vectors::{component, named_basis, open_range, Scan, Vector, BASIS};
@@ -163,7 +164,7 @@ pub(crate) fn flatten(src: &str, rows: &mut [String], _params: &Params) -> Optio
         return None;
     }
     let known = Known::read(all());
-    let names = Names { functions: known.arity.keys().map(|n| (n.clone(), Vec::new())).collect(), tuples: known.tuples.clone(), ..Names::default() };
+    let names = Names { functions: known.arity.keys().map(|n| (n.clone(), Vec::new())).collect_tree(), tuples: known.tuples.clone(), ..Names::default() };
     let mut layout = Layout::new();
     let mut opened: BTreeMap<String, String> = BTreeMap::new();
     for l in all().filter(|l| maybe(l)) {

@@ -258,7 +258,7 @@ fn cycle(near_at: &[f64], near: &[f64], earlier_at: &[f64], earlier: &[f64]) -> 
 /// （`growing` は ∞ の前に有限の項が 6 個要るので、$1.5^{1.5^{\cdots}}$ や $a_{n+1} = \sqrt2^{\,a_n}$（$a_0 = 5$）のように
 /// 急にあふれる列を「判定できない」にしていた）
 fn overflowed(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     start: f64,
     (indices, a): (&[f64], &[f64]),
     b: &[f64],
@@ -567,7 +567,7 @@ pub(crate) fn side_inputs(point: f64, dir: f64) -> [[f64; STEPS]; 2] {
 
 /// 片側の 2 つの標本の列（[`side_inputs`] の位置。近づく先そのもの・有限でない位置は NaN）
 fn side_samples(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     point: f64,
     dir: f64,
 ) -> Result<[[f64; STEPS]; 2], String> {
@@ -583,7 +583,7 @@ fn side_samples(
 /// 片側の極限の判定と、有限の値ならその誤差の見積もり（[`error_of`]。値が有限でなければ NaN）。
 /// 近づく所の標本があふれる前に有限の標本が 3 個に足りなければ、遠ざかる向きに 16 段まで標本を足して、あふれる前の増え方を見る（#319。$e^{1000/x}$ の $0^+$）
 pub(crate) fn side_judged(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     point: f64,
     dir: f64,
 ) -> Result<(Behavior, f64), String> {
@@ -746,7 +746,7 @@ pub(crate) fn program_samples(prog: &Program, xs: &[f64]) -> Vec<f64> {
 }
 
 pub(crate) fn analyze(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     variable: &str,
     target: f64,
     side: i8,
@@ -782,7 +782,7 @@ pub(crate) fn analyze(
 /// 値の決まらなかった数列の極限を、$n=2^j$ の値の加速（ε 算法）で決める（文書 33 の TI10）。区分求積 $\sum_{k=1}^{n}\sqrt{k/n}\,\frac1n$ や折れ線の長さは、
 /// 誤差が $c_1n^{-p_1}+c_2n^{-p_2}+\cdots$ の形で、$n=2^j$ では等比数列の和になるので、ε 算法でちょうど消える。
 /// 差が縮んでいて、使う項の数を変えた 2 つの答えがそろうときだけ、値にする
-pub(crate) fn accelerate(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, report: &mut Report) {
+pub(crate) fn accelerate(sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, report: &mut Report) {
     if !matches!(report.outcome(), Outcome::Unknown) || report.target != f64::INFINITY {
         return;
     }
@@ -906,7 +906,7 @@ pub(crate) fn whole_turns(body: &Expr, n: &str) -> Expr {
 
 /// 数列は整数の位置だけで調べる。標本を連続して取る区間も設け、等比に増やした添字が周期と重なる場合を検出する。
 pub(crate) fn sequence(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     variable: &str,
     graph: bool,
     start: f64,
@@ -917,7 +917,7 @@ pub(crate) fn sequence(
 /// [`sequence`] の、項を添字によらず同じ手間で出せる式（1 つのプログラムに組めた `@lim` の本体）用。
 /// 添字 4,096 までで決まらなければ遠くの添字も見る（[`far_value`]。#361）
 pub(crate) fn sequence_closed_form(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     variable: &str,
     graph: bool,
     start: f64,
@@ -926,7 +926,7 @@ pub(crate) fn sequence_closed_form(
 }
 
 fn sequence_with(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     variable: &str,
     graph: bool,
     start: f64,
@@ -943,7 +943,7 @@ fn sequence_with(
 /// 部分和の列 $S_n$（[`crate::convergence::PartialSums`] で累積したもの）の極限。添字は $2^{20}$ まで調べ、
 /// 部分和の外挿（[`series_extrapolate`]）も使う。判定の言葉は数列と同じ
 pub(crate) fn partial_sums(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     variable: &str,
     graph: bool,
     start: f64,
@@ -954,7 +954,7 @@ pub(crate) fn partial_sums(
 /// 部分和と同じ形で近づく列（広義積分の $F(R)$ を、$R$ を添字 $n$ の関数として並べたもの。文書 2 の X3）の極限。
 /// 添字は `last` まで調べ、部分和の外挿も使う。判定の言葉は数列と同じ
 pub(crate) fn accumulated(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     variable: &str,
     last: usize,
 ) -> Result<(Option<Graph>, Report), String> {
@@ -1057,7 +1057,7 @@ pub(crate) fn smooth_estimate_within(a: &[f64], b: &[f64], rel: f64, shallowest:
 ///   値がそろった所の標本そのものなので、$h$ の項が 10⁻⁹ ほど残る（$x = -0.105$ での $\frac{(x+h)^3 - x^3}{h}$ が相対 1.2 × 10⁻⁸ ずれた）
 /// - ±∞ と判定した側は調べ直さない。外挿の値が出なければ、[`analyze`] の判定のまま
 pub(crate) fn pointwise_analyze(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>,
     target: f64,
     side: i8,
 ) -> Result<Report, String> {
@@ -1098,13 +1098,13 @@ pub(crate) const POINTWISE_FIRST: usize = 4_096;
 /// 点ごとの数列の極限（文書 2 の X7）: 添字 [`POINTWISE_FIRST`] までで有限の値が出れば、それ（ほかの数列の極限と同じ判定）。
 /// 出なければ [`POINTWISE_LAST`] まで調べ直す。それでも判定できず、$\lvert a_n\rvert$ が限りなく大きくなる（符号が入れ替わる
 /// $(-2)^n$。同じ符号の $2^n$ は ∞ と判定される）なら、有限の極限は無い（振動）
-pub(crate) fn pointwise_sequence(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64) -> Result<Report, String> {
+pub(crate) fn pointwise_sequence(sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64) -> Result<Report, String> {
     pointwise_sequence_to(sample, start, POINTWISE_LAST)
 }
 
 /// [`pointwise_sequence`] の、調べ直す添字の上限を `last` にしたもの（入れ子の … の点。文書 19 の EL4）
 pub(crate) fn pointwise_sequence_to(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
 ) -> Result<Report, String> {
     let (_, first) = sequence_through(sample, "", false, start, POINTWISE_FIRST, false, false)?;
     if matches!(first.outcome(), Outcome::Finite(_)) {
@@ -1123,7 +1123,7 @@ pub(crate) fn pointwise_sequence_to(
 
 /// 点ごとの数列の極限の、添字 `last` までだけの判定（調べ直さない。入れ子の … の点。文書 19 の EL4）
 pub(crate) fn pointwise_sequence_upto(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
 ) -> Result<Report, String> {
     Ok(sequence_through(sample, "", false, start, last, false, false)?.1)
 }
@@ -1135,7 +1135,7 @@ pub(crate) fn pointwise_sequence_upto(
 /// 遠くの項を計算できない式（和・漸化式の項の上限の誤り）は None（今までどおり）。
 /// 見るのは 1 つのプログラムに組めた `@lim` の数列（[`sequence_closed_form`]）だけ: 入れ子の … ・点ごとの数列は、項を 1 つ出すのに添字の回数だけ反復するので、
 /// $2^{47}$ 番目は終わらない（2026-12-17 に `ellipsis` のテストが止まった）。本体に積分などを含む標本も重いので見ない
-fn far_value(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, near: &[f64], earlier: &[f64]) -> Option<f64> {
+fn far_value(sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, near: &[f64], earlier: &[f64]) -> Option<f64> {
     const FIRST: i32 = 13;
     const LAST: i32 = 47;
     let offset = start - 1.0;
@@ -1243,7 +1243,7 @@ fn slow_decay(values: &[f64]) -> SlowDecay {
 /// 連続の $x \to \pm\infty$ の極限で、判定できない・振動と言った側を、振れ幅のゆっくり縮む極限（[`slow_decay`]。D8・#362）として調べ直す。
 /// $\frac{\sin x}{\sqrt x}$ は振れの中心 0 に収束、振れ幅が縮むだけ（$x^{-0.1}\sin x$）なら「振動」と言わずに判定できない。
 /// 1 つのプログラムに組めた `@lim` の本体（`expand.rs` の `limit_form`）だけが使う（標本が重い本体・点ごとの極限では見ない）
-pub(crate) fn settle_slow_decay(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, report: &mut Report) -> Result<(), String> {
+pub(crate) fn settle_slow_decay(sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, report: &mut Report) -> Result<(), String> {
     if !report.target.is_infinite() {
         return Ok(());
     }
@@ -1264,7 +1264,7 @@ pub(crate) fn settle_slow_decay(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f6
 }
 
 fn sequence_through(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
+    sample: &mut dyn FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
     series: bool, far: bool,
 ) -> Result<(Option<Graph>, Report), String> {
     let [indices, shifted, near_at, earlier_at] = sequence_inputs(start, last);

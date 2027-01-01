@@ -261,6 +261,10 @@ impl Scan {
 
     /// 括弧の外の、条件に合う 1 つ目の字句の番号
     pub(crate) fn find_outside(&self, f: impl Fn(&Tok) -> bool) -> Option<usize> {
+        self.find_outside_by(&f)
+    }
+
+    fn find_outside_by(&self, f: &dyn Fn(&Tok) -> bool) -> Option<usize> {
         let mut depth = 0i32;
         (0..self.toks.len()).find(|&k| {
             let t = &self.toks[k].tok;

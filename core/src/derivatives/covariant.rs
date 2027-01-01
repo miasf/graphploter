@@ -11,6 +11,7 @@
 //! - 等式は、成分の差が恒等的に 0 か（[`super::calc::Calc::decide`]）。示せなければ「決められません」
 //! - 受ける行は [`claims`] の印があるものだけ。読めなければ、今までの道に任せる
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -891,7 +892,7 @@ impl<'a> Eval<'a> {
     /// 番号の全部の組での、辺の値
     fn assigned(&self, s: &Scan, spans: &[(usize, usize)], free: &[String]) -> R<Vec<Vec<Val>>> {
         self.all(free.len()).iter().map(|at| {
-            *self.index.borrow_mut() = free.iter().cloned().zip(at.iter().copied()).collect();
+            *self.index.borrow_mut() = free.iter().cloned().zip(at.iter().copied()).collect_tree();
             spans.iter().map(|(a, b)| self.side(s, *a, *b)).collect()
         }).collect()
     }

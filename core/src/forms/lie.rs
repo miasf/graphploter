@@ -5,6 +5,7 @@
 //! - ⊗ の式（計量など）のリー微分は、積の規則のまま: 係数を X で微分し、$dx_i$ を 1 つずつ $dX^i$ に替えて足す
 //! - $\nabla$・$\operatorname{rot}$ は、今ある演算の値（座標 x, y, z の、標準の計量）。ほかの座標の成分は、基底の決め方で違うので断る
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::algebra::{Coord, Form};
@@ -23,7 +24,7 @@ pub(crate) struct Field {
 impl Field {
     /// 係数を成分に持つ 1 次の形（等式を、形式と同じ道で比べる）
     pub fn as_form(&self) -> Form {
-        Form { degree: 1, terms: self.names.iter().zip(&self.comps).filter(|(_, c)| *c != "0").map(|(n, c)| (vec![n.clone()], c.clone())).collect(), ..Default::default() }
+        Form { degree: 1, terms: self.names.iter().zip(&self.comps).filter(|(_, c)| *c != "0").map(|(n, c)| (vec![n.clone()], c.clone())).collect_tree(), ..Default::default() }
     }
 
     pub fn tuple(&self) -> String {
@@ -58,7 +59,7 @@ impl Book<'_> {
 
     /// 成分を、座標の並び `names` のものに（引数の名前は、同じ番目の座標に替える）
     pub(super) fn along_names(&self, v: &Vector, names: &[Coord]) -> Result<BTreeMap<Coord, String>, String> {
-        let put: BTreeMap<String, String> = v.args.iter().flatten().map(|a| crate::views::unwritten(a)).zip(names).filter(|(a, c)| *a != c.name()).map(|(a, c)| (a, c.written())).collect();
+        let put: BTreeMap<String, String> = v.args.iter().flatten().map(|a| crate::views::unwritten(a)).zip(names).filter(|(a, c)| *a != c.name()).map(|(a, c)| (a, c.written())).collect_tree();
         let comps = v.comps.iter().map(|c| if put.is_empty() { Ok(c.clone()) } else { self.substitute(c, &put) });
         names.iter().cloned().zip(comps).map(|(k, c)| Ok((k, c?))).collect()
     }

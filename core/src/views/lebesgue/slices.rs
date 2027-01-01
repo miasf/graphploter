@@ -816,7 +816,7 @@ fn picture(row: &Row, x: &mut Expander, q: &Ask, stages: &[Cuts], texts: Vec<Str
     let Some((_, right)) = extent(row, x, q) else { return };
     let rib = ribbon(row, x, q);
     let mut spans: Vec<(f64, f64)> = dense.iter().flat_map(|d| d.0.iter().map(|s| (s.lo.max(line.lo), s.hi.min(line.hi)))).filter(|s| s.1 > s.0).collect();
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    spans.sort_by(fieldnum::sorts::by_first);
     spans.dedup_by(|b, a| if b.0 <= a.1 { a.1 = a.1.max(b.1); true } else { false });
     // 積分する関数の曲線
     let mut curve: Vec<P3> = Vec::new();

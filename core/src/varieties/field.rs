@@ -1,5 +1,6 @@
 //! 係数の体（有理数・平方根の数の複素数・小数の複素数）の上の多項式の計算。体ごとの違いは [`Field`] の中だけ。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use num_complex::Complex64;
@@ -379,7 +380,7 @@ impl<F: Field> Echelon<F> {
     pub fn push(&mut self, r: Sparse<F>) -> bool {
         let r = self.reduced(r);
         let Some((k, c)) = r.iter().next().and_then(|(k, v)| Some((*k, v.inverse()?))) else { return false };
-        let r: Sparse<F> = r.into_iter().map(|(j, v)| (j, v.times(&c))).collect();
+        let r: Sparse<F> = r.into_iter().map(|(j, v)| (j, v.times(&c))).collect_tree();
         for old in self.rows.values_mut() {
             let Some(c) = old.get(&k).map(F::minus_self) else { continue };
             for (j, v) in &r {

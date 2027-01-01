@@ -13,6 +13,7 @@
 //! $\sum_{k=0}^N\frac{f^{(k)}(a)}{k!}(x-a)^k$（どれも同じ [`Row`] にする）。4 つの見せ方は、同じ左辺の式を書き直して今までの道で描くので、
 //! 図の位置・目盛り・色の帯は変わらない
 
+use fieldnum::trees::CollectTree as _;
 use super::reach::{neat, radius_in, Reach};
 use crate::critical::num_text;
 use crate::exact::term::Term;
@@ -323,7 +324,7 @@ fn short(v: f64) -> String {
 /// 元の式の項（変数は文字のまま）
 fn term(row: &Row, text: &str, vars: &[String]) -> Option<Term> {
     let e = crate::parser::parse_with(text, &crate::expand::names()).ok()?;
-    let params = row.params.iter().filter(|(n, _)| !vars.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let params = row.params.iter().filter(|(n, _)| !vars.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
     crate::exact::term_in(&e, &params, vars)
 }
 
@@ -546,7 +547,7 @@ fn finer(mut ts: Vec<f64>, mut us: Vec<f64>, view: (f64, f64), step: f64, along:
         let mid: Vec<f64> = split.iter().map(|&k| 0.5 * (ts[k] + ts[k + 1])).collect();
         let at = along(&mid)?;
         let mut all: Vec<(f64, f64)> = ts.into_iter().zip(us).chain(mid.into_iter().zip(at)).collect();
-        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.sort_by(fieldnum::sorts::by_first);
         (ts, us) = all.into_iter().unzip();
     }
     Ok((ts, us))

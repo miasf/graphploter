@@ -8,6 +8,7 @@
 //! 3. 文字に数を入れて両辺を比べ、違う値が 1 つでもあれば、それを反例にして「偽」
 //! 4. どれでもなければ「決められません」（数が近いだけでは真と言わない）
 
+use fieldnum::trees::CollectTree as _;
 use super::product_integral::{self as product, closed};
 use crate::equation::Plot;
 use crate::eval::{Params, Program};
@@ -447,7 +448,7 @@ pub(crate) fn row(row: &super::Row) -> Result<super::Shaped, String> {
     if free.is_empty() {
         return Ok(Shaped::No);
     }
-    let at: Params = row.params.iter().map(|(n, v)| (n.clone(), *v)).chain(values(&free, 0).into_iter().map(|(n, v)| (n, C::new(v, 0.0)))).collect();
+    let at: Params = row.params.iter().map(|(n, v)| (n.clone(), *v)).chain(values(&free, 0).into_iter().map(|(n, v)| (n, C::new(v, 0.0)))).collect_tree();
     if !chain.exprs.iter().any(|e| number(e, &at).is_some_and(|v| v.0.len() > 1)) {
         return Ok(Shaped::No);
     }

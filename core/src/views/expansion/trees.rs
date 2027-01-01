@@ -7,6 +7,7 @@
 //!   今までの図（その方程式の解曲線）に、$y'=y^2$ の解で成り立つかの注を付ける
 //! - [`order_row`]: ルンゲ・クッタの表 $\operatorname{rkorder}(A,b)$ が、どの木まで合うか
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{above, dot, line, sized, vector, Choice, Made, Row, Shaped, Show};
@@ -432,7 +433,7 @@ fn forest(n: usize) -> Forest {
         words.push(tree(t.children.len(), t.children.iter().map(|c| words[*c].clone()).collect()));
     }
     let whole: u64 = (1..=n as u64).product();
-    all.iter().zip(words).filter(|(t, _)| t.order == n).map(|(t, w)| (w, Rat::from(whole / (t.symmetry * t.density)))).collect()
+    all.iter().zip(words).filter(|(t, _)| t.order == n).map(|(t, w)| (w, Rat::from(whole / (t.symmetry * t.density)))).collect_tree()
 }
 
 /// 右辺の文を読む（空白を除いた字の並び）

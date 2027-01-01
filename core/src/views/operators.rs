@@ -8,6 +8,7 @@
 //! - 核・像・固有値・有界かは、$n$ 番目の係数（$x^k$ の最高次の係数）の式から決める（[`coef`]）。決まらないことは言わない
 //! - テストは `core/tests/operators.rs`（答えの表 `data/operators.tsv`）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -502,7 +503,7 @@ impl World<'_> {
         };
         if let ([l, r], [Rel::Eq]) = (exprs, rels) {
             let sides = |at: &[(String, crate::exact::poly::Poly)]| -> Result<(Fun, Fun), fun::Halt> {
-                let given: BTreeMap<String, Fun> = at.iter().map(|(n, p)| (n.clone(), Fun::poly(p))).collect();
+                let given: BTreeMap<String, Fun> = at.iter().map(|(n, p)| (n.clone(), Fun::poly(p))).collect_tree();
                 let scope = Scope { var: Some(var), given: &given, ..Scope::new(Kind::Fun) };
                 let one = |e: &Expr| self.value(e, &scope).and_then(|v| function(&v));
                 Ok((one(l)?, one(r)?))

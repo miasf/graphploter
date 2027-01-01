@@ -5,6 +5,7 @@
 //!
 //! 行列（⟦…⟧ と、行列の名前）が ⊗ に入る式は、今までどおりクロネッカー積の行なので、ここでは読まない（[`Halt::Not`]）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use fieldnum::tensor_ranks::Simple;
@@ -40,11 +41,11 @@ pub(crate) struct Letters(BTreeMap<BTreeMap<String, i64>, Rad>);
 
 impl Letters {
     pub fn number(c: Rad) -> Letters {
-        Letters([(BTreeMap::new(), c)].into_iter().filter(|x| !x.1.is_zero()).collect())
+        Letters([(BTreeMap::new(), c)].into_iter().filter(|x| !x.1.is_zero()).collect_tree())
     }
 
     pub fn letter(name: &str) -> Letters {
-        Letters([([(name.to_string(), 1)].into_iter().collect(), Rad::rational(Rat::ONE))].into_iter().collect())
+        Letters([([(name.to_string(), 1)].into_iter().collect_tree(), Rad::rational(Rat::ONE))].into_iter().collect_tree())
     }
 
     /// 土台（[`crate::tensors`]）の成分から。厳密な数にならない部分は、中身の分からない 1 つの文字（[`OPAQUE`]）
@@ -102,7 +103,7 @@ impl Letters {
                     *k.entry(n.clone()).or_insert(0) += e;
                 }
                 k.retain(|_, e| *e != 0);
-                out = out.add(&Letters([(k, x.mul(y))].into_iter().filter(|x| !x.1.is_zero()).collect()));
+                out = out.add(&Letters([(k, x.mul(y))].into_iter().filter(|x| !x.1.is_zero()).collect_tree()));
             }
         }
         out
@@ -115,14 +116,14 @@ impl Letters {
             return if self.is_zero() { fail("0 で割っています") } else { fail("文字の入った和で割る式は、ここでは計算しません") };
         };
         let Some(c) = c.inverse() else { return fail("割る数が複雑すぎます") };
-        Ok(Letters([(k.iter().map(|(n, e)| (n.clone(), -e)).collect(), c)].into_iter().collect()))
+        Ok(Letters([(k.iter().map(|(n, e)| (n.clone(), -e)).collect_tree(), c)].into_iter().collect_tree()))
     }
 
     /// `h → 0` の値: h の負の冪があれば、そのいちばん低い指数を Err で
     fn limit(&self, h: &str) -> Result<Letters, i64> {
         let power = |k: &BTreeMap<String, i64>| k.get(h).copied().unwrap_or(0);
         let low = self.0.keys().map(power).min().unwrap_or(0);
-        if low < 0 { Err(low) } else { Ok(Letters(self.0.iter().filter(|(k, _)| power(k) == 0).map(|(k, c)| (k.clone(), c.clone())).collect())) }
+        if low < 0 { Err(low) } else { Ok(Letters(self.0.iter().filter(|(k, _)| power(k) == 0).map(|(k, c)| (k.clone(), c.clone())).collect_tree())) }
     }
 
     /// `h` の冪ごとの係数（ほかの文字は残らないとき）
@@ -178,7 +179,7 @@ impl Value {
 
     /// 文字 `name` の逆数
     pub fn reciprocal(name: &str) -> Value {
-        Value::number(Letters([([(name.to_string(), -1)].into_iter().collect(), Rad::rational(Rat::ONE))].into_iter().collect()))
+        Value::number(Letters([([(name.to_string(), -1)].into_iter().collect_tree(), Rad::rational(Rat::ONE))].into_iter().collect_tree()))
     }
 
     fn vector(items: Vec<Letters>) -> Value {

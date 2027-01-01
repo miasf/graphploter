@@ -395,7 +395,7 @@ impl Pair {
     fn lines(&self, x: f64) -> Vec<(f64, usize)> {
         let mut r = Vec::new();
         (0..self.edges.len()).filter(|&k| self.edges[k].cuts).for_each(|k| self.roots(k, x, &mut r));
-        r.sort_by(|a, b| a.0.total_cmp(&b.0));
+        r.sort_by(fieldnum::sorts::by_first);
         r
     }
 

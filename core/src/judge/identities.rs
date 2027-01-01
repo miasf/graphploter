@@ -5,6 +5,7 @@
 //!   （限りなく多くの点で 0 になる多項式は、係数が全部 0）
 //! - [`whole_system`]: 整数を動く ∃ の、多項式の等式の組。1 次の文字を消し、積が 0 でない数になる式からは約数を全部入れて、残らず調べる
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -137,7 +138,7 @@ fn read(e: &Expr, names: &[(String, bool)], params: &Params) -> Option<Poly> {
         if !names.iter().any(|(v, _)| e.uses_var(v)) {
             let q = super::residues::exact(e, params)?;
             let q = Rat::from(i64::try_from(q.0).ok()?) / Rat::from(i64::try_from(q.1).ok()?);
-            return Some(if q.is_zero() { BTreeMap::new() } else { [(vec![0; n], q)].into_iter().collect() });
+            return Some(if q.is_zero() { BTreeMap::new() } else { [(vec![0; n], q)].into_iter().collect_tree() });
         }
         let join = |mut p: BTreeMap<Vec<u32>, Rat>, q: BTreeMap<Vec<u32>, Rat>, minus: bool| {
             for (m, c) in q {
@@ -164,14 +165,14 @@ fn read(e: &Expr, names: &[(String, bool)], params: &Params) -> Option<Poly> {
                 let k = names.iter().position(|(m, _)| m == v)?;
                 let mut m = vec![0; n];
                 m[k] = 1;
-                Some([(m, Rat::ONE)].into_iter().collect())
+                Some([(m, Rat::ONE)].into_iter().collect_tree())
             }
-            Expr::Neg(a) => Some(go(a, names, params)?.into_iter().map(|(m, c)| (m, -c)).collect()),
+            Expr::Neg(a) => Some(go(a, names, params)?.into_iter().map(|(m, c)| (m, -c)).collect_tree()),
             Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => Some(join(go(a, names, params)?, go(b, names, params)?, *op == BinOp::Sub)),
             Expr::Bin(BinOp::Mul, a, b) => times(&go(a, names, params)?, &go(b, names, params)?),
             Expr::Bin(BinOp::Div, a, b) if !names.iter().any(|(v, _)| b.uses_var(v)) => {
                 let d = go(b, names, params)?.into_values().next()?;
-                Some(go(a, names, params)?.into_iter().map(|(m, c)| (m, c / &d)).collect())
+                Some(go(a, names, params)?.into_iter().map(|(m, c)| (m, c / &d)).collect_tree())
             }
             Expr::Bin(BinOp::Pow, a, k) => {
                 let Expr::Num(k) = **k else { return None };
@@ -194,7 +195,7 @@ fn put(p: &Poly, k: usize, q: &Poly) -> Option<Poly> {
     for (m, c) in p {
         let mut rest = m.clone();
         let e = std::mem::take(&mut rest[k]);
-        let mut term: Poly = [(rest, c.clone())].into_iter().collect();
+        let mut term: Poly = [(rest, c.clone())].into_iter().collect_tree();
         for _ in 0..e {
             let mut next = Poly::new();
             for (a, c) in &term {
@@ -222,7 +223,7 @@ fn put(p: &Poly, k: usize, q: &Poly) -> Option<Poly> {
 type Known = Vec<Option<Poly>>;
 
 fn number(n: usize, v: Int) -> Poly {
-    if v == Int::ZERO { Poly::new() } else { [(vec![0; n], v)].into_iter().collect() }
+    if v == Int::ZERO { Poly::new() } else { [(vec![0; n], v)].into_iter().collect_tree() }
 }
 
 /// 解の 1 つ（`Some(None)` なら、解は無い）
@@ -272,7 +273,7 @@ fn solve(mut all: Vec<Poly>, known: &mut Known, names: &[(String, bool)], left: 
                 continue;
             }
             let minus = **c == Int::ONE;
-            let q: Poly = all[i].iter().filter(|(m, _)| m[k] == 0).map(|(m, c)| (m.clone(), if minus { -c.clone() } else { c.clone() })).collect();
+            let q: Poly = all[i].iter().filter(|(m, _)| m[k] == 0).map(|(m, c)| (m.clone(), if minus { -c.clone() } else { c.clone() })).collect_tree();
             let rest: Vec<Poly> = all.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, p)| p.clone()).collect();
             let (all, mut known) = with(&rest, known, k, &q)?;
             return solve(all, &mut known, names, left);
@@ -319,7 +320,7 @@ fn solve(mut all: Vec<Poly>, known: &mut Known, names: &[(String, bool)], left: 
                 return Some(Some(at));
             }
             // k が 0 でないときは、その因子を割る
-            let less: Vec<Poly> = all.iter().map(|q| if q == p { q.iter().map(|(m, c)| { let mut m = m.clone(); m[k] -= 1; (m, c.clone()) }).collect() } else { q.clone() }).collect();
+            let less: Vec<Poly> = all.iter().map(|q| if q == p { q.iter().map(|(m, c)| { let mut m = m.clone(); m[k] -= 1; (m, c.clone()) }).collect_tree() } else { q.clone() }).collect();
             return solve(less, known, names, left);
         }
     }

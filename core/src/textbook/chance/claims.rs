@@ -10,6 +10,7 @@
 //! 条件（上の行か、⇒ の前）: 独立 $X\perp Y$・符号 $X\ge0$・$a>0$・平均などの値の名前 $E[X]=\mu$・$V[X]=\sigma^2$、そのほかの等式。
 //! 読めない行が同じ確率変数を使っていれば、偽とは言わない（どの分布でも成り立つ式の「真」は、行が何でも変わらない）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::bounds::Prover;
@@ -314,8 +315,8 @@ impl Question {
             }
             if POSITIVE.contains(&n.as_str()) || assumed && !self.variables.contains(n) && n != "mu" { Range::Positive } else { Range::Real }
         };
-        let random = self.variables.iter().map(|n| (n.clone(), of(n))).collect();
-        let fixed = self.constants.iter().filter(|n| !self.conditions.bound.iter().any(|b| b.0 == **n)).map(|n| (n.clone(), of(n))).collect();
+        let random = self.variables.iter().map(|n| (n.clone(), of(n))).collect_tree();
+        let fixed = self.constants.iter().filter(|n| !self.conditions.bound.iter().any(|b| b.0 == **n)).map(|n| (n.clone(), of(n))).collect_tree();
         (random, fixed)
     }
 
@@ -325,7 +326,7 @@ impl Question {
         let mut page = Page::new(&self.tree);
         page.random = random;
         page.fixed = fixed;
-        page.values = self.values.iter().filter_map(|(n, v)| Some((n.clone(), rat_of_literal(*v)?))).collect();
+        page.values = self.values.iter().filter_map(|(n, v)| Some((n.clone(), rat_of_literal(*v)?))).collect_tree();
         page.apart = self.conditions.apart.clone();
         page.bound = self.conditions.bound.clone();
         let mut laws = BTreeMap::new();
@@ -725,7 +726,7 @@ impl Reading<'_> {
         }
         unread |= strange.iter().any(|n| variables.contains(n)) || !laws.is_empty() && variables.iter().any(|n| !laws.contains_key(n));
         let params = self.sheet.params;
-        let values: BTreeMap<String, f64> = all.iter().filter_map(|n| params.get(n).filter(|v| v.im == 0.0).map(|v| (n.clone(), v.re))).collect();
+        let values: BTreeMap<String, f64> = all.iter().filter_map(|n| params.get(n).filter(|v| v.im == 0.0).map(|v| (n.clone(), v.re))).collect_tree();
         if variables.len() > 4 || variables.iter().any(|n| params.contains_key(n)) || ["E", "V", "P"].iter().any(|n| params.contains_key(*n) || crate::expand::is_defined(n)) {
             return None;
         }
@@ -936,8 +937,8 @@ fn positive_hint(tree: &Tree, links: &[Link], conditions: &Conditions, variables
         return false;
     }
     let mut page = Page::new(tree);
-    page.random = variables.iter().map(|n| (n.clone(), Range::Positive)).collect();
-    page.fixed = constants.iter().filter(|n| !conditions.bound.iter().any(|b| b.0 == **n)).map(|n| (n.clone(), Range::Positive)).collect();
+    page.random = variables.iter().map(|n| (n.clone(), Range::Positive)).collect_tree();
+    page.fixed = constants.iter().filter(|n| !conditions.bound.iter().any(|b| b.0 == **n)).map(|n| (n.clone(), Range::Positive)).collect_tree();
     page.apart = conditions.apart.clone();
     page.bound = conditions.bound.clone();
     Case { page, links, others: &conditions.others }.all().is_some()

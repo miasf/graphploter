@@ -4,6 +4,7 @@
 //! 多項式 $p=\sum_kc_km_k$（$m_k$ は単項式）は、三角不等式で $2\max_k\lvert c_km_k\rvert-\sum_k\lvert c_km_k\rvert\le\lvert p\rvert\le\sum_k\lvert c_km_k\rvert$。
 //! 端が等しいときは、計算が整数だけで済んだもの（丸めが無い）だけを使う
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{Ask, Sign};
@@ -105,7 +106,7 @@ impl Sizes {
                 Terms::from([(BTreeMap::from([(if turned { format!("{n}~") } else { n.clone() }, 1)]), C::new(1.0, 0.0))])
             }
             Expr::Call(Func::Conj, a) => self.terms(&a[0], !turned)?,
-            Expr::Neg(a) => go(a)?.into_iter().map(|(k, c)| (k, -c)).collect(),
+            Expr::Neg(a) => go(a)?.into_iter().map(|(k, c)| (k, -c)).collect_tree(),
             Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
                 let mut out = go(a)?;
                 let sign = if *op == BinOp::Add { 1.0 } else { -1.0 };
@@ -116,7 +117,7 @@ impl Sizes {
             Expr::Bin(BinOp::Div, a, b) => {
                 let b = go(b)?;
                 let (Some(c), 1) = (b.get(&BTreeMap::new()), b.len()) else { return None };
-                go(a)?.into_iter().map(|(k, x)| (k, x / c)).collect()
+                go(a)?.into_iter().map(|(k, x)| (k, x / c)).collect_tree()
             }
             Expr::Bin(BinOp::Pow, a, k) => {
                 let Expr::Num(k) = **k else { return None };
@@ -128,7 +129,7 @@ impl Sizes {
             }
             _ => return None,
         };
-        (out.len() <= 200).then(|| out.into_iter().filter(|(_, c)| *c != C::new(0.0, 0.0)).collect())
+        (out.len() <= 200).then(|| out.into_iter().filter(|(_, c)| *c != C::new(0.0, 0.0)).collect_tree())
     }
 
     /// $\lvert u\rvert$ の範囲

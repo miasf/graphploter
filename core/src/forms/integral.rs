@@ -7,6 +7,7 @@
 //!
 //! 次数と範囲の次元が合わなければ、そう言って断る（0 と答えない）。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::algebra::{ordered, Coord, Form};
@@ -782,7 +783,7 @@ pub(super) fn exterior_dimension(source: &str) -> Option<String> {
 /// 係数の表から、値の文（図の部品とテスト用）
 #[allow(dead_code)]
 pub(super) fn values(f: &Form) -> BTreeMap<String, String> {
-    f.terms.iter().map(|(k, c)| (k.iter().map(Coord::name).collect::<Vec<_>>().join("∧"), c.clone())).collect()
+    f.terms.iter().map(|(k, c)| (k.iter().map(Coord::name).collect::<Vec<_>>().join("∧"), c.clone())).collect_tree()
 }
 
 /// `f sqrt(g)` の `f`（書いてなければ空）と `g`。`sqrt(g)` は終わりの因数だけ（`1+sqrt(g)` は読まない）

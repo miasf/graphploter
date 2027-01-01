@@ -10,6 +10,7 @@
 //! 値は「箱の中の、式が定義される点での値」を全部含む区間。式の中の数は、倍精度の数として扱う（近づく先で分子・分母がちょうど 0 に
 //! 計算されたら、0 とみなす）。
 
+use fieldnum::trees::CollectTree as _;
 use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::interval::Interval;
@@ -855,7 +856,7 @@ fn two_plus(a: &Two, b: &Two) -> Two {
 }
 
 fn two_neg(a: &Two) -> Two {
-    a.iter().map(|(k, c)| (*k, c.neg())).collect()
+    a.iter().map(|(k, c)| (*k, c.neg())).collect_tree()
 }
 
 /// 変数 `x` を $a+x$・`y` を $b+y$ にした、2 変数の有理式

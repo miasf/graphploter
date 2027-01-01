@@ -21,6 +21,7 @@
 //!
 //! テストは `core/tests/clifford.rs`
 
+use fieldnum::trees::CollectTree as _;
 use std::rc::Rc;
 
 use fieldnum::canonical::Ring;
@@ -591,7 +592,7 @@ fn function(recipe: &Recipe, r: &Reader, line: &str, name: &str, letters: &[Stri
         }
     }
     // 数を受けて元を返す関数・ベクトルを受けて元を返す関数
-    let vectors: Env = letters.iter().map(|l| (l.clone(), Value::Elem(r.moving(l, recipe.n)))).collect();
+    let vectors: Env = letters.iter().map(|l| (l.clone(), Value::Elem(r.moving(l, recipe.n)))).collect_tree();
     let v = match plain {
         Ok(v @ Value::Elem(_)) => v,
         first => r.text(body, &vectors).or(first)?,

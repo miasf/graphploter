@@ -1187,7 +1187,7 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 for i in 0..ns {
                     let (a, b) = (line[i], line[i + 1]);
                     let mut cs = cuts_at[s0 + i].clone();
-                    cs.sort_by(|x, y| x.0.total_cmp(&y.0));
+                    cs.sort_by(fieldnum::sorts::by_first);
                     let mut from = a;
                     let mut pieces: Vec<(P, P, EdgeKind)> = Vec::new();
                     for (u, next) in cs {

@@ -10,6 +10,7 @@
 //!
 //! 差が 0 なら真。「偽」は、そろえた両辺の値が、いくつかの点ではっきり違うときだけ。$x,y,z$ だけの式で成り立たないものは、方程式の図のまま
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -279,7 +280,7 @@ impl Rules<'_> {
         if base == -1.0 && self.whole(k) {
             if let Some((p, c)) = self.argument(k) {
                 // 偶数の係数は 1
-                let odd = Poly(p.0.into_iter().filter(|(_, c)| c.numerator().to_f64().value() % 2.0 != 0.0).map(|(k, _)| (k, Rat::ONE)).collect());
+                let odd = Poly(p.0.into_iter().filter(|(_, c)| c.numerator().to_f64().value() % 2.0 != 0.0).map(|(k, _)| (k, Rat::ONE)).collect_tree());
                 let front = if c.to_f64().value().rem_euclid(2.0) == 0.0 { 1.0 } else { -1.0 };
                 if odd.is_zero() {
                     return num(front);

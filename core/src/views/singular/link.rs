@@ -3,6 +3,7 @@
 //! 成分の数・軸のまわりを回る回数・絡み数は、たどった曲線から数える（[`fieldnum::links`]）。
 //! 全部の項の重みがそろう式（$z^p+w^q$・同次の式）では、どの成分も円の作用の軌道なので見落としが無い。ほかの式では、見つけた分だと書く
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::links::{link_with, linking, pole, windings, Loop, Point, Poly2, C};
 use num_complex::Complex64;
 use std::collections::BTreeMap;
@@ -291,7 +292,7 @@ fn rational(t: &Terms) -> Option<crate::exact::mpoly::MPoly> {
 fn simple(t: &Terms) -> Terms {
     let exact = || -> Option<Terms> {
         let q = super::zeros::squarefree(&rational(t)?)?;
-        Some(q.t.iter().map(|(e, c)| ((e[0] as usize, e[1] as usize), Complex64::new(c.to_f64().value(), 0.0))).collect())
+        Some(q.t.iter().map(|(e, c)| ((e[0] as usize, e[1] as usize), Complex64::new(c.to_f64().value(), 0.0))).collect_tree())
     };
     exact().unwrap_or_else(|| t.clone())
 }

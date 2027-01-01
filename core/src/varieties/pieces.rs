@@ -11,6 +11,7 @@
 //!
 //! 係数は平方根の数の複素数で、丸めた小数は使わない。読めない集合は None（ほかの道が答える）
 
+use fieldnum::trees::CollectTree as _;
 use super::factor::{factors, from_exact};
 use super::field::{quotient, shared, sum, trimmed, Echelon, Field, Line, Poly, Sparse};
 use crate::eval::Params;
@@ -402,7 +403,7 @@ pub(super) fn flat_of(sys: &[Pc], n: usize) -> Option<Piece> {
     let mut all: Echelon<Cx> = Echelon::new();
     for p in sys {
         // 列 n は、定数の項の符号を替えたもの
-        all.push(p.t.iter().map(|(e, c)| match e.iter().position(|k| *k > 0) { Some(k) => (k, c.clone()), None => (n, c.neg()) }).collect());
+        all.push(p.t.iter().map(|(e, c)| match e.iter().position(|k| *k > 0) { Some(k) => (k, c.clone()), None => (n, c.neg()) }).collect_tree());
     }
     if all.row(n).is_some() {
         return None;
@@ -411,14 +412,14 @@ pub(super) fn flat_of(sys: &[Pc], n: usize) -> Option<Piece> {
     let mut plain: Echelon<Cx> = Echelon::new();
     for h in all.heads() {
         if let Some(r) = all.row(h) {
-            plain.push(r.iter().filter(|(k, _)| **k < n).map(|(k, c)| (*k, c.clone())).collect());
+            plain.push(r.iter().filter(|(k, _)| **k < n).map(|(k, c)| (*k, c.clone())).collect_tree());
         }
     }
     Some(Piece::Flat { from, along: plain.kernel(n) })
 }
 
 fn row_of(v: &[Cx]) -> Sparse<Cx> {
-    v.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(k, c)| (k, c.clone())).collect()
+    v.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(k, c)| (k, c.clone())).collect_tree()
 }
 
 /// 張る集合
@@ -739,7 +740,7 @@ fn implicit(at: &[(Line<Cx>, Line<Cx>)]) -> Option<Pc> {
         let tall = columns.iter().map(Vec::len).max().unwrap_or(0);
         let mut all: Echelon<Cx> = Echelon::new();
         for r in 0..tall {
-            all.push(columns.iter().enumerate().filter_map(|(m, c)| Some((m, c.get(r)?.clone()))).filter(|(_, c)| !c.is_zero()).collect());
+            all.push(columns.iter().enumerate().filter_map(|(m, c)| Some((m, c.get(r)?.clone()))).filter(|(_, c)| !c.is_zero()).collect_tree());
         }
         if let Some(v) = all.kernel(list.len()).into_iter().next() {
             let mut f = Poly::zero(2);

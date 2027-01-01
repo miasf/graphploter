@@ -218,7 +218,7 @@ fn group(conds: &[(Linear, bool)], params: &Params) -> Option<f64> {
 
 /// 値の順に並べて、同じ値の確率をまとめる
 fn gathered(mut v: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
-    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.sort_by(fieldnum::sorts::by_first);
     let mut out: Vec<(f64, f64)> = Vec::with_capacity(v.len());
     for (x, p) in v {
         match out.last_mut() {

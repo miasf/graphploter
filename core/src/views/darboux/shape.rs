@@ -208,7 +208,7 @@ impl Work<'_> {
             // `regions` が黙って落とす所は、値の無い区間
             let mut reached = p;
             let mut covered: Vec<(f64, f64)> = list.iter().map(|r| (r.0, r.1)).chain(stuck.iter().copied()).filter(|r| r.0 >= p && r.1 <= q).collect();
-            covered.sort_by(|a, b| a.0.total_cmp(&b.0));
+            covered.sort_by(fieldnum::sorts::by_first);
             for (u, v) in covered {
                 if u > reached + s.tol(u) {
                     shape.holes.push((reached, u));
@@ -313,7 +313,7 @@ pub(crate) const BUSY: &str = "計算の途中です（関数を、連続な区�
 fn finish(out: &mut Shape, e: &Expr, w: &Work) {
     out.gaps.sort_by(|p, q| p.a.total_cmp(&q.a));
     for list in [&mut out.holes, &mut out.unknown] {
-        list.sort_by(|p, q| p.0.total_cmp(&q.0));
+        list.sort_by(fieldnum::sorts::by_first);
         // 続いた区間は 1 つに
         let mut joined: Vec<(f64, f64)> = Vec::new();
         for &(u, v) in list.iter().filter(|r| r.0 < r.1) {

@@ -8,6 +8,7 @@
 //! 近さの条件は、中心からの差の 2 乗の和・$\sqrt{\ }$・$\lvert\mathbf h\rvert$・成分ごとの $\lvert x-a\rvert<\delta$ のどれでもよい（どれも、点のまわりのいくらでも小さい範囲）。
 //! $\forall(x,y)\in B_\delta(a)$ と書いた球も同じ（$B$ を自分で決めていなければ、中心 $a$・半径 $\delta$ の球）。どの書き方も、同じ [`super::study`] で決める
 
+use fieldnum::trees::CollectTree as _;
 use super::{explain, study, Kind};
 use crate::derivatives::{answer, function, with_definitions, Answer};
 use crate::eval::Params;
@@ -120,7 +121,7 @@ fn place(at: &str, letters: &[String], params: &Params) -> Option<Vec<Term>> {
 }
 
 fn without(params: &Params, letters: &[String]) -> Params {
-    params.iter().filter(|(n, _)| !letters.contains(n)).map(|(n, v)| (n.clone(), *v)).collect()
+    params.iter().filter(|(n, _)| !letters.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree()
 }
 
 fn verdict(kind: &Kind, what: Said) -> Option<bool> {

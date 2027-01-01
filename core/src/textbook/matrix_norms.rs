@@ -5,6 +5,7 @@
 //! 真: 小さい側の上からの見積もり（三角不等式・劣乗法性）が、$\|A\|,\|A^{-1}\|,\|x\|,|c|$ の式として大きい側を越えないとき。
 //! 偽: 2 次の行列を入れた反例（ユークリッドのノルム）があるとき
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::open_letters::inlined;
@@ -250,7 +251,7 @@ fn not_less(big: &Frac, small: &Frac) -> bool {
             if i != j {
                 return false;
             }
-            let rest: BTreeMap<String, u32> = key.iter().filter(|(n, _)| **n != inv && **n != own).map(|(n, k)| (n.clone(), *k)).collect();
+            let rest: BTreeMap<String, u32> = key.iter().filter(|(n, _)| **n != inv && **n != own).map(|(n, k)| (n.clone(), *k)).collect_tree();
             let grown = (0..i).try_fold(Poly([(rest, c.clone())].into()), |p, _| p.mul(&Poly::var("s").add(&Poly::num(Rat::ONE))));
             let Some(grown) = grown else { return false };
             out = out.add(&grown);
@@ -361,7 +362,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                         Kind::Number => Value::Number([2.0, -1.0, 0.5, -3.0][(turn + k) % 4]),
                     }))
                 })
-                .collect()
+                .collect_tree()
         })
         .collect();
     let (small, big) = if matches!(sign, '≥' | '>') { (&r, &l) } else { (&l, &r) };

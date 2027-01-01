@@ -6,6 +6,7 @@
 //!
 //! 数は「素数の集合 → 有理数の係数」の表で持つ（$\sqrt{6} = \sqrt2\sqrt3$ は {2, 3}）。$\sqrt p \cdot \sqrt p = p$
 
+use fieldnum::trees::CollectTree as _;
 use super::num::{self, Int, Nat, Rat};
 use super::term::{add, mul, pow, Term};
 use super::Budget;
@@ -62,7 +63,7 @@ impl QRad {
 
     /// $-a$
     pub fn neg(&self) -> QRad {
-        QRad(self.0.iter().map(|(k, v)| (k.clone(), -v.clone())).collect())
+        QRad(self.0.iter().map(|(k, v)| (k.clone(), -v.clone())).collect_tree())
     }
 
     /// $a - b$
@@ -75,7 +76,7 @@ impl QRad {
         if q.is_zero() {
             return QRad::rational(Rat::ZERO);
         }
-        QRad(self.0.iter().map(|(k, v)| (k.clone(), v.clone() * q)).collect())
+        QRad(self.0.iter().map(|(k, v)| (k.clone(), v.clone() * q)).collect_tree())
     }
 
     /// $\sqrt q$（$q \ge 0$ の有理数。分子・分母の素因数分解が予算の中で終わらなければ None）
@@ -162,7 +163,7 @@ impl QRad {
 
     /// $\sqrt p \mapsto -\sqrt p$
     fn conj(&self, p: u64) -> QRad {
-        QRad(self.0.iter().map(|(k, v)| (k.clone(), if k.contains(&p) { -v.clone() } else { v.clone() })).collect())
+        QRad(self.0.iter().map(|(k, v)| (k.clone(), if k.contains(&p) { -v.clone() } else { v.clone() })).collect_tree())
     }
 
     fn primes(&self) -> Vec<u64> {

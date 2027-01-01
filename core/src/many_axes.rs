@@ -5,6 +5,7 @@
 //! - 射影は、画面の 3 行と奥行きの 1 行だけを、回転を後ろから掛けて作る（$n\times n$ の行列を作らない）
 //! - 2 次式 $q(x)=0$ の影（隠れた座標をどう取ってもよいときに見える範囲）は、式から正確に求める（[`shadow_relation`]）
 
+use fieldnum::trees::CollectTree as _;
 use crate::equation::{coord_index, coord_name, Space, World};
 use crate::mesh::ViewRow;
 use crate::parser::{BinOp, Constant, Expr, Rel};
@@ -254,7 +255,7 @@ pub fn shadow(q: &Quadratic, rel: Rel, view: &crate::mesh::View, dims: usize) ->
     let written = |k: usize| q.linear.contains_key(&k) || squared.contains(&k);
     let kept: Vec<usize> = (0..dims).filter(|&k| shown(k) || written(k)).collect();
     let n = kept.len();
-    let place: BTreeMap<usize, usize> = kept.iter().enumerate().map(|(a, k)| (*k, a)).collect();
+    let place: BTreeMap<usize, usize> = kept.iter().enumerate().map(|(a, k)| (*k, a)).collect_tree();
     let (mut a, mut b) = (vec![vec![0.0; n]; n], vec![0.0; n]);
     for (&(i, j), v) in &q.square {
         let (Some(&i), Some(&j)) = (place.get(&i), place.get(&j)) else { return Err("式の座標が次元を超えています".into()) };

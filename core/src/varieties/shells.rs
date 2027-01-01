@@ -5,6 +5,7 @@
 //! 有界なので、**根と根の間では、交わりの曲線の数は変わらない**。根の値は厳密、間の本数は、たどった曲線から数える（3 つの半径で同じになること）。
 //! 臨界点があるか（根が、本当に共役どうしの解から来るか）は、数値で探す
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 
 use fieldnum::links::{link_with, Point, Poly2};
@@ -99,7 +100,7 @@ impl Table {
 fn levels(f: &MPoly) -> Option<Vec<(f64, String)>> {
     let n = 5;
     // 変数: z, w, Z, W, N
-    let wide = |p: &Poly<Rat>, at: [usize; 2]| Poly { n, t: p.t.iter().map(|(e, c)| { let mut w = vec![0; n]; w[at[0]] = e[0]; w[at[1]] = e[1]; (w, c.clone()) }).collect() };
+    let wide = |p: &Poly<Rat>, at: [usize; 2]| Poly { n, t: p.t.iter().map(|(e, c)| { let mut w = vec![0; n]; w[at[0]] = e[0]; w[at[1]] = e[1]; (w, c.clone()) }).collect_tree() };
     let f = from_exact(f);
     let (fz, fw) = (f.slope(0), f.slope(1));
     let x = |k: usize| Poly::<Rat>::var(n, k);
@@ -167,7 +168,7 @@ fn levels(f: &MPoly) -> Option<Vec<(f64, String)>> {
             }
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.sort_by(fieldnum::sorts::by_first);
     Some(out)
 }
 

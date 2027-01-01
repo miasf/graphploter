@@ -7,6 +7,7 @@
 //!
 //! どれでもなければ None（今までの道が、近似の図を描く）。等式だけで範囲の無い行は、今までどおり確かめる等式のまま
 
+use fieldnum::trees::CollectTree as _;
 use super::factor::factors;
 use super::field::{shared, sum, trimmed, Field, Line, Poly};
 use super::pieces::{rational, Frac, Pc};
@@ -237,7 +238,7 @@ pub(super) fn conj(f: &Frac) -> Frac {
 /// 単項式の因子を除いた式（$u_k\ne0$）
 fn stripped(p: &Pc) -> Pc {
     let low: Vec<u32> = (0..p.n).map(|k| p.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
-    Poly { n: p.n, t: p.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect() }
+    Poly { n: p.n, t: p.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect_tree() }
 }
 
 /// 等式を、$u$ の多項式 1 つか 2 つに（2 つ目は共役）
@@ -492,7 +493,7 @@ fn three(p: &Pc, q: &Pc, k: usize) -> Option<Solved> {
     let r = stripped(&a.mul(&d).sub(&b.mul(&c)));
     // a = 0 も b = 0 も起こる所（u が何でもよい所）があれば、読まない
     let others: Vec<usize> = (0..3).filter(|j| *j != k).collect();
-    let two = |p: &Pc| Poly { n: 2, t: p.t.iter().map(|(e, c)| (others.iter().map(|j| e[*j]).collect(), c.clone())).collect() };
+    let two = |p: &Pc| Poly { n: 2, t: p.t.iter().map(|(e, c)| (others.iter().map(|j| e[*j]).collect(), c.clone())).collect_tree() };
     if a.as_constant().is_none() && a.t.len() != 1 {
         let (x, y) = (rational(&two(&a))?, rational(&two(&b))?);
         if numbers::common(&x, &y)?.as_constant().is_none() || numbers::finite_points(&[x, y], 2)?.iter().any(|p| p.iter().all(|u| Angle::of(u).is_some())) {

@@ -204,7 +204,7 @@ pub(super) fn total(paths: &[crate::level_curve::Path], line: &Line) -> Result<f
 fn near_powers(f: &mut dyn FnMut(&[f64], &mut [f64]), cuts: &[(f64, f64)], budget: &Budget) -> Option<f64> {
     const NEAR: f64 = 1e-3;
     let mut cuts = cuts.to_vec();
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cuts.sort_by(fieldnum::sorts::by_first);
     if cuts.windows(2).any(|w| w[1].0 - w[0].0 < 16.0 * NEAR) || cuts.iter().any(|c| c.1 >= 0.0) {
         return None;
     }

@@ -50,6 +50,11 @@ pub(crate) const LABEL: &str = "集合の集合";
 
 /// 括弧の外の文字の位置（バイト）のうち、`at` に当たるもの
 pub(crate) fn outside(text: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char)> {
+    outside_by(text, &at)
+}
+
+/// [`outside`] の中身（呼ぶ所ごとに写しを作らないように、総称でない関数にする）
+fn outside_by(text: &str, at: &dyn Fn(char) -> bool) -> Vec<(usize, char)> {
     let mut depth = 0i32;
     let mut out = Vec::new();
     for (k, c) in text.char_indices() {
@@ -65,9 +70,13 @@ pub(crate) fn outside(text: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char
 
 /// 括弧の外の `at` で分ける
 pub(crate) fn split(text: &str, at: impl Fn(char) -> bool) -> Vec<&str> {
+    split_by(text, &at)
+}
+
+fn split_by<'a>(text: &'a str, at: &dyn Fn(char) -> bool) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut from = 0;
-    for (k, c) in outside(text, at) {
+    for (k, c) in outside_by(text, at) {
         out.push(text[from..k].trim());
         from = k + c.len_utf8();
     }

@@ -11,6 +11,7 @@
 //!
 //! 条件が角の 1 次の等式だけのときは、$\tan$ の半角が有理数の点で反例を厳密に探す。条件を満たす値によって変わるときは、そう答える
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -530,7 +531,7 @@ fn constant(own: &Frac, circles: &[Poly], roots: &[Poly]) -> Option<bool> {
 fn linear(p: &Poly, n: &str) -> Option<(Poly, Poly)> {
     let (mut c, mut r) = (Poly::num(Rat::ZERO), Poly::num(Rat::ZERO));
     for (key, v) in &p.0 {
-        let one = Poly(BTreeMap::from([(key.iter().filter(|(m, _)| *m != n).map(|(m, e)| (m.clone(), *e)).collect(), v.clone())]));
+        let one = Poly(BTreeMap::from([(key.iter().filter(|(m, _)| *m != n).map(|(m, e)| (m.clone(), *e)).collect_tree(), v.clone())]));
         match key.iter().find(|(m, _)| *m == n).map_or(0, |(_, e)| *e) {
             0 => r = r.add(&one),
             1 => c = c.add(&one),
@@ -544,7 +545,7 @@ fn linear(p: &Poly, n: &str) -> Option<(Poly, Poly)> {
 fn folded(p: &Poly) -> Option<Poly> {
     let mut out = Poly::num(Rat::ZERO);
     for (key, v) in &p.0 {
-        let mut one = Poly(BTreeMap::from([(key.iter().map(|(n, e)| (n.clone(), if n.starts_with("#s") { e % 2 } else { *e })).filter(|(_, e)| *e > 0).collect(), v.clone())]));
+        let mut one = Poly(BTreeMap::from([(key.iter().map(|(n, e)| (n.clone(), if n.starts_with("#s") { e % 2 } else { *e })).filter(|(_, e)| *e > 0).collect_tree(), v.clone())]));
         for (n, e) in key.iter().filter(|(n, e)| n.starts_with("#s") && **e > 1) {
             let c = Poly::var(&format!("#c{}", &n[2..]));
             let less = Poly::num(Rat::ONE).sub(&c.mul(&c)?);
@@ -559,7 +560,7 @@ fn folded(p: &Poly) -> Option<Poly> {
 fn instead(p: &Poly, n: &str, by: &Frac) -> Option<Frac> {
     let mut out = Frac::of(Poly::num(Rat::ZERO));
     for (key, v) in &p.0 {
-        let one = Frac::of(Poly(BTreeMap::from([(key.iter().filter(|(m, _)| *m != n).map(|(m, e)| (m.clone(), *e)).collect(), v.clone())])));
+        let one = Frac::of(Poly(BTreeMap::from([(key.iter().filter(|(m, _)| *m != n).map(|(m, e)| (m.clone(), *e)).collect_tree(), v.clone())])));
         let e = key.iter().find(|(m, _)| *m == n).map_or(0, |(_, e)| *e);
         let e = u32::try_from(e).ok()?;
         out = out.add(&if e == 0 { one } else { one.mul(&by.pow(e)?)? })?;

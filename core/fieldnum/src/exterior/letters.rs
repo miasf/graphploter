@@ -3,6 +3,7 @@
 //! 文字は番号で持つ（名前は使う側）。$\mathbb F_q$ の元を動く文字どうしを**関数として**比べるときは、[`Letters::frobenius`] に $q$ を入れると
 //! $t^q=t$ で次数を下げる（$q$ 個の元の全部で 0 になる多項式は、下げた形が 0 のものだけ）。
 
+use crate::trees::CollectTree as _;
 use crate::canonical::Ring;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,7 +85,7 @@ impl<K: Ring> Letters<K> {
     }
 
     fn times(&self, a: &Mono, b: &Mono) -> Mono {
-        let mut out: BTreeMap<u32, u32> = a.iter().copied().collect();
+        let mut out: BTreeMap<u32, u32> = a.iter().copied().collect_tree();
         b.iter().for_each(|(v, k)| *out.entry(*v).or_default() += k);
         if let Some(q) = self.frobenius.filter(|q| *q >= 2) {
             // t^q = t なので、1 以上の次数は q−1 おきに同じ

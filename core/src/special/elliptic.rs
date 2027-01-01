@@ -219,7 +219,7 @@ fn elliptic_pi_path(n: C, phi: C, m: C) -> C {
                 nodes.push((mid - width / 2.0 * x, *w));
                 nodes.push((mid + width / 2.0 * x, *w));
             }
-            nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
+            nodes.sort_by(fieldnum::sorts::by_first);
             for (s, w) in nodes {
                 let t = phi * s;
                 let sin2 = t.sin() * t.sin();

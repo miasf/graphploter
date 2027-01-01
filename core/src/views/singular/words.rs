@@ -4,6 +4,7 @@
 //! - 集合の条件・連立の行の中で、2 変数以上の関数を名前だけで書いた $f$・$f_x$・$\partial_xf$・$\nabla f=0$ は、その式に開く
 //!   （点の組が関数の引数と同じ並びのときだけ）。偏微分は、多項式なら展開した式、ほかは微分の記号のまま
 
+use fieldnum::trees::CollectTree as _;
 use super::germ::{Cx, Local};
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::Rat;
@@ -385,7 +386,7 @@ pub(super) fn shown(p: &Local, names: &[String]) -> String {
 }
 
 pub(super) fn plain(p: &MPoly, names: &[String]) -> String {
-    let local: Local = p.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect();
+    let local: Local = p.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect_tree();
     shown(&local, &names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>())
 }
 

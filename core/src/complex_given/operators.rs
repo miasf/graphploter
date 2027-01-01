@@ -3,6 +3,7 @@
 //! 定数係数の作用素は、$\partial_x,\partial_y$ を文字 $p,q$ と見た多項式と同じ計算になる（$\partial_z=\frac12(p-iq)$、$\partial_{\bar z}=\frac12(p+iq)$、$\Delta=p^2+q^2$）。
 //! 等しいのは、多項式として等しいときだけ
 
+use fieldnum::trees::CollectTree as _;
 use crate::exact::num::Rat;
 use crate::generic::Scan;
 use crate::parser::{Constant, Expr, Tok};
@@ -85,7 +86,7 @@ fn row(source: &str) -> Option<(bool, String)> {
             key.insert("#i".into(), 1);
         }
         let c = if times % 4 >= 2 { -c.clone() } else { c.clone() };
-        rest = rest.add(&Poly([(key, c)].into_iter().collect()));
+        rest = rest.add(&Poly([(key, c)].into_iter().collect_tree()));
     }
     Some(if rest.is_zero() {
         (true, "成り立つ（真）。どの滑らかな関数に作用させても同じ（∂_z = ½(∂_x − i∂_y)、∂_z̄ = ½(∂_x + i∂_y) として、作用素の多項式を比べました）".into())

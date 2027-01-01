@@ -13,6 +13,7 @@
 //!
 //! 負になる曲線は、もとの $P$ に入れ直して最初の項の係数が負であることを確かめてから返す。決まらないときは [`Low::Unknown`]
 
+use fieldnum::trees::CollectTree as _;
 use crate::exact::mpoly::MPoly;
 use crate::exact::num::{self, Int, Rat};
 use crate::exact::poly::{self, Poly};
@@ -61,7 +62,7 @@ pub fn low_part(p: &MPoly) -> Option<(u32, MPoly)> {
 
 /// 次数 `d` の同次の部分
 pub fn part(p: &MPoly, d: u32) -> MPoly {
-    MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| total(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect() }
+    MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| total(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree() }
 }
 
 fn cut(mut p: MPoly, k: Option<u32>) -> MPoly {

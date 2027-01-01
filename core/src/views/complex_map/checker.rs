@@ -136,7 +136,7 @@ pub fn scene(row: &Row, map: &PlaneMap, set: &str) -> Result<Scene, String> {
             let at = *i as f64 * s;
             // 線が三角形を通る区間をつなぐ
             let mut runs: Vec<(f64, f64)> = region.cells.iter().filter_map(|t| across(t, k, at)).collect();
-            runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+            runs.sort_by(fieldnum::sorts::by_first);
             let mut joined: Vec<(f64, f64)> = Vec::new();
             for r in runs {
                 match joined.last_mut() {

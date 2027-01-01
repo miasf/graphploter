@@ -9,6 +9,7 @@
 //!
 //! 「偽」は、平面のベクトルを実際に入れて、両辺がはっきり違ったときだけ。実の内積空間と読む（共役・虚数単位を書いた行は複素）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::chance::poly::Poly;
@@ -139,7 +140,7 @@ pub(super) fn combo(e: &Expr) -> Option<Combo> {
         Expr::Bin(BinOp::Div, a, b) => match &**b {
             Expr::Num(v) if *v != 0.0 => {
                 let k = Rat::ONE / rational(*v)?;
-                combo(a)?.into_iter().map(|(n, p)| (n, p.scale(&k))).collect()
+                combo(a)?.into_iter().map(|(n, p)| (n, p.scale(&k))).collect_tree()
             }
             _ => return None,
         },
@@ -468,7 +469,7 @@ pub(super) fn triangle(small: &Value2, big: &[Value2]) -> bool {
             }
         }
         sum.retain(|_, p| !p.is_zero());
-        let target: Combo = small.1.iter().map(|(x, p)| (x.clone(), p.scale(&small.0))).filter(|(_, p)| !p.is_zero()).collect();
+        let target: Combo = small.1.iter().map(|(x, p)| (x.clone(), p.scale(&small.0))).filter(|(_, p)| !p.is_zero()).collect_tree();
         if sum == target {
             return true;
         }
@@ -491,7 +492,7 @@ fn pulled(v: &Value) -> Value {
             if key.is_empty() || !keys.iter().all(|k| k.as_ref().is_some_and(|k| k.0 == key)) {
                 return v.clone();
             }
-            let inner: Combo = c.iter().zip(&keys).map(|((n, _), k)| (n.clone(), Poly::num(k.as_ref().map_or(Rat::ZERO, |k| k.1.clone())))).collect();
+            let inner: Combo = c.iter().zip(&keys).map(|((n, _), k)| (n.clone(), Poly::num(k.as_ref().map_or(Rat::ZERO, |k| k.1.clone())))).collect_tree();
             let mut out: Vec<Value> = key.iter().flat_map(|(n, k)| vec![Value::Abs(Box::new(Value::Letter(n.clone()))); *k as usize]).collect();
             out.push(Value::Norm(inner));
             Value::Mul(out)
@@ -873,8 +874,8 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             rest /= n;
             d
         };
-        let v: BTreeMap<String, [i64; 2]> = vectors.iter().map(|n| (n.clone(), pool[pick(pool.len())])).collect();
-        let s: BTreeMap<String, i64> = scalars.iter().map(|n| (n.clone(), numbers[pick(numbers.len())])).collect();
+        let v: BTreeMap<String, [i64; 2]> = vectors.iter().map(|n| (n.clone(), pool[pick(pool.len())])).collect_tree();
+        let s: BTreeMap<String, i64> = scalars.iter().map(|n| (n.clone(), numbers[pick(numbers.len())])).collect_tree();
         (v, s)
     };
     let mut met = given.is_empty();

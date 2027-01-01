@@ -76,7 +76,7 @@ impl LineSet {
         spans.retain(|s| !s.is_empty());
         // 近い端を 1 つの値にそろえる（閉じた端の値を先に取る）
         let mut ends: Vec<(f64, bool)> = spans.iter().flat_map(|s| [(s.lo, s.lo_open), (s.hi, s.hi_open)]).collect();
-        ends.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ends.sort_by(fieldnum::sorts::by_first);
         let mut groups: Vec<(f64, f64, f64, bool)> = Vec::new();
         for (x, open) in ends {
             match groups.last_mut() {

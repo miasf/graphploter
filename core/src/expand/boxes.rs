@@ -394,7 +394,7 @@ impl Splitter<'_, '_> {
         }
         let zero = || Expr::Num(0.0);
         let mut constant = zero();
-        let mut by: BTreeMap<usize, (Expr, Expr)> = used.iter().map(|k| (*k, (zero(), Expr::Num(1.0)))).collect();
+        let mut by: BTreeMap<usize, (Expr, Expr)> = used.iter().map(|k| (*k, (zero(), Expr::Num(1.0)))).collect_tree();
         for (s, t) in terms {
             let own = self.used(&t);
             let t = mul(Expr::Num(s), t);

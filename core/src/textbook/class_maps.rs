@@ -15,6 +15,7 @@
 //! - 類は $\bar k$・$[k]$・$k$ のどれで書いてもよい。写像の値の入った等号は、行き先の中の等号。$\mathbb Z/m\mathbb Z$ を動く文字だけの等号は、その中の等号
 //! - 法の合わない式（$f(x)=x$ の両辺が別の群、など）の行には手を出さない
 
+use fieldnum::trees::CollectTree as _;
 use crate::exact::num::{as_int, Rat};
 use crate::views::set_of_sets::{bare, braced, matching, outside, split};
 
@@ -790,7 +791,7 @@ impl Page {
             .chars()
             .filter(|c| c.is_ascii_lowercase() && !self.sliders.contains(&c.to_string()) && self.map(&c.to_string()).is_none())
             .map(|c| (c.to_string(), 0))
-            .collect::<std::collections::BTreeMap<_, _>>()
+            .collect_tree()
             .into_iter()
             .collect();
         // 写像を使っていない行（同じ字の別の使い方）には触らない

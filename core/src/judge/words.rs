@@ -17,6 +17,7 @@
 
 mod roots;
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -155,7 +156,7 @@ impl Val {
         if *c == Rat::ZERO {
             return Val::zero(self.matrix);
         }
-        Val { matrix: self.matrix, words: self.words.iter().map(|(k, v)| (k.clone(), v * c)).collect() }
+        Val { matrix: self.matrix, words: self.words.iter().map(|(k, v)| (k.clone(), v * c)).collect_tree() }
     }
 
     fn minus(self, o: &Val) -> Option<Val> {
@@ -365,7 +366,7 @@ impl Calc {
     /// 規則で $ax=\mu x$ となる μ
     fn eigen(&self, a: &Val, x: &Factor) -> Option<Val> {
         let v = self.mul(a, &Val::factor(x.clone()))?;
-        v.words.keys().all(|(_, f)| f.len() == 1 && f[0] == *x).then(|| Val { matrix: false, words: v.words.into_iter().map(|((s, _), c)| ((s, Vec::new()), c)).collect() })
+        v.words.keys().all(|(_, f)| f.len() == 1 && f[0] == *x).then(|| Val { matrix: false, words: v.words.into_iter().map(|((s, _), c)| ((s, Vec::new()), c)).collect_tree() })
     }
 
     /// 0 でないと分かっている数の積か
@@ -464,8 +465,8 @@ impl Calc {
         // e^{cI + N} = e^c e^N
         let (flat, rest): (Vec<_>, Vec<_>) = v.words.clone().into_iter().partition(|((_, f), _)| f.is_empty());
         if !flat.is_empty() {
-            let c = Val { matrix: false, words: flat.into_iter().collect() };
-            return self.mul(&self.call("exp", &c)?, &self.exp(&Val { matrix: true, words: rest.into_iter().collect() })?);
+            let c = Val { matrix: false, words: flat.into_iter().collect_tree() };
+            return self.mul(&self.call("exp", &c)?, &self.exp(&Val { matrix: true, words: rest.into_iter().collect_tree() })?);
         }
         // 何乗かで 0 になれば、有限の和
         let (mut sum, mut term) = (Val::unit(), Val::unit());
@@ -1129,7 +1130,7 @@ fn common(v: &Val, left: bool) -> Option<(Factor, Val)> {
     if !v.matrix || matches!(one.base, Base::Vector(_)) || v.words.keys().any(|k| pick(&k.1).as_ref() != Some(&one)) {
         return None;
     }
-    let words = v.words.iter().map(|((s, f), c)| ((s.clone(), if left { f[1..].to_vec() } else { f[..f.len() - 1].to_vec() }), c.clone())).collect();
+    let words = v.words.iter().map(|((s, f), c)| ((s.clone(), if left { f[1..].to_vec() } else { f[..f.len() - 1].to_vec() }), c.clone())).collect_tree();
     Some((one, Val { matrix: true, words }))
 }
 
@@ -1617,7 +1618,7 @@ impl Proof<'_> {
             let Some(x) = v.single().and_then(|((s, f), _)| (s.is_empty() && f.len() == 1).then(|| f[0].clone())) else { continue };
             for (w, _) in vectors.iter().filter(|(_, r)| *r == Some(Rel::Eq)) {
                 if w.words.keys().all(|(_, f)| f.last() == Some(&x)) {
-                    let m = Val { matrix: true, words: w.words.iter().map(|((s, f), c)| ((s.clone(), f[..f.len() - 1].to_vec()), c.clone())).collect() };
+                    let m = Val { matrix: true, words: w.words.iter().map(|((s, f), c)| ((s.clone(), f[..f.len() - 1].to_vec()), c.clone())).collect_tree() };
                     if let Some(d) = plain.det(&m).filter(|d| !d.is_zero()) {
                         numbers.push((d, Some(Rel::Eq)));
                     }

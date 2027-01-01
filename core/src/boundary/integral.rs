@@ -223,7 +223,7 @@ impl BoundaryParts {
             }
         }
         let mut out: Vec<(f64, f64)> = sums.into_values().collect();
-        out.sort_by(|a, b| b.0.total_cmp(&a.0));
+        out.sort_by(fieldnum::sorts::by_first_down);
         out
     }
 }

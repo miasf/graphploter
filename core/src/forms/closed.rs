@@ -11,6 +11,7 @@
 //!
 //! 範囲と穴は [`super::holes`]、行の文と図は [`crate::views::closed_forms`]
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::algebra::{ordered, Coord, Form};
@@ -157,7 +158,7 @@ fn simple(t: &Term) -> Term {
 }
 
 fn cleaned(t: Table) -> Table {
-    t.into_iter().map(|(k, c)| (k, simple(&c))).filter(|(_, c)| !c.is_zero()).collect()
+    t.into_iter().map(|(k, c)| (k, simple(&c))).filter(|(_, c)| !c.is_zero()).collect_tree()
 }
 
 /// 外微分
@@ -404,7 +405,7 @@ impl Book<'_> {
             raw.insert(at.clone(), vanish::simple(&t, &a));
             now.insert(at, short);
         }
-        let plain = |t: Table| t.into_iter().filter(|(_, c)| !c.is_zero()).collect();
+        let plain = |t: Table| t.into_iter().filter(|(_, c)| !c.is_zero()).collect_tree();
         Ok(Given { raw: plain(raw), now: plain(now) })
     }
 
@@ -529,7 +530,7 @@ impl Book<'_> {
                 t => t.clone(),
             }
         }
-        cleaned(eta.iter().map(|(k, c)| (k.clone(), on(c, place))).collect())
+        cleaned(eta.iter().map(|(k, c)| (k.clone(), on(c, place))).collect_tree())
     }
 
     /// 中心から放射状に積分した候補（穴の外で、次数のそろった形式・円の対称な形式に）
@@ -635,7 +636,7 @@ impl Book<'_> {
         if guess.iter().all(|x| x.0.is_zero()) {
             return None;
         }
-        let rest = guess.iter().fold(w.clone(), |w, (k, _, a, _)| less(&w, &a.iter().map(|(key, c)| (key.clone(), term::mul(vec![k.clone(), c.clone()]))).collect()));
+        let rest = guess.iter().fold(w.clone(), |w, (k, _, a, _)| less(&w, &a.iter().map(|(key, c)| (key.clone(), term::mul(vec![k.clone(), c.clone()]))).collect_tree()));
         let left = Given { raw: rest.clone(), now: rest };
         // 残りがどの点でも決まってなめらかなら、穴の無い ℝⁿ の上の閉じた形式なので、完全
         let sure = left.now.is_empty() || smooth(&left.now, &Place::everywhere(&place.names)) || !quick && self.potential(&left, degree, place).is_some();
@@ -680,7 +681,7 @@ impl Book<'_> {
     fn joined(&self, mut done: Vec<Half>, degree: usize, place: &Place, cycles: &[Cycle]) -> Study {
         let i = || Term::Atom(Atom::I);
         let whole = |a: Items, b: Items| -> Items {
-            let mut out: BTreeMap<Vec<Coord>, Term> = a.into_iter().collect();
+            let mut out: BTreeMap<Vec<Coord>, Term> = a.into_iter().collect_tree();
             for (k, t) in b {
                 let t = term::mul(vec![i(), t]);
                 let old = out.remove(&k).unwrap_or_else(Term::zero);
@@ -797,7 +798,7 @@ impl Book<'_> {
         let place = self.holed(set, &names)?;
         let dims = place.betti()?.get(degree).copied().unwrap_or(0);
         let cycles = if degree > 0 { place.cycles(degree) } else { Vec::new() };
-        let basis = if cycles.len() == dims { cycles.iter().filter_map(|c| Some((c.hole(), self.items(&angle(c, &names)?.into_iter().map(|(k, t)| (k, rounded(&t))).collect(), &coords)))).collect() } else { Vec::new() };
+        let basis = if cycles.len() == dims { cycles.iter().filter_map(|c| Some((c.hole(), self.items(&angle(c, &names)?.into_iter().map(|(k, t)| (k, rounded(&t))).collect_tree(), &coords)))).collect() } else { Vec::new() };
         Ok(Cohomology { dims, degree, place: self.shown_place(set, &place.text), basis })
     }
 }

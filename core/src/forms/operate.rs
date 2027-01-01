@@ -7,6 +7,7 @@
 //! - 星 ⋆・`*` は、左に掛ける相手が無いか、右だけが形式のとき。`2*dx` は今までどおり積。δ・$i_X$ は、右に形式があるとき（$\delta(x)$・虚数単位と分ける）
 //! - 記号の見分けは、作用する相手で: `F^*` は、F が写像（引数のある行・合成 $G\circ F$）で右に式があるときだけ。行列 A の `A^*` は今までどおり
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::algebra::{Coord, Form};
@@ -132,7 +133,7 @@ impl Book<'_> {
             if outer.args.len() != inner.comps.len() {
                 return None;
             }
-            let put: BTreeMap<String, String> = outer.args.iter().cloned().zip(inner.comps.iter().cloned()).collect();
+            let put: BTreeMap<String, String> = outer.args.iter().cloned().zip(inner.comps.iter().cloned()).collect_tree();
             let comps = outer.comps.iter().map(|c| self.substitute(c, &put).ok()).collect::<Option<Vec<_>>>()?;
             inner = Map { comps, ..inner };
         }
@@ -268,7 +269,7 @@ impl Book<'_> {
         if given.len() != map.args.len() {
             return None;
         }
-        let put: BTreeMap<String, String> = map.args.iter().cloned().zip(given.iter().map(|(p, q)| self.coefficient(t, *p, *q))).collect();
+        let put: BTreeMap<String, String> = map.args.iter().cloned().zip(given.iter().map(|(p, q)| self.coefficient(t, *p, *q))).collect_tree();
         let comps = map.comps.iter().map(|c| self.substitute(c, &put).ok()).collect::<Option<_>>()?;
         Some(Vector { comps, args: None, basis: false })
     }
@@ -502,7 +503,7 @@ impl Book<'_> {
     }
 
     fn place(&self, p: &Vector, f: &Form) -> Result<BTreeMap<String, String>, String> {
-        Ok(self.along(p, f)?.into_iter().map(|(k, c)| (k.name(), c)).collect())
+        Ok(self.along(p, f)?.into_iter().map(|(k, c)| (k.name(), c)).collect_tree())
     }
 
     fn at(&self, f: &Form, put: &BTreeMap<String, String>) -> Result<Form, String> {
@@ -939,7 +940,7 @@ impl Book<'_> {
             return Err(format!("写像の引数 {a} と同じ名前のスライダーがあります。どちらかの名前を変えてください"));
         }
         m.args.iter().for_each(|a| self.declare(a));
-        let put: BTreeMap<String, String> = target.iter().map(Coord::name).zip(m.comps.iter().cloned()).collect();
+        let put: BTreeMap<String, String> = target.iter().map(Coord::name).zip(m.comps.iter().cloned()).collect_tree();
         let args: BTreeSet<Coord> = m.args.iter().map(|a| Coord::named(a)).collect();
         // dF_i。成分に出る文字のうち、写像の引数だけが動く
         let slopes: BTreeMap<Coord, Form> = target
@@ -956,7 +957,7 @@ impl Book<'_> {
             moved.terms.insert(key.clone(), self.substitute(c, &put)?);
         }
         if !f.tensor {
-            let rows = slopes.into_iter().map(|(k, d)| (k, d.terms.into_iter().map(|(key, c)| (key[0].clone(), c)).collect())).collect();
+            let rows = slopes.into_iter().map(|(k, d)| (k, d.terms.into_iter().map(|(key, c)| (key[0].clone(), c)).collect_tree())).collect_tree();
             return Ok(self.tidy(moved.pulled(&rows, &args.into_iter().collect::<Vec<_>>())?));
         }
         let mut out = Form { terms: BTreeMap::new(), ..f.clone() };

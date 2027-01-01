@@ -7,6 +7,7 @@
 //! - $S^2+C^2=1$（双曲線関数は $C^2-S^2=1$）で、$S^2$ か $C^2$ を消す。どちらを消すかで約せる形が違うので、見せる式は両方を試して短いほうにする（[`shown`]）
 //! - 直せない部分（根号・$\ln$ など）は、そのままの 1 文字として扱う。大きくなりすぎたら None（呼ぶ側は今までの道で整理する）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::exact::num::{self, Int, Rat};
@@ -76,7 +77,7 @@ impl Poly {
     }
 
     fn scaled(&self, q: &Rat) -> Poly {
-        if q.is_zero() { Poly::default() } else { Poly(self.0.iter().map(|(k, c)| (k.clone(), c * q)).collect()) }
+        if q.is_zero() { Poly::default() } else { Poly(self.0.iter().map(|(k, c)| (k.clone(), c * q)).collect_tree()) }
     }
 
     fn minus(&self, o: &Poly) -> Poly {
@@ -121,7 +122,7 @@ impl Poly {
             let mut e = k.clone();
             e[v] += by;
             (e, q.clone())
-        }).collect())
+        }).collect_tree())
     }
 
     /// 割り切れる割り算
@@ -214,7 +215,7 @@ fn squarefree(p: &Poly) -> Option<(Rat, Vec<(Poly, u32)>)> {
             let mut e = k.clone();
             e[v] -= 1;
             (e, q * Rat::from(Int::from(k[v])))
-        }).collect());
+        }).collect_tree());
         let mut times = 1;
         let mut g = common(&a, &slope(&a), 0)?;
         let mut w = a.over(&g)?.primitive();

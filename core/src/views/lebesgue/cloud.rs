@@ -168,7 +168,7 @@ impl Cloud {
         if tall.is_empty() {
             return out;
         }
-        tall.sort_by(|a, b| b.0.total_cmp(&a.0));
+        tall.sort_by(fieldnum::sorts::by_first_down);
         let usual = tall[tall.len() / 2].0;
         let mut peaks: Vec<Vec<f64>> = Vec::new();
         let size = self.sides.iter().map(|(a, b)| b - a).fold(0.0, f64::max);

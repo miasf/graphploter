@@ -4,6 +4,7 @@
 //! ここでは成分（小行列式）を作り、大きさを $\sqrt{\sum_I c_I^2}$、内積を $\sum_Ic_Id_I$ の文にする（$e_I$ が正規直交。グラムの行列式と同じ値）。
 //! 中が数のベクトルの外積の和でなければ、何もしない（命題の $p\wedge q$・微分形式の ⟨α,β⟩ は、今までの道）。
 
+use fieldnum::trees::CollectTree as _;
 use super::read::{Book, Text, DEEP};
 use super::{Coord, Form};
 use crate::functions::Func;
@@ -92,7 +93,7 @@ impl Book<'_> {
         for (p, q) in parts {
             let v = self.arrow(t, p, q, depth).filter(|v| v.args.is_none() && !v.basis)?;
             let n = v.comps.len();
-            let terms = v.comps.into_iter().enumerate().filter(|(_, c)| c.trim() != "0").map(|(i, c)| (vec![Coord::named(&format!("x{}", i + 1))], c)).collect();
+            let terms = v.comps.into_iter().enumerate().filter(|(_, c)| c.trim() != "0").map(|(i, c)| (vec![Coord::named(&format!("x{}", i + 1))], c)).collect_tree();
             let one = Form { degree: 1, terms, ..Default::default() };
             out = Some(match out {
                 None => (one, n),

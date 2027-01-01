@@ -5,6 +5,7 @@
 //! 条件が 2 つ以上重なって、割り切れるかだけでは 0 か決まらないときは、答えない（None）。
 //! 近似は使わない。係数は平方根の数の複素数
 
+use fieldnum::trees::CollectTree as _;
 use super::field::{Field, Poly};
 use super::pieces::{fraction, leading, rational, text, Pc};
 use crate::complex_rows::{said, Page, Told};
@@ -72,7 +73,7 @@ fn impose(q: &Pc, s: &mut State, w: &mut Work) -> Option<bool> {
         if e.iter().sum::<u32>() != 1 {
             return None;
         }
-        let rest = Poly { n, t: q.t.iter().filter(|(e, _)| e[k] == 0).map(|(e, c)| (e.clone(), c.clone())).collect() };
+        let rest = Poly { n, t: q.t.iter().filter(|(e, _)| e[k] == 0).map(|(e, c)| (e.clone(), c.clone())).collect_tree() };
         Some((k, rest.scale(&Field::inverse(c)?.neg())))
     });
     if let Some((k, by)) = solved {
@@ -184,7 +185,7 @@ fn go(mut w: Work, mut s: State, out: &mut Vec<Leaf>) -> Option<()> {
 fn tidied(v: Vec<Pc>) -> Vec<Pc> {
     let own: Option<Vec<_>> = v.iter().map(|p| {
         let c = p.t.values().map(Cx::as_rational).collect::<Option<Vec<_>>>();
-        c.map(|_| crate::exact::mpoly::MPoly { n: p.n, t: p.t.iter().filter_map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect() })
+        c.map(|_| crate::exact::mpoly::MPoly { n: p.n, t: p.t.iter().filter_map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect_tree() })
     }).collect();
     let v = own.and_then(|own| {
         let g = own.iter().filter(|p| !p.is_zero()).try_fold(None, |g: Option<crate::exact::mpoly::MPoly>, p| Some(Some(match g { None => numbers::tidy(p), Some(g) => numbers::common(&g, p)? })))??;
@@ -199,7 +200,7 @@ fn condition(p: &Pc, names: &[String], apart: bool) -> String {
     let p = leading(p);
     let zero = vec![0; p.n];
     let right = p.t.get(&zero).map_or_else(|| "0".into(), |c| numbers::number(&c.neg()));
-    let left = Poly { n: p.n, t: p.t.iter().filter(|(e, _)| **e != zero).map(|(e, c)| (e.clone(), c.clone())).collect() };
+    let left = Poly { n: p.n, t: p.t.iter().filter(|(e, _)| **e != zero).map(|(e, c)| (e.clone(), c.clone())).collect_tree() };
     let sign = if apart { "≠" } else { "=" };
     // z − w = 0 は z = w
     if right == "0" && left.t.len() == 2 {

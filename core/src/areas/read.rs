@@ -14,6 +14,7 @@
 //! 命題の ∧・束・集合の $\lvert A\wedge B\rvert$ は触らない: 両側が、成分のあるベクトルと分かる名前（行で決めた組・∀ で $\mathbb R^n$ を動く文字・
 //! 組を返す関数とその偏微分）を含むときだけ。平面と空間の数の $u\wedge v$ は、今までの道（[`crate::forms`]）が値にするので、そのまま
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -944,7 +945,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let split = lines.clone();
         let book = Book::new(&split, params);
         // E・F・G の行
-        let named: BTreeMap<String, Vec<String>> = split.iter().filter_map(|l| coefficient(l, &book)).collect();
+        let named: BTreeMap<String, Vec<String>> = split.iter().filter_map(|l| coefficient(l, &book)).collect_tree();
         // 偏微分だけの行 σ_s は、今までの道が答える
         let alone = |l: &str| Scan::new(l).is_some_and(|s| !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Star | Tok::Plus | Tok::Minus | Tok::Caret | Tok::Sym('∧') | Tok::Rel(_) | Tok::Func(_)) | Some(Tok::Op(_)) if !matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff"))));
         // 升ごとの和 Σ f(S)‖S_u×S_v‖ΔuΔv の S・S_u は、代表点での値（リーマン和の道が読む）

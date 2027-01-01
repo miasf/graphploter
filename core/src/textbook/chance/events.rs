@@ -4,6 +4,7 @@
 //! 1 次式か、その比。等式は $p_{\text{終わり}}=1-\sum p_i$ を入れた多項式として同じか（どちら向きにも正確）、不等式は、次数をそろえた差の係数が
 //! どれも 0 以上かで示す。どちらでもなければ、細かい部分の確率を実際に動かして反例を探す
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::poly::{Frac, Poly};
@@ -317,9 +318,9 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
             continue;
         }
         let at: BTreeMap<String, Rat> = if independent {
-            (0..2).map(|k| (format!("p{k}"), Rat::from(w[k]) / Rat::from(2))).collect()
+            (0..2).map(|k| (format!("p{k}"), Rat::from(w[k]) / Rat::from(2))).collect_tree()
         } else {
-            alive.iter().zip(w).map(|(a, x)| (format!("p{a}"), Rat::from(*x) / Rat::from(total))).collect()
+            alive.iter().zip(w).map(|(a, x)| (format!("p{a}"), Rat::from(*x) / Rat::from(total))).collect_tree()
         };
         let look = |n: &str| at.get(n).cloned();
         if relations.iter().any(|p| p.eval(&look) != Some(Rat::ZERO)) {

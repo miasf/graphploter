@@ -12,6 +12,7 @@
 //!
 //! 係数は f64。打ち消した後の丸めの残り（足した数の大きさの 10⁻¹³ 倍まで）は 0 とみる
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::eval::{as_real, OpView, Params, Program};
@@ -72,7 +73,7 @@ impl Poly {
 
 /// 2 つの項の中身の積（`sign` が −1 なら商）
 fn joined(a: &Key, b: &Key, sign: i32) -> Key {
-    let mut all: BTreeMap<usize, i32> = a.iter().copied().collect();
+    let mut all: BTreeMap<usize, i32> = a.iter().copied().collect_tree();
     b.iter().for_each(|(i, n)| *all.entry(*i).or_insert(0) += sign * n);
     all.into_iter().filter(|(_, n)| *n != 0).collect()
 }

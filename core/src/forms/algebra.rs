@@ -7,6 +7,7 @@
 //! - 並べ替えの符号・∧・挿入・評価・引き戻しは、外積代数の芯 [`fieldnum::exterior`]（文書 40）を呼ぶ。係数は「式の文」の環 [`Words`]。
 //!   ここが持つのは、座標の名前と番号の対応だけ
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::canonical::Ring;
 use fieldnum::exterior::{self, Ext, Matrix};
 use std::collections::{BTreeMap, BTreeSet};
@@ -154,7 +155,7 @@ impl Form {
 
     /// 芯の元から（次数と、混じっているかは、書いた式のもの）
     fn named(x: Ext<String>, names: &[Coord], degree: usize, mixed: bool) -> Form {
-        let terms = x.terms.into_iter().map(|(k, c)| (k.into_iter().map(|i| names[i].clone()).collect(), c)).collect();
+        let terms = x.terms.into_iter().map(|(k, c)| (k.into_iter().map(|i| names[i].clone()).collect(), c)).collect_tree();
         Form { degree, mixed, terms, ..Default::default() }
     }
 
@@ -167,7 +168,7 @@ impl Form {
     }
 
     pub(super) fn scaled(&self, by: &str) -> Form {
-        Form { terms: self.terms.iter().map(|(k, c)| (k.clone(), times(by, c))).collect(), ..self.clone() }
+        Form { terms: self.terms.iter().map(|(k, c)| (k.clone(), times(by, c))).collect_tree(), ..self.clone() }
     }
 
     /// 0 と書いた式か（どの次数にも足せる）

@@ -405,7 +405,7 @@ fn angles(a: &Around, n: usize) -> Vec<(f64, bool)> {
     let mut v: Vec<(f64, bool)> = a.edges.iter().map(|t| (*t, true)).collect();
     // 辺の法線に重なる等分の角は、辺のほうを使う
     v.extend((0..n).map(|k| (step * k as f64, false)).filter(|(t, _)| !a.edges.iter().any(|e| (e - t).abs() < 1e-7)));
-    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.sort_by(fieldnum::sorts::by_first);
     v
 }
 

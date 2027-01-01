@@ -6,6 +6,7 @@
 //! | [`Prover::convex`]: 凸関数 φ で $\varphi(E[U])\le E[\varphi(U)]$（イェンセン） | $e^{E[X]}\le E[e^X]$・$\lvert E[X]\rvert\le E[\lvert X\rvert]$ |
 //! | [`Prover::tail`]: $u\ge t$ のとき $\varphi(u)\ge\varphi(t)$ なので $P(u\ge t)\le\frac{E[\varphi(u)]}{\varphi(t)}$ | マルコフ・チェビシェフ |
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -80,7 +81,7 @@ impl<'a> Prover<'a> {
         for (n, key) in &means {
             let [(c, 2)] = key.iter().map(|(n, e)| (n, *e)).collect::<Vec<_>>()[..] else { continue };
             let Some(Atom::Mean { key: inner, .. }) = self.page.atom(c) else { continue };
-            let (Some(mean), Some(square)) = (self.mean_name(&inner), self.mean_name(&inner.iter().map(|(n, e)| (n.clone(), 2 * e)).collect())) else { continue };
+            let (Some(mean), Some(square)) = (self.mean_name(&inner), self.mean_name(&inner.iter().map(|(n, e)| (n.clone(), 2 * e)).collect_tree())) else { continue };
             if by.contains_key(&square) {
                 continue;
             }
@@ -188,7 +189,7 @@ impl<'a> Prover<'a> {
         // いつも 0 以上の共通因子を除く
         let Some((scale, common, rest)) = content(p) else { return false };
         let _ = scale;
-        let odd: Key = common.iter().filter(|(n, e)| *e % 2 == 1 && !up(n)).map(|(n, _)| (n.clone(), 1)).collect();
+        let odd: Key = common.iter().filter(|(n, e)| *e % 2 == 1 && !up(n)).map(|(n, _)| (n.clone(), 1)).collect_tree();
         let Some(p) = Poly(BTreeMap::from([(odd, Rat::ONE)])).mul(&rest) else { return false };
         if p.0.iter().all(|(k, c)| *c > Rat::ZERO && k.iter().all(|(n, e)| e % 2 == 0 || up(n))) {
             return true;
@@ -355,7 +356,7 @@ impl<'a> Prover<'a> {
                 return Some(true);
             }
             // 両辺に同じものがあれば除いてから
-            let same: Poly = Poly(l.0 .0.iter().filter(|(k, c)| r.0 .0.get(*k) == Some(*c)).map(|(k, c)| (k.clone(), c.clone())).collect());
+            let same: Poly = Poly(l.0 .0.iter().filter(|(k, c)| r.0 .0.get(*k) == Some(*c)).map(|(k, c)| (k.clone(), c.clone())).collect_tree());
             if l.1 == r.1 {
                 l.0 = l.0.sub(&same);
                 r.0 = r.0.sub(&same);

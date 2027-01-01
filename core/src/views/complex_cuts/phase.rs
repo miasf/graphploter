@@ -7,6 +7,7 @@
 //!   （リンデマン・ワイエルシュトラスの定理）なので、項がまとめて消えるときだけ 0
 //! - 決めていない文字のままの角は、文字の恒等式として 0 のときだけ 0
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use num_complex::Complex64 as C;
@@ -49,7 +50,7 @@ impl Angle {
         if q.is_zero() {
             return Angle::default();
         }
-        Angle { turn: self.turn.clone() * q, plain: self.plain.clone() * q, letters: self.letters.iter().map(|(n, v)| (n.clone(), v.clone() * q)).collect() }
+        Angle { turn: self.turn.clone() * q, plain: self.plain.clone() * q, letters: self.letters.iter().map(|(n, v)| (n.clone(), v.clone() * q)).collect_tree() }
     }
 }
 
@@ -212,14 +213,14 @@ impl Field for Wave {
             for (b, d) in &o.0 {
                 // 1/12 より小さい分どうしの和なので、単位は必ず書ける
                 if let Some(u) = Wave::unit(&a.add(b)) {
-                    out = out.plus(&Wave(u.0.into_iter().map(|(k, e)| (k, e.mul(&c.mul(d)))).collect()));
+                    out = out.plus(&Wave(u.0.into_iter().map(|(k, e)| (k, e.mul(&c.mul(d)))).collect_tree()));
                 }
             }
         }
         out
     }
     fn minus_self(&self) -> Wave {
-        Wave(self.0.iter().map(|(a, c)| (a.clone(), c.neg())).collect())
+        Wave(self.0.iter().map(|(a, c)| (a.clone(), c.neg())).collect_tree())
     }
     fn inverse(&self) -> Option<Wave> {
         let (a, c) = self.0.iter().next().filter(|_| self.0.len() == 1)?;

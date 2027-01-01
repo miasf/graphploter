@@ -7,6 +7,7 @@
 //! 公約数の等式 $\gcd(a,b)=\gcd(b,a\bmod b)$ は、新しい文字 $d$ が左の数を全部割り切れば右の数も全部割り切ること（と、その逆）で示す。
 //! $a\bmod b$ は $a-bt$ と置く。互いに素 $\gcd(a,b)=1$ の仮定からは、$a\mid bc\Rightarrow a\mid c$ と $a\mid c,b\mid c\Rightarrow ab\mid c$ を使う
 
+use fieldnum::trees::CollectTree as _;
 use super::Params;
 use crate::functions::Func;
 use crate::parser::{BinOp, Chain, Expr, Formula, Rel, SetE};
@@ -358,7 +359,7 @@ fn gcd(e: &Expr) -> bool {
 /// n が、d で割り切れる項と、d で割り切れると分かっている数 `known`（の倍数）の和と差か
 fn spanned(n: &Poly, d: &Poly, known: &[&Poly], depth: usize) -> bool {
     let one = |e: &Vec<u32>, v: &i128| Poly(BTreeMap::from([(e.clone(), *v)]));
-    let rest = Poly(n.0.iter().filter(|(e, v)| !one(e, v).divided(d)).map(|(e, v)| (e.clone(), *v)).collect());
+    let rest = Poly(n.0.iter().filter(|(e, v)| !one(e, v).divided(d)).map(|(e, v)| (e.clone(), *v)).collect_tree());
     rest.0.is_empty()
         || known.iter().any(|m| !m.0.is_empty() && rest.divided(m))
         || depth > 0 && known.iter().any(|m| [1, -1].iter().any(|s| rest.plus(m, *s).is_some_and(|p| spanned(&p, d, known, depth - 1))))
@@ -415,7 +416,7 @@ fn coprime(facts: &mut Vec<Fact>) {
                         e[*b] -= 1;
                         (e, *v)
                     });
-                    more.push((x.clone(), Poly(less.collect())));
+                    more.push((x.clone(), Poly(less.collect_tree())));
                 }
                 if a < b && facts.iter().any(|g| matches!(g, Fact::Divides(e, m) if *e == y && m == n)) {
                     more.extend(x.times(&y).map(|xy| (xy, n.clone())));
