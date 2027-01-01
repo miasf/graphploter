@@ -427,6 +427,20 @@ fn sequences(e: &Expr) -> Vec<String> {
     out
 }
 
+/// 添字がどれも番号か（流れ $\phi_{-t}$ の $t$ は番号でない）
+fn numbered(e: &Expr) -> bool {
+    let fine = std::cell::Cell::new(true);
+    e.rewrite(&|x| {
+        if let Expr::Index { index, .. } = x {
+            let mut v = Vec::new();
+            index.collect_vars(&mut v);
+            fine.set(fine.get() && v.iter().all(|v| counts(v) || v == "N"));
+        }
+        None
+    });
+    fine.get()
+}
+
 /// 「かつ」・コンマで並べた条件
 fn atoms(text: &str) -> Option<Vec<Atom>> {
     split(bare(text), |c| c == ',' || c == '∧').into_iter().filter(|t| !t.trim().is_empty()).map(atom).collect()
@@ -547,8 +561,8 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     }
     let t = opened.as_str();
-    // 関数の列 f_(n)(x) は、ほかの道
-    if t.contains(")(x") && t.match_indices("_(").any(|(k, _)| matching(&t[k + 1..]).is_some_and(|e| t[k + 1 + e + 1..].starts_with('('))) {
+    // 関数の列 f_(n)(x)・流れ φ_(t)(x,y)・偏微分 f_(x)(1,5) は、ほかの道
+    if t.match_indices("_(").any(|(k, _)| matching(&t[k + 1..]).is_some_and(|e| t[k + 1 + e + 1..].trim_start().starts_with('('))) {
         return None;
     }
     if !t.contains("_(") || t.contains([';', '⦃', '∣', '⟦', '∨', '\'', '×']) && !t.contains("⦃") || t.contains(":") {
@@ -563,12 +577,13 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let goal = atoms(parts[parts.len() - 1])?;
     let mut hyps = if parts.len() == 2 { atoms(parts[0])? } else { Vec::new() };
     let used: Vec<String> = hyps.iter().chain(&goal).flat_map(|a| a.exprs()).flat_map(sequences).collect();
-    if used.is_empty() {
+    if used.is_empty() || !hyps.iter().chain(&goal).flat_map(|a| a.exprs()).all(numbered) {
         return None;
     }
     // 決めた数列・スライダーのある行は、値で決まる
     let settled = |n: &String| sheet.params.keys().any(|p| p == n || p.strip_prefix(n.as_str()).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit() || b == b'_'))) || crate::expand::is_defined(n) || sheet.lines.iter().any(|l| drawn(l, n) || l.trim() != own && defines(l, n));
-    if used.iter().any(settled) {
+    // 大文字の列は、部分和の S_n・T_n のほかは、集合や行列の列かもしれない
+    if used.iter().any(|n| settled(n) || n.starts_with(char::is_uppercase) && !matches!(n.as_str(), "S" | "T")) {
         return None;
     }
     let mut letters = Vec::new();
@@ -638,8 +653,8 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
         Found::False(_) | Found::Open if plain => return None,
         Found::False(at) => format!("成り立たない（偽）。反例: {at}"),
-        // 条件の無い文は、ほかの道で
-        Found::Open if parts.len() < 2 && above == 0 => return None,
+        // 1 つの文は、ほかの道で
+        Found::Open if parts.len() < 2 => return None,
         Found::Open => "真か偽か、この方法では決められません".into(),
     };
     if above > 0 {

@@ -4,9 +4,9 @@
 //! 行の中に $h(\dots)$ と書いた呼び出しがあれば、関数のつもりかもしれないので替えない
 
 use super::function;
+use crate::eval::Params;
 use crate::generic::Scan;
 use crate::parser::Tok;
-use crate::eval::Params;
 use crate::textbook::Sheet;
 
 /// 読む行と、一覧の同じ行の変数の名前を替えた一覧。替える行が無ければ None
@@ -37,7 +37,8 @@ fn renamed(line: &str, sheet: &Sheet) -> Option<String> {
             }
             let s = Scan::new(&out)?;
             let used: Vec<usize> = (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Var(n)) if n == v)).collect();
-            if used.iter().any(|k| matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime))) {
+            // ∫ f dg の g は関数（中身に出てこない）
+            if used.len() < 2 || used.iter().any(|k| matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime))) {
                 continue;
             }
             let far = whole || rest.split_once(',').is_some_and(|(_, to)| to.trim_start().starts_with('∞'));

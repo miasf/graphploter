@@ -5,7 +5,7 @@
 //! | $\exists c\in(a,b)\ f'(c)=\frac{f(b)-f(a)}{b-a}$・$f(a)=f(b)\Rightarrow\exists c\in(a,b)\ f'(c)=0$・コーシーの平均値の定理・$\int_a^bf(x)dx=f(c)(b-a)$・$\theta$ の形 $f(a+h)=f(a)+hf'(a+\theta h)$ | 差 $E(c)$ の $f^{(j)}(c)$ を $f^{(j-1)}(t)$ に、定数 $K$ を $Kt$ に替えた $H(t)$ が $H(a)=H(b)$ なら、ロルの定理で真 |
 //! | $f(a)<k<f(b)\Rightarrow\exists c\in(a,b)\ f(c)=k$ | 中間値の定理 |
 //! | $\left\lvert\int_a^bf\right\rvert\le\int_a^b\lvert f\rvert$・$\left(\int fg\right)^2\le\int f^2\int g^2$・$f(x)\le g(x)\Rightarrow\int_a^bf\le\int_a^bg$ | 三角不等式・コーシー・シュワルツ（$PQ=u^2$ の形）・積分の単調性 |
-//! | 上のどれかに合わない行、$\lim_{n\to\infty}\sum_{k=1}^nf\left(\frac kn\right)=\int_0^1f$ など | $f(x)=x^2$ などを入れ、値がはっきり違えば偽（反例を書く） |
+//! | 上のどれかに合わない行（条件の無い等式は、f への条件かもしれないので除く） | $f(x)=x^2$ などを入れ、値がはっきり違えば偽（反例を書く） |
 //!
 //! $a<b$ と、式に出てくる導関数・積分があることは、断って仮定する。どれでもなければ何も言わない
 
@@ -596,8 +596,8 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if s.point.is_none() && (ends.windows(2).any(|w| w[0] != w[1]) || ends[0].is_empty()) {
         return None;
     }
-    let order = s.goal.rels.iter().any(|r| *r != Rel::Eq);
-    if s.point.is_none() && !order && !t.contains("@lim(") {
+    // $\lim\frac1n\sum f(\frac kn)=f(1)$ のような等式も、f への条件かもしれない（`derivatives/any_function.rs`）
+    if s.point.is_none() && s.goal.rels.contains(&Rel::Eq) && s.given.is_empty() && !t.contains('\'') {
         return None;
     }
     let at = counterexample(&s)?;

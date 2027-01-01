@@ -375,6 +375,23 @@ const ENDS: &str = "区間を分けて、丸めを入れた計算で差の符号
 const GROWS: &str = "始めの番号で成り立ち、n を 1 進めても両辺の差が縮まらないことから（帰納法）";
 const STEPS: &str = "n を 1 進めても、両辺の比の対数が減らないことから（帰納法）";
 
+/// ほかの道より先に [`decide`] で調べる文か: 番号の文で、和・階乗のある鎖か、階乗と $n^n$ の形の累乗のある不等式。
+/// ほかの道は、大きな番号まで値を求めるので時間がかかる
+pub(super) fn first(f: &Formula) -> bool {
+    let Formula::Quant { exists: false, var, range, body } = f else { return false };
+    let (Some(SetE::Numbers('ℕ')), Formula::Chain(c)) = (range.as_deref(), &**body) else { return false };
+    let (summed, towers) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+    for e in &c.exprs {
+        e.rewrite(&|x| {
+            summed.set(summed.get() || matches!(x, Expr::Binder { op, .. } if op == "sum"));
+            towers.set(towers.get() || matches!(x, Expr::Bin(BinOp::Pow, a, b) if a.uses_var(var) && b.uses_var(var)));
+            None
+        });
+    }
+    let fact = c.exprs.iter().any(factorial);
+    !c.rels.contains(&Rel::Eq) && (c.rels.len() > 1 && (summed.get() || fact) || fact && towers.get())
+}
+
 /// 決まらなかった文 `f` の答えと、確かめ方
 pub(super) fn decide(f: &Formula, params: &Params) -> Option<(Answer, &'static str)> {
     let Formula::Quant { exists: false, var, range, body } = f else { return None };
@@ -403,6 +420,16 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(Answer, &'static s
     let split = pairs.len() > 1 || matches!(&**body, Formula::Implies(..));
     let mut why = PAIRS;
     for (l, r, e) in &pairs {
+        // 和・階乗の帰納法は速いので、先に
+        let quick = |f: &dyn Fn() -> Option<bool>| natural && crate::expand::isolated(f).is_some();
+        if quick(&|| sums(l, *r, e, var, first, params)) {
+            why = GROWS;
+            continue;
+        }
+        if quick(&|| products(l, *r, e, var, first, params)) {
+            why = STEPS;
+            continue;
+        }
         // もとのままの 1 つの文は、もう調べてある
         let asked = (first == 1 && (split || range != f_range(f))).then(|| quant(var, range.as_deref(), chain((*l).clone(), *r, (*e).clone())));
         let known = asked.and_then(|g| crate::expand::isolated(|| super::known(&g, params)));
@@ -412,12 +439,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(Answer, &'static s
             None => {}
         }
         if natural {
-            if sums(l, *r, e, var, first, params).is_some() {
-                why = GROWS;
-                continue;
-            }
-            products(l, *r, e, var, first, params)?;
-            why = STEPS;
+            return None;
         } else {
             bounded(l, *r, e, var, range.as_deref()?, params)?;
             why = ENDS;

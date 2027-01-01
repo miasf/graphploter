@@ -164,7 +164,13 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         return None;
     }
     let called = |n: &String| (0..whole.len_tokens()).any(|k| matches!(whole.tok(k), Some(Tok::Var(v)) if v == n) && whole.tok(k + 1) == Some(&Tok::Sub));
-    if all.iter().any(called) {
+    // |S_n|=n^2 の S_n は、自分で決めるつもりかもしれない（row_hints.rs の案内のまま）
+    if all.iter().any(called) || crate::textbook::permutations::free_letter().is_some_and(|v| all.contains(&v)) {
+        return None;
+    }
+    // 決まっていない列 S_n のある行は、列の案内のまま
+    let listed = |k: usize| matches!(whole.tok(k), Some(Tok::Var(v)) if whole.tok(k + 1) == Some(&Tok::Sub) && crate::expand::seq_def(v).is_none() && !crate::expand::is_defined(v));
+    if (0..whole.len_tokens()).any(listed) {
         return None;
     }
     let (claims, limits): (Vec<&str>, Vec<&str>) = match parts.as_slice() {
