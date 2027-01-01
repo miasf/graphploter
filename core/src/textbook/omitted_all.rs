@@ -165,7 +165,7 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     // 決めた関係の「ならば」の文 $a\sim b\land c\sim d\Rightarrow a+c\sim b+d$（整数の関係は `judge/unsaid.rs`）
     let defined = sheet.lines.iter().find(|l| l.trim() != row && l.contains('∼') && l.contains('⇔'));
-    if logic && row.contains('∼') && (row.contains(['+', '-', '*']) || row.contains("^(") || joined(row)) && defined.is_some_and(|l| !l.contains('∣') && !l.contains("mod(")) {
+    if logic && row.contains('∼') && (row.contains(['+', '-', '*']) || row.contains("^(") || joined(row)) && defined.is_some_and(|l| !l.contains('∣') && !l.contains("mod(") && !(joined(row) && l.contains(['ℤ', 'ℚ']))) {
         let letters = free(row, sheet, |n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()))?;
         notes.push(note(&letters));
         return Some(all(&letters, row));

@@ -208,6 +208,7 @@ pub(crate) mod related_things;
 mod polynomial_gcd;
 pub(crate) mod resultants;
 pub(crate) mod given_equations;
+pub(crate) mod characteristic;
 pub(crate) mod closures;
 pub(crate) mod family_laws;
 pub(crate) mod first_order;

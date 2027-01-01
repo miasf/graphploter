@@ -1,4 +1,5 @@
 //! 決めていない写像と同値関係の、元の言葉で書いた文: 「$g\circ f$ が単射 $\Rightarrow f$ が単射」・$f$ は全射 $\Leftrightarrow\forall y\in Y\,\exists x\in X\;f(x)=y$・
+//! 「$R$ は対称的 $\land$ $R$ は推移的 $\Rightarrow R$ は反射的」・$R\circ R\subset R\Leftrightarrow\forall x,y,z\,(xRy\land yRz\Rightarrow xRz)$・
 //! $(g\circ f)^{-1}=f^{-1}\circ g^{-1}$・$[a]\cap[b]\ne\emptyset\Rightarrow[a]=[b]$。
 //!
 //! 言葉と記号を定義の文（$\forall x_1,x_2\ (f(x_1)=f(x_2)\Rightarrow x_1=x_2)$ など）に開いて、1 階の論理の文にする（[`read`]）。
@@ -30,6 +31,8 @@ enum Form {
     Equal(Term, Term),
     /// $s\sim t$
     Related(Term, Term),
+    /// 決めていない関係 $(s,t)\in R$（関係の番号）
+    Holds(usize, Term, Term),
     Not(Box<Form>),
     And(Vec<Form>),
     Or(Vec<Form>),
@@ -61,6 +64,8 @@ struct Claim {
     spaces: Vec<Option<String>>,
     /// ∼ のある集合
     related: Option<usize>,
+    /// 関係の名前と、両側の集合
+    rels: Vec<(String, usize, usize)>,
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -69,7 +74,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 全部の行で呼ばれるので、記号を見て先に帰る
-    let marked = ["単射", "全射", "∘", "@gauss(", "∼", "∈["].iter().any(|w| row.contains(w)) || row.contains("f(") && row.contains("@forall");
+    let marked = ["単射", "全射", "∘", "@gauss(", "∼", "∈[", ")∈", "反射", "対称", "推移", "同値関係", "順序"].iter().any(|w| row.contains(w)) || row.contains("f(") && row.contains("@forall") || read::infix(row) || row.contains(char::is_uppercase) && sheet.lines.iter().any(|l| ["反射的", "対称的", "推移的", "同値関係", "順序"].iter().any(|w| l.contains(w)));
     if !marked {
         return None;
     }

@@ -60,6 +60,20 @@ fn same(a: &Term, b: &Term) -> bool {
     zero(&sub(a.clone(), b.clone())) || zero(&add(vec![a.clone(), b.clone()]))
 }
 
+/// 絶対値と割り算のある文か（$d=\frac{|x-y|}{1+|x-y|}$ の三角不等式。代数の道は分母を払って長くなる）
+pub(super) fn quotient(f: &Formula) -> bool {
+    // 決めた関数 d(x, y) の中の絶対値も見る
+    let f = &super::induction::unfolded(f);
+    let Some((vars, body)) = opened(f) else { return false };
+    let (size, over) = (Cell::new(false), Cell::new(false));
+    let _ = body.rewrite_exprs(&|e| {
+        size.set(size.get() || matches!(e, Expr::Call(Func::Abs, _)));
+        over.set(over.get() || matches!(e, Expr::Bin(crate::parser::BinOp::Div, ..)));
+        None
+    });
+    vars.len() > 1 && size.get() && over.get()
+}
+
 /// 絶対値の 3 つの組に分けて、真と示せるか
 pub(super) fn shown(f: &Formula, params: &Params) -> bool {
     let f = &super::induction::unfolded(f);

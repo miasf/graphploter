@@ -99,8 +99,17 @@ const topologyWords = (latex: string) => latex.replace(/\\(?:text|textrm|mathrm)
 /** 1 点の集合の文 \{0\}\text{ は開集合} の波括弧は、小数部分でなく集合（計算エンジンの文） */
 export const singleSet = (text: string) => text.replace(/^\s*@fracpart\(([^()]*)\)(?=\s*(?:は|が)\s*(?:(?:開|閉)集合|コンパクト|連結|有界))/, '⦃$1⦄')
 
+/** 特性関数の等式の \mathbf 1_{A\cap B} は \chi_{A\cap B}（積分・和・期待値の行は、そのまま） */
+function indicators(latex: string): string {
+  if (!/\\math(?:bf|bb|bbm|ds)\s*\{?\s*1/.test(latex) || /\\(?:int|sum|lim|mu|operatorname|le|ge|mathbb\s*\{?E)(?![A-Za-z])|[EPVd]\s*[[(]/.test(latex)) return latex
+  const one = String.raw`\\math(?:bf|bb|bbm|ds)\s*(?:\{\s*1\s*\}|1)\s*_\s*`
+  const set = new RegExp(`${one}\\{([^{}]*(?:\\\\(?:cap|cup|setminus|triangle)(?![A-Za-z])|\\^\\s*c)[^{}]*)\\}`, 'g')
+  const read = latex.replace(set, '\\chi_{$1}')
+  return read === latex ? latex : read.replace(new RegExp(`${one}(?:\\{\\s*([A-Z])\\s*\\}|([A-Z]))`, 'g'), (_, a?: string, b?: string) => `\\chi_{${a ?? b}}`)
+}
+
 export function statementArrows(source: string): string {
-  const latex = topologyWords(source)
+  const latex = indicators(topologyWords(source))
   const quantified = /\\(?:forall|exists|nexists)(?![A-Za-z])/.test(latex)
   const arrows = /\\(?:to|(?:long)?rightarrow|(?:long)?leftrightarrow|equiv)(?![A-Za-z])/.test(latex)
   if (!quantified && !arrows) return latex

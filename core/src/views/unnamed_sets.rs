@@ -937,7 +937,11 @@ pub(crate) fn settles(line: &str, name: &str) -> bool {
             }
             .trim_start();
         }
-        (before.is_empty() || before.ends_with([',', ';'])) && rest.starts_with(['=', ':', '≔', '('])
+        // f(A) ⊂ f(B)・f(A) = f(B) は、f を決める行でない
+        let image = rest.strip_prefix('(').and_then(|r| r.split_once(')')).is_some_and(|(a, r)| {
+            a.trim().starts_with(|c: char| c.is_ascii_uppercase()) && (!r.contains('=') || r.contains(&format!("{base}(")))
+        });
+        !image && (before.is_empty() || before.ends_with([',', ';'])) && rest.starts_with(['=', ':', '≔', '('])
     })
 }
 
@@ -984,6 +988,12 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     // ∅ ⊂ A・A ⊂ A のほかの短い関係 A ⊂ B は、A の定義を待つ行か、条件の行
     if !r.busy && !matches!(found, Found::True) {
         return Ok(Shaped::No);
+    }
+    // 上線を補集合と読むと偽でも、直積の閉包の主張 $\overline{A\times B}=\overline A\times\overline B$ のことがある
+    if r.bar && r.pairs && matches!(found, Found::False(_)) {
+        let mut out = Scene::new("真か偽か、この方法では決められません".to_string());
+        out.note("上線を補集合と読むと成り立ちません。閉包と読む主張（直積の位相）は、調べられません。補集合なら Aᶜ と書いてください");
+        return Ok(Shaped::Scene(out));
     }
     // 補集合の記号が無くても、U・Ω は全体集合と読めば成り立つ文 |A∩B| ≥ |A|+|B|−|U|
     let mut whole_room = false;

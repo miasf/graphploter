@@ -607,3 +607,176 @@ abs(ℝ∖ℕ)= abs(ℝ)
 abs(ℚ×ℚ)= abs(ℚ)
 abs( {cal_P} (ℚ))= abs(ℚ)
 abs(ℂ)= abs(ℝ)
+A∪B∪C=A∪(B∪C)
+A∖B=A⇔A∩B=∅
+A∖B=B∖A⇔A=B
+A∪(A∩B)=A
+A∩(A∪B)=B
+@forall(A∈{cal_P} (X)) @forall(B∈{cal_P} (X)) X∖(A∪B)=(X∖A)∩(X∖B)
+(A∖B)∖C=A∖(B∪C)
+A∩B⊂C⇔A⊂B^(c)∪C
+{cal_P} (A)= {cal_P} (B)⇒A=B
+{cal_P} (A∖B)={cal_P} (A)∖{cal_P} (B)
+A⊂B∩C⇔A⊂B∧A⊂C
+A⊂B∪C⇔A⊂B∨A⊂C
+@bigcup(i; 1<=i<=n) A_(i)⊂B⇔ @forall(i) A_(i)∈ {cal_P} (B)
+x∉A∪B⇔x∉A∧x∉B
+(x,y)∈A×B⇔x∈A∧y∈B
+(x,y)∈A×B⇔x∈A∨y∈B
+{chi}_(A∩B)= {chi_A} {chi_B}
+{chi}_(A∪B)= {chi_A} + {chi_B}
+{chi}_(A∪B)= {chi_A} + {chi_B} - {chi_A} {chi_B}
+{chi}_(A^(c))=1- {chi_A}
+A∩B=∅ ; {chi}_(A∪B)= {chi_A} + {chi_B}
+B⊂A ; A∖(A∖B)=B
+A∖(A∖B)=B
+A⊂X ; X∖(X∖A)=A
+A⊂X ; B⊂X ; A∖B=A∩(X∖B)
+A⊂U ; B⊂U ; abs(A∩B)>= abs(A)+ abs(B)- abs(U)
+A,B⊂X ; X∖(A∩B)=(X∖A)∪(X∖B)
+conj(A×B) = conj(A) × conj(B)
+A は開集合 ∧B は開集合 ⇒A∩B は開集合
+A は開集合 ∧B は閉集合 ⇒A∖B は開集合
+A は開集合 ∧B は開集合 ⇒A∖B は開集合
+A は開集合 ⇔A^(c) は閉集合
+A は開集合 ⇔A^(°)=A
+A は閉集合 ⇔ conj(A) =A
+A は開集合 ⇒∂A∩A=∅
+A は開集合 ⇒ conj(A) ^(°)=A
+( conj(A) )^(°)=A
+A^(°)⊂A⊂ conj(A)
+U∩ conj(A) ⊂ @cl(U∩A)
+U は開集合 ⇒U∩ conj(A) ⊂ @cl(U∩A)
+U は開集合 ; U∩ conj(A) ⊂ @cl(U∩A)
+A は閉集合 ; B は閉集合 ; A∪B は閉集合
+A は閉集合 ; B⊂A ; conj(B) ⊂A
+A は開集合 ; A⊂B ; A⊂B^(°)
+A⊂B ; B は閉集合 ; A は閉集合
+R∘R⊂R⇔ @forall(x) @forall(y) @forall(z) (x,y)∈R∧(y,z)∈R⇒(x,z)∈R
+R=R^(-1)⇔ @forall(x) @forall(y) (x,y)∈R⇒(y,x)∈R
+@forall(x) @forall(y) (xRy⇒yRx)∧ @forall(x) @forall(y) @forall(z) (xRy∧yRz⇒xRz)⇒ @forall(x) xRx
+R∩R^(-1)=(R∩R^(-1))^(-1)
+f(A)∪f(B)=f(A∪B)
+f(A)∖f(B)⊂f(A∖B)
+f(A∖B)⊂f(A)∖f(B)
+f^(-1)(∅)=∅
+f(∅)=∅
+f:X→Y ; f(X)=Y⇔f は全射
+f:X→Y ; f^(-1)(Y)=X
+f:X→Y ; f(A)=∅⇔A=∅
+f:X→Y ; f^(-1)(B)=∅⇔B=∅
+f:X→Y ; f(A)∩B=f(A∩f^(-1)(B))
+f:X→Y ; f(f^(-1)(f(A)))=f(A)
+R は対称的 ∧R は推移的 ⇒R は反射的
+R は同値関係 ⇒R=R^(-1)
+R は同値関係 ⇒R∘R=R
+R は推移的 ⇒R∘R=R
+R は反射的 ⇒R⊂R∘R
+R は対称的 ⇔R=R^(-1)
+R は推移的 ⇔R∘R⊂R
+R は反対称的 ⇔ @forall(x) @forall(y) xRy∧yRx⇒x=y
+R は反射的 ⇔ @exists(x) xRx
+R は同値関係 ∧S は同値関係 ⇒R∩S は同値関係
+R は同値関係 ∧S は同値関係 ⇒R∪S は同値関係
+R は推移的 ⇒R^(-1) は推移的
+(x,y)∈R^(-1)⇔(y,x)∈R
+(x,z)∈S∘R⇔ @exists(y) (x,y)∈R∧(y,z)∈S
+(x,z)∈S∘R⇔ @exists(y) (x,y)∈S∧(y,z)∈R
+R は対称的 ; R は推移的 ; xRy⇒xRx
+R は反射的 ; R⊂R∘R
+R は順序関係 ⇒R∩R^(-1) は同値関係
+R は順序関係 ⇒R は対称的
+@forall(x) @exists(y) xRy∧R は対称的 ∧R は推移的 ⇒R は反射的
+( @forall(x) @exists(y) xRy)∧R は対称的 ∧R は推移的 ⇒R は反射的
+{chi}_(A△B)=( {chi_A} - {chi_B} )^(2)
+{chi}_(A△B)= {chi_A} - {chi_B}
+{chi}_(A∖B)= {chi_A} (1- {chi_B} )
+{chi_A} (x) {chi_B} (x)= {chi}_(A∩B)(x)
+A⊂B ; {chi_A} <= {chi_B}
+{chi_A} <= {chi_B}
+{chi}_(A∪B)= {chi_A} + {chi_B} - {chi}_(A∩B)
+{chi}_(A∪B∪C)=1-(1- {chi_A} )(1- {chi_B} )(1- {chi_C} )
+A は開集合 ; B は開集合 ; A∪B は開集合
+A は開集合 ; A∩∂A=∅
+A は閉集合 ; ∂A⊂A
+A は閉集合 ; A^(°)=A
+A は連結 ; A∪B=B
+A は開集合 ∧A は閉集合 ⇒∂A=∅
+∂A=∅⇒A は開集合
+A は閉集合 ⇒∂A=A
+A=(0,1) ; A は開集合
+A=⦃x∣x∈([0,1])⦄ ; B=(0,1) ; A∖B は開集合
+f:X→Y ; f^(-1)(f(X))=X
+g(∅)=∅
+f:X→Y ; f(X)=Y⇒f は単射
+xRy⇔x-y∈ℤ ; @forall(x) xRx
+xRy⇔x<y ; @forall(x) xRx
+xRy⇔x^(2)=y^(2) ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+xRy⇔ abs(x-y)<1 ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+A∩B=∅⇔A⊂B^(c)
+A∪B=U⇔A^(c)⊂B
+A∩B≠∅⇔ @exists(x) x∈A∧x∈B
+A≠∅⇔ @exists(x) x∈A
+A=∅⇔ @forall(x) x∉A
+A⊂B⇔A∖B=∅
+⦃x∣x∈A∧x∈B⦄=A∩B
+⦃x∣x∈A∨x∈B⦄=A∩B
+⦃x∣(x∈A)∧(x∉B)⦄=A∖B
+(A∪B)∩(A∪B^(c))=A
+(A∩B)∪(A^(c)∩B)=A
+@exists(x) x^(2)+1=0
+@forall(x) x^(2)+1>0
+¬( @forall(x) (x^(2)>0))⇔ @exists(x) x^(2)<=0
+@forall(x∈(0,∞)) @exists(y∈(0,∞)) y<x
+@exists(y∈(0,∞)) @forall(x∈(0,∞)) y<x
+@forall(x∈ℤ) @exists(y∈ℤ) x+y=0
+@forall(x∈ℕ) @exists(y∈ℕ) x+y=5
+@forall(n∈ℤ) 2∣n∨2∣n+1
+@exists(n∈ℕ) n^(2)+n+1=0
+a=b⇒a^(2)=b^(2)
+a^(2)=b^(2)⇒a=b
+ab=0⇒a=0
+a≠b⇒a^(2)≠b^(2)
+x≠1⇒x^(2)≠1
+¬p∨q⇔p⇒q
+p⇒q⇔q⇒p
+@cl(ℝ∖ℚ)=ℝ
+(ℝ∖ℤ)^(°)=ℝ∖ℤ
+∂((0,1)∪(1,2))=⦃0,1,2⦄
+∂((0,1)∪(1,2))=⦃0,2⦄
+⦃x∣x^(2)>1⦄ は開集合
+⦃x∣x^(2)>=1⦄ は連結
+∂⦃x+y>1⦄=⦃x+y=1⦄
+∂⦃x^(2)+y^(2)+z^(2)<4⦄=⦃x^(2)+y^(2)+z^(2)=4⦄
+S= ⦃(x,y)∣y>x⦄ ; conj(S)=⦃(x,y)∣y>=x⦄
+S= ⦃(x,y)∣x^(2)+y^(2)<1⦄ ; ∂S=⦃(x,y)∣x^(2)+y^(2)<=1⦄
+∂A∩A^(°)=∅
+A^(°)∪∂A=conj(A)
+∂(A∩B)⊂∂A∪∂B
+∂(A∩B)=∂A∩∂B
+d(x,y)= abs(x-y)+1 ; d(x,y)=d(y,x)
+d(x,y)= max ( abs(x-y),1) ; d(x,z)<=d(x,y)+d(y,z)
+d(x,y)= abs(x-y)^(3) ; d(x,z)<=d(x,y)+d(y,z)
+f(x)=3x-2 ; f(x_1)=f(x_2)⇒x_1=x_2
+f(x)=x^(3)+x ; x_1<x_2⇒f(x_1)<f(x_2)
+f(x)= sin x ; f(x_1)=f(x_2)⇒x_1=x_2
+f(x)=x^(2) ; f^(-1)(f(⦃1⦄))=⦃-1,1⦄
+f:X→Y ; g:Y→Z ; h:Z→W ; h∘(g∘f)=(h∘g)∘f
+f:X→Y ; g:Y→Z ; f は全射 ; g∘f は全射 ⇔g は全射
+f:X→Y ; g:Y→Z ; g∘f は全射 ⇔g は全射
+a∼b⇔a=b∨a=-b ; @forall(a) @forall(b) @forall(c) a∼b∧b∼c⇒a∼c
+a∼b⇔a+b=0 ; @forall(a) a∼a
+m∼n⇔2∣m+n ; @forall(m∈ℤ) @forall(n∈ℤ) m∼n⇒n∼m
+m∼n⇔3∣m+n ; @forall(m∈ℤ) m∼m
+mod((a)-(b),6)=0⇒mod((a)-(b),3)=0
+mod((a)-(b),3)=0⇒mod((a)-(b),6)=0
+abs(ℕ)= abs(2ℕ)
+abs(ℕ)+ abs(ℝ)= abs(ℝ)
+abs((0,1)∪ℕ)= abs(ℝ)
+abs(⦃1,2,3⦄)= abs(⦃4,5,6⦄)
+abs( {cal_P} (⦃1,2⦄))= abs(⦃1,2,3⦄)
+(A∪B)ᶜ=A^(c)∪B^(c) ; (A∩B)ᶜ=A^(c)∩B^(c)
+f:X→Y ; g:Y→Z ; g∘f が単射 ⇒g が単射 ; f が単射 ⇒g が単射
+f:X→Y ; g:Y→Z ; g∘f は全単射 ⇒¬(g∘f は全単射 )
+f:X→Y ; g:Y→Z ; f は全射 ∨g は全射 ⇒g∘f は全射
+R は対称的 ∨R は推移的 ⇒R は推移的

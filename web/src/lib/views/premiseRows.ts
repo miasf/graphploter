@@ -40,14 +40,19 @@ const equated = perText((source): readonly string[] | null => {
 
 /** 集合の名前と記号だけの文なら、その大文字の名前（1 文字の元 x∈A の小文字は数えない） */
 const setLetters = perText((source): readonly string[] | null => {
-  const s = tight(source).replace(/@interior|@cl|conj|[fgh](?:\^\(-1\))?(?=\()|\{cal_P\}|abs|(?<=[A-Z)])\^\(-1\)|∘|\{count\}|\^\((?:c|°)\)/g, ' ')
+  const s = tight(source).replace(/[はが](?:開|閉)集合|[はが](?:反射|対称|推移|反対称)的|[はが](?:同値|順序|半順序)(?:関係)?/g, ' =').replace(/\{chi\}_|\{chi_([A-Z])\}/g, ' $1').replace(/@interior|@cl|conj|[fgh](?:\^\(-1\))?(?=\()|\{cal_P\}|abs|(?<=[A-Z)])\^\(-1\)|∘|\{count\}|\^\((?:c|°)\)/g, ' ')
   if (!/[⊂⊆⊃⊇⊊⊋=≠<>∈∉]/.test(s) || !/^[A-Z\d_ (),a-z∪∩∖△ᶜ∅×∈∉⊆⊂⊈⊄⊇⊃⊊⊋=≠<>+\-⇒⇔∧∨¬∂°]+$/.test(s) || /[a-z]{2}|[A-Z]{2}|[a-z\d]\(|[A-Z]\(/.test(s)) return null
   const out = [...new Set(s.match(/[A-Z](?:_\d+)?/g) ?? [])]
   return out.length > 0 ? out : null
 })
 /** 集合の間の関係 1 つで、名前を決める行（C=A∪B）でない行 */
 const setPremise = perText((source): readonly string[] | null => {
+  // 言葉の条件「A は閉集合」
+  const said = /^([A-Z](?:_\d+)?)は(?!.*[⇒⇔∧∨=⊂])/.exec(tight(source))
+  if (said !== null) return [said[1]]
   const s = tight(source).replaceAll('^(-1)', '')
+  // 演算が 3 つ以上の行は、条件でなく、それだけで調べる主張（core の premises.rs の premise と同じ）
+  if ((s.match(/[∪∩∖△∘×∂°ᶜ]|\^\(c\)|conj|@cl|@interior/g) ?? []).length > 2) return null
   if (/abs|count|[<>+\-⇒⇔∧∨¬,]/.test(s) || (s.match(/[⊂⊆⊃⊇⊊⊋=≠∈∉]/g) ?? []).length !== 1 || (/^(?:[A-Z](?:_\d+)?|∅)=/.test(s) && !/^([A-Z])=.*\1(?![\w])/.test(s)) || (/[∈∉]/.test(s) && !/^[a-z][∈∉]/.test(s))) return null
   return setLetters(source)
 })
@@ -59,7 +64,7 @@ export const isPremiseRow = (source: string | null) => source !== null && !sourc
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[=<>≤≥≠⊂⊆⊃⊇⊊⊋∈∉∼]/.test(own)) return []
+  if (own === null || own.includes('\n') || !/[=<>≤≥≠⊂⊆⊃⊇⊊⊋∈∉∼はが]/.test(own)) return []
   let text = tight(own)
   const out: number[] = []
   if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))

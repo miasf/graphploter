@@ -218,6 +218,13 @@ fn outer(t: &[T], c: char) -> bool {
 
 fn atom(r: &mut Reader<Atom>, page: &mut Page, known: &dyn Fn(&str) -> bool, room: &dyn Fn(&str) -> bool) -> Option<F> {
     let mut a = page.set(r, known, room)?;
+    // 「A は開集合」は A = int A、「閉集合」は A = cl A
+    if let Some(T::Word(w @ ("開" | "閉"))) = r.peek().cloned() {
+        r.at += 1;
+        (page.marked, page.more) = (true, true);
+        let b = if w == "開" { page.interior(a.clone()) } else { page.closure(a.clone()) };
+        return Some(r.put(Atom::Same(a, b)));
+    }
     let mut out: Option<F> = None;
     while let Some(T::Sign(c @ ('=' | '≠' | '⊆' | '⊂' | '⊇' | '⊃' | '⊊' | '⊋' | '⊈' | '⊄'))) = r.peek().cloned() {
         r.at += 1;

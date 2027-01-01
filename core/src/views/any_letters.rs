@@ -52,20 +52,48 @@ fn declaration(line: &str) -> Option<(String, String, String)> {
 
 pub(crate) use premises::remember;
 
-/// 連続写像の文「$U$ は開集合 $\Rightarrow f^{-1}(U)$ は開集合」の答え（開集合の言葉を数直線の集合の言葉と読む段より先に聞く）
-pub(crate) fn smooth(line: &str, sheet: &crate::textbook::Sheet, notes: &mut Vec<String>) -> crate::textbook::Read {
-    let said_by = |l: &String| l.contains("連続");
-    if !line.contains('(') || !["開集合", "閉集合"].iter().any(|w| line.contains(w)) || !line.contains("連続") && !sheet.lines.iter().any(said_by) {
+/// 言葉の入った文の答え。集合の言葉を数直線の集合・決めた関数の言葉と読む段より先に聞く:
+/// 「$U$ は開集合 $\Rightarrow f^{-1}(U)$ は開集合」（$f$ は連続）・「$A$ は開集合 $\Leftrightarrow A^\circ=A$」・「$A$ は閉集合」の行の下の $\overline B\subset A$・$f(X)=Y\Leftrightarrow f$ は全射
+pub(crate) fn worded(line: &str, sheet: &crate::textbook::Sheet, notes: &mut Vec<String>) -> crate::textbook::Read {
+    let line = line.trim();
+    let open = |l: &str| l.contains("開集合") || l.contains("閉集合");
+    let onto = line.contains("射") && line.contains(['⇒', '⇔']) && line.contains('(');
+    if !onto && !open(line) && !sheet.lines.iter().any(|l| open(l)) || line.contains("@arrow") {
         return Ok(None);
     }
     let Some(t) = words::tokens(line) else { return Ok(None) };
     let declared: Vec<_> = sheet.lines.iter().filter_map(|l| declaration(l)).collect();
-    let said: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != line.trim()).filter_map(|l| match &words::tokens(l)?[..] {
-        [words::T::Name(n), words::T::Word("連続")] => Some(n.clone()),
-        _ => None,
-    }).collect();
-    let known = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().any(|l| declaration(l).is_none() && super::unnamed_sets::settles(l, n));
-    Ok(continuous::answer(&t, &known, &said, &declared).map(|found| {
+    let known = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().any(|l| l.trim() != line && declaration(l).is_none() && super::unnamed_sets::settles(l, n));
+    let above: Vec<&str> = sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line).collect();
+    let mut found = None;
+    if open(line) && line.contains('(') && (line.contains("連続") || above.iter().any(|l| l.contains("連続"))) {
+        let said: Vec<String> = above.iter().filter_map(|l| match &words::tokens(l)?[..] {
+            [words::T::Name(n), words::T::Word("連続")] => Some(n.clone()),
+            _ => None,
+        }).collect();
+        found = continuous::answer(&t, &known, &said, &declared);
+    }
+    if found.is_none() && onto {
+        found = maps::answer(&t, &maps::Given { known: &known, declared: declared.clone(), words: above.iter().filter_map(|l| word(l)).collect() });
+    }
+    // 開集合・閉集合の言葉と、上の行の条件
+    if found.is_none() && !line.contains("f(") {
+        let end = sheet.lines.iter().position(|l| l.trim() == line).unwrap_or(sheet.lines.len());
+        let rows: Vec<String> = sheet.lines[..end].iter().map(|l| l.trim().to_string()).collect();
+        let (text, count) = premises::worded(line, &rows, &|n| known(n));
+        if open(&text) {
+            let room = |n: &str| !known(n) && n == "X";
+            found = words::tokens(&text).and_then(|t| topology::answer(&t, &known, &room));
+            // 条件のつもりかもしれない短い行は、真のときだけ
+            if premises::short(line) || premises::single_word(line) {
+                found = found.filter(|f| f.truth == Some(true));
+            }
+            if let Some(f) = found.as_mut().filter(|_| count > 0) {
+                f.notes.insert(0, if count == 1 { "上の行を条件にしました".into() } else { format!("上の {count} 行を条件にしました") });
+            }
+        }
+    }
+    Ok(found.map(|found| {
         let kind = match found.truth {
             Some(true) => format!("成り立つ（真）。{}成り立ちます", found.every),
             Some(false) => "成り立たない（偽）".to_string(),

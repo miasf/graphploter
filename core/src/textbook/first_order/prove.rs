@@ -18,13 +18,50 @@ const DEEP: usize = 4;
 /// 否定を、等式・∼ のすぐ前まで入れた形
 fn inward(f: &Form, yes: bool) -> Form {
     match f {
-        Form::Equal(..) | Form::Related(..) => if yes { f.clone() } else { Form::Not(Box::new(f.clone())) },
+        Form::Equal(..) | Form::Related(..) | Form::Holds(..) => if yes { f.clone() } else { Form::Not(Box::new(f.clone())) },
         Form::Not(a) => inward(a, !yes),
         Form::And(v) | Form::Or(v) => {
             let inner = v.iter().map(|a| inward(a, yes)).collect();
-            if matches!(f, Form::And(_)) == yes { Form::And(inner) } else { Form::Or(inner) }
+            if matches!(f, Form::And(_)) == yes { Form::And(inner) } else { outward(inner) }
         }
         Form::Each(all, v, a) => Form::Each(*all == yes, *v, Box::new(inward(a, yes))),
+    }
+}
+
+/// $(\forall v\,\varphi)\lor\psi$ は $\forall v\,(\varphi\lor\psi)$（$\psi$ に $v$ が無いとき）。当てはめた後の場合分けが減る
+fn outward(list: Vec<Form>) -> Form {
+    for k in 0..list.len() {
+        if let Form::Each(true, v, body) = &list[k] {
+            if list.iter().enumerate().all(|(j, f)| j == k || !mentions(f, *v)) {
+                let (v, body) = (*v, (**body).clone());
+                let mut rest = list;
+                match body {
+                    Form::Or(inner) => {
+                        rest.remove(k);
+                        rest.extend(inner);
+                    }
+                    body => rest[k] = body,
+                }
+                return Form::Each(true, v, Box::new(outward(rest)));
+            }
+        }
+    }
+    Form::Or(list)
+}
+
+/// 変数 v が出てくるか（束縛の頭も）
+fn mentions(f: &Form, v: usize) -> bool {
+    fn of(t: &Term, v: usize) -> bool {
+        match t {
+            Term::Var(w) => *w == v,
+            Term::App(_, a) => of(a, v),
+        }
+    }
+    match f {
+        Form::Equal(a, b) | Form::Related(a, b) | Form::Holds(_, a, b) => of(a, v) || of(b, v),
+        Form::Not(a) => mentions(a, v),
+        Form::And(l) | Form::Or(l) => l.iter().any(|a| mentions(a, v)),
+        Form::Each(_, w, a) => *w == v || mentions(a, v),
     }
 }
 
@@ -39,6 +76,7 @@ fn put(f: &Form, v: usize, by: &Term) -> Form {
     match f {
         Form::Equal(a, b) => Form::Equal(swap(a, v, by), swap(b, v, by)),
         Form::Related(a, b) => Form::Related(swap(a, v, by), swap(b, v, by)),
+        Form::Holds(r, a, b) => Form::Holds(*r, swap(a, v, by), swap(b, v, by)),
         Form::Not(a) => Form::Not(Box::new(put(a, v, by))),
         Form::And(l) => Form::And(l.iter().map(|a| put(a, v, by)).collect()),
         Form::Or(l) => Form::Or(l.iter().map(|a| put(a, v, by)).collect()),
@@ -63,6 +101,9 @@ struct Facts {
     near: Vec<usize>,
     apart: Vec<(Term, Term)>,
     far: Vec<(Term, Term)>,
+    /// 関係が成り立つ組・成り立たない組
+    held: Vec<(usize, Term, Term)>,
+    missed: Vec<(usize, Term, Term)>,
 }
 
 impl Facts {
@@ -131,6 +172,14 @@ impl Facts {
                 });
                 split.then_some(false)
             }
+            Form::Holds(r, a, b) => {
+                let (x, y) = (self.add(a), self.add(b));
+                let hit = |list: &[(usize, Term, Term)]| list.iter().any(|(s, p, q)| {
+                    let at = |t: &Term| self.terms.iter().position(|s| s == t).map(|k| self.same[k]);
+                    s == r && at(p) == Some(self.same[x]) && at(q) == Some(self.same[y])
+                });
+                if hit(&self.held) { Some(true) } else { hit(&self.missed).then_some(false) }
+            }
             Form::Not(a) => self.truth(a).map(|t| !t),
             _ => None,
         }
@@ -147,7 +196,17 @@ impl Facts {
                 Facts::merge(&mut self.near, x, y);
                 self.close();
             }
+            Form::Holds(r, a, b) => {
+                self.add(a);
+                self.add(b);
+                self.held.push((*r, a.clone(), b.clone()));
+            }
             Form::Not(a) => match &**a {
+                Form::Holds(r, a, b) => {
+                    self.add(a);
+                    self.add(b);
+                    self.missed.push((*r, a.clone(), b.clone()));
+                }
                 Form::Equal(a, b) => {
                     self.add(a);
                     self.add(b);
@@ -163,7 +222,8 @@ impl Facts {
             _ => {}
         }
         let at = |t: &Term| self.terms.iter().position(|s| s == t).unwrap_or(0);
-        self.apart.iter().all(|(a, b)| self.same[at(a)] != self.same[at(b)]) && self.far.iter().all(|(a, b)| self.near[at(a)] != self.near[at(b)])
+        let clash = self.held.iter().any(|(r, a, b)| self.missed.iter().any(|(s, c, d)| r == s && self.same[at(a)] == self.same[at(c)] && self.same[at(b)] == self.same[at(d)]));
+        !clash && self.apart.iter().all(|(a, b)| self.same[at(a)] != self.same[at(b)]) && self.far.iter().all(|(a, b)| self.near[at(a)] != self.near[at(b)])
     }
 }
 
@@ -175,6 +235,8 @@ struct Branch {
     ors: Vec<Vec<Form>>,
     /// ∀ の文と、もう当てはめた項
     each: Vec<(usize, Form, Vec<Term>)>,
+    /// 前の場合分けの後に、もう当てはめたか（当てはめと場合分けを交互に）
+    filled: bool,
 }
 
 struct Search<'a> {
@@ -239,7 +301,8 @@ impl Search<'_> {
             if moved {
                 continue;
             }
-            if let Some(k) = (0..b.ors.len()).min_by_key(|k| b.ors[*k].len()) {
+            if let Some(k) = (0..b.ors.len()).min_by_key(|k| b.ors[*k].len()).filter(|_| b.filled) {
+                b.filled = false;
                 let v = b.ors.swap_remove(k);
                 for f in v {
                     let mut c = b.clone();
@@ -263,7 +326,9 @@ impl Search<'_> {
                     }
                 }
             }
-            if new.is_empty() {
+            // ∀x∀y… の内側の ∀ まで当てはめ終わってから、場合に分ける
+            b.filled = !new.iter().any(|f| matches!(f, Form::Each(true, ..)));
+            if new.is_empty() && b.ors.is_empty() {
                 return false;
             }
             b.todo = new;
@@ -281,5 +346,5 @@ pub(super) fn holds(claim: &Claim) -> bool {
     }
     let mut todo: Vec<Form> = claim.given.iter().map(|g| inward(g, true)).collect();
     todo.push(inward(&claim.goal, false));
-    search.closes(Branch { facts, todo, ors: Vec::new(), each: Vec::new() })
+    search.closes(Branch { facts, todo, ors: Vec::new(), each: Vec::new(), filled: false })
 }

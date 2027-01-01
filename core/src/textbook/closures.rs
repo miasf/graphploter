@@ -80,8 +80,7 @@ fn limits(e: &str, n: &str, sheet: &Sheet) -> Option<Vec<String>> {
         let (a, b) = (at(1 << 20)?, at(1 << 40)?);
         // ±∞ に行く部分列には、集まる点が無い
         if b.abs() > 1e3 && b.abs() > 1.5 * a.abs() {
-            let far = if b > 0.0 { "∞" } else { "-∞" };
-            (truth(&format!("@lim({m},∞) ({s})={far}"), sheet) == Some(true)).then_some(())?;
+            (truth(&format!("@lim({m},∞) (1/({s}))=0"), sheet) == Some(true)).then_some(())?;
             continue;
         }
         let l = fraction(b).filter(|_| (a - b).abs() < 1e-3).filter(|l| truth(&format!("@lim({m},∞) ({s})={l}"), sheet) == Some(true))?;

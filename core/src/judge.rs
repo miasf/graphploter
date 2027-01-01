@@ -1225,6 +1225,10 @@ fn as_written(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
             return Some((Answer::Known(true, Vec::new()), reached()));
         }
     }
+    if triangles::quotient(f) && crate::expand::isolated(|| triangles::shown(f, params)) {
+        crate::expand::add_note(THREE_LENGTHS);
+        return Some((Answer::Known(true, Vec::new()), reached()));
+    }
     let Some(found) = remembered(f, params) else {
         let (t, shown) = linear().or_else(|| whole_points::listed(f, params)).or_else(|| crate::expand::isolated(|| each::listed(f, params)))?;
         return Some((Answer::Known(t, shown), reached()));

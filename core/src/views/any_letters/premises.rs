@@ -15,6 +15,8 @@ use crate::scene::Scene;
 thread_local! {
     /// 定義を入れる前の、上の行の関係（番号つきの名前 $A_1\subset A_2$ のある一覧では、関係の行は定義の一覧に残らない）
     static ABOVE: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 言葉の条件の行「A は連結」の、文字と行
+    static SAID: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 定義を入れる前の一覧 `src` から、読む行より上の関係の行を覚える
@@ -22,6 +24,40 @@ pub(crate) fn remember(src: &str, rows: &[String]) {
     let own = rows.first().map(|r| r.trim()).unwrap_or_default();
     let found: Vec<String> = if src.contains(['⊂', '⊆', '⊃', '⊇', '∅', '=', '∈', '∉', '≠']) { src.lines().map(str::trim).take_while(|l| *l != own).map(spelt).filter(|l| premise(l)).collect() } else { Vec::new() };
     ABOVE.with(|a| *a.borrow_mut() = found);
+    // 有限集合の条件は、反例がいつも有限集合なので、数えない
+    let said = if src.contains('は') { src.lines().map(str::trim).take_while(|l| *l != own).filter(|l| !l.contains("有限")).filter_map(|l| Some((subject(l)?, l.to_string()))).collect() } else { Vec::new() };
+    SAID.with(|a| *a.borrow_mut() = said);
+}
+
+/// 「A は…」だけの行の、大文字の名前
+fn subject(line: &str) -> Option<String> {
+    let (head, tail) = line.split_once('は')?;
+    let head = spelt(head.trim());
+    (single(&head) && head != "∅" && !tail.contains(['⇒', '⇔', '∧', '∨', '=', '⊂'])).then_some(head)
+}
+
+/// 言葉だけの行「A は閉集合」か
+pub(super) fn single_word(line: &str) -> bool {
+    subject(line).is_some()
+}
+
+/// この行に、文字でつながる上の行の関係と「A は開集合」を条件として付けた文と、条件の数
+pub(super) fn worded(line: &str, rows: &[String], settled: &dyn Fn(&str) -> bool) -> (String, usize) {
+    let open = |l: &str| ["は開集合", "は閉集合"].iter().any(|w| l.contains(w)) && subject(l).is_some();
+    let rows: Vec<String> = rows.iter().map(|l| spelt(l)).filter(|l| (premise(l) || open(l)) && names(l).iter().all(|n| !settled(n))).collect();
+    let (given, _) = linked(&rows, names(line));
+    let count = given.len();
+    (if count == 0 { line.to_string() } else { format!("{}⇒({line})", given.iter().map(|g| format!("({g})")).collect::<Vec<_>>().join("∧")) }, count)
+}
+
+/// 文字でつながる行と、つながった文字の全部
+fn linked(rows: &[String], mut letters: Vec<String>) -> (Vec<&str>, Vec<String>) {
+    let mut used = vec![false; rows.len()];
+    while let Some(k) = (0..rows.len()).find(|&k| !used[k] && names(&rows[k]).iter().any(|n| letters.contains(n))) {
+        used[k] = true;
+        letters.extend(names(&rows[k]));
+    }
+    (rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r.as_str()).collect(), letters)
 }
 
 /// 集合の文に使う字だけの行か
@@ -89,8 +125,18 @@ fn single(t: &str) -> bool {
     t == "∅" || names(t).first().is_some_and(|n| n == &t.replace(['(', ')'], ""))
 }
 
-/// 条件になる行か。名前を決める行（$C=\dots$）・個数の式は違う
-fn premise(line: &str) -> bool {
+/// 集合の演算の数（∪・∩・∖・△・補集合・閉包など）
+fn operations(line: &str) -> usize {
+    line.matches(['∪', '∩', '∖', '△', '∘', '×', '∂', '°']).count() + ["ᶜ", "^(c)", "conj", "@cl", "@interior"].iter().map(|w| line.matches(w).count()).sum::<usize>()
+}
+
+/// 条件になる行か。名前を決める行（$C=\dots$）・個数の式は違う。
+///
+/// 演算が 3 つ以上の行は、条件でなく、それだけで調べる主張 $(A\cup B)^c=A^c\cup B^c$ のことが多い。成り立たない主張を条件にすると、次の行が誤って真になる
+pub(crate) fn premise(line: &str) -> bool {
+    if operations(line) > 2 {
+        return false;
+    }
     if !plain(line) || line.contains("abs") || line.contains("{count}") || line.replace("^(-1)", "").contains(['<', '>', '+', '-']) {
         return false;
     }
@@ -104,7 +150,7 @@ fn premise(line: &str) -> bool {
 }
 
 /// 条件のつもりかもしれない、短い関係か（$A\subset B$・$A\cap B=\emptyset$・$B=C$・$x\in A$）
-fn short(line: &str) -> bool {
+pub(super) fn short(line: &str) -> bool {
     match sides(line) {
         Some((l, '=' | '≠', r)) => single(l) && single(r) || r == "∅",
         Some((l, '∈' | '∉', r)) => l.len() == 1 && single(r),
@@ -122,8 +168,8 @@ pub(super) fn row(row: &Row) -> Result<Option<Shaped>, String> {
     let defs = crate::expand::current_defs();
     let lines = defs.views.lines();
     let end = lines.iter().position(|l| *l == s).unwrap_or(lines.len());
-    let settled = |n: &str| row.params.contains_key(n) || crate::expand::is_defined(n) || lines.iter().any(|l| *l != s && unnamed_sets::settles(l, n));
-    let mut letters = names(s);
+    let settled = |n: &str| row.params.contains_key(n) || crate::expand::is_defined(n) || lines.iter().any(|l| *l != s && (unnamed_sets::settles(l, n) || l.split_once('⇔').is_some_and(|(h, _)| h.trim_end().ends_with(&format!("∈{n}")))));
+    let letters = names(s);
     if letters.is_empty() || letters.iter().any(|n| settled(n)) {
         return Ok(None);
     }
@@ -133,15 +179,29 @@ pub(super) fn row(row: &Row) -> Result<Option<Shaped>, String> {
             spelt.push(l);
         }
     }
-    let rows: Vec<&str> = spelt.iter().map(String::as_str).filter(|l| premise(l) && names(l).iter().all(|n| !settled(n))).collect();
-    let mut used = vec![false; rows.len()];
-    while let Some(k) = (0..rows.len()).find(|&k| !used[k] && names(rows[k]).iter().any(|n| letters.contains(n))) {
-        used[k] = true;
-        letters.extend(names(rows[k]));
-    }
-    let given: Vec<&str> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| *r).collect();
+    let rows: Vec<String> = spelt.into_iter().filter(|l| premise(l) && names(l).iter().all(|n| !settled(n))).collect();
+    let (given, letters) = linked(&rows, letters);
+    // 使えない言葉の条件「A は連結」があれば、偽とは言わない
+    let unread = SAID.with(|a| a.borrow().iter().find(|(n, _)| letters.contains(n)).map(|r| r.1.clone()));
+    let alone = |row: &Row| -> Result<Option<String>, String> {
+        Ok(match super::free(row)? {
+            Shaped::Scene(s) => Some(s.kind),
+            _ => match unnamed_sets::row(&Row { draw: false, ..*row }) {
+                Ok(Shaped::Scene(s)) => Some(s.kind),
+                _ => None,
+            },
+        })
+    };
+    let unsure = |note: String| {
+        let mut out = Scene::new("真か偽か、この方法では決められません".to_string());
+        out.note(note);
+        Shaped::Scene(out)
+    };
     if given.is_empty() {
-        return Ok(None);
+        return match unread {
+            Some(l) if !short(s) && alone(row)?.is_some_and(|k| k.starts_with("成り立たない（偽）")) => Ok(Some(unsure(format!("上の行「{l}」の条件を使わなければ成り立ちません。この条件は、まだ使えません")))),
+            _ => Ok(None),
+        };
     }
     let text = format!("{}⇒({s})", given.iter().map(|g| format!("({g})")).collect::<Vec<_>>().join("∧"));
     let whole = Row { source: &text, draw: false, ..*row };
@@ -156,8 +216,12 @@ pub(super) fn row(row: &Row) -> Result<Option<Shaped>, String> {
     let told = scene.filter(|s| s.kind.starts_with("成り立つ（真）") || s.kind.starts_with("成り立たない（偽）"));
     Ok(match told {
         Some(mut scene) => {
-            if short(s) && !scene.kind.starts_with("成り立つ（真）") {
+            // 条件のつもりかもしれない行は、前から「偽」と答えるものだけ、条件を満たす反例に替える
+            if short(s) && !scene.kind.starts_with("成り立つ（真）") && !alone(row)?.is_some_and(|k| k.starts_with("成り立たない（偽）")) {
                 return Ok(None);
+            }
+            if let Some(l) = unread.filter(|_| !scene.kind.starts_with("成り立つ（真）")) {
+                return Ok(Some(unsure(format!("{count}。上の行「{l}」の条件は、まだ使えません"))));
             }
             scene.notes.insert(0, count);
             Some(Shaped::Scene(scene))
@@ -165,18 +229,7 @@ pub(super) fn row(row: &Row) -> Result<Option<Shaped>, String> {
         None if short(s) => None,
         // 条件を見ない答えが「偽」なら、それは言わない
         None => {
-            let alone = match super::free(row)? {
-                Shaped::Scene(s) => Some(s.kind),
-                _ => match unnamed_sets::row(&Row { draw: false, ..*row }) {
-                    Ok(Shaped::Scene(s)) => Some(s.kind),
-                    _ => None,
-                },
-            };
-            alone.filter(|k| k.starts_with("成り立たない（偽）")).map(|_| {
-                let mut out = Scene::new("真か偽か、この方法では決められません".to_string());
-                out.note(count);
-                Shaped::Scene(out)
-            })
+            alone(row)?.filter(|k| k.starts_with("成り立たない（偽）")).map(|_| unsure(count))
         }
     })
 }

@@ -1538,7 +1538,9 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
 /// ∀ を書かない公式 $\gcd(a,b)\operatorname{lcm}(a,b)=ab$・$a^2+b^2\ge2ab$ は、今までの読みで答えが出なければ、「どの値でも」の文で（`judge/unsaid.rs`）
 fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, String>) -> Result<Plot, String> {
     let kind = read.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
-    let open = read.is_err() || kind.contains("決められません") || kind.contains("組の値では成り立つ");
+    // 座標の無い ab=0 ⇒ a=0 を、領域の式と読んだもの
+    let region = kind.starts_with("不等式の領域") && source.contains(['⇒', '⇔']) && crate::generic::Scan::new(source).is_some_and(|s| s.names().iter().all(|n| n.len() == 1 && !matches!(n.as_str(), "x" | "y" | "z" | "w" | "t" | "u" | "v") && !params.contains_key(n)));
+    let open = read.is_err() || region || kind.contains("決められません") || kind.contains("組の値では成り立つ");
     let wrong = kind.starts_with("成り立たない（偽）");
     if !open && !wrong {
         return read;

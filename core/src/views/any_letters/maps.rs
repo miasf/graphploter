@@ -570,7 +570,7 @@ fn told(t: &[T], given: &Given, rooms: bool) -> Option<Found> {
         return None;
     }
     // f(A) = g(B) のような、集合の文字だけの写像の値は、像と決まらない
-    if page.sets.is_empty() && given.declared.is_empty() {
+    if page.sets.is_empty() && given.declared.is_empty() && !t.contains(&T::Sign('∅')) {
         return None;
     }
     // B = f(A) は、B を決める行

@@ -10,6 +10,8 @@ enum T {
     Space(String),
     /// 全単射は 2 つの言葉
     Word(bool, bool),
+    /// 関係の性質: 反射・対称・推移・反対称
+    Trait([bool; 4]),
     /// `@forall(`・`@exists(`・`@unique(`（開く括弧まで）
     Quant(char),
     /// `@gauss(`・`[`
@@ -31,6 +33,9 @@ fn tokens(text: &str) -> Option<Vec<T>> {
         for (word, t) in [
             ("は単射", T::Word(true, false)), ("が単射", T::Word(true, false)), ("は全射", T::Word(false, true)), ("が全射", T::Word(false, true)),
             ("は全単射", T::Word(true, true)), ("が全単射", T::Word(true, true)), ("@forall(", T::Quant('∀')), ("@exists(", T::Quant('∃')), ("@unique(", T::Quant('!')),
+            ("は反射的", T::Trait([true, false, false, false])), ("は対称的", T::Trait([false, true, false, false])), ("は推移的", T::Trait([false, false, true, false])), ("は反対称的", T::Trait([false, false, false, true])),
+            ("が反射的", T::Trait([true, false, false, false])), ("が対称的", T::Trait([false, true, false, false])), ("が推移的", T::Trait([false, false, true, false])), ("が反対称的", T::Trait([false, false, false, true])),
+            ("は同値関係", T::Trait([true, true, true, false])), ("は半順序関係", T::Trait([true, false, true, true])), ("は順序関係", T::Trait([true, false, true, true])), ("は半順序", T::Trait([true, false, true, true])),
             ("@gauss(", T::Class(')')), ("[", T::Class(']')), ("^(-1)", T::Inverse), ("{id}", T::Same),
         ] {
             if let Some(r) = rest.strip_prefix(word) {
@@ -52,6 +57,13 @@ fn tokens(text: &str) -> Option<Vec<T>> {
                 (rest[1..end].to_string(), &rest[end + 1..])
             } else {
                 let run = rest.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(rest.len());
+                // xRy は (x, y) ∈ R
+                let b = rest.as_bytes();
+                if run == 3 && b[0].is_ascii_lowercase() && b[1].is_ascii_uppercase() && b[2].is_ascii_lowercase() && !rest[run..].starts_with(['_', '(']) {
+                    out.extend([T::Name(rest[..1].into()), T::Space(rest[1..2].into()), T::Name(rest[2..3].into())]);
+                    rest = &rest[3..];
+                    continue;
+                }
                 // ab のような並びは、積
                 (run == 1 || GREEK.contains(&&rest[..run])).then_some(())?;
                 (rest[..run].to_string(), &rest[run..])
@@ -76,7 +88,7 @@ fn tokens(text: &str) -> Option<Vec<T>> {
             rest = after;
             continue;
         }
-        "()∘=≠∼∈∩∅∧∨¬⇒⇐⇔,]".contains(c).then_some(())?;
+        "()∘=≠∼∈∉∩∪⊂⊆⊃⊇∅∧∨¬⇒⇐⇔,]".contains(c).then_some(())?;
         out.push(T::Sign(c));
         rest = &rest[c.len_utf8()..];
     }
@@ -108,6 +120,41 @@ struct Reader<'a> {
     axioms: Vec<Form>,
     related: Option<usize>,
     classes: bool,
+    rels: Vec<(String, usize, usize)>,
+    /// 大文字を関係と読むか（(x,y)∈R・xRy・「R は推移的」がある）
+    relational: bool,
+}
+
+/// 関係の式
+#[derive(Clone)]
+enum Rex {
+    Base(usize),
+    Turn(Box<Rex>),
+    /// S∘R（左が後）
+    After(Box<Rex>, Box<Rex>),
+    Any(Vec<Rex>),
+    All(Vec<Rex>),
+}
+
+/// 大文字を挟む $xRy$ があるか
+pub(super) fn infix(row: &str) -> bool {
+    let b = row.as_bytes();
+    let letter = |k: Option<&u8>| k.is_some_and(u8::is_ascii_alphabetic);
+    (0..b.len().saturating_sub(2)).any(|k| b[k].is_ascii_lowercase() && b[k + 1].is_ascii_uppercase() && b[k + 2].is_ascii_lowercase() && !letter(b.get(k + 3)) && (k == 0 || !letter(b.get(k - 1))))
+}
+
+/// 関係 `n` を条件で決める行 $xRy\Leftrightarrow\dots$・$(x,y)\in R\Leftrightarrow\dots$ か
+pub(in crate::textbook) fn stated(line: &str, n: &str) -> bool {
+    let Some((head, _)) = line.split_once('⇔') else { return false };
+    let head: String = head.chars().filter(|c| !c.is_whitespace() && *c != ':').collect();
+    let b = head.as_bytes();
+    let between = b.len() == n.len() + 2 && head[1..].starts_with(n) && b[0].is_ascii_lowercase() && b[b.len() - 1].is_ascii_lowercase();
+    between || head.strip_suffix(n).is_some_and(|h| h.ends_with('∈'))
+}
+
+/// 関係と読む印があるか
+fn relational(t: &[T]) -> bool {
+    t.windows(3).any(|w| matches!(w, [T::Name(_), T::Space(_), T::Name(_)] | [T::Sign(')'), T::Sign('∈' | '∉'), T::Space(_) | T::Sign('(')])) || t.windows(2).any(|w| matches!(w, [T::Space(_), T::Trait(_)]))
 }
 
 impl Reader<'_> {
@@ -293,7 +340,175 @@ impl Reader<'_> {
         Form::Each(true, v, Box::new(iff(x, y)))
     }
 
+    fn relation(&mut self, n: &str) -> Option<usize> {
+        if let Some(k) = self.rels.iter().position(|r| r.0 == n) {
+            return Some(k);
+        }
+        if self.named.iter().any(|s| s.0 == n) || self.known(n) || self.sheet.lines.iter().any(|l| l.trim() != self.row && stated(l, n)) {
+            return None;
+        }
+        // 1 つの集合の上の関係とは限らない（S∘R の途中の集合）
+        let (a, b) = (self.space(), self.space());
+        self.rels.push((n.into(), a, b));
+        Some(self.rels.len() - 1)
+    }
+
+    fn rex_unit(&mut self) -> Option<Rex> {
+        let mut out = match self.t.get(self.at)?.clone() {
+            T::Space(n) => {
+                self.at += 1;
+                Rex::Base(self.relation(&n)?)
+            }
+            T::Sign('(') => {
+                self.at += 1;
+                let r = self.rex()?;
+                self.sign(')')?;
+                r
+            }
+            _ => return None,
+        };
+        while self.t.get(self.at) == Some(&T::Inverse) {
+            self.at += 1;
+            out = Rex::Turn(Box::new(out));
+        }
+        Some(out)
+    }
+
+    fn rex(&mut self) -> Option<Rex> {
+        let first = self.rex_unit()?;
+        let Some(T::Sign(c @ ('∘' | '∪' | '∩'))) = self.t.get(self.at).cloned() else { return Some(first) };
+        let mut all = vec![first];
+        while self.sign(c).is_some() {
+            all.push(self.rex_unit()?);
+        }
+        // 違う演算を並べた式は、順が決まらない
+        if matches!(self.t.get(self.at), Some(T::Sign('∘' | '∪' | '∩'))) {
+            return None;
+        }
+        Some(match c {
+            '∪' => Rex::Any(all),
+            '∩' => Rex::All(all),
+            _ => all.into_iter().reduce(|s, r| Rex::After(Box::new(s), Box::new(r)))?,
+        })
+    }
+
+    /// 関係の式の、両側の集合
+    fn ends(&mut self, r: &Rex) -> (usize, usize) {
+        match r {
+            Rex::Base(k) => (self.rels[*k].1, self.rels[*k].2),
+            Rex::Turn(r) => {
+                let (a, b) = self.ends(r);
+                (b, a)
+            }
+            Rex::After(s, r) => {
+                let ((a, b), (c, d)) = (self.ends(r), self.ends(s));
+                self.join(b, c);
+                (a, d)
+            }
+            Rex::Any(v) | Rex::All(v) => {
+                let all: Vec<(usize, usize)> = v.iter().map(|r| self.ends(r)).collect();
+                for w in all.windows(2) {
+                    self.join(w[0].0, w[1].0);
+                    self.join(w[0].1, w[1].1);
+                }
+                all[0]
+            }
+        }
+    }
+
+    /// $(a,b)$ が関係の式に入る文
+    fn linked(&mut self, r: &Rex, a: &Term, b: &Term) -> Form {
+        match r {
+            Rex::Base(k) => Form::Holds(*k, a.clone(), b.clone()),
+            Rex::Turn(r) => self.linked(r, b, a),
+            Rex::After(s, r) => {
+                let (_, middle) = self.ends(r);
+                let q = self.var(middle);
+                let both = vec![self.linked(r, a, &Term::Var(q)), self.linked(s, &Term::Var(q), b)];
+                Form::Each(false, q, Box::new(Form::And(both)))
+            }
+            Rex::Any(v) => Form::Or(v.iter().map(|r| self.linked(r, a, b)).collect()),
+            Rex::All(v) => Form::And(v.iter().map(|r| self.linked(r, a, b)).collect()),
+        }
+    }
+
+    /// 関係の文: (x,y)∈R・xRy・「R は推移的」・R∘R ⊂ R
+    fn about_relations(&mut self) -> Option<Form> {
+        if let Some(f) = self.attempt(|r| {
+            let pair = r.sign('(').is_some();
+            let a = r.term()?;
+            if !pair {
+                let T::Space(n) = r.t.get(r.at)?.clone() else { return None };
+                r.at += 1;
+                let b = r.term()?;
+                let k = r.relation(&n)?;
+                let (x, y) = (r.rels[k].1, r.rels[k].2);
+                r.join(r.sort(&a), x);
+                r.join(r.sort(&b), y);
+                return Some(Form::Holds(k, a, b));
+            }
+            r.sign(',')?;
+            let b = r.term()?;
+            r.sign(')')?;
+            let Some(T::Sign(c @ ('∈' | '∉'))) = r.t.get(r.at).cloned() else { return None };
+            r.at += 1;
+            let rex = r.rex()?;
+            let (x, y) = r.ends(&rex);
+            r.join(r.sort(&a), x);
+            r.join(r.sort(&b), y);
+            let f = r.linked(&rex, &a, &b);
+            Some(if c == '∉' { not(f) } else { f })
+        }) {
+            return Some(f);
+        }
+        let left = self.rex()?;
+        if let Some(T::Trait([reflexive, symmetric, transitive, anti])) = self.t.get(self.at).cloned() {
+            self.at += 1;
+            let (x, y) = self.ends(&left);
+            self.join(x, y);
+            let v: Vec<usize> = (0..8).map(|_| self.var(x)).collect();
+            let t = |k: usize| Term::Var(v[k]);
+            let each = |k: usize, f: Form| Form::Each(true, v[k], Box::new(f));
+            let mut all = Vec::new();
+            if reflexive {
+                all.push(each(0, self.linked(&left, &t(0), &t(0))));
+            }
+            if symmetric {
+                all.push(each(1, each(2, then(self.linked(&left, &t(1), &t(2)), self.linked(&left, &t(2), &t(1))))));
+            }
+            if transitive {
+                let both = Form::And(vec![self.linked(&left, &t(3), &t(4)), self.linked(&left, &t(4), &t(5))]);
+                all.push(each(3, each(4, each(5, then(both, self.linked(&left, &t(3), &t(5)))))));
+            }
+            if anti {
+                let both = Form::And(vec![self.linked(&left, &t(6), &t(7)), self.linked(&left, &t(7), &t(6))]);
+                all.push(each(6, each(7, then(both, Form::Equal(t(6), t(7))))));
+            }
+            return Some(if all.len() == 1 { all.pop()? } else { Form::And(all) });
+        }
+        let Some(T::Sign(c @ ('=' | '≠' | '⊂' | '⊆' | '⊃' | '⊇'))) = self.t.get(self.at).cloned() else { return None };
+        self.at += 1;
+        let right = self.rex()?;
+        let ((a, b), (c1, d1)) = (self.ends(&left), self.ends(&right));
+        self.join(a, c1);
+        self.join(b, d1);
+        let (x, y) = (self.var(a), self.var(b));
+        let (l, r) = (self.linked(&left, &Term::Var(x), &Term::Var(y)), self.linked(&right, &Term::Var(x), &Term::Var(y)));
+        let body = match c {
+            '⊂' | '⊆' => then(l, r),
+            '⊃' | '⊇' => then(r, l),
+            _ => iff(l, r),
+        };
+        let all = Form::Each(true, x, Box::new(Form::Each(true, y, Box::new(body))));
+        Some(if c == '≠' { not(all) } else { all })
+    }
+
     fn atom(&mut self) -> Option<Form> {
+        if self.relational {
+            if let Some(f) = self.attempt(Self::about_relations) {
+                return Some(f);
+            }
+        }
         let yes = |f: Form, c: char| if c == '≠' { not(f) } else { f };
         if let Some(f) = self.attempt(|r| {
             let a = r.class()?;
@@ -529,10 +744,15 @@ fn declaration(line: &str) -> Option<(String, String, String)> {
     Some((f.clone(), x.trim().into(), y.trim().into()))
 }
 
+/// 上の行「R は推移的」などで、関係と分かる大文字があるか
+fn spoken(t: &[T], others: &[&str]) -> bool {
+    others.iter().filter(|l| l.contains('的') || l.contains("関係") || l.contains("順序")).filter_map(|l| tokens(l)).any(|l| relational(&l) && l.iter().any(|n| matches!(n, T::Space(_)) && t.contains(n)))
+}
+
 pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
     let t = tokens(row)?;
     let logic = t.iter().any(|t| matches!(t, T::Quant(_) | T::Sign('⇒' | '⇔' | '⇐' | '∧' | '∨' | '¬')));
-    let words = t.iter().any(|t| matches!(t, T::Word(..) | T::Same | T::Inverse | T::Class(_) | T::Sign('∘')));
+    let words = t.iter().any(|t| matches!(t, T::Word(..) | T::Same | T::Inverse | T::Class(_) | T::Sign('∘') | T::Trait(_))) || relational(&t) || t.iter().any(|t| matches!(t, T::Space(_))) && sheet.lines.iter().any(|l| l.contains('的') || l.contains("関係"));
     // $h=g\circ f$ は h の定義
     if !logic && matches!(t[..], [T::Name(_), T::Sign('='), ..]) && !t.contains(&T::Same) {
         return None;
@@ -546,7 +766,7 @@ pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
     if t.contains(&T::Sign('∼')) && !equivalence && !t.iter().any(|t| matches!(t, T::Class(_))) {
         return None;
     }
-    let mut r = Reader { t: Vec::new(), at: 0, sheet, row, up: Vec::new(), named: Vec::new(), vars: Vec::new(), scope: Vec::new(), free: Vec::new(), maps: Vec::new(), axioms: Vec::new(), related: None, classes: false };
+    let mut r = Reader { t: Vec::new(), at: 0, sheet, row, up: Vec::new(), named: Vec::new(), vars: Vec::new(), scope: Vec::new(), free: Vec::new(), maps: Vec::new(), axioms: Vec::new(), related: None, classes: false, rels: Vec::new(), relational: relational(&t) || spoken(&t, &others) };
     for l in &others {
         let Some((f, x, y)) = declaration(l) else { continue };
         if !t.contains(&T::Name(f.clone())) || r.maps.iter().any(|m| m.0 == f) {
@@ -585,15 +805,28 @@ pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
             t = before;
         }
     }
+    let named: Vec<T> = t.iter().filter(|t| matches!(t, T::Name(_))).cloned().collect();
     let goal = r.whole(t)?;
-    (!r.maps.is_empty() || r.related.is_some()).then_some(())?;
+    (!r.maps.is_empty() || r.related.is_some() || !r.rels.is_empty()).then_some(())?;
     let mut given = Vec::new();
     let mut count = linked;
     for l in sheet.lines[..end].iter().map(|l| l.trim()) {
         let Some(t) = tokens(l) else { continue };
-        let shared = t.iter().any(|t| matches!(t, T::Name(n) if r.maps.iter().any(|m| m.0 == *n)));
+        let shared = t.iter().any(|t| matches!(t, T::Name(n) if r.maps.iter().any(|m| m.0 == *n)) || matches!(t, T::Space(n) if r.rels.iter().any(|m| m.0 == *n)));
         if !shared || matches!(t[..], [T::Name(_), T::Sign('='), ..]) && !t.contains(&T::Same) {
             continue;
+        }
+        // 条件にするのは、性質「f は単射」「R は推移的」と、短い等式 g∘f=id・R∘R ⊂ R だけ。「ならば」の主張は、成り立つとは限らない
+        let plain = !t.iter().any(|t| matches!(t, T::Quant(_) | T::Sign('⇒' | '⇔' | '⇐' | '∧' | '∨' | '¬')));
+        let said = matches!(t.last(), Some(T::Word(..) | T::Trait(_)));
+        let inverses = t.iter().filter(|t| matches!(t, T::Inverse)).count();
+        if !plain || !said && !t.contains(&T::Same) && inverses + t.iter().filter(|t| matches!(t, T::Sign('∘' | '∪' | '∩'))).count() > 2 {
+            continue;
+        }
+        // この行と同じ文字の条件 f(a)=b・xRy は、「どの a でも」の条件でない
+        let own = t.iter().any(|t| matches!(t, T::Name(n) if named.contains(&T::Name(n.clone())) && !r.maps.iter().any(|m| m.0 == *n)));
+        if own {
+            return None;
         }
         let mut next = r.clone();
         if let Some(f) = next.whole(t) {
@@ -615,6 +848,7 @@ pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
     let maps: Vec<(String, usize, usize)> = r.maps.iter().map(|(n, a, b)| (crate::expand::pretty_name(n), place(*a, &r), place(*b, &r))).collect();
     let vars: Vec<usize> = r.vars.iter().map(|v| place(*v, &r)).collect();
     let related = r.related.map(|s| place(s, &r));
+    let rels: Vec<(String, usize, usize)> = r.rels.iter().map(|(n, a, b)| (n.clone(), place(*a, &r), place(*b, &r))).collect();
     let named: Vec<(String, usize)> = r.named.iter().map(|(n, s)| (n.clone(), place(*s, &r))).collect();
     let spaces: Vec<Option<String>> = (0..roots.len()).map(|k| {
         let v: Vec<&str> = named.iter().filter(|n| n.1 == k).map(|n| n.0.as_str()).collect();
@@ -632,12 +866,16 @@ pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
     if related.is_some() && !equivalence {
         notes.push("∼ は同値関係、[a] は a の同値類 {x ∣ x ∼ a} と読みました".into());
     }
+    if !rels.is_empty() {
+        notes.push(format!("{} は、どの関係でもよい文字と読みました", rels.iter().map(|r| r.0.as_str()).collect::<Vec<_>>().join("・")));
+    }
     let every = match (plain.is_empty(), related.is_some()) {
+        _ if !rels.is_empty() => format!("どの関係 {} でも", rels.iter().map(|r| r.0.as_str()).collect::<Vec<_>>().join(", ")),
         (false, _) => format!("どの{}写像 {} でも", if inverted.is_empty() { "" } else { "全単射の" }, plain.join(", ")),
         (true, true) => "どの同値関係 ∼ でも".to_string(),
         _ => String::new(),
     };
-    Some(Made { claim: Claim { given, goal, vars, maps, spaces, related }, short: !logic && !t_busy(row) || !words, notes, every })
+    Some(Made { claim: Claim { given, goal, vars, maps, spaces, related, rels }, short: !logic && !t_busy(row) || !words, notes, every })
 }
 
 /// 両側とも合成・逆のある等式は、条件のつもりでない公式

@@ -17,6 +17,8 @@ struct World<'a> {
     maps: Vec<Vec<usize>>,
     /// ∼ の、元ごとの類の番号
     class: Vec<usize>,
+    /// 関係ごとの表（左の元 × 右の元の桁）
+    rels: Vec<u32>,
     at: Vec<usize>,
 }
 
@@ -32,6 +34,7 @@ impl World<'_> {
         match f {
             Form::Equal(a, b) => self.value(a) == self.value(b),
             Form::Related(a, b) => self.class[self.value(a)] == self.class[self.value(b)],
+            Form::Holds(r, a, b) => self.rels[*r] >> (self.value(a) * self.size[self.claim.rels[*r].2] + self.value(b)) & 1 == 1,
             Form::Not(a) => !self.holds(a),
             Form::And(v) => v.iter().all(|a| self.holds(a)),
             Form::Or(v) => v.iter().any(|a| self.holds(a)),
@@ -60,6 +63,15 @@ impl World<'_> {
             let n = self.size[s];
             let classes: Vec<String> = (0..n).filter(|k| self.class[*k] == *k).map(|k| format!("{{{}}}", (0..n).filter(|j| self.class[*j] == k).map(|j| (j + 1).to_string()).collect::<Vec<_>>().join(", "))).collect();
             out.push(format!("∼ の類が {}", classes.join("・")));
+        }
+        for (k, (name, _, to)) in claim.rels.iter().enumerate() {
+            let pairs: Vec<String> = (0..32).filter(|j| self.rels[k] >> j & 1 == 1).map(|j| format!("({}, {})", j / self.size[*to] + 1, j % self.size[*to] + 1)).collect();
+            out.push(if pairs.is_empty() { format!("{name} = ∅") } else { format!("{name} = {{{}}}", pairs.join(", ")) });
+        }
+        if out.is_empty() {
+            out.push(format!("集合 {} の上", set(self.size.first().copied().unwrap_or(1))));
+        } else if !claim.rels.is_empty() && claim.spaces.iter().all(Option::is_none) && claim.spaces.len() == 1 {
+            out.insert(0, format!("集合 {} の上の関係", set(self.size[0])));
         }
         for (k, (name, from, to)) in claim.maps.iter().enumerate() {
             if name.ends_with("⁻¹") {
@@ -108,7 +120,7 @@ pub(super) fn counter(claim: &Claim) -> Option<String> {
     for size in sizes {
         let cells: Vec<(usize, usize)> = claim.maps.iter().enumerate().filter(|(k, _)| inverse_of(claim, *k).is_none()).flat_map(|(k, (_, from, _))| (0..size[*from]).map(move |x| (k, x))).collect();
         let most = |k: usize| size[claim.maps[cells[k].0].2];
-        let ways = (0..cells.len()).fold(1u64, |w, k| w.saturating_mul(most(k) as u64)).saturating_mul(claim.related.map_or(1, |s| [1, 2, 5][size[s] - 1]));
+        let ways = (0..cells.len()).fold(1u64, |w, k| w.saturating_mul(most(k) as u64)).saturating_mul(claim.related.map_or(1, |s| [1, 2, 5][size[s] - 1])).saturating_mul(claim.rels.iter().fold(1u64, |w, (_, a, b)| w.saturating_mul(1 << (size[*a] * size[*b]))));
         if ways > left {
             continue;
         }
@@ -117,7 +129,7 @@ pub(super) fn counter(claim: &Claim) -> Option<String> {
         let mut class = vec![0; wide];
         loop {
             if classes(&class) {
-                let mut w = World { claim, size: size.clone(), maps: claim.maps.iter().map(|m| vec![0; size[m.1]]).collect(), class: class.clone(), at: vec![0; claim.vars.len()] };
+                let mut w = World { claim, size: size.clone(), maps: claim.maps.iter().map(|m| vec![0; size[m.1]]).collect(), class: class.clone(), rels: vec![0; claim.rels.len()], at: vec![0; claim.vars.len()] };
                 let mut all = vec![0; cells.len()];
                 loop {
                     cells.iter().zip(&all).for_each(|((f, x), y)| w.maps[*f][*x] = *y);
@@ -128,8 +140,23 @@ pub(super) fn counter(claim: &Claim) -> Option<String> {
                         w.maps[k] = back.into_iter().map(|x| x.unwrap_or(0)).collect();
                         fine
                     });
-                    if onto && w.breaks() {
-                        return Some(w.told());
+                    loop {
+                        if onto && w.breaks() {
+                            return Some(w.told());
+                        }
+                        // 次の関係の組
+                        let more = (0..claim.rels.len()).any(|r| {
+                            w.rels[r] += 1;
+                            let wide = size[claim.rels[r].1] * size[claim.rels[r].2];
+                            let over = w.rels[r] >> wide == 1;
+                            if over {
+                                w.rels[r] = 0;
+                            }
+                            !over
+                        });
+                        if !more {
+                            break;
+                        }
                     }
                     if !next(&mut all, most) {
                         break;
