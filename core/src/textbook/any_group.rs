@@ -582,6 +582,11 @@ fn said(line: &str) -> Option<(String, &str)> {
     ["群", "有限群", "アーベル群", "可換群", "有限アーベル群", "巡回群"].contains(&word).then(|| (n.trim().trim_matches(['{', '}', '$']).to_string(), word))
 }
 
+/// 反例を探す小さい群
+pub(super) fn small_groups() -> Vec<std::rc::Rc<crate::groups::table::Group>> {
+    search::groups(false)
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
@@ -606,6 +611,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         (c.rels == [Rel::Eq] && a == q && b == p && a != b && [x, y].iter().all(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()))).then(|| [x.clone(), y.clone()])
     };
     let implied: Vec<String> = if group.is_none() { above.iter().filter_map(|l| swap(l)).flatten().collect() } else { Vec::new() };
+    // 演算の記号 ⋆ の法則の行は、演算表の道（algebra.rs）
+    let other = |l: &str| l.contains(['⋆', '∗', '•', '⊕', '⊙']);
+    if other(t) || group.is_none() && above.iter().any(|l| other(l)) {
+        return None;
+    }
     let group = group.or_else(|| (!implied.is_empty()).then(|| "G".to_string()))?;
     let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != t).any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with(['=', '(', '≤', '⊆'])));
     if decided(&group) {
@@ -630,6 +640,15 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if let Some((names, set)) = members(t) {
         return (set == group).then(|| answer(Answer { kind: format!("{} は、群 {group} の元です（{group} は、どの群でもと読みます）", names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、")), latex: String::new() }));
     }
+    // f(ab) の f は、所属も量化も無ければ、写像の名前
+    let c: Vec<char> = t.chars().collect();
+    let mapped = (1..c.len()).any(|k| {
+        let n = c[k - 1];
+        c[k] == '(' && n.is_ascii_lowercase() && n != 'e' && !(k > 1 && c[k - 2].is_alphabetic()) && letters.of(&n.to_string()).is_none() && !t.contains(&format!("({n}∈"))
+    });
+    if mapped {
+        return None;
+    }
     let own = letters.statement(&parse_formula(t, &[]).ok()?)?;
     if letters.names.is_empty() || letters.names.iter().any(|n| decided(n)) || letters.counts.iter().any(|(n, _)| sheet.params.contains_key(n)) {
         return None;
@@ -646,6 +665,14 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 letters.seen.retain(|(_, k)| *k < before);
                 unread |= crate::generic::uses(l, &group) || letters.seen.iter().any(|(n, _)| crate::generic::uses(l, n)) || letters.counts.iter().any(|(n, _)| crate::generic::uses(l, n));
             }
+        }
+    }
+    // |G| = n なら、どの元も n 乗すると単位元
+    if let S::Eq(W::Pow(_, p), W::Unit) = &own {
+        let size = above.iter().filter_map(|l| l.replace(' ', "").strip_prefix(&format!("abs({group})=")).map(String::from)).find_map(|n| letters.exponent(&parse(&n).ok()?));
+        if size.is_some_and(|n| n == *p) {
+            notes.push(format!("{group} は、どの有限群でもと読みました"));
+            return Some(answer(Answer { kind: "成り立つ（真）。有限群の元は、群の位数だけ掛けると単位元になります（ラグランジュの定理）".into(), latex: String::new() }));
         }
     }
     let abelian = kinds.iter().any(|k| k.0 == group && matches!(k.1, "アーベル群" | "可換群" | "有限アーベル群" | "巡回群"));

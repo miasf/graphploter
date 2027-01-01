@@ -40,8 +40,9 @@ fn numbered(row: &str, n: &str) -> bool {
         t.chars().all(|c| !c.is_alphabetic() || matches!(c, 'i'..='t' | 'd' | 'a' | 'b'))
     };
     let squeezed: String = row.chars().filter(|c| !c.is_whitespace()).collect();
-    let applied = ["x", "y", "z", "t", "w"].iter().any(|v| squeezed.match_indices(&format!("){}", format_args!("({v})"))).any(|(k, _)| squeezed[..k].rfind('(').is_some_and(|at| squeezed[..at].ends_with(&format!("{n}_")))));
-    !all.is_empty() && all.iter().all(whole) && !applied
+    let applied = ["x", "y", "z", "t", "u", "v", "w"].iter().any(|v| squeezed.match_indices(&format!("){}", format_args!("({v})"))).any(|(k, _)| squeezed[..k].rfind('(').is_some_and(|at| squeezed[..at].ends_with(&format!("{n}_")))));
+    // 集合の列 F_{n+2}=F_{n+1}∪(F_n+4) も違う
+    !all.is_empty() && all.iter().all(whole) && !applied && !row.contains(['⦃', '⟦', '∪', '∩'])
 }
 
 /// 名前 `n` を決めている行・値があるか（`own` は、これから読む行）
@@ -120,7 +121,28 @@ fn everywhere(t: &str, params: &Params) -> Option<String> {
     if free.is_empty() || !free.iter().all(|n| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "p" | "q" | "r" | "s" | "t" | "d")) {
         return None;
     }
-    Some(format!("{}({t})", free.iter().map(|n| format!("@forall({n}∈ℕ) ")).collect::<String>()))
+    // F_{n−2} のある文の n は 2 から（番号は 0 から）
+    let low = std::cell::RefCell::new(BTreeMap::<String, i64>::new());
+    let _ = f.rewrite_exprs(&|e| {
+        let _ = e.rewrite(&|x| {
+            if let Expr::Index { index, .. } = x {
+                for n in &free {
+                    if let Some((1, d)) = crate::judge::index_form(index, n) {
+                        let mut low = low.borrow_mut();
+                        let old = low.entry(n.clone()).or_insert(1);
+                        *old = (*old).max(-d);
+                    }
+                }
+            }
+            None
+        });
+        None
+    });
+    let low = low.into_inner();
+    Some(format!("{}({t})", free.iter().map(|n| match low.get(n) {
+        Some(k) if *k > 1 => format!("@forall({n}∈(ℤ∩[{k},∞))) "),
+        _ => format!("@forall({n}∈ℕ) "),
+    }).collect::<String>()))
 }
 
 /// $p(5)=7$: 分割数
@@ -164,6 +186,14 @@ fn stirling(t: &str, lines: &[&str], params: &Params) -> Option<(String, String)
     if !t.contains("S(") || given("S", lines, t, params) || t.contains(['⦃', '⟦', '∈']) {
         return None;
     }
+    // 曲面 S(u,v)=(…)・自作の関数 S(a,b)=a+b を決める行は、スターリング数ではない（S(n,k)=kS(n−1,k)+… は漸化式）
+    let head: String = t.split('=').next().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some([a, b]) = head.strip_prefix("S(").and_then(|h| h.strip_suffix(')')).map(|h| h.split(',').collect::<Vec<_>>()).as_deref() {
+        let letter = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic());
+        if letter(a) && letter(b) && a != b && !(matches!(*a, "m" | "n") && matches!(*b, "j" | "k" | "m" | "r")) {
+            return None;
+        }
+    }
     // 組の数が数なら、累乗の式に: S(n,2) = (2^n − 2)/2
     let powers = |n: &str, k: &str| -> Option<String> {
         let k: i64 = k.trim().parse().ok().filter(|k| (1..=8).contains(k))?;
@@ -176,9 +206,18 @@ fn stirling(t: &str, lines: &[&str], params: &Params) -> Option<(String, String)
         }
         Some(format!("(({})/({}))", all.join("+"), (1..=k).product::<i64>()))
     };
-    let new = called(t, "S", &|a| powers(&a[0], &a[1]).unwrap_or_else(|| format!(" stirling({},{})", a[0], a[1])))?;
+    // 組の数が n に近ければ、二項係数の式に: S(n, n−1) = C(n, 2)、S(n, n−2) = C(n, 3) + 3C(n, 4)
+    let near = |n: &str, k: &str| -> Option<String> {
+        let (n, k) = (n.replace(' ', ""), k.replace(' ', ""));
+        match k.strip_prefix(n.as_str()).filter(|_| n.chars().all(char::is_alphabetic))? {
+            "-1" => Some(format!(" nCr({n},2)")),
+            "-2" => Some(format!("( nCr({n},3)+3 nCr({n},4))")),
+            _ => None,
+        }
+    };
+    let new = called(t, "S", &|a| powers(&a[0], &a[1]).or_else(|| near(&a[0], &a[1])).unwrap_or_else(|| format!(" stirling({},{})", a[0], a[1])))?;
     let note = "S(n, k) は第 2 種スターリング数（n 個を、空でない k 個の組に分ける方法の数）と読みました".to_string();
-    let new = bell(&new, lines, params).unwrap_or(new);
+    let new = bell(&new, t, lines, params).unwrap_or(new);
     let Some(whole) = everywhere(&new, params) else {
         // 数だけの行 S(4,2)=7
         return Some((new, note));
@@ -198,9 +237,9 @@ fn stirling(t: &str, lines: &[&str], params: &Params) -> Option<(String, String)
     Some((truth(true), note))
 }
 
-/// $B_n$ を $\sum_kS(n,k)$ に
-fn bell(t: &str, lines: &[&str], params: &Params) -> Option<String> {
-    if given("B", lines, t, params) {
+/// $B_n$ を $\sum_kS(n,k)$ に（`own` は、書いてある行）
+fn bell(t: &str, own: &str, lines: &[&str], params: &Params) -> Option<String> {
+    if given("B", lines, own, params) {
         return None;
     }
     let s = Scan::new(t)?;
@@ -266,6 +305,16 @@ fn shape(e: &Expr, put: &BTreeMap<String, String>, depth: usize) -> Option<Strin
         Expr::Bin(op @ (BinOp::Add | BinOp::Mul), ..) => {
             let mut v = Vec::new();
             parts(e, *op, &mut v);
+            // 番号の式の因数 2(2n + 1) は、1 つの因数に
+            let plain = |e: &Expr| crate::textbook::chance::poly::read(e, &|n| put.get(n).map(|m| crate::textbook::chance::poly::Frac::of(crate::textbook::chance::poly::Poly::var(m)))).is_some_and(|p| p.1.letters().is_empty());
+            let (numbers, rest): (Vec<&Expr>, Vec<&Expr>) = v.iter().partition(|e| *op == BinOp::Mul && plain(e));
+            if numbers.len() > 1 {
+                let number = numbers.into_iter().cloned().reduce(|a, b| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b)))?;
+                let mut v: Vec<String> = rest.into_iter().map(|e| shape(e, put, depth)).collect::<Option<_>>()?;
+                v.push(shape(&number, put, depth)?);
+                v.sort();
+                return Some(format!("{op:?}({})", v.join(",")));
+            }
             let mut v: Vec<String> = v.into_iter().map(|e| shape(e, put, depth)).collect::<Option<_>>()?;
             v.sort();
             format!("{op:?}({})", v.join(","))

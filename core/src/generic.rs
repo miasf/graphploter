@@ -705,6 +705,10 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
     let needed = crate::needed_rows::kept(src, rows);
     let src = needed.as_deref().unwrap_or(src);
+    // σ=(1 2 3)∈S_3 の、書き添えた群
+    let placed = src.lines().any(|l| crate::textbook::permutations::plain(l).is_some()).then(|| src.lines().map(|l| crate::textbook::permutations::plain(l).unwrap_or(l)).collect::<Vec<_>>().join("\n"));
+    let src = placed.as_deref().unwrap_or(src);
+    rows.iter_mut().for_each(|r| if let Some(t) = crate::textbook::permutations::plain(r).map(String::from) { *r = t });
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);
     let src = angled.as_deref().unwrap_or(src);

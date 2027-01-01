@@ -217,11 +217,33 @@ impl Facts<'_> {
     fn assume(&mut self, f: &Formula) {
         if let Some((m, e)) = divides(f) {
             self.zeros.push((e.clone(), m.clone()));
+            // 積で割り切れれば、どの因数でも割り切れる
+            if let Expr::Bin(BinOp::Mul, a, b) = m {
+                // ka ≡ kb (mod km)、k ≥ 1 なら a ≡ b (mod m)
+                for (k, m) in [(a, b), (b, a)] {
+                    if matches!(&**k, Expr::Var(n) if self.low.get(n).is_some_and(|l| *l >= 1)) {
+                        self.zeros.extend(without(e, k).map(|e| (e, (**m).clone())));
+                    }
+                }
+            }
+            let mut left = vec![m];
+            while let Some(Expr::Bin(BinOp::Mul, a, b)) = left.pop() {
+                for x in [&**a, &**b] {
+                    self.zeros.push((e.clone(), x.clone()));
+                    left.push(x);
+                }
+            }
             return;
         }
         match f {
             Formula::And(v) => v.iter().for_each(|g| self.assume(g)),
             Formula::Not(g) => {
+                // n ≠ 1
+                if let Formula::Chain(c) = &**g {
+                    if let ([a, b], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) {
+                        self.assume(&Formula::Ne(a.clone(), b.clone()));
+                    }
+                }
                 if let Some((m, e)) = divides(g) {
                     if matches!(m, Expr::Var(p) if self.is(p, Ground::Prime)) {
                         self.units.push((e.clone(), m.clone()));
@@ -734,9 +756,36 @@ fn impossible(f: &Facts, depth: usize) -> bool {
     false
 }
 
-fn prove(g: &Formula, f: &Facts) -> bool {
-    if let Some((m, e)) = divides(g) {
-        return match m {
+/// 因数 $k$ を 1 つ除いた式（書いてある形のまま。無ければ None）
+fn without(e: &Expr, k: &Expr) -> Option<Expr> {
+    match e {
+        Expr::Num(v) if *v == 0.0 => Some(e.clone()),
+        Expr::Neg(a) => Some(Expr::Neg(Box::new(without(a, k)?))),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => Some(Expr::Bin(*op, Box::new(without(a, k)?), Box::new(without(b, k)?))),
+        Expr::Bin(BinOp::Mul, a, b) => {
+            if **a == *k {
+                return Some((**b).clone());
+            }
+            if **b == *k {
+                return Some((**a).clone());
+            }
+            without(a, k).map(|a| crate::diff::mul(a, (**b).clone())).or_else(|| without(b, k).map(|b| crate::diff::mul((**a).clone(), b)))
+        }
+        _ => None,
+    }
+}
+
+/// $m$ が $e$ を割り切ると示せるか
+fn divisible(m: &Expr, e: &Expr, f: &Facts) -> bool {
+    {
+        match m {
+            // 互いに素な 2 つの法・両辺に共通の因数
+            Expr::Bin(BinOp::Mul, a, b) => {
+                f.units.iter().any(|(x, y)| *x == **a && *y == **b) && divisible(a, e, f) && divisible(b, e, f) || [(a, b), (b, a)].iter().any(|(k, m)| without(e, k).is_some_and(|e| divisible(m, &e, f)))
+            }
+            // n/gcd(n, k) ∣ n
+            Expr::Bin(BinOp::Div, n, d) if **n == *e && matches!(&**d, Expr::Call(Func::Gcd, v) if v.contains(n)) => true,
+            Expr::Call(Func::Gcd, v) if matches!(e, Expr::Call(Func::Lcm, w) if v.iter().any(|x| w.contains(x))) => true,
             Expr::Var(n) => Ring::new(f, n).zero(e) || matches!(e, Expr::Call(Func::Lcm, v) if v.contains(m)),
             Expr::Num(v) if *v == 1.0 => true,
             // 最小公倍数が割り切るのは、両方が割り切るとき
@@ -746,7 +795,13 @@ fn prove(g: &Formula, f: &Facts) -> bool {
             }),
             Expr::Call(Func::Gcd, v) if v.len() == 2 => combination(e, &v[0], &v[1], f) || matches!(e, Expr::Num(k) if determinant(&v[0], &v[1], f).is_some_and(|d| d != 0 && k.fract() == 0.0 && *k as i64 % d == 0)) || f.units.iter().any(|(a, b)| *a == v[0] && *b == v[1]) || no_common_prime(&v[0], &v[1], f),
             _ => false,
-        };
+        }
+    }
+}
+
+fn prove(g: &Formula, f: &Facts) -> bool {
+    if let Some((m, e)) = divides(g) {
+        return divisible(m, e, f);
     }
     match g {
         Formula::And(v) => !v.is_empty() && v.iter().all(|g| prove(g, f)),
@@ -802,6 +857,26 @@ fn prove(g: &Formula, f: &Facts) -> bool {
         Formula::Not(h) => divides(h).is_some_and(|(m, e)| matches!(m, Expr::Var(n) if f.is(n, Ground::Prime) && Ring::new(f, n).coprime(e))),
         Formula::Ne(Expr::Call(Func::Mod, v), z) if *z == Expr::Num(0.0) => matches!(&v[1], Expr::Var(n) if f.is(n, Ground::Prime) && Ring::new(f, n).coprime(&v[0])),
         Formula::Chain(c) if c.rels.iter().all(|r| *r == Rel::Eq) => c.exprs.windows(2).all(|w| equal(&w[0], &w[1], f)),
+        // 正の数の約数は、その数以下
+        Formula::Chain(c) => match (c.exprs.as_slice(), c.rels.as_slice()) {
+            ([d, n], [Rel::Le]) | ([n, d], [Rel::Ge]) => part_of(d, n, f),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// 正の文字 $n$ と、その正の約数 $d$（文字か、最大公約数）か。$n$ が最小公倍数なら、$d$ はその片方
+fn part_of(d: &Expr, n: &Expr, f: &Facts) -> bool {
+    let positive = |e: &Expr| matches!(e, Expr::Var(n) if f.low.get(n).is_some_and(|l| *l >= 1));
+    match (d, n) {
+        (Expr::Var(m), Expr::Var(_)) => positive(n) && Ring::new(f, m).zero(n),
+        (Expr::Call(Func::Gcd, v), Expr::Var(_)) => positive(n) && v.contains(n),
+        (Expr::Var(_), Expr::Call(Func::Lcm, v)) => v.iter().all(positive) && v.contains(d),
+        (Expr::Call(Func::Gcd, v), Expr::Call(Func::Lcm, w)) => v.iter().chain(w).all(positive) && v.iter().any(|x| w.contains(x)),
+        // 約数は 1 から n まで、約数の和は n 自身を含む
+        (Expr::Call(Func::DivisorSigma, v), Expr::Var(_)) => v[0] == Expr::Num(0.0) && v[1] == *n && positive(n),
+        (Expr::Var(_), Expr::Call(Func::DivisorSigma, v)) => v[0] == Expr::Num(1.0) && v[1] == *d && positive(d),
         _ => false,
     }
 }
@@ -859,6 +934,24 @@ fn equal(a: &Expr, b: &Expr, f: &Facts) -> bool {
         // gcd(x, p) = 1
         if let (Expr::Call(Func::Gcd, v), Expr::Num(1.0)) = (g, o) {
             return (0..2).any(|k| matches!(&v[k], Expr::Var(n) if Ring::new(f, n).coprime(&v[1 - k]))) || determinant(&v[0], &v[1], f).is_some_and(|d| d.abs() == 1) || no_common_prime(&v[0], &v[1], f);
+        }
+        // m ∣ n なら gcd(m, n) = m、lcm(m, n) = n
+        if let (Expr::Call(w @ (Func::Gcd | Func::Lcm), v), Expr::Var(n)) = (g, o) {
+            let positive = |e: &Expr| matches!(e, Expr::Var(n) if f.low.get(n).is_some_and(|l| *l >= 1));
+            if let Some(k) = (0..v.len()).find(|k| v.len() == 2 && v[*k] == *o) {
+                let other = &v[1 - k];
+                return v.iter().all(positive) && match (w, other) {
+                    (Func::Gcd, other) => Ring::new(f, n).zero(other),
+                    (_, Expr::Var(m)) => Ring::new(f, m).zero(o),
+                    _ => false,
+                };
+            }
+        }
+        // 素数 p の約数 d ≥ 2 は p
+        if let (Expr::Var(d), Expr::Var(p)) = (g, o) {
+            if f.is(p, Ground::Prime) && f.low.get(d).is_some_and(|l| *l >= 2) && f.zeros.iter().any(|(e, m)| e == o && m == g) {
+                return true;
+            }
         }
         // 自然数 c = 1: c を割り切る素数が無い
         if let (Expr::Var(n), Expr::Num(1.0)) = (g, o) {
@@ -975,13 +1068,17 @@ fn concerned(f: &Formula) -> bool {
         let one = matches!(&**b, Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(_), Expr::Num(1.0)]));
         special.set(gcd(a) && (gcd(b) || one));
     }
+    let ordered = matches!(body, Formula::Chain(c) if c.rels.iter().any(|r| *r != Rel::Eq));
     let _ = body.rewrite_exprs(&|e| {
         let _ = e.rewrite(&|x| {
             match x {
+                Expr::Call(Func::DivisorSigma, v) if ordered && matches!(v.get(1), Some(Expr::Var(_))) => special.set(true),
                 Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Var(_))) => modular.set(true),
+                // 文字の積の法
+                Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Bin(BinOp::Mul, a, b)) if [a, b].iter().any(|x| matches!(***x, Expr::Var(_)))) => modular.set(true),
                 Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Call(Func::Gcd | Func::Lcm, _))) => special.set(true),
                 Expr::Call(Func::LegendreSymbol, _) => special.set(true),
-                Expr::Call(Func::Gcd, v) if v.iter().any(|e| !matches!(e, Expr::Num(_))) => special.set(true),
+                Expr::Call(Func::Gcd | Func::Lcm, v) if v.iter().any(|e| !matches!(e, Expr::Num(_))) => special.set(true),
                 _ => {}
             }
             None

@@ -16,10 +16,10 @@ use crate::functions::Func;
 use crate::parser::{parse_formula, BinOp, Expr, Formula, Rel};
 use crate::views::set_of_sets::split;
 
-const PRIMES: &str = "{vec_P}";
+pub(super) const PRIMES: &str = "{vec_P}";
 
 /// 文字の範囲の行: 文字・範囲・奇素数か
-fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
+pub(super) fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
     let names = |t: &str| -> Option<Vec<String>> {
         t.split([',', '、']).map(|n| {
             let n = n.trim().trim_matches('$');
@@ -30,6 +30,7 @@ fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
         let range = match r.trim() {
             "ℤ" => "ℤ",
             "ℕ" => "ℕ",
+            "ℚ" => "ℚ",
             "{vec_P}" | "{bb_P}" => PRIMES,
             _ => return None,
         };
@@ -58,6 +59,15 @@ fn parity(line: &str) -> Option<String> {
     let t = line.replace(' ', "");
     let n = t.strip_prefix("mod(")?.strip_suffix(",2)=1").or_else(|| t.strip_prefix("mod(")?.strip_suffix(",2)=0"))?;
     (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase())).then(|| n.to_string())
+}
+
+/// 「m, n は奇数」の行（画面は `m, mod (n,2)=1` に直す）を、文字ごとの条件に
+fn spread(line: &str) -> Option<String> {
+    let (names, last) = line.rsplit_once(", mod").map(|(a, b)| (a, format!("mod{b}"))).or_else(|| line.rsplit_once(",mod").map(|(a, b)| (a, format!("mod{b}"))))?;
+    let n = parity(&last)?;
+    let value = last.trim_end().chars().last()?;
+    let all: Option<Vec<&str>> = names.split(',').map(str::trim).map(|n| (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase())).then_some(n)).collect();
+    Some(all?.into_iter().chain([n.as_str()]).map(|n| format!("mod ({n},2)={value}")).collect::<Vec<_>>().join(", "))
 }
 
 /// 和・積・量化が動かす文字 `@sumset(d; …)`・`@sum(k,1,n)`・`@forall(a∈ℤ)`（自由な文字ではない）
@@ -184,8 +194,11 @@ fn symbols(t: &str, prime: &dyn Fn(&str) -> bool) -> Option<String> {
 fn functions(t: &str, sheet: &Sheet, line: &str) -> Option<String> {
     const NAMES: [(&str, &str); 4] = [("phi", "totient("), ("sigma", "divisorSigma(1,"), ("tau", "divisorSigma(0,"), ("mu", "moebius(")];
     let mut now = t.to_string();
+    let primes: Vec<String> = sheet.lines.iter().filter_map(|l| ranged(l.trim())).filter(|r| r.1 == PRIMES).flat_map(|r| r.0).collect();
+    // 素数の文字の行 φ(p) = p − 1 は、φ を決める行ではなく、数論の関数の文
+    let claimed = |l: &str, n: &str| primes.iter().any(|p| l.trim_start().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with(&format!("({p})"))));
     for (n, by) in NAMES {
-        if sheet.params.contains_key(n) || sheet.lines.iter().filter(|l| l.trim() != line).any(|l| l.trim_start().trim_start_matches('{').starts_with(n) && l.contains('=')) {
+        if sheet.params.contains_key(n) || sheet.lines.iter().filter(|l| l.trim() != line).any(|l| l.trim_start().trim_start_matches('{').starts_with(n) && l.contains('=') && !claimed(l, n)) {
             continue;
         }
         // 中の呼び出しから順に
@@ -210,6 +223,15 @@ fn coprime_count(t: &str) -> Option<String> {
     let plain = inner.replace(',', "∧").replace(['(', ')'], "");
     let want = |g: String| [format!("{k}∣{k}∈ℕ∧{k}<={n}∧{g}"), format!("{k}∣{k}∈ℕ∧{g}∧{k}<={n}"), format!("{k}∣1<={k}<={n}∧{g}")];
     [format!("gcd{k}∧{n}=1"), format!("gcd{n}∧{k}=1")].into_iter().flat_map(want).any(|w| w == plain).then(|| format!("{head} totient({n}){tail}"))
+}
+
+/// 両側が同じ文の「⇔」「⇒」か（ℤ/nℤ が体 ⇔ n が素数、を直したもの）
+pub(super) fn same_sides(t: &str) -> Option<bool> {
+    let plain = |t: &str| crate::views::set_of_sets::bare(t.trim()).replace(' ', "");
+    ['⇔', '⇒'].into_iter().find_map(|c| match split(t, |x| x == c).as_slice() {
+        [a, b] if plain(a) == plain(b) => Some(true),
+        _ => None,
+    })
 }
 
 /// 条件のつもりかもしれない行か: 1 文字の範囲・$\gcd(a,p)=1$・$p\nmid a$・$p\ne q$・片側が数だけの等式と合同式
@@ -307,15 +329,21 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     // 範囲だけの行。1 文字の n∈ℤ は、元を 1 つ選ぶ行（今までの道）
     if let Some((names, range, odd)) = ranged(row) {
         let open = names.iter().all(|n| !sheet.params.contains_key(n) && !sheet.lines.iter().filter(|l| l.trim() != line).any(|l| l.trim().strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with('='))));
-        let (own, what) = (range == PRIMES, if odd { "奇素数" } else if range == PRIMES { "素数" } else if range == "ℕ" { "自然数" } else { "整数" });
+        let (own, what) = (range == PRIMES, if odd { "奇素数" } else if range == PRIMES { "素数" } else if range == "ℕ" { "自然数" } else if range == "ℚ" { "有理数" } else { "整数" });
         return (open && (own || names.len() > 1)).then(|| answer(Answer { kind: format!("{} は{what}です（下の行の条件に使います）", names.join("、")), latex: String::new() }));
     }
-    let statement = row.contains("mod(") || row.contains(['∣', '∤', '=', '<', '>', '≤', '≥', '≠', '⇒', '⇔']);
+    let prime = split(row, |c| c == '∈').as_slice().last().is_some_and(|r| r.trim() == PRIMES) && !row.contains('@');
+    if let Some(all) = spread(row) {
+        let names: Vec<String> = all.split(", ").filter_map(parity).collect();
+        return Some(answer(Answer { kind: format!("{} は{}です（下の行の条件に使います）", names.join("、"), if all.ends_with('1') { "奇数" } else { "偶数" }), latex: String::new() }));
+    }
+    let statement = prime || row.contains("mod(") || row.contains(['∣', '∤', '=', '<', '>', '≤', '≥', '≠', '⇒', '⇔']);
     if !statement || row.contains(['⦃', '⟦', ';', '…', '\'', '⊆', '∪', '∩']) && !row.contains("@sumset(") && coprime_count(row).is_none() || row.starts_with("@prob") {
         return None;
     }
     let end = sheet.lines.iter().position(|l| l.trim() == line).unwrap_or(sheet.lines.len());
-    let above: Vec<&str> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != line && !l.is_empty()).collect();
+    let spread_out: Vec<String> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != line && !l.is_empty()).map(|l| spread(l).unwrap_or_else(|| l.to_string())).collect();
+    let above: Vec<&str> = spread_out.iter().map(String::as_str).collect();
     // 𝔽_p の元の等式は、p を法とする合同式
     if let Some((text, line_rows)) = residues(row, &above) {
         let given: Vec<String> = sheet.lines[..end].iter().map(|l| l.trim().to_string()).filter(|l| *l != line && !l.contains("{vec_F}") && !l.contains("{bb_F}")).chain(line_rows).chain([text.clone()]).collect();
@@ -336,8 +364,8 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
                 different.extend(names.iter().enumerate().flat_map(|(k, p)| names[k + 1..].iter().map(move |q| (p.clone(), q.clone()))));
             }
             kinds.extend(names.into_iter().filter(|n| !sheet.params.contains_key(n)).map(|n| (n, range)));
-        } else if let Some(n) = parity(l).filter(|n| !sheet.params.contains_key(n)) {
-            kinds.push((n, "ℤ"));
+        } else {
+            kinds.extend(l.split(", ").map_while(parity).filter(|n| !sheet.params.contains_key(n)).map(|n| (n, "ℤ")));
         }
     }
     // 「p は素数 ⇒ …」の左の種類は、範囲の行と同じ。コンマで並べた条件は「かつ」
@@ -392,7 +420,9 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     }
     let mut letters = free(&f);
     // 座標・決めた名前のある行は、ほかの道
-    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || super::letter_rows::has_row(n);
+    // （letter_rows::has_row は、この段ではまだ前に読んだ行の記録なので使わない）
+    let function = |n: &str| sheet.lines.iter().any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('(') && l.contains('=')));
+    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || !matches!(n, "phi" | "sigma" | "tau" | "mu") && function(n);
     let bound = bound_letters(&own);
     // x ≡ 2 (mod 3), x ≡ 3 (mod 5) ⇔ x ≡ 8 (mod 15) の x は整数
     let solved = letters.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z")) && !letters.is_empty() && row.contains("mod(") && !row.contains('@') && matches!(f, Formula::Implies(..) | Formula::Iff(..));
@@ -412,7 +442,9 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     // 文字でつながる条件の行
     let mut given: Vec<(String, Formula)> = Vec::new();
     let mut unread = false;
-    let rows: Vec<&&str> = above.iter().filter(|l| ranged(l).is_none()).collect();
+    // 数列を決める行 b_n=gcd(n,a) は、条件ではない
+    let named_term = |l: &str| l.split_once('=').is_some_and(|(h, _)| matches!(crate::parser::parse(h.trim()), Ok(Expr::Index { .. }))) && !l.contains("mod(");
+    let rows: Vec<&&str> = above.iter().filter(|l| ranged(l).is_none() && !named_term(l)).collect();
     let mut used = vec![false; rows.len()];
     while let Some(k) = (0..rows.len()).find(|k| !used[*k] && letters.iter().any(|n| crate::generic::uses(rows[*k], n))) {
         used[k] = true;
@@ -455,7 +487,7 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         let v: Vec<&str> = letters.iter().filter(|n| range(n) == r).map(String::as_str).collect();
         (!v.is_empty()).then(|| format!("どの{what} {} でも", v.join("、")))
     };
-    let said: Vec<String> = [list(PRIMES, if turned.is_some() || !odd.is_empty() { "奇素数" } else { "素数" }), list("ℕ", "自然数"), list("ℤ", "整数"), list("ℝ", "実数")].into_iter().flatten().collect();
+    let said: Vec<String> = [list(PRIMES, if turned.is_some() || !odd.is_empty() { "奇素数" } else { "素数" }), list("ℕ", "自然数"), list("ℤ", "整数"), list("ℚ", "有理数"), list("ℝ", "実数")].into_iter().flatten().collect();
     let count = match given.len() {
         0 => String::new(),
         1 => "上の行を条件にしました。".into(),
@@ -473,7 +505,9 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         };
     }
     let named = matches!(&f, Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(_), _] | [_, Expr::Var(_)]) && c.rels == [Rel::Eq]);
-    if (given.is_empty() && different.is_empty() || named) && condition(&f) || condition(&f) && letters.len() == 1 {
+    // スライダーの値での、文字 1 つの条件 gcd(n,a)=n（a = 12）
+    let valued = given.is_empty() && letters.len() == 1 && matches!(&f, Formula::Chain(c) if c.rels == [Rel::Eq]) && free(&f).iter().any(|n| sheet.params.contains_key(n));
+    if (given.is_empty() && different.is_empty() || named) && condition(&f) || condition(&f) && letters.len() == 1 || valued {
         if let Some((false, at)) = judged() {
             let at: Vec<String> = at.iter().map(|(n, v)| format!("{n} {v}")).collect();
             return Some(answer(Answer { kind: format!("{} についての条件です（どの値でも成り立つわけではありません{}）", letters.join("、"), if at.is_empty() { String::new() } else { format!("。満たさない例: {}", at.join("、")) }), latex: String::new() }));

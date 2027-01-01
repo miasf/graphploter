@@ -237,6 +237,7 @@ pub(crate) mod angle_equations;
 pub(crate) mod above;
 pub(crate) mod any_group;
 pub(crate) mod any_ring;
+pub(crate) mod element_orders;
 pub(crate) mod predicate_steps;
 pub(crate) mod whole_claims;
 pub(crate) mod indexed_claims;

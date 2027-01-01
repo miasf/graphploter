@@ -28,12 +28,23 @@ for (const [rows, want, values] of [
   [[R`a_{n+1}=pa_n+q`, R`\alpha=p\alpha+q`, R`a_{n+1}-\alpha=p(a_n-\alpha)`], '1'],
   [[R`\gcd(m,n)=1`, R`\varphi(mn)=\varphi(m)\varphi(n)`], '0'],
   [[R`n\text{ は奇数}`, R`n^2\equiv1\pmod8`], '0'],
+  [[R`m,n\text{ は奇数}`, R`m+n\text{ は偶数}`], '0'],
+  [[R`a\mid b`, R`b\mid a`, R`|a|=|b|`], '0,1'],
+  [[R`n\in\mathbb N`, R`n^2+n+41\in\mathbb P`], '0'],
+  [[R`p\in\mathbb P`, R`\mathbb Z/p\mathbb Z\text{ は体}`], '0'],
+  [[R`a,b\in\mathbb F_p`, R`(a+b)^p=a^p+b^p`], '0'],
+  [[R`a+b\sqrt2=0`, R`a,b\in\mathbb Q`, R`a=0\land b=0`], '0,1'],
+  // 環・元の位数
+  [[R`R\text{ は可換環}`, R`a,b\in R`, R`(a+b)^2=a^2+2ab+b^2`], '0,1'],
+  [[R`R=\mathbb Z/6\mathbb Z`, R`a,b\in R`, R`(a+b)^2=a^2+2ab+b^2`], ''],
+  [[R`a\in G`, R`\operatorname{ord}(a)=6`, R`\operatorname{ord}(a^2)=3`], '0,1'],
   // グラフ
   [[R`T\text{ は木}`, R`|E|=|V|-1`], '0'],
   // つながらない行・ほかの種類の行
   [[R`p\in\mathbb P`, R`y=x^2`], ''],
   [[R`p\in\mathbb P`, R`a+b=3`], ''],
   [[R`a>0`, R`y=ax`], ''],
+  [[R`a\equiv2\pmod3`, R`y=ax`], ''],
 ] as [string[], string, string[]?][]) {
   const texts = rows.map((r) => latexToText(r))
   const got = premiseRowsFor(texts, rows.length - 1, new Set(values ?? [])).join(',')

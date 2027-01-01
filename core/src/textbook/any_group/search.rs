@@ -59,7 +59,7 @@ impl Env<'_> {
     }
 }
 
-fn groups(cyclic: bool) -> Vec<Rc<Group>> {
+pub(super) fn groups(cyclic: bool) -> Vec<Rc<Group>> {
     let turn = |n: i64| Group::residues(n).ok();
     let small = |k: usize| Group::symmetric(k).ok();
     if cyclic {

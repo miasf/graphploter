@@ -168,7 +168,9 @@ fn says(defs: &[&str], row: &str, words: &[&str]) {
 /// 誤りの文は、何を足せばよいかを言う
 #[test]
 fn errors_say_what_to_add() {
-    says(&[], "abs(S_(n))=n^(2)", &["対称群", "n = 3 のような行", "S_n = … の行"]);
+    // S_n は対称群、n は「どの自然数でも」と読んで答える（textbook/letter_orders.rs）
+    let k = read(&[], "abs(S_(n))=n^(2)");
+    assert!(k.contains("（偽）。反例: n = 2"), "{k}");
     says(&["S_(n)=⦃j∣(j∈ℤ)∧(1<=j<=n)⦄"], "abs(S_(n))=n^(2)", &["値が決まらない", "n = 3 のような行", "∀n ∈ ℕ"]);
     says(&[], "@sum(k,1,10) k^(2)+k", &["Σ の中身は、すぐ後ろの項 1 つだけ", "括弧で囲んで"]);
     says(&[], "@prod(j,1,5) j+j", &["Π の中身は、すぐ後ろの項 1 つだけ"]);
