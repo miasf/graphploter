@@ -438,7 +438,8 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
     });
     // 差分 Δf(n) は、番号の式（指数の n は数）
     let counted = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(f)) if scalars.contains(f)) && s.tok(k + 1) == Some(&Tok::LParen) && s.close(k + 1).is_some_and(|e| (k..e).any(|j| matches!(s.tok(j), Some(Tok::Var(n)) if n == "n"))));
-    if counted || used.iter().any(|n| matches!(n.as_str(), "t" | "r" | "theta" | "rho")) {
+    // 決めていない $\vec r$ は位置ベクトル（textbook/motions.rs）
+    if counted || used.iter().any(|n| matches!(n.as_str(), "t" | "r" | "theta" | "rho" | "vec_r")) {
         return None;
     }
     // 解析器は、番号 n のある ∇(f^n) を差分と読む。指数の n は、ほかの名前にして渡す

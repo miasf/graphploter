@@ -707,12 +707,31 @@ fn of_sets(line: &str, sheet: &Sheet) -> bool {
     })
 }
 
+/// $q'=\frac{\partial H}{\partial p}$ の行があって、$H=\frac{p^2}{2m}+V(q)$ の $\frac{dH}{dt}$ を聞く行か。$q,p$ の動きが要る（textbook/motions.rs）
+fn moved(line: &str, sheet: &Sheet) -> bool {
+    if !line.contains("@diff(t") {
+        return false;
+    }
+    let places = ["q", "p", "x", "y", "z", "r", "theta"];
+    let others = || sheet.lines.iter().map(|l| l.trim()).filter(|l| *l != line.trim());
+    let movers: Vec<String> = others().flat_map(|l| crate::textbook::motions::moving(l, "t")).filter(|n| places.contains(&n.as_str())).collect();
+    others().filter_map(|l| l.split_once('=')).any(|(head, body)| {
+        let name = crate::views::unwritten(head.trim());
+        Scan::new(line).is_some_and(|s| s.uses(&name).next().is_some()) && Scan::new(body).is_some_and(|s| s.names().iter().any(|n| movers.contains(n) && *n != name))
+    })
+}
+
 fn judged(line: &str, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) -> Option<String> {
     if line.contains("^(-1)") && of_sets(line, sheet) {
         return None;
     }
     // $\lim_{t\to0}\frac{(X+tH)^2-X^2}t=XH+HX$ の X・H は行列（積の順を保って比べる道が答える）
     if line.contains("@lim(") && Scan::new(line).is_some_and(|s| super::matrix::undecided(&s, sheet)) {
+        return None;
+    }
+    // 場の微分 $\Delta u$・$\nabla u$（any_field.rs・textbook/motions.rs）と、合成の逆写像 $(g\circ f)^{-1}(x)$（textbook/first_order.rs）は、ここでは読めない
+    let tight: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    if ["@lap", "@grad", "@div", "@rot", "@curl"].iter().any(|w| line.contains(w)) || tight.contains(")^(-1)(") || moved(line, sheet) {
         return None;
     }
     if let Some(a) = limit_of_known(line.trim(), sheet) {
@@ -896,6 +915,7 @@ fn told(asked: &Asked, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool)
     }
     let mut rows: Vec<(String, Vec<String>, bool, String)> = Vec::new();
     let mut asked: Vec<(String, String)> = facts.equal.clone();
+    let mut skipped: Vec<String> = Vec::new();
     let plain = |l: &str| !l.contains('@') || !l.replace("@int(", "").replace("@diff(", "").contains('@') && Scan::new(l).is_some_and(|s| definite(&s));
     for l in sheet.lines.iter().filter(|l| l.trim() != line.trim() && !l.contains(|c| "⇔⇒∧∨¬∈⦃∣≠<>≤≥;⟦[".contains(c)) && plain(l)) {
         let Some((left, right)) = l.split_once('=').filter(|(_, r)| !r.contains('=')) else { continue };
@@ -909,6 +929,9 @@ fn told(asked: &Asked, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool)
             let whole = with_argument(l, sheet).unwrap_or_else(|| l.clone());
             if let Some((a, b)) = whole.split_once('=').filter(|_| !unknown(&whole).is_empty()) {
                 asked.push((a.trim().into(), b.trim().into()));
+            } else {
+                // 引数を書かない条件 $X''=-\lambda X$
+                skipped.extend(crate::textbook::motions::moving(l, "#"));
             }
             continue;
         }
@@ -958,7 +981,7 @@ fn told(asked: &Asked, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool)
     let given: Vec<Given> = rows.iter().filter_map(|(name, args, bare, right)| Some(Given { name: name.clone(), args: args.clone(), bare: *bare, body: parse(&primes(right, sheet)?)? })).collect();
     let mut given = given;
     let mut rows = Vec::new();
-    let mut more = facts.others.iter().any(|l| unknown(l).iter().any(|n| names.contains(n)));
+    let mut more = facts.others.iter().any(|l| unknown(l).iter().any(|n| names.contains(n))) || skipped.iter().any(|n| names.contains(n));
     for (a, b) in &kept {
         let (Some(a), Some(b)) = (parse(a), parse(b)) else {
             more = true;

@@ -101,6 +101,15 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         letters.sort();
         letters.dedup();
     }
+    // $a,b\in G$・$A\in M_n$ の文字は、積の順を変えられない（any_group.rs・any_ring.rs）
+    let ordered = |l: &String| l.split_once('∈').filter(|(h, _)| !h.contains('@')).is_some_and(|(h, set)| {
+        let set = set.trim();
+        let whole = set.starts_with("M_") || set.len() == 1 && set.starts_with(|c: char| c.is_ascii_uppercase()) && !matches!(set, "F" | "K" | "L" | "E");
+        whole && h.split(',').any(|n| letters.contains(&crate::views::unwritten(n.trim())))
+    });
+    if sheet.lines.iter().any(ordered) {
+        return None;
+    }
     let given: Vec<&(&String, Frac)> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r).collect();
     // 名前を決めた行 $m=\frac{a+b}2$ だけなら、右辺に開く道で読む
     if given.is_empty() || given.iter().all(|(l, _)| defines(l)) {

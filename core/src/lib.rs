@@ -52,6 +52,10 @@ pub mod curvature;
 pub mod geodesic;
 pub mod hyperbolic;
 pub(crate) mod derivatives;
+/// 段どうしの食い違いを調べる道具（開発用。`core/examples/step_conflicts.rs`）
+pub mod step_answers {
+    pub use crate::derivatives::{watch, without, StepAnswer};
+}
 pub mod diff;
 pub mod equation;
 pub mod eval;

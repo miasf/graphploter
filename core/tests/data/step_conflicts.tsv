@@ -1,0 +1,70 @@
+# 段どうしが食い違っていた形の行（core/tests/step_conflicts.rs）。答え <TAB> 行（` ; ` 区切り。終わりの行を読む）。答えは手計算
+# 正しい主張と、少しだけ違う主張の対。名前・式・変数は、食い違いの見つかった行とは変えてある
+# 決めていない関数の値を、数の文字と読まない（f(x+c)=f(x) の下の x f(x) の増え方は c f(x)）
+真	u(x+3)=u(x) ; g(x)=xu(x) ; g(x+3)-g(x)=3u(x)
+偽	u(x+3)=u(x) ; g(x)=xu(x) ; g(x+3)-g(x)=u(x)
+真	h(x)=f(x)-f(-x) ; h(-x)=-h(x)
+偽	h(x)=f(x)-f(-x) ; h(-x)=h(x)
+真	G(x)= @int(t,1,x)(g(t)) ; G'(x)=g(x)
+偽	G(x)= @int(t,1,x)(g(t)) ; G'(x)=g(x)-g(1)
+# 行列の条件を、数の条件と読まない（射影の積が O なら、和も射影）
+真	P^( 2)=P ; Q^( 2)=Q ; PQ=O ; QP=O ; (P+Q)^( 2)=P+Q
+偽	P^( 2)=P ; Q^( 2)=Q ; (P+Q)^( 2)=P+Q
+真	P^( 2)=P ; Q^( 2)=Q ; PQ=QP ; (PQ)^( 2)=PQ
+偽	P^( 2)=P ; Q^( 2)=Q ; (PQ)^( 2)=PQ
+# 相関係数 ρ(X,Y) は、数 ρ と点 (X,Y) の積ではない（a=0 も値が無いだけ）
+真	Z=cX+d ; rho (X,Z)^(2)=1
+偽	Z=cX+d ; rho (X,Z)^(2)=c^(2)
+# 時刻の式の中に書いた文字は定数
+真	s(t)=B sin (kt+ theta ) ; s''=-k^(2)s
+偽	s(t)=B sin (kt+ theta ) ; s''=-ks
+真	M(t)=((L)/(1+Be^(-pt))) ; M'(t) =p M(t) *(1-(( M(t) )/(L)))
+偽	M(t)=((L)/(1+Be^(-pt))) ; M'(t) =p M(t) *(1+(( M(t) )/(L)))
+# 点 2 つの矢印は、点の差（中線定理）
+真	{vec_PN} =(({vec_PQ} + {vec_PR})/(2)) ; abs( {vec_PQ} )^(2)+ abs( {vec_PR} )^(2)=2( abs( {vec_PN} )^(2)+ abs( {vec_QN} )^(2))
+偽	{vec_PN} =(({vec_PQ} + {vec_PR})/(2)) ; abs( {vec_PQ} )^(2)+ abs( {vec_PR} )^(2)= abs( {vec_PN} )^(2)+ abs( {vec_QN} )^(2)
+# / の後ろに並べた文字は、分母の全部と読めば成り立つ
+真	I(t)=I_0e^(-t/LG) ; LG I'(t) + I(t) =0
+偽	I(t)=I_0e^(-t/LG) ; LG I'(t) - I(t) =0
+# 正準方程式の下では、H の p・q が時刻で動く
+真	H=((p^(2))/(2m))+V(q) ; q'= @diff(p) H ; p'=- @diff(q) H ; @diff(t) H =0
+偽	H=((p^(2))/(2m))+V(q) ; q'=2 @diff(p) H ; p'=- @diff(q) H ; @diff(t) H =0
+# 引数を書かない関数の Δ と、引数を書かない条件 Y''=μY
+真	v(x,y)=P(x)+Q(y) ; @lap v=P''(x)+Q''(y)
+偽	v(x,y)=P(x)+Q(y) ; @lap v=P''(x)-Q''(y)
+真	u(x,t)=X(x)T(t) ; X''=- {mu} X ; T''=-c^(2) {mu} T ; u_(tt)=c^(2)u_(xx)
+偽	u(x,t)=X(x)T(t) ; X''=- {mu} X ; T''=-c^(2) {mu} T ; u_(tt)=-c^(2)u_(xx)
+# 合成の逆写像は、値の逆数ではない
+真	@forall(x) (h∘g)^(-1)(x)=g^(-1)(h^(-1)(x))
+偽	@forall(x) (h∘g)^(-1)(x)=h^(-1)(g^(-1)(x))
+# 決めていない r は位置ベクトル
+真	@grad ( {vec_b} * {vec_r} )= {vec_b}
+偽	@grad ( {vec_b} * {vec_r} )=2 {vec_b}
+# 群の元は、積の順を変えられない（ghg⁻¹=h³ なら g²hg⁻²=h⁹）
+真	g,h∈G ; ghg^(-1)=h^(3) ; g^(2)hg^(-2)=h^(9)
+偽	g,h∈G ; ghg^(-1)=h^(3) ; g^(2)hg^(-2)=h^(6)
+# |v| はベクトルの大きさ（超関数の |x| ではない）
+真	{vec_F} =m {vec_a} ; {vec_a} = {vec_v} ' ; @diff(t) (m abs( {vec_v} )^(2))=2 {vec_F} * {vec_v}
+偽	{vec_F} =m {vec_a} ; {vec_a} = {vec_v} ' ; @diff(t) (m abs( {vec_v} )^(2))= {vec_F} * {vec_v}
+# 木の V・E は、行列ではなく頂点と辺の集合
+真	T は木 ; abs(V)= abs(E)+1
+偽	T は木 ; abs(V)= abs(E)+2
+# 括弧の無い sin ωt に t=0 を入れる
+真	x(t)=c_0 cos {omega} t+c_1 sin {omega} t ; x(0)=c_0
+偽	x(t)=c_0 cos {omega} t+c_1 sin {omega} t ; x(0)=c_1
+真	f(x)=a sin bx ; f(c)=a sin bc
+偽	f(x)=a sin bx ; f(c)=a sin b
+# 左辺にも o・O のある式は、o を数と読まない
+真	@toward(h,0)o(h)+o(h)=o(h)
+偽	@toward(h,0)O(h)+o(h)=o(h)
+真	@toward(h,0)h^(2)o(h)=o(h^(3))
+偽	@toward(h,0)o(h)=o(h^(2))
+# 内積の条件だけで決まる等式（|3a−b|²=36−36+9=9）
+真	abs( {vec_a} )=2 ; abs( {vec_b} )=3 ; {vec_a} * {vec_b} =6 ; abs(3 {vec_a} - {vec_b} )=3
+偽	abs( {vec_a} )=2 ; abs( {vec_b} )=3 ; {vec_a} * {vec_b} =6 ; abs(3 {vec_a} - {vec_b} )=2
+# 1 の虚の 3 乗根は実数ではない
+真	{omega} ^(3)=1 ; {omega} ≠1 ; conj({omega}) = {omega} ^(2)
+偽	{omega} ^(3)=1 ; {omega} ≠1 ; conj({omega}) = {omega}
+# 和の不等式
+真	b_(n)>0 ; @sum(j,1,n) b_(j) @sum(j,1,n) ((1)/(b_(j)))>=n^(2)
+偽	b_(n)>0 ; @sum(j,1,n) b_(j) @sum(j,1,n) ((1)/(b_(j)))>=2n^(2)

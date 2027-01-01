@@ -257,7 +257,13 @@ pub(crate) fn always_true(line: &str, lines: &[&str], params: &crate::eval::Para
 }
 
 /// 値を決めていないデータの、不等式・根号のある式（[`crate::textbook::samples`] の後に読む）
-pub(crate) fn data(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+pub(crate) fn data(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let out = data_alone(line, sheet, notes)?;
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::sequence_laws::read, super::sum_inequalities::alone], line, sheet, notes))
+}
+
+/// [`data`] の、ほかの段に聞かない答え
+pub(super) fn data_alone(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
     let about = |l: &str| ["@sum(", "@sumset(", "conj(", "{bar_"].iter().any(|w| l.contains(w));
     if !about(t) && !sheet.others.iter().any(|l| about(l)) {

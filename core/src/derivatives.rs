@@ -61,6 +61,8 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::textbook::{Read, Sheet};
 
+mod alone;
+pub(crate) mod elsewhere;
 mod bare;
 pub(crate) mod numbered;
 pub(crate) mod ahead;
@@ -314,6 +316,7 @@ fn maybe(line: &str) -> bool {
 }
 
 pub(crate) use ahead::{open as ahead, told};
+pub use alone::{watch, without, StepAnswer};
 pub(crate) use names::open as names;
 pub(crate) use covariant::places::told as places;
 use subgradient::not_above;

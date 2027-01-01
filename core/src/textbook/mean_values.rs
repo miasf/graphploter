@@ -600,6 +600,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if s.point.is_none() && s.goal.rels.contains(&Rel::Eq) && s.given.is_empty() && !t.contains('\'') {
         return None;
     }
+    // $\int_{-1}^2(f'(x)+\frac1x)dx$ のように、途中で値の無い点のある積分は、値があるとは限らない
+    if s.given.iter().chain([&s.goal]).flat_map(|c| &c.sides).any(|e| crate::antiderivatives::crossing(e, sheet.params, &Default::default())) {
+        return None;
+    }
     let at = counterexample(&s)?;
     Some(answer(Answer { kind: format!("成り立たない（偽）。反例: {at}"), latex: String::new() }))
 }

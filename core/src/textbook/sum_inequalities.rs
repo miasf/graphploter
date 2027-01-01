@@ -440,6 +440,12 @@ fn written(d: &Data) -> String {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    let out = told(line.trim(), sheet, notes);
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::sequence_laws::read, super::chance::data_alone], line, sheet, notes))
+}
+
+/// [`read`] の、ほかの段に聞かない答え
+pub(super) fn alone(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
 

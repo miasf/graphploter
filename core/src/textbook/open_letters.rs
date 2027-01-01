@@ -102,10 +102,40 @@ struct Filler<'a> {
     deep: usize,
 }
 
+/// 括弧の無い $\cos\omega t$ を `cos(ωt)` に（t に `(0)` を入れた `cos ω (0)` は、$\cos\omega\cdot0$ になる）
+fn bracketed(text: &str) -> Option<String> {
+    let s = Scan::new(text)?;
+    let (mut out, mut last) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        if !matches!(s.tok(k), Some(Tok::Func(_))) || s.start(k) < last {
+            continue;
+        }
+        // べき cos^2 の後ろから
+        let group = |k: usize| if s.tok(k) == Some(&Tok::LParen) { s.close(k) } else { Some(k) };
+        let from = if s.tok(k + 1) == Some(&Tok::Caret) { group(k + 2)? + 1 } else { k + 1 };
+        let mut end = from;
+        while end < s.len_tokens() {
+            end = match s.tok(end) {
+                Some(Tok::Num(_) | Tok::Var(_) | Tok::Const(_)) => end + 1,
+                Some(Tok::Caret | Tok::Sub) if end > from => group(end + 1)? + 1,
+                _ => break,
+            };
+        }
+        // 1 つの字だけ・続きのある sin x/2・sin k(x+1) は、そのまま
+        if end < from + 2 || matches!(s.tok(end), Some(Tok::Slash | Tok::LParen | Tok::Prime)) {
+            continue;
+        }
+        out += &format!("{}({})", s.chars(last, s.start(from)), s.chars(s.start(from), s.end(end - 1)));
+        last = s.end(end - 1);
+    }
+    Some(out + &s.chars(last, s.len()))
+}
+
 impl Filler<'_> {
     fn fill(&mut self, text: &str) -> Option<String> {
         self.deep += 1;
         (self.deep < 40).then_some(())?;
+        let text = &bracketed(text)?;
         let s = Scan::new(text)?;
         let (mut out, mut k, mut last) = (String::new(), 0, 0);
         while k < s.len_tokens() {
@@ -231,6 +261,21 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if open.is_empty() || open.len() > 8 || !open.iter().all(plain) || others.iter().any(|l| l.starts_with("@arrow") || l.contains('∼')) {
         return None;
     }
+    // 決めていない関数の値 $f(t)$・$x(0)$・$f'$ と、引数を書かない関数 $T\circ S$ は、数の文字として読まない
+    let bodies = seen.iter().filter_map(|w| functions.get(w).map(|f| f.1.as_str()).or_else(|| values.iter().find(|v| v.0 == *w).map(|v| v.1.as_str())));
+    let called = |l: &str| Scan::new(l).is_none_or(|s| (0..s.len_tokens()).any(|k| {
+        let Some(Tok::Var(n)) = s.tok(k) else { return false };
+        let at = s.after_primes(k);
+        let call = s.tok(at) == Some(&Tok::LParen);
+        if functions.contains_key(n) {
+            return !call;
+        }
+        let single = call && s.close(at) == Some(at + 2) && matches!(s.tok(at + 1), Some(Tok::Var(_) | Tok::Num(_)));
+        at > k + 1 || single || call && matches!(n.as_str(), "f" | "g" | "F" | "G" | "H" | "phi" | "psi")
+    }));
+    if std::iter::once(t).chain(bodies).any(called) || open.iter().any(|n| n.starts_with("ord")) {
+        return None;
+    }
     // $p=1+2i+3j,\ q=2-k$ の j・k は四元数の単位
     let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
     if open.iter().any(|n| n == "j" || n == "k") && (unit(t) || others.iter().any(|l| unit(l))) {
@@ -258,13 +303,13 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         depends(&out, used.clone());
         Some(out)
     };
+    // 定義でない行 $0\le r<d$・$P^2=P$ が同じ文字を使っていれば、その条件を見ていない反例は言わない
+    let tied = others.iter().any(|l| {
+        let defines = crate::parser::definition_head(l).is_some() || l.split_once('=').is_some_and(|(a, _)| name_of(a).is_some());
+        !defines && Scan::new(l).is_some_and(|s| s.names().iter().any(|n| open.contains(n)))
+    });
     if let Some(Ok(kind)) = look(&full, false) {
         let truth = kind.starts_with("成り立つ（真）");
-        // 定義でない行 $0\le r<d$ が同じ文字を使っていれば、その条件を見ていない反例は言わない
-        let tied = others.iter().any(|l| {
-            let defines = crate::parser::definition_head(l).is_some() || l.split_once('=').is_some_and(|(a, _)| name_of(a).is_some());
-            !defines && Scan::new(l).is_some_and(|s| s.names().iter().any(|n| open.contains(n)))
-        });
         if truth || kind.starts_with("成り立たない（偽）") && free && !tied {
             notes.push(note());
             return done(kind);
@@ -284,7 +329,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             notes.push(note());
             done("成り立つ（真）。両辺が決まるどの値でも（定義を入れると、両辺が同じ式）".into())
         }
-        Verdict::False(why) if free && same => {
+        Verdict::False(why) if free && same && !tied => {
             notes.push(note());
             done(format!("成り立たない（偽）。反例: {why}"))
         }

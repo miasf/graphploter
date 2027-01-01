@@ -19,30 +19,12 @@ const LATER: &[Step] = &[crate::extrema::claims::read, super::nilpotent::read, s
 
 /// $e^{-x^2/4kt}$・$V_0e^{-t/RC}$ の $/4kt$ を、決まりどおり $\frac{x^2}4\cdot kt$ と読むと解でなく、分母の全部 $\frac{x^2}{4kt}$ と読めば解になるときは、後の読みで答える
 fn slashed(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    if !line.contains(['\'', '_']) && !line.contains("@diff(") || !sheet.lines.iter().any(|l| l.contains('/')) {
+    if !line.contains(['\'', '_']) && !line.contains("@diff(") {
         return Ok(None);
     }
-    let whole = |l: &String| -> String {
-        let Some(s) = crate::generic::Scan::new(l) else { return l.clone() };
-        let (mut out, mut from) = (String::new(), 0);
-        for k in 0..s.len_tokens() {
-            if s.tok(k) != Some(&crate::parser::Tok::Slash) || s.start(k) < from {
-                continue;
-            }
-            let last = (k + 1..s.len_tokens()).take_while(|j| matches!(s.tok(*j), Some(crate::parser::Tok::Num(_) | crate::parser::Tok::Var(_)))).last();
-            let Some(last) = last.filter(|j| *j > k + 1) else { continue };
-            out += &format!("{}({})", s.chars(from, s.end(k)), s.chars(s.start(k + 1), s.end(last)));
-            from = s.end(last);
-        }
-        out + &s.chars(from, s.len())
-    };
-    let own = line.trim();
-    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != own).map(whole).collect();
-    if others.iter().zip(sheet.lines.iter().filter(|l| l.trim() != own)).all(|(a, b)| a == b) {
-        return Ok(None);
-    }
+    let Some(others) = super::elsewhere::slashes(line, sheet) else { return Ok(None) };
     let read = |sheet: &Sheet| -> Result<Option<(String, String, Vec<String>)>, String> {
-        for step in [super::solutions::partial as Step, super::solutions::read, crate::textbook::motions::read] {
+        for step in [super::solutions::partial_as_written as Step, super::solutions::read_as_written, crate::textbook::motions::read_as_written] {
             let mut notes = Vec::new();
             if let Some(t) = step(line, sheet, &mut notes)? {
                 return Ok(super::answered(&t).map(|a| (t, a.kind, notes)));
@@ -207,6 +189,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             rows[k] = whole.clone();
             row = whole;
         }
+        if super::alone::off() {
+            continue;
+        }
+        let given = row.clone();
         for step in FIRST {
             let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
             let mut notes = Vec::new();
@@ -218,14 +204,19 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             rows[k] = new.trim().into();
             row = rows[k].clone();
         }
+        let claims = |row: &str| -> &[Step] {
+            let defines = function_head(row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
+            if defines { &[] } else { CLAIMS }
+        };
         if super::answered(&row).is_some() {
+            super::alone::collect(&given, &Sheet::new(params, &lines, std::slice::from_ref(&given)), &[("FIRST", FIRST), ("BEFORE", BEFORE), ("CLAIMS", claims(&given)), ("STEPS", STEPS), ("LATER", LATER)]);
             continue;
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
-        let defines = function_head(&row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
+        super::alone::collect(&row, &sheet, &[("BEFORE", BEFORE), ("CLAIMS", claims(&row)), ("STEPS", STEPS), ("LATER", LATER)]);
         // 「決められません」は控えにして、後の段に続きを聞く
         let mut spare: Option<(String, Vec<String>, Vec<String>)> = None;
-        for (at, step) in BEFORE.iter().chain(CLAIMS.iter().filter(|_| !defines)).chain(STEPS).chain(LATER).enumerate() {
+        for (at, step) in BEFORE.iter().chain(claims(&row)).chain(STEPS).chain(LATER).enumerate() {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let new = match crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut notes)) {

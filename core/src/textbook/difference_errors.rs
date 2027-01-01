@@ -287,6 +287,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let [(at, '=')] = cuts.as_slice() else { return None };
     let (left, right) = (body[..*at].trim(), body[at + 1..].trim());
     let (mark, of, main) = error_term(right)?;
+    // 左辺にも O・o のある $o(x)+o(x)=o(x)$ は、関数の集まりの計算（`views/landau/classes.rs`）
+    if Scan::new(left).is_none_or(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == "o" || v == "O") && s.tok(k + 1) == Some(&Tok::LParen))) {
+        return None;
+    }
     let s = Scan::new(body)?;
     // 誤差の中の文字が、小さくする文字
     let small = Scan::new(&of)?.names();
