@@ -170,5 +170,14 @@ fn rows_as_the_screen_sends_them() {
         let k = kind(&[y[0], y[1], row]);
         assert_eq!(truth(&k), want, "{row}: {k}");
     }
-    assert!(kind(&["P= @diff(x) f"]).contains("関数 f が決まっていません"));
+    assert!(kind(&["P= @diff(x) f"]).contains("変数 'f' はここでは使えません"));
+}
+
+/// 偏微分の順の入れ替え: f を、x・y によらない文字と読んで 0=0 にしない
+#[test]
+fn mixed_partials_without_arguments() {
+    for (row, want) in [("@diff(x) @diff(y) f = @diff(y) @diff(x) f", 'T'), ("@diff(x) @diff(y) f = - @diff(y) @diff(x) f", 'F'), ("@diff(x) @diff(y) u = @diff(y) @diff(x) u", 'T'), ("@diff(x) @diff(x) f = @diff(y) @diff(y) f", 'U')] {
+        let k = kind(&[row]);
+        assert_eq!(truth(&k), want, "{row}: {k}");
+    }
 }
