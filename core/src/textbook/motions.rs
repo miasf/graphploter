@@ -529,11 +529,21 @@ pub(crate) fn identities(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> 
     }
     // 両辺に、微分した括弧か導関数のある等式だけ（片側だけなら、関数を求める方程式）
     let marked = |t: &str| t.contains('\'') || t.contains("@diff(") || t.contains("_(");
-    let claim = sides(line).is_some_and(|c| marked(&c.left) && marked(&c.right) && (c.left.contains("@diff(") && split(&c.left, |c| c == '@').iter().any(|p| p.starts_with("diff(") && p.split_once(')').is_some_and(|q| q.1.trim_start().starts_with('('))) || c.left.contains(")'")));
+    let claim = sides(line).is_some_and(|c| marked(&c.left) && marked(&c.right) && (c.left.contains("@diff(") && split(&c.left, |c| c == '@').iter().any(|p| p.starts_with("diff(") && p.split_once(')').is_some_and(|q| q.1.trim_start().starts_with('('))) || c.left.contains(")'") || swapped_partials(&c.left, &c.right)));
     if !claim {
         return Ok(None);
     }
     Ok(crate::expand::isolated(|| told(line, sheet, notes, true)))
+}
+
+/// 両辺が、同じ文字での 2 回以上の微分の、順を替えたものか（$\partial_x\partial_yf=\partial_y\partial_xf$。$f_{xx}=f_{yy}$ は f を求める方程式）
+fn swapped_partials(l: &str, r: &str) -> bool {
+    let by = |t: &str| {
+        let mut v: Vec<String> = t.split("@diff(").skip(1).filter_map(|p| p.split_once(')')).map(|p| p.0.split_whitespace().collect()).collect();
+        v.sort();
+        v
+    };
+    by(l).len() > 1 && by(l) == by(r)
 }
 
 /// 微分の無い等式で、時刻の式で決めた 2 つ以上の量の関係か（$v^2-v_0^2=2ax$）
@@ -1305,7 +1315,7 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
         Some(_) if unread || ring.tangled() && !(ring.relates() && constant_gap) => return None,
         // 行に無い文字 λ のある ∇f=λ∇g は、λ と点を求める方程式
         Some(_) if !ask.space && !poisson && stray(&targets, &given, &conditions, &ring, sheet) => return None,
-        Some(_) if !composite && !poisson && !ask.space && !higher(&targets, &ring) && !(ring.relates() && constant_gap) && !(mode == Mode::Space && !conditions.is_empty() && (!plain_number || chained(&targets) > chained(&conditions))) => return None,
+        Some(_) if !composite && !poisson && !ask.space && !(ask.alone && targets.iter().all(|t| sides(t).is_some_and(|c| swapped_partials(&c.left, &c.right)))) && !higher(&targets, &ring) && !(ring.relates() && constant_gap) && !(mode == Mode::Space && !conditions.is_empty() && (!plain_number || chained(&targets) > chained(&conditions))) => return None,
         _ => {}
     }
     Some(Verdict { broken, unknown: None, note: told, general: true, gaps: Vec::new() })
