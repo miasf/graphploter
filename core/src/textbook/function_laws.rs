@@ -185,7 +185,7 @@ const LISTS: &[(&str, &[P])] = &[
     ("f_n(x) = (x が有理数なら 1/n、無理数なら 0)、f(x) = 0", &[Pointwise, Uniform, EachBounded, LimitContinuous, LimitBounded, SwapIntegral]),
     ("(0, 1] で f_n(x) = min(n, 1/x)、f(x) = 1/x", &[Pointwise, EachContinuous, EachBounded, LimitContinuous]),
     ("f_n(x) = (x が有理数なら 1、無理数なら 0)、f = f_n", &[Pointwise, Uniform, EachBounded, LimitBounded, SwapIntegral]),
-    ("[0, 1] で f_n(x) = (−1)ⁿ、f(x) = 0", &[EachContinuous, EachBounded, LimitContinuous, LimitBounded]),
+    ("[0, 1] で f_n(x) = (−1)^n、f(x) = 0", &[EachContinuous, EachBounded, LimitContinuous, LimitBounded]),
 ];
 
 const WORDS: &[(&str, P)] = &[

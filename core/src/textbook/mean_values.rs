@@ -597,7 +597,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     // $\lim\frac1n\sum f(\frac kn)=f(1)$ のような等式も、f への条件かもしれない（`derivatives/any_function.rs`）
-    if s.point.is_none() && s.goal.rels.contains(&Rel::Eq) && s.given.is_empty() {
+    if s.point.is_none() && s.goal.rels.contains(&Rel::Eq) && s.given.is_empty() && !t.contains('\'') {
         return None;
     }
     let at = counterexample(&s)?;

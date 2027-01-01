@@ -27,16 +27,16 @@ pub(super) fn samples() -> Vec<Sample> {
     let half = 0.5f64.ln();
     let slow = Germ::index().at(1.0, 1.0).and_then(|n| n.mul(&n.ln()?).pow(-1.0)).unwrap_or_else(|| Germ::num(0.0));
     vec![
-        Sample { text: "(−1)ⁿ", turns: turn(0.0), at: sign },
+        Sample { text: "(−1)^n", turns: turn(0.0), at: sign },
         Sample { text: "1/n", turns: same(t(0.0, -1.0, 1.0)), at: |n| 1.0 / n },
-        Sample { text: "(−1)ⁿ/n", turns: turn(-1.0), at: |n| sign(n) / n },
-        Sample { text: "(−1)ⁿ/√n", turns: turn(-0.5), at: |n| sign(n) / n.sqrt() },
+        Sample { text: "(−1)^n/n", turns: turn(-1.0), at: |n| sign(n) / n },
+        Sample { text: "(−1)^n/√n", turns: turn(-0.5), at: |n| sign(n) / n.sqrt() },
         Sample { text: "1", turns: same(Germ::num(1.0)), at: |_| 1.0 },
         Sample { text: "n", turns: same(Germ::index()), at: |n| n },
         Sample { text: "1/n²", turns: same(t(0.0, -2.0, 1.0)), at: |n| 1.0 / (n * n) },
         Sample { text: "−1", turns: same(Germ::num(-1.0)), at: |_| -1.0 },
         Sample { text: "−n", turns: same(t(0.0, 1.0, -1.0)), at: |n| -n },
-        Sample { text: "−(−1)ⁿ", turns: Turns(Germ::num(-1.0), Germ::num(1.0)), at: |n| -sign(n) },
+        Sample { text: "−(−1)^n", turns: Turns(Germ::num(-1.0), Germ::num(1.0)), at: |n| -sign(n) },
         Sample { text: "1/2ⁿ", turns: same(t(half, 0.0, 1.0)), at: |n| 0.5f64.powf(n) },
         Sample { text: "1 + 1/n", turns: same(Germ::num(1.0).add(&t(0.0, -1.0, 1.0))), at: |n| 1.0 + 1.0 / n },
         Sample { text: "0", turns: same(Germ::num(0.0)), at: |_| 0.0 },
@@ -46,13 +46,13 @@ pub(super) fn samples() -> Vec<Sample> {
         Sample { text: "2 − 1/n", turns: same(Germ::num(2.0).add(&t(0.0, -1.0, -1.0))), at: |n| 2.0 - 1.0 / n },
         Sample { text: "1 − 1/(n + 1)", turns: same(Germ::index().at(1.0, 1.0).and_then(|n| n.pow(-1.0)).map_or_else(|| Germ::num(1.0), |g| Germ::num(1.0).add(&g.scale(-1.0)))), at: |n| 1.0 - 1.0 / (n + 1.0) },
         Sample { text: "√n", turns: same(t(0.0, 0.5, 1.0)), at: f64::sqrt },
-        Sample { text: "(1 + (−1)ⁿ)/2", turns: Turns(Germ::num(1.0), Germ::num(0.0)), at: |n| (1.0 + sign(n)) / 2.0 },
-        Sample { text: "(1 − (−1)ⁿ)/2", turns: Turns(Germ::num(0.0), Germ::num(1.0)), at: |n| (1.0 - sign(n)) / 2.0 },
-        Sample { text: "(−1)ⁿ n", turns: turn(1.0), at: |n| sign(n) * n },
+        Sample { text: "(1 + (−1)^n)/2", turns: Turns(Germ::num(1.0), Germ::num(0.0)), at: |n| (1.0 + sign(n)) / 2.0 },
+        Sample { text: "(1 − (−1)^n)/2", turns: Turns(Germ::num(0.0), Germ::num(1.0)), at: |n| (1.0 - sign(n)) / 2.0 },
+        Sample { text: "(−1)^n n", turns: turn(1.0), at: |n| sign(n) * n },
         Sample { text: "1/((n+1) ln(n+1))", turns: same(slow), at: |n| 1.0 / ((n + 1.0) * (n + 1.0).ln()) },
         Sample { text: "2ⁿ", turns: same(t(-half, 0.0, 1.0)), at: |n| 2f64.powf(n) },
         Sample { text: "(−1/2)ⁿ", turns: Turns(t(half, 0.0, 1.0), t(half, 0.0, -1.0)), at: |n| sign(n) * 0.5f64.powf(n) },
-        Sample { text: "2 + (−1)ⁿ", turns: Turns(Germ::num(3.0), Germ::num(1.0)), at: |n| 2.0 + sign(n) },
+        Sample { text: "2 + (−1)^n", turns: Turns(Germ::num(3.0), Germ::num(1.0)), at: |n| 2.0 + sign(n) },
     ]
 }
 
