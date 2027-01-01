@@ -762,7 +762,15 @@ pub(crate) fn sequence_again(head: &crate::expand::SequenceHead, lhs: &Expr, rhs
         let all = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(range)), body: Box::new(same) };
         crate::expand::isolated(|| crate::judge::sequence_claim(&all, params)).filter(|t| *t)
     };
-    if good > 0 && (all().is_some() || by_step(head, &var, shift, rhs, params)) {
+    // カタラン数・撹乱順列の数などの、2 つの決め方
+    let counted = || {
+        let defs = crate::expand::current_defs();
+        let (n, shift, body) = defs.seq(&head.name)?.first_rule()?;
+        let index = |n: &str, d: i64| if d == 0 { Expr::Var(n.into()) } else { crate::parser::parse(&format!("{n}+({d})")).unwrap_or(Expr::Var(n.into())) };
+        let left = Expr::Index { name: head.name.clone(), index: Box::new(index(n, shift)) };
+        crate::textbook::number_names::same_numbers(&head.name, (&left, body, n), (lhs, rhs, &var)).then_some(())
+    };
+    if good > 0 && (counted().is_some() || all().is_some() || by_step(head, &var, shift, rhs, params)) {
         return Some(format!("ほかの行の {shown_name} と、どの番号でも同じ（真）"));
     }
     (good > 0).then(|| format!("ほかの行の {shown_name} と、調べた {good} 個の項では同じ（すべてで同じかは決められません）"))

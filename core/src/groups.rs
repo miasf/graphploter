@@ -24,7 +24,7 @@ use std::rc::Rc;
 use crate::eval::Params;
 
 pub(crate) mod eval;
-mod read;
+pub(crate) mod read;
 pub(crate) mod table;
 
 use eval::{defect_text, element, set_text, text, Action, Map, World, V};

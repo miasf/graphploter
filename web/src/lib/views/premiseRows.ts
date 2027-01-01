@@ -6,8 +6,11 @@
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
+//
+// 整数・素数・群・グラフの条件は givenRows.ts
 
 import { perText } from '../perText.ts'
+import { givenRowsFor, isGivenRow } from './givenRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -38,10 +41,17 @@ const equated = perText((source): readonly string[] | null => {
 })
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || isGivenRow(source))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const more = givenRowsFor(rows, at, values)
+  const own = formulaRowsFor(rows, at, values)
+  return more.length === 0 ? own : [...new Set([...own, ...more])].sort((a, b) => a - b)
+}
+
+/** 確率・名前の式・四則と三角関数の等式の前提 */
+function formulaRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
   let text = tight(own)

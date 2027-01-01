@@ -150,6 +150,11 @@ impl Seq {
         }
     }
 
+    /// いちばん先に書いた規則 $a_{n+s}=\dots$ の、番号の文字・ずれ・右辺
+    pub(crate) fn first_rule(&self) -> Option<(&str, i64, &Expr)> {
+        self.rules.first().filter(|r| r.index.step == 1).map(|r| (r.index.var.as_str(), r.index.shift, &r.body))
+    }
+
     /// [`Seq::single_step`] のうち、場合分けの無い漸化式
     pub(crate) fn plain_step(&self) -> Option<(&str, i64, &Expr)> {
         self.rules.first().is_some_and(|r| !r.has_cases).then(|| self.single_step())?

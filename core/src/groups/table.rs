@@ -68,6 +68,11 @@ impl Group {
         Rc::new(Group { name, kind, labels, mul, inverse, unit })
     }
 
+    /// 名前・元の書き方・演算で決めた群
+    pub fn made(name: String, labels: Vec<String>, op: impl Fn(usize, usize) -> usize) -> Rc<Group> {
+        Group::new(name, Kind::Quotient, labels, op)
+    }
+
     /// 書き方の決まった群。表は覚えておく
     fn kept(name: String, make: impl FnOnce(String) -> Result<Rc<Group>, String>) -> Result<Rc<Group>, String> {
         thread_local! {

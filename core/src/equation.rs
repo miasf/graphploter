@@ -5971,6 +5971,11 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
         let points = points.iter().map(|p| [p[0], p[1], p.get(2).copied().unwrap_or(0.0)]).collect();
         return Ok(Some(Plot::Points { points, line: true, sequence: None }));
     }
+    // 文字の残る式で決めた数列を、もう一度書いた行
+    if let Some(said) = crate::discrete::lettered_terms::said(&head, &row.lhs, &row.rhs, params) {
+        crate::expand::mark_def_line(name, Some(format!("数列。{said}")));
+        return Ok(Some(Plot::Multi(Vec::new())));
+    }
     // 座標を使う漸化式だけの行（ほかの行がこの数列を使っていない）は、脱出時間の図 escape(z_0, 100) を描く（文書 21 の D13）。
     // 表示範囲によらないように、初めの 3 項で座標を使うかを見る
     if matches!(crate::expand::sequence_terms(&head, first, first.saturating_add(2), params), Ok(None)) {

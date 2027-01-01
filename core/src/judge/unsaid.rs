@@ -69,7 +69,121 @@ pub(crate) fn read(source: &str, params: &Params) -> Vec<Full> {
     full(source, params).unwrap_or_default()
 }
 
+/// 決めてある数列の番号の文字 $F_{n+1}F_{n-1}-F_n^2=(-1)^n$ は、どの番号でも。ほかの文字（$a_n=a+(n-1)d$ の $a,d$）は、どの実数でも
+fn indexed(source: &str, params: &Params) -> Option<Vec<Full>> {
+    use crate::parser::{Expr, Formula};
+    if !source.contains("_(") || source.contains(['⦃', ';', '∈', '∉', '…', '\'', 'ʹ', '∞']) || source.contains("@lim") || source.contains("@forall(") || source.contains("@exists(") {
+        return None;
+    }
+    let defs = crate::expand::current_defs();
+    // 一般項で決めた数列の a_1 は、値の無い名前でなく、1 番の項
+    let source = &terms_by_number(source, &|n| defs.seq(n).is_some(), params);
+    let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    let (low, bad) = (std::cell::RefCell::new(std::collections::BTreeMap::<String, i64>::new()), std::cell::Cell::new(false));
+    let _ = f.rewrite_exprs(&|e| {
+        let _ = e.rewrite(&|x| {
+            if let Expr::Index { name, index } = x {
+                let Some(seq) = defs.seq(name) else {
+                    bad.set(true);
+                    return None;
+                };
+                let mut own = Vec::new();
+                index.collect_vars(&mut own);
+                // 始めの番号: 書いた初項の番号か、番号の式で決まる数列なら 1
+                let first = defs.first_known_term(name, params).unwrap_or(if seq.explicit().is_some() { 1 } else { 0 });
+                let mut low = low.borrow_mut();
+                for n in &own {
+                    let at = match (own.len(), super::index_form(index, n)) {
+                        (1, Some((1, d))) => first - d,
+                        _ => 1,
+                    };
+                    let old = low.entry(n.clone()).or_insert(1);
+                    *old = (*old).max(at);
+                }
+            }
+            None
+        });
+        None
+    });
+    let mut free = Vec::new();
+    f.collect_vars(&mut free);
+    // 一般項の式 a + (n − 1)d の文字も
+    let more = std::cell::RefCell::new(Vec::new());
+    let _ = f.rewrite_exprs(&|e| {
+        super::opened_terms(e).collect_vars(&mut more.borrow_mut());
+        None
+    });
+    free.extend(more.into_inner());
+    free.sort();
+    free.dedup();
+    free.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
+    let low = low.into_inner();
+    let letter = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !coordinate(n) && n != "e" || ["alpha", "beta", "gamma", "lambda", "mu", "theta"].contains(&n.as_str());
+    let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| low.contains_key(*n) || matches!(n.as_str(), "n" | "m" | "k"));
+    if bad.get() || whole.is_empty() || free.len() > 5 || !free.iter().all(letter) || !matches!(f, Formula::Chain(_) | Formula::Implies(..) | Formula::Iff(..) | Formula::Ne(..) | Formula::And(_) | Formula::Or(_)) {
+        return None;
+    }
+    let range = |n: &String| match low.get(n) {
+        Some(k) if *k > 1 => format!("(ℤ∩[{k},∞))"),
+        _ => "ℕ".to_string(),
+    };
+    let heads: String = whole.iter().map(|n| format!("@forall({n}∈{}) ", range(n))).chain(real.iter().map(|n| format!("@forall({}∈ℝ) ", written(n)))).collect();
+    let list = |v: &[&String]| v.iter().map(|n| crate::views::choice::greek(n)).collect::<Vec<_>>().join("、");
+    let more = if real.is_empty() { String::new() } else { format!("、どの実数 {} でも", list(&real)) };
+    let note = format!("∀ が省かれていると読みました（どの番号 {} でも{more}", list(&whole));
+    // 文字のある分母は 0 でない
+    let apart = if real.is_empty() { None } else { nonzero(source) };
+    let text = match &apart {
+        Some(c) => format!("{heads}(({c})⇒({source}))"),
+        None => format!("{heads}({source})"),
+    };
+    Some(vec![Full { text, note: format!("{note}{}", if apart.is_some() { "。分母が 0 になる値は除きます）" } else { "）" }), both: !free.iter().any(|n| crate::textbook::letter_rows::has_row(n)), integers: true }])
+}
+
+/// 数の添字の項 `a_1` を、数列の項 `a_(1)` に（初項の値を決めてあれば、そのまま）
+fn terms_by_number(source: &str, sequence: &dyn Fn(&str) -> bool, params: &Params) -> String {
+    let c: Vec<char> = source.chars().collect();
+    let (mut out, mut k) = (String::new(), 0);
+    while k < c.len() {
+        let digits = c[(k + 2).min(c.len())..].iter().take_while(|d| d.is_ascii_digit()).count();
+        let name = c[k].to_string();
+        let alone = k == 0 || !c[k - 1].is_alphanumeric() && c[k - 1] != '{' && c[k - 1] != '_';
+        if c[k].is_ascii_alphabetic() && alone && c.get(k + 1) == Some(&'_') && digits > 0 && sequence(&name) {
+            let n: String = c[k + 2..k + 2 + digits].iter().collect();
+            if !params.contains_key(&format!("{name}{n}")) {
+                out += &format!("{name}_({n})");
+                k += 2 + digits;
+                continue;
+            }
+        }
+        out.push(c[k]);
+        k += 1;
+    }
+    out
+}
+
+/// 文字のある分母が、どれも 0 でないという条件
+fn nonzero(source: &str) -> Option<String> {
+    let s = Scan::new(source)?;
+    let mut dens: Vec<String> = Vec::new();
+    for k in (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Slash)) {
+        let d = match s.tok(k + 1)? {
+            Tok::LParen => s.chars(s.start(k + 2), s.start(s.close(k + 1)?)),
+            Tok::Var(v) => written(v),
+            _ => continue,
+        };
+        let d = d.trim().to_string();
+        if Scan::new(&d).is_some_and(|s| !s.names().is_empty()) && !dens.contains(&d) {
+            dens.push(d);
+        }
+    }
+    (!dens.is_empty()).then(|| dens.iter().map(|d| format!("({d}≠0)")).collect::<Vec<_>>().join("∧"))
+}
+
 fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
+    if let Some(all) = indexed(source, params) {
+        return Some(all);
+    }
     if source.replace("@logbase(", "").contains(['@', '⦃', ';', '∈', '∉', '…', '\'', 'ʹ']) {
         return None;
     }
@@ -148,7 +262,8 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         }
         // 法に書いた文字
         let moduli: Vec<&String> = free.iter().filter(|n| source.contains(&format!("%%{n}")) || source.contains(&format!(",{n})=0")) && source.contains("mod(")).collect();
-        let natural = |n: &str| gcd || lcm || moduli.iter().any(|m| *m == n);
+        let raised = crate::parser::parse_formula(&source, &[]).map(|f| crate::textbook::whole_claims::naturals(&f)).unwrap_or_default();
+        let natural = |n: &str| gcd || lcm || moduli.iter().any(|m| *m == n) || raised.iter().any(|m| m == n);
         let sides = || {
             let at = s.find_outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)))?;
             let all = |a: usize, b: usize| free.iter().all(|n| (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n)));
@@ -179,7 +294,14 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         let round = source.contains("floor(") || source.contains("ceil(");
         let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| round && matches!(n.as_str(), "k" | "l" | "m" | "n"));
         let what = [(&real, "実数"), (&whole, "整数")].into_iter().filter(|(v, _)| !v.is_empty()).map(|(v, k)| format!("どの{k} {} でも", list(v))).collect::<Vec<_>>().join("、");
-        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if whole.iter().any(|w| *w == n) { "ℤ" } else { "ℝ" })), note: format!("∀ が省かれていると読みました（{what}）"), both: false, integers: false }]);
+        // ⌊⌊x⌋/n⌋ = ⌊x/n⌋ の分母の n は自然数
+        let below = nonzero(&source).unwrap_or_default();
+        let natural = |n: &String| crate::generic::uses(&below, n);
+        let what = if whole.iter().any(|n| natural(n)) { what.replace("どの整数", "どの自然数") } else { what };
+        // どの文字も両辺にある等式なら、偽とも言う
+        let at = s.find_outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)));
+        let both = round && !whole.is_empty() && at.is_some_and(|at| free.iter().all(|n| [(0, at), (at, s.len_tokens())].iter().all(|(a, b)| (*a..*b).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n)))));
+        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if whole.iter().any(|w| *w == n) { if natural(&n.to_string()) { "ℕ" } else { "ℤ" } } else { "ℝ" })), note: format!("∀ が省かれていると読みました（{what}）"), both, integers: false }]);
     }
 
     // 実数の不等式と同値
