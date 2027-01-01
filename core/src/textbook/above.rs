@@ -66,21 +66,29 @@ fn range(row: &str) -> bool {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(&upright(line.trim()), line.trim(), sheet, notes))
+    // 合同式の a′・b′ は、どの行でも同じ、別の文字に
+    let mut all: Vec<String> = std::iter::once(line.trim().to_string()).chain(sheet.lines.iter().map(|l| l.trim().to_string())).collect();
+    let primes = super::omitted_all::unprimed(&mut all);
+    let row = all.remove(0);
+    let out = told(&upright(&row), &row, &all, sheet, notes);
+    if out.is_some() && !primes.is_empty() {
+        notes.push(super::omitted_all::primes_note(&primes));
+    }
+    Ok(out)
 }
 
-fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let own = claim(t, sheet).filter(|own| !own.is_empty())?;
     if range(t) {
         return None;
     }
-    let end = sheet.lines.iter().position(|l| l.trim() == row).unwrap_or(sheet.lines.len());
+    let end = lines.iter().position(|l| l.trim() == row).unwrap_or(lines.len());
     // 宣言のある文字は、宣言の道で読む
     let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)));
     if own.iter().any(|n| declared(n)) {
         return None;
     }
-    let rows: Vec<(String, Vec<String>)> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != row).filter_map(|l| {
+    let rows: Vec<(String, Vec<String>)> = lines[..end].iter().map(|l| l.trim()).filter(|l| *l != row).filter_map(|l| {
         let l = upright(l);
         let free = claim(&l, sheet)?;
         Some((l, free))

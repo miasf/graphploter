@@ -1,0 +1,610 @@
+# 担当 kc4（2027-01-01）: 集合・論理・位相・関係と写像の、教科書・演習書の書き方のままの行の答えの表。1 行 = 番号 <TAB> 分野 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽。まだ決められない行は ? を付ける）<TAB> 理由
+1	集合	\emptyset\subset A	真	空集合はどの集合にも含まれる
+2	集合	A\subset\emptyset	偽?	A の定義を待つ行か、条件の行
+3	集合	A\subset B\Leftrightarrow A\cap B=A	真	
+4	集合	A\subset B\Leftrightarrow A\cap B=B	偽	A = ∅、B = {1}
+5	集合	A\subset B\Leftrightarrow A\cup B=B	真	
+6	集合	A\subset B\Leftrightarrow B^c\subset A^c	真	
+7	集合	A\subset B\Leftrightarrow A^c\subset B^c	偽	A = ∅
+8	集合	(A\cup B)^c=A^c\cap B^c	真	
+9	集合	(A\cup B)^c=A^c\cup B^c	偽	
+10	集合	\overline{A\cap B}=\overline A\cup\overline B	真	補集合と読む
+11	集合	\mathcal P(A)\cap\mathcal P(B)=\mathcal P(A\cap B)	真	
+12	集合	\mathcal P(A)\cup\mathcal P(B)\subset\mathcal P(A\cup B)	真	
+13	集合	\mathcal P(A\cup B)\subset\mathcal P(A)\cup\mathcal P(B)	偽	
+14	集合	A\subset B\Leftrightarrow\mathcal P(A)\subset\mathcal P(B)	真	
+15	集合	A\times(B\cup C)=(A\times B)\cup(A\times C)	真	
+16	集合	A\times(B\cap C)=(A\times B)\cap(A\times C)	真	
+17	集合	A\times(B\setminus C)=(A\times B)\setminus(A\times C)	真	
+18	集合	(A\times B)\cup(C\times D)=(A\cup C)\times(B\cup D)	偽	
+19	集合	(A\times B)\cap(C\times D)=(A\cap C)\times(B\cap D)	真	
+20	集合	A\times B=B\times A	偽	
+21	集合	A\triangle B=(A\setminus B)\cup(B\setminus A)	真	
+22	集合	A\triangle B=(A\cup B)\setminus(A\cap B)	真	
+23	集合	(A\triangle B)\triangle C=A\triangle(B\triangle C)	真	
+24	集合	A\cap(B\triangle C)=(A\cap B)\triangle(A\cap C)	真	
+25	集合	A\cup(B\triangle C)=(A\cup B)\triangle(A\cup C)	偽	
+26	集合	A\triangle B=\emptyset\Leftrightarrow A=B	真	
+27	集合	A\subset B;;A\cap B=A	真	条件の行
+28	集合	A\subset B;;A\cup B=A	偽	A = ∅、B = {1}
+29	集合	A\subset B;;A\cup(B\setminus A)=B	真	
+30	集合	A\cup(B\setminus A)=B	偽	
+31	集合	A\subset B;;A\setminus C\subset B\setminus C	真	
+32	集合	A\subset B;;C\setminus A\subset C\setminus B	偽	
+33	集合	A\subset B;;C\setminus B\subset C\setminus A	真	
+34	集合	A\cap B=\emptyset;;A\setminus B=A	真	
+35	集合	A\cap B=\emptyset;;|A\cup B|=|A|+|B|	真	
+36	集合	A\subset B;;B\subset C;;A\subset C	真	
+37	集合	A\subset B;;B\subset C;;C\subset A	偽?	条件の行かもしれない
+38	集合	A\subset B;;|A|\le|B|	真	
+39	集合	A\subset B;;|B\setminus A|=|B|-|A|	真	
+40	集合	|A\cup B|\le|A|+|B|	真	
+41	集合	|A\cup B|\ge|A|+|B|	偽	
+42	集合	|A\cup B\cup C|=|A|+|B|+|C|-|A\cap B|-|B\cap C|-|C\cap A|+|A\cap B\cap C|	真	
+43	集合	|A\cup B\cup C|\ge|A|+|B|+|C|-|A\cap B|-|B\cap C|-|C\cap A|	真	ボンフェローニの不等式
+44	集合	|A\cup B\cup C|\le|A|+|B|+|C|-|A\cap B|-|B\cap C|-|C\cap A|	偽	
+45	集合	|A\cap B|\ge|A|+|B|-|A\cup B|	真	
+46	集合	|A\cap B|\ge|A|+|B|-|U|	真	鳩の巣。U は全体集合
+47	集合	A\subset C\land B\subset C\Rightarrow A\cup B\subset C	真	
+48	集合	A\cap B=A\cap C\Rightarrow B=C	偽	
+49	集合	A\cap B=A\cap C\land A\cup B=A\cup C\Rightarrow B=C	真	
+50	集合	A\cap B=A\cap C;;A\cup B=A\cup C;;B=C	真	
+51	集合	A\cup B=A\cup C;;B=C	偽?	条件の行かもしれない
+52	集合	x\in A\cup B\Leftrightarrow x\in A\lor x\in B	真	
+53	集合	x\in A\setminus B\Leftrightarrow x\in A\land x\notin B	真	
+54	集合	x\in A\cup B\Leftrightarrow x\in A\land x\in B	偽	
+55	集合	x\notin A\cap B\Leftrightarrow x\notin A\land x\notin B	偽	
+56	集合	\left(\bigcup_{i\in I}A_i\right)^c=\bigcap_{i\in I}A_i^c	真	
+57	集合	\left(\bigcup_{i\in I}A_i\right)^c=\bigcup_{i\in I}A_i^c	偽	
+58	集合	B\cap\bigcup_{i\in I}A_i=\bigcup_{i\in I}(B\cap A_i)	真	
+59	集合	\{\emptyset\}=\emptyset	偽	
+60	集合	\emptyset\in\{\emptyset\}	真	
+61	集合	\emptyset\in\emptyset	偽	
+62	集合	\mathcal P(\emptyset)=\{\emptyset\}	真	
+63	集合	\emptyset\in\mathcal P(A)	真	
+64	集合	A=\emptyset\Rightarrow\mathcal P(A)=\emptyset	偽	𝒫(∅) = {∅}
+65	集合	A\subset B\Rightarrow A\times C\subset B\times C	真	
+66	集合	A\times C=B\times C\Rightarrow A=B	偽	C = ∅
+67	集合	A\times C=B\times C\land C\ne\emptyset\Rightarrow A=B	真	
+68	集合	A\times B=\emptyset\Leftrightarrow A=\emptyset\lor B=\emptyset	真	
+69	集合	A\times B=\emptyset\Leftrightarrow A=\emptyset\land B=\emptyset	偽	
+70	集合	A\setminus(B\cup C)=(A\setminus B)\cap(A\setminus C)	真	
+71	集合	A\setminus(B\setminus C)=(A\setminus B)\setminus C	偽	
+101	論理	\forall x\forall y\,(x<y\to\exists z\,x<z<y)	真	実数の稠密性
+102	論理	\forall x\in\mathbb Z\,\forall y\in\mathbb Z\,(x<y\to\exists z\in\mathbb Z\,x<z<y)	偽	x = 0、y = 1
+103	論理	\forall x\in\mathbb Q\,\forall y\in\mathbb Q\,(x<y\to\exists z\in\mathbb Q\,x<z<y)	真	
+104	論理	\forall x\forall y(x<y\to x^2<y^2)	偽	x = −1、y = 0
+105	論理	\forall x\forall y(x<y\to x^3<y^3)	真	
+106	論理	(p\to q)\leftrightarrow(\neg q\to\neg p)	真	対偶
+107	論理	(p\to q)\leftrightarrow(q\to p)	偽	逆
+108	論理	(p\to q)\leftrightarrow(\neg p\to\neg q)	偽	裏
+109	論理	(p\to q)\leftrightarrow\neg p\lor q	真	
+110	論理	\neg(p\to q)\leftrightarrow p\land\neg q	真	
+111	論理	\neg(p\to q)\leftrightarrow\neg p\land q	偽	
+112	論理	(p\to q)\land(q\to r)\to(p\to r)	真	
+113	論理	(p\to q)\land(p\to r)\leftrightarrow(p\to q\land r)	真	
+114	論理	(p\to r)\land(q\to r)\leftrightarrow(p\land q\to r)	偽	∨ なら真
+115	論理	(p\to(q\to r))\leftrightarrow(p\land q\to r)	真	
+116	論理	((p\to q)\to r)\leftrightarrow(p\to(q\to r))	偽	
+117	論理	p\lor\neg p	真?	命題論理の式の行は、主張の形のときだけ答える
+118	論理	p\land\neg p	偽?	同上
+119	論理	\neg(\forall x P(x))\leftrightarrow\exists x\neg P(x)	真	
+120	論理	\neg(\forall x P(x))\leftrightarrow\forall x\neg P(x)	偽	
+121	論理	\neg\forall x\exists yP(x,y)\leftrightarrow\exists x\forall y\neg P(x,y)	真	
+122	論理	\exists x\forall yP(x,y)\to\forall y\exists xP(x,y)	真	
+123	論理	\forall y\exists xP(x,y)\to\exists x\forall yP(x,y)	偽	
+124	論理	\forall x\forall yP(x,y)\leftrightarrow\forall y\forall xP(x,y)	真	
+125	論理	\forall x(P(x)\to Q(x))\to(\forall xP(x)\to\forall xQ(x))	真	
+126	論理	(\forall xP(x)\to\forall xQ(x))\to\forall x(P(x)\to Q(x))	偽	
+127	論理	\exists x(P(x)\land Q(x))\to\exists xP(x)\land\exists xQ(x)	真	
+128	論理	\exists xP(x)\land\exists xQ(x)\to\exists x(P(x)\land Q(x))	偽	
+129	論理	\exists x(P(x)\to\forall yP(y))	真	酒場の逆理
+130	論理	\neg\exists xP(x)\leftrightarrow\forall x\neg P(x)	真	
+131	論理	\exists!x\in\mathbb R\;x^3=8	真	
+132	論理	\exists!x\in\mathbb R\;x^2=4	偽	
+133	論理	\exists!x\in\mathbb R\;\forall y\in\mathbb R\;xy=x	真	x = 0
+134	論理	\forall x\in\mathbb R\setminus\{0\}\;\exists!y\in\mathbb R\;xy=1	真	
+135	論理	\forall x\in\mathbb R\;\exists!y\in\mathbb R\;xy=1	偽	x = 0
+136	論理	\forall x\in\mathbb R\;\exists y\in\mathbb R\;x+y=0	真	
+137	論理	\exists y\in\mathbb R\;\forall x\in\mathbb R\;x+y=0	偽	
+138	論理	\neg(\forall x\in\mathbb R\;x^2>0)	真	
+139	論理	\neg(\exists x\in\mathbb R\;x^2<0)	真	
+141	論理	(\forall\varepsilon>0\;|a-b|<\varepsilon)\Rightarrow a=b	真	
+142	論理	(\forall\varepsilon>0\;a<b+\varepsilon)\Rightarrow a\le b	真	
+143	論理	(\forall\varepsilon>0\;a<b+\varepsilon)\Rightarrow a<b	偽	a = b
+144	論理	x>2\to x>1	真	
+145	論理	x>1\to x>2	偽	
+146	論理	x=1\to x^2=1	真	
+147	論理	x^2=1\to x=1	偽	
+148	論理	x^2=1\leftrightarrow x=1\lor x=-1	真	
+149	論理	\forall n\in\mathbb N\,(2\mid n^2\to 2\mid n)	真	
+150	論理	\forall n\in\mathbb N\,(4\mid n^2\to 4\mid n)	偽	n = 2
+201	位相	(0,1)\text{ は開集合}	真	
+202	位相	[0,1)\text{ は開集合}	偽	
+203	位相	[0,1]\text{ は閉集合}	真	
+204	位相	[0,1)\text{ は閉集合}	偽	
+205	位相	\mathbb Q\text{ は }\mathbb R\text{ で稠密}	真	
+206	位相	\mathbb Z\text{ は }\mathbb R\text{ で稠密}	偽	
+207	位相	\mathbb Q\text{ は連結}	偽	
+208	位相	\mathbb Z\text{ は閉集合}	真	
+209	位相	\{\frac1n\mid n\in\mathbb N\}\text{ は閉集合}	偽	
+210	位相	\{\frac1n\mid n\in\mathbb N\}\cup\{0\}\text{ はコンパクト}	真	
+211	位相	\{\frac1n\mid n\in\mathbb N\}\text{ はコンパクト}	偽	
+212	位相	S=\{(-1)^n(1+\frac1n)\mid n\in\mathbb N\};;\overline S\setminus S=\{-1,1\}	真	
+213	位相	S=\{(-1)^n(1+\frac1n)\mid n\in\mathbb N\};;\overline S\setminus S=\{1\}	偽	
+214	位相	S=\{(-1)^n(2+\frac1n)\mid n\in\mathbb N\};;\overline S\setminus S=\{-2,2\}	真	
+215	位相	S=\{(-1)^n(1+\frac1n)\};;\overline S\setminus S=\{-1,1\}	真	n の範囲を省いた形
+216	位相	\partial\{(x,y)\mid xy>0\}=\{(x,y)\mid xy=0\}	真	
+217	位相	\partial\{xy>0\}=\{xy=0\}	真	
+218	位相	\partial\{xy>0\}=\{x=0\}	偽	
+219	位相	\partial\{x^2+y^2<1\}=\{x^2+y^2=1\}	真	
+220	位相	\overline{\{x^2+y^2<1\}}=\{x^2+y^2\le1\}	真	
+221	位相	\overline{\{x^2+y^2<1\}}=\{x^2+y^2<1\}	偽	
+222	位相	\partial(0,1)=\{0,1\}	真	
+223	位相	\partial\mathbb Q=\mathbb R	真	
+224	位相	\partial\mathbb Q=\mathbb Q	偽	
+225	位相	\operatorname{int}\mathbb Q=\emptyset	真	
+226	位相	\mathbb Q^\circ=\emptyset	真	
+227	位相	[0,1]^\circ=(0,1)	真	
+228	位相	A^\circ\cup B^\circ\subset(A\cup B)^\circ	真	
+229	位相	(A\cup B)^\circ\subset A^\circ\cup B^\circ	偽	
+230	位相	(A\cap B)^\circ=A^\circ\cap B^\circ	真	
+231	位相	\overline{A\cap B}\subset\overline A\cap\overline B	真	
+232	位相	\overline A\cap\overline B\subset\overline{A\cap B}	真	補集合と読む（閉包なら A = (0,1)、B = (1,2) で偽。読み方は注に書く）
+233	位相	A\subset B\Rightarrow\overline A\subset\overline B	真	閉包
+234	位相	A\subset B\Rightarrow A^\circ\subset B^\circ	真	
+235	位相	\partial A=\overline A\setminus A^\circ	真	
+236	位相	\partial A=\overline A\cap\overline{A^c}	真	
+237	位相	\partial A=\partial(A^c)	真	
+238	位相	\partial(A\cup B)=\partial A\cup\partial B	偽	
+239	位相	\partial(A\cup B)\subset\partial A\cup\partial B	真	
+240	位相	U=(0,1);;\forall x\in U\,\exists\varepsilon>0\,(x-\varepsilon,x+\varepsilon)\subset U	真	
+241	位相	U=[0,1);;\forall x\in U\,\exists\varepsilon>0\,(x-\varepsilon,x+\varepsilon)\subset U	偽	
+242	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,(x-\varepsilon,x+\varepsilon)\cap\mathbb Q\ne\emptyset	真	
+243	位相	\forall a,b\in\mathbb R\,(a<b\Rightarrow\exists q\in\mathbb Q\;a<q<b)	真	
+244	位相	\forall a,b\in\mathbb R\,(a<b\Rightarrow\exists q\in\mathbb Z\;a<q<b)	偽	
+245	位相	\forall x\in\mathbb R\,\exists n\in\mathbb N\;n>x	真	アルキメデス
+246	位相	\exists n\in\mathbb N\,\forall x\in\mathbb R\;n>x	偽	
+247	位相	d(x,y)=|x-y|;;d(x,z)\le d(x,y)+d(y,z)	真	
+248	位相	d(x,y)=(x-y)^2;;d(x,z)\le d(x,y)+d(y,z)	偽	
+249	位相	d(x,y)=|x-y|;;d(x,y)=0\Leftrightarrow x=y	真	
+250	位相	d(x,y)=|x^2-y^2|;;d(x,y)=0\Leftrightarrow x=y	偽	
+251	位相	d(x,y)=\frac{|x-y|}{1+|x-y|};;d(x,z)\le d(x,y)+d(y,z)	真	
+252	位相	d(x,y)=\sqrt{|x-y|};;\forall x,y,z\in\mathbb R\;d(x,z)\le d(x,y)+d(y,z)	真	
+253	位相	f:X\to Y;;f\text{ は連続};;f(\overline A)\subset\overline{f(A)}	真	
+254	位相	f:X\to Y;;f\text{ は連続};;\overline{f(A)}\subset f(\overline A)	偽	
+255	位相	\bigcap_{n=1}^\infty(-\frac1n,1+\frac1n)=[0,1]	真	
+256	位相	\bigcup_{n=1}^\infty[\frac1n,1]=(0,1]	真	
+257	位相	\bigcup_{n=1}^\infty[\frac1n,1]=[0,1]	偽	
+301	写像	f:X\to Y;;f\text{ は単射}\Leftrightarrow\forall x_1,x_2\in X\,(f(x_1)=f(x_2)\Rightarrow x_1=x_2)	真	
+302	写像	f:X\to Y;;f\text{ は全射}\Leftrightarrow\forall y\in Y\,\exists x\in X\;f(x)=y	真	
+303	写像	f:X\to Y;;f\text{ は全射}\Leftrightarrow\exists x\in X\,\forall y\in Y\;f(x)=y	偽	
+304	写像	f:X\to Y;;g:Y\to Z;;g\circ f\text{ が単射}\Rightarrow f\text{ が単射}	真	
+305	写像	f:X\to Y;;g:Y\to Z;;g\circ f\text{ が単射}\Rightarrow g\text{ が単射}	偽	
+306	写像	f:X\to Y;;g:Y\to Z;;g\circ f\text{ が全射}\Rightarrow g\text{ が全射}	真	
+307	写像	f:X\to Y;;g:Y\to Z;;g\circ f\text{ が全射}\Rightarrow f\text{ が全射}	偽	
+308	写像	f:X\to Y;;g:Y\to Z;;f\text{ が単射}\land g\text{ が単射}\Rightarrow g\circ f\text{ が単射}	真	
+309	写像	f(x)=2x+1;;f\text{ は全単射}	真?	終域が書いていない
+310	写像	f(x)=x^2;;f\text{ は単射}	偽	
+311	写像	f(x)=x^2;;f\text{ は全射}	偽?	終域が書いていない
+312	写像	f(x)=x^3-x;;f\text{ は全射}	真?	終域が書いていない
+313	写像	f(x)=x^3-x;;f\text{ は単射}	偽	
+314	写像	f(x)=2x+1;;\forall x_1,x_2\in\mathbb R\,(f(x_1)=f(x_2)\Rightarrow x_1=x_2)	真	
+315	写像	f(x)=x^2;;f(x_1)=f(x_2)\Rightarrow x_1=x_2	偽	
+316	写像	f(x)=x^3;;f(x_1)=f(x_2)\Rightarrow x_1=x_2	真	
+317	写像	f(x)=2x+1;;g(x)=x^2;;(g\circ f)(x)=4x^2+4x+1	真?	x の方程式の図
+318	写像	f(x)=2x+1;;g(x)=x^2;;g\circ f=f\circ g	偽	
+319	写像	(g\circ f)^{-1}=f^{-1}\circ g^{-1}	真	
+320	写像	(g\circ f)^{-1}=g^{-1}\circ f^{-1}	偽	
+321	写像	h\circ(g\circ f)=(h\circ g)\circ f	真	
+322	写像	f^{-1}(B_1\cap B_2)=f^{-1}(B_1)\cap f^{-1}(B_2)	真	
+323	写像	f(A_1\cap A_2)=f(A_1)\cap f(A_2)	偽	
+324	写像	f(A_1\cap A_2)\subset f(A_1)\cap f(A_2)	真	
+325	写像	f^{-1}(Y\setminus B)=X\setminus f^{-1}(B)	真	
+326	写像	A\subset f^{-1}(f(A))	真	
+327	写像	f(f^{-1}(B))\subset B	真	
+328	写像	f^{-1}(f(A))\subset A	偽	
+329	写像	f\text{ は単射};;f^{-1}(f(A))=A	真	条件の行
+330	写像	f\text{ は全射};;f(f^{-1}(B))=B	真	
+331	写像	f\text{ は全射};;f^{-1}(f(A))=A	偽	
+332	写像	f\text{ は単射};;f(A\cap B)=f(A)\cap f(B)	真	
+401	関係	R\circ R=R	偽	R = {(1,2)}
+402	関係	R=\{(x,y)\in\mathbb R^2\mid x\le y\};;R\circ R=R	真	
+403	関係	R=\{(x,y)\in\mathbb R^2\mid x<y\};;R\circ R=R	真	ℝ は稠密
+404	関係	R=\{(x,y)\in\mathbb Z^2\mid x<y\};;R\circ R=R	偽	(0,1) は入らない
+405	関係	a\sim b\Leftrightarrow 3\mid a-b;;\sim\text{ は同値関係}	真	
+406	関係	a\sim b\Leftrightarrow a\le b;;\sim\text{ は同値関係}	偽?	どの集合の上か書いていない
+407	関係	a\sim b\Leftrightarrow|a-b|\le1;;\forall a,b,c\in\mathbb R\,(a\sim b\land b\sim c\Rightarrow a\sim c)	偽	
+408	関係	a\sim b\Leftrightarrow a-b\in\mathbb Z;;\forall a,b,c\in\mathbb R\,(a\sim b\land b\sim c\Rightarrow a\sim c)	真	
+409	関係	a\sim b\Leftrightarrow a-b\in\mathbb Q;;a\sim b\Rightarrow b\sim a	真	
+410	関係	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(1,2)\sim(3,6)	真	
+411	関係	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(1,2)\sim(2,3)	偽	
+412	関係	(a,b)\sim(c,d)\Leftrightarrow a+d=b+c;;(a,b)\sim(a,b)	真	
+413	関係	a\equiv a'\pmod n\land b\equiv b'\pmod n\Rightarrow ab\equiv a'b'\pmod n	真	積は well-defined
+414	関係	a\equiv a'\pmod n\land b\equiv b'\pmod n\Rightarrow a+b\equiv a'+b'\pmod n	真	
+415	関係	a\equiv a'\pmod n;;b\equiv b'\pmod n;;ab\equiv a'b'\pmod n	真	
+416	関係	(S\circ R)^{-1}=R^{-1}\circ S^{-1}	真	
+417	関係	(S\circ R)^{-1}=S^{-1}\circ R^{-1}	偽	
+418	関係	(R\circ S)\circ T=R\circ(S\circ T)	真	
+419	関係	R\circ(S\cup T)=(R\circ S)\cup(R\circ T)	真	
+420	関係	R\circ(S\cap T)=(R\circ S)\cap(R\circ T)	偽	
+421	関係	a\sim b\Leftrightarrow[a]=[b]	真	同値類
+422	関係	[a]\cap[b]\ne\emptyset\Rightarrow[a]=[b]	真	
+423	関係	[a]=[b]\lor[a]\cap[b]=\emptyset	真	
+501	濃度	|\mathbb Q|=|\mathbb N|	真	
+502	濃度	|\mathbb R|=|\mathbb N|	偽	
+503	濃度	|\mathbb R|>|\mathbb Q|	真	
+504	濃度	|\mathbb Z\times\mathbb Z|=|\mathbb N|	真	
+505	濃度	|\mathcal P(\mathbb N)|=|\mathbb R|	真	
+506	濃度	|(0,1)|=|\mathbb R|	真	
+507	濃度	|[0,1]|=|(0,1)|	真	
+508	濃度	|\mathbb R^2|=|\mathbb R|	真	
+509	濃度	|\mathbb R^2|>|\mathbb R|	偽	
+510	濃度	|A|<|\mathcal P(A)|	真	カントールの定理
+511	濃度	|\mathcal P(A)|\le|A|	偽	
+512	濃度	|2\mathbb Z|=|\mathbb Z|	真	
+513	濃度	|2\mathbb Z|<|\mathbb Z|	偽	
+514	濃度	|\mathbb N|=\aleph_0	真	
+515	濃度	|\mathbb R|=2^{\aleph_0}	真	
+516	濃度	|\mathbb R|=\aleph_0	偽	
+517	濃度	|\mathbb R\setminus\mathbb Q|=|\mathbb R|	真	
+518	濃度	\mathbb Q\sim\mathbb N	真?	対等の記号 ∼ は、濃度と読まない
+601	集合・条件	M\subset N;;M\cap L\subset N\cap L	真	
+602	集合・条件	M\subset N;;L\cap N\subset L\cap M	偽	
+603	集合・条件	A\subset C;;B\subset C;;A\cup B\subset C	真	
+604	集合・条件	A\subset C;;B\subset C;;C\subset A\cup B	偽	
+605	集合・条件	C\subset A;;C\subset B;;C\subset A\cap B	真	
+606	集合・条件	A\cup B=B;;A\cap B=A	真	
+607	集合・条件	A\setminus B=\emptyset;;A\subset B	真	
+608	集合・条件	A\cap B=\emptyset;;A\triangle B=A\cup B	真	
+609	集合・条件	A\cap B=\emptyset;;|A\cap B|=0	真	
+610	集合・条件	B\subset A;;|A\setminus B|=|A|-|B|	真	
+611	集合・条件	A\subset B;;|A\setminus B|=|A|-|B|	偽	A = ∅、B = {1}
+612	集合・条件	x\in A;;A\subset B;;x\in A\cap B	真	
+613	集合・条件	x\in A;;x\notin B;;x\in A\setminus B	真	
+614	集合・条件	x\in A;;x\in A\cap B	偽	
+615	集合・条件	A\subset B;;\mathcal P(A)\subset\mathcal P(B)	真	
+616	集合・条件	A\subset B;;A\times C\subset B\times C	真	
+617	集合・条件	A\subset B;;\overline A\subset\overline B	真	閉包なら真
+618	集合・条件	A\subset B;;f(A)\subset f(B)	真	
+619	集合・条件	A\subset B;;f^{-1}(A)\subset f^{-1}(B)	真	
+620	集合・条件	A\subset B;;f^{-1}(B)\subset f^{-1}(A)	偽	
+621	集合・条件	A\cap B=\emptyset;;f(A)\cap f(B)=\emptyset	偽	
+622	集合・条件	A\cap B=\emptyset;;f^{-1}(A)\cap f^{-1}(B)=\emptyset	真	
+623	集合・条件	A\cap B=\emptyset;;A\subset B^c	真	
+624	集合・条件	A\subset B;;A\cup B^c=\emptyset	偽	
+625	集合・条件	A_1\subset A_2;;A_1\cup A_2=A_2	真	
+626	集合	|A\cap B|\ge|A|+|B|-|\Omega|	真	Ω は全体集合
+627	集合	|A\cup B|>|A|	偽	
+628	族	\bigcap_{i\in I}A_i\subset\bigcup_{i\in I}A_i	真	I は空でない
+629	族	\bigcup_{i\in I}A_i\subset\bigcap_{i\in I}A_i	偽	
+630	族	\bigcup_{i\in I}(A_i\cap B_i)\subset\left(\bigcup_{i\in I}A_i\right)\cap\left(\bigcup_{i\in I}B_i\right)	真	
+631	族	\left(\bigcup_{i\in I}A_i\right)\cap\left(\bigcup_{i\in I}B_i\right)\subset\bigcup_{i\in I}(A_i\cap B_i)	偽	
+632	族	\bigcup_{n=1}^\infty(A_n\cap B_n)=\left(\bigcup_{n=1}^\infty A_n\right)\cap\left(\bigcup_{n=1}^\infty B_n\right)	偽	
+633	族	\forall i\in I\ (A_i\subset B)\Rightarrow\bigcup_{i\in I}A_i\subset B	真	
+634	族	\forall i\in I\ (A_i\subset B)\Rightarrow B\subset\bigcup_{i\in I}A_i	偽	
+635	族	B\setminus\bigcup_{i\in I}A_i=\bigcup_{i\in I}(B\setminus A_i)	偽	
+636	族	B\setminus\bigcup_{i\in I}A_i=\bigcap_{i\in I}(B\setminus A_i)	真	
+637	族	B\cup\bigcap_{i\in I}A_i=\bigcap_{i\in I}(B\cup A_i)	真	
+641	論理	\forall a\forall b\,(a<b\to\exists c\,(a<c\land c<b))	真	
+642	論理	\forall n\in\mathbb Z\,(n^2=4\to n=2)	偽	n = −2
+643	論理	\neg\exists xP(x)\equiv\forall x\neg P(x)	真	
+644	論理	\neg\forall xP(x)\equiv\forall x\neg P(x)	偽	
+645	論理	\forall x(P(x)\lor\neg P(x))	真	
+646	論理	\exists x\forall y(P(x)\to P(y))	真	
+647	論理	\forall xP(x)\lor\forall xQ(x)\to\forall x(P(x)\lor Q(x))	真	
+648	論理	\forall x(P(x)\lor Q(x))\to\forall xP(x)\lor\forall xQ(x)	偽	
+649	論理	(\forall\varepsilon>0\;|a|<\varepsilon)\Rightarrow a=0	真	
+650	論理	(\forall\varepsilon>0\;|a|\le\varepsilon)\Rightarrow a=1	偽	a = 0
+651	論理	(\forall t>0\;p\le q+t)\Rightarrow p\le q	真	
+652	論理	(\forall t>0\;p\le q+t)\Rightarrow p<q	偽	
+653	論理	x^2>4\to x>2	偽	x = −3
+654	論理	x<y\to x^3<y^3	真	
+661	位相・数列	S=\{\frac{(-1)^n n}{n+1}\mid n\in\mathbb N\};;\overline S\setminus S=\{-1,1\}	真	
+662	位相・数列	T=\{2+\frac{(-1)^n}{n}\mid n\in\mathbb N\};;\overline T\setminus T=\{2\}	真	
+663	位相・数列	T=\{2+\frac{(-1)^n}{n}\mid n\in\mathbb N\};;\overline T\setminus T=\emptyset	偽	
+664	位相・数列	A=\{\frac1n\mid n\in\mathbb N\};;\overline A\setminus A=\{0\}	真	
+665	位相・数列	A=\{\frac1n\mid n\in\mathbb N\};;\overline A=A\cup\{0\}	真	
+666	位相・数列	A=\{\frac1n\mid n\in\mathbb N\};;\overline A=A	偽	
+667	位相・数列	A=\{\frac{n}{n+1}\mid n\in\mathbb N\};;\overline A\setminus A=\{1\}	真	
+668	位相・数列	S=\{(-1)^n(1-\frac1n)\mid n\in\mathbb N\};;\overline S\setminus S=\{-1,1\}	真	
+669	位相・数列	S=\{(-1)^n(1+\frac1n)\mid n\in\mathbb N\};;\overline S\setminus S=\{-1,0,1\}	偽	
+671	位相・平面	\partial\{xy>1\}=\{xy=1\}	真	
+672	位相・平面	\partial\{x^2-y^2<0\}=\{x^2=y^2\}	真	原点は鞍点
+673	位相・平面	\partial\{x^2+y^2>0\}=\{(0,0)\}	真	
+674	位相・平面	\overline{\{y>x^2\}}=\{y\ge x^2\}	真	
+675	位相・平面	\overline{\{y>x^2\}}=\{y>x^2\}	偽	
+676	位相・平面	\operatorname{int}\{x^2+y^2\le4\}=\{x^2+y^2<4\}	真	
+677	位相・平面	\partial\{x^2y^2>0\}=\{xy=0\}	真	
+678	位相・平面	S=\{(x,y)\mid xy\ge0\};;\partial S=\{(x,y)\mid xy=0\}	真	
+679	位相・平面	S=\{(x,y)\mid xy\ge0\};;S^\circ=\{(x,y)\mid xy>0\}	真	
+680	位相・平面	\overline{\{(x,y,z)\mid x^2+y^2+z^2<1\}}=\{(x,y,z)\mid x^2+y^2+z^2\le1\}	真	
+681	位相・平面	\partial\{x^2+y^2<1\}=\{x^2+y^2\le1\}	偽	
+685	位相・距離	d(x,y)=|x^3-y^3|;;d(x,z)\le d(x,y)+d(y,z)	真	
+686	位相・距離	d(x,y)=|x-2y|;;d(x,y)=d(y,x)	偽	
+687	位相・距離	d(x,y)=2|x-y|;;d(x,z)\le d(x,y)+d(y,z)	真	
+688	位相・距離	\rho(x,y)=(x-y)^2;;\rho(x,z)\le\rho(x,y)+\rho(y,z)	偽	
+689	位相・距離	\rho(x,y)=(x-y)^2;;\rho(x,z)\le2(\rho(x,y)+\rho(y,z))	真	
+691	位相・連続	f:X\to Y;;f\text{ は連続};;f^{-1}(B^\circ)\subset(f^{-1}(B))^\circ	真	
+692	位相・連続	f:X\to Y;;f\text{ は連続};;(f^{-1}(B))^\circ\subset f^{-1}(B^\circ)	偽	
+693	位相・連続	f:X\to Y;;f\text{ は連続};;\overline{f^{-1}(B)}\subset f^{-1}(\overline B)	真	
+694	位相・連続	f:X\to Y;;f\text{ は連続};;f^{-1}(\overline B)\subset\overline{f^{-1}(B)}	偽	
+695	位相・連続	g:S\to T;;g\text{ は連続};;U\text{ は開集合}\Rightarrow g^{-1}(U)\text{ は開集合}	真	
+696	位相・連続	f:X\to Y;;f\text{ は連続};;U\text{ は開集合}\Rightarrow f(U)\text{ は開集合}	偽	
+697	位相・連続	f:X\to Y;;f\text{ は連続};;F\text{ は閉集合}\Rightarrow f^{-1}(F)\text{ は閉集合}	真	
+698	位相・連続	f:X\to Y;;f\text{ は連続};;F\text{ は閉集合}\Rightarrow f(F)\text{ は閉集合}	偽	
+699	位相・連続	f:X\to Y;;f\text{ は連続};;f(A^\circ)\subset f(A)^\circ	偽	
+701	写像・定義	f:X\to Y;;g:Y\to Z;;f\text{ は全単射}\land g\text{ は全単射}\Rightarrow g\circ f\text{ は全単射}	真	
+702	写像・定義	f:X\to Y;;g:Y\to Z;;g\circ f\text{ は全単射}\Rightarrow f\text{ は全単射}	偽	
+703	写像・定義	f:X\to Y;;g:Y\to Z;;g\circ f\text{ は全単射}\Rightarrow f\text{ は単射}\land g\text{ は全射}	真	
+704	写像・定義	f:X\to Y;;g:Y\to Z;;g\circ f\text{ が単射}\land f\text{ が全射}\Rightarrow g\text{ が単射}	真	
+705	写像・定義	f:X\to Y;;g:Y\to Z;;g\circ f\text{ が全射}\land g\text{ が単射}\Rightarrow f\text{ が全射}	真	
+706	写像・定義	f:X\to Y;;g:Y\to X;;g\circ f=\operatorname{id}\Rightarrow f\text{ は単射}	真	
+707	写像・定義	f:X\to Y;;g:Y\to X;;g\circ f=\operatorname{id}\Rightarrow f\text{ は全射}	偽	
+708	写像・定義	f:X\to Y;;g:Y\to X;;g\circ f=\operatorname{id}\Rightarrow g\text{ は全射}	真	
+709	写像・定義	f:X\to Y;;g:Y\to X;;g\circ f=\operatorname{id}\land f\circ g=\operatorname{id}\Rightarrow f\text{ は全単射}	真	
+710	写像・定義	\varphi:S\to T;;\varphi\text{ は単射}\Leftrightarrow\forall a,b\in S\,(a\ne b\Rightarrow\varphi(a)\ne\varphi(b))	真	
+711	写像・定義	\varphi:S\to T;;\varphi\text{ は単射}\Leftrightarrow\forall a,b\in S\,(a=b\Rightarrow\varphi(a)=\varphi(b))	偽	右はいつも真
+712	写像・定義	f:X\to Y;;f\text{ は全単射}\Leftrightarrow\forall y\in Y\,\exists!x\in X\;f(x)=y	真	
+713	写像・定義	f:X\to Y;;\neg(f\text{ は全射})\Leftrightarrow\exists y\in Y\,\forall x\in X\;f(x)\ne y	真	
+714	写像・定義	f\circ g=g\circ f	偽	
+715	写像・定義	(h\circ g\circ f)^{-1}=f^{-1}\circ g^{-1}\circ h^{-1}	真	
+716	写像・定義	(f^{-1})^{-1}=f	真	
+717	写像・定義	f:X\to Y;;g:Y\to Z;;f\text{ は単射};;g\text{ は単射};;g\circ f\text{ は単射}	真	
+718	写像・定義	f:X\to Y;;g:X\to Y;;h:Y\to Z;;h\text{ は単射};;h\circ f=h\circ g\Rightarrow f=g	真	左から消せる
+719	写像・定義	f:X\to Y;;g:X\to Y;;h:Y\to Z;;h\circ f=h\circ g\Rightarrow f=g	偽	
+721	関係・類	a\in[b]\Leftrightarrow[a]=[b]	真	
+722	関係・類	[a]=[b]\Rightarrow a=b	偽	
+723	関係・類	a\sim b\Leftrightarrow[a]\cap[b]\ne\emptyset	真	
+724	関係・類	a\sim b\Leftrightarrow[a]\cap[b]=\emptyset	偽	
+725	関係・類	a\in[a]	真	
+726	関係・類	[a]\ne[b]\Rightarrow[a]\cap[b]=\emptyset	真	
+727	関係・類	c\in[a]\cap[b]\Rightarrow[a]=[b]	真	
+731	関係・合同	a\equiv a'\pmod m\land b\equiv b'\pmod m\Rightarrow a-b\equiv a'-b'\pmod m	真	
+732	関係・合同	a\equiv a'\pmod m\land b\equiv b'\pmod m\Rightarrow ab\equiv a'+b'\pmod m	偽	
+733	関係・合同	a\equiv a'\pmod n;;a^2\equiv a'^2\pmod n	真	
+734	関係	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(a,b)\sim(a,b)	真	
+735	関係	(a,b)\sim(c,d)\Leftrightarrow a+d=b+c;;(a,b)\sim(b,a)	偽?	条件の行かもしれない
+741	写像	f(x)=x^2;;f(x_1)<f(x_2)\Rightarrow x_1<x_2	偽	
+742	写像	f(x)=2x+3;;x_1<x_2\Rightarrow f(x_1)<f(x_2)	真	
+743	写像	f^{-1}(Y\setminus B)=f^{-1}(Y)\setminus f^{-1}(B)	真	
+744	写像	f(X\setminus A)=Y\setminus f(A)	偽	
+801	集合	A\subset A\cup B	真	
+802	集合	A\cap B\subset A	真	
+803	集合	A\cup B\subset A	偽	
+804	集合	A\not\subset B\Leftrightarrow\exists x\,(x\in A\land x\notin B)	真	
+805	集合	A\subset B\Leftrightarrow\forall x\,(x\in A\to x\in B)	真	
+806	集合	A=B\Leftrightarrow A\subset B\land B\subset A	真	
+807	集合	A\subsetneq B\Rightarrow A\ne B	真	
+808	集合	A\cup\emptyset=A	真	
+809	集合	A\cap\emptyset=\emptyset	真	
+810	集合	A\triangle A=\emptyset	真	
+811	集合	A\triangle\emptyset=A	真	
+812	集合	A\triangle B=A\triangle C\Rightarrow B=C	真	
+813	集合	A\cup B=A\cup C\Rightarrow B=C	偽	
+814	集合	(A\setminus B)\cup(A\cap B)=A	真	
+815	集合	A\cap(B\cup C)=(A\cap B)\cup(A\cap C)	真	
+816	集合	A\cap(B\cup C)=(A\cap B)\cup C	偽	
+817	集合	(A^c)^c=A	真	
+818	集合	A\cup A^c=U	真	
+819	集合	A\cap A^c=\emptyset	真	
+820	集合	U^c=\emptyset	真?	全体集合だけの式
+821	集合	A\subset B\Rightarrow|A|\le|B|	真	
+822	集合	|A|=|B|\Rightarrow A=B	偽	
+823	集合	|A\triangle B|=|A|+|B|-2|A\cap B|	真	
+824	集合	|A\cup B|=|A|+|B|\Leftrightarrow A\cap B=\emptyset	真	有限集合
+825	集合	|A\setminus B|=|A|-|A\cap B|	真	
+826	集合	|A\times B|=|B\times A|	真	
+827	集合	A\in\mathcal P(B)\Leftrightarrow A\subset B	真	
+828	集合	\{a,b\}=\{b,a\}	真	
+829	集合	\{a,a\}=\{a\}	真	
+830	集合	(a,b)=(c,d)\Leftrightarrow a=c\land b=d	真	
+831	集合	\{a,b\}=\{c,d\}\Rightarrow a=c\land b=d	偽	
+832	集合	(a,b)=(b,a)\Rightarrow a=b	真	
+833	集合	A\times\emptyset=\emptyset	真	
+834	集合	(A\cup B)\times C=(A\times C)\cup(B\times C)	真	
+835	集合	(A\times B)^c=A^c\times B^c	偽	
+836	集合	A\subset C;;B\subset D;;A\times B\subset C\times D	真	
+837	集合	A\subset C\land B\subset D\Rightarrow A\times B\subset C\times D	真	
+838	集合	\emptyset\subset\emptyset	真	
+839	集合	\{1\}\subset\{1,2\}	真	
+840	集合	1\subset\{1,2\}	偽?	1 は集合でない
+841	集合	\{1\}\in\{1,2\}	偽	
+842	集合	\{1\}\in\{\{1\},2\}	真	
+843	集合	|\mathcal P(\mathcal P(\emptyset))|=2	真	
+844	集合	A\cap B=\emptyset\land B\cap C=\emptyset\Rightarrow A\cap C=\emptyset	偽	
+845	集合	A\cap B=\emptyset;;B\cap C=\emptyset;;A\cap C=\emptyset	偽?	条件の行かもしれない
+846	集合	A\cup B=U;;A\cap B=\emptyset;;B=A^c	真	
+847	集合	A\cup B=U;;A\cap B=\emptyset;;A^c=B	真	
+851	論理	p\to p	真?	命題論理の式の行は、同値か ∀ のある主張の形のときだけ答える
+852	論理	(p\to q)\to(\neg p\to\neg q)	偽	
+853	論理	p\land(p\to q)\to q	真	
+854	論理	q\land(p\to q)\to p	偽	
+855	論理	\neg q\land(p\to q)\to\neg p	真	
+856	論理	(p\lor q)\land\neg p\to q	真?	同上
+857	論理	p\land(q\lor r)\leftrightarrow(p\land q)\lor(p\land r)	真	
+858	論理	p\oplus q\leftrightarrow(p\lor q)\land\neg(p\land q)	真	
+859	論理	(p\leftrightarrow q)\leftrightarrow(p\to q)\land(q\to p)	真	
+860	論理	\neg(p\leftrightarrow q)\leftrightarrow p\oplus q	真	
+861	論理	\forall x\in\mathbb R\,(x^2=x\to x=0\lor x=1)	真	
+862	論理	\forall x\in\mathbb R\,(x^2=x\to x=1)	偽	
+863	論理	\forall x\in\mathbb R\,\exists y\in\mathbb R\,(x<y)	真	
+864	論理	\exists y\in\mathbb R\,\forall x\in\mathbb R\,(x<y)	偽	
+865	論理	\forall x\in\mathbb N\,\exists y\in\mathbb N\,(y<x)	偽	x = 1
+866	論理	\exists x\in\mathbb N\,\forall y\in\mathbb N\,(x\le y)	真	x = 1
+867	論理	\exists x\in\mathbb Z\,\forall y\in\mathbb Z\,(x\le y)	偽	
+868	論理	\neg\forall\varepsilon>0\,\exists\delta>0\;P(\varepsilon,\delta)\leftrightarrow\exists\varepsilon>0\,\forall\delta>0\;\neg P(\varepsilon,\delta)	真	
+869	論理	\neg(\forall x\in A\;P(x))\leftrightarrow\exists x\in A\;\neg P(x)	真	
+871	論理	\exists!x\,P(x)\to\exists x\,P(x)	真	
+872	論理	\exists x\,P(x)\to\exists!x\,P(x)	偽	
+873	論理	\forall x\,(P(x)\land Q(x))\leftrightarrow\forall x\,P(x)\land\forall x\,Q(x)	真	
+874	論理	\exists x\,(P(x)\lor Q(x))\leftrightarrow\exists x\,P(x)\lor\exists x\,Q(x)	真	
+875	論理	\forall m\in\mathbb Z\,\forall n\in\mathbb Z\,(2\mid mn\to2\mid m\lor2\mid n)	真	
+876	論理	\forall m\in\mathbb Z\,\forall n\in\mathbb Z\,(6\mid mn\to6\mid m\lor6\mid n)	偽	
+877	論理	x>0\land y>0\to xy>0	真	
+878	論理	xy>0\to x>0\land y>0	偽	
+879	論理	x+y>2\to x>1\lor y>1	真	対偶
+880	論理	x+y>2\to x>1\land y>1	偽	
+901	位相	\text{int}(A\cup B)=\text{int}(A)\cup\text{int}(B)	偽	
+902	位相	\operatorname{cl}(A)=A\cup\partial A	真	
+903	位相	\operatorname{int}(A)=A\setminus\partial A	真	
+904	位相	\partial A\subset A\Leftrightarrow\overline A=A	真	閉集合の言い換え
+905	位相	A\cap\partial A=\emptyset\Leftrightarrow A^\circ=A	真	開集合の言い換え
+906	位相	\overline{\overline A}=\overline A	真	
+907	位相	\partial\emptyset=\emptyset	真	
+908	位相	\partial[0,1]=\{0,1\}	真	
+909	位相	\partial\mathbb Z=\mathbb Z	真	
+910	位相	\partial(\mathbb R\setminus\mathbb Q)=\mathbb R	真	
+911	位相	\overline{(0,1)\cup(1,2)}=[0,2]	真	
+912	位相	([0,1]\cup\{2\})^\circ=(0,1)	真	
+913	位相	\overline{(0,1)}=[0,1)	偽	
+914	位相	A=(0,1);;B=(1,2);;\overline{A\cap B}=\overline A\cap\overline B	偽	右は {1}
+915	位相	\mathbb R\text{ は連結}	真	
+916	位相	\mathbb R\setminus\{0\}\text{ は連結}	偽	
+917	位相	\mathbb R\text{ はコンパクト}	偽	
+918	位相	[0,1]\cup[2,3]\text{ はコンパクト}	真	
+919	位相	\emptyset\text{ は開集合}	真	
+920	位相	\emptyset\text{ は閉集合}	真	
+921	位相	\{0\}\text{ は開集合}	偽	
+922	位相	\mathbb Q\text{ は開集合}	偽	
+923	位相	\mathbb R\setminus\mathbb Q\text{ は }\mathbb R\text{ で稠密}	真	
+924	位相	\{(x,y)\mid xy=1\}\text{ は閉集合}	真	
+925	位相	\{(x,y)\mid xy=1\}\text{ はコンパクト}	偽	
+926	位相	\{(x,y)\mid x^2+y^2=1\}\text{ は閉集合}	真	
+927	位相	\{(x,y)\mid x>0\}\text{ は開集合}	真	
+928	位相	\{x\in\mathbb R\mid x^2<2\}\text{ は開集合}	真	
+929	位相	\{x\in\mathbb Q\mid x^2<2\}\text{ は開集合}	偽	ℝ の部分集合として
+930	位相	\bigcap_{n=1}^\infty(-\frac1n,\frac1n)\text{ は開集合}	偽	{0}
+931	位相	\bigcup_{n=1}^\infty[\frac1n,1]\text{ は閉集合}	偽	(0,1]
+932	位相	S=\{\frac1m+\frac1n\mid m,n\in\mathbb N\};;0\in\overline S	真?	番号が 2 つの列の集まる点
+933	位相	\forall\varepsilon>0\,\exists N\in\mathbb N\,\forall n\ge N\;\frac1n<\varepsilon	真	
+934	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,\exists q\in\mathbb Q\;|x-q|<\varepsilon	真	
+935	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,\exists n\in\mathbb Z\;|x-n|<\varepsilon	偽	
+936	位相	S=\{n+\frac1n\mid n\in\mathbb N\};;\overline S=S	真	
+937	位相	S=\{\sin n\mid n\in\mathbb N\};;\overline S=[-1,1]	真?	一様分布
+941	写像	f(x)=x^2;;f(f^{-1}([0,1]))=[0,1]	真	
+942	写像	f(x)=x^2;;f^{-1}(f([0,1]))=[0,1]	偽	[−1,1]
+943	写像	f(x)=x^2;;f(f^{-1}([-1,1]))=[-1,1]	偽	[0,1]
+944	写像	f(x)=x^2;;f^{-1}(\{1\})=\{-1,1\}	真	
+945	写像	f(x)=x^2;;f([0,1]\cap[-1,0])=f([0,1])\cap f([-1,0])	偽	{0} と [0,1]
+946	写像	f:\mathbb R\to\mathbb R;;f(x)=2x+1;;f\text{ は全単射}	真	
+947	写像	f:\mathbb Z\to\mathbb Z;;f(n)=2n;;f\text{ は全射}	偽	
+948	写像	f:\mathbb Z\to\mathbb Z;;f(n)=2n;;f\text{ は単射}	真	
+949	写像	f:\mathbb N\to\mathbb N;;f(n)=n+1;;f\text{ は全射}	偽	1 が出ない
+950	写像	f:\mathbb Z\to\mathbb Z;;f(n)=n+1;;f\text{ は全射}	真	
+951	写像	f(x)=e^x;;f(x+y)=f(x)f(y)	真?	x, y の方程式の図
+952	写像	f\text{ は単射}\Leftrightarrow f^{-1}(f(A))=A	偽	A を全部動かさないので、右は左より弱い
+953	写像	f:X\to Y;;A\subset X;;f\text{ は単射}\Rightarrow f^{-1}(f(A))=A	真	
+954	写像	f:X\to Y;;g:Y\to Z;;(g\circ f)(A)=g(f(A))	真	
+955	写像	f:X\to Y;;f\text{ は単射}\Rightarrow f\text{ は全射}	偽	
+956	写像	f:X\to X;;f\circ f=\operatorname{id}\Rightarrow f\text{ は全単射}	真	
+957	写像	f:X\to X;;f\circ f=f\Rightarrow f=\operatorname{id}	偽	
+958	写像	f:X\to X;;f\circ f=f\land f\text{ は単射}\Rightarrow f=\operatorname{id}	真	
+959	写像	f:X\to Y;;f\text{ は単射}\Leftrightarrow\forall a,b\in X\,(f(a)=f(b)\to a=b)	真	
+961	関係	R=\{(1,1),(2,2),(1,2)\};;R\circ R=R	真	
+962	関係	R=\{(1,2),(2,3)\};;R\circ R=R	偽	
+963	関係	R\cup R^{-1}=(R\cup R^{-1})^{-1}	真	対称閉包
+964	関係	R\subset S\Rightarrow R^{-1}\subset S^{-1}	真	
+965	関係	R\subset S;;R^{-1}\subset S^{-1}	真	
+966	関係	R\subset S;;R\circ T\subset S\circ T	真	
+967	関係	R=R^{-1};;(R\circ R)^{-1}=R\circ R	真	
+968	関係	\sim\text{ は同値関係};;a\sim b;;b\sim c;;a\sim c	真	
+969	関係	\sim\text{ は同値関係};;a\sim b\Rightarrow b\sim a	真	
+970	関係	a\sim b\Leftrightarrow 5\mid a-b;;[2]=[7]	真	
+971	関係	a\sim b\Leftrightarrow 5\mid a-b;;[2]=[8]	偽	
+972	関係	a\sim b\Leftrightarrow a^2=b^2;;\forall a,b,c\in\mathbb R\,(a\sim b\land b\sim c\Rightarrow a\sim c)	真	
+973	関係	a\sim b\Leftrightarrow ab>0;;\forall a\in\mathbb R\;a\sim a	偽	0
+974	関係	a\sim b\Leftrightarrow ab>0;;a\sim b\land b\sim c\Rightarrow a\sim c	真	
+975	関係	a\sim b\Leftrightarrow ab\ge0;;a\sim b\land b\sim c\Rightarrow a\sim c	偽	b = 0
+981	濃度	|\mathbb N|<|\mathcal P(\mathbb N)|	真	
+982	濃度	|\mathbb Q\cap(0,1)|=|\mathbb N|	真	
+983	濃度	|[0,1]|=|\mathbb N|	偽	
+984	濃度	|\mathbb N\cup\mathbb Z|=|\mathbb Z|	真	
+985	濃度	|\mathbb R\times\mathbb N|=|\mathbb R|	真	
+986	濃度	|\{0,1\}^{\mathbb N}|=|\mathbb R|	真	
+987	濃度	|\mathbb N^{\mathbb N}|=|\mathbb R|	真	
+988	濃度	|\mathcal P(\mathbb R)|>|\mathbb R|	真	
+989	濃度	|\{n\in\mathbb N\mid n\text{ は素数}\}|=|\mathbb N|	真?	素数の集合の濃度
+990	濃度	\aleph_0+\aleph_0=\aleph_0	真	
+991	濃度	\aleph_0<2^{\aleph_0}	真	
+1001	集合・条件	A\subset B;;A\cap B^c=\emptyset	真	
+1002	集合・条件	A\cap B^c=\emptyset;;A\subset B	真	
+1003	集合・条件	A\cup B=A\cap B;;A=B	真	
+1004	集合・条件	A\subset B;;C\cap A\subset C\cap B	真	
+1005	集合・条件	A\subset B;;|A\cup C|\le|B\cup C|	真	
+1006	集合・条件	A\subset B;;|A|<|B|	偽	A = B
+1007	集合・条件	A=\{1,2\};;B=\{1,2,3\};;A\cap B=A	真	決めた集合
+1008	集合・条件	A=\{1,2\};;B=\{2,3\};;A\cap B=A	偽	決めた集合
+1009	集合・条件	A=\{1,2\};;A\subset B;;A\cap B=A	真?	片方の集合だけを決めた
+1010	集合・条件	A\cap B\ne\emptyset;;A\ne\emptyset	真	
+1011	集合・条件	A\cap B\cap C\ne\emptyset;;A\cap B\ne\emptyset	真	
+1012	集合・条件	A\cap B\ne\emptyset;;B\cap C\ne\emptyset;;A\cap C\ne\emptyset	偽?	条件の行かもしれない
+1013	集合・条件	x\in A\cup B;;x\notin A;;x\in B	真	
+1014	集合・条件	A\subset B;;x\notin B;;x\notin A	真	
+1015	集合・条件	A\subset B;;C\subset D;;A\cup C\subset B\cup D	真	
+1016	集合・条件	A\subset B;;C\subset D;;A\cup D\subset B\cup C	偽	
+1017	集合・条件	f:X\to Y;;f\text{ は単射};;A\cap B=\emptyset;;f(A)\cap f(B)=\emptyset	真	
+1018	集合・条件	f:X\to Y;;f(A)\subset f(B);;A\subset B	偽?	条件の行かもしれない
+1019	集合・条件	f:X\to Y;;f\text{ は単射};;f(A)\subset f(B);;A\subset B	真	
+1020	集合・条件	A\subset B;;A^\circ\subset B^\circ	真	
+1021	集合・条件	A\subset B;;\partial A\subset\partial B	偽	
+1022	集合・条件	A\subset B;;\overline A\cap C\subset\overline B\cap C	真?	上線の読み方による
+1031	論理	\neg(p\land q)\to\neg p	偽?	命題論理の式の行は、同値か ∀ のある主張の形のときだけ答える
+1032	論理	(p\to r)\lor(q\to r)\leftrightarrow(p\land q\to r)	真	
+1033	論理	\forall x\exists y(R(x,y)\land\forall z(R(x,z)\to z=y))\leftrightarrow\forall x\exists!y\,R(x,y)	真	∃! の定義
+1034	論理	\forall x(P(x)\to Q(x))\land\exists xP(x)\to\exists xQ(x)	真	
+1035	論理	\forall x(P(x)\to Q(x))\land\exists xQ(x)\to\exists xP(x)	偽	
+1036	論理	\forall n\in\mathbb Z\,(n^2\text{ は偶数}\to n\text{ は偶数})	真	
+1037	論理	\forall a,b\in\mathbb R\,(ab=0\to a=0\lor b=0)	真	
+1038	論理	\forall a,b\in\mathbb R\,(a^2=b^2\to a=b)	偽	
+1039	論理	a<b\to a<\frac{a+b}2<b	真	
+1040	論理	a^2+b^2=0\leftrightarrow a=0\land b=0	真	
+1041	論理	a^2+b^2=0\leftrightarrow a=0\lor b=0	偽	
+1051	位相	S=\{(-1)^n+\frac1n\mid n\in\mathbb N\};;\overline S\setminus S=\{-1,1\}	真	n = 1 で 0、ほかは ±1 にならない
+1052	位相	S=\{\frac{n+1}{n}\mid n\in\mathbb N\};;\overline S=S\cup\{1\}	真	
+1053	位相	S=\{\frac{n+1}{n}\mid n\in\mathbb N\};;\overline S=S	偽	
+1054	位相	S=\{n^2\mid n\in\mathbb N\};;\overline S=S	真	
+1055	位相	S=\{(-1)^nn\mid n\in\mathbb N\};;\overline S=S	真	
+1056	位相	S=\{\frac1n\mid n\in\mathbb N\};;\partial S=S\cup\{0\}	真	
+1057	位相	S=\{\frac1n\mid n\in\mathbb N\};;\partial S=S	偽	
+1058	位相	S=\{(-1)^n\mid n\in\mathbb N\};;\overline S=\{-1,1\}	真	
+1059	位相	S=\{2^{-n}\mid n\in\mathbb N\};;\overline S\setminus S=\{0\}	真	
+1060	位相	S=\{\frac{(-1)^n}{n^2}+3\mid n\in\mathbb N\};;\overline S\setminus S=\{3\}	真	
+1061	位相	\partial\{x^2+4y^2<4\}=\{x^2+4y^2=4\}	真	
+1062	位相	\partial\{x^2-y<0\}=\{y=x^2\}	真	
+1063	位相	\partial\{x^3-y^2>0\}=\{y^2=x^3\}	真?	原点は尖点（勾配 0、ヘッセ行列式 0）
+1064	位相	\partial\{x^2+y^2<0\}=\{(0,0)\}	偽	空集合の境界は空
+1065	位相	\overline{\{x^2+y^2<0\}}=\{(0,0)\}	偽	
+1066	位相	\overline{\{x^2+y^2>0\}}=\mathbb R^2	真	
+1067	位相	\operatorname{int}\{x^2\ge0\}=\mathbb R^2	真?	1 変数の条件
+1068	位相	\operatorname{int}\{(x,y)\mid x^2+y^2\ge0\}=\{(x,y)\mid x^2+y^2>0\}	偽	原点も内点
+1071	連続	f:X\to Y;;f\text{ は連続}\Rightarrow f(\overline A)\subset\overline{f(A)}	真	
+1072	連続	f:X\to Y;;f\text{ は連続};;f(A\cup B)=f(A)\cup f(B)	真	
+1073	連続	f:X\to Y;;f\text{ は連続};;f(\overline{A\cup B})\subset\overline{f(A)}\cup\overline{f(B)}	真	
+1074	連続	f:X\to Y;;f\text{ は連続};;\partial f^{-1}(B)\subset f^{-1}(\partial B)	真	
+1075	連続	f:X\to Y;;f\text{ は連続};;f^{-1}(\partial B)\subset\partial f^{-1}(B)	偽	
+1076	連続	f:X\to Y;;f^{-1}(B^\circ)\subset(f^{-1}(B))^\circ	真?	連続と書いていない
+1081	写像	f:X\to Y;;g:Y\to X;;g\circ f=\operatorname{id};;f\text{ は単射}	真	
+1082	写像	f:X\to Y;;g:Y\to X;;g\circ f=\operatorname{id};;f\circ g=\operatorname{id}	偽?	条件の行かもしれない
+1083	写像	f:X\to Y;;g:Y\to Z;;h:Y\to Z;;f\text{ は全射};;g\circ f=h\circ f\Rightarrow g=h	真	右から消せる
+1084	写像	f:X\to Y;;g:Y\to Z;;h:Y\to Z;;g\circ f=h\circ f\Rightarrow g=h	偽	
+1085	写像	f:X\to X;;f\circ f\circ f=\operatorname{id}\Rightarrow f\text{ は全単射}	真	
+1086	写像	f:X\to Y;;g:Y\to Z;;g\circ f\text{ は全射}\Leftrightarrow f\text{ は全射}\land g\text{ は全射}	偽	
+1087	写像	f:X\to Y;;f\text{ は単射}\Leftrightarrow\exists x_1,x_2\in X\,(f(x_1)=f(x_2)\Rightarrow x_1=x_2)	偽	
+1091	関係	\sim\text{ は同値関係};;a\sim b;;a\sim c;;b\sim c	真	
+1092	関係	\sim\text{ は同値関係};;a\sim b;;c\sim d;;a\sim c	偽?	条件の行かもしれない
+1093	関係	\sim\text{ は同値関係};;a\sim b;;[a]=[b]	真	
+1094	関係	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	商の和は well-defined
+1095	関係	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow ac\sim bd	偽	商の積は well-defined でない
+1096	関係	a\sim b\Leftrightarrow 4\mid a-b;;\forall a,b,c,d\in\mathbb Z\,(a\sim b\land c\sim d\Rightarrow ac\sim bd)	真	
+1097	関係	(a,b)\sim(c,d)\Leftrightarrow a+d=b+c;;\forall a,b,c,d,e,f\in\mathbb N\,((a,b)\sim(c,d)\land(c,d)\sim(e,f)\Rightarrow(a,b)\sim(e,f))	真	
+1101	集合	\{a,b\}=\{c,d\}\Leftrightarrow(a=c\land b=d)\lor(a=d\land b=c)	真	
+1102	集合	\{a,b\}=\{a,c\}\Rightarrow b=c	真	
+1103	集合	\{a\}=\{b,c\}\Rightarrow a=b\land b=c	真	
+1104	集合	a\in\{b,c\}\Rightarrow a=b	偽	
+1105	集合	\{a,b\}\subset\{c\}\Rightarrow a=b	真	
+1106	濃度	|A|<|\mathcal P(A)|	真	
+1107	濃度	|\mathbb R\setminus\mathbb N|=|\mathbb R|	真	
+1108	濃度	|\mathbb Q\times\mathbb Q|=|\mathbb Q|	真	
+1109	濃度	|\mathcal P(\mathbb Q)|=|\mathbb Q|	偽	
+1110	濃度	|\mathbb C|=|\mathbb R|	真	

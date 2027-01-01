@@ -5,6 +5,7 @@
 // | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y |
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
+// | A∪B=B・x∈B | A⊂B・A∩C=B∩C・x∈A（中身を決めていない集合の関係。core/src/views/any_letters/premises.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 
 import { perText } from '../perText.ts'
@@ -37,16 +38,50 @@ const equated = perText((source): readonly string[] | null => {
   return out.size > 0 ? [...out] : null
 })
 
+/** 集合の名前と記号だけの文なら、その大文字の名前（1 文字の元 x∈A の小文字は数えない） */
+const setLetters = perText((source): readonly string[] | null => {
+  const s = tight(source).replace(/@interior|@cl|conj|[fgh](?:\^\(-1\))?(?=\()|\{cal_P\}|abs|(?<=[A-Z)])\^\(-1\)|∘|\{count\}|\^\((?:c|°)\)/g, ' ')
+  if (!/[⊂⊆⊃⊇⊊⊋=≠<>∈∉]/.test(s) || !/^[A-Z\d_ (),a-z∪∩∖△ᶜ∅×∈∉⊆⊂⊈⊄⊇⊃⊊⊋=≠<>+\-⇒⇔∧∨¬∂°]+$/.test(s) || /[a-z]{2}|[A-Z]{2}|[a-z\d]\(|[A-Z]\(/.test(s)) return null
+  const out = [...new Set(s.match(/[A-Z](?:_\d+)?/g) ?? [])]
+  return out.length > 0 ? out : null
+})
+/** 集合の間の関係 1 つで、名前を決める行（C=A∪B）でない行 */
+const setPremise = perText((source): readonly string[] | null => {
+  const s = tight(source).replaceAll('^(-1)', '')
+  if (/abs|count|[<>+\-⇒⇔∧∨¬,]/.test(s) || (s.match(/[⊂⊆⊃⊇⊊⊋=≠∈∉]/g) ?? []).length !== 1 || (/^(?:[A-Z](?:_\d+)?|∅)=/.test(s) && !/^([A-Z])=.*\1(?![\w])/.test(s)) || (/[∈∉]/.test(s) && !/^[a-z][∈∉]/.test(s))) return null
+  return setLetters(source)
+})
+const settledSet = (r: string, name: string) => (tight(r).startsWith(`${name}=`) && setPremise(r) === null) || tight(r).startsWith(`${name}:`)
+
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || setPremise(source) !== null || /^[a-z]∼[a-z]$/.test(tight(source)) || named(source) !== null || equated(source) !== null)
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
+  if (own === null || own.includes('\n') || !/[=<>≤≥≠⊂⊆⊃⊇⊊⊋∈∉∼]/.test(own)) return []
   let text = tight(own)
   const out: number[] = []
   if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
+  // 中身を決めていない集合の文: 上の行の関係のうち、名前でつながるもの
+  const sets = new Set(setLetters(own) ?? [])
+  const decided = (names: Iterable<string>) => [...names].some((n) => values.has(n) || rows.some((r, k) => r !== null && k !== at && settledSet(r, n)))
+  if (sets.size > 0 && !decided(sets)) {
+    for (let grown = true; grown; ) {
+      grown = false
+      rows.slice(0, at).forEach((r, k) => {
+        const by = r === null || r.includes('\n') || out.includes(k) ? null : setPremise(r)
+        if (by === null || !by.some((n) => sets.has(n)) || decided(by)) return
+        out.push(k)
+        by.forEach((n) => sets.add(n))
+        grown = true
+      })
+    }
+  }
+  // 「∼ は同値関係」の下の a∼b・b∼c（core/src/textbook/first_order）
+  if (text.includes('∼') && !text.includes('同値関係') && rows.some((r) => r !== null && tight(r).startsWith('∼') && r.includes('同値関係')) && !rows.some((r) => r !== null && /∼.*⇔/.test(r))) {
+    rows.forEach((r, k) => r !== null && k < at && !r.includes('\n') && r.includes('∼') && !out.includes(k) && out.push(k))
+  }
   // 上の行の等式のうち、文字でつながるもの
   const letters = new Set(equated(own) ?? [])
   if (letters.size > 0 && ![...letters].some((n) => values.has(n))) {

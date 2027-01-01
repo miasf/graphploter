@@ -240,7 +240,7 @@ pub mod modal;
 pub mod order;
 pub mod set_algebra;
 pub(crate) mod unnamed_sets;
-mod any_letters;
+pub(crate) mod any_letters;
 pub mod transitions;
 pub mod walsh;
 pub mod waveform;

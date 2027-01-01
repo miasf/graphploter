@@ -899,6 +899,8 @@
    * （スライダーの名前はまとめて 1 つ、関数の呼び出しの形 f(…) は「f(x) の定義を追加」）
    */
   const missingAll = $derived(awaited?.missing ?? missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
+  /** 値や定義が無いだけの、条件の行（α+β=3・A⊂B）か */
+  const waiting = $derived(premise && (missingAll.length > 0 || /^集合 .+ の定義がありません/.test(item.error ?? '')))
   const missingButtons = $derived(addButtons(missingAll, item.latex))
   /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
   const nearHint = $derived(nearName(item.error))
@@ -942,7 +944,7 @@
   const MAX_DIMS = 10
   /** 下の行の条件に使われている行（ω³ = 1 など）の説明と、その代わりに出さない真偽（ほかの条件だけで調べた答え） */
   const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
-  const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）)/
+  const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）|成り立たない（偽）(?:（上線[^）]*）)?(?= · |$))/
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
@@ -1988,7 +1990,7 @@
 {/snippet}
 
 
-<li class="item" class:has-error={!!item.error && !(premise && missingAll.length > 0)} class:dragging class:in-folder={!!item.folder}
+<li class="item" class:has-error={!!item.error && !waiting} class:dragging class:in-folder={!!item.folder}
   data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
   <div class="gutter">
     {#if draft}
@@ -3221,7 +3223,7 @@
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
-      {#if premise && missingAll.length > 0}
+      {#if waiting}
         <p class="info">{PREMISE}</p>
       {:else}
         <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>

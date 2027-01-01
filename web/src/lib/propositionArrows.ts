@@ -4,6 +4,8 @@
 // 「1 文字の名前（p_1 も）と論理の記号と括弧」だけかどうかで分ける。矢印しか無い行は、命題によく使う文字（p, q, r, s, P, Q, R, S）だけ。
 // p\supset q は、集合かもしれないので、ほかの行の名前を知っている計算エンジンが決める（core の textbook/short_rows/propositions.rs）
 
+import { statementArrows } from './statementArrows.ts'
+
 const ARROWS: Record<string, string> = {
   '\\to': '\\Rightarrow', '\\rightarrow': '\\Rightarrow', '\\longrightarrow': '\\Rightarrow',
   '\\leftrightarrow': '\\Leftrightarrow', '\\longleftrightarrow': '\\Leftrightarrow',
@@ -20,7 +22,8 @@ const HEAD = /^(?:\s*\\(?:forall|exists)\s*[A-Za-z](?:\s*,\s*[A-Za-z])*(?:\s*\\i
 /** 命題の行なら、矢印を ⇒・⇔ にした LaTeX。ほかの行は、そのまま */
 export function propositionArrows(latex: string): string {
   const head = HEAD.exec(latex)?.[0] ?? ''
-  return head === '' ? arrows(latex) : head + arrows(latex.slice(head.length))
+  const read = head === '' ? arrows(latex) : head + arrows(latex.slice(head.length))
+  return read === latex ? statementArrows(latex) : read
 }
 
 function arrows(latex: string): string {

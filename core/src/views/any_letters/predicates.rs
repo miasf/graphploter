@@ -63,7 +63,8 @@ impl Page<'_> {
 
     fn letter(&mut self) -> Option<usize> {
         let n = self.name()?;
-        if !n.starts_with(|c: char| c.is_ascii_lowercase()) {
+        // {varepsilon} も元の文字
+        if !n.trim_start_matches('{').starts_with(|c: char| c.is_ascii_lowercase()) {
             return None;
         }
         if let Some(s) = self.scope.iter().rev().chain(&self.free).find(|s| s.0 == n) {
@@ -162,11 +163,16 @@ impl Page<'_> {
             self.quantified = true;
             self.at += 1;
             self.sign('(').then_some(())?;
-            let n = self.name().filter(|n| n.starts_with(|c: char| c.is_ascii_lowercase()))?;
+            let n = self.name().filter(|n| n.trim_start_matches('{').starts_with(|c: char| c.is_ascii_lowercase()) && !n.starts_with("{cal_"))?;
             if self.sign('∈') {
                 let room = match self.t.get(self.at)? {
                     T::Name(r) if !(self.known)(r) => r.clone(),
                     T::Sign('ℝ') => "ℝ".into(),
+                    // ∀ε>0 の範囲 (0,∞)
+                    T::Sign('(') if self.t[self.at..].starts_with(&[T::Sign('('), T::Num(0.0), T::Sign(','), T::Sign('∞'), T::Sign(')')]) => {
+                        self.at += 4;
+                        "(0,∞)".into()
+                    }
                     _ => return None,
                 };
                 self.at += 1;
@@ -457,7 +463,7 @@ pub(super) fn answer(t: &[T], known: &dyn Fn(&str) -> bool) -> Option<Found> {
     let truth = match &made {
         Some(Ok(())) => Some(true),
         // 数の範囲を書いた文で = を使うときは、元の数の少ない世界の反例は使えない
-        Some(Err(_)) if page.equal && page.room.as_deref() == Some("ℝ") => None,
+        Some(Err(_)) if page.equal && page.room.as_deref().is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_uppercase())) => None,
         Some(Err(_)) => Some(false),
         None => None,
     };

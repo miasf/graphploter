@@ -690,6 +690,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     let given = rows.first().cloned();
+    crate::views::any_letters::remember(src, rows);
     let out = install_rows(src, rows, params)?;
     crate::consistent::remember(src, given, rows.first());
     Ok(out)

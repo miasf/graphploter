@@ -1,0 +1,609 @@
+∅⊂A
+A⊂∅
+A⊂B⇔A∩B=A
+A⊂B⇔A∩B=B
+A⊂B⇔A∪B=B
+A⊂B⇔B^(c)⊂A^(c)
+A⊂B⇔A^(c)⊂B^(c)
+(A∪B)ᶜ=A^(c)∩B^(c)
+(A∪B)ᶜ=A^(c)∪B^(c)
+@cl(A∩B)=conj(A)∪conj(B)
+{cal_P} (A)∩{cal_P} (B)={cal_P} (A∩B)
+{cal_P} (A)∪ {cal_P} (B)⊂ {cal_P} (A∪B)
+{cal_P} (A∪B)⊂ {cal_P} (A)∪ {cal_P} (B)
+A⊂B⇔ {cal_P} (A)⊂ {cal_P} (B)
+A×(B∪C)=(A×B)∪(A×C)
+A×(B∩C)=(A×B)∩(A×C)
+A×(B∖C)=(A×B)∖(A×C)
+(A×B)∪(C×D)=(A∪C)×(B∪D)
+(A×B)∩(C×D)=(A∩C)×(B∩D)
+A×B=B×A
+A△B=(A∖B)∪(B∖A)
+A△B=(A∪B)∖(A∩B)
+(A△B)△C=A△(B△C)
+A∩(B△C)=(A∩B)△(A∩C)
+A∪(B△C)=(A∪B)△(A∪C)
+A△B=∅⇔A=B
+A⊂B ; A∩B=A
+A⊂B ; A∪B=A
+A⊂B ; A∪(B∖A)=B
+A∪(B∖A)=B
+A⊂B ; A∖C⊂B∖C
+A⊂B ; C∖A⊂C∖B
+A⊂B ; C∖B⊂C∖A
+A∩B=∅ ; A∖B=A
+A∩B=∅ ; abs(A∪B)= abs(A)+ abs(B)
+A⊂B ; B⊂C ; A⊂C
+A⊂B ; B⊂C ; C⊂A
+A⊂B ; abs(A)<= abs(B)
+A⊂B ; abs(B∖A)= abs(B)- abs(A)
+abs(A∪B)<= abs(A)+ abs(B)
+abs(A∪B)>= abs(A)+ abs(B)
+abs(A∪B∪C)= abs(A)+ abs(B)+ abs(C)- abs(A∩B)- abs(B∩C)- abs(C∩A)+ abs(A∩B∩C)
+abs(A∪B∪C)>= abs(A)+ abs(B)+ abs(C)- abs(A∩B)- abs(B∩C)- abs(C∩A)
+abs(A∪B∪C)<= abs(A)+ abs(B)+ abs(C)- abs(A∩B)- abs(B∩C)- abs(C∩A)
+abs(A∩B)>= abs(A)+ abs(B)- abs(A∪B)
+abs(A∩B)>= abs(A)+ abs(B)- abs(U)
+A⊂C∧B⊂C⇒A∪B⊂C
+A∩B=A∩C⇒B=C
+A∩B=A∩C∧A∪B=A∪C⇒B=C
+A∩B=A∩C ; A∪B=A∪C ; B=C
+A∪B=A∪C ; B=C
+x∈A∪B⇔x∈A∨x∈B
+x∈A∖B⇔x∈A∧x∉B
+x∈A∪B⇔x∈A∧x∈B
+x∉A∩B⇔x∉A∧x∉B
+( @bigcup(i; i∈I) A_(i))^(c)=@bigcap(i; i∈I) A_(i)^(c)
+( @bigcup(i; i∈I) A_(i))^(c)=@bigcup(i; i∈I) A_(i)^(c)
+B∩@bigcup(i; i∈I) A_(i)=@bigcup(i; i∈I) (B∩A_(i))
+⦃∅⦄=∅
+∅∈⦃∅⦄
+∅∈∅
+{cal_P} (∅)=⦃∅⦄
+∅∈ {cal_P} (A)
+A=∅⇒ {cal_P} (A)=∅
+A⊂B⇒A×C⊂B×C
+A×C=B×C⇒A=B
+A×C=B×C∧C≠∅⇒A=B
+A×B=∅⇔A=∅∨B=∅
+A×B=∅⇔A=∅∧B=∅
+A∖(B∪C)=(A∖B)∩(A∖C)
+A∖(B∖C)=(A∖B)∖C
+@forall(x) @forall(y) x<y⇒ @exists(z) x<z<y
+@forall(x∈ℤ) @forall(y∈ℤ) x<y⇒ @exists(z∈ℤ) x<z<y
+@forall(x∈ℚ) @forall(y∈ℚ) x<y⇒ @exists(z∈ℚ) x<z<y
+@forall(x) @forall(y) x<y⇒x^(2)<y^(2)
+@forall(x) @forall(y) x<y⇒x^(3)<y^(3)
+(p⇒q)⇔(¬q⇒¬p)
+(p⇒q)⇔(q⇒p)
+(p⇒q)⇔(¬p⇒¬q)
+(p⇒q)⇔¬p∨q
+¬(p⇒q)⇔p∧¬q
+¬(p⇒q)⇔¬p∧q
+(p⇒q)∧(q⇒r)⇒(p⇒r)
+(p⇒q)∧(p⇒r)⇔(p⇒q∧r)
+(p⇒r)∧(q⇒r)⇔(p∧q⇒r)
+(p⇒(q⇒r))⇔(p∧q⇒r)
+((p⇒q)⇒r)⇔(p⇒(q⇒r))
+p∨¬p
+p∧¬p
+¬( @forall(x) P(x))⇔ @exists(x) ¬P(x)
+¬( @forall(x) P(x))⇔ @forall(x) ¬P(x)
+¬ @forall(x) @exists(y) P(x,y)⇔ @exists(x) @forall(y) ¬P(x,y)
+@exists(x) @forall(y) P(x,y)⇒ @forall(y) @exists(x) P(x,y)
+@forall(y) @exists(x) P(x,y)⇒ @exists(x) @forall(y) P(x,y)
+@forall(x) @forall(y) P(x,y)⇔ @forall(y) @forall(x) P(x,y)
+@forall(x) (P(x)⇒Q(x))⇒( @forall(x) P(x)⇒ @forall(x) Q(x))
+( @forall(x) P(x)⇒ @forall(x) Q(x))⇒ @forall(x) P(x)⇒Q(x)
+@exists(x) (P(x)∧Q(x))⇒ @exists(x) P(x)∧ @exists(x) Q(x)
+@exists(x) P(x)∧ @exists(x) Q(x)⇒ @exists(x) P(x)∧Q(x)
+@exists(x) P(x)⇒ @forall(y) P(y)
+¬ @exists(x) P(x)⇔ @forall(x) ¬P(x)
+@unique(x) x^(3)=8
+@unique(x) x^(2)=4
+@unique(x) @forall(y) xy=x
+@forall(x∈ℝ∖⦃0⦄) @unique(y) xy=1
+@forall(x) @unique(y) xy=1
+@forall(x) @exists(y) x+y=0
+@exists(y) @forall(x) x+y=0
+¬( @forall(x) x^(2)>0)
+¬( @exists(x) x^(2)<0)
+( @forall({varepsilon}∈(0,∞)) abs(a-b)< {varepsilon} )⇒a=b
+( @forall({varepsilon}∈(0,∞)) a<b+ {varepsilon} )⇒a<=b
+( @forall({varepsilon}∈(0,∞)) a<b+ {varepsilon} )⇒a<b
+x>2⇒x>1
+x>1⇒x>2
+x=1⇒x^(2)=1
+x^(2)=1⇒x=1
+x^(2)=1⇔x=1∨x=-1
+@forall(n∈ℕ) 2∣n^(2)⇒2∣n
+@forall(n∈ℕ) 4∣n^(2)⇒4∣n
+(0,1) は開集合
+[0,1) は開集合
+[0,1] は閉集合
+[0,1) は閉集合
+ℚ は ℝ で稠密
+ℤ は ℝ で稠密
+ℚ は連結
+ℤ は閉集合
+⦃((1)/(n))∣n∈ℕ⦄ は閉集合
+⦃((1)/(n))∣n∈ℕ⦄ ∪⦃0⦄ はコンパクト
+⦃((1)/(n))∣n∈ℕ⦄ はコンパクト
+S= ⦃(-1)^(n)(1+((1)/(n)))∣n∈ℕ⦄ ; conj(S)∖S=⦃-1,1⦄
+S= ⦃(-1)^(n)(1+((1)/(n)))∣n∈ℕ⦄ ; conj(S)∖S=⦃1⦄
+S= ⦃(-1)^(n)(2+((1)/(n)))∣n∈ℕ⦄ ; conj(S)∖S=⦃-2,2⦄
+S=(⦃(-1)^(n)(1+((1)/(n)))⦄) ; conj(S)∖S=⦃-1,1⦄
+∂ ⦃(x,y)∣xy>0⦄=⦃(x,y)∣xy=0⦄
+∂⦃xy>0⦄=⦃xy=0⦄
+∂⦃xy>0⦄=⦃x=0⦄
+∂⦃x^(2)+y^(2)<1⦄=⦃x^(2)+y^(2)=1⦄
+@cl(⦃x^(2)+y^(2)<1⦄)=⦃x^(2)+y^(2)<=1⦄
+@cl(⦃x^(2)+y^(2)<1⦄)=⦃x^(2)+y^(2)<1⦄
+∂(0,1)=⦃0,1⦄
+∂ℚ=ℝ
+∂ℚ=ℚ
+@interior ℚ=∅
+ℚ^(°)=∅
+[0,1]^(°)=(0,1)
+A^(°)∪B^(°)⊂(A∪B)^(°)
+(A∪B)^(°)⊂A^(°)∪B^(°)
+(A∩B)^(°)=A^(°)∩B^(°)
+@cl(A∩B) ⊂ conj(A) ∩ conj(B)
+conj(A) ∩ conj(B) ⊂ @cl(A∩B)
+A⊂B⇒ conj(A) ⊂ conj(B)
+A⊂B⇒A^(°)⊂B^(°)
+∂A=conj(A)∖A^(°)
+∂A=conj(A)∩conj(A^(c))
+∂A=∂(A^(c))
+∂(A∪B)=∂A∪∂B
+∂(A∪B)⊂∂A∪∂B
+U=(0,1) ; @forall(x∈U) @exists({varepsilon}∈(0,∞)) (x- {varepsilon} ,x+ {varepsilon} )⊂U
+U=⦃x∣x∈([0,1))⦄ ; @forall(x∈U) @exists({varepsilon}∈(0,∞)) (x- {varepsilon} ,x+ {varepsilon} )⊂U
+@forall(x) @forall({varepsilon}∈(0,∞)) (x- {varepsilon} ,x+ {varepsilon} )∩ℚ≠∅
+@forall(a) @forall(b) a<b⇒ @exists(q∈ℚ) a<q<b
+@forall(a) @forall(b) a<b⇒ @exists(q∈ℤ) a<q<b
+@forall(x) @exists(n∈ℕ) n>x
+@exists(n∈ℕ) @forall(x) n>x
+d(x,y)= abs(x-y) ; d(x,z)<=d(x,y)+d(y,z)
+d(x,y)=(x-y)^(2) ; d(x,z)<=d(x,y)+d(y,z)
+d(x,y)= abs(x-y) ; d(x,y)=0⇔x=y
+d(x,y)= abs(x^(2)-y^(2)) ; d(x,y)=0⇔x=y
+d(x,y)=((abs(x-y))/(1+ abs(x-y))) ; d(x,z)<=d(x,y)+d(y,z)
+d(x,y)= sqrt(abs(x-y)) ; @forall(x) @forall(y) @forall(z) d(x,z)<=d(x,y)+d(y,z)
+f:X→Y ; f は連続 ; f( conj(A) )⊂ conj(f(A))
+f:X→Y ; f は連続 ; conj(f(A)) ⊂f( conj(A) )
+@bigcap(n; 1<=n<=∞) (-((1)/(n)),1+((1)/(n)))=[0,1]
+@bigcup(n; 1<=n<=∞) [((1)/(n)),1]=(0,1]
+@bigcup(n; 1<=n<=∞) [((1)/(n)),1]=[0,1]
+f:X→Y ; f は単射 ⇔ @forall(x_1∈X) @forall(x_2∈X) f(x_1)=f(x_2)⇒x_1=x_2
+f:X→Y ; f は全射 ⇔ @forall(y∈Y) @exists(x∈X) f(x)=y
+f:X→Y ; f は全射 ⇔ @exists(x∈X) @forall(y∈Y) f(x)=y
+f:X→Y ; g:Y→Z ; g∘f が単射 ⇒f が単射
+f:X→Y ; g:Y→Z ; g∘f が単射 ⇒g が単射
+f:X→Y ; g:Y→Z ; g∘f が全射 ⇒g が全射
+f:X→Y ; g:Y→Z ; g∘f が全射 ⇒f が全射
+f:X→Y ; g:Y→Z ; f が単射 ∧g が単射 ⇒g∘f が単射
+f(x)=2x+1 ; f は全単射
+f(x)=x^(2) ; f は単射
+f(x)=x^(2) ; f は全射
+f(x)=x^(3)-x ; f は全射
+f(x)=x^(3)-x ; f は単射
+f(x)=2x+1 ; @forall(x_1) @forall(x_2) f(x_1)=f(x_2)⇒x_1=x_2
+f(x)=x^(2) ; f(x_1)=f(x_2)⇒x_1=x_2
+f(x)=x^(3) ; f(x_1)=f(x_2)⇒x_1=x_2
+f(x)=2x+1 ; g(x)=x^(2) ; (g∘f)(x)=4x^(2)+4x+1
+f(x)=2x+1 ; g(x)=x^(2) ; g∘f=f∘g
+(g∘f)^(-1)=f^(-1)∘g^(-1)
+(g∘f)^(-1)=g^(-1)∘f^(-1)
+h∘(g∘f)=(h∘g)∘f
+f^(-1)(B_1∩B_2)=f^(-1)(B_1)∩f^(-1)(B_2)
+f(A_1∩A_2)=f(A_1)∩f(A_2)
+f(A_1∩A_2)⊂f(A_1)∩f(A_2)
+f^(-1)(Y∖B)=X∖f^(-1)(B)
+A⊂f^(-1)(f(A))
+f(f^(-1)(B))⊂B
+f^(-1)(f(A))⊂A
+f は単射 ; f^(-1)(f(A))=A
+f は全射 ; f(f^(-1)(B))=B
+f は全射 ; f^(-1)(f(A))=A
+f は単射 ; f(A∩B)=f(A)∩f(B)
+R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<=y)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x<y)⦄ ; R∘R=R
+R= ⦃(x,y)∣((x,y)∈ℤ×ℤ)∧(x<y)⦄ ; R∘R=R
+a∼b⇔3∣a-b ; ∼ は同値関係
+a∼b⇔a<=b ; ∼ は同値関係
+a∼b⇔ abs(a-b)<=1 ; @forall(a) @forall(b) @forall(c) a∼b∧b∼c⇒a∼c
+a∼b⇔a-b∈ℤ ; @forall(a) @forall(b) @forall(c) a∼b∧b∼c⇒a∼c
+a∼b⇔a-b∈ℚ ; a∼b⇒b∼a
+(a,b)∼(c,d)⇔ad=bc ; (1,2)∼(3,6)
+(a,b)∼(c,d)⇔ad=bc ; (1,2)∼(2,3)
+(a,b)∼(c,d)⇔a+d=b+c ; (a,b)∼(a,b)
+mod((a)-(a'),n)=0∧mod((b)-(b'),n)=0⇒mod((ab)-(a'b'),n)=0
+mod((a)-(a'),n)=0∧mod((b)-(b'),n)=0⇒mod((a+b)-(a'+b'),n)=0
+mod((a)-(a'),n)=0 ; mod((b)-(b'),n)=0 ; mod((ab)-(a'b'),n)=0
+(S∘R)^(-1)=R^(-1)∘S^(-1)
+(S∘R)^(-1)=S^(-1)∘R^(-1)
+(R∘S)∘T=R∘(S∘T)
+R∘(S∪T)=(R∘S)∪(R∘T)
+R∘(S∩T)=(R∘S)∩(R∘T)
+a∼b⇔ @gauss(a) = @gauss(b)
+@gauss(a) ∩ @gauss(b) ≠∅⇒ @gauss(a) = @gauss(b)
+@gauss(a) = @gauss(b) ∨ @gauss(a) ∩ @gauss(b) =∅
+abs(ℚ)= abs(ℕ)
+abs(ℝ)= abs(ℕ)
+abs(ℝ)> abs(ℚ)
+abs(ℤ×ℤ)= abs(ℕ)
+abs( {cal_P} (ℕ))= abs(ℝ)
+abs((0,1))= abs(ℝ)
+abs([0,1])= abs((0,1))
+abs(ℝ^(2))= abs(ℝ)
+abs(ℝ^(2))> abs(ℝ)
+abs(A)< abs( {cal_P} (A))
+abs( {cal_P} (A))<= abs(A)
+abs(2ℤ)= abs(ℤ)
+abs(2ℤ)< abs(ℤ)
+abs(ℕ)= {aleph}_0
+abs(ℝ)=2^({aleph}_0)
+abs(ℝ)= {aleph}_0
+abs(ℝ∖ℚ)= abs(ℝ)
+ℚ∼ℕ
+M⊂N ; M∩L⊂N∩L
+M⊂N ; L∩N⊂L∩M
+A⊂C ; B⊂C ; A∪B⊂C
+A⊂C ; B⊂C ; C⊂A∪B
+C⊂A ; C⊂B ; C⊂A∩B
+A∪B=B ; A∩B=A
+A∖B=∅ ; A⊂B
+A∩B=∅ ; A△B=A∪B
+A∩B=∅ ; abs(A∩B)=0
+B⊂A ; abs(A∖B)= abs(A)- abs(B)
+A⊂B ; abs(A∖B)= abs(A)- abs(B)
+x∈A ; A⊂B ; x∈A∩B
+x∈A ; x∉B ; x∈A∖B
+x∈A ; x∈A∩B
+A⊂B ; {cal_P} (A)⊂ {cal_P} (B)
+A⊂B ; A×C⊂B×C
+A⊂B ; conj(A) ⊂ conj(B)
+A⊂B ; f(A)⊂f(B)
+A⊂B ; f^(-1)(A)⊂f^(-1)(B)
+A⊂B ; f^(-1)(B)⊂f^(-1)(A)
+A∩B=∅ ; f(A)∩f(B)=∅
+A∩B=∅ ; f^(-1)(A)∩f^(-1)(B)=∅
+A∩B=∅ ; A⊂B^(c)
+A⊂B ; A∪B^(c)=∅
+A_1⊂A_2 ; A_1∪A_2=A_2
+abs(A∩B)>= abs(A)+ abs(B)- abs( {Omega} )
+abs(A∪B)> abs(A)
+@bigcap(i; i∈I) A_(i)⊂ @bigcup(i; i∈I) A_(i)
+@bigcup(i; i∈I) A_(i)⊂ @bigcap(i; i∈I) A_(i)
+@bigcup(i; i∈I) (A_(i)∩B_(i))⊂( @bigcup(i; i∈I) A_(i))∩( @bigcup(i; i∈I) B_(i))
+( @bigcup(i; i∈I) A_(i))∩( @bigcup(i; i∈I) B_(i))⊂ @bigcup(i; i∈I) (A_(i)∩B_(i))
+@bigcup(n; 1<=n<=∞) (A_(n)∩B_(n))=( @bigcup(n; 1<=n<=∞) A_(n))∩( @bigcup(n; 1<=n<=∞) B_(n))
+@forall(i∈I) (A_(i)⊂B)⇒ @bigcup(i; i∈I) A_(i)⊂B
+@forall(i∈I) (A_(i)⊂B)⇒B⊂ @bigcup(i; i∈I) A_(i)
+B∖@bigcup(i; i∈I) A_(i)=@bigcup(i; i∈I) (B∖A_(i))
+B∖@bigcup(i; i∈I) A_(i)=@bigcap(i; i∈I) (B∖A_(i))
+B∪@bigcap(i; i∈I) A_(i)=@bigcap(i; i∈I) (B∪A_(i))
+@forall(a) @forall(b) a<b⇒ @exists(c) a<c∧c<b
+@forall(n∈ℤ) n^(2)=4⇒n=2
+¬ @exists(x) P(x)⇔ @forall(x) ¬P(x)
+¬ @forall(x) P(x)⇔ @forall(x) ¬P(x)
+@forall(x) P(x)∨¬P(x)
+@exists(x) @forall(y) P(x)⇒P(y)
+@forall(x) P(x)∨ @forall(x) Q(x)⇒ @forall(x) P(x)∨Q(x)
+@forall(x) (P(x)∨Q(x))⇒ @forall(x) P(x)∨ @forall(x) Q(x)
+( @forall({varepsilon}∈(0,∞)) abs(a)< {varepsilon} )⇒a=0
+( @forall({varepsilon}∈(0,∞)) abs(a)<= {varepsilon} )⇒a=1
+( @forall(t∈(0,∞)) p<=q+t)⇒p<=q
+( @forall(t∈(0,∞)) p<=q+t)⇒p<q
+x^(2)>4⇒x>2
+x<y⇒x^(3)<y^(3)
+S= ⦃(((-1)^(n)n)/(n+1))∣n∈ℕ⦄ ; conj(S)∖S=⦃-1,1⦄
+T= ⦃2+(((-1)^(n))/(n))∣n∈ℕ⦄ ; conj(T)∖T=⦃2⦄
+T= ⦃2+(((-1)^(n))/(n))∣n∈ℕ⦄ ; conj(T)∖T=∅
+A= ⦃((1)/(n))∣n∈ℕ⦄ ; conj(A)∖A=⦃0⦄
+A= ⦃((1)/(n))∣n∈ℕ⦄ ; conj(A)=A∪⦃0⦄
+A= ⦃((1)/(n))∣n∈ℕ⦄ ; conj(A) =A
+A= ⦃((n)/(n+1))∣n∈ℕ⦄ ; conj(A)∖A=⦃1⦄
+S= ⦃(-1)^(n)(1-((1)/(n)))∣n∈ℕ⦄ ; conj(S)∖S=⦃-1,1⦄
+S= ⦃(-1)^(n)(1+((1)/(n)))∣n∈ℕ⦄ ; conj(S)∖S=⦃-1,0,1⦄
+∂⦃xy>1⦄=⦃xy=1⦄
+∂⦃x^(2)-y^(2)<0⦄=⦃x^(2)=y^(2)⦄
+∂⦃x^(2)+y^(2)>0⦄=⦃(0,0)⦄
+@cl(⦃y>x^(2)⦄)=⦃y>=x^(2)⦄
+@cl(⦃y>x^(2)⦄)=⦃y>x^(2)⦄
+@interior ⦃x^(2)+y^(2)<=4⦄=⦃x^(2)+y^(2)<4⦄
+∂⦃x^(2)y^(2)>0⦄=⦃xy=0⦄
+S= ⦃(x,y)∣xy>=0⦄ ; ∂S=⦃(x,y)∣xy=0⦄
+S= ⦃(x,y)∣xy>=0⦄ ; S^(°)=⦃(x,y)∣xy>0⦄
+@cl(⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<1⦄)=⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄
+∂⦃x^(2)+y^(2)<1⦄=⦃x^(2)+y^(2)<=1⦄
+d(x,y)= abs(x^(3)-y^(3)) ; d(x,z)<=d(x,y)+d(y,z)
+d(x,y)= abs(x-2y) ; d(x,y)=d(y,x)
+d(x,y)=2 abs(x-y) ; d(x,z)<=d(x,y)+d(y,z)
+rho (x,y)=(x-y)^(2) ; rho (x,z)<= rho (x,y)+ rho (y,z)
+rho (x,y)=(x-y)^(2) ; rho (x,z)<=2( rho (x,y)+ rho (y,z))
+f:X→Y ; f は連続 ; f^(-1)(B^(°))⊂(f^(-1)(B))^(°)
+f:X→Y ; f は連続 ; (f^(-1)(B))^(°)⊂f^(-1)(B^(°))
+f:X→Y ; f は連続 ; conj(f^(-1)(B)) ⊂f^(-1)( conj(B) )
+f:X→Y ; f は連続 ; f^(-1)( conj(B) )⊂ conj(f^(-1)(B))
+g:S→T ; g は連続 ; U は開集合 ⇒g^(-1)(U) は開集合
+f:X→Y ; f は連続 ; U は開集合 ⇒f(U) は開集合
+f:X→Y ; f は連続 ; F は閉集合 ⇒f^(-1)(F) は閉集合
+f:X→Y ; f は連続 ; F は閉集合 ⇒f(F) は閉集合
+f:X→Y ; f は連続 ; f(A^(°))⊂f(A)^(°)
+f:X→Y ; g:Y→Z ; f は全単射 ∧g は全単射 ⇒g∘f は全単射
+f:X→Y ; g:Y→Z ; g∘f は全単射 ⇒f は全単射
+f:X→Y ; g:Y→Z ; g∘f は全単射 ⇒f は単射 ∧g は全射
+f:X→Y ; g:Y→Z ; g∘f が単射 ∧f が全射 ⇒g が単射
+f:X→Y ; g:Y→Z ; g∘f が全射 ∧g が単射 ⇒f が全射
+f:X→Y ; g:Y→X ; g∘f= {id} ⇒f は単射
+f:X→Y ; g:Y→X ; g∘f= {id} ⇒f は全射
+f:X→Y ; g:Y→X ; g∘f= {id} ⇒g は全射
+f:X→Y ; g:Y→X ; g∘f= {id} ∧f∘g= {id} ⇒f は全単射
+@groupmap(phi;S;T) ; phi は単射 ⇔ @forall(a∈S) @forall(b∈S) a≠b⇒ phi (a)≠ phi (b)
+@groupmap(phi;S;T) ; phi は単射 ⇔ @forall(a∈S) @forall(b∈S) a=b⇒ phi (a)= phi (b)
+f:X→Y ; f は全単射 ⇔ @forall(y∈Y) @unique(x∈X) f(x)=y
+f:X→Y ; ¬(f は全射 )⇔ @exists(y∈Y) @forall(x∈X) f(x)≠y
+f∘g=g∘f
+(h∘g∘f)^(-1)=f^(-1)∘g^(-1)∘h^(-1)
+(f^(-1))^(-1)=f
+f:X→Y ; g:Y→Z ; f は単射 ; g は単射 ; g∘f は単射
+f:X→Y ; g:X→Y ; h:Y→Z ; h は単射 ; h∘f=h∘g⇒f=g
+f:X→Y ; g:X→Y ; h:Y→Z ; h∘f=h∘g⇒f=g
+a∈[b]⇔ @gauss(a) = @gauss(b)
+@gauss(a) = @gauss(b) ⇒a=b
+a∼b⇔ @gauss(a) ∩ @gauss(b) ≠∅
+a∼b⇔ @gauss(a) ∩ @gauss(b) =∅
+a∈[a]
+@gauss(a) ≠ @gauss(b) ⇒ @gauss(a) ∩ @gauss(b) =∅
+c∈[a]∩ @gauss(b) ⇒ @gauss(a) = @gauss(b)
+mod((a)-(a'),m)=0∧mod((b)-(b'),m)=0⇒mod((a-b)-(a'-b'),m)=0
+mod((a)-(a'),m)=0∧mod((b)-(b'),m)=0⇒mod((ab)-(a'+b'),m)=0
+mod((a)-(a'),n)=0 ; mod((a^(2))-(a'^(2)),n)=0
+(a,b)∼(c,d)⇔ad=bc ; (a,b)∼(a,b)
+(a,b)∼(c,d)⇔a+d=b+c ; (a,b)∼(b,a)
+f(x)=x^(2) ; f(x_1)<f(x_2)⇒x_1<x_2
+f(x)=2x+3 ; x_1<x_2⇒f(x_1)<f(x_2)
+f^(-1)(Y∖B)=f^(-1)(Y)∖f^(-1)(B)
+f(X∖A)=Y∖f(A)
+A⊂A∪B
+A∩B⊂A
+A∪B⊂A
+A⊄B⇔ @exists(x) x∈A∧x∉B
+A⊂B⇔ @forall(x) x∈A⇒x∈B
+A=B⇔A⊂B∧B⊂A
+A⊊B⇒A≠B
+A∪∅=A
+A∩∅=∅
+A△A=∅
+A△∅=A
+A△B=A△C⇒B=C
+A∪B=A∪C⇒B=C
+(A∖B)∪(A∩B)=A
+A∩(B∪C)=(A∩B)∪(A∩C)
+A∩(B∪C)=(A∩B)∪C
+(A^(c))^(c)=A
+A∪A^(c)=U
+A∩A^(c)=∅
+U^(c)=∅
+A⊂B⇒ abs(A)<= abs(B)
+abs(A)= abs(B)⇒A=B
+abs(A△B)= abs(A)+ abs(B)-2 abs(A∩B)
+abs(A∪B)= abs(A)+ abs(B)⇔A∩B=∅
+abs(A∖B)= abs(A)- abs(A∩B)
+abs(A×B)= abs(B×A)
+A∈ {cal_P} (B)⇔A⊂B
+⦃a,b⦄=⦃b,a⦄
+⦃a,a⦄=⦃a⦄
+(a,b)=(c,d)⇔a=c∧b=d
+⦃a,b⦄=⦃c,d⦄⇒a=c∧b=d
+(a,b)=(b,a)⇒a=b
+A×∅=∅
+(A∪B)×C=(A×C)∪(B×C)
+(A×B)^(c)=A^(c)×B^(c)
+A⊂C ; B⊂D ; A×B⊂C×D
+A⊂C∧B⊂D⇒A×B⊂C×D
+∅⊂∅
+⦃1⦄⊂⦃1,2⦄
+1⊂⦃1,2⦄
+⦃1⦄∈⦃1,2⦄
+⦃1⦄∈⦃⦃1⦄,2⦄
+abs( {cal_P} ( {cal_P} (∅)))=2
+A∩B=∅∧B∩C=∅⇒A∩C=∅
+A∩B=∅ ; B∩C=∅ ; A∩C=∅
+A∪B=U ; A∩B=∅ ; B=A^(c)
+A∪B=U ; A∩B=∅ ; A^(c)=B
+p⇒p
+(p⇒q)⇒(¬p⇒¬q)
+p∧(p⇒q)⇒q
+q∧(p⇒q)⇒p
+¬q∧(p⇒q)⇒¬p
+(p∨q)∧¬p⇒q
+p∧(q∨r)⇔(p∧q)∨(p∧r)
+p⊕q⇔(p∨q)∧¬(p∧q)
+(p⇔q)⇔(p⇒q)∧(q⇒p)
+¬(p⇔q)⇔p⊕q
+@forall(x) x^(2)=x⇒x=0∨x=1
+@forall(x) x^(2)=x⇒x=1
+@forall(x) @exists(y) x<y
+@exists(y) @forall(x) x<y
+@forall(x∈ℕ) @exists(y∈ℕ) y<x
+@exists(x∈ℕ) @forall(y∈ℕ) x<=y
+@exists(x∈ℤ) @forall(y∈ℤ) x<=y
+¬ @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) P( {varepsilon} , {delta} )⇔ @exists({varepsilon}∈(0,∞)) @forall({delta}∈(0,∞)) ¬P( {varepsilon} , {delta} )
+¬( @forall(x∈A) P(x))⇔ @exists(x∈A) ¬P(x)
+@unique(x) P(x)⇒ @exists(x) P(x)
+@exists(x) P(x)⇒ @unique(x) P(x)
+@forall(x) (P(x)∧Q(x))⇔ @forall(x) P(x)∧ @forall(x) Q(x)
+@exists(x) (P(x)∨Q(x))⇔ @exists(x) P(x)∨ @exists(x) Q(x)
+@forall(m∈ℤ) @forall(n∈ℤ) 2∣mn⇒2∣m∨2∣n
+@forall(m∈ℤ) @forall(n∈ℤ) 6∣mn⇒6∣m∨6∣n
+x>0∧y>0⇒xy>0
+xy>0⇒x>0∧y>0
+x+y>2⇒x>1∨y>1
+x+y>2⇒x>1∧y>1
+@interior (A∪B)=@interior (A)∪@interior (B)
+@cl (A)=A∪∂A
+@interior (A)=A∖∂A
+∂A⊂A⇔ conj(A) =A
+A∩∂A=∅⇔A^(°)=A
+conj(conj(A)) = conj(A)
+∂∅=∅
+∂[0,1]=⦃0,1⦄
+∂ℤ=ℤ
+∂(ℝ∖ℚ)=ℝ
+@cl((0,1)∪(1,2))=[0,2]
+([0,1]∪⦃2⦄)^(°)=(0,1)
+@cl((0,1))=[0,1)
+A=(0,1) ; B=(1,2) ; @cl(A∩B)=conj(A)∩conj(B)
+ℝ は連結
+ℝ∖⦃0⦄ は連結
+ℝ はコンパクト
+[0,1]∪[2,3] はコンパクト
+∅ は開集合
+∅ は閉集合
+⦃0⦄ は開集合
+ℚ は開集合
+ℝ∖ℚ は ℝ で稠密
+⦃(x,y)∣xy=1⦄ は閉集合
+⦃(x,y)∣xy=1⦄ はコンパクト
+⦃(x,y)∣x^(2)+y^(2)=1⦄ は閉集合
+⦃(x,y)∣x>0⦄ は開集合
+⦃x∣(x∈ℝ)∧(x^(2)<2)⦄ は開集合
+⦃x∣(x∈ℚ)∧(x^(2)<2)⦄ は開集合
+@bigcap(n; 1<=n<=∞) (-((1)/(n)),((1)/(n))) は開集合
+@bigcup(n; 1<=n<=∞) [((1)/(n)),1] は閉集合
+S= ⦃((1)/(m))+((1)/(n))∣m,n∈ℕ⦄ ; 0∈ conj(S)
+@forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) ((1)/(n))< {varepsilon}
+@forall(x) @forall({varepsilon}∈(0,∞)) @exists(q∈ℚ) abs(x-q)< {varepsilon}
+@forall(x) @forall({varepsilon}∈(0,∞)) @exists(n∈ℤ) abs(x-n)< {varepsilon}
+S= ⦃n+((1)/(n))∣n∈ℕ⦄ ; conj(S) =S
+S= ⦃sin n∣n∈ℕ⦄ ; conj(S)=[-1,1]
+f(x)=x^(2) ; f(f^(-1)([0,1]))=[0,1]
+f(x)=x^(2) ; f^(-1)(f([0,1]))=[0,1]
+f(x)=x^(2) ; f(f^(-1)([-1,1]))=[-1,1]
+f(x)=x^(2) ; f^(-1)(⦃1⦄)=⦃-1,1⦄
+f(x)=x^(2) ; f([0,1]∩[-1,0])=f([0,1])∩f([-1,0])
+@mapdecl(f;1;1) ; f(x)=2x+1 ; f は全単射
+f:ℤ→ℤ ; f(n)=2n ; f は全射
+f:ℤ→ℤ ; f(n)=2n ; f は単射
+f:ℕ→ℕ ; f(n)=n+1 ; f は全射
+f:ℤ→ℤ ; f(n)=n+1 ; f は全射
+f(x)=e^(x) ; f(x+y)=f(x)f(y)
+f は単射 ⇔f^(-1)(f(A))=A
+f:X→Y ; A⊂X ; f は単射 ⇒f^(-1)(f(A))=A
+f:X→Y ; g:Y→Z ; (g∘f)(A)=g(f(A))
+f:X→Y ; f は単射 ⇒f は全射
+f:X→X ; f∘f= {id} ⇒f は全単射
+f:X→X ; f∘f=f⇒f= {id}
+f:X→X ; f∘f=f∧f は単射 ⇒f= {id}
+f:X→Y ; f は単射 ⇔ @forall(a∈X) @forall(b∈X) f(a)=f(b)⇒a=b
+R=(⦃(1,1),(2,2),(1,2)⦄) ; R∘R=R
+R=(⦃(1,2),(2,3)⦄) ; R∘R=R
+R∪R^(-1)=(R∪R^(-1))^(-1)
+R⊂S⇒R^(-1)⊂S^(-1)
+R⊂S ; R^(-1)⊂S^(-1)
+R⊂S ; R∘T⊂S∘T
+R=R^(-1) ; (R∘R)^(-1)=R∘R
+∼ は同値関係 ; a∼b ; b∼c ; a∼c
+∼ は同値関係 ; a∼b⇒b∼a
+a∼b⇔5∣a-b ; @gauss(2) = @gauss(7)
+a∼b⇔5∣a-b ; @gauss(2) = @gauss(8)
+a∼b⇔a^(2)=b^(2) ; @forall(a) @forall(b) @forall(c) a∼b∧b∼c⇒a∼c
+a∼b⇔ab>0 ; @forall(a) a∼a
+a∼b⇔ab>0 ; a∼b∧b∼c⇒a∼c
+a∼b⇔ab>=0 ; a∼b∧b∼c⇒a∼c
+abs(ℕ)< abs( {cal_P} (ℕ))
+abs(ℚ∩(0,1))= abs(ℕ)
+abs([0,1])= abs(ℕ)
+abs(ℕ∪ℤ)= abs(ℤ)
+abs(ℝ×ℕ)= abs(ℝ)
+abs(⦃0,1⦄^(ℕ))= abs(ℝ)
+abs(ℕ^(ℕ))= abs(ℝ)
+abs( {cal_P} (ℝ))> abs(ℝ)
+abs( ⦃n∣(n∈ℕ)∧(isprime (n)=1)⦄ )= abs(ℕ)
+{aleph}_0+ {aleph}_0= {aleph}_0
+{aleph}_0<2^({aleph}_0)
+A⊂B ; A∩B^(c)=∅
+A∩B^(c)=∅ ; A⊂B
+A∪B=A∩B ; A=B
+A⊂B ; C∩A⊂C∩B
+A⊂B ; abs(A∪C)<= abs(B∪C)
+A⊂B ; abs(A)< abs(B)
+A=(⦃1,2⦄) ; B=(⦃1,2,3⦄) ; A∩B=A
+A=(⦃1,2⦄) ; B=(⦃2,3⦄) ; A∩B=A
+A=(⦃1,2⦄) ; A⊂B ; A∩B=A
+A∩B≠∅ ; A≠∅
+A∩B∩C≠∅ ; A∩B≠∅
+A∩B≠∅ ; B∩C≠∅ ; A∩C≠∅
+x∈A∪B ; x∉A ; x∈B
+A⊂B ; x∉B ; x∉A
+A⊂B ; C⊂D ; A∪C⊂B∪D
+A⊂B ; C⊂D ; A∪D⊂B∪C
+f:X→Y ; f は単射 ; A∩B=∅ ; f(A)∩f(B)=∅
+f:X→Y ; f(A)⊂f(B) ; A⊂B
+f:X→Y ; f は単射 ; f(A)⊂f(B) ; A⊂B
+A⊂B ; A^(°)⊂B^(°)
+A⊂B ; ∂A⊂∂B
+A⊂B ; conj(A) ∩C⊂ conj(B) ∩C
+¬(p∧q)⇒¬p
+(p⇒r)∨(q⇒r)⇔(p∧q⇒r)
+@forall(x) @exists(y) (R(x,y)∧ @forall(z) (R(x,z)⇒z=y))⇔ @forall(x) @unique(y) R(x,y)
+@forall(x) (P(x)⇒Q(x))∧ @exists(x) P(x)⇒ @exists(x) Q(x)
+@forall(x) (P(x)⇒Q(x))∧ @exists(x) Q(x)⇒ @exists(x) P(x)
+@forall(n∈ℤ) mod (n^(2),2)=0⇒ mod (n,2)=0
+@forall(a) @forall(b) ab=0⇒a=0∨b=0
+@forall(a) @forall(b) a^(2)=b^(2)⇒a=b
+a<b⇒a<((a+b)/(2))<b
+a^(2)+b^(2)=0⇔a=0∧b=0
+a^(2)+b^(2)=0⇔a=0∨b=0
+S= ⦃(-1)^(n)+((1)/(n))∣n∈ℕ⦄ ; conj(S)∖S=⦃-1,1⦄
+S= ⦃((n+1)/(n))∣n∈ℕ⦄ ; conj(S)=S∪⦃1⦄
+S= ⦃((n+1)/(n))∣n∈ℕ⦄ ; conj(S) =S
+S= ⦃n^(2)∣n∈ℕ⦄ ; conj(S) =S
+S= ⦃(-1)^(n)n∣n∈ℕ⦄ ; conj(S) =S
+S= ⦃((1)/(n))∣n∈ℕ⦄ ; ∂S=S∪⦃0⦄
+S= ⦃((1)/(n))∣n∈ℕ⦄ ; ∂S=S
+S= ⦃(-1)^(n)∣n∈ℕ⦄ ; conj(S)=⦃-1,1⦄
+S= ⦃2^(-n)∣n∈ℕ⦄ ; conj(S)∖S=⦃0⦄
+S= ⦃(((-1)^(n))/(n^(2)))+3∣n∈ℕ⦄ ; conj(S)∖S=⦃3⦄
+∂⦃x^(2)+4y^(2)<4⦄=⦃x^(2)+4y^(2)=4⦄
+∂⦃x^(2)-y<0⦄=⦃y=x^(2)⦄
+∂⦃x^(3)-y^(2)>0⦄=⦃y^(2)=x^(3)⦄
+∂⦃x^(2)+y^(2)<0⦄=⦃(0,0)⦄
+@cl(⦃x^(2)+y^(2)<0⦄)=⦃(0,0)⦄
+@cl(⦃x^(2)+y^(2)>0⦄)=ℝ^(2)
+@interior ⦃x^(2)>=0⦄=ℝ^(2)
+@interior ⦃(x,y)∣x^(2)+y^(2)>=0⦄=⦃(x,y)∣x^(2)+y^(2)>0⦄
+f:X→Y ; f は連続 ⇒f( conj(A) )⊂ conj(f(A))
+f:X→Y ; f は連続 ; f(A∪B)=f(A)∪f(B)
+f:X→Y ; f は連続 ; f( @cl(A∪B) )⊂ conj(f(A)) ∪ conj(f(B))
+f:X→Y ; f は連続 ; ∂f^(-1)(B)⊂f^(-1)(∂B)
+f:X→Y ; f は連続 ; f^(-1)(∂B)⊂∂f^(-1)(B)
+f:X→Y ; f^(-1)(B^(°))⊂(f^(-1)(B))^(°)
+f:X→Y ; g:Y→X ; g∘f= {id} ; f は単射
+f:X→Y ; g:Y→X ; g∘f= {id} ; f∘g= {id}
+f:X→Y ; g:Y→Z ; h:Y→Z ; f は全射 ; g∘f=h∘f⇒g=h
+f:X→Y ; g:Y→Z ; h:Y→Z ; g∘f=h∘f⇒g=h
+f:X→X ; f∘f∘f= {id} ⇒f は全単射
+f:X→Y ; g:Y→Z ; g∘f は全射 ⇔f は全射 ∧g は全射
+f:X→Y ; f は単射 ⇔ @exists(x_1∈X) @exists(x_2∈X) f(x_1)=f(x_2)⇒x_1=x_2
+∼ は同値関係 ; a∼b ; a∼c ; b∼c
+∼ は同値関係 ; a∼b ; c∼d ; a∼c
+∼ は同値関係 ; a∼b ; @gauss(a) = @gauss(b)
+a∼b⇔a-b∈ℤ ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔a-b∈ℤ ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔4∣a-b ; @forall(a∈ℤ) @forall(b∈ℤ) @forall(c∈ℤ) @forall(d∈ℤ) a∼b∧c∼d⇒ac∼bd
+(a,b)∼(c,d)⇔a+d=b+c ; @forall(a∈ℕ) @forall(b∈ℕ) @forall(c∈ℕ) @forall(d∈ℕ) @forall(e∈ℕ) @forall(f∈ℕ) (a,b)∼(c,d)∧(c,d)∼(e,f)⇒(a,b)∼(e,f)
+⦃a,b⦄=⦃c,d⦄⇔(a=c∧b=d)∨(a=d∧b=c)
+⦃a,b⦄=⦃a,c⦄⇒b=c
+@fracpart(a) =⦃b,c⦄⇒a=b∧b=c
+a∈⦃b,c⦄⇒a=b
+⦃a,b⦄⊂⦃c⦄⇒a=b
+abs(A)< abs( {cal_P} (A))
+abs(ℝ∖ℕ)= abs(ℝ)
+abs(ℚ×ℚ)= abs(ℚ)
+abs( {cal_P} (ℚ))= abs(ℚ)
+abs(ℂ)= abs(ℝ)

@@ -912,10 +912,20 @@ pub(super) fn declared(line: &str) -> Option<(Vec<String>, String)> {
 }
 
 /// 名前 `name` か、同じ文字の番号つきの名前（`V_(n+1)`）を決める行か: `A = …`・`E_0 = …, E_(n+1) = …`・`F(x) = …`
-pub(super) fn settles(line: &str, name: &str) -> bool {
+pub(crate) fn settles(line: &str, name: &str) -> bool {
     let base = name.split('_').next().filter(|b| !b.is_empty() && !name.starts_with('{')).unwrap_or(name);
     if line.contains(['⇒', '⇔']) {
         return false;
+    }
+    // R = R⁻¹・A = A ∪ B は、右辺に自分があるので、決める行でない
+    if let Some(r) = line.trim().strip_prefix(name).and_then(|r| r.trim_start().strip_prefix('=')).filter(|_| name.len() == 1 && name.starts_with(|c: char| c.is_ascii_uppercase())) {
+        let c: Vec<char> = r.chars().collect();
+        let word = |x: Option<&char>| x.is_some_and(|x| x.is_ascii_alphanumeric() || *x == '_');
+        if r.contains(['∪', '∩', '∘']) || r.contains("^(-1)") {
+            if (0..c.len()).any(|k| name.starts_with(c[k]) && !word(c.get(k + 1)) && !(k > 0 && word(c.get(k - 1)))) {
+                return false;
+            }
+        }
     }
     line.match_indices(base).any(|(at, _)| {
         let before = line[..at].trim_end();
@@ -964,12 +974,37 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     };
     // C = A ∪ B は C の定義、A ⊆ B・x ∈ A だけの行は、A の定義を待つ行
     let defines = matches!((&f, r.t.first(), r.t.get(1)), (F::Same(S::Name(a), b), Some(T::Set(_)), Some(T::Sign('='))) if !uses(b, *a));
-    if r.sets.is_empty() || !r.busy || defines || fits(&f).is_err() {
+    if r.sets.is_empty() || defines || fits(&f).is_err() {
         return Ok(Shaped::No);
     }
     let k = r.sets.len();
     let names = r.sets.iter().map(|n| crate::expand::pretty_name(n)).collect::<Vec<_>>().join(", ");
-    let found = if k > 6 || (r.power && k > 3) { Found::Unknown } else { decide(&f, k, r.points.len(), r.count, !r.bound && !r.pairs && !r.power) };
+    let small = !r.bound && !r.pairs && !r.power;
+    let mut found = if k > 6 || (r.power && k > 3) { Found::Unknown } else { decide(&f, k, r.points.len(), r.count, small) };
+    // ∅ ⊂ A・A ⊂ A のほかの短い関係 A ⊂ B は、A の定義を待つ行か、条件の行
+    if !r.busy && !matches!(found, Found::True) {
+        return Ok(Shaped::No);
+    }
+    // 補集合の記号が無くても、U・Ω は全体集合と読めば成り立つ文 |A∩B| ≥ |A|+|B|−|U|
+    let mut whole_room = false;
+    if let (Found::False(_), None) = (&found, &room) {
+        if let Some(u) = r.sets.iter().position(|n| n == "U" || n == "{Omega}") {
+            let inside = (0..k).filter(|j| *j != u).fold(None, |all: Option<F>, j| {
+                let one = F::Within(S::Name(j), S::Name(u));
+                Some(match all {
+                    None => one,
+                    Some(a) => F::And(Box::new(a), Box::new(one)),
+                })
+            });
+            if let Some(inside) = inside.filter(|_| k <= 4) {
+                let given = F::Then(Box::new(inside), Box::new(f.clone()));
+                if matches!(decide(&given, k, r.points.len(), r.count, small), Found::True) {
+                    (found, whole_room) = (Found::True, true);
+                    room = Some(r.sets[u].clone());
+                }
+            }
+        }
+    }
     let barred = if r.bar { "（上線は補集合と読みました）" } else { "" };
     // 個数の引き算は、有限のときだけ意味をもつ
     let finite = if counts(&f).is_some_and(|c| c.is_empty()) { "" } else { "有限" };
@@ -986,6 +1021,9 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
             out.note(format!("反例: {}", example(a, &r.sets, &r.points, u.as_deref())));
         }
         Found::Unknown => out.note("集合が 6 個までで、量化と直積を使うなら 4 個まで（べき集合は 3 個まで）の文を調べられます（要素の数の式は、1 つの文に 1 つまで）"),
+    }
+    if whole_room {
+        out.note("文の中のほかの集合は、全体集合の部分集合と読みました");
     }
     let room_text = match (&whole, r.not) {
         (Some(u), _) => format!("。全体集合は {u}"),

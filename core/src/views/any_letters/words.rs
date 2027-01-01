@@ -16,8 +16,8 @@ pub(super) enum T {
 
 const WORDS: [&str; 20] = ["@interior", "@forall", "@exists", "@unique", "@supof", "@infof", "@maxof", "@minof", "@cl", "@ext", "@sup", "@inf", "@max", "@min", "conj", "{cl}", "{int}", "{id}", "max", "min"];
 /// 写像の性質の言葉
-const SAID: [(&str, &str); 6] = [("は単射", "単射"), ("が単射", "単射"), ("は全射", "全射"), ("が全射", "全射"), ("は全単射", "全単射"), ("が全単射", "全単射")];
-const GREEK: [&str; 14] = ["alpha", "beta", "gamma", "delta", "theta", "lambda", "sigma", "varphi", "phi", "psi", "rho", "tau", "pi", "chi"];
+const SAID: [(&str, &str); 14] = [("は連続写像", "連続"), ("は連続", "連続"), ("が連続", "連続"), ("は開集合", "開"), ("が開集合", "開"), ("は閉集合", "閉"), ("が閉集合", "閉"), ("が連続写像", "連続"), ("は単射", "単射"), ("が単射", "単射"), ("は全射", "全射"), ("が全射", "全射"), ("は全単射", "全単射"), ("が全単射", "全単射")];
+const GREEK: [&str; 16] = ["varepsilon", "epsilon", "alpha", "beta", "gamma", "delta", "theta", "lambda", "sigma", "varphi", "phi", "psi", "rho", "tau", "pi", "chi"];
 const MARKS: [(&str, T); 8] = [("^(-1)", T::Inverse), ("^(c)", T::Complement), ("^c", T::Complement), ("ᶜ", T::Complement), ("^(C)", T::Complement), ("^(°)", T::Circle), ("^°", T::Circle), ("°", T::Circle)];
 
 /// 知らない字があれば None
@@ -241,6 +241,7 @@ pub(super) fn shown(name: &str) -> String {
         "theta" => "θ",
         "lambda" => "λ",
         "chi" => "χ",
+        "varepsilon" | "epsilon" => "ε",
         _ => "",
     };
     let bare = name.trim_matches(['{', '}']);
