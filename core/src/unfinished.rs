@@ -107,12 +107,13 @@ fn brackets(source: &str) -> Option<String> {
         return None;
     }
     let mut open: Vec<char> = Vec::new();
-    for c in source.chars() {
+    // 位置は、ほかの読みの誤りと同じく、1 から数えた字の番号（閉じ忘れは行の終わり）
+    for (k, c) in source.chars().enumerate() {
         match c {
             '(' | '[' | '⦃' => open.push(c),
             ')' | ']' | '⦄' => match open.pop() {
                 None if c == ']' => return None,
-                None => return Some(format!("「{}」が無いのに、閉じる「{}」があります", if c == ')' { '(' } else { '{' }, if c == ')' { ')' } else { '}' })),
+                None => return Some(format!("「{}」が無いのに、閉じる「{}」があります（{}文字目）", if c == ')' { '(' } else { '{' }, if c == ')' { ')' } else { '}' }, k + 1)),
                 _ => {}
             },
             _ => {}
@@ -123,7 +124,7 @@ fn brackets(source: &str) -> Option<String> {
         '[' => return None,
         _ => '}',
     };
-    Some(format!("閉じ括弧 '{shut}' が必要です"))
+    Some(format!("閉じ括弧 '{shut}' が必要です（{}文字目）", source.chars().count() + 1))
 }
 
 /// 読む前に断る行なら、そのわけ

@@ -134,7 +134,8 @@ fn rows_still_being_written_have_no_answer() {
     answered("x^2+y^2=4", "陰関数");
     refused("f(x =x^2", &["閉じ括弧 ')' が必要です"]);
     refused("sin(x+cos(y)=0", &["閉じ括弧 ')' が必要です"]);
-    refused("2x+1)=3", &["「(」が無いのに"]);
+    refused("2x+1)=3", &["「(」が無いのに", "（5文字目）"]);
+    refused("y = x, z = (", &["（13文字目）"]);
     answered("f(x)=x^2", "定義");
 }
 
