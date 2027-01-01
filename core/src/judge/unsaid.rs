@@ -304,6 +304,13 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if whole.iter().any(|w| *w == n) { if natural(&n.to_string()) { "ℕ" } else { "ℤ" } } else { "ℝ" })), note: format!("∀ が省かれていると読みました（{what}）"), both, integers: false }]);
     }
 
+    // 二項係数・階乗の等式の文字は自然数
+    if equal && !order && !logic && ["nCr(", "nPr(", "!"].iter().any(|w| source.contains(w)) && free.iter().all(|n| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "r")) {
+        let at = s.find_outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)))?;
+        let both = free.iter().all(|n| [(0, at), (at, s.len_tokens())].iter().all(|(a, b)| (*a..*b).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n))));
+        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℕ")), note: format!("∀ が省かれていると読みました（どの自然数 {} でも）", list(&free.iter().collect::<Vec<_>>())), both, integers: true }]);
+    }
+
     // 実数の不等式と同値
     if !(order || logic) {
         return None;

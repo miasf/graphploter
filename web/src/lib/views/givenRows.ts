@@ -6,6 +6,7 @@
 // | (ab)^(n)=a^(n)b^(n) | a,b∈G・ab=ba・G は群 |
 // | abs(H)∣abs(G) | H<=G・[G:H]=2・f:G→K |
 // | abs(E)=abs(V)-1 | T は木 |
+// | @sum(k,1,n) a_(k)=((a(1-r^(n)))/(1-r)) | r≠1（番号つきの項のある行へ、文字の条件。core/src/textbook/indexed_claims.rs） |
 //
 // どれも名前を決める行ではないので、定義としては渡らない。G=S_3 のように名前を決めた行があれば、その名前の条件は渡さない（今までの道が読む）
 
@@ -14,36 +15,42 @@ import { perText } from '../perText.ts'
 const tight = perText((s) => s.replace(/\s+/g, ''))
 const PRIMES = String.raw`\{(?:vec|bb)_P\}`
 const GROUPS = String.raw`(?:[GHKLMN]|\{Gamma\})`
-const RANGED = new RegExp(String.raw`^[A-Za-z](?:,[A-Za-z])*∈(?:ℤ|ℕ|${PRIMES})$|^isprime\([a-z]\)=1(?:∧isprime\([a-z]\)=1)*$|^[a-z](?:[,、][a-z])*は(?:相?異なる)?(?:奇?素数|自然数|正の整数|整数)$`)
+const RANGED = new RegExp(String.raw`^[A-Za-z](?:,[A-Za-z])*∈(?:ℤ|ℕ|${PRIMES})$|^isprime\([a-z]\)=1(?:∧isprime\([a-z]\)=1)*$|^[a-z](?:[,、][a-z])*は(?:相?異なる)?(?:奇?素数|自然数|正の整数|整数)$|^mod\([a-z],2\)=[01]$`)
 const MEMBER = new RegExp(String.raw`^[a-z](?:,[a-z])*∈${GROUPS}$`)
 const SAID = new RegExp(String.raw`^${GROUPS}は有?限?(?:アーベル|可換|巡回)?群$`)
 const GRAPH = /^[A-Z]は(?:木|連結な?平面的?な?グラフ)$/
 const UNDER = new RegExp(String.raw`(?:^|∧|,)${GROUPS}(?:<=|⊴)${GROUPS}(?=$|∧|,|<=|⊴)`)
 const MAP = new RegExp(String.raw`^[a-z]:${GROUPS}→${GROUPS}$`)
-/** 整数の言葉のある関係: 合同式・割り切る・最大公約数 */
-const whole = (s: string) => /(?<![A-Za-z])mod\(\(|[∣∤]|(?<![A-Za-z])(?:gcd|lcm)\(/.test(s)
+/** どの元でも成り立つという条件 @forall(a∈G) …・交換する元 ab=ba */
+const LAW = new RegExp(String.raw`^@(?:forall|exists)\([a-z]∈${GROUPS}\)|^([a-z])([a-z])=\2\1$`)
+/** 整数の言葉のある関係: 合同式・割り切る・最大公約数・数論の関数・イデアル */
+const whole = (s: string) => /(?<![A-Za-z])mod\(\(|[∣∤]|(?<![A-Za-z])(?:gcd|lcm|phi|sigma|tau|mu)\(|ℤ/.test(s)
 
 type Kind = 'range' | 'group' | 'graph' | 'relation'
 /** 条件になる行の種類と、使う文字 */
 const condition = perText((source): Readonly<{ kind: Kind; letters: readonly string[] }> | null => {
   const s = tight(source)
   if (RANGED.test(s)) return { kind: 'range', letters: lettersOf(s.replace(new RegExp(PRIMES), '').replace(/isprime/g, '')) }
-  if (MEMBER.test(s) || SAID.test(s) || UNDER.test(s) || MAP.test(s)) return { kind: 'group', letters: lettersOf(s) }
+  if (LAW.test(s) || MEMBER.test(s) || SAID.test(s) || UNDER.test(s) || MAP.test(s)) return { kind: 'group', letters: lettersOf(s) }
   if (GRAPH.test(s)) return { kind: 'graph', letters: ['V', 'E', 'F'] }
   if (/[⦃⟦…;'@ℝℂ]/.test(s.replace(/@(?:forall|exists)\([a-z]∈[GHKLMN]\)/g, '')) || !/[=<>≤≥≠∣∤]/.test(s)) return null
   const letters = lettersOf(s)
   // 座標の式・1 つの名前を決める行 m=… は、条件ではない
-  if (letters.length === 0 || /^[A-Za-z](?:_?\d+|_\([^()]*\))?=/.test(s) && !/^[a-z]=e$/.test(s) || /^[A-Za-z]\([a-z,]*\)=/.test(s) && !s.startsWith('mod')) return null
+  const named = /^([A-Za-z]|\{[a-z]+\})(?:_?\d+|_\([^()]*\))?=(.*)$/.exec(s)
+  // α=pα+q のように、右辺にも自分がある行は、値の条件
+  const itself = named !== null && /^[a-z]$|^\{/.test(named[1]) && named[2].includes(named[1]) && !s.includes('_(')
+  if (letters.length === 0 || named !== null && !itself && !/^[a-z]=e$/.test(s) || /^[A-Za-z]\([a-z,]*\)=/.test(s) && !s.startsWith('mod')) return null
   return { kind: 'relation', letters }
 })
 
 /** 1 文字の名前（関数の名前・e・i・添字のほか） */
 function lettersOf(s: string): string[] {
+  const greek = s.match(/\{(?:alpha|beta|gamma|lambda|mu|theta|omega)\}/g) ?? []
   const plain = s
     .replace(/@\w+/g, ' ')
     .replace(/\{[^{}]*\}/g, ' ')
     .replace(/(?<![A-Za-z])(?:mod|gcd|lcm|abs|isprime|nCr|floor|ceil|phi|sigma|tau|mu|sqrt|surd|ord|legendreSymbol)(?![A-Za-z])/g, ' ')
-  return [...new Set(plain.match(/[A-Za-z]/g) ?? [])].filter((c) => c !== 'e' && c !== 'i')
+  return [...new Set([...greek, ...(plain.match(/[A-Za-z]/g) ?? [])])].filter((c) => c !== 'e' && c !== 'i')
 }
 
 /** その名前を決めている行 G=… か */
@@ -59,7 +66,9 @@ export function givenRowsFor(rows: (string | null)[], at: number, values: Readon
   const mine = condition(own)
   if (mine !== null && mine.kind === 'range') return []
   const above = rows.slice(0, at).map((r) => (r === null || r.includes('\n') ? null : condition(r)))
-  if (!above.some((c) => c !== null && c.kind !== 'relation') && !(whole(tight(own)) && above.some((c, k) => c !== null && whole(tight(rows[k]!))))) return []
+  // 番号つきの項のある行には、文字の条件だけを
+  const indexed = tight(own).includes('_(') && !above.some((c) => c !== null && c.kind !== 'relation')
+  if (!indexed && !above.some((c) => c !== null && c.kind !== 'relation') && !(whole(tight(own)) && above.some((c, k) => c !== null && whole(tight(rows[k]!))))) return []
   const decided = (n: string) => values.has(n) || rows.some((r, k) => k !== at && r !== null && /^[A-Z]$/.test(n) && defines(r, n))
   const letters = new Set(lettersOf(tight(own)).filter((n) => !decided(n)))
   const out: number[] = []
@@ -73,6 +82,6 @@ export function givenRowsFor(rows: (string | null)[], at: number, values: Readon
     })
   }
   // 種類を決める行か、整数の関係につながらなければ、ほかの道の条件
-  const typed = out.some((k) => above[k]!.kind !== 'relation') || whole(tight(own)) && out.some((k) => whole(tight(rows[k]!)))
+  const typed = indexed || out.some((k) => above[k]!.kind !== 'relation') || whole(tight(own)) && out.some((k) => whole(tight(rows[k]!)))
   return typed ? out.sort((a, b) => a - b) : []
 }

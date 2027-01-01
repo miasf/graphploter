@@ -715,6 +715,27 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
         }
         return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
     }
+    // 動く文字の名前だけ違う、有限の和・積の等式
+    {
+        let mut g = f;
+        while let Formula::Quant { exists: false, body, .. } = g {
+            g = body;
+        }
+        let moving = |e: &Expr| {
+            let hit = std::cell::Cell::new(false);
+            let _ = e.rewrite(&|x| {
+                hit.set(hit.get() || matches!(x, Expr::Binder { op, args, .. } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2));
+                None
+            });
+            hit.get()
+        };
+        if matches!(g, Formula::Chain(c) if c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.iter().all(moving) && c.exprs.windows(2).all(|w| crate::textbook::number_names::alike(&w[0], &w[1]))) {
+            return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+        }
+    }
+    if crate::expand::isolated(|| whole_rules::same_terms(f, params)) {
+        return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+    }
     // 中国剰余定理・素数べきでの値・床関数の規則
     if let Some(g) = crate::expand::isolated(|| whole_rules::remainders(f, params)) {
         if let Some((a @ Answer::Known(..), used)) = decide(&g, params) {

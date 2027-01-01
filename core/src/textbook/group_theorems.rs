@@ -22,11 +22,17 @@
 
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
-use crate::groups::read::{line as read_line, Line, E};
+use crate::groups::read::{Line, E};
 use crate::groups::table::Group;
 use crate::parser::parse_formula;
 
 const NAMES: &[&str] = &["G", "H", "K", "L", "M", "N"];
+
+/// 群の言葉の行を読む。最大公約数・最小公倍数は、1 つの言葉として
+fn read_line(l: &str) -> Option<Line> {
+    let worded = ["gcd", "lcm"].iter().fold(l.to_string(), |t, w| if t.contains(&format!("{{{w}}}")) { t } else { t.replace(w, &format!("{{{w}}}")) });
+    crate::groups::read::line(&worded)
+}
 
 fn group_name(e: &E) -> Option<&str> {
     match e {
@@ -471,6 +477,18 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     used.sort_unstable();
     used.dedup();
     sizes.numbers = used;
+    // |G| = 12 のような行は、先に値を入れる
+    for c in &shape {
+        if let E::Rel('=', a, b) = c {
+            if let (E::Word("abs", _, v), E::Num(n)) = (&**a, &**b) {
+                if let [g] = v.as_slice() {
+                    if let Some(g) = group_name(g).filter(|g| *n >= 1 && sizes.look(g).is_none()) {
+                        sizes.of.push((g.to_string(), format!("({n})")));
+                    }
+                }
+            }
+        }
+    }
     for (a, b) in facts.under.iter().chain(&facts.normal).chain(&facts.half) {
         if let (Some(a), Some(b)) = (group_name(a), group_name(b)) {
             if a != b {
@@ -506,7 +524,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 Some(l) => format!("{} {v}", l.1),
                 None => format!("{n} {v}"),
             }).collect();
-            let constant = matches!(&claim, E::Rel('=', _, b) if matches!(**b, E::Num(_)));
+            let constant = shape.is_empty() && matches!(&claim, E::Rel('=', _, b) if matches!(**b, E::Num(_)));
             if constant {
                 return say("群の位数・指数についての条件です（下の行で使います）".into());
             }

@@ -23,6 +23,11 @@ for (const [rows, want, values] of [
   [[R`H\le G`, R`|H|\mid|G|`], '0'],
   [[R`H\le G`, R`[G:H]=2`, R`H\trianglelefteq G`], '0,1'],
   [[R`f\colon G\to K`, R`|G|=|\ker f||\operatorname{im}f|`], '0'],
+  // 番号つきの項・数論の関数
+  [[R`a_n=ar^{n-1}`, R`r\neq1`, R`\sum_{k=1}^na_k=\frac{a(1-r^n)}{1-r}`], '1'],
+  [[R`a_{n+1}=pa_n+q`, R`\alpha=p\alpha+q`, R`a_{n+1}-\alpha=p(a_n-\alpha)`], '1'],
+  [[R`\gcd(m,n)=1`, R`\varphi(mn)=\varphi(m)\varphi(n)`], '0'],
+  [[R`n\text{ は奇数}`, R`n^2\equiv1\pmod8`], '0'],
   // グラフ
   [[R`T\text{ は木}`, R`|E|=|V|-1`], '0'],
   // つながらない行・ほかの種類の行

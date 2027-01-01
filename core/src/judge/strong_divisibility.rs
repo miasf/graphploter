@@ -38,10 +38,24 @@ fn index<'a>(e: &'a Expr, name: &str) -> Option<&'a Expr> {
     }
 }
 
+/// $a^m-1$（$a$ は 2 以上の数か、文字）の $a$ と $m$
+fn less_one(e: &Expr) -> Option<(&Expr, &Expr)> {
+    let Expr::Bin(crate::parser::BinOp::Sub, p, one) = e else { return None };
+    let Expr::Bin(crate::parser::BinOp::Pow, a, m) = &**p else { return None };
+    (**one == Expr::Num(1.0) && matches!(&**a, Expr::Num(v) if *v >= 2.0 && v.fract() == 0.0)).then_some((&**a, &**m))
+}
+
 /// 1 と 0 の番号の項・$\gcd(u_a,u_b)$ を直した式
 fn moved(e: &Expr, hit: &Cell<bool>, params: &Params) -> Expr {
     e.rewrite(&|x| {
         let Expr::Call(Func::Gcd, v) = x else { return None };
+        if let (Some((p, i)), Some((q, j))) = (less_one(&v[0]), less_one(&v[1])) {
+            // gcd(a^m − 1, a^n − 1) = a^{gcd(m, n)} − 1
+            return (p == q).then(|| {
+                hit.set(true);
+                crate::diff::sub(Expr::Bin(crate::parser::BinOp::Pow, Box::new(p.clone()), Box::new(Expr::Call(Func::Gcd, vec![i.clone(), j.clone()]))), Expr::Num(1.0))
+            });
+        }
         let (a, b) = (moved(&v[0], hit, params), moved(&v[1], hit, params));
         let Expr::Index { name, index: i } = &a else { return None };
         let j = index(&b, name)?;
@@ -72,6 +86,10 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
                 whole.set(whole.get() || v.iter().all(|e| matches!(e, Expr::Index { .. })) || v.iter().any(|e| matches!(e, Expr::Index { index, .. } if !matches!(**index, Expr::Num(_)))));
             }
             terms.set(terms.get() || matches!(x, Expr::Index { .. }));
+            if matches!(x, Expr::Call(Func::Gcd, v) if v.iter().all(|e| less_one(e).is_some_and(|(_, m)| !matches!(m, Expr::Num(_))))) {
+                terms.set(true);
+                whole.set(true);
+            }
             None
         });
         None
@@ -119,7 +137,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
                 None => *b == Expr::Num(1.0) && (same(i, &Expr::Num(1.0)) || super::term(name, 2, params) == Some(Rat::ONE) && same(&Expr::Call(Func::Mod, vec![Expr::Num(2.0), (**i).clone()]), &Expr::Num(0.0))),
             },
             (a, Expr::Index { name, index: j }) => *a == Expr::Num(1.0) && same(j, &Expr::Num(1.0)) && super::term(name, 1, params) == Some(Rat::ONE),
-            (a, b) => a == b,
+            (a, b) => a == b || less_one(a).zip(less_one(b)).is_some_and(|((p, i), (q, j))| p == q && same(i, j)),
         })
     } else {
         false

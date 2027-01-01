@@ -149,6 +149,11 @@ pub(super) fn opened(f: &Formula, _: &Params) -> Option<Formula> {
                 known(a, given);
                 Some(Formula::Implies(a.clone(), Box::new(walk(b, letters, given)?)))
             }
+            // gcd(a, b) = 1 ⇔ ∃x, y ax + by = 1
+            Formula::Iff(a, b) => match (walk(a, letters, given), walk(b, letters, given)) {
+                (None, None) => None,
+                (p, q) => Some(Formula::Iff(Box::new(p.unwrap_or_else(|| (**a).clone())), Box::new(q.unwrap_or_else(|| (**b).clone())))),
+            },
             _ => None,
         }
     }

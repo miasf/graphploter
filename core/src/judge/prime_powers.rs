@@ -608,7 +608,24 @@ impl<'a, 'b> Ring<'a, 'b> {
     }
 
     fn zero(&self, e: &Expr) -> bool {
-        self.read(e).is_some_and(|s| s.is_empty())
+        self.read(e).is_some_and(|s| self.vanishes(&s))
+    }
+
+    /// 0 か、0 と分かっている式の整数倍か
+    fn vanishes(&self, s: &Sum) -> bool {
+        if s.is_empty() {
+            return true;
+        }
+        let same = |m: &Expr| matches!(m, Expr::Var(v) if *v == self.n) || *m == Expr::Num(0.0);
+        self.f.zeros.iter().filter(|(_, m)| same(m)).any(|(e, _)| {
+            let Some(z) = self.read(e).filter(|z| !z.is_empty() && z.len() == s.len()) else { return false };
+            let Some(first) = s.iter().find(|t| t.0 == z[0].0) else { return false };
+            if &first.1 % &z[0].1 != Int::ZERO {
+                return false;
+            }
+            let k = &first.1 / &z[0].1;
+            z.iter().all(|t| s.iter().any(|u| u.0 == t.0 && u.1 == t.1.clone() * k.clone()))
+        })
     }
 
     /// 法と互いに素か
@@ -633,6 +650,26 @@ fn signed(e: &Expr) -> bool {
 fn combination(e: &Expr, a: &Expr, b: &Expr, f: &Facts) -> bool {
     let (Expr::Var(a), Expr::Var(b)) = (a, b) else { return false };
     f.poly(e, "").is_some_and(|p| p.0.iter().all(|(k, c)| as_int(c).is_some() && (k.contains_key(a) || k.contains_key(b))))
+}
+
+/// 互いに素な $a,b$ の 1 次式 $u=\alpha a+\beta b$・$v=\gamma a+\delta b$ の $\alpha\delta-\beta\gamma$。$\gcd(u,v)$ は、これに $a$・$b$ を掛けた数を
+/// 割り切るので、これ自身を割り切る
+fn determinant(u: &Expr, v: &Expr, f: &Facts) -> Option<i64> {
+    let (u, v) = (f.poly(u, "")?, f.poly(v, "")?);
+    f.units.iter().find_map(|(a, b)| {
+        let (Expr::Var(a), Expr::Var(b)) = (a, b) else { return None };
+        let linear = |p: &Poly| -> Option<(i64, i64)> {
+            let mut out = (0, 0);
+            for (k, c) in &p.0 {
+                let (n, e) = k.iter().next().filter(|_| k.len() == 1)?;
+                let c = small(c).filter(|_| *e == 1)?;
+                if n == a { out.0 = c } else if n == b { out.1 = c } else { return None }
+            }
+            Some(out)
+        };
+        let ((p, q), (r, s)) = (linear(&u)?, linear(&v)?);
+        Some(p.checked_mul(s)? - q.checked_mul(r)?)
+    })
 }
 
 /// 共通の素因数があるとした、仮の素数の名前
@@ -694,7 +731,7 @@ fn prove(g: &Formula, f: &Facts) -> bool {
         return match m {
             Expr::Var(n) => Ring::new(f, n).zero(e) || matches!(e, Expr::Call(Func::Lcm, v) if v.contains(m)),
             Expr::Num(v) if *v == 1.0 => true,
-            Expr::Call(Func::Gcd, v) if v.len() == 2 => combination(e, &v[0], &v[1], f) || f.units.iter().any(|(a, b)| *a == v[0] && *b == v[1]) || no_common_prime(&v[0], &v[1], f),
+            Expr::Call(Func::Gcd, v) if v.len() == 2 => combination(e, &v[0], &v[1], f) || matches!(e, Expr::Num(k) if determinant(&v[0], &v[1], f).is_some_and(|d| d != 0 && k.fract() == 0.0 && *k as i64 % d == 0)) || f.units.iter().any(|(a, b)| *a == v[0] && *b == v[1]) || no_common_prime(&v[0], &v[1], f),
             _ => false,
         };
     }
@@ -743,7 +780,7 @@ fn prove(g: &Formula, f: &Facts) -> bool {
                     Some((Expr::Var(n), _)) if f.is(n, Ground::Prime) && p.iter().all(|q| q.0 == p[0].0) => {
                         let ring = Ring::new(f, n);
                         let all: Option<Vec<Sum>> = p.iter().map(|q| ring.read(q.1)).collect();
-                        all.and_then(|v| v.iter().try_fold(Ring::number(1), |a, b| ring.times(&a, b))).is_some_and(|s| s.is_empty())
+                        all.and_then(|v| v.iter().try_fold(Ring::number(1), |a, b| ring.times(&a, b))).is_some_and(|s| ring.vanishes(&s))
                     }
                     _ => false,
                 })
@@ -753,6 +790,43 @@ fn prove(g: &Formula, f: &Facts) -> bool {
         Formula::Ne(Expr::Call(Func::Mod, v), z) if *z == Expr::Num(0.0) => matches!(&v[1], Expr::Var(n) if f.is(n, Ground::Prime) && Ring::new(f, n).coprime(&v[0])),
         Formula::Chain(c) if c.rels.iter().all(|r| *r == Rel::Eq) => c.exprs.windows(2).all(|w| equal(&w[0], &w[1], f)),
         _ => false,
+    }
+}
+
+/// 数だけの等式と、自然数の文字 $=0$ を真偽にして、「かつ・または・でない」を短くした文
+fn settled(f: &Formula, facts: &Facts) -> Formula {
+    let natural = |e: &Expr| matches!(e, Expr::Var(n) if facts.low.get(n).is_some_and(|l| *l >= 1));
+    if divides(f).is_some() {
+        return f.clone();
+    }
+    match f {
+        Formula::Chain(c) => match (c.exprs.as_slice(), c.rels.as_slice()) {
+            ([Expr::Num(a), Expr::Num(b)], [Rel::Eq]) => if a == b { Formula::True } else { Formula::False },
+            ([a, Expr::Num(0.0)] | [Expr::Num(0.0), a], [Rel::Eq]) if natural(a) => Formula::False,
+            _ => f.clone(),
+        },
+        Formula::Not(a) => match settled(a, facts) {
+            Formula::True => Formula::False,
+            Formula::False => Formula::True,
+            a => Formula::Not(Box::new(a)),
+        },
+        Formula::And(v) | Formula::Or(v) => {
+            let all = matches!(f, Formula::And(_));
+            let (stop, skip) = if all { (Formula::False, Formula::True) } else { (Formula::True, Formula::False) };
+            let mut v: Vec<Formula> = v.iter().map(|g| settled(g, facts)).collect();
+            if v.contains(&stop) {
+                return stop;
+            }
+            v.retain(|g| *g != skip);
+            match v.len() {
+                0 => skip,
+                1 => v.remove(0),
+                _ => if all { Formula::And(v) } else { Formula::Or(v) },
+            }
+        }
+        Formula::Implies(a, b) => Formula::Implies(Box::new(settled(a, facts)), Box::new(settled(b, facts))),
+        Formula::Iff(a, b) => Formula::Iff(Box::new(settled(a, facts)), Box::new(settled(b, facts))),
+        f => f.clone(),
     }
 }
 
@@ -771,7 +845,7 @@ fn equal(a: &Expr, b: &Expr, f: &Facts) -> bool {
     for (g, o) in [(a, b), (b, a)] {
         // gcd(x, p) = 1
         if let (Expr::Call(Func::Gcd, v), Expr::Num(1.0)) = (g, o) {
-            return (0..2).any(|k| matches!(&v[k], Expr::Var(n) if Ring::new(f, n).coprime(&v[1 - k]))) || no_common_prime(&v[0], &v[1], f);
+            return (0..2).any(|k| matches!(&v[k], Expr::Var(n) if Ring::new(f, n).coprime(&v[1 - k]))) || determinant(&v[0], &v[1], f).is_some_and(|d| d.abs() == 1) || no_common_prime(&v[0], &v[1], f);
         }
         // 自然数 c = 1: c を割り切る素数が無い
         if let (Expr::Var(n), Expr::Num(1.0)) = (g, o) {
@@ -885,6 +959,7 @@ fn concerned(f: &Formula) -> bool {
                 Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Var(_))) => modular.set(true),
                 Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Call(Func::Gcd, _))) => special.set(true),
                 Expr::Call(Func::LegendreSymbol, _) => special.set(true),
+                Expr::Call(Func::Gcd, v) if v.iter().any(|e| !matches!(e, Expr::Num(_))) => special.set(true),
                 _ => {}
             }
             None
@@ -937,6 +1012,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
         }
         body = b;
     }
+    let body = &settled(body, &facts);
     if prove(body, &facts) {
         return Some((true, Vec::new()));
     }

@@ -60,6 +60,21 @@ fn parity(line: &str) -> Option<String> {
     (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase())).then(|| n.to_string())
 }
 
+/// 和・積・量化が動かす文字 `@sumset(d; …)`・`@sum(k,1,n)`・`@forall(a∈ℤ)`（自由な文字ではない）
+fn bound_letters(row: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in row.split('@').skip(1) {
+        let Some((word, rest)) = part.split_once('(') else { continue };
+        if !word.chars().all(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        if let Some((n, _)) = rest.split_once([';', ',', '∈']).filter(|(n, _)| n.trim().len() == 1) {
+            out.push(n.trim().to_string());
+        }
+    }
+    out
+}
+
 /// 1 文字の小文字（座標・$e$・$i$ のほか）
 fn number(n: &str) -> bool {
     n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n, "x" | "y" | "z" | "w" | "e" | "i")
@@ -202,12 +217,14 @@ fn condition(f: &Formula) -> bool {
     }
     match f {
         Formula::Ne(..) | Formula::Not(_) => true,
+        // n = 2k + 1
+        Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(n), e] | [e, Expr::Var(n)] if c.rels == [Rel::Eq] && !e.uses_var(n)) => true,
         Formula::Chain(c) => match c.exprs.as_slice() {
             [Expr::Call(Func::Mod, v), Expr::Num(_)] if c.rels == [Rel::Eq] => match &v[0] {
                 Expr::Bin(BinOp::Sub, a, b) => constant(a) && plain(b) || constant(b) && plain(a),
                 a => plain(a),
             },
-            v => v.iter().any(constant) && v.iter().all(|e| constant(e) || plain(e) || matches!(e, Expr::Call(Func::Gcd | Func::Lcm, _))),
+            v => v.iter().any(constant) && v.iter().all(|e| constant(e) || plain(e) || matches!(e, Expr::Call(Func::Gcd | Func::Lcm, a) if a.iter().all(|a| matches!(a, Expr::Var(_) | Expr::Num(_))))),
         },
         _ => false,
     }
@@ -233,16 +250,37 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     let above: Vec<&str> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != line && !l.is_empty()).collect();
     let mut kinds: Vec<(String, &'static str)> = Vec::new();
     let mut odd: Vec<String> = Vec::new();
+    let mut different: Vec<(String, String)> = Vec::new();
     for l in &above {
         if let Some((names, range, more)) = ranged(l) {
             if more {
                 odd.extend(names.iter().cloned());
+            }
+            if l.contains("異なる") {
+                different.extend(names.iter().enumerate().flat_map(|(k, p)| names[k + 1..].iter().map(move |q| (p.clone(), q.clone()))));
             }
             kinds.extend(names.into_iter().filter(|n| !sheet.params.contains_key(n)).map(|n| (n, range)));
         } else if let Some(n) = parity(l).filter(|n| !sheet.params.contains_key(n)) {
             kinds.push((n, "ℤ"));
         }
     }
+    // 「p は素数 ⇒ …」の左の種類は、範囲の行と同じ。コンマで並べた条件は「かつ」
+    let (mut shorter, turned_row) = (row.to_string(), row != line);
+    if let [a, b] = split(row, |c| c == '⇒').as_slice() {
+        let (mut left, before): (Vec<&str>, usize) = (Vec::new(), kinds.len());
+        for part in split(a, |c| c == '∧' || c == ',') {
+            match ranged(part).filter(|(_, r, _)| *r == PRIMES) {
+                Some((names, range, _)) => kinds.extend(names.into_iter().filter(|n| !sheet.params.contains_key(n)).map(|n| (n, range))),
+                None => left.push(part),
+            }
+        }
+        let changed = kinds.len() > before || split(a, |c| c == ',').len() > 1;
+        shorter = if !changed { row.to_string() } else if left.is_empty() { b.to_string() } else { format!("{}⇒{b}", left.iter().map(|p| format!("({p})")).collect::<Vec<_>>().join("∧")) };
+    } else if let [a, b] = split(if split(row, |c| c == ',').len() > 1 { row } else { "" }, |c| c == '⇔').as_slice() {
+        let joined = |t: &str| split(t, |c| c == ',').iter().map(|p| format!("({p})")).collect::<Vec<_>>().join("∧");
+        shorter = format!("({})⇔({})", joined(a), joined(b));
+    }
+    let row = shorter.as_str();
     // (2/p) = (−1)^{…} の p は、書いていなくても奇素数
     let signs = row.replace(' ', "").contains("(-1)^(") || row.contains("mod(");
     let bare = std::cell::RefCell::new(Vec::<String>::new());
@@ -260,22 +298,37 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     let own = turned.clone().unwrap_or_else(|| row.to_string());
     let bare = bare.into_inner();
     let f = parse_formula(&own, &[]).ok()?;
+    // 名前・数列・関数を決める行 k=2m+1・a_n=2n は、主張ではない
+    if let Formula::Chain(c) = &f {
+        let typed = |n: &str| kinds.iter().any(|(m, _)| m == n);
+        let defines = match &c.exprs[0] {
+            Expr::Var(n) => !typed(n) && c.exprs[1..].iter().all(|e| !e.uses_var(n)),
+            Expr::Index { name, .. } | Expr::Apply { name, .. } => sheet.lines.iter().filter(|l| l.trim() != line).all(|l| !l.trim().starts_with(name.as_str())),
+            _ => false,
+        };
+        if defines && c.rels == [Rel::Eq] {
+            return None;
+        }
+    }
     let mut letters = free(&f);
     // 座標・決めた名前のある行は、ほかの道
     let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || super::letter_rows::has_row(n);
-    letters.retain(|n| !decided(n));
+    let bound = bound_letters(&own);
+    // x ≡ 2 (mod 3), x ≡ 3 (mod 5) ⇔ x ≡ 8 (mod 15) の x は整数
+    let solved = letters.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z")) && !letters.is_empty() && row.contains("mod(") && !row.contains('@') && matches!(f, Formula::Implies(..) | Formula::Iff(..));
+    letters.retain(|n| !decided(n) && !bound.contains(n));
     let typed = |n: &String| kinds.iter().any(|(m, _)| m == n);
     // 自分の ∀p∈ℙ の中の、範囲の無い文字 a
     let words = |t: &str| t.contains("mod(") || t.contains(['∣', '∤']) || t.contains("gcd") || t.contains("lcm");
     let ranged_inside = row.contains(&format!("∈{PRIMES})")) || row.contains("∈ℤ)") || row.contains("∈ℕ)");
     let linked = ranged_inside && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n)));
     let inner = ranged_inside && words(row);
-    // 個数・イデアルから直した文の文字は、どれも整数
-    let turned_row = row != line;
-    if letters.is_empty() || !(turned_row || letters.iter().any(typed) || !bare.is_empty() || (inner || linked || !row.contains('@') && arithmetic(&f) && (words(row) || above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))))) && letters.iter().all(|n| number(n))) {
+    // 個数・イデアルから直した文（turned_row）の文字は、どれも整数
+    if letters.is_empty() || !(turned_row || solved || letters.iter().any(typed) || !bare.is_empty() || (inner || linked || words(row) && !row.contains('@') && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))) || !row.contains('@') && arithmetic(&f) && (words(row) || above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))))) && letters.iter().all(|n| number(n))) {
         return None;
     }
-    let number = |n: &str| number(n) || matches!(n, "x" | "y" | "z") && words(row) && !inner;
+    let rounded = (row.contains("floor(") || row.contains("ceil(")) && !words(row);
+    let number = |n: &str| number(n) || rounded && matches!(n, "x" | "y" | "z") || matches!(n, "x" | "y" | "z") && words(row) && !inner;
     // 文字でつながる条件の行
     let mut given: Vec<(String, Formula)> = Vec::new();
     let mut unread = false;
@@ -301,13 +354,14 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     }
     let inside: Vec<String> = given.iter().map(|g| &g.1).chain([&f]).flat_map(naturals).collect();
     let range = |n: &String| -> &'static str {
-        kinds.iter().find(|(m, _)| m == n).map_or(if bare.contains(n) { PRIMES } else if inside.contains(n) { "ℕ" } else { "ℤ" }, |(_, r)| r)
+        kinds.iter().find(|(m, _)| m == n).map_or(if bare.contains(n) { PRIMES } else if rounded && matches!(n.as_str(), "x" | "y" | "z") { "ℝ" } else if inside.contains(n) { "ℕ" } else { "ℤ" }, |(_, r)| r)
     };
     let mut conditions: Vec<String> = given.iter().map(|g| format!("({})", g.0)).collect();
     // 記号の下の素数は奇数
     for n in letters.iter().filter(|n| odd.contains(n) || turned.is_some() && own.contains(&format!(",{n})")) && range(n) == PRIMES) {
         conditions.push(format!("({n}>2)"));
     }
+    conditions.extend(different.iter().filter(|(p, q)| letters.contains(p) && letters.contains(q)).map(|(p, q)| format!("({p}≠{q})")));
     if let [p, q] = bare.as_slice() {
         conditions.push(format!("({p}≠{q})"));
     }
@@ -321,7 +375,7 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         let v: Vec<&str> = letters.iter().filter(|n| range(n) == r).map(String::as_str).collect();
         (!v.is_empty()).then(|| format!("どの{what} {} でも", v.join("、")))
     };
-    let said: Vec<String> = [list(PRIMES, if turned.is_some() || !odd.is_empty() { "奇素数" } else { "素数" }), list("ℕ", "自然数"), list("ℤ", "整数")].into_iter().flatten().collect();
+    let said: Vec<String> = [list(PRIMES, if turned.is_some() || !odd.is_empty() { "奇素数" } else { "素数" }), list("ℕ", "自然数"), list("ℤ", "整数"), list("ℝ", "実数")].into_iter().flatten().collect();
     let count = match given.len() {
         0 => String::new(),
         1 => "上の行を条件にしました。".into(),
@@ -338,7 +392,8 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
             _ => Some(answer(Answer { kind: "真か偽か、この方法では決められません（上の行に、条件として読めないものがあります）".into(), latex: String::new() })),
         };
     }
-    if given.is_empty() && condition(&f) || condition(&f) && letters.len() == 1 {
+    let named = matches!(&f, Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(_), _] | [_, Expr::Var(_)]) && c.rels == [Rel::Eq]);
+    if (given.is_empty() && different.is_empty() || named) && condition(&f) || condition(&f) && letters.len() == 1 {
         if let Some((false, at)) = judged() {
             let at: Vec<String> = at.iter().map(|(n, v)| format!("{n} {v}")).collect();
             return Some(answer(Answer { kind: format!("{} についての条件です（どの値でも成り立つわけではありません{}）", letters.join("、"), if at.is_empty() { String::new() } else { format!("。満たさない例: {}", at.join("、")) }), latex: String::new() }));

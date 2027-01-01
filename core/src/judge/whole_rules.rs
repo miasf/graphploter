@@ -193,6 +193,38 @@ pub(super) fn same_powers(f: &Formula, params: &Params) -> bool {
     c.rels.iter().all(|r| *r == Rel::Eq) && sides.is_some_and(|v| v.windows(2).all(|w| w[0].same(&w[1]) == Some(true)))
 }
 
+/// 一般項で決めた数列の項を開いて [`same_powers`]。指数は自然数の文字の式で、どの番号でも 0 以上のものだけ（底が 0 でも値がある）
+pub(super) fn same_terms(f: &Formula, params: &Params) -> bool {
+    let (letters, body) = heads(f);
+    let natural: Vec<&String> = letters.iter().filter(|(_, r)| super::recurring::first(Some(*r)).is_some_and(|k| k >= 1)).map(|(n, _)| *n).collect();
+    if natural.is_empty() || !matches!(body, Formula::Chain(_)) {
+        return false;
+    }
+    let (hit, bad) = (Cell::new(false), Cell::new(false));
+    let g = f.rewrite_exprs(&|e| {
+        let e = super::induction::opened(e);
+        let _ = e.rewrite(&|x| {
+            match x {
+                Expr::Bin(BinOp::Pow, _, k) if !matches!(**k, Expr::Num(_)) => {
+                    hit.set(true);
+                    let fine = fraction(k, &|n| natural.iter().any(|m| *m == n).then(|| Frac::of(Poly::var(n)))).is_some_and(|p| {
+                        let one = p.eval(&|_| Some(Rat::ONE));
+                        p.1.letters().is_empty() && p.0 .0.iter().all(|(m, c)| m.is_empty() || *c >= Rat::ZERO) && one.is_some_and(|v| v >= Rat::ZERO)
+                    });
+                    bad.set(bad.get() || !fine);
+                }
+                // 文字の分母があれば、値の無い所がある
+                Expr::Bin(BinOp::Div, _, d) if !matches!(**d, Expr::Num(_)) => bad.set(true),
+                Expr::Binder { .. } | Expr::Index { .. } => bad.set(true),
+                _ => {}
+            }
+            None
+        });
+        Some(e)
+    });
+    hit.get() && !bad.get() && same_powers(&g, params)
+}
+
 /// 余りの条件だけの $\exists x\in\mathbb Z$ を、法の最大公約数の条件に
 pub(super) fn remainders(f: &Formula, _: &Params) -> Option<Formula> {
     let hit = Cell::new(false);

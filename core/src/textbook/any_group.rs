@@ -169,7 +169,7 @@ impl Letters {
                 let body = Box::new(body?);
                 match *body {
                     // ∀a∈G (a² = e) ⇒ ∀a,b∈G … の ∀ は、ならばの左だけに掛かる（右は、その a を使っていない）
-                    S::Implies(a, b) if !exists && !uses(&b, k) && uses(&a, k) => S::Implies(Box::new(S::All(k, a)), b),
+                    S::Implies(a, b) if !uses(&b, k) && uses(&a, k) => S::Implies(Box::new(if *exists { S::Some(k, a) } else { S::All(k, a) }), b),
                     body if *exists => S::Some(k, Box::new(body)),
                     body => S::All(k, Box::new(body)),
                 }
@@ -587,7 +587,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    if t.contains(['@', ';', '⟦', '<', '>', '≤', '≥', '∣', '+', '\'']) && !t.contains("@forall(") && !t.contains("@exists(") && !t.contains("@unique(") {
+    if t.contains(['@', ';', '⟦', '<', '>', '≤', '≥', '∣', '\'']) && !t.contains("@forall(") && !t.contains("@exists(") && !t.contains("@unique(") {
         return None;
     }
     let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());

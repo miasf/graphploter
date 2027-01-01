@@ -1,0 +1,499 @@
+# 教科書に書いてあるとおりの行（整数・組合せ・グラフ・数列・群と環）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。「真?」「偽?」は、真偽を言わない行（反対の答えを言わないことだけを見る）
+1	整数	p\in\mathbb P;;a^p\equiv a\pmod p	真	公式のまま
+2	整数	p\in\mathbb P;;a^p\equiv 1\pmod p	偽	係数・条件を変えたもの
+3	整数	p\in\mathbb P;;a\in\mathbb Z;;a^p\equiv a\pmod p	真	公式のまま
+4	整数	p\in\mathbb P;;a\in\mathbb Z;;a^{p}\equiv a+1\pmod p	偽	係数・条件を変えたもの
+5	整数	p\in\mathbb P;;\gcd(a,p)=1;;a^{p-1}\equiv1\pmod p	真	公式のまま
+6	整数	p\in\mathbb P;;\gcd(a,p)=1;;a^{p}\equiv1\pmod p	偽	係数・条件を変えたもの
+7	整数	p\in\mathbb P;;p\nmid a\Rightarrow a^{p-1}\equiv1\pmod p	真	公式のまま
+8	整数	p\in\mathbb P;;p\nmid a\Rightarrow a^{p+1}\equiv1\pmod p	偽	係数・条件を変えたもの
+9	整数	\forall p\in\mathbb P\ (a^p\equiv a\pmod p)	真	公式のまま
+10	整数	\forall p\in\mathbb P\ (a^p\equiv -a\pmod p)	偽	係数・条件を変えたもの
+11	整数	\forall p\in\mathbb P\,\forall a\in\mathbb Z\ (p\nmid a\Rightarrow a^{p-1}\equiv1\pmod p)	真	公式のまま
+12	整数	p\in\mathbb P;;(p-1)!\equiv-1\pmod p	真	公式のまま
+13	整数	p\in\mathbb P;;(p-1)!\equiv1\pmod p	偽	係数・条件を変えたもの
+14	整数	\forall p\in\mathbb P\ ((p-1)!\equiv-1\pmod p)	真	公式のまま
+15	整数	\forall p\in\mathbb P\ ((p-1)!\equiv1\pmod p)	偽	係数・条件を変えたもの
+16	整数	p\in\mathbb P;;(a+b)^p\equiv a^p+b^p\pmod p	真	公式のまま
+17	整数	p\in\mathbb P;;(a+b)^p\equiv a^p-b^p\pmod p	偽	係数・条件を変えたもの
+18	整数	(a+b)^n\equiv a^n+b^n\pmod n	偽	係数・条件を変えたもの
+19	整数	\gcd(a,n)=1;;a^{\varphi(n)}\equiv1\pmod n	真	公式のまま
+20	整数	\gcd(a,n)=1;;a^{\varphi(n)+1}\equiv1\pmod n	偽	係数・条件を変えたもの
+21	整数	\gcd(a,n)=1\Rightarrow a^{\varphi(n)}\equiv1\pmod n	真	公式のまま
+22	整数	\gcd(a,n)=1\Rightarrow a^{n-1}\equiv1\pmod n	偽	係数・条件を変えたもの
+23	整数	a^{\varphi(n)}\equiv1\pmod n	偽	係数・条件を変えたもの
+24	整数	\gcd(m,n)=1\Rightarrow\varphi(mn)=\varphi(m)\varphi(n)	真	公式のまま
+25	整数	\varphi(mn)=\varphi(m)\varphi(n)	偽?	係数・条件を変えたもの
+26	整数	\gcd(m,n)=1;;\varphi(mn)=\varphi(m)\varphi(n)	真	公式のまま
+27	整数	\gcd(m,n)=1;;\varphi(mn)=\varphi(m)+\varphi(n)	偽	係数・条件を変えたもの
+28	整数	\gcd(m,n)=1;;\sigma(mn)=\sigma(m)\sigma(n)	真	公式のまま
+29	整数	p\in\mathbb P;;\varphi(p)=p-1	真	公式のまま
+30	整数	p\in\mathbb P;;\varphi(p)=p+1	偽	係数・条件を変えたもの
+31	整数	p\in\mathbb P;;\varphi(p^k)=p^k-p^{k-1}	真	公式のまま
+32	整数	p\in\mathbb P;;\varphi(p^k)=p^k-1	偽	係数・条件を変えたもの
+33	整数	\sum_{d\mid n}\varphi(d)=n	真	公式のまま
+34	整数	\sum_{d\mid n}\varphi(d)=n-1	偽	係数・条件を変えたもの
+35	整数	\sum_{d\mid n}\mu(d)\frac nd=\varphi(n)	真	公式のまま
+36	整数	\sum_{d\mid n}\mu(d)\frac nd=n	偽	係数・条件を変えたもの
+37	整数	\sum_{d\mid n}d=\sigma(n)	真	公式のまま
+38	整数	\sum_{d\mid n}1=\sigma(n)	偽	係数・条件を変えたもの
+39	整数	a\bmod n=a-n\left\lfloor\frac an\right\rfloor	真	公式のまま
+40	整数	a\bmod n=a-\left\lfloor\frac an\right\rfloor	偽	係数・条件を変えたもの
+41	整数	\gcd(a,b)=\gcd(b,a\bmod b)	真	公式のまま
+42	整数	\gcd(a,b)=\gcd(a,a\bmod b)	偽	係数・条件を変えたもの
+43	整数	\exists x\in\mathbb Z\,\exists y\in\mathbb Z\ (ax+by=\gcd(a,b))	真	公式のまま
+44	整数	\exists x\in\mathbb Z\,\exists y\in\mathbb Z\ (ax+by=1)	偽?	係数・条件を変えたもの
+45	整数	\gcd(a,b)=1\Leftrightarrow\exists x\in\mathbb Z\,\exists y\in\mathbb Z\ (ax+by=1)	真	公式のまま
+46	整数	\gcd(a,b)=1,\ a\mid bc\Rightarrow a\mid c	真	公式のまま
+47	整数	a\mid bc\Rightarrow a\mid c	偽	係数・条件を変えたもの
+48	整数	p\in\mathbb P;;p\mid ab\Rightarrow p\mid a\lor p\mid b	真	公式のまま
+49	整数	p\in\mathbb P;;p\mid a+b\Rightarrow p\mid a\lor p\mid b	偽	係数・条件を変えたもの
+50	整数	n\mid ab\Rightarrow n\mid a\lor n\mid b	偽	係数・条件を変えたもの
+51	整数	a\equiv b\pmod n,\ c\equiv d\pmod n\Rightarrow ac\equiv bd\pmod n	真	公式のまま
+52	整数	a\equiv b\pmod n,\ c\equiv d\pmod n\Rightarrow ac\equiv b+d\pmod n	偽	係数・条件を変えたもの
+53	整数	a\equiv b\pmod n;;a^k\equiv b^k\pmod n	真	公式のまま
+54	整数	a\equiv b\pmod n;;k^a\equiv k^b\pmod n	偽	係数・条件を変えたもの
+55	整数	\gcd(c,n)=1,\ ac\equiv bc\pmod n\Rightarrow a\equiv b\pmod n	真	公式のまま
+56	整数	ac\equiv bc\pmod n\Rightarrow a\equiv b\pmod n	偽	係数・条件を変えたもの
+57	整数	\gcd(m,n)=1\Rightarrow\exists x\in\mathbb Z\ (x\equiv a\pmod m\land x\equiv b\pmod n)	真	公式のまま
+58	整数	\exists x\in\mathbb Z\ (x\equiv a\pmod m\land x\equiv b\pmod n)	偽	係数・条件を変えたもの
+59	整数	\left(\frac2p\right)=(-1)^{\frac{p^2-1}8}	真	公式のまま
+60	整数	p\in\mathbb P;;p>2;;\left(\frac{-1}p\right)=(-1)^{\frac{p-1}2}	真	公式のまま
+61	整数	p\in\mathbb P;;p>2;;\left(\frac{-1}p\right)=(-1)^{\frac{p+1}2}	偽	係数・条件を変えたもの
+62	整数	p\in\mathbb P;;p>2;;a^{\frac{p-1}2}\equiv\left(\frac ap\right)\pmod p	真	公式のまま
+63	整数	\left\lfloor\frac{\lfloor x\rfloor}n\right\rfloor=\left\lfloor\frac xn\right\rfloor	真	公式のまま
+64	整数	\left\lfloor nx\right\rfloor=n\lfloor x\rfloor	偽	係数・条件を変えたもの
+65	整数	\lfloor x\rfloor+\left\lfloor x+\frac12\right\rfloor=\lfloor2x\rfloor	真	公式のまま
+66	整数	\lceil x\rceil=-\lfloor-x\rfloor	真	公式のまま
+67	整数	\lceil x\rceil=\lfloor x\rfloor+1	偽?	係数・条件を変えたもの
+68	整数	n\in\mathbb Z;;\left\lfloor\frac n2\right\rfloor+\left\lceil\frac n2\right\rceil=n	真	公式のまま
+69	整数	{}_3H_4=15	真	公式のまま
+70	整数	|A\times B|=|A||B|	真	公式のまま
+71	整数	\mathbb R[x]/(x^2+1)\cong\mathbb C	真	公式のまま
+72	整数	\mathbb R[x]/(x^2-1)\cong\mathbb C	偽	係数・条件を変えたもの
+73	整数	p\text{ は素数};;a^p\equiv a\pmod p	真	公式のまま
+74	整数	p\text{ は素数};;p\nmid a;;a^{p-1}\equiv1\pmod p	真	公式のまま
+75	整数	p\text{ は素数};;p\nmid a;;a^{p-1}\equiv a\pmod p	偽	係数・条件を変えたもの
+76	整数	q\text{ は素数};;(x+y)^q\equiv x^q+y^q\pmod q	真	公式のまま
+77	整数	q\text{ は素数};;b^q\equiv b\pmod q	真	公式のまま
+78	整数	p\text{ は素数};;p\mid a^p-a	真	公式のまま
+79	整数	p\text{ は素数};;p\mid a^p-1	偽	係数・条件を変えたもの
+80	整数	p\text{ は素数};;(p-2)!\equiv1\pmod p	真	公式のまま
+81	整数	p\in\mathbb P;;0<k<p;;\binom pk\equiv0\pmod p	真	公式のまま
+82	整数	p\in\mathbb P;;0<k<p;;\binom pk\equiv1\pmod p	偽	係数・条件を変えたもの
+83	整数	p\in\mathbb P;;0<k<p;;\binom{p-1}k\equiv(-1)^k\pmod p	真	公式のまま
+84	整数	p\in\mathbb P;;0<k<p;;\binom{p-1}k\equiv1\pmod p	偽	係数・条件を変えたもの
+85	整数	p\in\mathbb P;;\binom{2p}p\equiv2\pmod p	真	公式のまま
+86	整数	p\in\mathbb P;;\binom{2p}p\equiv1\pmod p	偽	係数・条件を変えたもの
+87	整数	p\in\mathbb P;;a^{p^2}\equiv a\pmod p	真	公式のまま
+88	整数	p\in\mathbb P;;\gcd(a,p)=1;;a^{2(p-1)}\equiv1\pmod p	真	公式のまま
+89	整数	p\in\mathbb P;;\gcd(a,p)=1;;a^{p-2}a\equiv1\pmod p	真	公式のまま
+90	整数	p\in\mathbb P;;p>2;;\gcd(a,p)=1;;a^{\frac{p-1}2}\equiv1\pmod p\lor a^{\frac{p-1}2}\equiv-1\pmod p	真	公式のまま
+91	整数	p\in\mathbb P;;p>2;;\gcd(a,p)=1;;a^{\frac{p-1}2}\equiv1\pmod p	偽	係数・条件を変えたもの
+92	整数	p\in\mathbb P;;p>2;;2^{p-1}\equiv1\pmod p	真	公式のまま
+93	整数	p\in\mathbb P;;2^{p-1}\equiv1\pmod p	偽	係数・条件を変えたもの
+94	整数	p,q\in\mathbb P;;p\ne q;;p^{q-1}+q^{p-1}\equiv1\pmod p	真	公式のまま
+95	整数	p\in\mathbb P;;p>2;;\left(\frac{ab}p\right)=\left(\frac ap\right)\left(\frac bp\right)	真	公式のまま
+96	整数	p\in\mathbb P;;p>2;;\left(\frac{ab}p\right)=\left(\frac ap\right)+\left(\frac bp\right)	偽	係数・条件を変えたもの
+97	整数	p\in\mathbb P;;p>2;;\left(\frac 2p\right)=(-1)^{\frac{p^2-1}8}	真	公式のまま
+98	整数	p,q\in\mathbb P;;p>2;;q>2;;p\neq q;;\left(\frac pq\right)\left(\frac qp\right)=(-1)^{\frac{p-1}2\cdot\frac{q-1}2}	真	公式のまま
+99	整数	p,q\in\mathbb P;;p>2;;q>2;;p\neq q;;\left(\frac pq\right)=\left(\frac qp\right)	偽	係数・条件を変えたもの
+100	整数	\left(\frac pq\right)\left(\frac qp\right)=(-1)^{\frac{(p-1)(q-1)}4}	真	公式のまま
+101	整数	\left(\frac{-1}p\right)=(-1)^{\frac{p+1}2}	偽	係数・条件を変えたもの
+102	整数	\gcd(a,n)=1;;\gcd(b,n)=1;;(ab)^{\varphi(n)}\equiv1\pmod n	真	公式のまま
+103	整数	n\in\mathbb N;;a\in\mathbb Z;;\gcd(a,n)=1;;a^{\varphi(n)}\equiv1\pmod n	真	公式のまま
+104	整数	n\in\mathbb N;;a\in\mathbb Z;;\gcd(a,n)=1;;a^{n}\equiv a\pmod n	偽	係数・条件を変えたもの
+105	整数	a\equiv b\pmod m;;a^2+a\equiv b^2+b\pmod m	真	公式のまま
+106	整数	a\equiv b\pmod m;;c\equiv d\pmod m;;a+c\equiv b+d\pmod m	真	公式のまま
+107	整数	a\equiv b\pmod m;;c\equiv d\pmod m;;ac\equiv bd\pmod m	真	公式のまま
+108	整数	a\equiv b\pmod m;;c\equiv d\pmod m;;ac\equiv ab\pmod m	偽	係数・条件を変えたもの
+109	整数	p\in\mathbb P;;p\mid a^2\Rightarrow p\mid a	真	公式のまま
+110	整数	n\mid a^2\Rightarrow n\mid a	偽	係数・条件を変えたもの
+111	整数	p\in\mathbb P;;p\mid a^n\Rightarrow p\mid a	真	公式のまま
+112	整数	p\in\mathbb P;;p\mid ab;;p\nmid a;;p\mid b	真	公式のまま
+113	整数	p\in\mathbb P;;\sigma(p)=p+1	真	公式のまま
+114	整数	p\in\mathbb P;;\tau(p)=2	真	公式のまま
+115	整数	p\in\mathbb P;;\tau(p)=p	偽	係数・条件を変えたもの
+116	整数	p\in\mathbb P;;\mu(p)=-1	真	公式のまま
+117	整数	p\in\mathbb P;;\sigma(p^k)=\frac{p^{k+1}-1}{p-1}	真	公式のまま
+118	整数	p\in\mathbb P;;\sigma(p^k)=\frac{p^k-1}{p-1}	偽	係数・条件を変えたもの
+119	整数	p,q\in\mathbb P;;p\neq q;;\varphi(pq)=(p-1)(q-1)	真	公式のまま
+120	整数	p,q\in\mathbb P;;\varphi(pq)=(p-1)(q-1)	偽	係数・条件を変えたもの
+121	整数	p\in\mathbb P;;p>3;;p^2\equiv1\pmod{24}	真	公式のまま
+122	整数	p\in\mathbb P;;p>3;;p^2\equiv1\pmod{48}	偽	係数・条件を変えたもの
+123	整数	p\in\mathbb P;;p>3\Rightarrow p\equiv1\pmod6\lor p\equiv5\pmod6	真	公式のまま
+124	整数	n\in\mathbb Z;;n^2\equiv0\pmod4\lor n^2\equiv1\pmod4	真	公式のまま
+125	整数	n\in\mathbb Z;;6\mid n(n+1)(n+2)	真	公式のまま
+126	整数	n\in\mathbb Z;;12\mid n(n+1)(n+2)	偽	係数・条件を変えたもの
+127	整数	n\text{ は奇数};;n^2\equiv1\pmod8	真	公式のまま
+128	整数	n\text{ は奇数};;n^2\equiv1\pmod{16}	偽	係数・条件を変えたもの
+129	整数	n\in\mathbb N;;\gcd(n,n+1)=1	真	公式のまま
+130	整数	a,b\in\mathbb Z;;\gcd(a,b)\mid a+b	真	公式のまま
+131	整数	a,b\in\mathbb N;;\gcd(a,b)\operatorname{lcm}(a,b)=ab	真	公式のまま
+132	整数	a,b\in\mathbb N;;\operatorname{lcm}(a,b)=ab	偽	係数・条件を変えたもの
+133	整数	\gcd(a,b)=1;;\operatorname{lcm}(a,b)=ab	真	公式のまま
+134	整数	\gcd(a,b)=d\Rightarrow\gcd(\frac ad,\frac bd)=1	真	公式のまま
+135	整数	\gcd(a,b)=1\Rightarrow\gcd(a+b,ab)=1	真	公式のまま
+136	整数	\gcd(a,b)=1\Rightarrow\gcd(a+b,a-b)=1	偽	係数・条件を変えたもの
+137	整数	a,b\in\mathbb Z;;\exists x,y\in\mathbb Z\ (ax+by=\gcd(a,b))	真	公式のまま
+138	整数	a,b\in\mathbb Z;;\exists x,y\in\mathbb Z\ (ax+by=1)	偽	係数・条件を変えたもの
+139	整数	\gcd(a,b)=1;;\exists x,y\in\mathbb Z\ (ax+by=1)	真	公式のまま
+140	整数	m\mathbb Z\subseteq n\mathbb Z\Leftrightarrow n\mid m	真	公式のまま
+141	整数	m\mathbb Z\subseteq n\mathbb Z\Leftrightarrow m\mid n	偽	係数・条件を変えたもの
+142	整数	\gcd(2^m-1,2^n-1)=2^{\gcd(m,n)}-1	真	公式のまま
+143	整数	\gcd(2^m-1,2^n-1)=2^{\operatorname{lcm}(m,n)}-1	偽	係数・条件を変えたもの
+144	整数	n\in\mathbb N;;\gcd(n,n+2)\mid2	真	公式のまま
+145	整数	n\in\mathbb N;;\gcd(2n+1,n)=1	真	公式のまま
+146	整数	n\in\mathbb N;;\gcd(2n+1,3n+4)=1	偽	係数・条件を変えたもの
+147	整数	p,q\text{ は異なる素数};;\gcd(p,q)=1	真	公式のまま
+148	整数	p,q\in\mathbb P;;p\neq q;;\gcd(p^2,q^3)=1	真	公式のまま
+149	整数	p,q\in\mathbb P;;p\neq q;;\sigma(pq)=(p+1)(q+1)	真	公式のまま
+150	整数	p\in\mathbb P;;\tau(p^3)=4	真	公式のまま
+151	整数	p\in\mathbb P;;\tau(p^3)=3	偽	係数・条件を変えたもの
+152	整数	p\in\mathbb P;;\mu(p^2)=0	真	公式のまま
+153	整数	\gcd(m,n)=1;;\tau(mn)=\tau(m)\tau(n)	真	公式のまま
+154	整数	\gcd(a,b)=1;;\varphi(ab)=\varphi(a)\varphi(b)	真	公式のまま
+155	整数	\gcd(a,b)=1;;\gcd(a^2,b^2)=1	真	公式のまま
+156	整数	\gcd(a,b)=1;;\gcd(a+b,a-b)\mid2	真	公式のまま
+157	整数	\gcd(a,b)=1;;\gcd(a+b,a-b)=1	偽	係数・条件を変えたもの
+158	整数	\gcd(a,b)=1;;\gcd(a,b+c)=1\Rightarrow\gcd(a,b+c)=1	真	公式のまま
+159	整数	p\in\mathbb P;;a^2\equiv b^2\pmod p\Rightarrow a\equiv b\pmod p\lor a\equiv-b\pmod p	真	公式のまま
+160	整数	a^2\equiv b^2\pmod n\Rightarrow a\equiv b\pmod n\lor a\equiv-b\pmod n	偽	係数・条件を変えたもの
+161	整数	p\in\mathbb P;;p\mid abc\Rightarrow p\mid a\lor p\mid b\lor p\mid c	真	公式のまま
+162	整数	p\in\mathbb P;;a\equiv b\pmod p\Rightarrow a^p\equiv b^p\pmod p	真	公式のまま
+163	整数	n\in\mathbb Z;;n^5\equiv n\pmod5	真	公式のまま
+164	整数	n\in\mathbb Z;;30\mid n^5-n	真	公式のまま
+165	整数	n\in\mathbb Z;;60\mid n^5-n	偽	係数・条件を変えたもの
+166	整数	n\in\mathbb Z;;3\mid n\Leftrightarrow3\mid n^2	真	公式のまま
+167	整数	n\in\mathbb Z;;4\mid n\Leftrightarrow4\mid n^2	偽	係数・条件を変えたもの
+168	整数	n\text{ は整数};;2\mid n(n+1)	真	公式のまま
+169	整数	m\text{ は奇数};;n\text{ は奇数};;m+n\equiv0\pmod2	真	公式のまま
+170	整数	m\text{ は奇数};;n\text{ は奇数};;mn\equiv0\pmod2	偽	係数・条件を変えたもの
+171	整数	m\text{ は奇数};;n\text{ は奇数};;mn\equiv1\pmod2	真	公式のまま
+172	整数	n\text{ は偶数};;n^2\equiv0\pmod4	真	公式のまま
+173	整数	n\text{ は偶数};;n^2\equiv0\pmod8	偽	係数・条件を変えたもの
+174	整数	\lfloor\frac{n}{2}\rfloor+\lfloor\frac{n+1}2\rfloor=n	真	公式のまま
+175	整数	\lfloor\frac{n}{2}\rfloor+\lfloor\frac{n}2\rfloor=n	偽	係数・条件を変えたもの
+176	整数	n\in\mathbb Z;;\lfloor x+n\rfloor=\lfloor x\rfloor+n	真	公式のまま
+177	整数	\lceil x+n\rceil=\lceil x\rceil+n	真	公式のまま
+178	整数	\lceil x+y\rceil=\lceil x\rceil+\lceil y\rceil	偽?	係数・条件を変えたもの
+179	整数	\left\lceil\frac{\lceil x\rceil}n\right\rceil=\left\lceil\frac xn\right\rceil	真	公式のまま
+180	整数	a=qb+r;;\gcd(a,b)=\gcd(b,r)	真	公式のまま
+181	整数	\gcd(a,b)=\gcd(a,a+b)	真	公式のまま
+182	整数	\gcd(a,b)=\gcd(a,ab)	偽	係数・条件を変えたもの
+183	整数	\gcd(a,b)=\gcd(a,b+ka)	真	公式のまま
+184	整数	n\in\mathbb N;;\sum_{d\mid n}\varphi(d)=n	真	公式のまま
+185	整数	n\in\mathbb N;;\sum_{d\mid n}\varphi(d)=n+1	偽	係数・条件を変えたもの
+186	整数	n\in\mathbb N;;2^n>n	真	公式のまま
+187	整数	n\in\mathbb N;;2^n>n^2	偽	係数・条件を変えたもの
+188	整数	n\in\mathbb N;;n\ge5;;2^n>n^2	真	公式のまま
+189	組合せ	\binom nk=\binom n{n-k}	真	公式のまま
+190	組合せ	\binom nk=\binom n{k+1}	偽	係数・条件を変えたもの
+191	組合せ	\binom nk=\binom{n-1}k+\binom{n-1}{k-1}	真	公式のまま
+192	組合せ	\binom nk=\binom{n-1}k+\binom{n-1}{k+1}	偽	係数・条件を変えたもの
+193	組合せ	\binom nk=\frac{n!}{k!(n-k)!}	真	公式のまま
+194	組合せ	\binom nk=\frac{n!}{(n-k)!}	偽	係数・条件を変えたもの
+195	組合せ	k\binom nk=n\binom{n-1}{k-1}	真	公式のまま
+196	組合せ	k\binom nk=n\binom{n-1}k	偽	係数・条件を変えたもの
+197	組合せ	\binom nm\binom mk=\binom nk\binom{n-k}{m-k}	真	公式のまま
+198	組合せ	\binom nm\binom mk=\binom nk\binom{n-k}m	偽	係数・条件を変えたもの
+199	組合せ	\sum_{k=0}^n\binom nk=2^n	真	公式のまま
+200	組合せ	\sum_{k=0}^n\binom nk=2^{n-1}	偽	係数・条件を変えたもの
+201	組合せ	\sum_{k=0}^n\binom nk^2=\binom{2n}n	真	公式のまま
+202	組合せ	\sum_{k=0}^r\binom mk\binom n{r-k}=\binom{m+n}r	真	公式のまま
+203	組合せ	\sum_{k=0}^r\binom mk\binom n{r-k}=\binom{mn}r	偽	係数・条件を変えたもの
+204	組合せ	\sum_{k=r}^n\binom kr=\binom{n+1}{r+1}	真	公式のまま
+205	組合せ	\sum_{k=r}^n\binom kr=\binom{n}{r+1}	偽	係数・条件を変えたもの
+206	組合せ	\sum_{k=0}^nk\binom nk=n2^{n-1}	真	公式のまま
+207	組合せ	(a+b)^n=\sum_{k=0}^n\binom nka^{n-k}b^k	真	公式のまま
+208	組合せ	(a+b)^n=\sum_{k=0}^n\binom nka^kb^k	偽	係数・条件を変えたもの
+209	組合せ	C_n=\frac1{n+1}\binom{2n}n;;C_{n+1}=\sum_{k=0}^nC_kC_{n-k}	真	公式のまま
+210	組合せ	C_n=\frac1{n+1}\binom{2n}n;;C_{n+1}=\sum_{k=0}^nC_kC_{k}	偽	係数・条件を変えたもの
+211	組合せ	C_n=\frac1{n+1}\binom{2n}n;;C_4=14	真	公式のまま
+212	組合せ	C_n=\frac1{n+1}\binom{2n}n;;C_4=15	偽	係数・条件を変えたもの
+213	組合せ	C_n=\frac1{n+1}\binom{2n}n;;C_n=\binom{2n}n-\binom{2n}{n+1}	真	公式のまま
+214	組合せ	S(4,2)=7	真	公式のまま
+215	組合せ	S(4,2)=6	偽	係数・条件を変えたもの
+216	組合せ	S(5,3)=25	真	公式のまま
+217	組合せ	S(n,k)=kS(n-1,k)+S(n-1,k-1)	真	公式のまま
+218	組合せ	B_4=15	真?	公式のまま
+219	組合せ	B_4=14	偽?	係数・条件を変えたもの
+220	組合せ	B_{n+1}=\sum_{k=0}^n\binom nkB_k	真	公式のまま
+221	組合せ	B_n=\sum_{k=0}^nS(n,k)	真?	公式のまま
+222	組合せ	p(5)=7	真	公式のまま
+223	組合せ	p(5)=6	偽	係数・条件を変えたもの
+224	組合せ	p(10)=42	真	公式のまま
+225	組合せ	D_4=9	真?	公式のまま
+226	組合せ	D_n=(n-1)(D_{n-1}+D_{n-2})	真	公式のまま
+227	組合せ	D_n=n!\sum_{k=0}^n\frac{(-1)^k}{k!}	真	公式のまま
+228	組合せ	D_n=nD_{n-1}+(-1)^n	真	公式のまま
+229	組合せ	{}_nH_r=\binom{n+r-1}r	真	公式のまま
+230	組合せ	{}_nH_r={}_{n+r-1}C_r	真	公式のまま
+231	組合せ	{}_nH_r={}_{n+r}C_r	偽	係数・条件を変えたもの
+232	組合せ	{}_nC_r=\frac{{}_nP_r}{r!}	真	公式のまま
+233	組合せ	{}_nC_r={}_nP_r	偽	係数・条件を変えたもの
+234	組合せ	{}_nC_r={}_{n-1}C_{r-1}+{}_{n-1}C_r	真	公式のまま
+235	組合せ	{}_nC_r={}_{n-1}C_{r-1}+{}_nC_{r-1}	偽	係数・条件を変えたもの
+236	組合せ	|A\cup B|=|A|+|B|	偽	係数・条件を変えたもの
+237	組合せ	|\mathcal P(A)|=2^{|A|}	真	公式のまま
+238	組合せ	|\mathcal P(A)|=|A|^2	偽	係数・条件を変えたもの
+239	組合せ	\sum_{k=1}^nk=\frac{n(n+1)}2	真	公式のまま
+240	組合せ	\sum_{k=1}^nk=\frac{n(n-1)}2	偽	係数・条件を変えたもの
+241	組合せ	\sum_{k=1}^nk^3=\left(\sum_{k=1}^nk\right)^2	真	公式のまま
+242	組合せ	p\text{ は素数};;p\mid(p-1)!+1	真	公式のまま
+243	組合せ	p\text{ は素数};;p\mid(p-1)!-1	偽	係数・条件を変えたもの
+244	組合せ	p(7)=15	真	公式のまま
+245	組合せ	p(7)=14	偽	係数・条件を変えたもの
+246	組合せ	S(6,3)=90	真	公式のまま
+247	組合せ	S(n,2)=2^{n-1}-1	真	公式のまま
+248	組合せ	\sum_{k=0}^nS(n,k)=B_n	真	公式のまま
+249	組合せ	p\in\mathbb P;;\gcd(p,(p-1)!)=1	真	公式のまま
+250	組合せ	n\in\mathbb N;;\sum_{k=1}^nk=\frac{n(n+1)}2	真	公式のまま
+251	組合せ	n\in\mathbb N;;\sum_{k=1}^nk=\frac{n(n+1)}3	偽	係数・条件を変えたもの
+252	組合せ	n\in\mathbb N;;n\ge4;;n!>2^n	真	公式のまま
+253	組合せ	n\in\mathbb N;;n!>2^n	偽	係数・条件を変えたもの
+254	組合せ	n,k\in\mathbb N;;\binom nk=\binom n{n-k}	真	公式のまま
+255	組合せ	n\in\mathbb N;;\sum_{k=0}^n\binom nk=2^n	真	公式のまま
+256	組合せ	n\in\mathbb N;;\sum_{k=0}^n(-1)^k\binom nk=0	真	公式のまま
+257	組合せ	\binom{n}{2}=\frac{n(n-1)}2	真	公式のまま
+258	組合せ	\binom{n}{2}=\frac{n(n+1)}2	偽	係数・条件を変えたもの
+259	組合せ	\binom{2n}n=\frac{(2n)!}{(n!)^2}	真	公式のまま
+260	組合せ	\sum_{k=0}^n\binom nk2^k=3^n	真	公式のまま
+261	組合せ	\sum_{k=0}^n\binom nk2^k=2^n	偽	係数・条件を変えたもの
+262	組合せ	\sum_{k=0}^nk^2\binom nk=n(n+1)2^{n-2}	真	公式のまま
+263	組合せ	\sum_{k=1}^nk\cdot k!=(n+1)!-1	真	公式のまま
+264	組合せ	\sum_{k=1}^nk\cdot k!=n!-1	偽	係数・条件を変えたもの
+265	グラフ	\sum_{v\in V}\deg(v)=2|E|	真	公式のまま
+266	グラフ	\sum_{v\in V}\deg(v)=|E|	偽	係数・条件を変えたもの
+267	グラフ	2\mid\sum_{v\in V}\deg(v)	真	公式のまま
+268	グラフ	T\text{ は木};;|E|=|V|-1	真	公式のまま
+269	グラフ	T\text{ は木};;|E|=|V|	偽	係数・条件を変えたもの
+270	グラフ	G\text{ は連結な平面グラフ};;|V|-|E|+|F|=2	真	公式のまま
+271	グラフ	G\text{ は連結な平面グラフ};;|V|-|E|+|F|=1	偽	係数・条件を変えたもの
+272	グラフ	|E(K_n)|=\frac{n(n-1)}2	真	公式のまま
+273	グラフ	|E(K_n)|=\frac{n(n+1)}2	偽	係数・条件を変えたもの
+274	グラフ	|E(K_{m,n})|=mn	真	公式のまま
+275	フィボナッチ	\gcd(F_m,F_n)=F_{\gcd(m,n)}	真	公式のまま
+276	フィボナッチ	\gcd(F_m,F_n)=F_{\operatorname{lcm}(m,n)}	偽	係数・条件を変えたもの
+277	フィボナッチ	F_{n+2}=F_{n+1}+F_n;;F_1=1;;F_2=1;;F_{n+1}F_{n-1}-F_n^2=(-1)^n	真	公式のまま
+278	フィボナッチ	F_{n+2}=F_{n+1}+F_n;;F_1=1;;F_2=1;;F_{n+1}F_{n-1}-F_n^2=(-1)^{n+1}	偽	係数・条件を変えたもの
+279	フィボナッチ	F_{n+1}F_{n-1}-F_n^2=(-1)^n	真	公式のまま
+280	フィボナッチ	F_{n+1}F_{n-1}-F_n^2=1	偽	係数・条件を変えたもの
+281	フィボナッチ	\sum_{k=1}^nF_k=F_{n+2}-1	真	公式のまま
+282	フィボナッチ	\sum_{k=1}^nF_k=F_{n+2}	偽	係数・条件を変えたもの
+283	フィボナッチ	\sum_{k=1}^nF_k^2=F_nF_{n+1}	真	公式のまま
+284	フィボナッチ	F_{m+n}=F_{m-1}F_n+F_mF_{n+1}	真	公式のまま
+285	フィボナッチ	F_{m+n}=F_mF_n+F_mF_{n+1}	偽	係数・条件を変えたもの
+286	フィボナッチ	F_{2n}=F_n(F_{n+1}+F_{n-1})	真	公式のまま
+287	フィボナッチ	m\mid n\Rightarrow F_m\mid F_n	真	公式のまま
+288	フィボナッチ	F_m\mid F_n\Rightarrow m=n	偽	係数・条件を変えたもの
+289	フィボナッチ	|\mathbb F_8|=8	真	公式のまま
+290	フィボナッチ	|\mathbb F_7^\times|=6	真	公式のまま
+291	フィボナッチ	|\mathbb F_7^\times|=7	偽	係数・条件を変えたもの
+292	フィボナッチ	p\in\mathbb P;;|\mathbb F_p^\times|=p-1	真	公式のまま
+293	フィボナッチ	|GL_2(\mathbb F_3)|=48	真	公式のまま
+294	フィボナッチ	p\in\mathbb P;;|GL_2(\mathbb F_p)|=(p^2-1)(p^2-p)	真	公式のまま
+295	フィボナッチ	p\in\mathbb P;;|GL_2(\mathbb F_p)|=(p^2-1)^2	偽	係数・条件を変えたもの
+296	フィボナッチ	|\mathbb F_q^\times|=q-1	真	公式のまま
+297	フィボナッチ	|\mathbb F_q^\times|=q	偽	係数・条件を変えたもの
+298	フィボナッチ	|SL_2(\mathbb F_p)|=p(p^2-1)	真	公式のまま
+299	フィボナッチ	|SL_2(\mathbb F_p)|=p(p-1)	偽	係数・条件を変えたもの
+300	フィボナッチ	|GL_3(\mathbb F_q)|=(q^3-1)(q^3-q)(q^3-q^2)	真	公式のまま
+301	フィボナッチ	F_1=1;;F_2=1;;F_{n+2}=F_{n+1}+F_n;;\sum_{k=1}^nF_k=F_{n+2}-1	真	公式のまま
+302	フィボナッチ	F_1=1;;F_2=1;;F_{n+2}=F_{n+1}+F_n;;\gcd(F_m,F_n)=F_{\gcd(m,n)}	真	公式のまま
+303	フィボナッチ	\gcd(F_n,F_{n+1})=1	真	公式のまま
+304	フィボナッチ	\gcd(F_n,F_{n+3})=1	偽	係数・条件を変えたもの
+305	フィボナッチ	F_n\mid F_{2n}	真	公式のまま
+306	フィボナッチ	F_n\mid F_{n+2}	偽	係数・条件を変えたもの
+307	フィボナッチ	F_{2n+1}=F_n^2+F_{n+1}^2	真	公式のまま
+308	フィボナッチ	F_{2n+1}=F_n^2-F_{n+1}^2	偽	係数・条件を変えたもの
+309	フィボナッチ	L_n=F_{n-1}+F_{n+1}	真	公式のまま
+310	フィボナッチ	F_{2n}=F_nL_n	真	公式のまま
+311	フィボナッチ	F_n=\frac1{\sqrt5}\left(\left(\frac{1+\sqrt5}2\right)^n-\left(\frac{1-\sqrt5}2\right)^n\right)	真	公式のまま
+312	漸化式と数列	a_n=a+(n-1)d;;S_n=\sum_{k=1}^na_k;;S_n=\frac n2(2a+(n-1)d)	真	公式のまま
+313	漸化式と数列	a_n=a+(n-1)d;;S_n=\sum_{k=1}^na_k;;S_n=\frac n2(2a+nd)	偽	係数・条件を変えたもの
+314	漸化式と数列	a_n=a+(n-1)d;;\sum_{k=1}^na_k=\frac{n(a_1+a_n)}2	真	公式のまま
+315	漸化式と数列	a_n=a+(n-1)d;;\sum_{k=1}^na_k=\frac{n(a_1+a_{n-1})}2	偽	係数・条件を変えたもの
+316	漸化式と数列	a_n=ar^{n-1};;r\neq1;;\sum_{k=1}^na_k=\frac{a(1-r^n)}{1-r}	真	公式のまま
+317	漸化式と数列	a_n=ar^{n-1};;r\neq1;;\sum_{k=1}^na_k=\frac{a(1-r^{n-1})}{1-r}	偽	係数・条件を変えたもの
+318	漸化式と数列	a_n=ar^{n-1};;a_{n+1}^2=a_na_{n+2}	真	公式のまま
+319	漸化式と数列	a_n=ar^{n-1};;a_{n+1}=a_na_{n+2}	偽	係数・条件を変えたもの
+320	漸化式と数列	a_n=a+(n-1)d;;2a_{n+1}=a_n+a_{n+2}	真	公式のまま
+321	漸化式と数列	a_n=a+(n-1)d;;a_{n+1}=a_n+a_{n+2}	偽	係数・条件を変えたもの
+322	漸化式と数列	a_1=1;;a_{n+1}=2a_n+1;;a_n=2^n-1	真	公式のまま
+323	漸化式と数列	a_1=1;;a_{n+1}=2a_n+1;;a_n=2^n	偽	係数・条件を変えたもの
+324	漸化式と数列	a_1=1;;a_2=1;;a_{n+2}=5a_{n+1}-6a_n;;a_n=2^n-3^{n-1}	真	公式のまま
+325	漸化式と数列	a_1=1;;a_2=1;;a_{n+2}=5a_{n+1}-6a_n;;a_n=2^{n-1}	偽	係数・条件を変えたもの
+326	漸化式と数列	a_1=1;;a_{n+1}=\frac{a_n}{a_n+1};;a_n=\frac1n	真	公式のまま
+327	漸化式と数列	a_1=1;;a_{n+1}=\frac{a_n}{a_n+1};;a_n=\frac1{n+1}	偽	係数・条件を変えたもの
+328	漸化式と数列	a_1=1;;a_{n+1}=a_n+n;;a_n=\frac{n^2-n+2}2	真	公式のまま
+329	漸化式と数列	a_1=1;;a_{n+1}=a_n+n;;a_n=\frac{n^2+n}2	偽	係数・条件を変えたもの
+330	漸化式と数列	a_1=2;;b_1=1;;a_{n+1}=2a_n+b_n;;b_{n+1}=a_n+2b_n;;a_n=\frac{3^n+1}2	真	公式のまま
+331	漸化式と数列	a_1=2;;b_1=1;;a_{n+1}=2a_n+b_n;;b_{n+1}=a_n+2b_n;;a_n=\frac{3^n-1}2	偽	係数・条件を変えたもの
+332	漸化式と数列	a_1=2;;b_1=1;;a_{n+1}=2a_n+b_n;;b_{n+1}=a_n+2b_n;;a_n-b_n=1	真	公式のまま
+333	漸化式と数列	S_n=n^2+n;;a_n=S_n-S_{n-1};;a_n=2n	真	公式のまま
+334	漸化式と数列	S_n=n^2+n;;a_n=S_n-S_{n-1};;a_n=2n+1	偽	係数・条件を変えたもの
+335	漸化式と数列	a_{n+1}=pa_n+q;;\alpha=p\alpha+q;;a_{n+1}-\alpha=p(a_n-\alpha)	真	公式のまま
+336	漸化式と数列	a_n=a+(n-1)d;;a_{n+1}-a_n=d	真	公式のまま
+337	漸化式と数列	a_n=a+(n-1)d;;a_{n+1}-a_n=2d	偽	係数・条件を変えたもの
+338	漸化式と数列	a_n=a+(n-1)d;;a_n=\frac{a_{n-1}+a_{n+1}}2	真	公式のまま
+339	漸化式と数列	a_n=ar^{n-1};;a_{n+1}=ra_n	真	公式のまま
+340	漸化式と数列	a_n=ar^{n-1};;a_{n+1}=r^2a_n	偽	係数・条件を変えたもの
+341	漸化式と数列	a_n=ar^{n-1};;S_n=\sum_{k=1}^na_k;;S_n=\frac{a(1-r^n)}{1-r}	真	公式のまま
+342	漸化式と数列	a_n=ar^{n-1};;S_n=\sum_{k=1}^na_k;;S_n=\frac{a(1-r^{n+1})}{1-r}	偽	係数・条件を変えたもの
+343	漸化式と数列	a_n=3n-1;;\sum_{k=1}^na_k=\frac{n(3n+1)}2	真	公式のまま
+344	漸化式と数列	a_n=3n-1;;\sum_{k=1}^na_k=\frac{n(3n-1)}2	偽	係数・条件を変えたもの
+345	漸化式と数列	a_n=2\cdot3^{n-1};;\sum_{k=1}^na_k=3^n-1	真	公式のまま
+346	漸化式と数列	a_1=3;;a_{n+1}=2a_n-1;;a_n=2^n+1	真	公式のまま
+347	漸化式と数列	a_1=3;;a_{n+1}=2a_n-1;;a_n=2^n	偽	係数・条件を変えたもの
+348	漸化式と数列	a_1=2;;a_{n+1}=\frac{2a_n}{a_n+2};;\frac1{a_{n+1}}=\frac1{a_n}+\frac12	真	公式のまま
+349	漸化式と数列	a_1=1;;a_{n+1}=3a_n+2^n;;a_n=3^n-2^n	真	公式のまま
+350	漸化式と数列	a_1=1;;b_1=0;;a_{n+1}=a_n+b_n;;b_{n+1}=a_n-b_n;;a_n^2+b_n^2=2^{n-1}	真	公式のまま
+351	漸化式と数列	a_1=1;;b_1=0;;a_{n+1}=a_n+b_n;;b_{n+1}=a_n-b_n;;a_n^2+b_n^2=2^n	偽	係数・条件を変えたもの
+352	漸化式と数列	a_n=4n+1;;a_{n+1}-a_n=4	真	公式のまま
+353	漸化式と数列	a_n=4n+1;;a_{n+1}-a_n=5	偽	係数・条件を変えたもの
+354	漸化式と数列	a_n=pn+q;;a_{n+1}-a_n=p	真	公式のまま
+355	漸化式と数列	a_n=pn+q;;a_{n+2}-2a_{n+1}+a_n=0	真	公式のまま
+356	漸化式と数列	a_n=pn^2+q;;a_{n+2}-2a_{n+1}+a_n=0	偽	係数・条件を変えたもの
+357	漸化式と数列	a_n=pn^2+q;;a_{n+2}-2a_{n+1}+a_n=2p	真	公式のまま
+358	漸化式と数列	b_n=cr^n;;b_nb_{n+2}=b_{n+1}^2	真	公式のまま
+359	漸化式と数列	a_1=2;;a_{n+1}=a_n^2-a_n+1;;a_{n+1}-1=a_n(a_n-1)	真	公式のまま
+360	漸化式と数列	a_1=5;;a_{n+1}=3a_n-4;;a_{n+1}-2=3(a_n-2)	真	公式のまま
+361	漸化式と数列	a_1=5;;a_{n+1}=3a_n-4;;a_{n+1}-2=3(a_n+2)	偽	係数・条件を変えたもの
+362	漸化式と数列	a_1=5;;a_{n+1}=3a_n-4;;a_n=3^n+2	真	公式のまま
+363	漸化式と数列	a_1=1;;a_2=3;;a_{n+2}=4a_{n+1}-4a_n;;a_n=(n+1)2^{n-2}\cdot1	真	公式のまま
+364	漸化式と数列	a_{n+1}=ra_n;;a_{n+2}=r^2a_n	真	公式のまま
+365	漸化式と数列	a_{n+1}=a_n+d;;a_{n+2}-a_n=2d	真	公式のまま
+366	漸化式と数列	S_n=3^n-1;;a_n=S_n-S_{n-1};;a_n=2\cdot3^{n-1}	真	公式のまま
+367	群・環・体	|A\cup B|=|A|+|B|-|A\cap B|	真	公式のまま
+368	群・環・体	|A\cup B\cup C|=|A|+|B|+|C|-|A\cap B|-|B\cap C|-|C\cap A|+|A\cap B\cap C|	真	公式のまま
+369	群・環・体	ab=ba;;(ab)^n=a^nb^n	真	公式のまま
+370	群・環・体	ab=ba;;(ab)^2=a^2b^2	真	公式のまま
+371	群・環・体	G=S_3;;|G|=6	真	公式のまま
+372	群・環・体	|S_n|=n!	真	公式のまま
+373	群・環・体	|S_n|=\frac{n!}2	偽	係数・条件を変えたもの
+374	群・環・体	|A_n|=\frac{n!}2	真	公式のまま
+375	群・環・体	A_4\triangleleft S_4	真	公式のまま
+376	群・環・体	S_3\triangleleft S_4	偽	係数・条件を変えたもの
+377	群・環・体	|G|=|H|[G:H]	真	公式のまま
+378	群・環・体	[S_4:A_4]=2	真	公式のまま
+379	群・環・体	[S_4:A_4]=3	偽	係数・条件を変えたもの
+380	群・環・体	S_4/V_4\cong S_3	真	公式のまま
+381	群・環・体	\mathbb Z/6\mathbb Z\cong\mathbb Z/2\mathbb Z\times\mathbb Z/3\mathbb Z	真	公式のまま
+382	群・環・体	\mathbb Z/4\mathbb Z\cong\mathbb Z/2\mathbb Z\times\mathbb Z/2\mathbb Z	偽	係数・条件を変えたもの
+383	群・環・体	\gcd(m,n)=1\Rightarrow\mathbb Z/mn\mathbb Z\cong\mathbb Z/m\mathbb Z\times\mathbb Z/n\mathbb Z	真	公式のまま
+384	群・環・体	\mathbb Z/mn\mathbb Z\cong\mathbb Z/m\mathbb Z\times\mathbb Z/n\mathbb Z	偽	係数・条件を変えたもの
+385	群・環・体	(ab)^{-1}=b^{-1}a^{-1}	真	公式のまま
+386	群・環・体	a,b\in G;;(ab)^{-1}=b^{-1}a^{-1}	真	公式のまま
+387	群・環・体	a,b\in G;;(ab)^{-1}=a^{-1}b^{-1}	偽	係数・条件を変えたもの
+388	群・環・体	a,b\in G;;ab=ba	偽	係数・条件を変えたもの
+389	群・環・体	a,b\in G;;ab=ba;;(ab)^n=a^nb^n	真	公式のまま
+390	群・環・体	a,b\in G;;(ab)^2=a^2b^2	偽	係数・条件を変えたもの
+391	群・環・体	\forall a\in G\ (a^2=e)\Rightarrow\forall a,b\in G\ (ab=ba)	真	公式のまま
+392	群・環・体	\forall a\in G\ (a^3=e)\Rightarrow\forall a,b\in G\ (ab=ba)	偽	係数・条件を変えたもの
+393	群・環・体	\forall a\in G\ (a^2=e);;\forall a,b\in G\ (ab=ba)	真	公式のまま
+394	群・環・体	a\in G;;(a^{-1})^{-1}=a	真	公式のまま
+395	群・環・体	a,b\in G;;a^2=e;;b^2=e;;(ab)^2=e;;ab=ba	真	公式のまま
+396	群・環・体	a,b\in G;;a^2=e;;b^2=e;;ab=ba	偽	係数・条件を変えたもの
+397	群・環・体	(6)+(4)=(2)	真	公式のまま
+398	群・環・体	(6)\cap(4)=(12)	真	公式のまま
+399	群・環・体	6\mathbb Z+4\mathbb Z=2\mathbb Z	真	公式のまま
+400	群・環・体	6\mathbb Z\cap4\mathbb Z=12\mathbb Z	真	公式のまま
+401	群・環・体	6\mathbb Z\cap4\mathbb Z=24\mathbb Z	偽	係数・条件を変えたもの
+402	群・環・体	a\mathbb Z+b\mathbb Z=\gcd(a,b)\mathbb Z	真	公式のまま
+403	群・環・体	a\mathbb Z+b\mathbb Z=\operatorname{lcm}(a,b)\mathbb Z	偽	係数・条件を変えたもの
+404	群・環・体	a\mathbb Z\cap b\mathbb Z=\operatorname{lcm}(a,b)\mathbb Z	真	公式のまま
+405	群・環・体	[\mathbb Q(\sqrt2):\mathbb Q]=2	真	公式のまま
+406	群・環・体	[\mathbb Q(\sqrt2):\mathbb Q]=3	偽	係数・条件を変えたもの
+407	群・環・体	[\mathbb Q(\sqrt2,\sqrt3):\mathbb Q]=4	真	公式のまま
+408	群・環・体	[\mathbb Q(\sqrt[3]2):\mathbb Q]=3	真	公式のまま
+409	群・環・体	\mathbb Q(\sqrt2,\sqrt3)=\mathbb Q(\sqrt2+\sqrt3)	真	公式のまま
+410	群・環・体	\mathbb Q[x]/(x^2-2)\cong\mathbb Q(\sqrt2)	真	公式のまま
+411	群・環・体	(-1)a=-a	真	公式のまま
+412	群・環・体	a,b\in G;;(aba^{-1})^n=ab^na^{-1}	真	公式のまま
+413	群・環・体	a,b\in G;;(ab)^n=a^nb^n	偽	係数・条件を変えたもの
+414	群・環・体	G\text{ はアーベル群};;a,b\in G;;(ab)^n=a^nb^n	真	公式のまま
+415	群・環・体	G\text{ は群};;a,b\in G;;(ab)^{-1}=b^{-1}a^{-1}	真	公式のまま
+416	群・環・体	\forall a,b\in G\ ((ab)^{-1}=b^{-1}a^{-1})	真	公式のまま
+417	群・環・体	\forall a,b\in G\ ((ab)^{-1}=a^{-1}b^{-1})	偽	係数・条件を変えたもの
+418	群・環・体	\forall a,b,c\in G\ (ab=ac\Rightarrow b=c)	真	公式のまま
+419	群・環・体	\forall a,b,c\in G\ (ab=ca\Rightarrow b=c)	偽	係数・条件を変えたもの
+420	群・環・体	\forall a,b\in G\ ((ab)^2=a^2b^2)\Rightarrow\forall a,b\in G\ (ab=ba)	真	公式のまま
+421	群・環・体	a,b\in G;;bab^{-1}=a^2;;b^2ab^{-2}=a^4	真	公式のまま
+422	群・環・体	a,b\in G;;bab^{-1}=a^2;;b^2ab^{-2}=a^3	偽	係数・条件を変えたもの
+423	群・環・体	a,b\in G;;bab^{-1}=a^{-1};;ba^nb^{-1}=a^{-n}	真	公式のまま
+424	群・環・体	a\in G;;a^ma^n=a^{m+n}	真	公式のまま
+425	群・環・体	a\in G;;(a^m)^n=a^{mn}	真	公式のまま
+426	群・環・体	a\in G;;(a^m)^n=a^{m+n}	偽	係数・条件を変えたもの
+427	群・環・体	a\in G;;a^n=e;;(bab^{-1})^n=e	真	公式のまま
+428	群・環・体	a,b\in G;;\exists x\in G\ (ax=b)	真	公式のまま
+429	群・環・体	a,b\in G;;\exists!x\in G\ (ax=b)	真	公式のまま
+430	群・環・体	\forall a,b\in G\ \exists!x\in G\ (ax=b)	真	公式のまま
+431	群・環・体	a,b\in G;;[a,b]^{-1}=[b,a]	真	公式のまま
+432	群・環・体	a,b\in G;;[a,b]=[b,a]	偽	係数・条件を変えたもの
+433	群・環・体	a,b\in G;;ab=e\Rightarrow ba=e	真	公式のまま
+434	群・環・体	a,b\in G;;(ab)^n=e\Rightarrow(ba)^n=e	真	公式のまま
+435	群・環・体	g,h\in G;;(gh)^{-1}=h^{-1}g^{-1}	真	公式のまま
+436	群・環・体	g,h\in G;;gh=hg	偽	係数・条件を変えたもの
+437	群・環・体	x,y\in G;;(xy)^{-1}=y^{-1}x^{-1}	真	公式のまま
+438	群・環・体	x,y\in G;;xy=yx	偽	係数・条件を変えたもの
+439	群・環・体	x,y\in G;;xy=yx;;(xy)^3=x^3y^3	真	公式のまま
+440	群・環・体	x,y,z\in G;;(xy)z=x(yz)	真	公式のまま
+441	群・環・体	x\in G;;x^2=x;;x=e	真	公式のまま
+442	群・環・体	x\in G;;xe=x	真	公式のまま
+443	群・環・体	H\le G;;|H|\mid|G|	真	公式のまま
+444	群・環・体	H\le G;;|G|\mid|H|	偽	係数・条件を変えたもの
+445	群・環・体	H\le G;;|G|=|H|[G:H]	真	公式のまま
+446	群・環・体	H\le G;;|G|=|H|+[G:H]	偽	係数・条件を変えたもの
+447	群・環・体	H\le G;;[G:H]=\frac{|G|}{|H|}	真	公式のまま
+448	群・環・体	H\le G;;[G:H]=\frac{|H|}{|G|}	偽	係数・条件を変えたもの
+449	群・環・体	H\le K;;K\le G;;[G:H]=[G:K][K:H]	真	公式のまま
+450	群・環・体	H\le K;;K\le G;;[G:H]=[G:K]+[K:H]	偽	係数・条件を変えたもの
+451	群・環・体	N\trianglelefteq G;;|G/N|=\frac{|G|}{|N|}	真	公式のまま
+452	群・環・体	N\trianglelefteq G;;|G/N|=[G:N]	真	公式のまま
+453	群・環・体	N\trianglelefteq G;;|G/N|=|N|	偽	係数・条件を変えたもの
+454	群・環・体	a\in G;;\operatorname{ord}(a)\mid|G|	真	公式のまま
+455	群・環・体	a\in G;;\operatorname{ord}(a)=|G|	偽	係数・条件を変えたもの
+456	群・環・体	a\in G;;G\text{ は有限群};;a^{|G|}=e	真	公式のまま
+457	群・環・体	H\le G;;K\le G;;\gcd(|H|,|K|)=1;;|H\cap K|=1	真	公式のまま
+458	群・環・体	H\le G;;K\le G;;|HK|=\frac{|H||K|}{|H\cap K|}	真	公式のまま
+459	群・環・体	H\le G;;K\le G;;H\cap K\le G	真	公式のまま
+460	群・環・体	H\le G;;[G:H]=2;;H\trianglelefteq G	真	公式のまま
+461	群・環・体	H\le G\Rightarrow H\trianglelefteq G	偽	係数・条件を変えたもの
+462	群・環・体	f\colon G\to K;;\ker f\trianglelefteq G	真	公式のまま
+463	群・環・体	f\colon G\to K;;G/\ker f\cong\operatorname{im}f	真	公式のまま
+464	群・環・体	f\colon G\to K;;|G|=|\ker f||\operatorname{im}f|	真	公式のまま
+465	群・環・体	f\colon G\to K;;|G|=|\ker f|+|\operatorname{im}f|	偽	係数・条件を変えたもの
+466	群・環・体	f\colon G\to K;;|\operatorname{im}f|\mid|K|	真	公式のまま
+467	群・環・体	G\text{ はアーベル群};;H\le G\Rightarrow H\trianglelefteq G	真	公式のまま
+468	群・環・体	|A_n|=n!	偽	係数・条件を変えたもの
+469	群・環・体	|D_n|=2n	真	公式のまま
+470	群・環・体	|S_n|=2|A_n|	真	公式のまま
+471	群・環・体	p\in\mathbb P;;|(\mathbb Z/p\mathbb Z)^\times|=p-1	真	公式のまま
+472	群・環・体	|(\mathbb Z/n\mathbb Z)^\times|=\varphi(n)	真	公式のまま
+473	群・環・体	|\mathbb Z/n\mathbb Z|=n	真	公式のまま
+474	群・環・体	a\mathbb Z\cap b\mathbb Z=ab\mathbb Z	偽	係数・条件を変えたもの
+475	群・環・体	\gcd(a,b)=1\Rightarrow a\mathbb Z\cap b\mathbb Z=ab\mathbb Z	真	公式のまま
+476	群・環・体	\gcd(a,b)=1;;a\mathbb Z+b\mathbb Z=\mathbb Z	真	公式のまま
+477	群・環・体	\gcd(m,n)=1;;\mathbb Z/mn\mathbb Z\cong\mathbb Z/m\mathbb Z\times\mathbb Z/n\mathbb Z	真	公式のまま
+478	群・環・体	\mathbb Z/mn\mathbb Z\cong\mathbb Z/m\mathbb Z\times\mathbb Z/n\mathbb Z\Leftrightarrow\gcd(m,n)=1	真	公式のまま
+479	群・環・体	\mathbb Z/n^2\mathbb Z\cong\mathbb Z/n\mathbb Z\times\mathbb Z/n\mathbb Z	偽	係数・条件を変えたもの
+480	群・環・体	a,b,c\in G;;(abc)^{-1}=c^{-1}b^{-1}a^{-1}	真	公式のまま
+481	群・環・体	a,b,c\in G;;(abc)^{-1}=a^{-1}b^{-1}c^{-1}	偽	係数・条件を変えたもの
+482	群・環・体	a,b\in G;;(ab)^2=a^2b^2\Leftrightarrow ab=ba	真	公式のまま
+483	群・環・体	a,b\in G;;ab=ba;;a^{-1}b=ba^{-1}	真	公式のまま
+484	群・環・体	a,b\in G;;ab=ba;;a^mb^n=b^na^m	真	公式のまま
+485	群・環・体	a,b\in G;;a^mb^n=b^na^m	偽	係数・条件を変えたもの
+486	群・環・体	a,x\in G;;ax=e;;x=a^{-1}	真	公式のまま
+487	群・環・体	a\in G;;a^{2}=e;;a=a^{-1}	真	公式のまま
+488	群・環・体	a\in G;;a^{6}=e;;a^{4}=e;;a^2=e	真	公式のまま
+489	群・環・体	a\in G;;a^{6}=e;;a^{4}=e;;a=e	偽?	係数・条件を変えたもの
+490	群・環・体	a\in G;;a^m=e;;a^n=e;;a^{m+n}=e	真	公式のまま
+491	群・環・体	a\in G;;a^m=e;;a^{mn}=e	真	公式のまま
+492	群・環・体	\forall x\in G\ (x^{-1}=x);;\forall x,y\in G\ (xy=yx)	真	公式のまま
+493	群・環・体	\exists e'\in G\ \forall a\in G\ (ae'=a)	真	公式のまま
+494	群・環・体	G\text{ は可換群};;a,b\in G;;aba^{-1}=b	真	公式のまま
+495	群・環・体	G\text{ は群};;a,b\in G;;aba^{-1}=b	偽	係数・条件を変えたもの
+496	群・環・体	G\text{ は巡回群};;\forall a,b\in G\ (ab=ba)	真	公式のまま
+497	群・環・体	ab=ba;;(ab)^3=a^3b^3	真	公式のまま
+498	群・環・体	xy=yx;;(xy)^n=x^ny^n	真	公式のまま

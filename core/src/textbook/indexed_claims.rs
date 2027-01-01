@@ -52,12 +52,46 @@ fn step(line: &str) -> Option<(String, String, Expr)> {
     (*one == 1.0).then(|| (name.clone(), n.clone(), rhs.clone()))
 }
 
+/// 項 $a_{k+c}$（$c\ge1$）に漸化式の右辺を、$a_k$ になるまで入れた式
+fn back(e: &Expr, name: &str, n: &str, rhs: &Expr, depth: usize) -> Expr {
+    e.rewrite(&|x| match x {
+        Expr::Index { name: m, index } if m == name && depth > 0 => match &**index {
+            Expr::Bin(BinOp::Add, k, c) if matches!((&**k, &**c), (Expr::Var(_), Expr::Num(c)) if *c >= 1.0 && *c <= 6.0 && c.fract() == 0.0) => {
+                let Expr::Num(c) = **c else { return None };
+                let at = if c == 1.0 { (**k).clone() } else { Expr::Bin(BinOp::Add, k.clone(), Box::new(Expr::Num(c - 1.0))) };
+                // 右辺の a_n を a_{k+c−1} に、残りの n を k + c − 1 に
+                let next = rhs.rewrite(&|y| match y {
+                    Expr::Index { name: m, index } if m == name && matches!(&**index, Expr::Var(v) if v == n) => Some(Expr::Index { name: m.clone(), index: Box::new(at.clone()) }),
+                    _ => None,
+                });
+                let next = next.rewrite(&|y| match y {
+                    Expr::Index { .. } => Some(y.clone()),
+                    Expr::Var(v) if v == n => Some(at.clone()),
+                    _ => None,
+                });
+                Some(back(&next, name, n, rhs, depth - 1))
+            }
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// 漸化式の行 `a_(n+1)=…` で決めた数列の項を、番号の小さい項に戻した式（[`crate::discrete::lettered_terms`]）
+pub(crate) fn lowered(e: &Expr, name: &str, n: &str, shift: i64, rhs: &Expr) -> Expr {
+    if shift == 1 { back(e, name, n, rhs, 6) } else { e.clone() }
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if !row.contains("_(") || !row.contains('=') || row.contains(['⦃', '⟦', ';', '∈', '…', '\'', '∞', '⇒']) || row.contains("@lim") {
+        return None;
+    }
+    // 行列・極限などの命令のある行は、ほかの道
+    if row.split('@').skip(1).any(|w| !w.starts_with("sum(") && !w.starts_with("prod(")) {
         return None;
     }
     let end = sheet.lines.iter().position(|l| l.trim() == row).unwrap_or(sheet.lines.len());
@@ -86,15 +120,7 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         let mut v = Vec::new();
         rhs.collect_vars(&mut v);
         lettered |= v.iter().any(|m| *m != n && !decided(m));
-        claim = claim.rewrite_exprs(&|e| {
-            Some(e.rewrite(&|x| match x {
-                Expr::Index { name: m, index } if *m == name => match &**index {
-                    Expr::Bin(BinOp::Add, k, one) if **one == Expr::Num(1.0) && matches!(&**k, Expr::Var(_)) => Some(rhs.substitute(&|v| (v == n).then(|| (**k).clone()))),
-                    _ => None,
-                },
-                _ => None,
-            }))
-        });
+        claim = claim.rewrite_exprs(&|e| Some(back(e, &name, &n, &rhs, 6)));
         opened = true;
     }
     // 入れた後の、決まらない項 a_n は、どの値でもよい 1 つの文字
@@ -127,7 +153,11 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     let mut letters: Vec<String> = free(&claim).into_iter().filter(|n| !decided(n)).collect();
     // 文字でつながる条件の行
-    let rows: Vec<Formula> = above.iter().filter(|l| !l.contains("_(") && !l.contains(['@', '⦃', '⟦', '∈', ';'])).flat_map(|l| split(l, |c| c == ',')).filter_map(|l| parse_formula(l.trim(), &[]).ok()).filter(|g| matches!(g, Formula::Chain(_) | Formula::Ne(..))).collect();
+    let rows: Vec<Formula> = above.iter().filter(|l| !l.contains("_(") && !l.contains(['@', '⦃', '⟦', '∈', ';'])).flat_map(|l| split(l, |c| c == ',')).filter_map(|l| parse_formula(l.trim(), &[]).ok()).filter(|g| match g {
+        // 名前を決める行 n = 2・m = (a + b)/2 は、条件ではない
+        Formula::Chain(c) => !matches!(c.exprs.as_slice(), [Expr::Var(n), e] if c.rels == [Rel::Eq] && !e.uses_var(n)),
+        g => matches!(g, Formula::Ne(..)),
+    }).collect();
     let mut given: Vec<Formula> = Vec::new();
     let mut left: Vec<&Formula> = rows.iter().collect();
     while let Some(k) = left.iter().position(|g| free(g).iter().any(|n| letters.contains(n))) {

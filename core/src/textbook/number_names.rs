@@ -32,6 +32,18 @@ fn indices(row: &str, n: &str) -> Vec<String> {
     (0..s.len_tokens()).filter(|k| matches!(s.tok(*k), Some(Tok::Var(v)) if v == n) && s.tok(k + 1) == Some(&Tok::Sub) && s.tok(k + 2) == Some(&Tok::LParen)).filter_map(|k| Some(s.chars(s.start(k + 3), s.start(s.close(k + 2)?)))).collect()
 }
 
+/// 名前 `n` を、番号の文字の数列として使っているか（分布関数 $F_X(x)$・多項式の列 $F_n(x)$ は違う）
+fn numbered(row: &str, n: &str) -> bool {
+    let all = indices(row, n);
+    let whole = |t: &String| {
+        let t = t.replace("gcd", "").replace("lcm", "");
+        t.chars().all(|c| !c.is_alphabetic() || matches!(c, 'i'..='t' | 'd' | 'a' | 'b'))
+    };
+    let squeezed: String = row.chars().filter(|c| !c.is_whitespace()).collect();
+    let applied = ["x", "y", "z", "t", "w"].iter().any(|v| squeezed.match_indices(&format!("){}", format_args!("({v})"))).any(|(k, _)| squeezed[..k].rfind('(').is_some_and(|at| squeezed[..at].ends_with(&format!("{n}_")))));
+    !all.is_empty() && all.iter().all(whole) && !applied
+}
+
 /// 名前 `n` を決めている行・値があるか（`own` は、これから読む行）
 fn given(n: &str, lines: &[&str], own: &str, params: &Params) -> bool {
     params.keys().any(|p| p == n || p.strip_prefix(n).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())))
@@ -71,8 +83,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params, tell: Tell) 
         if t.is_empty() || !t.contains(['=', '∣', '<', '>', '≤', '≥', '⇒']) {
             continue;
         }
-        if !indices(&t, "F").is_empty() && !given("F", &lines, &t, params) {
-            let lucas = !indices(&t, "L").is_empty() && !given("L", &lines, &t, params);
+        if numbered(&t, "F") && !given("F", &lines, &t, params) {
+            let lucas = numbered(&t, "L") && !given("L", &lines, &t, params);
             more.push(FIBONACCI);
             if lucas {
                 more.push(LUCAS);
@@ -174,11 +186,7 @@ fn stirling(t: &str, lines: &[&str], params: &Params) -> Option<(String, String)
     let truth = |t: bool| answer(Answer { kind: if t { "成り立つ（真）。どの番号でも" } else { "" }.into(), latex: String::new() });
     // 両辺が、文字の名前だけ違う同じ式
     if let Formula::Chain(c) = parse_formula(&new, &[]).ok()? {
-        let mut free = Vec::new();
-        c.exprs.iter().for_each(|e| e.collect_vars(&mut free));
-        let own: BTreeMap<String, String> = free.into_iter().map(|n| (n.clone(), n)).collect();
-        let all: Option<Vec<String>> = c.exprs.iter().map(|e| shape(e, &own, 0)).collect();
-        if all.is_some_and(|v| v.windows(2).all(|w| w[0] == w[1])) && c.rels.iter().all(|r| *r == crate::parser::Rel::Eq) {
+        if c.exprs.windows(2).all(|w| alike(&w[0], &w[1])) && c.rels.iter().all(|r| *r == crate::parser::Rel::Eq) {
             return Some((truth(true), note));
         }
     }
@@ -228,6 +236,14 @@ const COUNTS: &[Known] = &[
     },
     Known { name: "C", note: "C_n はカタラン数と読みました", first: &[1, 1, 2, 5, 14, 42, 132, 429], rules: &["X_(n+1)=@sum(k,0,n) X_(k)X_(n-k)", "X_(n)=((1)/(n+1)) nCr(2n,n)", "X_(n)=nCr(2n,n)-nCr(2n,n+1)", "(n+2)X_(n+1)=(4n+2)X_(n)"] },
 ];
+
+/// 和・積のある 2 つの式が、動く文字の名前と項の順のほかは同じ式か
+pub(crate) fn alike(a: &Expr, b: &Expr) -> bool {
+    let mut free = Vec::new();
+    [a, b].into_iter().for_each(|e| e.collect_vars(&mut free));
+    let own: BTreeMap<String, String> = free.into_iter().map(|n| (n.clone(), n)).collect();
+    matches!((shape(a, &own, 0), shape(b, &own, 0)), (Some(p), Some(q)) if p == q)
+}
 
 /// 式の、順序と番号のずれによらない形: 番号の 1 次式は値で、和と積は並べ替えて書く。番号の文字は `put` で名前を替える
 fn shape(e: &Expr, put: &BTreeMap<String, String>, depth: usize) -> Option<String> {

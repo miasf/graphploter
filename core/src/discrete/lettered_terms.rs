@@ -40,7 +40,31 @@ fn bases(e: &Expr, n: &str, out: &RefCell<Vec<String>>) {
 /// 行の答えの文。文字の残らない数列・読めない行は None
 pub(crate) fn said(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, params: &Params) -> Option<String> {
     let (var, _) = crate::expand::sequence_twice(head, rhs)?;
-    let (l, r) = (crate::judge::opened_terms(lhs), crate::judge::opened_terms(rhs));
+    let (mut l, mut r) = (crate::judge::opened_terms(lhs), crate::judge::opened_terms(rhs));
+    // 1 階の漸化式 a_{n+1} = r a_n なら、番号の小さい項に戻してから
+    {
+        let defs = crate::expand::current_defs();
+        if let Some((n, shift, body)) = defs.seq(&head.name).and_then(|s| s.first_rule()) {
+            l = crate::textbook::indexed_claims::lowered(&l, &head.name, n, shift, body);
+            r = crate::textbook::indexed_claims::lowered(&r, &head.name, n, shift, body);
+        }
+    }
+    let same = |e: &Expr| {
+        use crate::textbook::chance::poly::{read, Frac, Poly};
+        // 残った項 a_n は、どの値でもよい 1 つの文字
+        let e = e.rewrite(&|x| if let Expr::Index { name, index } = x { Some(Expr::Var(format!("{name}ʺ{index:?}"))) } else { None });
+        read(&e, &|n| (!params.contains_key(n)).then(|| Frac::of(Poly::var(n))))
+    };
+    if let (Some(p), Some(q)) = (same(&l), same(&r)) {
+        let free = [&l, &r].iter().any(|e| {
+            let mut v = Vec::new();
+            e.collect_vars(&mut v);
+            v.iter().any(|n| *n != var && !params.contains_key(n))
+        });
+        if free && p.same(&q) == Some(true) {
+            return Some(format!("前の行の {}_n で、どの番号でも成り立つ（真）", crate::expand::screen_name(&head.name)));
+        }
+    }
     let mut letters = Vec::new();
     [&l, &r].into_iter().for_each(|e| e.collect_vars(&mut letters));
     letters.sort();
