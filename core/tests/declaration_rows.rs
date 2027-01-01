@@ -104,7 +104,7 @@ fn declarations_with_values() {
 /// 本当に足りないものは、使う行が今までどおり言う
 #[test]
 fn what_is_missing_is_still_said() {
-    assert!(told("f:X→Y").contains("集合 X・Y と f の式 を決める行を足してください"), "{}", told("f:X→Y"));
+    assert!(told("f:X→Y").contains("集合 X・Y と f の式を決める行を足してください"), "{}", told("f:X→Y"));
     assert!(told("X=⦃1,2,3⦄ ; f:X→Y").contains("集合 Y と f の式"));
     // 両側の集合が決まっていれば、足りない式を言う
     assert!(told("X=(⦃1,2⦄) ; Y=(⦃3,4⦄) ; f:X→Y").contains("決まりの行がありません"), "{}", told("X=(⦃1,2⦄) ; Y=(⦃3,4⦄) ; f:X→Y"));

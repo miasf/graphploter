@@ -207,7 +207,9 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
             if !free.is_empty() {
                 lack.push(format!("{} の式", free.join("・")));
             }
-            let note = format!("対応の図を描くには、{} を決める行を足してください", lack.join(" と "));
+            let lack = lack.join(" と ");
+            let gap = if lack.ends_with('式') { "" } else { " " };
+            let note = format!("対応の図を描くには、{lack}{gap}を決める行を足してください");
             return Some(with(format!("{} は {} から {} への写像", shown.join("・"), pretty(x), pretty(y)), Some(note)));
         }
         return None;

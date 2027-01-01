@@ -217,9 +217,13 @@ fn interval(line: &str) -> Option<(String, String)> {
 }
 
 /// 値のある $\theta=1$ の下の $\theta\in[0,2\pi]$ の真偽
-fn inside(line: &str, params: &Params) -> Option<Told> {
+fn inside(line: &str, page: &Page) -> Option<Told> {
     let (n, chain) = interval(line)?;
-    let v = params.get(&n).filter(|v| v.im == 0.0)?.re;
+    // スライダーの値か、θ=1 の行（極座標の直線でもある）の値
+    let v = match page.params.get(&n) {
+        Some(v) => (v.im == 0.0).then_some(v.re)?,
+        None => page.lines.iter().filter(|l| valued(l).as_ref() == Some(&n)).find_map(|l| l.split_once('=')?.1.trim().parse().ok())?,
+    };
     let Formula::Chain(c) = crate::parser::parse_formula(&chain, &[]).ok()? else { return None };
     let values: Vec<f64> = c.exprs.iter().map(|e| if matches!(e, Expr::Var(x) if *x == n) { Some(v) } else { constant(e) }).collect::<Option<_>>()?;
     let yes = c.rels.iter().enumerate().all(|(k, r)| match r {
@@ -481,7 +485,7 @@ fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Opt
         *row = mine;
         return Some(read);
     }
-    if let Some(told) = inside(&own, params) {
+    if let Some(told) = inside(&own, &page) {
         settle(row, told);
         return None;
     }
