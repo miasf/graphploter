@@ -20,6 +20,12 @@ for (const [rows, want, values] of [
   [[R`a+b=3`, R`c^2=4`], ''],
   [[R`a+b=3`, R`a^2+b^2=5`], '', ['a']],
   [[R`x+y=3`, R`x^2+y^2=5`], ''],
+  // 三角形の角と、三角関数の値
+  [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '0'],
+  [[R`\sin\theta+\cos\theta=\frac12`, R`\sin\theta\cos\theta=-\frac38`], '0'],
+  [[R`A+B+C=\pi`, R`\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}`, R`c^2=a^2+b^2-2ab\cos C`], '0,1'],
+  [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '', ['A']],
+  [[R`\sin x=\frac12`, R`\cos^2x=\frac34`], ''],
   // 使わない行・値の決まった名前
   [[R`A\cap B=\emptyset`, R`A\cup B=B`], ''],
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],

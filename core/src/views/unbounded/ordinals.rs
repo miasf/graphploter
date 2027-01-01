@@ -44,6 +44,10 @@ pub(crate) fn ours(text: &str, params: &crate::eval::Params, lines: &[&str]) -> 
     }
     // ω=3・3=ω は、値を決める行
     let alone = |s: &str| s.trim() == OMEGA;
+    // ω≠1 は、ω の範囲（a≠1 と同じ）
+    if text.split_once('≠').is_some_and(|(l, r)| [(l, r), (r, l)].iter().any(|(a, b)| alone(a) && b.trim().bytes().all(|c| c.is_ascii_digit()))) {
+        return false;
+    }
     match text.split_once('=').filter(|(l, _)| !l.ends_with(['<', '>'])) {
         // 1 の 3 乗根 ω^3=1・ω^2+ω+1=0 は、ω の方程式（有限の順序数とは等しくならない）
         Some((l, r)) if [l, r].iter().any(|s| !s.trim().is_empty() && s.trim().bytes().all(|b| b.is_ascii_digit())) => false,

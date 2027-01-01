@@ -940,6 +940,9 @@
   const moreDims = $derived(neededDims(item.error ?? item.info))
   /** 次元の上限（SpacePanel と同じ） */
   const MAX_DIMS = 10
+  /** 下の行の条件に使われている行（ω³ = 1 など）の説明と、その代わりに出さない真偽（ほかの条件だけで調べた答え） */
+  const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
+  const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）)/
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
@@ -3219,7 +3222,7 @@
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
       {#if premise && missingAll.length > 0}
-        <p class="info">条件の行（下の行が、この条件のもとでの真偽を答えます）</p>
+        <p class="info">{PREMISE}</p>
       {:else}
         <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
       {/if}
@@ -3260,7 +3263,7 @@
            そうしないと、1桁 ⇔ 2桁で改行の位置が変わり、下の行が上下にカクカク動く -->
       {#snippet infoText(text: string)}
         <!-- 「伝達関数」は霧だけの呼び名。同じ格子を透かし・3 断面などでも描くので、値と書く -->
-        {@const shown = text.replace(/(?:の値)?の伝達関数（/, 'の値（')}
+        {@const shown = (premise ? text.replace(WAITING, PREMISE) : text).replace(/(?:の値)?の伝達関数（/, 'の値（')}
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
         {#if m}<Scripts text={m[1]} /><span class="ms">{m[2]} ms</span><Scripts text={m[3]} />{:else}<Scripts text={shown} />{/if}
       {/snippet}

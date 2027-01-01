@@ -5,6 +5,7 @@
 // | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y |
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
+// | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 
 import { perText } from '../perText.ts'
 
@@ -20,14 +21,19 @@ const named = perText((source): Readonly<{ name: string; by: string }> | null =>
 const mentions = (s: string, name: string) => new RegExp(String.raw`(?<![A-Za-z{@_])${name.replace(/[{}()]/g, '\\$&')}(?![\w}])`).test(s)
 
 const GREEK = 'alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega'
-/** 座標でない文字の、四則と累乗だけの等式なら、その文字 */
+const TRIG = /(?<![A-Za-z])(?:sin|cos|tan|cot|sec|csc)(?![a-z])/g
+/** 座標でない文字の、四則と累乗（と三角関数）だけの等式なら、その文字。三角形の角 A+B+C=pi の大文字も */
 const equated = perText((source): readonly string[] | null => {
   const s = tight(source)
-  if (!/^[^=≠]+[=≠][^=≠]+$/.test(s) || !/^[\w{}()+\-*/^.=≠·]+$/.test(s) || s.includes('_') || /^\{?[a-z]+\}?=-?[\d.]+$/.test(s)) return null
+  const trig = source.search(TRIG) >= 0
+  const angles = trig || /^[A-Z\d+\-*/().]+=[\d*/().{}]*pi[\d*/().{}]*$/.test(s)
+  if (!(trig ? /^[^=≠]+(?:=[^=≠]+)+$/ : /^[^=≠]+[=≠][^=≠]+$/).test(s) || !/^[\w{}()+\-*/^.=≠·]+$/.test(s) || s.includes('_') || /^\{?[a-z]+\}?=-?[\d.]+$/.test(s)) return null
   const greek = new RegExp(`\\{?(?:${GREEK})\\}?(?![a-z])`, 'g')
-  const rest = s.replace(greek, ' ')
+  const plain = angles ? source.replace(TRIG, ' ').replace(/sqrt|\{?pi\}?(?![a-z])/g, ' ') : s
+  const capitals = angles ? (plain.match(/[A-DF-HK-Z]/g) ?? []) : []
+  const rest = plain.replace(greek, ' ').replace(/[A-DF-HK-Z]/g, (c) => (angles ? ' ' : c))
   if (/[A-Zxyzei{}]|[a-z]\(.*,|[fghu]\(/.test(rest) || /[a-z]{4}/.test(rest)) return null
-  const out = new Set([...(s.match(greek) ?? []).map((g) => g.replace(/[{}]/g, '')), ...(rest.match(/[a-z]/g) ?? [])])
+  const out = new Set([...(plain.match(greek) ?? []).map((g) => g.replace(/[{}]/g, '')), ...capitals, ...(rest.match(/[a-z]/g) ?? [])])
   return out.size > 0 ? [...out] : null
 })
 

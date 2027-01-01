@@ -12,7 +12,7 @@ use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::{Int, Rat};
 use crate::exact::Budget;
-use crate::parser::parse;
+use crate::parser::{parse, Tok};
 use crate::textbook::chance::poly::{read as fraction, Frac, Poly};
 use crate::views::set_of_sets::split;
 
@@ -21,13 +21,22 @@ const MOST: usize = 8;
 const WORK: u64 = 1_500_000;
 
 /// 条件に使う文字か（座標・$e$・$i$ のほかの 1 文字と、ギリシャ文字）
-fn letter(n: &str) -> bool {
+pub(super) fn letter(n: &str) -> bool {
     n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n, "x" | "y" | "z" | "e" | "i") || ["alpha", "beta", "gamma", "delta", "lambda", "theta", "phi", "mu", "nu", "rho", "sigma", "tau", "omega"].contains(&n)
+}
+
+/// $f(1)$・$f(a)$ のような、関数の値のある行か（$a(b+c)$ は積）
+pub(super) fn applied(row: &str) -> bool {
+    let Some(s) = crate::generic::Scan::new(row) else { return true };
+    (0..s.len_tokens()).any(|k| match (s.tok(k), s.tok(k + 1)) {
+        (Some(Tok::Var(n)), Some(Tok::LParen)) => matches!(n.as_str(), "f" | "g" | "h" | "u" | "F" | "G" | "H" | "phi" | "psi") || s.close(k + 1) == Some(k + 3),
+        _ => false,
+    })
 }
 
 /// 等式 `=`・条件 `≠` の両辺の差
 fn difference(row: &str, sign: char, sheet: &Sheet) -> Option<Frac> {
-    if row.contains(['@', ';', ',', '∀', '∃', '⦃', '⟦', '[', '∈', '<', '>', '≤', '≥', '∣', '⇒', '⇔', '∧', '∨', '\'', '|']) {
+    if row.contains(['@', ';', ',', '∀', '∃', '⦃', '⟦', '[', '∈', '<', '>', '≤', '≥', '∣', '⇒', '⇔', '∧', '∨', '\'', '|']) || applied(row) {
         return None;
     }
     let sides = split(row, |c| c == '=' || c == '≠').into_iter().filter(|_| row.contains(sign)).collect::<Vec<_>>();
@@ -44,7 +53,7 @@ fn defines(row: &str) -> bool {
 }
 
 /// 多項式の並びが、同時に 0 にならない（複素数の範囲でも）か。手に負えなければ None
-fn apart(ps: &[Poly], names: &[String]) -> Option<bool> {
+pub(super) fn apart<const MOST: usize>(ps: &[Poly], names: &[String]) -> Option<bool> {
     let terms = |p: &Poly| -> Option<Vec<([u16; MOST], Int)>> {
         let mut scale = Int::ONE;
         for c in p.0.values() {
@@ -121,8 +130,8 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         ps.push(d.mul(&Poly::var(&format!("#u{k}")))?.sub(&one));
     }
     let with = |p: Poly| ps.iter().cloned().chain([p]).collect::<Vec<_>>();
-    let forced = apart(&with(own.0.mul(&Poly::var("#t"))?.sub(&one)), &names)?;
-    let never = apart(&with(own.0.clone()), &names)?;
+    let forced = apart::<MOST>(&with(own.0.mul(&Poly::var("#t"))?.sub(&one)), &names)?;
+    let never = apart::<MOST>(&with(own.0.clone()), &names)?;
     let count = if given.len() == 1 { "上の行の等式".to_string() } else { format!("上の {} つの等式", given.len()) };
     let list = letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
     let kind = match (forced, never) {

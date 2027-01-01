@@ -210,6 +210,7 @@ pub(crate) mod resultants;
 pub(crate) mod given_equations;
 pub(crate) mod samples;
 pub(crate) mod set_sizes;
+pub(crate) mod angle_equations;
 mod sequences;
 mod set_statements;
 pub(crate) mod terms;

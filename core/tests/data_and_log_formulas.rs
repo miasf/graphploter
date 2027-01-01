@@ -327,6 +327,62 @@ fn common_divisors_and_piecewise_laws() {
     );
 }
 
+/// 角の和・三角関数の値を条件にした等式（textbook/angle_equations.rs）
+#[test]
+fn triangles_and_values_of_sines() {
+    check(
+        "成り立つ（真）",
+        &[
+            &["A+B+C= pi", "sin (A+B)= sin C"],
+            &["A+B+C= pi", "cos (A+B)=- cos C"],
+            &["A+B+C= pi", "tan A+ tan B+ tan C= tan A tan B tan C"],
+            &["A+B+C= pi", "sin ((A+B)/(2))= cos ((C)/(2))"],
+            &["A+B+C= pi", "sin A+ sin B+ sin C=4 cos ((A)/(2)) cos ((B)/(2)) cos ((C)/(2))"],
+            &["A+B+C= pi", "sin 2A+ sin 2B+ sin 2C=4 sin A sin B sin C"],
+            &["A+B+C= pi", "cos ^(2)A+ cos ^(2)B+ cos ^(2)C+2 cos A cos B cos C=1"],
+            &["A+B+C= pi ⇒ sin (A+B)= sin C"],
+            &["@forall(A∈(0,pi)) @forall(B∈(0,pi)) @forall(C∈(0,pi)) A+B+C= pi ⇒ sin (A+B)= sin C"],
+            &["{alpha} + {beta} =((pi)/(2))", "sin {alpha} = cos {beta}"],
+            &["{alpha} + {beta} =((pi)/(2))", "sin ^(2) {alpha} + sin ^(2) {beta} =1"],
+            &["{alpha} + {beta} =((pi)/(4))", "(1+ tan {alpha} )(1+ tan {beta} )=2"],
+            &["sin theta + cos theta =((1)/(2))", "sin theta cos theta =-((3)/(8))"],
+            &["sin theta + cos theta =((1)/(2))", "sin ^(3) theta + cos ^(3) theta =((11)/(16))"],
+            &["sin theta =((3)/(5))", "cos ^(2) theta =((16)/(25))"],
+            &["sin theta =((3)/(5))", "cos 2 theta =((7)/(25))"],
+            &["tan theta =2", "((1)/(cos ^(2) theta))=5"],
+            &["tan theta =2", "cos 2 theta =-((3)/(5))"],
+            &["tan ((theta)/(2))=t", "sin theta =((2t)/(1+t^(2)))"],
+            &["tan ((theta)/(2))=t", "cos theta =((1-t^(2))/(1+t^(2)))"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))", "((b)/(sin B))=((c)/(sin C))", "c^(2)=a^(2)+b^(2)-2ab cos C"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))=((c)/(sin C))", "a=b cos C+c cos B"],
+            &["a=2R sin A", "b=2R sin B", "c=2R sin C", "A+B+C= pi", "c^(2)=a^(2)+b^(2)-2ab cos C"],
+            &["sin ^(2) theta + cos ^(2) theta =1"],
+            &["A+B+C= pi", "((a)/(sin A))=2R", "((b)/(sin B))=2R", "((c)/(sin C))=2R", "a^(2)=b^(2)+c^(2)-2bc cos A"],
+            &["{omega} ≠1", "{omega} ^(3)=1", "{omega} ^(2)+ {omega} +1=0"],
+        ],
+    );
+    check(
+        "成り立たない（偽）",
+        &[
+            &["A+B+C= pi", "sin (A+B)= cos C"],
+            &["A+B+C= pi", "cos (A+B)= cos C"],
+            &["A+B+C= pi", "tan A+ tan B+ tan C=- tan A tan B tan C"],
+            &["A+B+C= pi", "sin ((A+B)/(2))= sin ((C)/(2))"],
+            &["A+B+C= pi", "sin A+ sin B+ sin C=4 sin ((A)/(2)) sin ((B)/(2)) sin ((C)/(2))"],
+            &["A+B+C= pi", "cos ^(2)A+ cos ^(2)B+ cos ^(2)C=1+2 cos A cos B cos C"],
+            &["A+B+C= pi ⇒ sin (A+B)= cos C"],
+            &["{alpha} + {beta} =((pi)/(2))", "sin {alpha} = sin {beta}"],
+            &["{alpha} + {beta} =((pi)/(4))", "(1+ tan {alpha} )(1+ tan {beta} )=3"],
+            &["sin theta + cos theta =((1)/(2))", "sin theta cos theta =((3)/(8))"],
+            &["sin theta =((3)/(5))", "cos ^(2) theta =((9)/(25))"],
+            &["tan theta =2", "((1)/(cos ^(2) theta))=3"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))", "((b)/(sin B))=((c)/(sin C))", "c^(2)=a^(2)+b^(2)+2ab cos C"],
+            &["sin ( pi + theta )= sin theta"],
+            &["A+B+C= pi", "((a)/(sin A))=((b)/(sin B))=((c)/(sin C))", "a=b cos C-c cos B"],
+        ],
+    );
+}
+
 /// 名前を決める行と、真偽を言わない行
 #[test]
 fn rows_that_define() {
