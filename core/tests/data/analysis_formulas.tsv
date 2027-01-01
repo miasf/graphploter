@@ -1,0 +1,752 @@
+T	abs(((sin n)/(n)))<=((1)/(n))∧ @lim(n,∞) (((1)/(n)))=0	\left|\frac{\sin n}{n}\right|\le\frac1n\to0
+T	0<=((n!)/(n^(n)))<=((1)/(n))	0\le\frac{n!}{n^n}\le\frac1n
+F	0<=((n!)/(n^(n)))<=((1)/(n^(2)))	0\le\frac{n!}{n^n}\le\frac1{n^2}
+T	@tends((((n!)/(n^(n)))),(0))	\frac{n!}{n^n}\to0
+T	0<=((n!)/(n^(n)))<=((1)/(n))∧ @lim(n,∞) (((1)/(n)))=0	0\le\frac{n!}{n^n}\le\frac1n\to0
+F	abs(((cos n)/(n)))<=((1)/(n^(2)))∧ @lim(n,∞) (((1)/(n^(2))))=0	\left|\frac{\cos n}{n}\right|\le\frac1{n^2}\to0
+F	@choicesup(n) n<∞	\sup_n n<\infty
+T	@choicesup(n) n=∞	\sup_n n=\infty
+T	@choicesup(n) ((n)/(n+1))<∞	\sup_n\frac{n}{n+1}<\infty
+T	@choicesup(n∈ℕ) ((n)/(n+1))=1	\sup_{n\in\mathbb N}\frac{n}{n+1}=1
+T	@choiceinf(n) ((1)/(n))=0	\inf_n\frac1n=0
+F	@choiceinf(n) ((1)/(n))>0	\inf_n\frac1n>0
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; @lim(n,∞) a_(n)=2	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; \lim_{n\to\infty}a_n=2
+F	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; @lim(n,∞) a_(n)=3	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; \lim_{n\to\infty}a_n=3
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; @forall(n) a_(n)<2	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; \forall n\ a_n<2
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n)<2	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; a_n<2
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n)<=a_(n+1)	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; a_n\le a_{n+1}
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n)<a_(n+1)<2	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; a_n<a_{n+1}<2
+F	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n)>a_(n+1)	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; a_n>a_{n+1}
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; @choicesup(n) a_(n)=2	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; \sup_na_n=2
+F	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; @choicesup(n) a_(n)=1	a_1=1 ;; a_{n+1}=\sqrt{a_n+2} ;; \sup_na_n=1
+T	a_1=1, a_(n+1)= sqrt(a_(n)+2) ; @lim(n,∞) a_(n)=2	a_1=1,\ a_{n+1}=\sqrt{a_n+2} ;; \lim_{n\to\infty}a_n=2
+T	$a1=2 ; a_(n+1)=((1)/(2))(a_(n)+((2)/(a_(n)))) ; a_(n)>= sqrt(2)	a_1=2 ;; a_{n+1}=\frac12\left(a_n+\frac2{a_n}\right) ;; a_n\ge\sqrt2
+T	$a1=2 ; a_(n+1)=((1)/(2))(a_(n)+((2)/(a_(n)))) ; a_(n+1)<=a_(n)	a_1=2 ;; a_{n+1}=\frac12\left(a_n+\frac2{a_n}\right) ;; a_{n+1}\le a_n
+F	$a1=2 ; a_(n+1)=((1)/(2))(a_(n)+((2)/(a_(n)))) ; a_(n)>=((3)/(2))	a_1=2 ;; a_{n+1}=\frac12\left(a_n+\frac2{a_n}\right) ;; a_n\ge\frac32
+T	$a1=2 ; a_(n+1)=((1)/(2))(a_(n)+((2)/(a_(n)))) ; @choiceinf(n) a_(n)= sqrt(2)	a_1=2 ;; a_{n+1}=\frac12\left(a_n+\frac2{a_n}\right) ;; \inf_na_n=\sqrt2
+T	$a1=2 ; a_(n+1)=((1)/(2))(a_(n)+((2)/(a_(n)))) ; @tends((a_(n)),(sqrt(2)))	a_1=2 ;; a_{n+1}=\frac12\left(a_n+\frac2{a_n}\right) ;; a_n\to\sqrt2
+T	(1+((1)/(n)))^(n)<e<(1+((1)/(n)))^(n+1)	\left(1+\frac1n\right)^n<e<\left(1+\frac1n\right)^{n+1}
+F	(1+((1)/(n)))^(n)<e<(1+((1)/(2n)))^(2n)	\left(1+\frac1n\right)^n<e<\left(1+\frac1{2n}\right)^{2n}
+T	(1+((1)/(n)))^(n)<=(1+((1)/(n+1)))^(n+1)<3	\left(1+\frac1n\right)^n\le\left(1+\frac1{n+1}\right)^{n+1}<3
+T	((1)/(n+1))< log (1+((1)/(n)))<((1)/(n))	\frac1{n+1}<\log\left(1+\frac1n\right)<\frac1n
+F	((1)/(n))< log (1+((1)/(n)))	\frac1{n}<\log\left(1+\frac1n\right)
+T	log (n+1)<1+((1)/(2))+…+((1)/(n))<=1+ log n	\log(n+1)<1+\frac12+\cdots+\frac1n\le1+\log n
+F	1+((1)/(2))+…+((1)/(n))<= log n	1+\frac12+\cdots+\frac1n\le\log n
+T	2 sqrt(n+1)-2< @sum(k,1,n) ((1)/(sqrt(k)))<2 sqrt(n)	2\sqrt{n+1}-2<\sum_{k=1}^n\frac1{\sqrt k}<2\sqrt n
+F	@sum(k,1,n) ((1)/(sqrt(k)))< sqrt(n)	\sum_{k=1}^n\frac1{\sqrt k}<\sqrt n
+T	@tends((surd(n,n)),(1))	\sqrt[n]{n}\to1
+T	@lim(n,∞) surd(n!,n)=∞	\lim_{n\to\infty}\sqrt[n]{n!}=\infty
+T	@lim(n,∞) ((a^(n))/(n!))=0	\lim_{n\to\infty}\frac{a^n}{n!}=0
+T	@lim(n,∞) ((n^(k))/(a^(n)))=0,a>1	\lim_{n\to\infty}\frac{n^k}{a^n}=0\ (a>1)
+F	@lim(n,∞) ((n^(k))/(a^(n)))=1,a>1	\lim_{n\to\infty}\frac{n^k}{a^n}=1\ (a>1)
+T	@lim(n,∞) r^(n)=0, abs(r)<1	\lim_{n\to\infty}r^n=0\ (|r|<1)
+F	@lim(n,∞) r^(n)=0, abs(r)<=1	\lim_{n\to\infty}r^n=0\ (|r|\le1)
+T	@lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} ⇒ @lim(n,∞) (a_(n)+b_(n))= {alpha} + {beta}	a_n\to\alpha,\ b_n\to\beta\Rightarrow a_n+b_n\to\alpha+\beta
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) (((a_1+a_2+…+a_(n))/(n)))= {alpha}	a_n\to\alpha\Rightarrow\frac{a_1+a_2+\cdots+a_n}n\to\alpha
+F	@lim(n,∞) (((a_1+a_2+…+a_(n))/(n)))= {alpha} ⇒ @lim(n,∞) (a_(n))= {alpha}	\frac{a_1+a_2+\cdots+a_n}n\to\alpha\Rightarrow a_n\to\alpha
+T	a_(n)<=b_(n)<=c_(n), @lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (c_(n))= {alpha} ⇒ @lim(n,∞) (b_(n))= {alpha}	a_n\le b_n\le c_n,\ a_n\to\alpha,\ c_n\to\alpha\Rightarrow b_n\to\alpha
+F	a_(n)<b_(n), @lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} ⇒ {alpha} < {beta}	a_n<b_n,\ a_n\to\alpha,\ b_n\to\beta\Rightarrow\alpha<\beta
+T	a_(n)<=b_(n), @lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} ⇒ {alpha} <= {beta}	a_n\le b_n,\ a_n\to\alpha,\ b_n\to\beta\Rightarrow\alpha\le\beta
+T	@limsup(n,∞) (a_(n)+b_(n))<= @limsup(n,∞) a_(n)+ @limsup(n,∞) b_(n)	\limsup_{n\to\infty}(a_n+b_n)\le\limsup_{n\to\infty}a_n+\limsup_{n\to\infty}b_n
+F	@limsup(n,∞) (a_(n)+b_(n))= @limsup(n,∞) a_(n)+ @limsup(n,∞) b_(n)	\limsup_{n\to\infty}(a_n+b_n)=\limsup_{n\to\infty}a_n+\limsup_{n\to\infty}b_n
+T	@liminf(n,∞) a_(n)<= @limsup(n,∞) a_(n)	\liminf_{n\to\infty}a_n\le\limsup_{n\to\infty}a_n
+T	@lim(n,∞) a_(n)= {alpha} ⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℤ) @forall(n∈ℤ∩[N,∞)) abs(a_(n)- {alpha} )< {varepsilon}	\lim_{n\to\infty}a_n=\alpha\Leftrightarrow\forall\varepsilon>0\ \exists N\ \forall n\ge N\ |a_n-\alpha|<\varepsilon
+F	@lim(n,∞) a_(n)= {alpha} ⇔ @exists(N∈ℤ) @forall({varepsilon}∈(0,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(n)- {alpha} )< {varepsilon}	\lim_{n\to\infty}a_n=\alpha\Leftrightarrow\exists N\ \forall\varepsilon>0\ \forall n\ge N\ |a_n-\alpha|<\varepsilon
+T	@sum(n,1,∞) abs(a_(n))<∞⇒ @sum(n,1,∞) a_(n) は収束	\sum_{n=1}^\infty|a_n|<\infty\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+F	@sum(n,1,∞) a_(n) は収束 ⇒ @sum(n,1,∞) abs(a_(n))<∞	\sum_{n=1}^\infty a_n\text{ は収束}\Rightarrow\sum_{n=1}^\infty|a_n|<\infty
+T	@sum(n,1,∞) a_(n) は収束 ⇒ @lim(n,∞) a_(n)=0	\sum_{n=1}^\infty a_n\text{ は収束}\Rightarrow\lim_{n\to\infty}a_n=0
+F	@lim(n,∞) a_(n)=0⇒ @sum(n,1,∞) a_(n) は収束	\lim_{n\to\infty}a_n=0\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	@lim(n,∞) abs(((a_(n+1))/(a_(n))))<1⇒ @sum(n,1,∞) a_(n) は絶対収束	\lim_{n\to\infty}\left|\frac{a_{n+1}}{a_n}\right|<1\Rightarrow\sum_{n=1}^\infty a_n\text{ は絶対収束}
+F	@lim(n,∞) abs(((a_(n+1))/(a_(n))))<=1⇒ @sum(n,1,∞) a_(n) は収束	\lim_{n\to\infty}\left|\frac{a_{n+1}}{a_n}\right|\le1\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	@limsup(n,∞) surd(abs(a_(n)),n)<1⇒ @sum(n,1,∞) a_(n) は収束	\limsup_{n\to\infty}\sqrt[n]{|a_n|}<1\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	@limsup(n,∞) surd(abs(a_(n)),n)>1⇒ @sum(n,1,∞) a_(n) は発散	\limsup_{n\to\infty}\sqrt[n]{|a_n|}>1\Rightarrow\sum_{n=1}^\infty a_n\text{ は発散}
+T	0<=a_(n)<=b_(n), @sum(n,1,∞) b_(n)<∞⇒ @sum(n,1,∞) a_(n)<∞	0\le a_n\le b_n,\ \sum_{n=1}^\infty b_n<\infty\Rightarrow\sum_{n=1}^\infty a_n<\infty
+F	0<=a_(n)<=b_(n), @sum(n,1,∞) a_(n)<∞⇒ @sum(n,1,∞) b_(n)<∞	0\le a_n\le b_n,\ \sum_{n=1}^\infty a_n<\infty\Rightarrow\sum_{n=1}^\infty b_n<\infty
+T	@sum(n,1,∞) (((-1)^(n-1))/(n)) は収束	\sum_{n=1}^\infty\frac{(-1)^{n-1}}n\text{ は収束}
+T	@sum(n,1,∞) (((-1)^(n-1))/(n)) は条件収束	\sum_{n=1}^\infty\frac{(-1)^{n-1}}n\text{ は条件収束}
+F	@sum(n,1,∞) (((-1)^(n-1))/(n)) は絶対収束	\sum_{n=1}^\infty\frac{(-1)^{n-1}}n\text{ は絶対収束}
+T	@sum(n,1,∞) (((-1)^(n-1))/(n^(2))) は絶対収束する	\sum_{n=1}^\infty\frac{(-1)^{n-1}}{n^2}\text{ は絶対収束する}
+T	@sum(n,1,∞) ((1)/(n))=∞	\sum_{n=1}^\infty\frac1n=\infty
+F	@sum(n,1,∞) ((1)/(n))<∞	\sum_{n=1}^\infty\frac1n<\infty
+T	@sum(n,1,∞) ((1)/(n^(2)))<∞	\sum\frac1{n^2}<\infty
+T	@sum(n,1,∞) ((1)/(n^(s)))<∞⇔s>1	\sum_{n=1}^\infty\frac1{n^s}<\infty\Leftrightarrow s>1
+F	@sum(n,1,∞) ((1)/(n^(s)))<∞⇔s>=1	\sum_{n=1}^\infty\frac1{n^s}<\infty\Leftrightarrow s\ge1
+T	((1)/(1-x))=1+x+x^(2)+…, abs(x)<1	\frac1{1-x}=1+x+x^2+\cdots\ (|x|<1)
+F	((1)/(1-x))=1+x+x^(2)+…, abs(x)<2	\frac1{1-x}=1+x+x^2+\cdots\ (|x|<2)
+T	((1)/(1+x))=1-x+x^(2)-x^(3)+…, abs(x)<1	\frac1{1+x}=1-x+x^2-x^3+\cdots\quad(|x|<1)
+F	((1)/(1+x))=1+x+x^(2)+x^(3)+…, abs(x)<1	\frac1{1+x}=1+x+x^2+x^3+\cdots\quad(|x|<1)
+T	e^(x)=1+x+((x^(2))/(2!))+((x^(3))/(3!))+…	e^x=1+x+\frac{x^2}{2!}+\frac{x^3}{3!}+\cdots
+T	log (1+x)=x-((x^(2))/(2))+((x^(3))/(3))-…,-1<x<=1	\log(1+x)=x-\frac{x^2}2+\frac{x^3}3-\cdots\ (-1<x\le1)
+F	log (1+x)=x+((x^(2))/(2))+((x^(3))/(3))+…,-1<x<=1	\log(1+x)=x+\frac{x^2}2+\frac{x^3}3+\cdots\ (-1<x\le1)
+T	sin x= @sum(n,0,∞) (((-1)^(n))/((2n+1)!))x^(2n+1)	\sin x=\sum_{n=0}^\infty\frac{(-1)^n}{(2n+1)!}x^{2n+1}
+F	sin x= @sum(n,0,∞) (((-1)^(n))/((2n)!))x^(2n)	\sin x=\sum_{n=0}^\infty\frac{(-1)^n}{(2n)!}x^{2n}
+T	@sum(n,0,∞) ar^(n)=((a)/(1-r)), abs(r)<1	\sum_{n=0}^\infty ar^n=\frac a{1-r}\ (|r|<1)
+F	@sum(n,1,∞) ar^(n)=((a)/(1-r)), abs(r)<1	\sum_{n=1}^\infty ar^n=\frac a{1-r}\ (|r|<1)
+T	@sum(n,1,∞) nx^(n-1)=((1)/((1-x)^(2))), abs(x)<1	\sum_{n=1}^\infty nx^{n-1}=\frac1{(1-x)^2}\ (|x|<1)
+T	( @sum(n,0,∞) a_(n)x^(n))'= @sum(n,1,∞) na_(n)x^(n-1)	\left(\sum_{n=0}^\infty a_nx^n\right)'=\sum_{n=1}^\infty na_nx^{n-1}
+F	( @sum(n,0,∞) a_(n)x^(n))'= @sum(n,1,∞) a_(n)x^(n-1)	\left(\sum_{n=0}^\infty a_nx^n\right)'=\sum_{n=1}^\infty a_nx^{n-1}
+T	@int(t,0,x)(@sum(n,0,∞) a_(n)t^(n)) = @sum(n,0,∞) ((a_(n))/(n+1))x^(n+1)	\int_0^x\sum_{n=0}^\infty a_nt^n\,dt=\sum_{n=0}^\infty\frac{a_n}{n+1}x^{n+1}
+F	@int(t,0,x)(@sum(n,0,∞) a_(n)t^(n)) = @sum(n,0,∞) ((a_(n))/(n+2))x^(n+1)	\int_0^x\sum_{n=0}^\infty a_nt^n\,dt=\sum_{n=0}^\infty\frac{a_n}{n+2}x^{n+1}
+T	a_(n)=((2^(n))/(n)) ; ((1)/(@limsup(n,∞) surd(abs(a_(n)),n)))=((1)/(2))	a_n=\frac{2^n}n ;; \frac1{\limsup_{n\to\infty}\sqrt[n]{|a_n|}}=\frac12
+F	a_(n)=((2^(n))/(n)) ; ((1)/(@limsup(n,∞) surd(abs(a_(n)),n)))=2	a_n=\frac{2^n}n ;; \frac1{\limsup_{n\to\infty}\sqrt[n]{|a_n|}}=2
+T	a_(n)=((1)/(n!)) ; @lim(n,∞) abs(((a_(n))/(a_(n+1))))=∞	a_n=\frac{1}{n!} ;; \lim_{n\to\infty}\left|\frac{a_n}{a_{n+1}}\right|=\infty
+T	n!∼ sqrt(2 pi n)(((n)/(e)))^(n)	n!\sim\sqrt{2\pi n}\left(\frac ne\right)^n
+F	n!∼ sqrt(pi n)(((n)/(e)))^(n)	n!\sim\sqrt{\pi n}\left(\frac ne\right)^n
+T	@toward(x,0)sin x=x+o(x)	\sin x=x+o(x)\ (x\to0)
+T	@toward(x,0)sin x=x-((x^(3))/(6))+O(x^(5))	\sin x=x-\frac{x^3}6+O(x^5)\ (x\to0)
+F	@toward(x,0)sin x=x+O(x^(4))	\sin x=x+O(x^4)\ (x\to0)
+T	log n=o(n)	\log n=o(n)
+T	n^(2)=O(n^(3))	n^2=O(n^3)
+F	n^(3)=O(n^(2))	n^3=O(n^2)
+T	a_(n)∼b_(n)⇔ @lim(n,∞) ((a_(n))/(b_(n)))=1	a_n\sim b_n\Leftrightarrow\lim_{n\to\infty}\frac{a_n}{b_n}=1
+F	@forall(x) @exists(theta∈(0,1)) e^(x)=1+x+((e^(theta x))/(6))x^(2)	\forall x\in\mathbb R\ \exists\theta\in(0,1)\ e^x=1+x+\frac{e^{\theta x}}6x^2
+T	f(x)= @sum(k,0,n-1) ((f^((k))(a))/(k!))(x-a)^(k)+((1)/((n-1)!)) @int(t,a,x)((x-t)^(n-1)f^((n))(t))	f(x)=\sum_{k=0}^{n-1}\frac{f^{(k)}(a)}{k!}(x-a)^k+\frac{1}{(n-1)!}\int_a^x(x-t)^{n-1}f^{(n)}(t)dt
+F	f(x)= @sum(k,0,n-1) ((f^((k))(a))/(k!))(x-a)^(k)+((1)/(n!)) @int(t,a,x)((x-t)^(n-1)f^((n))(t))	f(x)=\sum_{k=0}^{n-1}\frac{f^{(k)}(a)}{k!}(x-a)^k+\frac{1}{n!}\int_a^x(x-t)^{n-1}f^{(n)}(t)dt
+T	f(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-1)< {delta} ⇒ abs(f(x)-f(1))< {varepsilon}	f(x)=x^2 ;; \forall\varepsilon>0\ \exists\delta>0\ \forall x\ |x-1|<\delta\Rightarrow|f(x)-f(1)|<\varepsilon
+T	f(x)=x^(2) ; @forall(a) @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon}	f(x)=x^2 ;; \forall a\ \forall\varepsilon>0\ \exists\delta>0\ \forall x\ (|x-a|<\delta\Rightarrow|f(x)-f(a)|<\varepsilon)
+F	f(x)=x^(2) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon}	f(x)=x^2 ;; \forall\varepsilon>0\ \exists\delta>0\ \forall x,y\ (|x-y|<\delta\Rightarrow|f(x)-f(y)|<\varepsilon)
+T	f(x)=x^(2) ; @exists({varepsilon}∈(0,∞)) @forall({delta}∈(0,∞)) @exists(x) @exists(y) abs(x-y)< {delta} ∧ abs(f(x)-f(y))>= {varepsilon}	f(x)=x^2 ;; \exists\varepsilon>0\ \forall\delta>0\ \exists x,y\ (|x-y|<\delta\land|f(x)-f(y)|\ge\varepsilon)
+T	f(x)= sin x ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon}	f(x)=\sin x ;; \forall\varepsilon>0\ \exists\delta>0\ \forall x,y\in\mathbb R\ (|x-y|<\delta\Rightarrow|f(x)-f(y)|<\varepsilon)
+T	f(x)= sqrt(x) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x∈[0,∞)) @forall(y∈[0,∞)) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon}	f(x)=\sqrt x ;; \forall\varepsilon>0\ \exists\delta>0\ \forall x,y\ge0\ (|x-y|<\delta\Rightarrow|f(x)-f(y)|<\varepsilon)
+F	f(x)=((1)/(x)) ; @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x∈(0,1)) @forall(y∈(0,1)) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon}	f(x)=\frac1x ;; \forall\varepsilon>0\ \exists\delta>0\ \forall x,y\in(0,1)\ (|x-y|<\delta\Rightarrow|f(x)-f(y)|<\varepsilon)
+T	f(x)= sin x ; @exists(L∈(0,∞)) @forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y)	f(x)=\sin x ;; \exists L>0\ \forall x,y\in\mathbb R\ |f(x)-f(y)|\le L|x-y|
+F	f(x)=x^(2) ; @exists(L∈(0,∞)) @forall(x) @forall(y) abs(f(x)-f(y))<=L abs(x-y)	f(x)=x^2 ;; \exists L>0\ \forall x,y\in\mathbb R\ |f(x)-f(y)|\le L|x-y|
+T	f(x)=x^(2) ; @exists(L∈(0,∞)) @forall(x,0,1) @forall(y,0,1) abs(f(x)-f(y))<=L abs(x-y)	f(x)=x^2 ;; \exists L>0\ \forall x,y\in[0,1]\ |f(x)-f(y)|\le L|x-y|
+F	f(x)= sqrt(x) ; @exists(L) @forall(x,0,1) @forall(y,0,1) abs(f(x)-f(y))<=L abs(x-y)	f(x)=\sqrt x ;; \exists L\ \forall x,y\in[0,1]\ |f(x)-f(y)|\le L|x-y|
+T	f_(n)(x)=x^(n) ; @forall(x∈[0,1)) @forall({varepsilon}∈(0,∞)) @exists(N∈ℤ) @forall(n∈ℤ∩[N,∞)) abs(f_(n)(x))< {varepsilon}	f_n(x)=x^n ;; \forall x\in[0,1)\ \forall\varepsilon>0\ \exists N\ \forall n\ge N\ |f_n(x)|<\varepsilon
+F	f_(n)(x)=x^(n) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℤ) @forall(n∈ℤ∩[N,∞)) @forall(x∈[0,1)) abs(f_(n)(x))< {varepsilon}	f_n(x)=x^n ;; \forall\varepsilon>0\ \exists N\ \forall n\ge N\ \forall x\in[0,1)\ |f_n(x)|<\varepsilon
+T	f_(n)(x)=x^(n) ; @forall({varepsilon}∈(0,∞)) @exists(N∈ℤ) @forall(n∈ℤ∩[N,∞)) @forall(x,0,((1)/(2))) abs(f_(n)(x))< {varepsilon}	f_n(x)=x^n ;; \forall\varepsilon>0\ \exists N\ \forall n\ge N\ \forall x\in[0,\frac12]\ |f_n(x)|<\varepsilon
+T	f_(n)(x)=((x)/(1+nx^(2))) ; @lim(n,∞) @sup(x∈ℝ) abs(f_(n)(x))=0	f_n(x)=\frac{x}{1+nx^2} ;; \lim_{n\to\infty}\sup_{x\in\mathbb R}|f_n(x)|=0
+F	f_(n)(x)=((nx)/(1+n^(2)x^(2))) ; @lim(n,∞) @sup(x∈ℝ) abs(f_(n)(x))=0	f_n(x)=\frac{nx}{1+n^2x^2} ;; \lim_{n\to\infty}\sup_{x\in\mathbb R}|f_n(x)|=0
+T	f_(n)(x)=((nx)/(1+n^(2)x^(2))) ; @lim(n,∞) @sup(x∈ℝ) abs(f_(n)(x))=((1)/(2))	f_n(x)=\frac{nx}{1+n^2x^2} ;; \lim_{n\to\infty}\sup_{x\in\mathbb R}|f_n(x)|=\frac12
+T	f_(n)(x)=((x)/(n)) ; @forall(x) @lim(n,∞) f_(n)(x)=0	f_n(x)=\frac xn ;; \forall x\in\mathbb R\ \lim_{n\to\infty}f_n(x)=0
+T	f_(n)(x)=((x)/(n)) ; f_(n) は [0,1] で 0 に一様収束	f_n(x)=\frac xn ;; f_n\text{ は }[0,1]\text{ で }0\text{ に一様収束}
+F	f_(n)(x)=((x)/(n)) ; f_(n) は ℝ で 0 に一様収束	f_n(x)=\frac xn ;; f_n\text{ は }\mathbb R\text{ で }0\text{ に一様収束}
+T	f_(n) は f に一様収束 ⇒f_(n) は f に各点収束	f_n\rightrightarrows f\Rightarrow f_n\to f
+F	f_(n) は f に各点収束 ⇒f_(n) は f に一様収束	f_n\to f\Rightarrow f_n\rightrightarrows f
+T	f は一様連続 ⇒f は連続	f\text{ は一様連続}\Rightarrow f\text{ は連続}
+F	f は連続 ⇒f は一様連続	f\text{ は連続}\Rightarrow f\text{ は一様連続}
+T	f は微分可能 ⇒f は連続	f\text{ は微分可能}\Rightarrow f\text{ は連続}
+F	f は連続 ⇒f は微分可能	f\text{ は連続}\Rightarrow f\text{ は微分可能}
+T	@lim(x,a) f(x)=f(a)⇔ @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon}	\lim_{x\to a}f(x)=f(a)\Leftrightarrow\forall\varepsilon>0\ \exists\delta>0\ \forall x\ (|x-a|<\delta\Rightarrow|f(x)-f(a)|<\varepsilon)
+T	f(x)=x^(3) ; @exists(c∈(0,1)) ((f(1)-f(0))/(1-0))=f'(c)	f(x)=x^3 ;; \exists c\in(0,1)\ \frac{f(1)-f(0)}{1-0}=f'(c)
+T	f(x)=x^(3) ; @exists(c∈(a,b)) ((f(b)-f(a))/(b-a))=f'(c)	f(x)=x^3 ;; \exists c\in(a,b)\ \frac{f(b)-f(a)}{b-a}=f'(c)
+T	f(x)=x^(3)-x ; @exists(c∈(0,1)) f'(c)=0	f(x)=x^3-x ;; \exists c\in(0,1)\ f'(c)=0
+F	f(x)=x^(3)+x ; @exists(c∈(0,1)) f'(c)=0	f(x)=x^3+x ;; \exists c\in(0,1)\ f'(c)=0
+T	f(a)=f(b)⇒ @exists(c∈(a,b)) f'(c)=0	f(a)=f(b)\Rightarrow\exists c\in(a,b)\ f'(c)=0
+T	@exists(c∈(a,b)) f'(c)=((f(b)-f(a))/(b-a))	\exists c\in(a,b)\ f'(c)=\frac{f(b)-f(a)}{b-a}
+F	@exists(c∈(a,b)) f'(c)=((f(b)+f(a))/(b-a))	\exists c\in(a,b)\ f'(c)=\frac{f(b)+f(a)}{b-a}
+T	@exists(c∈(a,b)) ((f(b)-f(a))/(g(b)-g(a)))=((f'(c))/(g'(c)))	\exists c\in(a,b)\ \frac{f(b)-f(a)}{g(b)-g(a)}=\frac{f'(c)}{g'(c)}
+T	(fg)^((n))= @sum(k,0,n) nCr(n,k) f^((k))g^((n-k))	(fg)^{(n)}=\sum_{k=0}^n\binom nkf^{(k)}g^{(n-k)}
+F	(fg)^((n))= @sum(k,0,n) f^((k))g^((n-k))	(fg)^{(n)}=\sum_{k=0}^nf^{(k)}g^{(n-k)}
+T	(fg)'=f'g+fg'	(fg)'=f'g+fg'
+F	(fg)'=f'g'	(fg)'=f'g'
+T	(((f)/(g)))'=((f'g-fg')/(g^(2)))	\left(\frac fg\right)'=\frac{f'g-fg'}{g^2}
+F	(((f)/(g)))'=((f'g+fg')/(g^(2)))	\left(\frac fg\right)'=\frac{f'g+fg'}{g^2}
+T	@int(x,a,b)(f(x)g'(x)) = @evaldiff(f(x)g(x),a,b) - @int(x,a,b)(f'(x)g(x))	\int_a^bf(x)g'(x)dx=[f(x)g(x)]_a^b-\int_a^bf'(x)g(x)dx
+F	@int(x,a,b)(f(x)g'(x)) = @evaldiff(f(x)g(x),a,b) + @int(x,a,b)(f'(x)g(x))	\int_a^bf(x)g'(x)dx=[f(x)g(x)]_a^b+\int_a^bf'(x)g(x)dx
+T	@int(x)(f(x)g'(x)) =f(x)g(x)- @int(x)(f'(x)g(x))	\int f(x)g'(x)dx=f(x)g(x)-\int f'(x)g(x)dx
+F	@int(x)(f(x)g'(x)) =f(x)g(x)+ @int(x)(f'(x)g(x))	\int f(x)g'(x)dx=f(x)g(x)+\int f'(x)g(x)dx
+T	@int(x,a,b)(f(x)) = @int(t,{alpha},{beta})(f(g(t))g'(t)) (a=g( {alpha} ),b=g( {beta} ))	\int_a^bf(x)dx=\int_\alpha^\beta f(g(t))g'(t)dt\ (a=g(\alpha),b=g(\beta))
+T	@int(x,g( {alpha} ),g( {beta} ))(f(x)) = @int(t,{alpha},{beta})(f(g(t))g'(t))	\int_{g(\alpha)}^{g(\beta)}f(x)dx=\int_\alpha^\beta f(g(t))g'(t)dt
+F	@int(x,g( {alpha} ),g( {beta} ))(f(x)) = @int(t,{alpha},{beta})(f(g(t)))	\int_{g(\alpha)}^{g(\beta)}f(x)dx=\int_\alpha^\beta f(g(t))dt
+T	@int(x)(((f'(x))/(f(x)))) = log abs(f(x))+C	\int\frac{f'(x)}{f(x)}dx=\log|f(x)|+C
+F	@int(x)(((f'(x))/(f(x)))) =((1)/(f(x)))+C	\int\frac{f'(x)}{f(x)}dx=\frac1{f(x)}+C
+T	@int(x,1,∞)(((1)/(x^(p)))) <∞⇔p>1	\int_1^\infty\frac{dx}{x^p}<\infty\Leftrightarrow p>1
+F	@int(x,1,∞)(((1)/(x^(p)))) <∞⇔p>=1	\int_1^\infty\frac{dx}{x^p}<\infty\Leftrightarrow p\ge1
+T	@int(x,0,1)(((1)/(x^(p)))) <∞⇔p<1	\int_0^1\frac{dx}{x^p}<\infty\Leftrightarrow p<1
+T	@int(x,1,∞)(((1)/(x^(2)))) は収束	\int_1^\infty\frac1{x^2}dx\text{ は収束}
+F	@int(x,1,∞)(((1)/(x))) は収束	\int_1^\infty\frac1{x}dx\text{ は収束}
+T	@int(x,0,∞)(((sin x)/(x))) は条件収束	\int_0^\infty\frac{\sin x}xdx\text{ は条件収束}
+T	@int(x,0,∞)(e^(-x^(2))) =((sqrt(pi))/(2))	\int_0^\infty e^{-x^2}dx=\frac{\sqrt\pi}2
+T	f(x)=x^(2) ; pi @int(x,0,1)((f(x))^(2)) =((pi)/(5))	f(x)=x^2 ;; \pi\int_0^1\{f(x)\}^2dx=\frac\pi5
+F	f(x)=x^(2) ; pi @int(x,0,1)((f(x))^(2)) =((pi)/(3))	f(x)=x^2 ;; \pi\int_0^1\{f(x)\}^2dx=\frac\pi3
+T	pi @int(x,0,h)((((r)/(h))x)^(2)) =((1)/(3)) pi r^(2)h	\pi\int_0^h\left(\frac rhx\right)^2dx=\frac13\pi r^2h
+F	pi @int(x,0,h)((((r)/(h))x)^(2)) =((1)/(2)) pi r^(2)h	\pi\int_0^h\left(\frac rhx\right)^2dx=\frac12\pi r^2h
+T	f(x)=((e^(x)+e^(-x))/(2)) ; @int(x,0,1)(sqrt(1+(f'(x))^(2))) =((e-e^(-1))/(2))	f(x)=\frac{e^x+e^{-x}}2 ;; \int_0^1\sqrt{1+\{f'(x)\}^2}dx=\frac{e-e^{-1}}2
+T	@lim(n,∞) ((1)/(n)) @sum(k,1,n) f(((k)/(n)))= @int(x,0,1)(f(x))	\lim_{n\to\infty}\frac1n\sum_{k=1}^nf\left(\frac kn\right)=\int_0^1f(x)dx
+F	@lim(n,∞) @sum(k,1,n) f(((k)/(n)))= @int(x,0,1)(f(x))	\lim_{n\to\infty}\sum_{k=1}^nf\left(\frac kn\right)=\int_0^1f(x)dx
+T	@lim(n,∞) (((1)/(n+1))+((1)/(n+2))+…+((1)/(2n)))= log 2	\lim_{n\to\infty}\left(\frac1{n+1}+\frac1{n+2}+\cdots+\frac1{2n}\right)=\log2
+F	@lim(n,∞) (((1)/(n+1))+((1)/(n+2))+…+((1)/(2n)))=1	\lim_{n\to\infty}\left(\frac1{n+1}+\frac1{n+2}+\cdots+\frac1{2n}\right)=1
+T	@lim(n,∞) ((1)/(n^(k+1)))(1^(k)+2^(k)+…+n^(k))=((1)/(k+1))	\lim_{n\to\infty}\frac1{n^{k+1}}(1^k+2^k+\cdots+n^k)=\frac1{k+1}
+F	abs(a+b)>= abs(a)+ abs(b)	|a+b|\ge|a|+|b|
+T	abs(a+b)<= abs(a)+ abs(b)	|a+b|\le|a|+|b|
+T	abs(a)- abs(b)<= abs(a+b)<= abs(a)+ abs(b)	|a|-|b|\le|a+b|\le|a|+|b|
+F	abs(a)- abs(b)>= abs(a-b)	|a|-|b|\ge|a-b|
+T	((a+b)/(2))>= sqrt(ab)	\frac{a+b}2\ge\sqrt{ab}
+F	((a+b)/(2))<= sqrt(ab)	\frac{a+b}2\le\sqrt{ab}
+F	((a+b)/(2))>= sqrt(ab)+1	\frac{a+b}2\ge\sqrt{ab}+1
+T	(a^(2)+b^(2))(x^(2)+y^(2))>=(ax+by)^(2)	(a^2+b^2)(x^2+y^2)\ge(ax+by)^2
+F	(a^(2)+b^(2))(x^(2)+y^(2))<=(ax+by)^(2)	(a^2+b^2)(x^2+y^2)\le(ax+by)^2
+T	a>0,b>0 ; (a+b)(((1)/(a))+((1)/(b)))>=4	a>0,b>0 ;; (a+b)\left(\frac1a+\frac1b\right)\ge4
+F	a>0,b>0 ; (a+b)(((1)/(a))+((1)/(b)))>=5	a>0,b>0 ;; (a+b)\left(\frac1a+\frac1b\right)\ge5
+T	a>0 ; a+((1)/(a))>=2	a>0 ;; a+\frac1a\ge2
+F	a>0 ; a+((1)/(a))>=3	a>0 ;; a+\frac1a\ge3
+T	a>b>0 ; sqrt(a)- sqrt(b)< sqrt(a-b)	a>b>0 ;; \sqrt a-\sqrt b<\sqrt{a-b}
+F	a>b>0 ; sqrt(a)- sqrt(b)> sqrt(a-b)	a>b>0 ;; \sqrt a-\sqrt b>\sqrt{a-b}
+T	e^(x)>=1+x	e^x\ge1+x
+T	log x<=x-1,x>0	\log x\le x-1\ (x>0)
+T	sin x<x< tan x,0<x<((pi)/(2))	\sin x<x<\tan x\ \left(0<x<\frac\pi2\right)
+F	sin x<x< tan x,0<x< pi	\sin x<x<\tan x\ \left(0<x<\pi\right)
+T	((2)/(pi))x<= sin x,0<=x<=((pi)/(2))	\frac2\pi x\le\sin x\ \left(0\le x\le\frac\pi2\right)
+T	abs( @int(x,a,b)(f(x)) )<= @int(x,a,b)(abs(f(x)))	\left|\int_a^bf(x)dx\right|\le\int_a^b|f(x)|dx
+F	abs( @int(x,a,b)(f(x)) )>= @int(x,a,b)(abs(f(x)))	\left|\int_a^bf(x)dx\right|\ge\int_a^b|f(x)|dx
+T	( @int(x,a,b)(f(x)g(x)) )^(2)<= @int(x,a,b)(f(x)^(2)) @int(x,a,b)(g(x)^(2))	\left(\int_a^bf(x)g(x)dx\right)^2\le\int_a^bf(x)^2dx\int_a^bg(x)^2dx
+F	( @int(x,a,b)(f(x)g(x)) )^(2)>= @int(x,a,b)(f(x)^(2)) @int(x,a,b)(g(x)^(2))	\left(\int_a^bf(x)g(x)dx\right)^2\ge\int_a^bf(x)^2dx\int_a^bg(x)^2dx
+T	@diff(x) @int(t,a,x)(f(t)) =f(x)	\frac d{dx}\int_a^xf(t)dt=f(x)
+F	@diff(x) @int(t,a,x^(2))(f(t)) =f(x^(2))	\frac d{dx}\int_a^{x^2}f(t)dt=f(x^2)
+T	@diff(x) @int(t,a,x^(2))(f(t)) =2xf(x^(2))	\frac d{dx}\int_a^{x^2}f(t)dt=2xf(x^2)
+T	f'(x)= @lim(h,0) ((f(x+h)-f(x))/(h))	f'(x)=\lim_{h\to0}\frac{f(x+h)-f(x)}h
+T	f''(x)= @lim(h,0) ((f(x+h)-2f(x)+f(x-h))/(h^(2)))	f''(x)=\lim_{h\to0}\frac{f(x+h)-2f(x)+f(x-h)}{h^2}
+F	f'(x)= @lim(h,0) ((f(x+2h)-f(x))/(h))	f'(x)=\lim_{h\to0}\frac{f(x+2h)-f(x)}h
+T	@forall(n∈ℕ) ((n!)/(n^(n)))<=((1)/(n))	\forall n\in\mathbb N\ \frac{n!}{n^n}\le\frac1n
+T	@forall(n∈ℕ) (1+((1)/(n)))^(n)<e	\forall n\in\mathbb N\ \left(1+\frac1n\right)^n<e
+T	@forall(n∈ℕ) (1+((1)/(n)))^(n+1)>e	\forall n\in\mathbb N\ \left(1+\frac1n\right)^{n+1}>e
+T	@forall(n∈ℕ) (1+((1)/(n)))^(n)<=(1+((1)/(n+1)))^(n+1)	\forall n\in\mathbb N\ \left(1+\frac1n\right)^n\le\left(1+\frac1{n+1}\right)^{n+1}
+T	@forall(n∈ℕ) ((1)/(n+1))< log (1+((1)/(n)))	\forall n\in\mathbb N\ \frac1{n+1}<\log\left(1+\frac1n\right)
+T	@forall(n∈ℕ) log (n+1)< @sum(k,1,n) ((1)/(k))	\forall n\in\mathbb N\ \log(n+1)<\sum_{k=1}^n\frac1k
+T	@forall(n∈ℕ) @sum(k,1,n) ((1)/(k))<=1+ log n	\forall n\in\mathbb N\ \sum_{k=1}^n\frac1k\le1+\log n
+F	@forall(n∈ℕ) @sum(k,1,n) ((1)/(k))<= log n+((1)/(2))	\forall n\in\mathbb N\ \sum_{k=1}^n\frac1k\le\log n+\frac12
+T	@forall(n∈ℕ) 2 sqrt(n+1)-2< @sum(k,1,n) ((1)/(sqrt(k)))	\forall n\in\mathbb N\ 2\sqrt{n+1}-2<\sum_{k=1}^n\frac1{\sqrt k}
+T	@forall(n∈ℕ) @sum(k,1,n) ((1)/(sqrt(k)))<2 sqrt(n)	\forall n\in\mathbb N\ \sum_{k=1}^n\frac1{\sqrt k}<2\sqrt n
+F	@forall(n∈ℕ) @sum(k,1,n) ((1)/(sqrt(k)))< sqrt(n)	\forall n\in\mathbb N\ \sum_{k=1}^n\frac1{\sqrt k}<\sqrt n
+T	@forall(n∈ℕ) n!>=2^(n-1)	\forall n\in\mathbb N\ n!\ge2^{n-1}
+F	@forall(n∈ℕ) n!>=2^(n)	\forall n\in\mathbb N\ n!\ge2^n
+T	@forall(n∈ℕ) 2^(n)>n	\forall n\in\mathbb N\ 2^n>n
+F	@forall(n∈ℕ) 2^(n)>n^(2)	\forall n\in\mathbb N\ 2^n>n^2
+T	@forall(n∈ℕ) @forall(x∈[-1,∞)) (1+x)^(n)>=1+nx	\forall n\in\mathbb N\ (1+x)^n\ge1+nx\ (x\ge-1)
+T	@forall(x∈(-1,∞)) @forall(n∈(ℤ∩[1,∞))) (1+x)^(n)>=1+nx	(1+x)^n\ge1+nx\quad(x>-1,\ n=1,2,\cdots)
+F	@forall(x∈(-1,∞)) @forall(n∈(ℤ∩[1,∞))) (1+x)^(n)<=1+nx	(1+x)^n\le1+nx\quad(x>-1,\ n=1,2,\cdots)
+T	n!>=2^(n-1)	n!\ge2^{n-1}
+T	2^(n)>n	2^n>n
+F	2^(n)<n^(2)	2^n<n^2
+T	@forall(n∈(ℤ∩[1,∞))) n!>=2^(n-1)	n!\ge2^{n-1}\ (n=1,2,3,\dots)
+T	$a1=1 ; a_(n+1)=((1)/(2))a_(n)+1 ; a_(n)<2	a_{n+1}=\frac12a_n+1 ;; a_1=1 ;; a_n<2
+T	$a1=1 ; a_(n+1)=((1)/(2))a_(n)+1 ; @lim(n,∞) a_(n)=2	a_{n+1}=\frac12a_n+1 ;; a_1=1 ;; \lim_{n\to\infty}a_n=2
+F	$a1=1 ; a_(n+1)=((1)/(2))a_(n)+1 ; @lim(n,∞) a_(n)=1	a_{n+1}=\frac12a_n+1 ;; a_1=1 ;; \lim_{n\to\infty}a_n=1
+T	$a1=1 ; a_(n+1)=((1)/(2))a_(n)+1 ; @choicesup(n) a_(n)=2	a_{n+1}=\frac12a_n+1 ;; a_1=1 ;; \sup_{n}a_n=2
+T	$a1=1 ; a_(n+1)=((1)/(2))a_(n)+1 ; a_(n) は単調増加	a_{n+1}=\frac12a_n+1 ;; a_1=1 ;; a_n\text{ は単調増加}
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n) は単調増加	a_{n+1}=\sqrt{a_n+2} ;; a_1=1 ;; a_n\text{ は単調増加}
+F	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n) は単調減少	a_{n+1}=\sqrt{a_n+2} ;; a_1=1 ;; a_n\text{ は単調減少}
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n) は有界	a_{n+1}=\sqrt{a_n+2} ;; a_1=1 ;; a_n\text{ は有界}
+T	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n) は収束	a_{n+1}=\sqrt{a_n+2} ;; a_1=1 ;; a_n\text{ は収束}
+T	$a1=3 ; a_(n+1)= sqrt(a_(n)+2) ; a_(n+1)<a_(n)	a_1=3 ;; a_{n+1}=\sqrt{a_n+2} ;; a_{n+1}<a_n
+T	$a1=3 ; a_(n+1)= sqrt(a_(n)+2) ; @choiceinf(n) a_(n)=2	a_1=3 ;; a_{n+1}=\sqrt{a_n+2} ;; \inf_na_n=2
+F	$a1=3 ; a_(n+1)= sqrt(a_(n)+2) ; @choiceinf(n) a_(n)=1	a_1=3 ;; a_{n+1}=\sqrt{a_n+2} ;; \inf_na_n=1
+T	a_(n)=((1)/(n)) ; @sum(n,1,∞) a_(n)=∞	a_n=\frac1n ;; \sum_{n=1}^\infty a_n=\infty
+T	a_(n)=((1)/(n^(2))) ; @sum(n,1,∞) a_(n)<∞	a_n=\frac1{n^2} ;; \sum_{n=1}^\infty a_n<\infty
+T	a_(n)=(((-1)^(n))/(sqrt(n))) ; @sum(n,1,∞) a_(n) は収束	a_n=\frac{(-1)^n}{\sqrt n} ;; \sum_{n=1}^\infty a_n\text{ は収束}
+T	a_(n)=((n!)/(n^(n))) ; @lim(n,∞) ((a_(n+1))/(a_(n)))=((1)/(e))	a_n=\frac{n!}{n^n} ;; \lim_{n\to\infty}\frac{a_{n+1}}{a_n}=\frac1e
+T	a_(n)=((n!)/(n^(n))) ; @sum(n,1,∞) a_(n) は収束	a_n=\frac{n!}{n^n} ;; \sum_{n=1}^\infty a_n\text{ は収束}
+F	a_(n)=((n^(n))/(n!)) ; @sum(n,1,∞) a_(n) は収束	a_n=\frac{n^n}{n!} ;; \sum_{n=1}^\infty a_n\text{ は収束}
+T	@sum(n,1,∞) ((n)/(2^(n)))=2	\sum_{n=1}^\infty\frac{n}{2^n}=2
+T	@sum(n,1,∞) ((1)/(n(n+1)))=1	\sum_{n=1}^\infty\frac1{n(n+1)}=1
+F	@sum(n,1,∞) ((1)/(n(n+1)))=2	\sum_{n=1}^\infty\frac1{n(n+1)}=2
+T	@sum(n,2,∞) ((1)/(n log n))=∞	\sum_{n=2}^\infty\frac1{n\log n}=\infty
+T	@sum(n,2,∞) ((1)/(n( log n)^(2)))<∞	\sum_{n=2}^\infty\frac1{n(\log n)^2}<\infty
+T	@sum(n,1,∞) ((sin n)/(n^(2))) は絶対収束	\sum_{n=1}^\infty\frac{\sin n}{n^2}\text{ は絶対収束}
+T	@sum(n,1,∞) ((sin n)/(n)) は収束	\sum_{n=1}^\infty\frac{\sin n}{n}\text{ は収束}
+T	((pi)/(4))=1-((1)/(3))+((1)/(5))-((1)/(7))+…	\frac\pi4=1-\frac13+\frac15-\frac17+\cdots
+F	((pi)/(4))=1-((1)/(2))+((1)/(3))-((1)/(4))+…	\frac\pi4=1-\frac12+\frac13-\frac14+\cdots
+T	log 2=1-((1)/(2))+((1)/(3))-((1)/(4))+…	\log2=1-\frac12+\frac13-\frac14+\cdots
+T	e=1+1+((1)/(2!))+((1)/(3!))+…	e=1+1+\frac1{2!}+\frac1{3!}+\cdots
+T	((pi ^(2))/(6))=1+((1)/(2^(2)))+((1)/(3^(2)))+…	\frac{\pi^2}6=1+\frac1{2^2}+\frac1{3^2}+\cdots
+T	0.999…=1	0.999\cdots=1
+T	1+((1)/(2))+((1)/(4))+…=2	1+\frac12+\frac14+\cdots=2
+T	1+r+r^(2)+…=((1)/(1-r)), abs(r)<1	1+r+r^2+\cdots=\frac1{1-r}\ (|r|<1)
+F	1+r+r^(2)+…=((1)/(1-r)), abs(r)<=1	1+r+r^2+\cdots=\frac1{1-r}\ (|r|\le1)
+F	1+r+r^(2)+…=((1)/(1+r)), abs(r)<1	1+r+r^2+\cdots=\frac1{1+r}\ (|r|<1)
+T	1+r+r^(2)+…+r^(n-1)=((1-r^(n))/(1-r)),r≠1	1+r+r^2+\cdots+r^{n-1}=\frac{1-r^n}{1-r}\ (r\ne1)
+F	1+r+r^(2)+…+r^(n)=((1-r^(n))/(1-r)),r≠1	1+r+r^2+\cdots+r^n=\frac{1-r^n}{1-r}\ (r\ne1)
+T	a+ar+ar^(2)+…=((a)/(1-r)), abs(r)<1	a+ar+ar^2+\cdots=\frac a{1-r}\ (|r|<1)
+T	((1)/((1-x)^(2)))=1+2x+3x^(2)+…, abs(x)<1	\frac1{(1-x)^2}=1+2x+3x^2+\cdots\ (|x|<1)
+T	((1)/(1+x^(2)))=1-x^(2)+x^(4)-x^(6)+…, abs(x)<1	\frac1{1+x^2}=1-x^2+x^4-x^6+\cdots\ (|x|<1)
+T	arctan x=x-((x^(3))/(3))+((x^(5))/(5))-…, abs(x)<=1	\arctan x=x-\frac{x^3}3+\frac{x^5}5-\cdots\ (|x|\le1)
+F	arctan x=x-((x^(3))/(3!))+((x^(5))/(5!))-…, abs(x)<=1	\arctan x=x-\frac{x^3}{3!}+\frac{x^5}{5!}-\cdots\ (|x|\le1)
+T	cos x=1-((x^(2))/(2!))+((x^(4))/(4!))-…	\cos x=1-\frac{x^2}{2!}+\frac{x^4}{4!}-\cdots
+F	cos x=1+((x^(2))/(2!))+((x^(4))/(4!))+…	\cos x=1+\frac{x^2}{2!}+\frac{x^4}{4!}+\cdots
+T	@sum(n,0,∞) x^(n)=((1)/(1-x)),-1<x<1	\sum_{n=0}^\infty x^n=\frac1{1-x}\ (-1<x<1)
+F	@sum(n,0,∞) x^(n)=((1)/(1-x)),-1<=x<1	\sum_{n=0}^\infty x^n=\frac1{1-x}\ (-1\le x<1)
+T	@sum(n,1,∞) ((x^(n))/(n))=- log (1-x),-1<=x<1	\sum_{n=1}^\infty\frac{x^n}n=-\log(1-x)\ (-1\le x<1)
+T	e^(x)= @sum(n,0,∞) ((x^(n))/(n!))	e^x=\sum_{n=0}^\infty\frac{x^n}{n!}
+F	e^(x)= @sum(n,1,∞) ((x^(n))/(n!))	e^x=\sum_{n=1}^\infty\frac{x^n}{n!}
+T	@sum(n,0,∞) ((x^(n))/(n!)) の収束半径 =∞	\sum_{n=0}^\infty\frac{x^n}{n!}\text{ の収束半径}=\infty
+T	@sum(n,1,∞) ((x^(n))/(n)) の収束半径は 1	\sum_{n=1}^\infty\frac{x^n}{n}\text{ の収束半径は }1
+F	@sum(n,1,∞) ((x^(n))/(2^(n))) の収束半径は 1	\sum_{n=1}^\infty\frac{x^n}{2^n}\text{ の収束半径は }1
+T	@toward(x,0)cos x=1-((x^(2))/(2))+O(x^(4))	\cos x=1-\frac{x^2}2+O(x^4)\ (x\to0)
+T	@toward(x,0)e^(x)=1+x+O(x^(2))	e^x=1+x+O(x^2)\ (x\to0)
+F	@toward(x,0)e^(x)=1+x+o(x^(2))	e^x=1+x+o(x^2)\ (x\to0)
+T	@toward(x,0)log (1+x)=x+O(x^(2))	\log(1+x)=x+O(x^2)\ (x\to0)
+T	@sum(k,1,n) ((1)/(k))∼ log n	\sum_{k=1}^n\frac1k\sim\log n
+T	@sum(k,1,n) ((1)/(k))= log n+O(1)	\sum_{k=1}^n\frac1k=\log n+O(1)
+F	@sum(k,1,n) ((1)/(k))= log n+o(1)	\sum_{k=1}^n\frac1k=\log n+o(1)
+T	@toward(x,0)o(x)+o(x)=o(x)	o(x)+o(x)=o(x)\ (x\to0)
+T	@ll((log n),(n))	\log n\ll n
+T	@sum(k,1,n) k∼((n^(2))/(2))	\sum_{k=1}^nk\sim\frac{n^2}2
+T	sin ((1)/(n))∼((1)/(n))	\sin\frac1n\sim\frac1n
+F	sin ((1)/(n))∼((2)/(n))	\sin\frac1n\sim\frac2n
+T	sqrt(n+1)- sqrt(n)∼((1)/(2 sqrt(n)))	\sqrt{n+1}-\sqrt n\sim\frac1{2\sqrt n}
+T	f(x)=x^(2) ; f は [0,1] で一様連続	f(x)=x^2 ;; f\text{ は }[0,1]\text{ で一様連続}
+F	f(x)=x^(2) ; f は ℝ で一様連続	f(x)=x^2 ;; f\text{ は }\mathbb R\text{ で一様連続}
+T	f(x)= abs(x) ; f はリプシッツ連続	f(x)=|x| ;; f\text{ はリプシッツ連続}
+F	f(x)= sqrt(x) ; f は [0,1] でリプシッツ連続	f(x)=\sqrt x ;; f\text{ は }[0,1]\text{ でリプシッツ連続}
+T	f(x)= sqrt(x) ; f は [0,1] で一様連続	f(x)=\sqrt x ;; f\text{ は }[0,1]\text{ で一様連続}
+T	f(x)= sin x ; abs(f(x)-f(y))<= abs(x-y)	f(x)=\sin x ;; |f(x)-f(y)|\le|x-y|
+T	abs( sin x- sin y)<= abs(x-y)	|\sin x-\sin y|\le|x-y|
+T	@forall(x) @forall(y) abs( cos x- cos y)<= abs(x-y)	\forall x,y\in\mathbb R\ |\cos x-\cos y|\le|x-y|
+F	f(x)= sin ((1)/(x)) ; @lim(x,0) f(x)=0	f(x)=\sin\frac1x ;; \lim_{x\to0}f(x)=0
+T	f(x)=x sin ((1)/(x)) ; @lim(x,0) f(x)=0	f(x)=x\sin\frac1x ;; \lim_{x\to0}f(x)=0
+T	f_(n)(x)=((sin nx)/(sqrt(n))) ; @unif((f_(n)),(0))	f_n(x)=\frac{\sin nx}{\sqrt n} ;; f_n\rightrightarrows0
+T	f_(n)(x)=x^(n) ; @forall({varepsilon}∈(0,∞)) @forall(x∈[0,1)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(f_(n)(x)-0)< {varepsilon}	f_n(x)=x^n ;; \forall\varepsilon>0\ \forall x\in[0,1)\ \exists N\in\mathbb N\ \forall n\ge N\ |f_n(x)-0|<\varepsilon
+T	f_(n)(x)=x^(n) ; @exists({varepsilon}∈(0,∞)) @forall(N∈ℤ) @exists(n∈ℤ∩[N,∞)) @exists(x∈[0,1)) abs(f_(n)(x))>= {varepsilon}	f_n(x)=x^n ;; \exists\varepsilon>0\ \forall N\ \exists n\ge N\ \exists x\in[0,1)\ |f_n(x)|\ge\varepsilon
+F	f_(n)(x)=x^(n) ; @lim(n,∞) @sup(x∈[0,1)) abs(f_(n)(x))=0	f_n(x)=x^n ;; \lim_{n\to\infty}\sup_{x\in[0,1)}|f_n(x)|=0
+T	f_(n)(x)=nx(1-x)^(n) ; @lim(n,∞) @max(x,0,1) f_(n)(x)=((1)/(e))	f_n(x)=nx(1-x)^n ;; \lim_{n\to\infty}\sup_{x\in[0,1]}f_n(x)=\frac1e
+T	f_(n)(x)=nxe^(-nx^(2)) ; @lim(n,∞) @int(x,0,1)(f_(n)(x)) =((1)/(2))	f_n(x)=nxe^{-nx^2} ;; \lim_{n\to\infty}\int_0^1f_n(x)dx=\frac12
+T	@lim(n,∞) @int(x,0,1)(x^(n)) = @int(x,0,1)(@lim(n,∞) x^(n))	\lim_{n\to\infty}\int_0^1x^ndx=\int_0^1\lim_{n\to\infty}x^ndx
+T	@int(x,a,b)(f(x)) =- @int(x,b,a)(f(x))	\int_a^bf(x)dx=-\int_b^af(x)dx
+T	@int(x,a,b)(f(x)) = @int(x,a,b)(f(a+b-x))	\int_a^bf(x)dx=\int_a^bf(a+b-x)dx
+F	@int(x,a,b)(f(x)) = @int(x,a,b)(f(a+b+x))	\int_a^bf(x)dx=\int_a^bf(a+b+x)dx
+T	@int(x,-a,a)(f(x)) = @int(x,0,a)((f(x)+f(-x)))	\int_{-a}^af(x)dx=\int_0^a\{f(x)+f(-x)\}dx
+T	@int(x,0,a)(f(x)) = @int(x,0,a)(f(a-x))	\int_0^af(x)dx=\int_0^af(a-x)dx
+T	@int(x,0,((pi)/(2)))(f( sin x)) = @int(x,0,((pi)/(2)))(f( cos x))	\int_0^{\frac\pi2}f(\sin x)dx=\int_0^{\frac\pi2}f(\cos x)dx
+T	@int(x,0,pi)(xf( sin x)) =((pi)/(2)) @int(x,0,pi)(f( sin x))	\int_0^\pi xf(\sin x)dx=\frac\pi2\int_0^\pi f(\sin x)dx
+F	@int(x,0,pi)(xf( sin x)) = pi @int(x,0,pi)(f( sin x))	\int_0^\pi xf(\sin x)dx=\pi\int_0^\pi f(\sin x)dx
+T	@int(x)(f(ax+b)) =((1)/(a))F(ax+b)+C	\int f(ax+b)dx=\frac1aF(ax+b)+C
+T	F'(x)=f(x) ; @int(x)(f(ax+b)) =((1)/(a))F(ax+b)+C	F'(x)=f(x) ;; \int f(ax+b)dx=\frac1aF(ax+b)+C
+F	F'(x)=f(x) ; @int(x)(f(ax+b)) =F(ax+b)+C	F'(x)=f(x) ;; \int f(ax+b)dx=F(ax+b)+C
+T	F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(b)-F(a)	F'(x)=f(x) ;; \int_a^bf(x)dx=F(b)-F(a)
+F	F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(a)-F(b)	F'(x)=f(x) ;; \int_a^bf(x)dx=F(a)-F(b)
+T	@int(x)((f(x))^(n)f'(x)) =(((f(x))^(n+1))/(n+1))+C	\int\{f(x)\}^nf'(x)dx=\frac{\{f(x)\}^{n+1}}{n+1}+C
+T	@int(x,{alpha},{beta})((x- {alpha} )(x- {beta} )) =-((1)/(6))( {beta} - {alpha} )^(3)	\int_\alpha^\beta(x-\alpha)(x-\beta)dx=-\frac16(\beta-\alpha)^3
+F	@int(x,{alpha},{beta})((x- {alpha} )(x- {beta} )) =((1)/(6))( {beta} - {alpha} )^(3)	\int_\alpha^\beta(x-\alpha)(x-\beta)dx=\frac16(\beta-\alpha)^3
+T	@int(x,{alpha},{beta})((x- {alpha} )^(2)(x- {beta} )) =-((1)/(12))( {beta} - {alpha} )^(4)	\int_\alpha^\beta(x-\alpha)^2(x-\beta)dx=-\frac1{12}(\beta-\alpha)^4
+F	@int(x,0,∞)(x^(n)e^(-x)) =(n+1)!	\int_0^\infty x^ne^{-x}dx=(n+1)!
+T	@int(x,0,1)(x^(m)(1-x)^(n)) =((m!n!)/((m+n+1)!))	\int_0^1x^m(1-x)^ndx=\frac{m!n!}{(m+n+1)!}
+F	@int(x,0,1)(x^(m)(1-x)^(n)) =((m!n!)/((m+n)!))	\int_0^1x^m(1-x)^ndx=\frac{m!n!}{(m+n)!}
+T	@int(x,0,1)(((1)/(sqrt(x)))) =2	\int_0^1\frac{dx}{\sqrt x}=2
+T	@int(x,0,1)(log x) =-1	\int_0^1\log xdx=-1
+F	@int(x,-1,1)(((1)/(x^(2)))) =-2	\int_{-1}^1\frac{dx}{x^2}=-2
+F	@int(x,-1,1)(((1)/(x))) =0	\int_{-1}^1\frac{dx}{x}=0
+T	@int(x,0,2 pi)(abs( sin x)) =4	\int_0^{2\pi}|\sin x|dx=4
+T	(f∘g)'(x)=f'(g(x))g'(x)	(f\circ g)'(x)=f'(g(x))g'(x)
+F	(f∘g)'(x)=f'(x)g'(x)	(f\circ g)'(x)=f'(x)g'(x)
+T	(f(g(x)))'=f'(g(x))g'(x)	\{f(g(x))\}'=f'(g(x))g'(x)
+T	(f^(-1))'(x)=((1)/(f'(f^(-1)(x))))	(f^{-1})'(x)=\frac1{f'(f^{-1}(x))}
+F	(f^(-1))'(x)=((1)/(f'(x)))	(f^{-1})'(x)=\frac1{f'(x)}
+T	@diff(x) y =((1)/(@diff(y) x))	\frac{dy}{dx}=\frac{1}{\frac{dx}{dy}}
+T	(x^({alpha}))'= {alpha} x^({alpha} -1)	(x^\alpha)'=\alpha x^{\alpha-1}
+F	(x^({alpha}))'= {alpha} x^({alpha})	(x^\alpha)'=\alpha x^{\alpha}
+T	(a^(x))'=a^(x) log a	(a^x)'=a^x\log a
+F	(a^(x))'=xa^(x-1)	(a^x)'=xa^{x-1}
+T	( log f(x))'=((f'(x))/(f(x)))	\{\log f(x)\}'=\frac{f'(x)}{f(x)}
+T	(uvw)'=u'vw+uv'w+uvw'	(uvw)'=u'vw+uv'w+uvw'
+F	(uvw)'=u'v'w+uv'w'+u'vw'	(uvw)'=u'v'w+uv'w'+u'vw'
+T	(cf)'=cf'	(cf)'=cf'
+T	(f+g)'=f'+g'	(f+g)'=f'+g'
+T	(fg)''=f''g+2f'g'+fg''	(fg)''=f''g+2f'g'+fg''
+F	(fg)''=f''g+f'g'+fg''	(fg)''=f''g+f'g'+fg''
+T	(fg)'''=f'''g+3f''g'+3f'g''+fg'''	(fg)'''=f'''g+3f''g'+3f'g''+fg'''
+T	@diff(x,n) (fg)= @sum(k,0,n) nCr(n,k) f^((k))g^((n-k))	\frac{d^n}{dx^n}(fg)=\sum_{k=0}^n\binom nkf^{(k)}g^{(n-k)}
+T	@diff(x,n) ( sin x)= sin (x+((n pi)/(2)))	(\sin x)^{(n)}=\sin\left(x+\frac{n\pi}2\right)
+F	@diff(x,n) ( sin x)= sin (x+n pi )	(\sin x)^{(n)}=\sin\left(x+n\pi\right)
+T	f(x)=x^(2)e^(x) ; f^((n))(x)=(x^(2)+2nx+n(n-1))e^(x)	f(x)=x^2e^x ;; f^{(n)}(x)=(x^2+2nx+n(n-1))e^x
+F	f(x)=x^(2)e^(x) ; f^((n))(x)=(x^(2)+nx+n(n-1))e^(x)	f(x)=x^2e^x ;; f^{(n)}(x)=(x^2+nx+n(n-1))e^x
+T	@lim(h,0) ((f(a+h)-f(a-h))/(2h))=f'(a)	\lim_{h\to0}\frac{f(a+h)-f(a-h)}{2h}=f'(a)
+F	@lim(h,0) ((f(a+h)-f(a-h))/(h))=f'(a)	\lim_{h\to0}\frac{f(a+h)-f(a-h)}{h}=f'(a)
+T	@lim(x,a) ((f(x)-f(a))/(x-a))=f'(a)	\lim_{x\to a}\frac{f(x)-f(a)}{x-a}=f'(a)
+T	@lim(x,a) ((xf(a)-af(x))/(x-a))=f(a)-af'(a)	\lim_{x\to a}\frac{xf(a)-af(x)}{x-a}=f(a)-af'(a)
+F	@lim(x,a) ((xf(a)-af(x))/(x-a))=f(a)+af'(a)	\lim_{x\to a}\frac{xf(a)-af(x)}{x-a}=f(a)+af'(a)
+T	@lim(h,0) ((f(a+3h)-f(a))/(h))=3f'(a)	\lim_{h\to0}\frac{f(a+3h)-f(a)}{h}=3f'(a)
+T	@toward(h,0)f(a+h)=f(a)+hf'(a)+o(h)	f(a+h)=f(a)+hf'(a)+o(h)\ (h\to0)
+F	@toward(h,0)f(a+h)=f(a)+2hf'(a)+o(h)	f(a+h)=f(a)+2hf'(a)+o(h)\ (h\to0)
+T	@toward(h,0)f(a+h)=f(a)+hf'(a)+((h^(2))/(2))f''(a)+o(h^(2))	f(a+h)=f(a)+hf'(a)+\frac{h^2}2f''(a)+o(h^2)\ (h\to0)
+T	@lim(n,∞) ((1)/(n)) @sum(k,0,n-1) f(((k)/(n)))= @int(x,0,1)(f(x))	\lim_{n\to\infty}\frac1n\sum_{k=0}^{n-1}f\left(\frac kn\right)=\int_0^1f(x)dx
+T	@lim(n,∞) ((b-a)/(n)) @sum(k,1,n) f(a+((b-a)/(n))k)= @int(x,a,b)(f(x))	\lim_{n\to\infty}\frac{b-a}n\sum_{k=1}^nf\left(a+\frac{b-a}nk\right)=\int_a^bf(x)dx
+F	@lim(n,∞) ((1)/(n)) @sum(k,1,n) f(a+((b-a)/(n))k)= @int(x,a,b)(f(x))	\lim_{n\to\infty}\frac{1}n\sum_{k=1}^nf\left(a+\frac{b-a}nk\right)=\int_a^bf(x)dx
+T	@lim(n,∞) ((1)/(n)) @sum(k,1,2n) f(((k)/(n)))= @int(x,0,2)(f(x))	\lim_{n\to\infty}\frac1n\sum_{k=1}^{2n}f\left(\frac kn\right)=\int_0^2f(x)dx
+T	@lim(n,∞) ((1)/(n)) @sum(k,1,n) sqrt(((k)/(n)))=((2)/(3))	\lim_{n\to\infty}\frac1n\sum_{k=1}^n\sqrt{\frac kn}=\frac23
+T	@lim(n,∞) @sum(k,1,n) ((1)/(n+k))= log 2	\lim_{n\to\infty}\sum_{k=1}^n\frac1{n+k}=\log2
+F	@lim(n,∞) @sum(k,1,n) ((1)/(n+k))=0	\lim_{n\to\infty}\sum_{k=1}^n\frac1{n+k}=0
+T	@lim(n,∞) @sum(k,1,n) ((n)/(n^(2)+k^(2)))=((pi)/(4))	\lim_{n\to\infty}\sum_{k=1}^n\frac n{n^2+k^2}=\frac\pi4
+T	@lim(n,∞) (((1)/(n^(2)))+((2)/(n^(2)))+…+((n)/(n^(2))))=((1)/(2))	\lim_{n\to\infty}\left(\frac{1}{n^2}+\frac2{n^2}+\cdots+\frac n{n^2}\right)=\frac12
+F	@lim(n,∞) (((1)/(n^(2)))+((2)/(n^(2)))+…+((n)/(n^(2))))=0	\lim_{n\to\infty}\left(\frac{1}{n^2}+\frac2{n^2}+\cdots+\frac n{n^2}\right)=0
+T	@lim(n,∞) ((1^(2)+2^(2)+…+n^(2))/(n^(3)))=((1)/(3))	\lim_{n\to\infty}\frac{1^2+2^2+\cdots+n^2}{n^3}=\frac13
+T	@lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} ⇒ @lim(n,∞) (a_(n)b_(n))= {alpha} {beta}	a_n\to\alpha,\ b_n\to\beta\Rightarrow a_nb_n\to\alpha\beta
+F	@lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} ⇒ @lim(n,∞) (a_(n)b_(n))= {alpha} + {beta}	a_n\to\alpha,\ b_n\to\beta\Rightarrow a_nb_n\to\alpha+\beta
+T	@lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} , {beta} ≠0⇒ @lim(n,∞) (((a_(n))/(b_(n))))=(({alpha})/({beta}))	a_n\to\alpha,\ b_n\to\beta,\ \beta\ne0\Rightarrow\frac{a_n}{b_n}\to\frac\alpha\beta
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) ( abs(a_(n)))= abs( {alpha} )	a_n\to\alpha\Rightarrow|a_n|\to|\alpha|
+F	@lim(n,∞) ( abs(a_(n)))= abs( {alpha} )⇒ @lim(n,∞) (a_(n))= {alpha}	|a_n|\to|\alpha|\Rightarrow a_n\to\alpha
+T	@lim(n,∞) ( abs(a_(n)))=0⇒ @lim(n,∞) (a_(n))=0	|a_n|\to0\Rightarrow a_n\to0
+T	@lim(n,∞) (a_(n))=0⇔ @lim(n,∞) ( abs(a_(n)))=0	a_n\to0\Leftrightarrow|a_n|\to0
+F	@lim(n,∞) (a_(n))=1⇔ @lim(n,∞) ( abs(a_(n)))=1	a_n\to1\Leftrightarrow|a_n|\to1
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) (a_(n+1)-a_(n))=0	a_n\to\alpha\Rightarrow a_{n+1}-a_n\to0
+F	@lim(n,∞) (a_(n+1)-a_(n))=0⇒ @lim(n,∞) (a_(n))= {alpha}	a_{n+1}-a_n\to0\Rightarrow a_n\to\alpha
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) (a_(2n))= {alpha}	a_n\to\alpha\Rightarrow a_{2n}\to\alpha
+T	@lim(n,∞) (a_(n))=∞⇒ @lim(n,∞) (((1)/(a_(n))))=0	a_n\to\infty\Rightarrow\frac1{a_n}\to0
+F	@lim(n,∞) (a_(n))=0⇒ @lim(n,∞) (((1)/(a_(n))))=∞	a_n\to0\Rightarrow\frac1{a_n}\to\infty
+T	@lim(n,∞) (a_(n))=∞, a_(n)<=b_(n)⇒ @lim(n,∞) (b_(n))=∞	a_n\to\infty,\ a_n\le b_n\Rightarrow b_n\to\infty
+F	@lim(n,∞) (a_(n))=∞, @lim(n,∞) (b_(n))=∞⇒ @lim(n,∞) (a_(n)-b_(n))=0	a_n\to\infty,\ b_n\to\infty\Rightarrow a_n-b_n\to0
+F	@lim(n,∞) (a_(n))=∞, @lim(n,∞) (b_(n))=0⇒ @lim(n,∞) (a_(n)b_(n))=0	a_n\to\infty,\ b_n\to0\Rightarrow a_nb_n\to0
+T	a_(n) は有界 , @lim(n,∞) (b_(n))=0⇒ @lim(n,∞) (a_(n)b_(n))=0	a_n\text{ は有界},\ b_n\to0\Rightarrow a_nb_n\to0
+F	a_(n) は有界 ⇒a_(n) は収束	a_n\text{ は有界}\Rightarrow a_n\text{ は収束}
+T	a_(n) は収束 ⇒a_(n) は有界	a_n\text{ は収束}\Rightarrow a_n\text{ は有界}
+T	a_(n) は単調増加 , a_(n) は上に有界 ⇒a_(n) は収束	a_n\text{ は単調増加},\ a_n\text{ は上に有界}\Rightarrow a_n\text{ は収束}
+F	a_(n) は単調増加 ⇒a_(n) は収束	a_n\text{ は単調増加}\Rightarrow a_n\text{ は収束}
+T	a_(n)<=a_(n+1)<=M⇒a_(n) は収束	a_n\le a_{n+1}\le M\Rightarrow a_n\text{ は収束}
+T	@lim(n,∞) (x_(n))= {alpha} ⇒ @lim(n,∞) (((x_1+x_2+…+x_(n))/(n)))= {alpha}	x_n\to\alpha\Rightarrow\frac{x_1+x_2+\cdots+x_n}n\to\alpha
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) ((1)/(n)) @sum(k,1,n) a_(k)= {alpha}	a_n\to\alpha\Rightarrow\lim_{n\to\infty}\frac1n\sum_{k=1}^na_k=\alpha
+F	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) @sum(k,1,n) a_(k)= {alpha}	a_n\to\alpha\Rightarrow\lim_{n\to\infty}\sum_{k=1}^na_k=\alpha
+T	@sum(n,1,∞) a_(n)=A, @sum(n,1,∞) b_(n)=B⇒ @sum(n,1,∞) (a_(n)+b_(n))=A+B	\sum_{n=1}^\infty a_n=A,\ \sum_{n=1}^\infty b_n=B\Rightarrow\sum_{n=1}^\infty(a_n+b_n)=A+B
+F	@sum(n,1,∞) a_(n)=A, @sum(n,1,∞) b_(n)=B⇒ @sum(n,1,∞) a_(n)b_(n)=AB	\sum_{n=1}^\infty a_n=A,\ \sum_{n=1}^\infty b_n=B\Rightarrow\sum_{n=1}^\infty a_nb_n=AB
+T	@sum(n,1,∞) (a_(n)+b_(n))= @sum(n,1,∞) a_(n)+ @sum(n,1,∞) b_(n)	\sum_{n=1}^\infty(a_n+b_n)=\sum_{n=1}^\infty a_n+\sum_{n=1}^\infty b_n
+T	@sum(n,1,∞) ca_(n)=c @sum(n,1,∞) a_(n)	\sum_{n=1}^\infty ca_n=c\sum_{n=1}^\infty a_n
+F	@sum(n,1,∞) a_(n)b_(n)= @sum(n,1,∞) a_(n) @sum(n,1,∞) b_(n)	\sum_{n=1}^\infty a_nb_n=\sum_{n=1}^\infty a_n\sum_{n=1}^\infty b_n
+T	@sum(n,1,∞) abs(a_(n))<∞⇒ @sum(n,1,∞) a_(n)^(2)<∞	\sum|a_n|<\infty\Rightarrow\sum a_n^2<\infty
+F	@sum(n,1,∞) a_(n)^(2)<∞⇒ @sum(n,1,∞) abs(a_(n))<∞	\sum a_n^2<\infty\Rightarrow\sum|a_n|<\infty
+F	@sum(n,1,∞) a_(n)<∞⇒ @sum(n,1,∞) a_(n)^(2)<∞	\sum a_n<\infty\Rightarrow\sum a_n^2<\infty
+T	@sum(n,1,∞) a_(n)^(2)<∞, @sum(n,1,∞) b_(n)^(2)<∞⇒ @sum(n,1,∞) abs(a_(n)b_(n))<∞	\sum a_n^2<\infty,\ \sum b_n^2<\infty\Rightarrow\sum|a_nb_n|<\infty
+T	@sum(n,1,∞) a_(n)^(2)<∞⇒ @sum(n,1,∞) ((abs(a_(n)))/(n))<∞	\sum a_n^2<\infty\Rightarrow\sum\frac{|a_n|}n<\infty
+T	@sum(n,1,∞) abs(a_(n))<∞, b_(n) は有界 ⇒ @sum(n,1,∞) a_(n)b_(n) は収束	\sum|a_n|<\infty,\ b_n\text{ は有界}\Rightarrow\sum a_nb_n\text{ は収束}
+F	@sum(n,1,∞) a_(n) は収束 , @lim(n,∞) (b_(n))=0⇒ @sum(n,1,∞) a_(n)b_(n) は収束	\sum a_n\text{ は収束},\ b_n\to0\Rightarrow\sum a_nb_n\text{ は収束}
+T	a_(n)>=a_(n+1), @lim(n,∞) (a_(n))=0⇒ @sum(n,1,∞) (-1)^(n)a_(n) は収束	a_n\ge a_{n+1},\ a_n\to0\Rightarrow\sum_{n=1}^\infty(-1)^na_n\text{ は収束}
+F	@lim(n,∞) (a_(n))=0⇒ @sum(n,1,∞) (-1)^(n)a_(n) は収束	a_n\to0\Rightarrow\sum_{n=1}^\infty(-1)^na_n\text{ は収束}
+T	a_(n)>0, @lim(n,∞) ((a_(n+1))/(a_(n)))=r, r<1⇒ @sum(n,1,∞) a_(n) は収束	a_n>0,\ \lim_{n\to\infty}\frac{a_{n+1}}{a_n}=r,\ r<1\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	@lim(n,∞) abs(((a_(n+1))/(a_(n))))>1⇒ @sum(n,1,∞) a_(n) は発散	\lim_{n\to\infty}\left|\frac{a_{n+1}}{a_n}\right|>1\Rightarrow\sum_{n=1}^\infty a_n\text{ は発散}
+T	¬( @lim(n,∞) a_(n)=0)⇒ @sum(n,1,∞) a_(n) は発散	a_n\not\to0\Rightarrow\sum a_n\text{ は発散}
+T	@lim(n,∞) a_(n)≠0⇒ @sum(n,1,∞) a_(n) は発散	\lim_{n\to\infty}a_n\ne0\Rightarrow\sum_{n=1}^\infty a_n\text{ は発散}
+T	@liminf(n,∞) (-a_(n))=- @limsup(n,∞) a_(n)	\liminf_{n\to\infty}(-a_n)=-\limsup_{n\to\infty}a_n
+T	@liminf(n,∞) a_(n)+ @liminf(n,∞) b_(n)<= @liminf(n,∞) (a_(n)+b_(n))	\liminf_{n\to\infty}a_n+\liminf_{n\to\infty}b_n\le\liminf_{n\to\infty}(a_n+b_n)
+F	@liminf(n,∞) a_(n)+ @liminf(n,∞) b_(n)>= @liminf(n,∞) (a_(n)+b_(n))	\liminf_{n\to\infty}a_n+\liminf_{n\to\infty}b_n\ge\liminf_{n\to\infty}(a_n+b_n)
+F	@limsup(n,∞) a_(n)b_(n)= @limsup(n,∞) a_(n) @limsup(n,∞) b_(n)	\limsup_{n\to\infty}a_nb_n=\limsup_{n\to\infty}a_n\limsup_{n\to\infty}b_n
+T	@lim(n,∞) (a_(n)+b_(n))= @lim(n,∞) a_(n)+ @lim(n,∞) b_(n)	\lim_{n\to\infty}(a_n+b_n)=\lim_{n\to\infty}a_n+\lim_{n\to\infty}b_n
+T	@lim(n,∞) a_(n)b_(n)= @lim(n,∞) a_(n) @lim(n,∞) b_(n)	\lim_{n\to\infty}a_nb_n=\lim_{n\to\infty}a_n\lim_{n\to\infty}b_n
+F	@lim(n,∞) a_(n)b_(n)= @lim(n,∞) a_(n)+ @lim(n,∞) b_(n)	\lim_{n\to\infty}a_nb_n=\lim_{n\to\infty}a_n+\lim_{n\to\infty}b_n
+T	@tends((a_(n)),({alpha})) ; @tends((b_(n)),({beta})) ; @tends((2a_(n)-3b_(n)),(2 {alpha} -3 {beta}))	a_n\to\alpha ;; b_n\to\beta ;; 2a_n-3b_n\to2\alpha-3\beta
+T	@tends((a_(n)),({alpha})) ; @tends((b_(n)),({beta})) ; @lim(n,∞) (a_(n)+b_(n))= {alpha} + {beta}	a_n\to\alpha ;; b_n\to\beta ;; \lim_{n\to\infty}(a_n+b_n)=\alpha+\beta
+F	@tends((a_(n)),({alpha})) ; @tends((b_(n)),({beta})) ; @lim(n,∞) (a_(n)+b_(n))= {alpha} {beta}	a_n\to\alpha ;; b_n\to\beta ;; \lim_{n\to\infty}(a_n+b_n)=\alpha\beta
+T	@lim(n,∞) a_(n)= {alpha} ⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) n>=N⇒ abs(a_(n)- {alpha} )< {varepsilon}	\lim_{n\to\infty}a_n=\alpha\Leftrightarrow\forall\varepsilon>0,\ \exists N\in\mathbb N,\ n\ge N\Rightarrow|a_n-\alpha|<\varepsilon
+T	@lim(n,∞) x_(n)=c⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) abs(x_(n)-c)<2 {varepsilon}	\lim_{n\to\infty}x_n=c\Leftrightarrow\forall\varepsilon>0\ \exists N\in\mathbb N\ \forall n\ge N\ |x_n-c|<2\varepsilon
+T	a_(n) は収束 ⇔ @forall({varepsilon}∈(0,∞)) @exists(N∈ℤ) @forall(m∈ℤ∩[N,∞)) @forall(n∈ℤ∩[N,∞)) abs(a_(m)-a_(n))< {varepsilon}	a_n\text{ は収束}\Leftrightarrow\forall\varepsilon>0\ \exists N\ \forall m,n\ge N\ |a_m-a_n|<\varepsilon
+T	@lim(n,∞) (a_(n)+b_(n))=3, @lim(n,∞) (a_(n)-b_(n))=1⇒ @lim(n,∞) a_(n)=2	\lim_{n\to\infty}(a_n+b_n)=3,\ \lim_{n\to\infty}(a_n-b_n)=1\Rightarrow\lim_{n\to\infty}a_n=2
+T	S_(n)= @sum(k,1,n) a_(k) ; @lim(n,∞) S_(n)=S⇒ @lim(n,∞) a_(n)=0	S_n=\sum_{k=1}^na_k ;; \lim_{n\to\infty}S_n=S\Rightarrow\lim_{n\to\infty}a_n=0
+T	@lim(n,∞) (u_(n))=p, @lim(n,∞) (v_(n))=q⇒ @lim(n,∞) (u_(n)^(2)+v_(n)^(2))=p^(2)+q^(2)	u_n\to p,\ v_n\to q\Rightarrow u_n^2+v_n^2\to p^2+q^2
+F	@lim(n,∞) (u_(n))=p, @lim(n,∞) (v_(n))=q⇒ @lim(n,∞) (u_(n)^(2)+v_(n)^(2))=(p+q)^(2)	u_n\to p,\ v_n\to q\Rightarrow u_n^2+v_n^2\to (p+q)^2
+T	@lim(k,∞) (x_(k))=c⇒ @lim(k,∞) ( sin x_(k))= sin c	x_k\to c\Rightarrow\sin x_k\to\sin c
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) (e^(a_(n)))=e^({alpha})	a_n\to\alpha\Rightarrow e^{a_n}\to e^\alpha
+T	@lim(n,∞) (a_(n))=0⇒ @lim(n,∞) ( sqrt(abs(a_(n))))=0	a_n\to0\Rightarrow\sqrt{|a_n|}\to0
+T	@lim(n,∞) (a_(n))=2⇒ @lim(n,∞) (3a_(n)^(2)-1)=11	a_n\to2\Rightarrow3a_n^2-1\to11
+F	@lim(n,∞) (a_(n))=2⇒ @lim(n,∞) (3a_(n)^(2)-1)=12	a_n\to2\Rightarrow3a_n^2-1\to12
+T	@lim(n,∞) (a_(n))= {alpha} ⇒ @lim(n,∞) ( max (a_(n),0))= max ( {alpha} ,0)	a_n\to\alpha\Rightarrow\max(a_n,0)\to\max(\alpha,0)
+T	abs(x_(n)-c)<=((1)/(n))⇒ @lim(n,∞) (x_(n))=c	|x_n-c|\le\frac1n\Rightarrow x_n\to c
+T	abs(x_(n)-c)<=y_(n), @lim(n,∞) (y_(n))=0⇒ @lim(n,∞) (x_(n))=c	|x_n-c|\le y_n,\ y_n\to0\Rightarrow x_n\to c
+F	abs(x_(n)-c)<=y_(n)⇒ @lim(n,∞) (x_(n))=c	|x_n-c|\le y_n\Rightarrow x_n\to c
+T	0<a_(n)<1⇒ @lim(n,∞) (((a_(n))/(n)))=0	0<a_n<1\Rightarrow\frac{a_n}n\to0
+F	0<a_(n)<1⇒ @lim(n,∞) (a_(n)^(n))=0	0<a_n<1\Rightarrow a_n^n\to0
+T	@lim(n,∞) (a_(n))=∞, @lim(n,∞) (b_(n))=∞⇒ @lim(n,∞) (a_(n)+b_(n))=∞	a_n\to\infty,\ b_n\to\infty\Rightarrow a_n+b_n\to\infty
+T	@lim(n,∞) (a_(n))=∞, @lim(n,∞) (b_(n))=∞⇒ @lim(n,∞) (a_(n)b_(n))=∞	a_n\to\infty,\ b_n\to\infty\Rightarrow a_nb_n\to\infty
+F	@lim(n,∞) (a_(n))=∞, @lim(n,∞) (b_(n))=∞⇒ @lim(n,∞) (((a_(n))/(b_(n))))=1	a_n\to\infty,\ b_n\to\infty\Rightarrow\frac{a_n}{b_n}\to1
+T	@lim(n,∞) (a_(n))=∞, b_(n) は有界 ⇒ @lim(n,∞) (a_(n)+b_(n))=∞	a_n\to\infty,\ b_n\text{ は有界}\Rightarrow a_n+b_n\to\infty
+T	@lim(n,∞) a_(2n)= {alpha} , @lim(n,∞) a_(2n+1)= {alpha} ⇒ @lim(n,∞) a_(n)= {alpha}	\lim_{n\to\infty}a_{2n}=\alpha,\ \lim_{n\to\infty}a_{2n+1}=\alpha\Rightarrow\lim_{n\to\infty}a_n=\alpha
+F	@lim(n,∞) a_(2n)= {alpha} ⇒ @lim(n,∞) a_(n)= {alpha}	\lim_{n\to\infty}a_{2n}=\alpha\Rightarrow\lim_{n\to\infty}a_n=\alpha
+T	@lim(n,∞) a_(n+1)= @lim(n,∞) a_(n)	\lim_{n\to\infty}a_{n+1}=\lim_{n\to\infty}a_n
+T	@sum(n,1,∞) a_(n)=S⇒ @sum(n,1,∞) 3a_(n)=3S	\sum_{n=1}^\infty a_n=S\Rightarrow\sum_{n=1}^\infty3a_n=3S
+F	@sum(n,1,∞) a_(n)=S⇒ @sum(n,1,∞) a_(n)^(2)=S^( 2)	\sum_{n=1}^\infty a_n=S\Rightarrow\sum_{n=1}^\infty a_n^2=S^2
+T	@sum(k,1,∞) abs(u_(k))<∞⇒ @sum(k,1,∞) (-1)^(k)u_(k) は収束	\sum_{k=1}^\infty|u_k|<\infty\Rightarrow\sum_{k=1}^\infty(-1)^ku_k\text{ は収束}
+F	@sum(k,1,∞) u_(k) は収束 ⇒ @sum(k,1,∞) (-1)^(k)u_(k) は収束	\sum_{k=1}^\infty u_k\text{ は収束}\Rightarrow\sum_{k=1}^\infty(-1)^ku_k\text{ は収束}
+T	@sum(n,1,∞) a_(n) は収束 , @sum(n,1,∞) b_(n) は発散 ⇒ @sum(n,1,∞) (a_(n)+b_(n)) は発散	\sum a_n\text{ は収束},\ \sum b_n\text{ は発散}\Rightarrow\sum(a_n+b_n)\text{ は発散}
+F	@sum(n,1,∞) a_(n) は発散 , @sum(n,1,∞) b_(n) は発散 ⇒ @sum(n,1,∞) (a_(n)+b_(n)) は発散	\sum a_n\text{ は発散},\ \sum b_n\text{ は発散}\Rightarrow\sum(a_n+b_n)\text{ は発散}
+T	abs(a_(n))<=((1)/(n^(2)))⇒ @sum(n,1,∞) a_(n) は絶対収束	|a_n|\le\frac1{n^2}\Rightarrow\sum_{n=1}^\infty a_n\text{ は絶対収束}
+F	abs(a_(n))<=((1)/(n))⇒ @sum(n,1,∞) a_(n) は収束	|a_n|\le\frac1n\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	a_(n)>=((1)/(n))⇒ @sum(n,1,∞) a_(n) は発散	a_n\ge\frac1n\Rightarrow\sum_{n=1}^\infty a_n\text{ は発散}
+T	@lim(n,∞) surd(abs(a_(n)),n)=r, r<1⇒ @sum(n,1,∞) a_(n) は収束	\lim_{n\to\infty}\sqrt[n]{|a_n|}=r,\ r<1\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+F	@lim(n,∞) surd(abs(a_(n)),n)=1⇒ @sum(n,1,∞) a_(n) は発散	\lim_{n\to\infty}\sqrt[n]{|a_n|}=1\Rightarrow\sum_{n=1}^\infty a_n\text{ は発散}
+T	a_(n)>0, b_(n)>0, @lim(n,∞) ((a_(n))/(b_(n)))=1, @sum(n,1,∞) b_(n)<∞⇒ @sum(n,1,∞) a_(n)<∞	a_n>0,\ b_n>0,\ \lim_{n\to\infty}\frac{a_n}{b_n}=1,\ \sum b_n<\infty\Rightarrow\sum a_n<\infty
+F	@lim(n,∞) ((a_(n))/(b_(n)))=1, @sum(n,1,∞) b_(n) は収束 ⇒ @sum(n,1,∞) abs(a_(n))<∞	\lim_{n\to\infty}\frac{a_n}{b_n}=1,\ \sum_{n=1}^\infty b_n\text{ は収束}\Rightarrow\sum_{n=1}^\infty|a_n|<\infty
+T	@limsup(n,∞) a_(n)= {alpha} , @liminf(n,∞) a_(n)= {alpha} ⇒ @lim(n,∞) a_(n)= {alpha}	\limsup_{n\to\infty}a_n=\alpha,\ \liminf_{n\to\infty}a_n=\alpha\Rightarrow\lim_{n\to\infty}a_n=\alpha
+F	@limsup(n,∞) a_(n)= {alpha} ⇒ @lim(n,∞) a_(n)= {alpha}	\limsup_{n\to\infty}a_n=\alpha\Rightarrow\lim_{n\to\infty}a_n=\alpha
+T	@limsup(n,∞) 2a_(n)=2 @limsup(n,∞) a_(n)	\limsup_{n\to\infty}2a_n=2\limsup_{n\to\infty}a_n
+F	@limsup(n,∞) (-a_(n))=- @limsup(n,∞) a_(n)	\limsup_{n\to\infty}(-a_n)=-\limsup_{n\to\infty}a_n
+T	( @sum(n,0,∞) b_(n)x^(n))''= @sum(n,2,∞) n(n-1)b_(n)x^(n-2)	\left(\sum_{n=0}^\infty b_nx^n\right)''=\sum_{n=2}^\infty n(n-1)b_nx^{n-2}
+F	( @sum(n,0,∞) b_(n)x^(n))''= @sum(n,2,∞) n^(2)b_(n)x^(n-2)	\left(\sum_{n=0}^\infty b_nx^n\right)''=\sum_{n=2}^\infty n^2b_nx^{n-2}
+T	@diff(x) @sum(n,0,∞) c_(n)x^(n)= @sum(n,0,∞) (n+1)c_(n+1)x^(n)	\frac d{dx}\sum_{n=0}^\infty c_nx^n=\sum_{n=0}^\infty(n+1)c_{n+1}x^n
+T	( @sum(n,0,∞) a_(n)x^(n))( @sum(n,0,∞) b_(n)x^(n))= @sum(n,0,∞) ( @sum(k,0,n) a_(k)b_(n-k))x^(n)	\left(\sum_{n=0}^\infty a_nx^n\right)\left(\sum_{n=0}^\infty b_nx^n\right)=\sum_{n=0}^\infty\left(\sum_{k=0}^na_kb_{n-k}\right)x^n
+F	( @sum(n,0,∞) a_(n)x^(n))( @sum(n,0,∞) b_(n)x^(n))= @sum(n,0,∞) a_(n)b_(n)x^(n)	\left(\sum_{n=0}^\infty a_nx^n\right)\left(\sum_{n=0}^\infty b_nx^n\right)=\sum_{n=0}^\infty a_nb_nx^n
+T	@sum(n,1,∞) ((1)/(n^(2p)))<∞⇔p>((1)/(2))	\sum_{n=1}^\infty\frac1{n^{2p}}<\infty\Leftrightarrow p>\frac12
+F	@sum(n,1,∞) ((1)/(n^(2p)))<∞⇔p>1	\sum_{n=1}^\infty\frac1{n^{2p}}<\infty\Leftrightarrow p>1
+T	p>1⇒ @int(x,1,∞)(((1)/(x^(p)))) は収束	p>1\Rightarrow\int_1^\infty\frac{dx}{x^p}\text{ は収束}
+F	p>0⇒ @int(x,1,∞)(((1)/(x^(p)))) は収束	p>0\Rightarrow\int_1^\infty\frac{dx}{x^p}\text{ は収束}
+T	@int(x,0,∞)(e^(-ax)) は収束 ⇔a>0	\int_0^\infty e^{-ax}dx\text{ は収束}\Leftrightarrow a>0
+F	@int(x,0,∞)(e^(-ax)) は収束 ⇔a>=0	\int_0^\infty e^{-ax}dx\text{ は収束}\Leftrightarrow a\ge0
+T	@sum(n,0,∞) r^(n) は収束 ⇔ abs(r)<1	\sum_{n=0}^\infty r^n\text{ は収束}\Leftrightarrow|r|<1
+F	@sum(n,0,∞) r^(n) は収束 ⇔ abs(r)<=1	\sum_{n=0}^\infty r^n\text{ は収束}\Leftrightarrow|r|\le1
+T	@int(x,0,1)(((1)/(sqrt(1-x)))) は収束	\int_0^1\frac{dx}{\sqrt{1-x}}\text{ は収束}
+F	@int(x,0,1)(((1)/(1-x))) は収束	\int_0^1\frac{dx}{1-x}\text{ は収束}
+T	@int(x,2,∞)(((1)/(x ln x))) は発散	\int_2^\infty\frac{dx}{x\ln x}\text{ は発散}
+T	f は [a,b] で連続 ⇒f は [a,b] で一様連続	f\text{ は }[a,b]\text{ で連続}\Rightarrow f\text{ は }[a,b]\text{ で一様連続}
+F	f は (a,b) で連続 ⇒f は (a,b) で一様連続	f\text{ は }(a,b)\text{ で連続}\Rightarrow f\text{ は }(a,b)\text{ で一様連続}
+T	f は [a,b] で連続 ⇒f は [a,b] で有界	f\text{ は }[a,b]\text{ で連続}\Rightarrow f\text{ は }[a,b]\text{ で有界}
+F	f は (a,b) で連続 ⇒f は (a,b) で有界	f\text{ は }(a,b)\text{ で連続}\Rightarrow f\text{ は }(a,b)\text{ で有界}
+T	g はリプシッツ連続 ⇒g は一様連続	g\text{ はリプシッツ連続}\Rightarrow g\text{ は一様連続}
+F	g は一様連続 ⇒g はリプシッツ連続	g\text{ は一様連続}\Rightarrow g\text{ はリプシッツ連続}
+T	f'(x)>0⇒f は狭義単調増加	f'(x)>0\Rightarrow f\text{ は狭義単調増加}
+F	f は狭義単調増加 , f は微分可能 ⇒f'(x)>0	f\text{ は狭義単調増加},\ f\text{ は微分可能}\Rightarrow f'(x)>0
+T	f'(x)=0⇒f は定数	f'(x)=0\Rightarrow f\text{ は定数}
+F	f は x=a で連続 ⇒f は x=a で微分可能	f\text{ は }x=a\text{ で連続}\Rightarrow f\text{ は }x=a\text{ で微分可能}
+T	f は x=a で微分可能 ⇒f は x=a で連続	f\text{ は }x=a\text{ で微分可能}\Rightarrow f\text{ は }x=a\text{ で連続}
+F	f'(a)=0⇒f は x=a で極値をとる	f'(a)=0\Rightarrow f\text{ は }x=a\text{ で極値をとる}
+T	f は一様連続 ⇔ @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon}	f\text{ は一様連続}\Leftrightarrow\forall\varepsilon>0\ \exists\delta>0\ \forall x,y\ (|x-y|<\delta\Rightarrow|f(x)-f(y)|<\varepsilon)
+F	f は連続 ⇔ @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ abs(f(x)-f(y))< {varepsilon}	f\text{ は連続}\Leftrightarrow\forall\varepsilon>0\ \exists\delta>0\ \forall x,y\ (|x-y|<\delta\Rightarrow|f(x)-f(y)|<\varepsilon)
+T	f は x=a で連続 ⇔ @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon}	f\text{ は }x=a\text{ で連続}\Leftrightarrow\forall\varepsilon>0\ \exists\delta>0\ \forall x\ (|x-a|<\delta\Rightarrow|f(x)-f(a)|<\varepsilon)
+F	f は x=a で連続 ⇔ @exists({delta}∈(0,∞)) @forall({varepsilon}∈(0,∞)) @forall(x) abs(x-a)< {delta} ⇒ abs(f(x)-f(a))< {varepsilon}	f\text{ は }x=a\text{ で連続}\Leftrightarrow\exists\delta>0\ \forall\varepsilon>0\ \forall x\ (|x-a|<\delta\Rightarrow|f(x)-f(a)|<\varepsilon)
+T	f_(n) は連続 ,f_(n) は f に一様収束 ⇒f は連続	f_n\text{ は連続},\ f_n\rightrightarrows f\Rightarrow f\text{ は連続}
+F	f_(n) は連続 ,f_(n) は f に各点収束 ⇒f は連続	f_n\text{ は連続},\ f_n\to f\Rightarrow f\text{ は連続}
+T	f_(n) は f に一様収束 ⇒ @lim(n,∞) @int(x,a,b)(f_(n)(x)) = @int(x,a,b)(f(x))	f_n\rightrightarrows f\Rightarrow\lim_{n\to\infty}\int_a^bf_n(x)dx=\int_a^bf(x)dx
+F	f_(n) は f に各点収束 ⇒ @lim(n,∞) @int(x,a,b)(f_(n)(x)) = @int(x,a,b)(f(x))	f_n\to f\Rightarrow\lim_{n\to\infty}\int_a^bf_n(x)dx=\int_a^bf(x)dx
+T	@exists(theta∈(0,1)) f(a+h)=f(a)+hf'(a+ theta h)	\exists\theta\in(0,1)\ f(a+h)=f(a)+hf'(a+\theta h)
+F	@exists(theta∈(0,1)) f(a+h)=f(a)+2hf'(a+ theta h)	\exists\theta\in(0,1)\ f(a+h)=f(a)+2hf'(a+\theta h)
+T	@exists(c∈(a,b)) @int(x,a,b)(f(x)) =f(c)(b-a)	\exists c\in(a,b)\ \int_a^bf(x)dx=f(c)(b-a)
+F	@exists(c∈(a,b)) @int(x,a,b)(f(x)) =2f(c)(b-a)	\exists c\in(a,b)\ \int_a^bf(x)dx=2f(c)(b-a)
+T	f(a)<k<f(b)⇒ @exists(c∈(a,b)) f(c)=k	f(a)<k<f(b)\Rightarrow\exists c\in(a,b)\ f(c)=k
+T	f(a)f(b)<0⇒ @exists(c∈(a,b)) f(c)=0	f(a)f(b)<0\Rightarrow\exists c\in(a,b)\ f(c)=0
+T	f(a)=0, f(b)=0⇒ @exists(c∈(a,b)) f'(c)=0	f(a)=0,\ f(b)=0\Rightarrow\exists c\in(a,b)\ f'(c)=0
+F	f(a)=0⇒ @exists(c∈(a,b)) f'(c)=0	f(a)=0\Rightarrow\exists c\in(a,b)\ f'(c)=0
+T	f(x)<=g(x)⇒ @int(x,a,b)(f(x)) <= @int(x,a,b)(g(x))	f(x)\le g(x)\Rightarrow\int_a^bf(x)dx\le\int_a^bg(x)dx
+T	f(x)>=0⇒ @int(x,a,b)(f(x)) >=0	f(x)\ge0\Rightarrow\int_a^bf(x)dx\ge0
+T	m<=f(x)<=M⇒m(b-a)<= @int(x,a,b)(f(x)) <=M(b-a)	m\le f(x)\le M\Rightarrow m(b-a)\le\int_a^bf(x)dx\le M(b-a)
+F	@int(x,a,b)(f(x)g(x)) = @int(x,a,b)(f(x)) @int(x,a,b)(g(x))	\int_a^bf(x)g(x)dx=\int_a^bf(x)dx\int_a^bg(x)dx
+T	(uv)^((n))= @sum(k,0,n) ((n!)/(k!(n-k)!))u^((n-k))v^((k))	(uv)^{(n)}=\sum_{k=0}^n\frac{n!}{k!(n-k)!}u^{(n-k)}v^{(k)}
+F	(uv)^((n))= @sum(k,0,n) ((n!)/(k!))u^((n-k))v^((k))	(uv)^{(n)}=\sum_{k=0}^n\frac{n!}{k!}u^{(n-k)}v^{(k)}
+T	f(x)= @sum(k,0,n) ((f^((k))(0))/(k!))x^(k)+((f^((n+1))(c))/((n+1)!))x^(n+1)	f(x)=\sum_{k=0}^{n}\frac{f^{(k)}(0)}{k!}x^k+\frac{f^{(n+1)}(c)}{(n+1)!}x^{n+1}
+F	f(x)= @sum(k,0,n) ((f^((k))(0))/(k!))x^(k)+((f^((n+1))(c))/(n!))x^(n+1)	f(x)=\sum_{k=0}^{n}\frac{f^{(k)}(0)}{k!}x^k+\frac{f^{(n+1)}(c)}{n!}x^{n+1}
+T	@exists(theta∈(0,1)) f(x)= @sum(k,0,n-1) ((f^((k))(a))/(k!))(x-a)^(k)+((f^((n))(a+ theta (x-a)))/(n!))(x-a)^(n)	\exists\theta\in(0,1)\ f(x)=\sum_{k=0}^{n-1}\frac{f^{(k)}(a)}{k!}(x-a)^k+\frac{f^{(n)}(a+\theta(x-a))}{n!}(x-a)^n
+T	x= cos t ; y= sin t ; @int(t,0,2 pi)(sqrt(( @diff(t) x )^(2)+( @diff(t) y )^(2))) =2 pi	x=\cos t ;; y=\sin t ;; \int_0^{2\pi}\sqrt{\left(\frac{dx}{dt}\right)^2+\left(\frac{dy}{dt}\right)^2}dt=2\pi
+F	x= cos t ; y= sin t ; @int(t,0,2 pi)(sqrt(( @diff(t) x )^(2)+( @diff(t) y )^(2))) = pi	x=\cos t ;; y=\sin t ;; \int_0^{2\pi}\sqrt{\left(\frac{dx}{dt}\right)^2+\left(\frac{dy}{dt}\right)^2}dt=\pi
+T	x=t^(2) ; y=t^(3) ; @diff(x) y =((3t)/(2))	x=t^2 ;; y=t^3 ;; \frac{dy}{dx}=\frac{3t}2
+F	x=t^(2) ; y=t^(3) ; @diff(x) y =((2t)/(3))	x=t^2 ;; y=t^3 ;; \frac{dy}{dx}=\frac{2t}3
+T	sqrt(ab)<=((a+b)/(2))<= sqrt(((a^(2)+b^(2))/(2)))	\sqrt{ab}\le\frac{a+b}2\le\sqrt{\frac{a^2+b^2}2}
+F	abs(a-b)<= abs(a)- abs(b)	|a-b|\le|a|-|b|
+T	abs( abs(a)- abs(b))<= abs(a-b)	||a|-|b||\le|a-b|
+F	sqrt(a+b)>= sqrt(a)+ sqrt(b)	\sqrt{a+b}\ge\sqrt a+\sqrt b
+T	sqrt(a+b)<= sqrt(a)+ sqrt(b)	\sqrt{a+b}\le\sqrt a+\sqrt b
+F	sqrt(a^(2)+b^(2))>= abs(a)+ abs(b)	\sqrt{a^2+b^2}\ge|a|+|b|
+T	a^(2)+b^(2)+c^(2)>=ab+bc+ca	a^2+b^2+c^2\ge ab+bc+ca
+F	a^(2)+b^(2)+c^(2)<=ab+bc+ca	a^2+b^2+c^2\le ab+bc+ca
+T	((a+b+c)/(3))>= surd(abc,3)	\frac{a+b+c}3\ge\sqrt[3]{abc}
+T	a>0 ; b>0 ; ((2ab)/(a+b))<= sqrt(ab)	a>0 ;; b>0 ;; \frac{2ab}{a+b}\le\sqrt{ab}
+T	0<r<1 ; @lim(n,∞) r^(n)=0	0<r<1 ;; \lim_{n\to\infty}r^n=0
+T	cos x>=1-((x^(2))/(2))	\cos x\ge1-\frac{x^2}2
+F	cos x<=1-((x^(2))/(2)),x>0	\cos x\le1-\frac{x^2}2\ (x>0)
+T	e^(x)>1+x+((x^(2))/(2)),x>0	e^x>1+x+\frac{x^2}2\ (x>0)
+T	log (1+x)>x-((x^(2))/(2)),x>0	\log(1+x)>x-\frac{x^2}2\ (x>0)
+F	log (1+x)>x,x>0	\log(1+x)>x\ (x>0)
+T	x cos x< sin x,0<x< pi	x\cos x<\sin x\ \left(0<x<\pi\right)
+T	tan x>x+((x^(3))/(3)),0<x<((pi)/(2))	\tan x>x+\frac{x^3}3\ \left(0<x<\frac\pi2\right)
+F	tan x<x+((x^(3))/(3)),0<x<((pi)/(2))	\tan x<x+\frac{x^3}3\ \left(0<x<\frac\pi2\right)
+T	n!<n^(n),n>=2	n!<n^n\ (n\ge2)
+T	((2^(n))/(n!))<=2*(((2)/(3)))^(n-2),n>=2	\frac{2^n}{n!}\le2\cdot\left(\frac23\right)^{n-2}\ (n\ge2)
+T	nCr(2n,n) <4^(n)	\binom{2n}n<4^n
+F	nCr(2n,n) >4^(n)	\binom{2n}n>4^n
+T	nCr(2n,n) >=2^(n)	\binom{2n}n\ge2^n
+T	1+((1)/(2^(2)))+…+((1)/(n^(2)))<2	1+\frac1{2^2}+\cdots+\frac1{n^2}<2
+T	1+((1)/(2^(2)))+…+((1)/(n^(2)))<=2-((1)/(n))	1+\frac1{2^2}+\cdots+\frac1{n^2}\le2-\frac1n
+F	1+((1)/(2^(2)))+…+((1)/(n^(2)))<=((3)/(2))	1+\frac1{2^2}+\cdots+\frac1{n^2}\le\frac32
+F	((1)/(n+1))+((1)/(n+2))+…+((1)/(2n))>((7)/(10))	\frac1{n+1}+\frac1{n+2}+\cdots+\frac1{2n}>\frac{7}{10}
+T	$b1=3 ; b_(n+1)=((1)/(2))(b_(n)+((5)/(b_(n)))) ; @lim(n,∞) b_(n)= sqrt(5)	b_1=3 ;; b_{n+1}=\frac12\left(b_n+\frac5{b_n}\right) ;; \lim_{n\to\infty}b_n=\sqrt5
+T	$b1=3 ; b_(n+1)=((1)/(2))(b_(n)+((5)/(b_(n)))) ; b_(n+1)<b_(n)	b_1=3 ;; b_{n+1}=\frac12\left(b_n+\frac5{b_n}\right) ;; b_{n+1}<b_n
+T	$b1=3 ; b_(n+1)=((1)/(2))(b_(n)+((5)/(b_(n)))) ; @choiceinf(n) b_(n)= sqrt(5)	b_1=3 ;; b_{n+1}=\frac12\left(b_n+\frac5{b_n}\right) ;; \inf_nb_n=\sqrt5
+F	$b1=3 ; b_(n+1)=((1)/(2))(b_(n)+((5)/(b_(n)))) ; @choiceinf(n) b_(n)=2	b_1=3 ;; b_{n+1}=\frac12\left(b_n+\frac5{b_n}\right) ;; \inf_nb_n=2
+T	$b1=3 ; b_(n+1)=((1)/(2))(b_(n)+((5)/(b_(n)))) ; @choicesup(n) b_(n)=3	b_1=3 ;; b_{n+1}=\frac12\left(b_n+\frac5{b_n}\right) ;; \sup_nb_n=3
+T	$c1=0 ; c_(n+1)= sqrt(6+c_(n)) ; @choicesup(n) c_(n)=3	c_1=0 ;; c_{n+1}=\sqrt{6+c_n} ;; \sup_nc_n=3
+T	$c1=0 ; c_(n+1)= sqrt(6+c_(n)) ; 0<=c_(n)<3	c_1=0 ;; c_{n+1}=\sqrt{6+c_n} ;; 0\le c_n<3
+T	$c1=0 ; c_(n+1)= sqrt(6+c_(n)) ; c_(n)<c_(n+1)	c_1=0 ;; c_{n+1}=\sqrt{6+c_n} ;; c_n<c_{n+1}
+F	$c1=0 ; c_(n+1)= sqrt(6+c_(n)) ; @lim(n,∞) c_(n)= sqrt(6)	c_1=0 ;; c_{n+1}=\sqrt{6+c_n} ;; \lim_{n\to\infty}c_n=\sqrt6
+T	@int(x)(g(3x+1)) =((1)/(3))G(3x+1)+C	\int g(3x+1)dx=\frac13G(3x+1)+C
+F	@int(x)(g(3x+1)) =3G(3x+1)+C	\int g(3x+1)dx=3G(3x+1)+C
+T	@int(x,a,b)(f(x)) =F(b)-F(a)	\int_a^bf(x)dx=F(b)-F(a)
+F	@int(x,a,b)(f(x)) =F(a)-F(b)	\int_a^bf(x)dx=F(a)-F(b)
+T	log 100=2	\log 100=2
+F	log 100=3	\log 100=3
+T	(x log x)'= log x+1	(x\log x)'=\log x+1
+F	(x log x)'= log x	(x\log x)'=\log x
+T	@lim(n,∞) (a_(n))= {alpha} , @lim(n,∞) (b_(n))= {beta} ⇒ @lim(n,∞) (a_(n)-b_(n))= {alpha} - {beta}	a_n\to\alpha\ (n\to\infty),\ b_n\to\beta\ (n\to\infty)\Rightarrow a_n-b_n\to\alpha-\beta\ (n\to\infty)
+T	@lim(n,∞) a_(n)= {alpha} , @lim(n,∞) b_(n)= {beta} ⇒ @lim(n,∞) (pa_(n)+qb_(n))=p {alpha} +q {beta}	\lim_{n\to\infty}a_n=\alpha,\ \lim_{n\to\infty}b_n=\beta\Rightarrow\lim_{n\to\infty}(pa_n+qb_n)=p\alpha+q\beta
+F	@lim(n,∞) a_(n)= {alpha} , @lim(n,∞) b_(n)= {beta} ⇒ @lim(n,∞) (pa_(n)+qb_(n))=q {alpha} +p {beta}	\lim_{n\to\infty}a_n=\alpha,\ \lim_{n\to\infty}b_n=\beta\Rightarrow\lim_{n\to\infty}(pa_n+qb_n)=q\alpha+p\beta
+T	@lim(n,∞) a_(n)=∞⇒ @lim(n,∞) ((1)/(a_(n)))=0	\lim_{n\to\infty}a_n=\infty\Rightarrow\lim_{n\to\infty}\frac1{a_n}=0
+T	a_(n)<=b_(n), @lim(n,∞) a_(n)=∞⇒ @lim(n,∞) b_(n)=∞	a_n\le b_n,\ \lim_{n\to\infty}a_n=\infty\Rightarrow\lim_{n\to\infty}b_n=\infty
+T	a_(n) は単調減少 , a_(n)>=0⇒a_(n) は収束	a_n\text{ は単調減少},\ a_n\ge0\Rightarrow a_n\text{ は収束}
+F	a_(n) は単調減少 , a_(n)>=0⇒ @lim(n,∞) a_(n)=0	a_n\text{ は単調減少},\ a_n\ge0\Rightarrow\lim_{n\to\infty}a_n=0
+T	@lim(n,∞) ((a_(n))/(n))=0, abs(b_(n))<= abs(a_(n))⇒ @lim(n,∞) ((b_(n))/(n))=0	\lim_{n\to\infty}\frac{a_n}{n}=0,\ |b_n|\le|a_n|\Rightarrow\lim_{n\to\infty}\frac{b_n}n=0
+F	@lim(n,∞) a_(n)b_(n)=0⇒ @lim(n,∞) a_(n)=0	\lim_{n\to\infty}a_nb_n=0\Rightarrow\lim_{n\to\infty}a_n=0
+F	@lim(n,∞) a_(n)^(2)=1⇒ @lim(n,∞) a_(n)=1	\lim_{n\to\infty}a_n^2=1\Rightarrow\lim_{n\to\infty}a_n=1
+T	@lim(n,∞) a_(n)^(2)=0⇒ @lim(n,∞) a_(n)=0	\lim_{n\to\infty}a_n^2=0\Rightarrow\lim_{n\to\infty}a_n=0
+T	@lim(n,∞) (a_(n)-b_(n))=0, @lim(n,∞) a_(n)= {alpha} ⇒ @lim(n,∞) b_(n)= {alpha}	\lim_{n\to\infty}(a_n-b_n)=0,\ \lim_{n\to\infty}a_n=\alpha\Rightarrow\lim_{n\to\infty}b_n=\alpha
+T	@lim(n,∞) ((a_(n)-1)/(a_(n)+1))=0⇒ @lim(n,∞) a_(n)=1	\lim_{n\to\infty}\frac{a_n-1}{a_n+1}=0\Rightarrow\lim_{n\to\infty}a_n=1
+F	@sum(n,1,∞) a_(n) は収束 ⇒ @sum(n,1,∞) a_(n)^(2) は収束	\sum_{n=1}^\infty a_n\text{ は収束}\Rightarrow\sum_{n=1}^\infty a_n^2\text{ は収束}
+T	a_(n)>=0, @sum(n,1,∞) a_(n) は収束 ⇒ @sum(n,1,∞) a_(n)^(2) は収束	a_n\ge0,\ \sum_{n=1}^\infty a_n\text{ は収束}\Rightarrow\sum_{n=1}^\infty a_n^2\text{ は収束}
+T	@sum(n,1,∞) a_(n) は絶対収束 ⇒ @sum(n,1,∞) a_(n) は収束	\sum_{n=1}^\infty a_n\text{ は絶対収束}\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	@sum(n,1,∞) a_(n) は収束 ⇒ @lim(n,∞) (a_(n)+a_(n+1))=0	\sum_{n=1}^\infty a_n\text{ は収束}\Rightarrow\lim_{n\to\infty}(a_n+a_{n+1})=0
+T	@sum(n,1,∞) a_(n) は収束 ⇒a_(n) は有界	\sum_{n=1}^\infty a_n\text{ は収束}\Rightarrow a_n\text{ は有界}
+F	a_(n) は有界 ⇒ @sum(n,1,∞) a_(n) は収束	a_n\text{ は有界}\Rightarrow\sum_{n=1}^\infty a_n\text{ は収束}
+T	@sum(n,1,∞) ((1)/(n^(2)+1)) は収束	\sum_{n=1}^\infty\frac1{n^2+1}\text{ は収束}
+T	@sum(n,1,∞) ((n)/(n^(2)+1)) は発散	\sum_{n=1}^\infty\frac{n}{n^2+1}\text{ は発散}
+T	@sum(n,1,∞) ((n!)/(n^(n)))<∞	\sum_{n=1}^\infty\frac{n!}{n^n}<\infty
+T	@sum(n,1,∞) ((x^(n))/(n!)) は絶対収束	\sum_{n=1}^\infty\frac{x^n}{n!}\text{ は絶対収束}
+T	@sum(n,1,∞) ((cos nx)/(n^(2))) は絶対収束	\sum_{n=1}^\infty\frac{\cos nx}{n^2}\text{ は絶対収束}
+T	@sum(n,0,∞) ((1)/((2n+1)^(2)))=((pi ^(2))/(8))	\sum_{n=0}^\infty\frac{1}{(2n+1)^2}=\frac{\pi^2}8
+F	@sum(n,0,∞) ((1)/((2n+1)^(2)))=((pi ^(2))/(6))	\sum_{n=0}^\infty\frac{1}{(2n+1)^2}=\frac{\pi^2}6
+T	@sum(n,1,∞) (((-1)^(n-1))/(n))= log 2	\sum_{n=1}^\infty\frac{(-1)^{n-1}}{n}=\log2
+F	@sum(n,1,∞) (((-1)^(n))/(n))= log 2	\sum_{n=1}^\infty\frac{(-1)^{n}}{n}=\log2
+T	@sum(k,0,n-1) ar^(k)=((a(1-r^(n)))/(1-r)),r≠1	\sum_{k=0}^{n-1}ar^k=\frac{a(1-r^n)}{1-r}\ (r\ne1)
+F	@sum(k,0,n) ar^(k)=((a(1-r^(n)))/(1-r)),r≠1	\sum_{k=0}^{n}ar^k=\frac{a(1-r^n)}{1-r}\ (r\ne1)
+T	@sum(k,1,n) k*k!=(n+1)!-1	\sum_{k=1}^nk\cdot k!=(n+1)!-1
+T	((1)/(1*2))+((1)/(2*3))+…+((1)/(n(n+1)))=((n)/(n+1))	\frac1{1\cdot2}+\frac1{2\cdot3}+\cdots+\frac1{n(n+1)}=\frac n{n+1}
+T	surd(a_1a_2…a_(n),n)<=((a_1+a_2+…+a_(n))/(n))	\sqrt[n]{a_1a_2\cdots a_n}\le\frac{a_1+a_2+\cdots+a_n}n
+T	((1)/(1-x))= @sum(n,0,∞) x^(n), abs(x)<1	\frac1{1-x}=\sum_{n=0}^\infty x^n\ (|x|<1)
+T	((1)/(1-x^(2)))=1+x^(2)+x^(4)+…, abs(x)<1	\frac1{1-x^2}=1+x^2+x^4+\cdots\ (|x|<1)
+T	((1)/((1+x)^(2)))=1-2x+3x^(2)-4x^(3)+…, abs(x)<1	\frac1{(1+x)^2}=1-2x+3x^2-4x^3+\cdots\ (|x|<1)
+F	((1)/((1+x)^(2)))=1-x+x^(2)-x^(3)+…, abs(x)<1	\frac1{(1+x)^2}=1-x+x^2-x^3+\cdots\ (|x|<1)
+T	log (1-x)=-x-((x^(2))/(2))-((x^(3))/(3))-…, abs(x)<1	\log(1-x)=-x-\frac{x^2}2-\frac{x^3}3-\cdots\ (|x|<1)
+T	sinh x=x+((x^(3))/(3!))+((x^(5))/(5!))+…	\sinh x=x+\frac{x^3}{3!}+\frac{x^5}{5!}+\cdots
+T	@toward(x,0)sqrt(1+x)=1+((1)/(2))x-((1)/(8))x^(2)+O(x^(3))	\sqrt{1+x}=1+\frac12x-\frac18x^2+O(x^3)\ (x\to0)
+F	@toward(x,0)sqrt(1+x)=1+((1)/(2))x+((1)/(8))x^(2)+O(x^(3))	\sqrt{1+x}=1+\frac12x+\frac18x^2+O(x^3)\ (x\to0)
+T	@toward(x,0)tan x=x+((x^(3))/(3))+O(x^(5))	\tan x=x+\frac{x^3}3+O(x^5)\ (x\to0)
+T	@asymp(x,0,(1- cos x),(((x^(2))/(2))))	1-\cos x\sim\frac{x^2}2\ (x\to0)
+F	@asymp(x,0,(1- cos x),(x^(2)))	1-\cos x\sim x^2\ (x\to0)
+T	@toward(x,∞)log x=o(x)	\log x=o(x)\ (x\to\infty)
+T	@toward(x,0)x^(3)=O(x^(2))	x^3=O(x^2)\ (x\to0)
+F	@toward(x,∞)x^(3)=O(x^(2))	x^3=O(x^2)\ (x\to\infty)
+T	@toward(x,a)f(x)=f(a)+f'(a)(x-a)+o(x-a)	f(x)=f(a)+f'(a)(x-a)+o(x-a)\ (x\to a)
+T	@toward(x,a)f(x)=f(a)+f'(a)(x-a)+O((x-a)^(2))	f(x)=f(a)+f'(a)(x-a)+O((x-a)^2)\ (x\to a)
+F	@toward(x,a)f(x)=f(a)+f'(a)(x-a)+o((x-a)^(2))	f(x)=f(a)+f'(a)(x-a)+o((x-a)^2)\ (x\to a)
+T	@toward(h,0)f(a+h)-f(a-h)=2hf'(a)+o(h^(2))	f(a+h)-f(a-h)=2hf'(a)+o(h^2)\ (h\to0)
+T	f(x)=x^(2) ; @forall(a) @lim(x,a) f(x)=f(a)	f(x)=x^2 ;; \forall a\in\mathbb R\ \lim_{x\to a}f(x)=f(a)
+T	f(x)=((1)/(x)) ; f は (0,1) で一様連続でない	f(x)=\frac1x ;; f\text{ は }(0,1)\text{ で一様連続でない}
+T	f(x)=x^(2) ; f は ℝ でリプシッツ連続でない	f(x)=x^2 ;; f\text{ は }\mathbb R\text{ でリプシッツ連続でない}
+T	f(x)= sin x ; f はリプシッツ連続	f(x)=\sin x ;; f\text{ はリプシッツ連続}
+T	f_(n)(x)=((sin nx)/(n)) ; f_(n) は ℝ で 0 に一様収束	f_n(x)=\frac{\sin nx}n ;; f_n\text{ は }\mathbb R\text{ で }0\text{ に一様収束}
+F	f_(n)(x)=x^(n) ; f_(n) は [0,1] で一様収束	f_n(x)=x^n ;; f_n\text{ は }[0,1]\text{ で一様収束}
+T	f_(n)(x)=((x)/(n)) ; @max(x,0,1) abs(f_(n)(x))=((1)/(n))	f_n(x)=\frac{x}{n} ;; \sup_{x\in[0,1]}|f_n(x)|=\frac1n
+T	f(x)=x^(2)-3x ; @exists(c∈(0,3)) f'(c)=0	f(x)=x^2-3x ;; \exists c\in(0,3)\ f'(c)=0
+T	f(x)=x^(3) ; @exists(c∈(a,b)) f'(c)=((f(b)-f(a))/(b-a))	f(x)=x^3 ;; \exists c\in(a,b)\ f'(c)=\frac{f(b)-f(a)}{b-a}
+T	f(x)=e^(x) ; @exists(c∈(a,b)) f'(c)=((f(b)-f(a))/(b-a))	f(x)=e^x ;; \exists c\in(a,b)\ f'(c)=\frac{f(b)-f(a)}{b-a}
+T	f(x)=x^(2) ; ((f(b)-f(a))/(b-a))=f'(((a+b)/(2)))	f(x)=x^2 ;; \frac{f(b)-f(a)}{b-a}=f'\left(\frac{a+b}2\right)
+F	f(x)=x^(3) ; ((f(b)-f(a))/(b-a))=f'(((a+b)/(2)))	f(x)=x^3 ;; \frac{f(b)-f(a)}{b-a}=f'\left(\frac{a+b}2\right)
+T	@int(x,a,b)(f'(x)) =f(b)-f(a)	\int_a^bf'(x)dx=f(b)-f(a)
+T	@int(x,a,b)(f(x)) + @int(x,b,c)(f(x)) = @int(x,a,c)(f(x))	\int_a^bf(x)dx+\int_b^cf(x)dx=\int_a^cf(x)dx
+T	@int(x,a,b)((f(x)+g(x))) = @int(x,a,b)(f(x)) + @int(x,a,b)(g(x))	\int_a^b\{f(x)+g(x)\}dx=\int_a^bf(x)dx+\int_a^bg(x)dx
+F	@int(x,a,b)(f(x)g(x)) = @int(x,a,b)(f(x)) * @int(x,a,b)(g(x))	\int_a^bf(x)g(x)dx=\int_a^bf(x)dx\cdot\int_a^bg(x)dx
+T	@int(x,0,a)(f(x)) = @int(x,0,1)(af(ax))	\int_0^af(x)dx=\int_0^1af(ax)dx
+T	@int(x,0,1)(f(x)) = @int(x,0,1)(f(1-x))	\int_0^1f(x)dx=\int_0^1f(1-x)dx
+T	f(-x)=f(x) ; @int(x,-a,a)(f(x)) =2 @int(x,0,a)(f(x))	f(-x)=f(x) ;; \int_{-a}^af(x)dx=2\int_0^af(x)dx
+F	f(-x)=f(x) ; @int(x,-a,a)(f(x)) =0	f(-x)=f(x) ;; \int_{-a}^af(x)dx=0
+T	f(-x)=-f(x) ; @int(x,-a,a)(f(x)) =0	f(-x)=-f(x) ;; \int_{-a}^af(x)dx=0
+T	f(x+T)=f(x) ; @int(x,a,a+T)(f(x)) = @int(x,0,T)(f(x))	f(x+T)=f(x) ;; \int_a^{a+T}f(x)dx=\int_0^Tf(x)dx
+T	f(x)=x^(2) ; pi @int(x,0,a)((f(x))^(2)) =((pi a^(5))/(5))	f(x)=x^2 ;; \pi\int_0^a\{f(x)\}^2dx=\frac{\pi a^5}5
+T	pi @int(x,-1,1)((1-x^(2))) =((4)/(3)) pi	\pi\int_{-1}^1(1-x^2)dx=\frac43\pi
+T	2 pi @int(x,0,1)(x sqrt(1-x^(2))) =((2)/(3)) pi	2\pi\int_0^1x\sqrt{1-x^2}dx=\frac23\pi
+T	@int(t,0,2 pi)(sqrt((- sin t)^(2)+ cos ^(2)t)) =2 pi	\int_0^{2\pi}\sqrt{(-\sin t)^2+\cos^2t}\,dt=2\pi
+T	@lim(n,∞) ((1)/(n)) @sum(k,1,n) ((1)/(1+((k)/(n))))= log 2	\lim_{n\to\infty}\frac1n\sum_{k=1}^n\frac1{1+\frac kn}=\log2
+T	@lim(n,∞) ((surd(n!,n))/(n))=((1)/(e))	\lim_{n\to\infty}\frac{\sqrt[n]{n!}}n=\frac1e
+T	@lim(x,∞) (1+((1)/(x)))^(x)=e	\lim_{x\to\infty}\left(1+\frac1x\right)^x=e
+T	@lim(x,0) ((sin x)/(x))=1	\lim_{x\to0}\frac{\sin x}x=1
+T	@lim(x,0) ((log (1+x))/(x))=1	\lim_{x\to0}\frac{\log(1+x)}x=1
+F	@lim(x,0) ((log (1+x))/(x))=((1)/(2))	\lim_{x\to0}\frac{\log(1+x)}x=\frac12
+T	@lim(x,0) ((a^(x)-1)/(x))= log a	\lim_{x\to0}\frac{a^x-1}x=\log a
+T	( @logbase(a) x)'=((1)/(x log a))	(\log_ax)'=\frac1{x\log a}
+T	@int(x)(((1)/(x))) = log abs(x)+C	\int\frac1xdx=\log|x|+C
+T	@int(x)(log x) =x log x-x+C	\int\log xdx=x\log x-x+C
+F	@int(x)(log x) =x log x+C	\int\log xdx=x\log x+C
+T	@int(x,1,e)(log x) =1	\int_1^e\log xdx=1
+T	@int(x,1,e)(x log x) =((e^(2)+1)/(4))	\int_1^ex\log xdx=\frac{e^2+1}4
+T	@int(x)(tan x) =- log abs( cos x)+C	\int\tan xdx=-\log|\cos x|+C
+T	f(x)= log x ; f'(x)=((1)/(x))	f(x)=\log x ;; f'(x)=\frac1x
+F	f(x)= log x ; f'(x)=((2)/(x))	f(x)=\log x ;; f'(x)=\frac2x
+T	f(x)=x log x ; f''(x)=((1)/(x))	f(x)=x\log x ;; f''(x)=\frac1x
+T	log 1=0	\log1=0
+T	log 10=1	\log10=1
+T	log 2+ log 5=1	\log2+\log5=1
+T	log 1000=3	\log1000=3
+T	(a+b)^(2)<=2(a^(2)+b^(2))	(a+b)^2\le2(a^2+b^2)
+F	(a+b)^(2)>=2(a^(2)+b^(2))	(a+b)^2\ge2(a^2+b^2)
+T	(a+b+c)^(2)<=3(a^(2)+b^(2)+c^(2))	(a+b+c)^2\le3(a^2+b^2+c^2)
+T	abs(a+b+c)<= abs(a)+ abs(b)+ abs(c)	|a+b+c|\le|a|+|b|+|c|
+T	a>0 ; b>0 ; c>0 ; ((a)/(b))+((b)/(c))+((c)/(a))>=3	a>0 ;; b>0 ;; c>0 ;; \frac ab+\frac bc+\frac ca\ge3
+F	a>0 ; b>0 ; ((a)/(b))+((b)/(a))>=3	a>0 ;; b>0 ;; \frac ab+\frac ba\ge3
+T	a>=b ; c>=d ; ac+bd>=ad+bc	a\ge b ;; c\ge d ;; ac+bd\ge ad+bc
+T	abs(a)<1 ; abs(b)<1 ; ab+1>a+b	|a|<1 ;; |b|<1 ;; ab+1>a+b
+T	0<a<b ; sqrt(ab)<((b-a)/(log b- log a))<((a+b)/(2))	0<a<b ;; \sqrt{ab}<\frac{b-a}{\log b-\log a}<\frac{a+b}2
+T	0<a<b ; ((b-a)/(b))< log ((b)/(a))<((b-a)/(a))	0<a<b ;; \frac{b-a}b<\log\frac ba<\frac{b-a}a
+T	e^(x)>=ex	e^x\ge ex
+F	sin x+ cos x<=1,0<=x<= pi	\sin x+\cos x\le1\ (0\le x\le\pi)
+T	n^(2)<=2^(n),n>=4	n^2\le2^n\ (n\ge4)
+F	n^(2)<=2^(n),n>=2	n^2\le2^n\ (n\ge2)
+T	n^(3)<=3^(n)	n^3\le3^n
+T	(1+((1)/(n)))^(n)<3	\left(1+\frac1n\right)^n<3
+T	@sum(k,1,n) ((1)/(k^(2)))<2	\sum_{k=1}^n\frac1{k^2}<2
+T	@sum(k,1,n) ((1)/(k!))<2	\sum_{k=1}^n\frac1{k!}<2
+T	@prod(k,1,n) (1+((1)/(k)))=n+1	\prod_{k=1}^n\left(1+\frac1k\right)=n+1
+T	@prod(k,1,n) (1+a_(k))>=1+ @sum(k,1,n) a_(k),a_(k)>=0	\prod_{k=1}^n\left(1+a_k\right)\ge1+\sum_{k=1}^na_k\ (a_k\ge0)
+T	( @sum(k,1,n) a_(k)b_(k))^(2)<= @sum(k,1,n) a_(k)^(2) @sum(k,1,n) b_(k)^(2)	\left(\sum_{k=1}^na_kb_k\right)^2\le\sum_{k=1}^na_k^2\sum_{k=1}^nb_k^2
+F	( @sum(k,1,n) a_(k)b_(k))^(2)>= @sum(k,1,n) a_(k)^(2) @sum(k,1,n) b_(k)^(2)	\left(\sum_{k=1}^na_kb_k\right)^2\ge\sum_{k=1}^na_k^2\sum_{k=1}^nb_k^2
+T	0<a<b ; sqrt(ab)<((b-a)/(ln b- ln a))<((a+b)/(2))	0<a<b ;; \sqrt{ab}<\frac{b-a}{\ln b-\ln a}<\frac{a+b}2
+F	0<a<b ; sqrt(ab)>((b-a)/(ln b- ln a))	0<a<b ;; \sqrt{ab}>\frac{b-a}{\ln b-\ln a}
+T	0<a<b ; ((b-a)/(b))< ln ((b)/(a))<((b-a)/(a))	0<a<b ;; \frac{b-a}b<\ln\frac ba<\frac{b-a}a
+F	0<a<b ; ln ((b)/(a))<((b-a)/(b))	0<a<b ;; \ln\frac ba<\frac{b-a}b
+T	0<p<q ; ((2pq)/(p+q))< sqrt(pq)<((p+q)/(2))	0<p<q ;; \frac{2pq}{p+q}<\sqrt{pq}<\frac{p+q}2
+F	0<p<q ; ((2pq)/(p+q))> sqrt(pq)	0<p<q ;; \frac{2pq}{p+q}>\sqrt{pq}
+T	0<a<b ; ((1)/(b))<((log b- log a)/(b-a))<((1)/(a))	0<a<b ;; \frac1b<\frac{\log b-\log a}{b-a}<\frac1a
+F	0<a<b ; ((1)/(a))<((log b- log a)/(b-a))	0<a<b ;; \frac1a<\frac{\log b-\log a}{b-a}
+F	log ((1+x)/(1-x))=x+((x^(3))/(3))+((x^(5))/(5))+…, abs(x)<1	\log\frac{1+x}{1-x}=x+\frac{x^3}3+\frac{x^5}5+\cdots\ (|x|<1)
+T	@lim(n,∞) ((2b_(n)+1)/(b_(n)-3))=5⇒ @lim(n,∞) b_(n)=((16)/(3))	\lim_{n\to\infty}\frac{2b_n+1}{b_n-3}=5\Rightarrow\lim_{n\to\infty}b_n=\frac{16}3
+F	@lim(n,∞) ((2b_(n)+1)/(b_(n)-3))=5⇒ @lim(n,∞) b_(n)=5	\lim_{n\to\infty}\frac{2b_n+1}{b_n-3}=5\Rightarrow\lim_{n\to\infty}b_n=5
+F	S_(n)= @sum(k,1,n) a_(k) ; @lim(n,∞) a_(n)=0⇒ @lim(n,∞) S_(n)=S	S_n=\sum_{k=1}^na_k ;; \lim_{n\to\infty}a_n=0\Rightarrow\lim_{n\to\infty}S_n=S
+T	@lim(n,∞) @sum(k,1,n) a_(k)=3⇒ @lim(n,∞) a_(n)=0	\lim_{n\to\infty}\sum_{k=1}^na_k=3\Rightarrow\lim_{n\to\infty}a_n=0
+F	@lim(n,∞) @sum(k,1,n) a_(k)=3⇒ @lim(n,∞) a_(n)=3	\lim_{n\to\infty}\sum_{k=1}^na_k=3\Rightarrow\lim_{n\to\infty}a_n=3
+T	@sum(n,1,∞) ((sin n theta)/(n^(3))) は絶対収束	\sum_{n=1}^\infty\frac{\sin n\theta}{n^3}\text{ は絶対収束}
+F	@sum(n,1,∞) (((-1)^(n))/(n)) は絶対収束	\sum_{n=1}^\infty\frac{(-1)^n}{n}\text{ は絶対収束}
+T	@sum(k,1,n) ((1)/(k))=O( log n)	\sum_{k=1}^n\frac1k=O(\log n)
+F	@sum(k,1,n) ((1)/(k))=o( log n)	\sum_{k=1}^n\frac1k=o(\log n)
+T	@sum(k,1,n) k^(2)=((n^(3))/(3))+O(n^(2))	\sum_{k=1}^nk^2=\frac{n^3}3+O(n^2)
+F	@sum(k,1,n) k^(2)=((n^(3))/(3))+O(n)	\sum_{k=1}^nk^2=\frac{n^3}3+O(n)
+F	@toward(x,0)O(x)+o(x)=o(x)	O(x)+o(x)=o(x)\ (x\to0)
+T	@toward(x,0)o(x^(2))=o(x)	o(x^2)=o(x)\ (x\to0)
+F	@toward(x,0)o(x)=o(x^(2))	o(x)=o(x^2)\ (x\to0)
+F	@toward(x,∞)o(x^(2))=o(x)	o(x^2)=o(x)\ (x\to\infty)
+T	@toward(x,0)xO(x^(2))=O(x^(3))	xO(x^2)=O(x^3)\ (x\to0)
+T	@toward(x,0)O(x)o(x)=o(x^(2))	O(x)o(x)=o(x^2)\ (x\to0)
+F	@toward(x,0)O(x)O(x)=o(x^(2))	O(x)O(x)=o(x^2)\ (x\to0)
+T	@toward(x,0)O(x^(2))=o(x)	O(x^2)=o(x)\ (x\to0)
+T	abs( @sum(k,1,n) a_(k)b_(k))<= sqrt(@sum(k,1,n) a_(k)^(2)) sqrt(@sum(k,1,n) b_(k)^(2))	\left|\sum_{k=1}^na_kb_k\right|\le\sqrt{\sum_{k=1}^na_k^2}\sqrt{\sum_{k=1}^nb_k^2}
+T	abs( @sum(i,1,n) x_(i))<= @sum(i,1,n) abs(x_(i))	\left|\sum_{i=1}^nx_i\right|\le\sum_{i=1}^n|x_i|
+F	abs( @sum(i,1,n) x_(i))>= @sum(i,1,n) abs(x_(i))	\left|\sum_{i=1}^nx_i\right|\ge\sum_{i=1}^n|x_i|
+T	( @sum(k,1,n) a_(k))^(2)<=n @sum(k,1,n) a_(k)^(2)	\left(\sum_{k=1}^na_k\right)^2\le n\sum_{k=1}^na_k^2
+F	( @sum(k,1,n) a_(k))^(2)>=n @sum(k,1,n) a_(k)^(2)	\left(\sum_{k=1}^na_k\right)^2\ge n\sum_{k=1}^na_k^2
+T	(((a_1+a_2+…+a_(n))/(n)))^(2)<=((a_1^(2)+a_2^(2)+…+a_(n)^(2))/(n))	\left(\frac{a_1+a_2+\cdots+a_n}n\right)^2\le\frac{a_1^2+a_2^2+\cdots+a_n^2}n
+F	surd(a_1a_2…a_(n),n)>=((a_1+a_2+…+a_(n))/(n))	\sqrt[n]{a_1a_2\cdots a_n}\ge\frac{a_1+a_2+\cdots+a_n}n
+T	((n)/(@sum(k,1,n) ((1)/(x_(k)))))<= surd(x_1x_2…x_(n),n)	\frac n{\sum_{k=1}^n\frac1{x_k}}\le\sqrt[n]{x_1x_2\cdots x_n}
+T	a_(n)>0 ; @sum(k,1,n) a_(k) @sum(k,1,n) ((1)/(a_(k)))>=n^(2)	a_n>0 ;; \sum_{k=1}^na_k\sum_{k=1}^n\frac1{a_k}\ge n^2
+F	a_(n)>0 ; @sum(k,1,n) a_(k) @sum(k,1,n) ((1)/(a_(k)))<=n^(2)	a_n>0 ;; \sum_{k=1}^na_k\sum_{k=1}^n\frac1{a_k}\le n^2
+F	@prod(k,1,n) (1+a_(k))<=1+ @sum(k,1,n) a_(k),a_(k)>=0	\prod_{k=1}^n\left(1+a_k\right)\le1+\sum_{k=1}^na_k\ (a_k\ge0)
+T	sqrt(@sum(k,1,n) (x_(k)+y_(k))^(2))<= sqrt(@sum(k,1,n) x_(k)^(2))+ sqrt(@sum(k,1,n) y_(k)^(2))	\sqrt{\sum_{k=1}^n(x_k+y_k)^2}\le\sqrt{\sum_{k=1}^nx_k^2}+\sqrt{\sum_{k=1}^ny_k^2}
+F	sqrt(@sum(k,1,n) (x_(k)+y_(k))^(2))>= sqrt(@sum(k,1,n) x_(k)^(2))+ sqrt(@sum(k,1,n) y_(k)^(2))	\sqrt{\sum_{k=1}^n(x_k+y_k)^2}\ge\sqrt{\sum_{k=1}^nx_k^2}+\sqrt{\sum_{k=1}^ny_k^2}
+T	@limsup(n,∞) a_(n)= @inf(n∈ℤ∩[1,∞)) @sup(k∈ℤ∩[n,∞)) a_(k)	\limsup_{n\to\infty}a_n=\inf_{n\ge1}\sup_{k\ge n}a_k
+F	@lim(n,∞) @sum(k,1,n) a_(k)=3⇒ @lim(n,∞) a_(n)=((1)/(3))	\lim_{n\to\infty}\sum_{k=1}^na_k=3\Rightarrow\lim_{n\to\infty}a_n=\frac13
+T	@sum(n,1,∞) a_(n)=S⇒ @lim(n,∞) a_(n)=0	\sum_{n=1}^\infty a_n=S\Rightarrow\lim_{n\to\infty}a_n=0
+F	@lim(n,∞) ((a_(n)-1)/(a_(n)+1))=0⇒ @lim(n,∞) a_(n)=-1	\lim_{n\to\infty}\frac{a_n-1}{a_n+1}=0\Rightarrow\lim_{n\to\infty}a_n=-1
+T	@sum(n,0,∞) ((x^(2n))/((2n)!)) は絶対収束	\sum_{n=0}^\infty\frac{x^{2n}}{(2n)!}\text{ は絶対収束}
+T	f_(n)(x)=((x)/(n)) ; @max(x,0,1) abs(f_(n)(x))=((1)/(n))	f_n(x)=\frac xn ;; \max_{0\le x\le1}|f_n(x)|=\frac1n
+F	f_(n)(x)=((x)/(n)) ; @max(x,0,1) abs(f_(n)(x))=((1)/(n^(2)))	f_n(x)=\frac xn ;; \max_{0\le x\le1}|f_n(x)|=\frac1{n^2}
+F	g_(n)(x)=x^(n) ; @max(x,0,1) abs(g_(n)(x))=0	g_n(x)=x^n ;; \sup_{x\in[0,1]}|g_n(x)|=0
+T	g_(n)(x)=x^(n) ; @max(x,0,1) abs(g_(n)(x))=1	g_n(x)=x^n ;; \sup_{x\in[0,1]}|g_n(x)|=1
+T	@toward(n,∞)n^(((3)/(2)))=O(n^(2))	n^{\frac32}=O(n^2)\ (n\to\infty)
+T	@toward(n,∞)o(n)+O(1)=o(n)	o(n)+O(1)=o(n)\ (n\to\infty)
+F	@toward(n,∞)o(n)+O(n)=O(1)	o(n)+O(n)=O(1)\ (n\to\infty)
+T	@toward(x,0)x^(2)o(x)=o(x^(3))	x^2o(x)=o(x^3)\ (x\to0)
+F	@toward(x,0)x^(2)o(x)=o(x^(4))	x^2o(x)=o(x^4)\ (x\to0)
+T	( @sum(k,1,n) u_(k)v_(k))^(2)<=( @sum(k,1,n) u_(k)^(2))( @sum(k,1,n) v_(k)^(2))	\left(\sum_{k=1}^nu_kv_k\right)^2\le\left(\sum_{k=1}^nu_k^2\right)\left(\sum_{k=1}^nv_k^2\right)
+F	( @sum(k,1,n) u_(k)v_(k))^(2)<= @sum(k,1,n) u_(k)v_(k)	\left(\sum_{k=1}^nu_kv_k\right)^2\le\sum_{k=1}^nu_kv_k
+T	0<s<t ; sqrt(st)<((s+t)/(2))	0<s<t ;; \sqrt{st}<\frac{s+t}2
+T	0<s<t ; ((s+t)/(2))< sqrt(((s^(2)+t^(2))/(2)))	0<s<t ;; \frac{s+t}2<\sqrt{\frac{s^2+t^2}2}
+F	0<s<t ; ((s+t)/(2))> sqrt(((s^(2)+t^(2))/(2)))	0<s<t ;; \frac{s+t}2>\sqrt{\frac{s^2+t^2}2}
+T	0<a<b ; a<((2ab)/(a+b))<b	0<a<b ;; a<\frac{2ab}{a+b}<b
+T	0<a<b ; ((a)/(b))<((a+1)/(b+1))	0<a<b ;; \frac ab<\frac{a+1}{b+1}

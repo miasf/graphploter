@@ -6,6 +6,7 @@
 //!   その端の細かい区間で、初めて 0 でなくなる階の導関数の符号で（テイラーの定理）。$\tan$ などの分数は、分母の正を確かめて払う
 //! - 階乗・二項係数の積の不等式 $n!\le\left(\frac{n+1}2\right)^n$・$\frac{n!}{n^n}\le\frac1n$ は、$n=1$ で成り立ち、$\ln\frac{右辺}{左辺}$ が
 //!   $n$ を 1 進めても減らないこと（$\ln\Gamma(n+2)-\ln\Gamma(n+1)=\ln(n+1)$）から。減らないことは、実数 $x\ge1$ の不等式として確かめる
+//! - 和のある不等式 $\frac1{n+1}+\cdots+\frac1{2n}\ge\frac12$ は、両辺の差が $n$ を 1 進めても縮まらないことから
 
 use super::monotone::{chain, quant, smooth, told};
 use super::{Answer, Params};
@@ -310,13 +311,68 @@ fn products(l: &Expr, r: Rel, e: &Expr, n: &str, from: i64, params: &Params) -> 
     crate::belongs::holds(&chain(first(&low), r, first(&high)), params).filter(|t| *t)?;
     let d = split_logs(&bin(BinOp::Sub, step(&high, n)?, step(&low, n)?));
     let range = SetE::Interval { lo: num(from as f64), hi: num(f64::INFINITY), lo_open: false, hi_open: true };
-    // 実数の変数として
+    // 実数の変数として。決まらなければ、始めの値が 0 以上で、導関数も 0 以上なことから
+    let d = d.substitute(&|v| (v == n).then(|| Expr::Var("x".into())));
+    let rising = |e: Expr| told(&quant("x", Some(&range), chain(num(0.0), Rel::Le, e)), params) == Some(true);
+    if rising(d.clone()) {
+        return Some(true);
+    }
+    let start = d.substitute(&|v| (v == "x").then(|| num(from as f64)));
+    (crate::belongs::holds(&chain(num(0.0), Rel::Le, start), params) == Some(true) && rising(crate::diff::diff(&d, "x").ok()?)).then_some(true)
+}
+
+/// 番号の入った和 $\sum_{k=\alpha n+a}^{\beta n+b}t_k$（$t_k$ に n は無い）のある式の、$n$ を 1 進めたときに増える分
+fn growth(e: &Expr, n: &str, summed: &std::cell::Cell<bool>) -> Option<Expr> {
+    if !e.uses_var(n) {
+        return Some(num(0.0));
+    }
+    match e {
+        Expr::Binder { op, var, args, body } if op == "sum" && !body.uses_var(n) => {
+            let [lo, hi] = args.as_slice() else { return None };
+            let ends = |e: &Expr| if e.uses_var(n) { super::index_form(e, n) } else { Some((0, 0)) };
+            let ((up, _), (top, _)) = (ends(lo)?, ends(hi)?);
+            ((0..=6).contains(&up) && (0..=6).contains(&top)).then_some(())?;
+            summed.set(true);
+            let at = |end: &Expr, i: i64| body.substitute(&|v| (v == var).then(|| bin(BinOp::Add, end.clone(), num(i as f64))));
+            let gained = (1..=top).map(|i| at(hi, i)).fold(num(0.0), |s, t| bin(BinOp::Add, s, t));
+            Some((0..up).map(|i| at(lo, i)).fold(gained, |s, t| bin(BinOp::Sub, s, t)))
+        }
+        Expr::Neg(a) => Some(Expr::Neg(Box::new(growth(a, n, summed)?))),
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => Some(bin(*op, growth(a, n, summed)?, growth(b, n, summed)?)),
+        Expr::Bin(op @ (BinOp::Mul | BinOp::Div), a, b) if !b.uses_var(n) => Some(bin(*op, growth(a, n, summed)?, (**b).clone())),
+        Expr::Bin(BinOp::Mul, a, b) if !a.uses_var(n) => Some(bin(BinOp::Mul, (**a).clone(), growth(b, n, summed)?)),
+        e => {
+            let hit = std::cell::Cell::new(false);
+            e.rewrite(&|x| {
+                hit.set(hit.get() || matches!(x, Expr::Binder { .. }));
+                None
+            });
+            (!hit.get()).then(|| bin(BinOp::Sub, e.substitute(&|v| (v == n).then(|| bin(BinOp::Add, Expr::Var(n.into()), num(1.0)))), e.clone()))
+        }
+    }
+}
+
+/// 和のある `l r e`: 始めの番号で成り立ち、両辺の差が、n を 1 進めても 0 へ近づかない（$\frac1{n+1}+\dots+\frac1{2n}\ge\frac12$）
+fn sums(l: &Expr, r: Rel, e: &Expr, n: &str, from: i64, params: &Params) -> Option<bool> {
+    let (low, high, r) = match r {
+        Rel::Lt | Rel::Le => (l, e, r),
+        Rel::Gt => (e, l, Rel::Lt),
+        Rel::Ge => (e, l, Rel::Le),
+        Rel::Eq => return None,
+    };
+    let summed = std::cell::Cell::new(false);
+    let d = growth(&bin(BinOp::Sub, high.clone(), low.clone()), n, &summed)?;
+    summed.get().then_some(())?;
+    let first = |e: &Expr| e.substitute(&|v| (v == n).then(|| num(from as f64)));
+    crate::belongs::holds(&chain(first(low), r, first(high)), params).filter(|t| *t)?;
+    let range = SetE::Interval { lo: num(from as f64), hi: num(f64::INFINITY), lo_open: false, hi_open: true };
     let d = d.substitute(&|v| (v == n).then(|| Expr::Var("x".into())));
     (told(&quant("x", Some(&range), chain(num(0.0), Rel::Le, d)), params) == Some(true)).then_some(true)
 }
 
 const PAIRS: &str = "となりどうしの大小に分けて確かめました";
 const ENDS: &str = "区間を分けて、丸めを入れた計算で差の符号を確かめました（端で 0 になる所は、導関数の符号で）";
+const GROWS: &str = "始めの番号で成り立ち、n を 1 進めても両辺の差が縮まらないことから（帰納法）";
 const STEPS: &str = "n を 1 進めても、両辺の比の対数が減らないことから（帰納法）";
 
 /// 決まらなかった文 `f` の答えと、確かめ方
@@ -356,6 +412,10 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(Answer, &'static s
             None => {}
         }
         if natural {
+            if sums(l, *r, e, var, first, params).is_some() {
+                why = GROWS;
+                continue;
+            }
             products(l, *r, e, var, first, params)?;
             why = STEPS;
         } else {

@@ -96,6 +96,7 @@ mod matrix_images;
 mod names;
 mod nilpotent;
 pub(crate) mod operators;
+mod own_letters;
 mod parametric;
 mod planes;
 mod point;

@@ -339,6 +339,10 @@ fn atom(text: &str) -> Option<Atom> {
     if let [(at, '∼')] = outside(t, |c| "∼=<>≤≥≠".contains(c)).as_slice() {
         let (a, b) = (side(&t[..*at])?, side(&t[at + '∼'.len_utf8()..])?);
         let n = running(&[&a, &b]).ok()??;
+        // X_k ∼ N(0, 1) は分布
+        if !a.uses_var(&n) || !b.uses_var(&n) {
+            return None;
+        }
         let ratio = Expr::Bin(BinOp::Div, Box::new(a), Box::new(b));
         return Some(Atom::Chain(vec![Expr::Binder { op: "lim".into(), var: n, args: vec![Expr::Num(f64::INFINITY)], body: Box::new(ratio) }, Expr::Num(1.0)], vec![Rel::Eq], None));
     }
@@ -563,7 +567,7 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     // 決めた数列・スライダーのある行は、値で決まる
-    let settled = |n: &String| sheet.params.keys().any(|p| p == n || p.strip_prefix(n.as_str()).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit() || b == b'_'))) || crate::expand::is_defined(n) || sheet.lines.iter().any(|l| l.trim() != own && defines(l, n));
+    let settled = |n: &String| sheet.params.keys().any(|p| p == n || p.strip_prefix(n.as_str()).is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit() || b == b'_'))) || crate::expand::is_defined(n) || sheet.lines.iter().any(|l| drawn(l, n) || l.trim() != own && defines(l, n));
     if used.iter().any(settled) {
         return None;
     }
@@ -642,6 +646,12 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         notes.push(if above == 1 { "上の行を条件にしました".into() } else { format!("上の {above} 行を条件にしました") });
     }
     Some(answer(Answer { kind, latex: String::new() }))
+}
+
+/// 行が確率変数の列 `n` を決めるか（$X_k\sim N(0,1)$。右辺に番号が無い）
+fn drawn(l: &str, n: &str) -> bool {
+    let Some((h, r)) = l.split_once('∼') else { return false };
+    h.trim().strip_prefix(n).is_some_and(|k| k.trim().is_empty() || k.starts_with('_')) && !["n", "k", "i", "j", "m"].iter().any(|v| crate::generic::uses(r, v))
 }
 
 /// 行が数列 `n` を決めるか（`a_(n)=…`・`a_(n+1)=…`・`a_1=…`。右辺が極限の式の行は条件）

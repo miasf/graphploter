@@ -56,7 +56,9 @@ fn stated(source: &str, free: &[String]) -> bool {
         let leaf = |n: &str| Some(crate::textbook::chance::poly::Frac::of(crate::textbook::chance::poly::Poly::var(n)));
         t.contains("^(") || crate::parser::parse(t.trim_start_matches('=').trim()).ok().and_then(|e| crate::textbook::chance::poly::read(&e, &leaf)).is_some_and(|f| f.0 .0.keys().any(|k| k.values().sum::<u32>() > 1))
     };
-    free.len() > 1 && sides.len() > 1 && sides.iter().all(|s| all(s)) && (rooted || sides.iter().all(|s| curved(s)))
+    // 座標 x・y・z・w は、複素数の行を成分に開いたときの名前でもある。その行は、ほかの道が元の名前で答える
+    let own = !free.iter().all(|n| coordinate(n) || n == "w");
+    own && free.len() > 1 && sides.len() > 1 && sides.iter().all(|s| all(s)) && (rooted || sides.iter().all(|s| curved(s)))
 }
 
 /// 条件に、文字のある分母が 0 でないことを足した文

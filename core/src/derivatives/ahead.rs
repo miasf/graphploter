@@ -37,6 +37,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if let Some(read) = super::functional::plain_heads(src, rows) {
         return Ok(Some(read));
     }
+    // 極限の変数 h と、別の行の関数 h(x) を分ける
+    if let Some(read) = super::own_letters::open(src, rows, params) {
+        return Ok(Some(read));
+    }
     let mut told = |row: &str, note: String, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], names)));
     if let Some(read) = super::matrix_images::open(src, rows, params, &mut told)? {
         return Ok(Some(read));

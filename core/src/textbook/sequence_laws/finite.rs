@@ -337,7 +337,7 @@ pub(super) fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<
     names.extend(sequences(&r));
     names.sort();
     names.dedup();
-    if names.is_empty() || names.len() > 3 || names.iter().any(|n| crate::expand::is_defined(n) || sheet.params.keys().any(|p| p.starts_with(n.as_str())) || sheet.lines.iter().any(|o| o.trim() != own && super::defines(o, n))) {
+    if names.is_empty() || names.len() > 3 || names.iter().any(|n| crate::expand::is_defined(n) || sheet.params.keys().any(|p| p.starts_with(n.as_str())) || sheet.lines.iter().any(|o| super::drawn(o, n) || o.trim() != own && super::defines(o, n))) {
         return None;
     }
     let mut letters = Vec::new();
