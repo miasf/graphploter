@@ -109,8 +109,16 @@ export function nearName(error: string | undefined): string | null {
   const low = name.toLowerCase()
   const same = NEAR_CANDIDATES.find((n) => n.toLowerCase() === low)
   if (same) return same
-  if (name.length < 3) return null
-  return NEAR_CANDIDATES.find((n) => oneEditApart(n.toLowerCase(), low)) ?? null
+  // 2 文字の名前は、よく使う関数の字が 1 つ落ちたものだけ
+  if (name.length < 3) return { cs: 'cos', tn: 'tan', mx: 'max', mn: 'min', nl: 'ln' }[name] ?? null
+  // 終わりの字を重ねた cothh・隣の字を入れ替えた cso は、ほかの 1 文字違い（csc）より先に
+  return NEAR_CANDIDATES.find((n) => low === n.toLowerCase() + n.at(-1)!.toLowerCase()) ?? NEAR_CANDIDATES.find((n) => turnedOnce(n.toLowerCase(), low)) ?? NEAR_CANDIDATES.find((n) => oneEditApart(n.toLowerCase(), low)) ?? null
+}
+
+/** 隣どうしの 1 組の字を入れ替えると同じになるか（cso と cos） */
+function turnedOnce(a: string, b: string): boolean {
+  const k = [...a].findIndex((c, i) => c !== b[i])
+  return a.length === b.length && k >= 0 && a.slice(0, k) + a.charAt(k + 1) + a[k] + a.slice(k + 2) === b
 }
 
 /** 2 つの文字列が 1 文字の足し・消し・変えで同じになるか */

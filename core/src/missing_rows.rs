@@ -1,0 +1,64 @@
+//! 名前を決めた行を忘れている行の誤りに、その名前を添える（文だけの段。答えは変えない）。
+//!
+//! $z=u(x,y)$（$u$ の行が無い）は、$u$ を数の文字と読んで掛けるので「ベクトルの等式・不等式は、両側を同じ成分の数のベクトルにしてください」と
+//! 言っていた。計算の途中で出た誤りには、どの名前が決まっていないかが書いていない。ここで行の全体を見て、決めた行の無い名前を足す。
+//! 誤りの文がもう名前か、足りないものを言っていれば、何もしない。
+
+use crate::eval::Params;
+use crate::expand::screen_name;
+use crate::parser::Expr;
+
+/// 足した文の頭（画面は、この後ろを先に出す。`web/src/lib/rowTrouble.ts`）
+pub const HEAD: &str = "。なお、";
+
+/// もう、足りないもの・直し方を言っている文の言葉
+const SAID: [&str; 8] = ["決まって", "決まり", "定義", "ありません", "はここでは使えません", "行を足", "決められません", "次元を"];
+
+/// 座標・媒介変数・角度・よく使う定数の文字。決めた行が無くても、そのまま使える
+fn free_to_use(v: &str) -> bool {
+    crate::equation::coord_index(v).is_some() || crate::equation::is_param_var(v) || matches!(v, "theta" | "phi" | "r" | "s" | "i" | "j" | "k" | "e" | "d" | "I" | "E" | "pi" | "rho" | "lambda")
+}
+
+/// 式に残る文字のうち、どの行も決めていないもの（出てきた順。読めない行は None）
+fn undefined(source: &str, params: &Params) -> Option<Vec<String>> {
+    let known = crate::expand::names();
+    let chains = crate::parser::parse_system_with(source, &known).ok()?;
+    let (mut vars, mut bound) = (Vec::new(), Vec::new());
+    for c in &chains {
+        c.exprs.iter().for_each(|e| e.collect_vars(&mut vars));
+        // 定義の行の左辺 `A(s) = …`・`a_(n) = …`・`T = …` の名前と引数
+        match c.exprs.as_slice() {
+            [Expr::Var(v), _, ..] => bound.push(v.clone()),
+            [Expr::Index { name, index }, _, ..] => {
+                bound.push(name.clone());
+                index.collect_vars(&mut bound);
+            }
+            [e @ Expr::Apply { .. }, _, ..] => e.collect_vars(&mut bound),
+            [e, _, ..] if crate::expand::definition_line(e).is_some() => e.collect_vars(&mut bound),
+            _ => {}
+        }
+    }
+    let plain = |v: &str| v.starts_with(|c: char| c.is_ascii_alphabetic()) && v.chars().all(|c| c.is_ascii_alphanumeric());
+    vars.retain(|v| {
+        plain(v) && !bound.contains(v) && !known.contains(v) && !params.contains_key(v) && !free_to_use(v) && !crate::expand::is_defined(v) && crate::expand::seq_def(v).is_none() && !crate::views::families::is_family(v)
+    });
+    Some(vars)
+}
+
+/// 誤りの文 `err` に、決めた行の無い名前を足す
+pub(crate) fn explain(source: &str, params: &Params, err: String) -> String {
+    if SAID.iter().any(|w| err.contains(w)) || source.contains(['∀', '∃', '@', '∣']) {
+        return err;
+    }
+    let Some(names) = undefined(source, params) else { return err };
+    // 誤りの文が、その名前のことを言っている
+    let told = |v: &str| {
+        let n = screen_name(v);
+        err.match_indices(&n).any(|(k, _)| !err[..k].ends_with(|c: char| c.is_ascii_alphanumeric()) && !err[k + n.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()))
+    };
+    let Some(first) = names.first().filter(|v| !told(v)) else { return err };
+    let all = names.iter().map(|v| screen_name(v)).collect::<Vec<_>>().join(", ");
+    let called = source.contains(&format!("{}(", crate::views::written(first).trim()));
+    let first = screen_name(first);
+    format!("{err}{HEAD}{all} を決めた行がありません。{first}{} = … の行を足してください", if called { "(x)" } else { "" })
+}

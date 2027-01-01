@@ -126,7 +126,7 @@ const nearest = (rows, q) => Math.min(...rows.flat().map((p) => far(p, q)))
       await sample(page, '2 段の透視投影で重なる 2 点')
       await shot(page, `${width}-sample`)
       const wide = width > 500
-      const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error, aside [role=alert]')].map((e) => e.textContent.trim()).filter(Boolean).concat(/はここでは使えません/.test(document.querySelector('aside').textContent) ? ['使えない変数'] : []))
+      const bad = await page.evaluate(() => [...document.querySelectorAll('aside .error, aside [role=alert]')].map((e) => e.textContent.trim()).filter(Boolean).concat(/はここでは使えません|の値がありません|が決まっていません/.test(document.querySelector('aside').textContent) ? ['使えない変数'] : []))
       check(`${name}: サンプルの行に誤りが無い`, bad.length === 0, bad)
       if (wide) {
         await press(page, [0, 1, 0.5])

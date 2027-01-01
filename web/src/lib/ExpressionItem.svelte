@@ -63,8 +63,9 @@
   import SurfaceAreaSettings from './views/SurfaceAreaSettings.svelte'
   import SequenceTable from './SequenceTable.svelte'
   import { readAsComplex } from './views/complexSet'
-  import { addButtons, coordName, missingParams, nearName, neededDims, prettyName, readAsUnused } from './params'
+  import { addButtons, coordName, missingParams, neededDims, prettyName, readAsUnused } from './params'
   import { missingOf } from './evalExpr'
+  import { rowTrouble } from './rowTrouble'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
   import { hiddenColorOf, hiddenViewText, shownAs } from './hiddenView'
@@ -906,8 +907,8 @@
   /** 下の行の条件として使われている行の、この行だけでは計算できないという誤りは、誤りにしない（α+β=3・A⊂B・A は閉集合・m\ddot x=-kx・E=\frac12m\dot x^2+…） */
   const waiting = $derived(premise && (missingAll.length > 0 || !!item.error))
   const missingButtons = $derived(addButtons(missingAll, item.latex))
-  /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
-  const nearHint = $derived(nearName(item.error))
+  /** 式の下に出す誤りの文（直し方を添えたもの。もとの文は item.error のまま）。打っている途中の行は quiet で、誤りの色にしない */
+  const trouble = $derived(item.error ? rowTrouble(item.error, item.latex, missingAll) : null)
   /** 組の行で使えない座標の名前（x）を、使っていない媒介変数（v）と読み替えるボタン（文書 21 の RD10） */
   const readAs = $derived.by(() => {
     if (!item.error) return null
@@ -2010,7 +2011,7 @@
 {/snippet}
 
 
-<li class="item" class:has-error={!!item.error && !waiting} class:dragging class:in-folder={!!item.folder}
+<li class="item" class:has-error={!!item.error && !waiting && (!!awaited || !trouble?.quiet)} class:dragging class:in-folder={!!item.folder}
   data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
   <div class="gutter">
     {#if draft}
@@ -3253,7 +3254,8 @@
       {#if waiting}
         <p class="info">{PREMISE}</p>
       {:else}
-        <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>
+        {@const text = awaited?.error ?? trouble?.text ?? ''}
+        <p class="error" class:writing={!awaited && trouble?.quiet} title={text}>{text}</p>
       {/if}
       {#each missingButtons as b (b.label)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると、縦の表示に切り替わってボタンが動き、押せなくなる。
@@ -5715,7 +5717,7 @@
     display: flow-root;
     min-height: 44px;
   }
-  .error,
+  .error.writing,
   .hidden-view {
     white-space: nowrap;
     overflow: hidden;
@@ -5731,6 +5733,12 @@
     margin: 4px 0 0;
     font-size: 12px;
     color: var(--error);
+    /* 直し方まで読めるように折り返す（1 行で切ると、後ろの「… の行を足してください」が見えない） */
+    overflow-wrap: anywhere;
+  }
+  /* 打っている途中の行: 誤りの色にせず、いつも 1 行（打つたびに下の行が上下しない） */
+  .error.writing {
+    color: var(--muted);
   }
   .info {
     color: var(--muted);
