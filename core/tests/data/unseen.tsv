@@ -1,0 +1,402 @@
+# 表もサンプルも見る前に書いた、教科書の式（kc35。docs/unseen-rows.md）。番号・分野・行（LaTeX。;; で区切り、終わりの行を読む）・答え・理由
+# 答え: 真・偽・=値・文…（種類の文か厳密値に入る字）。理由に「未:」のある行は今は答えられない行で、≠真・≠偽・中 は、間違った答えを言わないことだけを見る
+1	高校	a^3+b^3+c^3-3abc=(a+b+c)(a^2+b^2+c^2-ab-bc-ca)	真	因数分解
+2	高校	x^4+x^2+1=(x^2+x+1)(x^2-x+1)	真	因数分解
+3	高校	a>0 ;; b>0 ;; \left(a+\frac{1}{b}\right)\left(b+\frac{1}{a}\right)\geqq 4	真	相加相乗 ab+1/(ab)+2≧4
+4	高校	\frac{a}{b}=\frac{c}{d} ;; \frac{a+c}{b+d}=\frac{a-c}{b-d}	真	比の値 k（分母が 0 でない所）
+5	高校	\sin 3\theta=3\sin\theta-4\sin^3\theta	真	3 倍角
+6	高校	\cos\alpha+\cos\beta=2\cos\frac{\alpha+\beta}{2}\cos\frac{\alpha-\beta}{2}	真	和積
+7	高校	\tan\theta+\frac{1}{\tan\theta}=\frac{2}{\sin 2\theta}	真	1/(sin cos)
+8	高校	\cos 20^\circ\cos 40^\circ\cos 80^\circ=\frac{1}{8}	真	2 倍角をくり返す
+9	高校	\log_2 3\cdot\log_3 5\cdot\log_5 8=3	真	底の変換
+10	高校	a>0 ;; b>0 ;; a\neq 1 ;; \log_{a^2}b=\frac{1}{2}\log_a b	真	底の変換
+11	高校	2^x=3^y=6^z ;; xyz\neq 0 ;; \frac{1}{x}+\frac{1}{y}=\frac{1}{z}	真	log をとる
+12	高校	\sum_{k=1}^{n}k(k+1)=\frac{1}{3}n(n+1)(n+2)	真	和の公式
+13	高校	\sum_{k=1}^{n}k\cdot 2^{k-1}=(n-1)2^n+1	真	等差×等比
+14	高校	a_1=1 ;; a_{n+1}=3a_n+2 ;; a_n=2\cdot 3^{n-1}-1	真	特性方程式
+15	高校	n\in\mathbb{N} ;; 6\mid n(n+1)(2n+1)	真	平方和の 6 倍
+16	高校	n\in\mathbb{Z} ;; n^2\equiv 0\pmod 3\Rightarrow n\equiv 0\pmod 3	真	3 は素数
+17	高校	\sqrt{7+2\sqrt{10}}=\sqrt{5}+\sqrt{2}	真	2 重根号
+18	高校	\frac{1}{\sqrt{3}-\sqrt{2}}=\sqrt{3}+\sqrt{2}	真	有理化
+19	高校	x+\frac{1}{x}=3 ;; x^3+\frac{1}{x^3}=18	真	27-9
+20	高校	\lim_{x\to 0}\frac{1-\cos 3x}{x^2}=\frac{9}{2}	真	半角
+21	高校	\lim_{x\to\infty}(\sqrt{x^2+3x}-x)=\frac{3}{2}	真	有理化
+22	高校	\lim_{n\to\infty}\left(1+\frac{2}{n}\right)^n=e^2	真	e の定義
+23	高校	f(x)=x^2\log x ;; f'(x)=2x\log x+x	真	積の微分
+24	高校	\int_0^{\frac{\pi}{2}}x\cos x\,dx=\frac{\pi}{2}-1	真	部分積分
+25	高校	\vec{a}=(1,2) ;; \vec{b}=(3,-1) ;; (\vec{a}+\vec{b})\cdot(\vec{a}-\vec{b})=-5	真	5-10
+26	高校	\left(\frac{1+\sqrt{3}i}{2}\right)^6=1	真	偏角 60°
+27	高校	x>0 ;; e^x>1+x+\frac{x^2}{2}	真	テイラー
+28	高校	x>1 ;; y>1 ;; \log_x y+\log_y x\geqq 2	真	相加相乗
+29	高校	(a+b)^3=a^3+a^2b+ab^2+b^3	偽	係数 3 が無い
+30	高校	a>b\Rightarrow a^2>b^2	偽	a=0,b=-1
+31	高校	\sin 2\theta=2\sin\theta	偽	θ=π/2
+32	高校	\cos 3\theta=3\cos\theta-4\cos^3\theta	偽	符号が逆
+33	高校	\log_2(x+y)=\log_2 x+\log_2 y	≠真	x=y=1。未: 座標の等式は、成り立つ点の図（x+y=xy）を描く。方程式とも恒等式の主張とも読めるので、真偽は言わない
+34	高校	\sum_{k=1}^{n}k^2=\frac{1}{6}n(n+1)(2n-1)	偽	n=1 で 1/3
+35	高校	a>0 ;; b>0 ;; \frac{2ab}{a+b}\geqq\sqrt{ab}	偽	調和平均は小さい方
+36	高校	\lim_{x\to 0}\frac{\sin 5x}{\sin 2x}=\frac{2}{5}	偽	5/2
+37	高校	\int_0^1 xe^x\,dx=e-1	偽	1
+38	高校	\frac{d}{dx}\frac{x}{x^2+1}=\frac{1}{2x}	偽	商の微分
+39	高校	x^2>4\Leftrightarrow x>2	偽	x=-3
+40	高校	|x|<3\Rightarrow x^2-2x-3<0	偽	x=-2 で 5
+41	高校	n\in\mathbb{N} ;; n^2+n+41\text{ は素数}	偽	n=40 で 41^2
+42	高校	{}_n\mathrm{P}_r=\frac{n!}{r!(n-r)!}	偽	それは C
+43	高校	\vec{a}=(2,1) ;; \vec{b}=(-1,3) ;; |\vec{a}+2\vec{b}|=5	偽	(0,7) で 7
+44	高校	\int_{-1}^{1}(x^3+x^2)\,dx=0	偽	2/3
+45	高校	\sqrt{5+2\sqrt{6}}=\sqrt{5}+1	偽	√3+√2=3.146、右 3.236
+46	高校	0<\theta<\pi ;; \cos\theta=-\frac{3}{5} ;; \tan\theta=-\frac{3}{4}	偽	-4/3
+47	高校	\sum_{k=1}^{4}(2k^2-4k-\frac12)	=18	60-40-2
+48	高校	\int_1^2(x-1)(2-x)\,dx	=1/6	1/6 公式
+49	高校	{}_{10}\mathrm{C}_5	=252	計算
+50	高校	\frac{8!}{2!\,2!\,2!\,2!}	=2520	40320/16
+51	高校	\log_4 32	=5/2	計算
+52	高校	(1+2i)^3(1+i)^2	文4-22i	(1+2i)^3=-11-2i、(1+i)^2=2i → 4-22i
+53	高校	\sin\frac{3\pi}{4}	=0.7071067811865476	√2/2
+54	高校	\lim_{x\to 0}\frac{\tan x-\sin x}{x^3}	=1/2	1/2（tan x - sin x = x^3/2）
+55	高校	\lim_{n\to\infty}\sum_{k=0}^{n}\left(\frac14\right)^k	=4/3	等比
+56	高校	\int_1^4\frac{dx}{x}	=1.3862943611198906	log 4
+57	高校	2x^2-3x-5=0	文x=-1,\ \frac{5}{2}	x=-1, 5/2
+58	高校	\begin{cases}x+y=5\\xy=6\end{cases}	文\left(2,3\right),\ \left(3,2\right)	(2,3),(3,2)
+59	高校	4^x-3\cdot 2^{x+1}+8=0	文x=1,\ 2	2^x=2,4 → x=1,2
+60	高校	2\cos^2\theta-\cos\theta-1=0\quad(0\leqq\theta<2\pi)	文\theta=0,\ \frac{2\pi}{3},\ \frac{4\pi}{3}	θ=0, 2π/3, 4π/3
+61	高校	\log_2(x-1)+\log_2(x+1)=3	文x=3	x=3
+62	高校	|2x-1|<5	文不等式の領域	-2<x<3
+63	高校	y=x^3-3x^2+2	文y = f(x	極大 (0,2)・極小 (2,-2) の図
+64	高校	\frac{x^2}{9}+\frac{y^2}{4}=1	文陰関数	楕円
+65	高校	r=1+\cos\theta	≠偽	カージオイド。未: この道具は直交座標で読む。画面では極座標の曲線になる
+66	高校	a_1=3,\ a_{n+1}=2a_n-1	文数列の点	a_n=2^n+1
+67	高校	x^3-7x+6=(x-1)(x-2)(x+3)	真	展開
+68	高校	x+y=4 ;; xy=1 ;; x^3+y^3=52	真	64-12
+69	高校	\sin^4\theta+\cos^4\theta=1-\frac{1}{2}\sin^2 2\theta	真	2 乗して引く
+70	高校	\tan\left(\frac{\pi}{4}+\theta\right)=\frac{1+\tan\theta}{1-\tan\theta}	真	加法定理
+71	高校	A+B+C=\pi ;; \sin A+\sin B+\sin C=4\cos\frac{A}{2}\cos\frac{B}{2}\cos\frac{C}{2}	真	三角形
+72	高校	\sum_{k=1}^{n}(-1)^{k-1}k^2=\frac{(-1)^{n-1}n(n+1)}{2}	真	n=2 で -3
+73	高校	a_1=1,\ a_2=5 ;; a_{n+2}=5a_{n+1}-6a_n ;; a_n=3^n-2^n	真	3-2=1、9-4=5
+74	高校	\lim_{x\to 2}\frac{\sqrt{x+2}-2}{x-2}=\frac{1}{4}	真	微分係数
+75	高校	\int_0^1\frac{dx}{\sqrt{x+1}+\sqrt{x}}=\frac{4(\sqrt{2}-1)}{3}	真	有理化 2/3(2√2-1-1)
+76	高校	\triangle ABC ;; a^2=b^2+c^2-2bc\cos A	真	余弦定理
+77	高校	\int_0^{\pi}|\sin x-\cos x|\,dx=2\sqrt{2}	真	√2∫|sin(x-π/4)|=2√2
+78	高校	x+\frac{1}{x}=4 ;; x^2+\frac{1}{x^2}=16	≠真	14。未: 座標の行の条件。真と分かったときだけ注を足し、偽とは言わない（別々の方程式を並べただけかもしれない）
+79	高校	\tan(\alpha+\beta)=\frac{\tan\alpha+\tan\beta}{1+\tan\alpha\tan\beta}	偽	分母の符号
+80	高校	a>0 ;; b>0 ;; 2a+3b=6 ;; ab\leqq\frac{3}{2}	真	6≧2√(6ab)
+81	微積線型	\frac{d}{dx}\mathrm{Arctan}\,x=\frac{1}{1+x^2}	真	逆関数の微分
+82	微積線型	\mathrm{Arcsin}\,x+\mathrm{Arccos}\,x=\frac{\pi}{2}	真	主値
+83	微積線型	\lim_{x\to 0}\frac{e^x-1-x}{x^2}=\frac{1}{2}	真	テイラー
+84	微積線型	a>0 ;; \lim_{x\to\infty}\frac{\log x}{x^a}=0	真	ロピタル
+85	微積線型	\lim_{n\to\infty}\sqrt[n]{n}=1	真	log n/n→0
+86	微積線型	\sum_{n=1}^{\infty}\frac{1}{n(n+2)}=\frac{3}{4}	真	1/2(1+1/2)
+87	微積線型	|x|<1 ;; \sum_{n=1}^{\infty}nx^n=\frac{x}{(1-x)^2}	真	等比の微分
+88	微積線型	|x|<1 ;; \sum_{n=1}^{\infty}\frac{x^n}{n}=-\log(1-x)	真	等比の積分
+89	微積線型	\frac{1}{\sqrt{1-x}}=\sum_{n=0}^{\infty}\binom{2n}{n}\frac{x^n}{4^n}\quad(|x|<1)	真	一般 2 項
+90	微積線型	\int_0^\infty x^n e^{-x}\,dx=n!	真	Γ(n+1)
+91	微積線型	p>0 ;; q>0 ;; \int_0^1 x^{p-1}(1-x)^{q-1}dx=\frac{\Gamma(p)\Gamma(q)}{\Gamma(p+q)}	真	ベータ関数
+92	微積線型	\int_0^{\frac{\pi}{2}}\sin^n x\,dx=\int_0^{\frac{\pi}{2}}\cos^n x\,dx	真	x→π/2-x
+93	微積線型	I_n=\int_0^{\frac{\pi}{2}}\sin^n x\,dx ;; I_n=\frac{n-1}{n}I_{n-2}	真	n≧2 の漸化式
+94	微積線型	\int_0^\infty\frac{dx}{1+x^4}=\frac{\pi}{2\sqrt{2}}	真	公式
+95	微積線型	\Gamma\left(\frac{5}{2}\right)=\frac{3}{4}\sqrt{\pi}	真	3/2·1/2·√π
+96	微積線型	f(x,y)=\log(x^2+y^2) ;; \frac{\partial^2 f}{\partial x^2}+\frac{\partial^2 f}{\partial y^2}=0	真	調和
+97	微積線型	f(x,y)=\frac{xy}{x^2+y^2} ;; x\frac{\partial f}{\partial x}+y\frac{\partial f}{\partial y}=0	真	0 次同次
+98	微積線型	z=x^2y^3 ;; \frac{\partial^2 z}{\partial x\partial y}=6xy^2	真	偏微分
+99	微積線型	\iint_{x^2+y^2\leqq 1}(x^2+y^2)\,dxdy=\frac{\pi}{2}	真	極座標
+100	微積線型	\int_0^1\int_0^x xy\,dy\,dx=\frac{1}{8}	真	x^3/2 の積分
+101	微積線型	D=\{(x,y)\mid 0\leqq x\leqq 1,\ 0\leqq y\leqq x^2\} ;; \iint_D x\,dxdy=\frac{1}{4}	真	x^3 の積分
+102	微積線型	a>0 ;; \iiint_{x^2+y^2+z^2\leqq a^2}dxdydz=\frac{4}{3}\pi a^3	真	球の体積
+103	微積線型	x=r\cos\theta,\ y=r\sin\theta ;; \frac{\partial(x,y)}{\partial(r,\theta)}=r	真	ヤコビアン
+104	微積線型	\cosh^2 x-\sinh^2 x=1	真	双曲線関数
+105	微積線型	\sinh(x+y)=\sinh x\cosh y+\cosh x\sinh y	真	加法定理
+106	微積線型	\frac{d}{dx}\int_0^{x^2}\cos t\,dt=2x\cos x^2	真	連鎖
+107	微積線型	f(x)=e^{2x}\sin x ;; f''(x)-4f'(x)+5f(x)=0	真	特性根 2±i
+108	微積線型	\frac{d^n}{dx^n}\sin x=\sin\left(x+\frac{n\pi}{2}\right)	真	帰納法
+109	微積線型	m\in\mathbb{Z} ;; n\in\mathbb{Z} ;; \int_0^{2\pi}\sin mx\cos nx\,dx=0	真	直交
+110	微積線型	\begin{vmatrix}1&a&a^2\\1&b&b^2\\1&c&c^2\end{vmatrix}=(a-b)(b-c)(c-a)	真	ヴァンデルモンド
+111	微積線型	\begin{vmatrix}a&b&c\\c&a&b\\b&c&a\end{vmatrix}=a^3+b^3+c^3-3abc	真	巡回行列式
+112	微積線型	{}^t(AB)={}^tB\,{}^tA	真	転置
+113	微積線型	A=\begin{pmatrix}1&2&3\\2&4&6\\1&1&1\end{pmatrix} ;; \mathrm{rank}A=2	真	1・2 行が比例
+114	微積線型	{}^tA=-A ;; A\in M_3(\mathbb{R}) ;; |A|=0	真	奇数次の交代行列
+115	微積線型	P^2=P ;; (E-P)^2=E-P	真	射影
+116	微積線型	|(\boldsymbol{x},\boldsymbol{y})|\leqq\|\boldsymbol{x}\|\|\boldsymbol{y}\|	真	シュワルツ
+117	微積線型	A^k=O\Rightarrow\det A=0	真	べき零
+118	微積線型	A=\begin{pmatrix}4&1\\2&3\end{pmatrix} ;; \boldsymbol{v}=\begin{pmatrix}1\\1\end{pmatrix} ;; A\boldsymbol{v}=5\boldsymbol{v}	真	固有ベクトル
+119	微積線型	N=\begin{pmatrix}0&1&0\\0&0&1\\0&0&0\end{pmatrix} ;; N^3=O	真	べき零
+120	微積線型	W_1=\{(x,y,z)\mid x+y+z=0\} ;; \dim W_1=2	真	超平面
+121	微積線型	\lim_{x\to 0}\left(\frac{1}{x^2}-\frac{1}{\sin^2 x}\right)=-\frac{1}{3}	真	テイラー
+122	微積線型	\int_{-\infty}^{\infty}\frac{dx}{x^2+2x+2}=\pi	真	平方完成
+123	微積線型	\frac{d}{dx}\mathrm{Arcsin}\,x=\frac{1}{1-x^2}	偽	根号が無い
+124	微積線型	\lim_{x\to 0}\frac{x-\sin x}{x^3}=\frac{1}{3}	偽	1/6
+125	微積線型	\lim_{x\to\infty}\left(1-\frac{1}{x}\right)^x=e	偽	1/e
+126	微積線型	\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n}=\log 3	偽	log 2
+127	微積線型	|x|<1 ;; \sum_{n=0}^{\infty}(n+1)x^n=\frac{1}{1-x^2}	偽	1/(1-x)^2
+128	微積線型	\int_0^\infty x e^{-x^2}dx=1	偽	1/2
+129	微積線型	\int_1^\infty\frac{dx}{x^3}=\frac{1}{3}	偽	1/2
+130	微積線型	\Gamma(n)=n!	偽	(n-1)!
+131	微積線型	\int_0^1 x^2(1-x)^3\,dx=\frac{1}{30}	偽	2!3!/6!=1/60
+132	微積線型	f(x,y)=e^{xy} ;; \frac{\partial^2 f}{\partial x\partial y}=e^{xy}	偽	(1+xy)e^{xy}
+133	微積線型	f(x,y)=x^2-y^2 ;; f_{xx}+f_{yy}=4	偽	0
+134	微積線型	\iint_{x^2+y^2\leqq 4}dxdy=2\pi	偽	4π
+135	微積線型	\int_0^1\int_0^1(x+y)^2dxdy=1	偽	7/6
+136	微積線型	x=r\cos\theta,\ y=r\sin\theta ;; \frac{\partial(x,y)}{\partial(r,\theta)}=r^2	偽	r
+137	微積線型	\cosh 2x=\cosh^2x-\sinh^2x	≠真	左は 1 でない。未: 座標の等式は、成り立つ点の図を描く。真偽は言わない
+138	微積線型	\frac{d}{dx}\tanh x=1+\tanh^2 x	偽	1-tanh²
+139	微積線型	AB=BA	偽	行列の積は可換でない
+140	微積線型	A^2=O\Rightarrow A=O	偽	べき零
+141	微積線型	(A+B)^2=A^2+2AB+B^2	中	AB≠BA。未: A・B が数なら成り立つ。A,B ∈ M_n(ℝ) の行が要ると答え、行列での反例を出す
+142	微積線型	A\in M_3(\mathbb{R}) ;; |2A|=2|A|	偽	8 倍
+143	微積線型	\begin{vmatrix}1&2&0\\3&1&4\\0&1&2\end{vmatrix}=14	偽	1(2-4)-2(6)= -14
+144	微積線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; A^{-1}=\begin{pmatrix}4&-2\\-3&1\end{pmatrix}	偽	-1/2 倍が要る
+145	微積線型	A=\begin{pmatrix}1&1\\0&2\end{pmatrix} ;; A^n=\begin{pmatrix}1&1\\0&2^n\end{pmatrix}	偽	(1,2) 成分は 2^n-1
+146	微積線型	\mathrm{rank}(AB)=\mathrm{rank}A\cdot\mathrm{rank}B	偽	2×2 の E で 2≠4
+147	微積線型	A=\begin{pmatrix}1&2\\2&4\end{pmatrix} ;; \mathrm{rank}A=2	偽	1
+148	微積線型	\boldsymbol{a}=(1,0,2),\ \boldsymbol{b}=(0,1,1) ;; \boldsymbol{a}\times\boldsymbol{b}=(2,-1,1)	偽	(-2,-1,1)
+149	微積線型	\lim_{x\to 0}\frac{x-\sin x}{x^3}	=1/6	テイラー
+150	微積線型	\lim_{x\to 0}\frac{\log(1+x)}{x}	≠偽	定義。未: このアプリの log は底 10 なので 1/ln 10。自然対数は ln と書く（= 1 と書いた行は、自然対数と読んで真）
+151	微積線型	\int_0^\infty e^{-x}\sin x\,dx	=0.5	ラプラス
+152	微積線型	\int_0^1\frac{dx}{\sqrt{1-x^2}}	=1.5707963267948966	π/2
+153	微積線型	\int_0^{\frac{\pi}{2}}\sin^2x\,dx	=0.7853981633974483	π/4
+154	微積線型	\int_0^\infty x^2e^{-x}\,dx	=2	2!
+155	微積線型	\sum_{n=1}^{\infty}\frac{1}{n!}	=1.7182818284590453	e-1
+156	微積線型	\sum_{n=1}^{\infty}\frac{1}{(2n-1)(2n+1)}	=1/2	望遠鏡
+157	微積線型	\iint_{\mathbb{R}^2}e^{-(x^2+y^2)}dxdy	=3.141592653589793	π
+158	微積線型	B\left(\frac12,\frac12\right)	=3.141592653589793	π
+159	微積線型	\begin{vmatrix}1&2\\3&4\end{vmatrix}	=-2	4-6
+160	微積線型	\begin{vmatrix}2&0&1\\1&3&2\\1&1&0\end{vmatrix}	=-6	2(0-2)-0+1(1-3)=-6
+161	微積線型	\det\begin{pmatrix}2&1&0\\0&2&1\\0&0&2\end{pmatrix}	=8	三角
+162	微積線型	\mathrm{rank}\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix}	=2	計算
+163	微積線型	\begin{pmatrix}1&2\\3&5\end{pmatrix}^{-1}	文-5 & 2\\3 & -1	(-5,2;3,-1)
+164	微積線型	\begin{pmatrix}1&2\\0&1\end{pmatrix}\begin{pmatrix}3&1\\1&2\end{pmatrix}	文5 & 5\\1 & 2	(5,5;1,2)
+165	微積線型	\int\frac{dx}{x^2-1}	文\frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|+C	1/2 log|(x-1)/(x+1)|
+166	微積線型	\int x^2e^x\,dx	文\left(x^{2}-2x+2\right)e^{x}+C	(x²-2x+2)e^x
+167	微積線型	\int\frac{x}{\sqrt{1-x^2}}\,dx	文-\sqrt{1-x^{2}}+C	-√(1-x²)
+168	微積線型	\frac{d}{dx}x^x	文x^{x}\left(\ln x+1\right)	x^x(log x+1)
+169	微積線型	f(x,y)=x^3+y^3-3xy ;; \nabla f=\boldsymbol{0}	文連立方程式の曲線	(0,0),(1,1)
+170	微積線型	\begin{cases}x+2y-z=2\\2x-y+z=3\\x+y+z=6\end{cases}	文\left(1,2,3\right)	手で (1,2,3)? 1+4-3=2、2-2+3=3、6。解 (1,2,3)
+171	微積線型	A=\begin{pmatrix}2&1\\1&2\end{pmatrix} ;; \det(A-\lambda E)=0	文λ = 3、1 のとき	λ=1,3
+172	微積線型	\begin{pmatrix}1&1&1\\1&2&3\end{pmatrix}\begin{pmatrix}x\\y\\z\end{pmatrix}=\begin{pmatrix}0\\0\end{pmatrix}	文連立方程式の曲線	t(1,-2,1)
+173	微積線型	z=x^2-xy+y^2	文z = f(x, y)	楕円放物面の図
+174	微積線型	\boldsymbol{a}=(1,2,3) ;; \boldsymbol{b}=(4,5,6) ;; \boldsymbol{a}\times\boldsymbol{b}	文\left(-3,6,-3\right)	(-3,6,-3)
+175	微積線型	\log(1+x)=x-\frac{x^2}{2}+\frac{x^3}{3}-\cdots	真	-1<x≦1 で正しい
+176	微積線型	x=a\cos^3t,\ y=a\sin^3t	≠偽	アステロイド。未: a の値が要る（スライダーを足すと描ける）
+177	微積線型	\iint_D\sqrt{x^2+y^2}\,dxdy,\quad D:x^2+y^2\leqq 1	文\frac{2\pi}{3}	2π/3
+178	微積線型	\mathrm{Arctan}\,\frac{1}{2}+\mathrm{Arctan}\,\frac{1}{3}=\frac{\pi}{4}	真	加法定理
+179	微積線型	x>0 ;; \mathrm{Arctan}\,x+\mathrm{Arctan}\,\frac{1}{x}=\frac{\pi}{2}	真	微分 0
+180	微積線型	\int_0^{\pi}\frac{x\sin x}{1+\cos^2x}\,dx=\frac{\pi^2}{4}	真	x→π-x
+181	微積線型	\int_0^\infty\frac{x}{e^x-1}\,dx=\frac{\pi^2}{6}	真	ζ(2)
+182	微積線型	\int_0^1\frac{\log x}{1-x}\,dx=-\frac{\pi^2}{6}	真	展開
+183	微積線型	f(x,y)=x^2+xy+y^2 ;; df=(2x+y)dx+(x+2y)dy	真	全微分
+184	微積線型	A=\begin{pmatrix}1&2\\2&1\end{pmatrix} ;; P=\begin{pmatrix}1&1\\1&-1\end{pmatrix} ;; P^{-1}AP=\begin{pmatrix}3&0\\0&-1\end{pmatrix}	真	対角化
+185	微積線型	\begin{vmatrix}1+a&1&1\\1&1+b&1\\1&1&1+c\end{vmatrix}=abc+ab+bc+ca	真	展開
+186	微積線型	A=\begin{pmatrix}1&2\\3&4\end{pmatrix} ;; A\tilde{A}=|A|E	真	余因子行列
+187	微積線型	{}^tPP=E ;; \|P\boldsymbol{x}\|=\|\boldsymbol{x}\|	真	直交行列
+188	微積線型	\|\boldsymbol{a}\times\boldsymbol{b}\|^2=\|\boldsymbol{a}\|^2\|\boldsymbol{b}\|^2-(\boldsymbol{a}\cdot\boldsymbol{b})^2	真	ラグランジュ
+189	微積線型	f:\mathbb{R}^5\to\mathbb{R}^3 ;; \dim\mathrm{Ker}f+\dim\mathrm{Im}f=5	真	次元定理（線型写像）
+190	微積線型	A\in M_n(\mathbb{R}) ;; \mathrm{rank}({}^tAA)=\mathrm{rank}A	真	核が同じ
+191	微積線型	A=\begin{pmatrix}1&a\\0&1\end{pmatrix} ;; A^{-1}=\begin{pmatrix}1&-a\\0&1\end{pmatrix}	真	積が E
+192	微積線型	\int_0^1\int_0^1\frac{dxdy}{1-xy}=\frac{\pi^2}{6}	真	ζ(2)
+193	微積線型	\int_0^1\int_0^{x}(x+y)\,dydx=1	偽	1/2
+194	微積線型	\sum_{n=1}^{\infty}\frac{n}{2^n}=1	偽	2
+195	微積線型	|A^{-1}|=|A|	中	逆数。未: A を数と読んで A = ±1 と解く。A ∈ M_n(ℝ) の行を足すと偽
+196	微積線型	A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; \det(A-\lambda E)=\lambda^2+1	偽	λ²-1
+197	微積線型	\dim\mathbb{R}^3	=3	計算
+198	微積線型	\lim_{n\to\infty}\sum_{k=1}^{n}\frac{1}{\sqrt{n^2+k^2}}=\log(1+\sqrt{2})	真	区分求積 arsinh 1
+199	微積線型	\lim_{n\to\infty}\frac{1}{n^3}\sum_{k=1}^{n}k^2=\frac{1}{3}	真	区分求積
+200	微積線型	\lim_{(x,y)\to(0,0)}\frac{x^3+y^3}{x^2+y^2}=0	真	|.|≦|x|+|y|
+201	集合位相	|\mathbb{Z}|=|\mathbb{Q}|	真	可算
+202	集合位相	\partial[0,1)=\{0,1\}	真	境界
+203	集合位相	A=\{1,2,3\} ;; |\mathcal{P}(A)|=8	真	2^3
+204	集合位相	A\cup B=A\cap B	偽	A≠B
+205	集合位相	(A\setminus B)\cup B=A	偽	B⊂A でない
+206	集合位相	|\mathbb{N}|=|\mathbb{R}|	偽	対角線論法
+207	集合位相	A=\{1,2,3,4\} ;; B=\{2,4,6\} ;; A\triangle B	文3 個: 1, 3, 6	{1,3,6}
+208	集合位相	\{x\in\mathbb{R}\mid x^2<4\}\cap[0,\infty)	文長さ 2	[0,2)
+209	集合位相	\{1,2\}\times\{a,b\}	文4 個	4 組
+210	集合位相	\mathcal{P}(\{0,1\})	文∅, {0}, {1}, {0, 1}	∅,{0},{1},{0,1}
+211	集合位相	\inf\left\{\frac{n}{n+1}\;\middle|\;n\in\mathbb{N}\right\}	文\frac{1}{2}	1/2（ℕ が 1 から）、0（0 から）
+212	集合位相	A=(0,1)\cup\{2\} ;; \overline{A}	文[0, 1] ∪ {2}	[0,1]∪{2}
+213	集合位相	\{(x,y)\in\mathbb{R}^2\mid|x|+|y|<1\}	文不等式の領域	ひし形の図
+214	集合位相	A=\{x\mid x^2-3x+2=0\}	文2 個: 1, 2	{1,2}
+215	集合位相	\limsup_{n\to\infty}(-1)^n\left(1+\frac{1}{n}\right)	=1	1
+216	集合位相	([0,2]\setminus(1,3))\cup\{3\}	文[0, 1] ∪ {3}	[0,1]∪{3}
+217	集合位相	A\subset B\Rightarrow B^c\subset A^c	真	対偶
+218	集合位相	f:X\to Y ;; A\subset X ;; A\subset f^{-1}(f(A))	真	像の逆像
+219	集合位相	f:X\to Y ;; B\subset Y ;; f(f^{-1}(B))\subset B	真	逆像の像
+220	集合位相	|\mathbb{N}\times\mathbb{N}|=\aleph_0	真	対関数
+221	集合位相	(\overline{A})^c=(A^c)^\circ	真	補集合
+222	集合位相	\bigcup_{n=1}^{\infty}\left[0,1-\frac{1}{n}\right]=[0,1)	真	増加
+223	集合位相	\forall\varepsilon>0\ \exists\delta>0\ \forall x\in\mathbb{R}\ (|x|<\delta\Rightarrow|x^2|<\varepsilon)	真	δ=√ε
+224	集合位相	A\cap B=\emptyset ;; |A|=3 ;; |B|=4 ;; |A\cup B|=7	真	和の法則
+225	集合位相	A\setminus B=B\setminus A	偽	A≠B
+226	集合位相	A\cap B=\emptyset\Rightarrow A=\emptyset	偽	B=∅
+227	集合位相	\bigcup_{n=1}^{\infty}\left[0,1-\frac{1}{n}\right]=[0,1]	偽	1 が無い
+228	集合位相	|(0,1)|=\aleph_0	偽	連続体
+229	集合位相	\neg(P\Rightarrow Q)\Leftrightarrow(\neg P\Rightarrow\neg Q)	偽	P∧¬Q
+230	集合位相	A\triangle B=A^c\triangle B^c	真	排他的論理和
+231	集合位相	A\setminus(A\setminus B)=A\cap B	真	差
+232	集合位相	(A\setminus B)\cap(B\setminus A)=\emptyset	真	分配
+233	集合位相	A\subset B ;; B\subset C ;; A\cap C=A	真	推移
+234	集合位相	|\mathbb{R}\times\mathbb{R}|=|\mathbb{R}|	真	連続体
+235	集合位相	(\mathbb{R}\setminus\mathbb{Q})^\circ=\emptyset	真	有理数の稠密
+236	集合位相	\overline{(0,1)\cap\mathbb{Q}}=[0,1]	真	稠密
+237	集合位相	\inf\{x\in\mathbb{Q}\mid x>0,\ x^2>2\}=\sqrt{2}	真	稠密
+238	集合位相	(P\lor Q)\land\neg P\Rightarrow Q	真	選言三段論法
+239	集合位相	A\setminus(B\cap C)=(A\setminus B)\cap(A\setminus C)	偽	∪ が正しい
+240	集合位相	\exists x\in\mathbb{Q}\ (x^2=3)	偽	√3 は無理数
+241	代数	a\in\mathbb{N} ;; b\in\mathbb{N} ;; \gcd(a,b)\cdot\mathrm{lcm}(a,b)=ab	真	素因数
+242	代数	a\equiv b\pmod m ;; a^2\equiv b^2\pmod m	真	合同
+243	代数	p\text{ は素数} ;; (p-1)!\equiv -1\pmod p	真	ウィルソン
+244	代数	\varphi(36)=12	真	36·1/2·2/3
+245	代数	3^{100}\equiv 1\pmod{5}	真	位数 4
+246	代数	n\in\mathbb{N} ;; 7\mid 2^{3n}-1	真	8≡1
+247	代数	n\geqq 2 ;; [S_n:A_n]=2	真	符号
+248	代数	\sigma=(1\ 2\ 3) ;; \sigma^3=e	真	長さ 3
+249	代数	G\text{ は群} ;; (ab)^{-1}=b^{-1}a^{-1}	真	群
+250	代数	2\mathbb{Z}\cap 3\mathbb{Z}=6\mathbb{Z}	真	lcm
+251	代数	4\mathbb{Z}+6\mathbb{Z}=2\mathbb{Z}	真	gcd
+252	代数	\varphi(12)=6	偽	4
+253	代数	a\equiv b\pmod m\Rightarrow a\equiv b\pmod{2m}	偽	a=0,b=m
+254	代数	|A_5|=120	偽	60
+255	代数	\sigma,\tau\in S_3 ;; \sigma\tau=\tau\sigma	偽	非可換
+256	代数	2^{10}\equiv 1\pmod 7	偽	2^10=2^1=2
+257	代数	4\mathbb{Z}\cup 6\mathbb{Z}=2\mathbb{Z}	偽	2 が無い
+258	代数	n\in\mathbb{N} ;; 5\mid n^2+1	偽	n=1
+259	代数	\gcd(84,120,36)	=12	84=12·7
+260	代数	\mathrm{lcm}(24,90)	=360	2^3·3^2·5
+261	代数	\mathrm{ord}((1\ 2\ 3)(4\ 5))	=6	lcm(3,2)
+262	代数	\varphi(20)	=8	20·1/2·4/5
+263	代数	3x\equiv 4\pmod 7	文陰関数	x≡6（18=14+4）
+264	代数	7x+5y=1	文陰関数	x=-2+5k, y=3-7k
+265	代数	x^2\equiv 1\pmod 8	文陰関数	1,3,5,7
+266	代数	(\mathbb{Z}/8\mathbb{Z})^\times	文4 個: 1, 3, 5, 7	{1,3,5,7}
+267	代数	\begin{cases}x\equiv 2\pmod 3\\x\equiv 3\pmod 5\end{cases}	文x ≡ 8 (mod 15)	x≡8 (mod 15)
+268	代数	\begin{pmatrix}1&2&3&4\\2&4&1&3\end{pmatrix}^{-1}	文1 & 2 & 3 & 4\\3 & 1 & 4 & 2	1→3,2→1,3→4,4→2
+269	代数	n\in\mathbb{Z} ;; 24\mid n(n+1)(n+2)(n+3)	真	連続 4 整数
+270	代数	p\text{ は素数} ;; \varphi(p^2)=p(p-1)	真	定義
+271	代数	n\in\mathbb{Z} ;; 2\nmid n\Rightarrow n^2\equiv 1\pmod 8	真	奇数の平方
+272	代数	|D_5|=10	真	2n
+273	代数	(\mathbb{Z}/5\mathbb{Z})^\times\cong\mathbb{Z}/4\mathbb{Z}	真	巡回
+274	代数	\mathbb{Z}[i]/(1+i)\cong\mathbb{F}_2	真	ノルム 2
+275	代数	|GL_2(\mathbb{F}_2)|=8	偽	6
+276	代数	\gcd(a+b,a-b)=\gcd(a,b)	偽	a=b=... 3,1 → 2 と 1
+277	代数	n\in\mathbb{N} ;; \gcd(2n+1,3n+1)=1	真	3(2n+1)-2(3n+1)=1
+278	代数	|SL_2(\mathbb{F}_5)|=120	真	(25-1)(25-5)/4
+279	代数	[\mathbb{Q}(\sqrt[4]{5}):\mathbb{Q}]=4	真	x^4-5 は既約
+280	代数	(\mathbb{Z}/12\mathbb{Z})^\times\cong\mathbb{Z}/4\mathbb{Z}	偽	クライン
+281	複素解析	|z_1z_2|=|z_1||z_2|	真	絶対値
+282	複素解析	\overline{z_1+z_2}=\overline{z_1}+\overline{z_2}	真	共役
+283	複素解析	|z_1+z_2|\leqq|z_1|+|z_2|	真	三角不等式
+284	複素解析	\cos z=\frac{e^{iz}+e^{-iz}}{2}	真	定義
+285	複素解析	\oint_{|z|=2}\frac{e^z}{z^2}\,dz=2\pi i	真	(e^z)'(0)
+286	複素解析	\underset{z=0}{\mathrm{Res}}\,\frac{\sin z}{z^4}=-\frac{1}{6}	真	z^3 の係数
+287	複素解析	\int_0^{2\pi}\frac{d\theta}{2+\cos\theta}=\frac{2\pi}{\sqrt{3}}	真	2π/√(4-1)
+288	複素解析	f(z)=z^2 ;; f(x+iy)=u+iv ;; \frac{\partial u}{\partial x}=\frac{\partial v}{\partial y}	真	コーシー・リーマン
+289	複素解析	\frac{1}{1-z}=\sum_{n=0}^{\infty}z^n\quad(|z|<1)	真	等比
+290	複素解析	w=\frac{z-i}{z+i} ;; \mathrm{Im}\,z>0\Rightarrow|w|<1	真	ケーリー変換
+291	複素解析	\overline{z_1z_2}=z_1\overline{z_2}	偽	z1 も共役
+292	複素解析	|z_1+z_2|=|z_1|+|z_2|	偽	1,-1
+293	複素解析	|\sin z|\leqq 1	≠真	z=i·大。未: z の不等式は、成り立つ点の領域を描く
+294	複素解析	e^{2\pi i z}=1	≠真	z=1/2。未: z の方程式と読んで、解 z = n を答える
+295	複素解析	\oint_{|z|=1}\frac{dz}{z^2}=2\pi i	偽	0
+296	複素解析	\oint_{|z|=1}\frac{dz}{z-2}=2\pi i	偽	0
+297	複素解析	\mathrm{Res}\left(\frac{e^z}{z^3},0\right)=1	偽	1/2
+298	複素解析	z^2=|z|^2	≠真	z=i。未: z の方程式と読んで、成り立つ点の図を描く
+299	複素解析	\int_{-\infty}^{\infty}\frac{dx}{(x^2+1)^2}=\pi	偽	π/2
+300	複素解析	\log(z_1z_2)=\log z_1+\log z_2	偽	主値では 2πi のずれ
+301	複素解析	z^3=8i	文\sqrt{3}+i,\ -\sqrt{3}+i,\ -2i	-2i, ±√3+i
+302	複素解析	z^2=3+4i	文\pm\left(2+i\right)	±(2+i)
+303	複素解析	\oint_{|z|=2}\frac{dz}{z^2+1}	=0	0
+304	複素解析	\oint_{|z-i|=1}\frac{dz}{z^2+1}	文\pi	π
+305	複素解析	|z-1|=|z+i|	文陰関数	直線 y=-x
+306	複素解析	|z-2i|<1	文不等式の領域	円板
+307	複素解析	\mathrm{Log}(-1)	文\pi i	iπ
+308	複素解析	i^i	文e^{-\frac{\pi}{2}}	e^{-π/2}
+309	複素解析	(1+i)^{10}	文32i	32i
+310	複素解析	\arg(1+\sqrt{3}i)	文\frac{\pi}{3}	π/3
+311	複素解析	|z+w|^2+|z-w|^2=2|z|^2+2|w|^2	真	中線定理
+312	複素解析	\sin^2z+\cos^2z=1	真	恒等式
+313	複素解析	\cosh(iz)=\cos z	真	定義
+314	複素解析	\omega=e^{\frac{2\pi i}{3}} ;; 1+\omega+\omega^2=0	真	1 の 3 乗根
+315	複素解析	\oint_{|z|=2}\frac{dz}{z^2-1}=0	真	1/2-1/2
+316	複素解析	\oint_{|z|=1}\frac{\cos z}{z^3}\,dz=-\pi i	真	2πi(-1/2)
+317	複素解析	a>0 ;; \int_0^\infty\frac{\cos ax}{x^2+1}\,dx=\frac{\pi}{2}e^{-a}	真	ジョルダン
+318	複素解析	\mathrm{Res}\left(\frac{1}{(z-1)^2(z+1)},1\right)=-\frac{1}{4}	真	(1/(z+1))'(1)
+319	複素解析	|z|=1 ;; z\neq 1 ;; \mathrm{Re}\frac{1+z}{1-z}=0	真	虚軸に移る
+320	複素解析	u(x,y)=x^3-3xy^2 ;; v(x,y)=3x^2y-y^3 ;; \frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	z³
+321	確率統計	P(A\cup B)=P(A)+P(B)-P(A\cap B)	真	加法定理
+322	確率統計	P(\overline{A})=1-P(A)	真	余事象
+323	確率統計	P(A\mid B)=\frac{P(B\mid A)P(A)}{P(B)}	真	ベイズ
+324	確率統計	E[aX+b]=aE[X]+b	真	線型
+325	確率統計	V(X)=E[X^2]-(E[X])^2	真	分散
+326	確率統計	V(X+Y)=V(X)+V(Y)+2\mathrm{Cov}(X,Y)	真	共分散
+327	確率統計	X\sim B(n,p) ;; E(X)=np	真	2 項分布
+328	確率統計	X\sim B(n,p) ;; V(X)=np(1-p)	真	2 項分布
+329	確率統計	X\sim Po(\lambda) ;; P(X=k)=\frac{\lambda^k}{k!}e^{-\lambda}	真	ポアソン
+330	確率統計	X\sim N(\mu,\sigma^2) ;; Z=\frac{X-\mu}{\sigma} ;; V(Z)=1	真	標準化
+331	確率統計	X\sim U(0,1) ;; V(X)=\frac{1}{12}	真	一様
+332	確率統計	\sigma>0 ;; \int_{-\infty}^{\infty}\frac{1}{\sqrt{2\pi}\sigma}e^{-\frac{(x-\mu)^2}{2\sigma^2}}dx=1	真	正規密度
+333	確率統計	\sum_{k=0}^{n}k\binom{n}{k}p^k(1-p)^{n-k}=np	真	2 項分布の平均
+334	確率統計	\sum_{i=1}^{n}(x_i-\overline{x})=0	真	偏差の和
+335	確率統計	\sum_{i=1}^{n}(x_i-\overline{x})^2=\sum_{i=1}^{n}x_i^2-n\overline{x}^2	真	平方和
+336	確率統計	P(A\cap B)=P(A)P(B)	偽	独立でない
+337	確率統計	V(X-Y)=V(X)-V(Y)	偽	独立なら和
+338	確率統計	E[X^2]=(E[X])^2	偽	分散の分だけ違う
+339	確率統計	X\sim B(10,\frac{1}{2}) ;; P(X=5)=\frac{1}{2}	偽	252/1024
+340	確率統計	X\sim U(a,b) ;; V(X)=\frac{(b-a)^2}{6}	偽	1/12
+341	確率統計	X\sim Exp(\lambda) ;; E[X]=\lambda	偽	1/λ
+342	確率統計	P(A\mid B)=P(B\mid A)	偽	分母が違う
+343	確率統計	X\sim N(0,1) ;; P(X>1)=\frac{1}{2}	偽	0.1587
+344	確率統計	V(2X)=2V(X)	偽	4 倍
+345	確率統計	X\sim N(1,4) ;; Y=3X+2 ;; V(Y)=12	偽	36
+346	確率統計	\sum_{k=1}^{6}k\cdot\frac16	=7/2	さいころ
+347	確率統計	\sum_{k=1}^{6}\left(k-\frac72\right)^2\cdot\frac16	=35/12	さいころの分散
+348	確率統計	X\sim B(10,\frac12) ;; P(X=2)	=45/1024	45/1024
+349	確率統計	X\sim N(0,1) ;; P(-2\leqq X\leqq 2)	=0.9544997361036416	erf(√2)
+350	確率統計	X\sim Po(2) ;; P(X=0)	=0.1353352832366127	e^-2
+351	確率統計	\binom{3}{2}\left(\frac16\right)^2\cdot\frac56	=5/72	15/216
+352	確率統計	X\sim N(2,2) ;; E[X^2]	=6	2+4
+353	確率統計	X\sim B(4,\frac13)	文平均 1.33333、分散 0.888889	分布の図
+354	確率統計	f(x)=\frac{1}{\sqrt{2\pi}}e^{-\frac{x^2}{2}}	文y = f(x)	正規密度の図
+355	確率統計	X\sim Exp(2) ;; P(X\leqq x)	文正確な値	1-e^{-2x}
+356	確率統計	P(A\cap B)=P(A)P(B\mid A)	真	乗法定理
+357	確率統計	X\sim Ge(p) ;; E[X]=\frac{1}{p}	真	幾何分布（1 から）
+358	確率統計	\mathrm{Cov}(X,Y)=E[XY]-E[X]E[Y]	真	共分散
+359	確率統計	X\sim Exp(\lambda) ;; V(X)=\frac{1}{\lambda^2}	真	指数分布
+360	確率統計	X\sim N(0,1) ;; E[X^4]=3	真	4 次モーメント
+361	微分方程式ベクトル解析	\nabla\cdot(\nabla\times\boldsymbol{A})=0	真	div rot
+362	微分方程式ベクトル解析	\mathrm{div}(f\boldsymbol{A})=\nabla f\cdot\boldsymbol{A}+f\,\mathrm{div}\boldsymbol{A}	真	積
+363	微分方程式ベクトル解析	\boldsymbol{r}=(x,y,z) ;; r=|\boldsymbol{r}| ;; \nabla\cdot\frac{\boldsymbol{r}}{r^3}=0\quad(r\neq 0)	真	クーロン場
+364	微分方程式ベクトル解析	\boldsymbol{F}=(-y,x,0) ;; \mathrm{rot}\boldsymbol{F}=(0,0,2)	真	回転
+365	微分方程式ベクトル解析	\boldsymbol{F}=(x^2,xy,yz) ;; \mathrm{div}\boldsymbol{F}=3x+y	真	2x+x+y
+366	微分方程式ベクトル解析	\nabla(fg)=f\nabla g+g\nabla f	真	積
+367	微分方程式ベクトル解析	y=Ce^{-2x} ;; y'+2y=0	真	代入
+368	微分方程式ベクトル解析	y=C_1\cos 3x+C_2\sin 3x ;; y''+9y=0	真	代入
+369	微分方程式ベクトル解析	y=xe^{x} ;; y''-2y'+y=0	真	重根
+370	微分方程式ベクトル解析	u=\sin(x-ct) ;; \frac{\partial^2u}{\partial t^2}=c^2\frac{\partial^2u}{\partial x^2}	真	波動
+371	微分方程式ベクトル解析	u=e^{-k^2t}\sin kx ;; \frac{\partial u}{\partial t}=\frac{\partial^2u}{\partial x^2}	真	熱
+372	微分方程式ベクトル解析	u(x,t)=\frac{1}{\sqrt{4\pi t}}e^{-\frac{x^2}{4t}} ;; u_t=u_{xx}	真	熱核
+373	微分方程式ベクトル解析	\mathcal{L}[t^n]=\frac{n!}{s^{n+1}}	真	ラプラス変換
+374	微分方程式ベクトル解析	W(e^x,e^{2x})=e^{3x}	真	ロンスキアン 2-1
+375	微分方程式ベクトル解析	\boldsymbol{F}=(y,-x,0) ;; \nabla\times\boldsymbol{F}=(0,0,2)	偽	-2
+376	微分方程式ベクトル解析	y=e^{3x} ;; y''-9y'=0	偽	9-27
+377	微分方程式ベクトル解析	y=C_1e^{x}+C_2e^{-x} ;; y''+y=0	偽	y''=y
+378	微分方程式ベクトル解析	\mathcal{L}[e^{at}]=\frac{1}{s+a}	偽	1/(s-a)
+379	微分方程式ベクトル解析	u=\sin x\cos 2t ;; \frac{\partial^2u}{\partial t^2}=2\frac{\partial^2u}{\partial x^2}	偽	4 倍
+380	微分方程式ベクトル解析	\nabla\times(f\boldsymbol{A})=f\nabla\times\boldsymbol{A}	偽	∇f×A が要る
+381	微分方程式ベクトル解析	\boldsymbol{F}=(xy,yz,zx) ;; \nabla\cdot\boldsymbol{F}=0	偽	x+y+z
+382	微分方程式ベクトル解析	y=x^2 ;; xy'=y	偽	2x^2
+383	微分方程式ベクトル解析	y'=2xy	文y=C_1e^{x^{2}}	Ce^{x²}
+384	微分方程式ベクトル解析	y''-3y'+2y=0	文y=C_1e^{x}+C_2e^{2x}	C1e^x+C2e^{2x}
+385	微分方程式ベクトル解析	y'+y=x	文y=x-1+C_1e^{-x}	x-1+Ce^{-x}
+386	微分方程式ベクトル解析	y''+4y=0,\ y(0)=1,\ y'(0)=2	文\cos 2x+\sin 2x	cos2x+sin2x
+387	微分方程式ベクトル解析	\frac{d^2x}{dt^2}+2\frac{dx}{dt}+5x=0	文x=e^{-t}\left(C_1\cos 2t+C_2\sin 2t\right)	e^{-t}(C1cos2t+C2sin2t)
+388	微分方程式ベクトル解析	(2xy+1)dx+x^2dy=0	文\frac{C_1}{x^{2}}-\frac{1}{x}	x²y+x=C
+389	微分方程式ベクトル解析	\boldsymbol{F}=(x^2y,y^2z,z^2x) ;; \mathrm{rot}\boldsymbol{F}	文ベクトル場	(-y²,-z²,-x²)
+390	微分方程式ベクトル解析	f=x^2y+yz^3 ;; \mathrm{grad}f	文ベクトル場	(2xy,x²+z³,3yz²)
+391	微分方程式ベクトル解析	\mathcal{L}^{-1}\left[\frac{1}{s(s+1)}\right]	文1-e^{-t}	1-e^{-t}
+392	微分方程式ベクトル解析	\begin{cases}x'=y\\y'=-x\end{cases}	文C_1\cos t+C_2\sin t	円の流れ
+393	微分方程式ベクトル解析	\phi=xyz ;; \nabla\phi=(yz,zx,xy)	真	勾配
+394	微分方程式ベクトル解析	y=e^{-x}(\cos 2x+\sin 2x) ;; y''+2y'+5y=0	真	根 -1±2i
+395	微分方程式ベクトル解析	y=x^2\log x ;; x^2y''-3xy'+4y=0	真	オイラー型、重根 2
+396	微分方程式ベクトル解析	\mathcal{L}[\cosh at]=\frac{s}{s^2-a^2}	真	ラプラス変換
+397	微分方程式ベクトル解析	\mathrm{div}(\boldsymbol{A}\times\boldsymbol{B})=\boldsymbol{B}\cdot\mathrm{rot}\boldsymbol{A}-\boldsymbol{A}\cdot\mathrm{rot}\boldsymbol{B}	真	公式
+398	微分方程式ベクトル解析	\mathrm{div}(\boldsymbol{A}\times\boldsymbol{B})=\boldsymbol{A}\cdot\mathrm{rot}\boldsymbol{B}-\boldsymbol{B}\cdot\mathrm{rot}\boldsymbol{A}	偽	符号が逆
+399	微分方程式ベクトル解析	y=\cos 2x ;; y''+2y=0	偽	-4+2
+400	微分方程式ベクトル解析	u(x,y)=\log\sqrt{x^2+y^2} ;; \Delta u=0	真	log|z|

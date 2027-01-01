@@ -41,6 +41,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     now
 }
 
+/// ほかの行に、その文字が出てくるか（$\alpha=1+i$ の下の $\alpha^2=2$ は、方程式でなく主張）
+pub(crate) fn mentioned(source: &str, letter: &str) -> bool {
+    others(source).iter().any(|l| crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|n| n == letter)))
+}
+
+/// `l` と `r` が、両辺の決まるどの文字の値でも等しいと示せるか
+pub(crate) fn always_same(l: &str, r: &str, free: &[String], params: &Params) -> bool {
+    same_sides::always(l, r, free, params)
+}
+
 /// ほかの行が範囲を宣言している文字か（[`ranges`]）。その文字の等式は、範囲の中の全部の値についての主張
 pub(crate) fn ranged(source: &str, letter: &str, params: &Params) -> bool {
     ranges::ranged(source, letter, params)

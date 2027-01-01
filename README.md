@@ -7782,6 +7782,9 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | **最小の最大** `\min_{x\in A}\max_{y\in B}f(x,y)`・`\operatorname*{argmin}_{x\in A}f(x)` | 値・取る点・順を替えた値との大小（中の文字について 2 次までの多項式なら厳密。ほかは近似） |
 | **ずらす作用素** `(E-1)^2a_n`・`\Delta\nabla=\Delta-\nabla`・`\nabla^2=(1-E^{-1})^2` | $Ea_n=a_{n+1}$、$\Delta=E-1$、$\nabla=1-E^{-1}$。`\sum_{k<n}` の始まりで真偽の変わる等式は、0 からと 1 からの両方を書く |
 | **並べ書き** `a_1+a_2+\cdots+a_n`・`x_1<x_2<\cdots<x_n` | $n$ を決めていなければ、並び `a=(3,1,4)` の個数。`\forall i\in\{1,2\}\ (a_i<a_{i+1})`・`\exists i`・`a_i<a_{i+1}\ (1\le i\le2)` は、番号を 1 つずつ調べて反例か例を書く |
+| **立体の名前** `\mathrm{rot}\boldsymbol F`・`\mathrm{div}`・`\mathrm{grad}`・`\mathrm{ord}`・`\underset{z=0}{\mathrm{Res}}` | `\operatorname` と書いたのと同じ（`web/src/lib/uprightWords.ts`）。`17\ \mathrm{div}\ 5` は整数の割り算のまま |
+| **条件の行と主張**（`core/src/first_sight/`） | `\lvert A\rvert=3,\ \lvert B\rvert=4` の下の `\lvert A\cup B\rvert`（ベン図の区画の個数）・`\sigma,\tau\in S_3` の下の `\sigma\tau=\tau\sigma`・`\triangle ABC` の下の余弦定理・`f:\mathbb R^5\to\mathbb R^3` の下の次元定理・`f(x+iy)=u+iv` の下のコーシー・リーマン |
+| **三角関数の方程式** `\sin x+\cos x=1`・`\sin2x=\cos x`・`2\cos^2\theta-\cos\theta-1=0\ (0\le\theta<2\pi)` | 合成・倍角で解き、後ろに書いた範囲に入る解だけを並べる。`(2xy+1)dx+x^2dy=0` は $M+Ny'=0$ の微分方程式 |
 
 キー: 「∑∫∈」のタブの aₙ₊₁（2 つの番号の漸化式）・d/dx（作用素）・⇒ と ⇔（命題の矢印）・min_t（min max）・∇ₓ、「曲面・級数」の fourier（dft・idft・たたみ込み）の長押し。
 

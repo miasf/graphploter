@@ -41,6 +41,8 @@ pub mod branch;
 pub mod claim;
 /// ほかの段が決められなかった行だけに掛ける証明の段
 mod late;
+/// 初めて見る式の書き方を読む段
+mod first_sight;
 mod second_reading;
 /// 複素解析の、行どうしで決まる書き方（級数の係数・調和共役・リーマン球面・℘）
 mod complex_given;

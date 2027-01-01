@@ -178,10 +178,6 @@ pub fn parse(source: &str) -> Option<Parsed> {
     let y = y.clone();
     // 独立変数: 横の座標 x（未知関数が x なら、連立の形と同じく t）
     let x = if y == "x" { "t".to_string() } else { "x".to_string() };
-    // x′ = … の形（独立変数 t）は、今の道が「x′ = 式」の形しか読まない
-    if y == "x" && !matches!(&eq.exprs[0], Expr::Prime { .. }) {
-        return None;
-    }
     let rewrite = |e: &Expr| e.rewrite(&|n| matches!(n, Expr::Prime { name, order: 1 } if *name == y).then(|| Expr::Var(P.into())));
     let (lhs, rhs) = (rewrite(&eq.exprs[0]), rewrite(&eq.exprs[1]));
     Some(Parsed { x, y, lhs, rhs, conds })

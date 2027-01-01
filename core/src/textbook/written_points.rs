@@ -154,12 +154,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             }
         }
     }
+    let own: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     let free = |ps: &Vec<Point>, own: &str| !ps.iter().any(|p| taken(p.name, src, own, params));
+    // 1 つだけの B(2,3) は、ベータ関数の値。一覧に自分の行が入っていても、点 B と決めない
+    let beta = |ps: &Vec<Point>, own: &str| ps.len() == 1 && ps[0].name == 'B' && !src.lines().any(|l| l.trim() != own && points(l).is_some());
     for row in rows.iter_mut() {
         let Some(ps) = points(row).filter(|p| free(p, row.trim())) else { continue };
         // 1 つだけの B(2,3) は、ベータ関数の値。1 つだけの T(a,b) は、決めていない関数の値
         let free_letter = |c: &String| Scan::new(c).is_some_and(|s| s.names().iter().any(|n| !params.contains_key(n) && !matches!(n.as_str(), "pi" | "e")));
-        if ps.len() == 1 && (ps[0].name == 'B' || ps[0].at.iter().any(free_letter)) && !src.lines().any(|l| l.trim() != row.trim() && points(l).is_some()) {
+        let lone = ps.len() == 1 && ps[0].at.iter().any(free_letter) && !src.lines().any(|l| l.trim() != row.trim() && points(l).is_some());
+        if lone || beta(&ps, row.trim()) {
             continue;
         }
         let at: Vec<String> = ps.iter().map(|p| format!("({})", p.at.join(","))).collect();
@@ -175,7 +179,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     let mut changed = false;
     let mut all: Vec<Point> = Vec::new();
-    let mut lines: Vec<String> = src.lines().flat_map(|l| match points(l).filter(|p| free(p, l.trim())) {
+    let mut lines: Vec<String> = src.lines().flat_map(|l| match points(l).filter(|p| free(p, l.trim()) && !(beta(p, l.trim()) && own.iter().any(|r| r == l.trim()))) {
         Some(ps) => {
             changed = true;
             let now = ps.iter().map(|p| format!("{}=({})", p.name, p.at.join(","))).collect::<Vec<_>>();

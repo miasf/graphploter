@@ -702,7 +702,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         rows[0] = t;
     }
     let out = install_rows(src, rows, params)?;
-    crate::second_reading::remember(src, given.clone(), rows.first());
+    crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::late::remember(src, given.clone(), rows.first());
     crate::consistent::remember(src, given, rows.first());
     Ok(out)

@@ -791,10 +791,6 @@ pub fn parse(source: &str) -> Option<Parsed> {
             return None;
         }
         let x = if y == "x" { "t" } else { "x" };
-        // x″ = … の形（独立変数 t）は、今の道が「x″ = 式」の形しか読まない
-        if y == "x" && !matches!(&eq.exprs[0], Expr::Prime { .. }) {
-            return None;
-        }
         return Some(Parsed { kind: Kind::Scalar { x: x.into(), y: y.clone(), n: *n as usize, lhs: eq.exprs[0].clone(), rhs: eq.exprs[1].clone() }, conds });
     }
     if eqs.len() < 2 {
