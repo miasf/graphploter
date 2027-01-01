@@ -93,7 +93,7 @@ pub(crate) fn own_row() -> Option<String> {
 
 /// グラフの行 $y=\log|f(x-b)|$ で、$b$ の行を忘れているのに「偽」と答えたとき（上の $y=\dots$ の行を条件と読んで、$b$ に数を入れた反例）、足りない文字の誤り
 pub(crate) fn graph_without_a_row(row: &str, params: &Params, kind: &str) -> Option<String> {
-    if !kind.contains("成り立たない（偽）") || row.contains(['∀', '∃', '@', '⇒', '⇔', '∣', '⦃']) && !row.contains("@re(") {
+    if !kind.contains("成り立たない（偽）") || row.contains(['∀', '∃', '⇒', '⇔', '∣', '⦃']) || row.contains("@forall") || row.contains("@exists") {
         return None;
     }
     let (left, right) = row.split_once('=')?;
