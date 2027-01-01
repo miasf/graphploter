@@ -190,6 +190,15 @@ export function sequenceDefinitionName(source: string): string | null {
 }
 
 /**
+ * 引数が点の文字 1 つで、右辺にその文字の無い値の条件 `f(a)=0`・`{ord}(b)=3` の、名前と点。関数を決める行 f(x)=… が無ければ、
+ * f(a)=0 と f(b)=0 は別々の条件で、2 つ目の定義ではない（変数らしい字 x・y・z・t・u・v・w・n は除く）
+ */
+export function valueKey(name: string, source: string): string | null {
+  const m = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*([a-dh-mp-s])\s*\)\s*=([^=<>≤≥≠]+)$/.exec(source)
+  return m === null || new RegExp(`(?<![A-Za-z{@])${m[1]}(?![A-Za-z}])`).test(m[2]) ? null : `${name}(${m[1]})`
+}
+
+/**
  * 同じ名前の定義が 2 つあるかを見るときの名前。座標を使う初項 `s_0 = …`・`s_1 = …` は、計算エンジンがどちらも列の名前 `s` を返すので、
  * 番号をつけて別の名前にする（前の 2 項を使う漸化式は、初項が 2 本要る）
  */

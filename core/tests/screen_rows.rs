@@ -1,0 +1,70 @@
+//! 画面に打ったときに、計算エンジンへ実際に届く行だけで、表の答えになるか（ほかの表のテストは、上の行を全部渡している）。
+//! 答えは手計算で決めた `data/screen_rows.tsv`、届く行は `data/screen_rows.txt`（web の `screenRows.test.ts` が、今の画面の渡し方と同じかを見る）
+
+#[allow(dead_code)]
+#[path = "../examples/row_table.rs"]
+mod tool;
+
+struct Row {
+    name: String,
+    want: &'static str,
+    how: &'static str,
+    /// スライダーと、一緒に渡す行
+    given: Vec<&'static str>,
+    text: &'static str,
+}
+
+fn rows() -> Vec<Row> {
+    let table: Vec<Vec<&str>> = include_str!("data/screen_rows.tsv").lines().filter(|l| !l.starts_with('#') && !l.is_empty()).map(|l| l.split('\t').collect()).collect();
+    let sent: Vec<&str> = include_str!("data/screen_rows.txt").lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(table.len(), sent.len(), "表と、画面の渡す行の数が違う");
+    table
+        .iter()
+        .zip(sent)
+        .map(|(t, s)| {
+            let (mark, rest) = s.split_once('\t').expect("印 TAB 行");
+            let mut given: Vec<&str> = rest.split(" ; ").collect();
+            let text = given.pop().expect("行");
+            Row { name: format!("{} 番 {}", t[0], t[2]), want: t[3], how: if mark == "line" { "line view=10" } else { "view=10" }, given, text }
+        })
+        .collect()
+}
+
+/// 画面と同じく、1 行ごとに新しいスレッドで
+fn kind(how: &'static str, given: &[&str], text: &str) -> String {
+    let line = given.iter().copied().chain([text]).collect::<Vec<_>>().join(" ; ");
+    let [end, kind, ..] = std::thread::Builder::new().stack_size(64 << 20).spawn(move || tool::answer(how, &line)).unwrap().join().expect("落ちた");
+    format!("{end} {kind}")
+}
+
+#[test]
+fn rows_sent_by_the_screen_give_the_answers() {
+    let rows = rows();
+    let (yes, no) = (rows.iter().filter(|r| r.want == "真").count(), rows.iter().filter(|r| r.want == "偽").count());
+    assert!(yes >= 15 && no >= 15, "真 {yes}・偽 {no}");
+    let wrong: Vec<String> = rows
+        .iter()
+        .filter_map(|r| {
+            let got = kind(r.how, &r.given, r.text);
+            let other = if r.want == "真" { "（偽）" } else { "（真）" };
+            (!got.contains(&format!("（{}）", r.want)) || got.contains(other)).then(|| format!("{}\n    答え {}、判定 {got}", r.name, r.want))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// 上の行を 1 つ消した途中の状態: 条件のある所で偽の文は、条件が減っても真にならない（反例は反例のまま）
+#[test]
+fn false_rows_stay_untrue_when_a_row_above_is_missing() {
+    let mut wrong = Vec::new();
+    for r in rows().iter().filter(|r| r.want == "偽") {
+        for k in 0..r.given.len() {
+            let less: Vec<&str> = r.given.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, g)| *g).collect();
+            let got = kind(r.how, &less, r.text);
+            if got.contains("（真）") {
+                wrong.push(format!("{}\n    「{}」を消すと {got}", r.name, r.given[k]));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
+}

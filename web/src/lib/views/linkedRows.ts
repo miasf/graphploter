@@ -5,7 +5,7 @@
 //   3. 2 つの行が、座標 x・y・z・w でない名前（文字・ベクトル・関数・数列・集合）でつながるとき。つながった行の名前も、次の行をつなぐ
 //
 // 名前を決める行は定義として、スライダーの行は値として渡っているので、ここでは見ない。
-// 座標だけでつながる行（x+y=3 と x²+y²=5）は、並べて描いた別々の図形なので渡さない
+// 座標だけでつながる行（x+y=3 と x²+y²=5）は、並べて描いた別々の図形なので渡さない。ただし x,y∈G と群・環の元に宣言した x・y は、座標でない
 
 import { perText } from '../perText.ts'
 
@@ -33,7 +33,7 @@ const head = perText((source): Readonly<{ name: string; uses: readonly string[] 
   const m = new RegExp(String.raw`^(?:@arrow)?(\{\w+\}|(?:${GREEK})(?![a-z])|[A-Za-z]\d*)(?:_(?:\d+|\([^()]*\)))?(?:\([^()=]*\))?(?::?=|:?⇔|:)(?!=)([^=]*)`).exec(s)
   if (m === null) return null
   // 引数が数だけの f(0)=1 は値の条件、引数が大文字の rho(X,Y)=1 は確率変数・集合の量の条件
-  if (/^(?:\{\w+\}|[A-Za-z]+\d*)\((?:-?[\d./()]+|[^()]*[+\-*/^][^()]*|[A-Z](?:,[A-Z])*)\)=/.test(s)) return null
+  if (/^(?:\{\w+\}|[A-Za-z]+\d*)\((?:-?[\d./()]+|[^()]*[+\-*/^][^()]*|[A-Z](?:[,;∣][A-Z])*)\)=/.test(s)) return null
   const name = m[1].replace(/^\{(\w+)\}$/, '$1')
   const inside = new Set(/^[^=(]*\(([a-z](?:,[a-z])*)\)/.exec(s)?.[1].split(',') ?? [])
   const uses = [...namesOf(m[2])].filter((n) => !inside.has(n))
@@ -84,12 +84,18 @@ function settledIn(rows: readonly (string | null)[], values: ReadonlySet<string>
   return known
 }
 
+/** 群・環・集合の元に宣言した座標の字 x,y∈G・z∈S_3 */
+const elements = perText((source): readonly string[] => /^([xyzw](?:,[xyzw])*)∈(?:[A-Z]|[SADVQ]_\(?\d+\)?|\(?ℤ\/\d+ℤ\)?(?:\^\(×\))?)$/.exec(tight(source))?.[1].split(',') ?? [])
+const coordinates = perText((source): readonly string[] => source.replace(WORDS, ' ').match(/(?<![a-z]{2})[xyzw](?![a-z]{2})/g) ?? [])
+
 /** 行 `at` に渡す、上の行の番号。`values` は値の決まっている名前（スライダー） */
 export function linkedRowsFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || !plain(own) || between(own)) return []
   const above = rows.slice(0, at)
-  if (!above.some((r) => r !== null && isLinkedRow(r))) return []
+  const element = new Set(above.flatMap((r) => (r === null ? [] : elements(r))))
+  const used = own === null ? [] : coordinates(own).filter((c) => element.has(c))
+  if (own === null || !(plain(own) || (used.length > 0 && states(own))) || between(own)) return []
+  if (used.length === 0 && !above.some((r) => r !== null && isLinkedRow(r))) return []
   // 名前を決める形 B=C・m_2=-1/m_1 も、その名前が上の文にもう出ていれば、確かめる文
   const name = definedName(own)
   if (name !== null && !above.some((r) => r !== null && isLinkedRow(r) && namesOf(r).has(name))) return []
@@ -98,7 +104,7 @@ export function linkedRowsFor(rows: readonly (string | null)[], at: number, valu
   // ベクトル・行列・集合の文は、計算エンジンが文字のまま読むので、スライダーの文字があれば渡さない
   const mixed = (names: Iterable<string>) => [...names].some((n) => values.has(n)) && [...names].some((n) => /^(?:vec_|[A-Z])/.test(n))
   if (mixed(namesOf(own))) return []
-  const reach = new Set([...namesOf(own)].filter((n) => !values.has(n)))
+  const reach = new Set([...namesOf(own), ...used].filter((n) => !values.has(n)))
   // 定義 T(z)=(z-a)/(1-az) を通して使う a も
   const through = () => rows.forEach((r, k) => {
     const d = r === null || k === at ? null : head(r)
@@ -109,9 +115,10 @@ export function linkedRowsFor(rows: readonly (string | null)[], at: number, valu
   for (let grown = true; grown; ) {
     grown = false
     above.forEach((r, k) => {
-      if (r === null || out.includes(k) || !isLinkedRow(r)) return
+      const mine = r === null || out.includes(k) ? [] : coordinates(r).filter((c) => element.has(c))
+      if (r === null || out.includes(k) || !(isLinkedRow(r) || (mine.length > 0 && states(r)))) return
       if (mixed(givenNames(r))) return
-      const all = givenNames(r).filter((n) => !values.has(n))
+      const all = [...givenNames(r), ...mine].filter((n) => !values.has(n))
       const open = all.filter((n) => !known.has(n))
       // 決まっていない名前でつなぐ。決まった名前だけの文は、ℤ/10ℤ の中の集合と読ませる H⊆G のような包含だけ
       const by = open.length > 0 ? open : /^[A-Z][⊂⊆][A-Z]$/.test(tight(r)) ? all : []

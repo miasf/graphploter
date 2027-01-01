@@ -1,0 +1,61 @@
+	g(c)=0 ; g'(c)=0 ; @lim(x,c) ((g(x))/((x-c)^(2)))=((g''(c))/(2))
+	g(c)=0 ; g'(c)=0 ; @lim(x,c) ((g(x))/((x-c)^(2)))=g''(c)
+	h(a)=0 ; h(b)=0 ; @int(x,a,b)(h(x)h'(x)) =0
+	h(a)=0 ; h(b)=0 ; @int(x,a,b)(h(x)) =0
+	E[Y]=0 ; V[Y]=E[Y^(2)]
+	E[Y]=1 ; V[Y]=E[Y^(2)]
+	E[X]=0 ; E[Y]=0 ; {Cov} (X,Y)=E[XY]
+	E[X]=2 ; E[X^(2)]>=4
+	E[X]=2 ; E[X^(2)]>=5
+	rho (X,Y)=1 ; {Cov} (X,Y)= sigma (X) sigma (Y)
+	rho (X,Y)=1 ; {Cov} (X,Y)=2 sigma (X) sigma (Y)
+	$a=1 ; c>a ; c^(2)>a^(2)
+	$a=-1 ; c>a ; c^(2)>a^(2)
+	$k=3 ; p+q=k ; p^(2)+q^(2)+2pq=k^(2)
+	$k=3 ; p>k ; 2p>6
+	$k=3 ; p>k ; 2p>8
+	abs(w)=3 ; w conj(w) =9
+	abs(w)=3 ; w conj(w) =3
+	abs(z)= abs(w) ; z conj(z) =w conj(w)
+	abs(z)= abs(w) ; z=w
+	z+w=0 ; abs(z)= abs(w)
+	z conj(w) =1 ; abs(z) abs(w)=1
+	z conj(w) =1 ; abs(z)= abs(w)
+	z^(n)=1 ; z≠1 ; @sum(k,0,n-1) z^(k)=0
+	w=((1+z)/(1-z)) ; abs(z)<1 ; Re w>0
+	w=((1+z)/(1-z)) ; abs(z)<1 ; Re w<0
+	Re z>0 ; sqrt(z^(2))=z
+	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (0,1;2,4)=((3)/(2))
+	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (0,1;2,4)=((2)/(3))
+	xRy⇔x-y∈ℤ ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+	xRy⇔x<y+1 ; @forall(x) @forall(y) @forall(z) xRy∧yRz⇒xRz
+	S は対称的 ; S は推移的 ; xSy⇒xSx
+	S は対称的 ; xSy⇒xSx
+	theta = surd(5,3) ; K=ℚ( theta ) ; [K:ℚ]=3
+	theta = surd(5,3) ; K=ℚ( theta ) ; [K:ℚ]=2
+	f(x)=x^(2)-4x ; x∈[0,3] ; @choicemin(x) f(x)=-4
+	f(x)=x^(2)-4x ; x∈[0,3] ; @choicemax(x) f(x)=-3
+	gcd (a,b)=1 ; phi (ab)= phi (a) phi (b)
+	gcd (a,b)=1 ; phi (ab)= phi (a)+ phi (b)
+	gcd (m,n)=1 ; sigma (mn)= sigma (m) sigma (n)
+	G=S_3 ; a,b∈G ; ab=ba
+	G=S_3 ; a∈G ; a^(6)=e
+	G=S_3 ; a∈G ; a^(2)=e
+	G=S_3 ; a∈G ; a^(3)=e ; a=e
+	G=A_4 ; x,y∈G ; (xy)^(-1)=y^(-1)x^(-1)
+	G=A_4 ; x,y∈G ; (xy)^(-1)=x^(-1)y^(-1)
+	R=ℤ/2ℤ ; a,b∈R ; (a+b)^(2)=a^(2)+b^(2)
+	R=ℤ/6ℤ ; a,b∈R ; (a+b)^(2)=a^(2)+b^(2)
+	R=ℤ/6ℤ ; a∈R ; a^(3)=a
+	R=ℤ/6ℤ ; a∈R ; a^(2)=a
+	a,b∈ℤ/3ℤ ; (a+b)^(3)=a^(3)+b^(3)
+	R=ℤ/8ℤ ; a∈R ; a^(2)=0⇒a=0
+	R=ℤ/7ℤ ; a,b∈R ; ab=0⇒a=0∨b=0
+	R=ℤ/6ℤ ; a,b∈R ; ab=0⇒a=0∨b=0
+	@lim(n,∞) r^(n)=0, abs(r)<1
+	@lim(n,∞) r^(n)=0, abs(r)<=1
+	{Lambda} =ℤ+iℤ ; {wp} (z+i)= {wp} (z) ; {wp} (z+i)= {wp} (z)
+	{Lambda} =ℤ+iℤ ; {wp} (z+((i)/(2)))= {wp} (z) ; {wp} (z+((i)/(2)))= {wp} (z)
+	A,B,P∈M_(n)(ℝ) ; B=P^(-1)AP⇒ @tr B= @tr A
+	A,B,P∈M_(n)(ℝ) ; B=P^(-1)AP⇒B=A
+	y=e^(x) ; y'^(2)=y^(2)

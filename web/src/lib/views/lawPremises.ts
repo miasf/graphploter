@@ -65,12 +65,15 @@ export function lawPremisesFor(rows: readonly (string | null)[], at: number): nu
   // 数体・群の名前は、その右辺の名前まで
   let text = s
   // θ^2∈K の θ と、K=ℚ(θ) の中の θ
-  for (let k = above.length - 1; k >= 0; k--) {
-    const r = above[k] === null ? '' : tight(above[k]!)
-    const n = field(r) ?? (text !== s ? generator(r) : null)
-    if (n === null || !mentions(text, n)) continue
-    out.add(k)
-    text += ` ${r.slice(2)}`
+  for (let size = -1; size !== text.length; ) {
+    size = text.length
+    above.forEach((row, k) => {
+      const r = row === null ? '' : tight(row)
+      const n = field(r) ?? (text !== s ? generator(r) : null)
+      if (n === null || out.has(k) || !mentions(text, n)) return
+      out.add(k)
+      text += ` ${r.slice(r.indexOf('=') + 1)}`
+    })
   }
   // 変分: 被積分関数・汎関数の行と、その行があるときの曲線の行
   if (varied(s)) {
