@@ -1992,6 +1992,7 @@ pub struct Look {
 /// 行を 1 つ読む（**テスト用**。`core/tests/common/view.rs` の `Sheet` から使う。画面は `lib.rs` の `plot` を通る）。
 /// 定義は先に [`crate::expand::install`] で入れておく
 pub fn look(source: &str, params: &Params, space: &Space, view: [f64; 6], flat: bool, settings: &str) -> Result<Look, String> {
+    let params = &*crate::unrelated_rows::seen(source, params);
     crate::equation::set_flat_view(flat);
     crate::equation::reset_row_marks();
     crate::expand::set_view_x(view[0], view[1]);

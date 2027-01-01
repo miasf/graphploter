@@ -79,6 +79,7 @@ fn answer_one(how: &str, line: &str) -> [String; 4] {
     };
     let (mut exact, mut value) = (String::new(), String::new());
     if has("value") {
+        let params = graph_core::unrelated_rows::seen(&own[0], &params);
         let r = graph_core::exact::evaluate(&own[0], &params);
         exact = match &r.outcome {
             Outcome::Found(_) | Outcome::Guess(_) => r.latex.clone(),
