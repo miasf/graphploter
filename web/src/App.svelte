@@ -4592,7 +4592,8 @@
     }
     // 公式の行の前提の行 A∩B=∅・X⟂Y・m=(a+b)/2（views/premiseRows.ts）
     if (!isAux(except) && !except.param) {
-      const rows = items.map((it, k) => (it.param || it.boolean || shadowedDefs[it.id] ? null : texts[k]))
+      // 2 つ目の E=… の行も、自分の条件の行は要る（views/motionRows.ts）
+      const rows = items.map((it, k) => (it.param || it.boolean || (shadowedDefs[it.id] && it !== except) ? null : texts[k]))
       for (const k of premiseRowsFor(rows, items.indexOf(except), sliderNames)) if (!out.includes(rows[k]!)) out.push(rows[k]!)
     }
     // 不定積分 F(x)=∫f dx の定数を決める行 F(0)=1（views/primitiveRows.ts）

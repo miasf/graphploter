@@ -718,6 +718,9 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     let own_row = |l: &str| mine.contains(&tight(l)) || split(l, |c| matches!(c, '∧' | '⇒' | ',')).iter().any(|p| mine.contains(&tight(bare(p))));
     let end = sheet.lines.iter().position(|l| tight(l) == mine[mine.len() - 1]).unwrap_or(sheet.lines.len());
     let others: Vec<String> = before.iter().cloned().chain(sheet.lines.iter().enumerate().filter(|(k, l)| !own_row(l) && (*k < end || definition(l.trim()).is_some())).map(|(_, l)| l.trim().to_string()).filter(|l| !(ask.raw && l.contains('⦃')) && !l.split_once('=').is_some_and(|(a, b)| a.trim() == b.trim()))).collect();
+    // 画面は、y(x)=… と書いた行を y=… の形でも渡す。同じ式なら、書いた形だけを使う
+    let twice = |l: &String| definition(l).is_some_and(|d| d.1.is_empty() && others.iter().any(|o| o != l && definition(o).is_some_and(|e| e.0 == d.0 && !e.1.is_empty() && tight(&e.2) == tight(&d.2))));
+    let others: Vec<String> = others.iter().filter(|l| !twice(l)).cloned().collect();
     let mut lines: Vec<String> = Vec::new();
     for l in &others {
         let l = wave(l);
