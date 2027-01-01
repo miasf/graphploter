@@ -77,7 +77,7 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     let logic = s.outside(|t| matches!(t, Tok::Sym('⇒' | '⇔')));
     let order = s.outside(|t| matches!(t, Tok::Rel(r) if *r != crate::parser::Rel::Eq));
     let equal = s.outside(|t| matches!(t, Tok::Rel(crate::parser::Rel::Eq)));
-    let divides = s.outside(|t| matches!(t, Tok::Sym('∣')));
+    let divides = source.contains('∣');
     if !(logic || order || equal || divides || source.contains("mod(")) {
         return None;
     }

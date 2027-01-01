@@ -1,0 +1,161 @@
+//! 上の行を条件にした主張: $\vec a\cdot\vec b=0$ の下の $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+\lvert\vec b\rvert^2$、$AB=BA$ の下の $(A+B)^2=A^2+2AB+B^2$、
+//! $a\equiv2\pmod3$ の下の $a^2\equiv1\pmod3$、$a>0,\ b>0,\ ab=4$ の下の $a+b\ge4$。
+//!
+//! 値を決めていない文字でつながる上の行を「かつ」で結び、「上の行 ⇒ この行」の文にして、いつもの判定に渡す。
+//! - ベクトル・整数・実数の文字は、省いた ∀ の読み（`judge/unsaid.rs`）のまま
+//! - 大文字の文字だけの行は、転置・単位行列・$AB=BA$ などがあるときだけ、正方行列と読む（注に書く）
+//! - 四則だけの等式・三角関数は、先に [`super::given_equations`]・[`super::angle_equations`] が読む
+//!
+//! 片側が数だけの等式 $a\equiv2\pmod3$ は、次の行の条件のつもりかもしれないので、真のときだけ答える。$a>0$ のような 1 文字の範囲は読まない
+
+use super::given_equations::applied;
+use super::{Read, Sheet};
+use crate::derivatives::{answer, Answer};
+use crate::generic::Scan;
+use crate::parser::{Rel, Tok};
+
+const GREEK: [&str; 13] = ["alpha", "beta", "gamma", "delta", "lambda", "theta", "phi", "mu", "nu", "rho", "sigma", "tau", "omega"];
+
+fn vector(n: &str) -> bool {
+    n.len() == 5 && n.starts_with("vec_") && n.ends_with(|c: char| c.is_ascii_lowercase())
+}
+
+fn number(n: &str) -> bool {
+    n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n, "x" | "y" | "z" | "w" | "e" | "i") || GREEK.contains(&n)
+}
+
+fn matrix(n: &str) -> bool {
+    n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+/// 直交 $\vec a\perp\vec b$ は内積 0
+fn upright(row: &str) -> String {
+    match row.split_once('⟂') {
+        Some((l, r)) if row.contains("vec_") && !r.contains('⟂') => format!("({})*({})=0", l.trim(), r.trim()),
+        _ => row.to_string(),
+    }
+}
+
+/// 読んでよい主張の行なら、その決めていない文字
+fn claim(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
+    let plain = ["@norm(", "@tr ", "@tr(", "@det ", "@det(", "@rank "].iter().fold(row.to_string(), |t, w| t.replace(w, "("));
+    let words = ["gcd", "lcm", "mod("].iter().any(|w| plain.contains(w));
+    if plain.contains(['@', '⦃', '⟦', '[', ';', '∈', '∉', '…', '\'', 'ʹ', '⇒', '⇔', '∨', '¬', '∪', '∩', '∅', '⊂', '⊆']) || !words && (plain.contains(',') || applied(&plain)) {
+        return None;
+    }
+    let s = Scan::new(&plain)?;
+    let signs = s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('∣')));
+    if !signs && !plain.contains('≠') && !plain.contains("mod(") {
+        return None;
+    }
+    let turned = plain.contains("^(T)");
+    let mut free: Vec<String> = s.names().into_iter().filter(|n| !(turned && n == "T") && !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !super::letter_rows::has_row(n)).collect();
+    free.sort();
+    free.dedup();
+    free.iter().all(|n| vector(n) || number(n) || matrix(n)).then_some(free)
+}
+
+/// $a>0$・$a\ne1$・$a=2$ のような、1 文字と数だけの行か
+fn range(row: &str) -> bool {
+    let Some(s) = Scan::new(row) else { return false };
+    let sides = crate::views::set_of_sets::split(row, |c| "=≠<>≤≥".contains(c));
+    s.names().len() == 1 && {
+        let one = |t: &str, letters: usize| Scan::new(t.trim_start_matches('=')).is_some_and(|s| s.names().len() == letters && (letters == 0 || s.len_tokens() == 1));
+        sides.iter().any(|t| one(t, 1)) && sides.iter().any(|t| one(t, 0))
+    } && !row.contains("mod(")
+}
+
+pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    Ok(told(&upright(line.trim()), line.trim(), sheet, notes))
+}
+
+fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let own = claim(t, sheet).filter(|own| !own.is_empty())?;
+    if range(t) {
+        return None;
+    }
+    let end = sheet.lines.iter().position(|l| l.trim() == row).unwrap_or(sheet.lines.len());
+    // 宣言のある文字は、宣言の道で読む
+    let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)));
+    if own.iter().any(|n| declared(n)) {
+        return None;
+    }
+    let rows: Vec<(String, Vec<String>)> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != row).filter_map(|l| {
+        let l = upright(l);
+        let free = claim(&l, sheet)?;
+        Some((l, free))
+    }).collect();
+    let mut letters = own.clone();
+    let mut used = vec![false; rows.len()];
+    while let Some(k) = (0..rows.len()).find(|&k| !used[k] && rows[k].1.iter().any(|n| letters.contains(n))) {
+        used[k] = true;
+        letters.extend(rows[k].1.iter().cloned());
+    }
+    letters.sort();
+    letters.dedup();
+    let given: Vec<&str> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r.0.as_str()).collect();
+    if given.is_empty() || given.len() > 6 || letters.len() > 6 || given.iter().all(|g| range(g)) {
+        return None;
+    }
+    let count = if given.len() == 1 { "上の行を条件にしました".to_string() } else { format!("上の {} 行を条件にしました", given.len()) };
+    let both = format!("{}⇒{t}", given.join("∧"));
+
+    // 行列
+    if letters.iter().any(|n| matrix(n)) {
+        let names: Vec<&String> = letters.iter().filter(|n| matrix(n) && !matches!(n.as_str(), "I" | "O")).collect();
+        let scalars: Vec<&String> = letters.iter().filter(|n| !matrix(n)).collect();
+        let squeezed: String = both.chars().filter(|c| !c.is_whitespace()).collect();
+        let swapped = names.iter().any(|a| names.iter().any(|b| a != b && squeezed.split(['∧', '⇒']).any(|p| p == format!("{a}{b}={b}{a}"))));
+        let sign = swapped || ["^(T)", "@det", "@tr", "@rank"].iter().any(|w| squeezed.contains(w)) || letters.iter().any(|n| n == "I" || n == "O");
+        if !sign || names.is_empty() || names.len() > 4 || names.iter().any(|n| matches!(n.as_str(), "E" | "N")) || scalars.iter().any(|n| vector(n)) || alone(&both) {
+            return None;
+        }
+        let heads: String = names.iter().map(|n| format!("@forall({n}∈M_(n)(ℝ)) ")).chain(scalars.iter().map(|n| format!("@forall({}∈ℝ) ", crate::generic::body::written(n)))).collect();
+        notes.push(format!("{count}。{} は、どの大きさの正方行列でもと読みました", names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join("・")));
+        return Some(format!("{heads}({both})"));
+    }
+
+    // ベクトルと数
+    let both = both.replace("@norm(", "abs(");
+    let judged = |text: &str| -> Option<(bool, String, String)> {
+        crate::judge::unsaid::read(text, sheet.params).into_iter().find_map(|full| {
+            let kind = crate::expand::isolated(|| {
+                crate::judge::statement_row(&full.text, sheet.params)?.ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()))
+            })?;
+            let truth = kind.starts_with("成り立つ（真）");
+            (truth || kind.starts_with("成り立たない（偽）")).then_some((truth, kind, full.note))
+        })
+    };
+    // 片側が数だけの等式・合同式は、真のときだけ
+    let open = constant(t);
+    match judged(&both) {
+        Some((truth, kind, note)) if truth || !open => {
+            notes.push(format!("{count}。{note}"));
+            Some(answer(Answer { kind, latex: String::new() }))
+        }
+        Some(_) => None,
+        // 条件を見ない「偽」を出さない
+        None => judged(&t.replace("@norm(", "abs(")).filter(|(truth, ..)| !truth && !open).map(|_| {
+            notes.push(count);
+            answer(Answer { kind: "真か偽か、この方法では決められません".into(), latex: String::new() })
+        }),
+    }
+}
+
+/// 両辺のどちらかが、0 でない数だけか（$A+B=3$ の A・B は数）
+fn alone(text: &str) -> bool {
+    let parts = text.split(['⇒', '∧']).map(crate::views::set_of_sets::bare);
+    parts.into_iter().any(|p| crate::views::set_of_sets::split(p, |c| c == '=').iter().any(|s| s.trim().parse::<f64>().is_ok_and(|v| v != 0.0)) && !p.contains("@det") && !p.contains("@tr") && !p.contains("@rank"))
+}
+
+/// 片側が数だけの等式・合同式か
+fn constant(row: &str) -> bool {
+    if let Some(inner) = row.trim().strip_prefix("mod((").and_then(|r| r.split_once(")-(")) {
+        let right = inner.1.split_once("),").map_or("", |r| r.0);
+        return [inner.0, right].iter().any(|s| Scan::new(s).is_some_and(|s| s.names().is_empty()));
+    }
+    let Some(s) = Scan::new(row) else { return true };
+    let Some(at) = s.find_outside(|t| matches!(t, Tok::Rel(Rel::Eq))) else { return false };
+    let sides = [s.chars(0, s.start(at)), s.chars(s.end(at), s.len())];
+    sides.iter().any(|t| Scan::new(t).is_some_and(|s| s.names().is_empty()))
+}
