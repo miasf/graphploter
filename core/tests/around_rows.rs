@@ -1,6 +1,9 @@
 //! 式は替えず、周り（関係の無い行・スライダーの値・表示範囲・2D と 3D）だけを替えても、答えが変わらないこと。
 //! 大きな組で探す道具は `core/scripts/fuzz/around.mjs`、関係の無い行を外す段は `core/src/unrelated_rows.rs`
 
+#[path = "common/sets.rs"]
+mod sets;
+
 use graph_core::equation::Space;
 use graph_core::eval::Params;
 use graph_core::views::look;
@@ -147,4 +150,30 @@ fn notes_of_the_last_sheet_are_forgotten() {
     let before = kind(&["A^(T)A=E", "@det A=1", "@det (A-B)= @det (E-A^(T)B)"], &[], &[], 5.0, true);
     assert!(before.contains("上の 2 行"), "{before}");
     assert_eq!(kind(&row, &[], &[], 5.0, true), alone);
+}
+
+/// 画面と同じ口（`plot`）と、厳密値の口（`exact_eval`）でも、束縛された文字にスライダーの値が入らない
+#[test]
+fn the_screen_and_the_exact_value_agree() {
+    for (def, row, name, want) in [
+        ("", "@forall(m∈⦃1,2,3,4,5,6⦄) phi (m)= @sum(j,1,m) @cases(1, gcd (j,m)=1; 0)", "j", "真"),
+        ("", "@forall(m∈⦃1,2,3,4,5,6⦄) phi (m)= @sum(j,2,m) @cases(1, gcd (j,m)=1; 0)", "j", "偽"),
+        ("x=3", "@int(x,2,5)(g'(x)) =g(5)-g(2)", "q", "真"),
+        ("x=3", "@int(x,2,5)(g'(x)) =g(5)+g(2)", "q", "偽"),
+    ] {
+        let mut s = sets::Sets::new().slider(name, 3.0);
+        if !def.is_empty() {
+            s = s.def(def);
+        }
+        let got = s.shape(row).kind;
+        assert_eq!(truth(&got), want, "{def} ; {row}: {got}");
+    }
+    for (row, name, want) in [("@sum(j,1,6) j^(2)", "j", "91"), ("@int(s,0,3)(s^(2))", "s", "9"), ("@prod(k,1,5) k", "k", "120")] {
+        for value in [2.0, 0.5] {
+            let r = graph_core::exact_eval(row, "", name, &[value, 0.0], &format!("{name}=pi/3"), 0.0);
+            assert_eq!(r.latex(), want, "{name}={value} ; {row}");
+        }
+    }
+    let r = graph_core::exact_eval("@sum(j,1,n) j^(2)", "", "n", &[6.0, 0.0], "", 0.0);
+    assert_eq!(r.latex(), "91");
 }
