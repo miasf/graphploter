@@ -141,7 +141,9 @@ export function around(set, random, before) {
   if (fun && arg) noise.push(['関数', `${fun}(${arg})=${arg}^(2)`])
   if (mat) noise.push(['行列', `${mat}= ⟦1,2;3,4⟧`])
   if (set0) noise.push(['集合', `${set0}=(⦃1,2⦄)`])
-  noise.push(['曲線', 'y=sin(x)'], ['読めない行', 'y=(('], ['空の行', ''])
+  // y=sin x は「使わない名前の行」でなく、座標 y を決める行。y の出てくる組では、答えが変わって正しいことがある
+  if (!letters(whole).some(([v]) => v.startsWith('y'))) noise.push(['曲線', 'y=sin(x)'])
+  noise.push(['読めない行', 'y=(('], ['空の行', ''])
   if (num) {
     add('使わないスライダー', text([...sliders, `$${num}=3`], above))
     add('使わないスライダーの値', text([...sliders, `$${num}=-1.37`], above))
