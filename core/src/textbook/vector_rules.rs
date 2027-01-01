@@ -675,6 +675,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     let verdicts: Vec<Verdict> = cases.iter().map(|c| decided(c, &letters)).collect::<Option<Vec<_>>>()?;
+    // $|a|=|b|=|c|=1,\ a+b+c=0$・$\omega^3=1,\ \omega\ne1$ の文字は複素数。実数で「成り立たない」「満たす値がない」と言わない
+    let sized = t.contains("abs(") || sheet.lines[..end].iter().any(|l| l.contains("abs("));
+    if sized && !letters.iter().any(|n| n.starts_with("vec_")) && verdicts.iter().any(|v| matches!(v, Verdict::Impossible | Verdict::Never)) {
+        return None;
+    }
     // $\vec e_1$ は、標準の基底と読む段が条件の行を書き直していることがある
     let basis = letters.iter().any(|n| n.starts_with("vec_e") && n.len() > 5);
     // $a_1=5$ は、値を決める行かもしれないので、真のときだけ

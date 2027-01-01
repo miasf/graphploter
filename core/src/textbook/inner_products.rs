@@ -684,6 +684,10 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
     // 条件の行 |a|=2・a·b=0 のあるときだけ（1 行だけなら、今までの道が答える）
     if t.contains("abs(") && t.contains("vec_") && sheet.lines.iter().any(|l| l.trim() != t && l.contains("vec_")) {
+        // 点の座標・始点と終点の関係・条件の連立は、ベクトルの段のほうが正確に読む
+        if let Some(out) = super::vector_rules::read(line, sheet, notes)? {
+            return Ok(Some(out));
+        }
         let lines: Vec<String> = sheet.lines.iter().map(|l| sized(l)).collect();
         let own = sized(t);
         if own != t && !own.contains(['∈', '⦃', '⟦', '[', ';', '⊛', '∣']) && !own.contains("@forall") && !own.contains("@exists") {
