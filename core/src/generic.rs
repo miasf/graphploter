@@ -711,6 +711,7 @@ fn install_read(src: &str, rows: &mut [String], params: &Params) -> Result<crate
 fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // スタックに入らない深さの行は読まない。ほかの行がそうなら、その行だけを外す（その行の誤りは、その行を描くときに出る）
     rows.iter().try_for_each(|r| crate::depth::check(r))?;
+    rows.iter().try_for_each(|r| crate::torn_rows::check(r))?;
     let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
     let src = shallow.as_deref().unwrap_or(src);
     // 成分を決めていないテンソル・場・形式の公式（any_tensor.rs）。番号の文字を、ほかの段が数と読む前に

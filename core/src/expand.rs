@@ -6270,6 +6270,9 @@ impl<'a> Expander<'a> {
                 state.kept.push(vals);
             }
             state.next += 1;
+            if state.next % CHUNK == 0 {
+                crate::effort::pay(CHUNK * 4)?;
+            }
             if state.next < total && state.next % CHUNK == 0 && job.out_of_time() {
                 if let Some(k) = &key {
                     partial(&state);
@@ -14955,6 +14958,9 @@ impl<'a> Expander<'a> {
                 break;
             }
             t.next = hi + 1;
+            if crate::effort::over() {
+                return None;
+            }
             if job.out_of_time() {
                 partial(&t);
                 let v = value(&t);

@@ -15,6 +15,7 @@
 use super::num::{self, Int, Nat, Rat};
 use super::{spend, Budget};
 use crate::functions::Func;
+use dashu::base::BitTest;
 use dashu::base::Abs;
 use std::collections::BTreeMap;
 
@@ -391,6 +392,8 @@ pub fn rational_power(b: &Rat, e: &Rat) -> Term {
             return Term::Pow(Box::new(Term::Num(b.clone())), Box::new(Term::Num(e.clone())));
         }
         spend(k.unsigned_abs() / 64 + 1);
+        // 30 桁の数の 10 万乗は、桁の数が 300 万になる
+        crate::effort::charge(k.unsigned_abs() * (b.numerator().bit_len() + b.denominator().bit_len()) as u64 / 16);
         return Term::Num(b.pow(k as isize));
     }
     if b.is_zero() {

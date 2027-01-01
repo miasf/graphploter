@@ -118,6 +118,8 @@ fn sweep<A: Arith>(a: &A, m: &mut Grid<A::E>, side: &mut Grid<A::E>) -> Option<(
 
 impl Reader<'_> {
     pub(super) fn grid<A: Arith>(&self, a: &A, t: &T, n: i64) -> Option<Grid<A::E>> {
+        // 100 万次の行列を並べない
+        crate::effort::pay((n.unsigned_abs()).saturating_mul(n.unsigned_abs()).saturating_mul(20)).ok()?;
         let at = a.at().clone().with(S, n);
         (1..=n).map(|i| (1..=n).map(|j| a.read(t, &at.clone().with(I, i).with(J, j))).collect()).collect()
     }

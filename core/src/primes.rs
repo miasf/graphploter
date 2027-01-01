@@ -78,6 +78,11 @@ pub fn for_each_segment(lo: u64, hi: u64, mut f: impl FnMut(&[u64]) -> bool) {
     let mut start = lo;
     let mut found = Vec::new();
     loop {
+        // 1 行の読みの中で 10^30 まで数え続けない（図を作る計算では数えない）
+        crate::effort::charge(1_000);
+        if crate::effort::over() {
+            return;
+        }
         let end = start.saturating_add(SEGMENT - 1).min(hi);
         let mut composite = vec![false; (end - start + 1) as usize];
         for &q in &base {

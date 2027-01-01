@@ -59,6 +59,15 @@ pub(super) fn polynomial(e: &Expr, vars: &[String; 2], params: &Params) -> Optio
                 let k = sub(b)?;
                 let k = k.get(&(0, 0)).filter(|c| k.len() == 1 && c.im == 0.0 && c.re >= 0.0 && c.re.fract() == 0.0)?.re as u32;
                 let a = sub(a)?;
+                // 1 つの項のべきは、指数と係数だけで。項が 2 つ以上なら、指数より多くの項になる
+                if let (1, Some((e, c))) = (a.len(), a.iter().next()) {
+                    let c = c.powu(k);
+                    let e = (e.0.checked_mul(k as usize)?, e.1.checked_mul(k as usize)?);
+                    return c.is_finite().then(|| [(e, c)].into());
+                }
+                if k >= 20_000 {
+                    return None;
+                }
                 (0..k).try_fold(Terms::from([((0, 0), Complex64::new(1.0, 0.0))]), |p, _| {
                     crate::exact::spend((p.len() * a.len()) as u64);
                     (p.len() < 20_000).then(|| mul(&p, &a))

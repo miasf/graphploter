@@ -16,12 +16,27 @@ pub(crate) type Spread = (Rc<Vec<char>>, Rc<Vec<Token>>);
 
 /// 覚えておく文の数。超えたら全部忘れて、また覚え直す（答えは変わらない）
 const KEEP: usize = 4096;
+/// 覚えておく文の長さの合計（バイト）。8 万字の行を何十回も書き直すと、文の数だけの限りではメモリが何 GB にもなる
+const KEEP_BYTES: usize = 4 << 20;
 
 thread_local! {
     /// 文 → 字句と、個数の命令（[`crate::views::set_of_sets::counted`]）の書き方が出てこない文か
     static KNOWN: RefCell<HashMap<String, (Answer, bool)>> = RefCell::new(HashMap::new());
+    /// [`KNOWN`]・[`SPREADS`] の文の長さの合計
+    static BYTES: std::cell::Cell<[usize; 2]> = const { std::cell::Cell::new([0; 2]) };
     /// 文 → [`super::spread`] の答え（何にもよらない文だけ）
     static SPREADS: RefCell<HashMap<String, Spread>> = RefCell::new(HashMap::new());
+}
+
+/// 長さ `n` の文を足す。限りを超えたら true（今までの分を忘れてから足す）
+fn fill(at: usize, n: usize) -> bool {
+    BYTES.with(|b| {
+        let mut v = b.get();
+        let full = v[at] + n > KEEP_BYTES;
+        v[at] = if full { n } else { v[at] + n };
+        b.set(v);
+        full
+    })
 }
 
 /// 覚えている `src` の字句。後ろが偽なら、使う前に、今の定義の表で個数の命令に替わらないかを確かめる
@@ -39,9 +54,10 @@ pub(super) fn keep_spread(text: &str, answer: &Spread) {
     if !KNOWN.with(|k| k.borrow().get(text).is_some_and(|k| k.1)) {
         return;
     }
+    let full = fill(1, text.len());
     SPREADS.with(|k| {
         let mut k = k.borrow_mut();
-        if k.len() >= KEEP {
+        if full || k.len() >= KEEP {
             k.clear();
         }
         k.insert(text.to_string(), answer.clone());
@@ -53,9 +69,10 @@ pub(super) fn read(src: &str) -> Answer {
     crate::effort::charge(src.len() as u64 * 2);
     let new = read_tokens(src);
     if !crate::textbook::principal::mentioned(src) {
+        let full = fill(0, src.len());
         KNOWN.with(|k| {
             let mut k = k.borrow_mut();
-            if k.len() >= KEEP {
+            if full || k.len() >= KEEP {
                 k.clear();
             }
             k.insert(src.to_string(), (new.clone(), !crate::views::set_of_sets::counts(src)));

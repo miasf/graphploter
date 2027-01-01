@@ -877,7 +877,9 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
                             continue;
                         }
                     }
-                    if !declares && heads(line).iter().any(|h| need.contains(h) || entries(h)) {
+                    // 関数を決める行 h(x)=… の引数の文字は、座標の組 x_i ではない
+                    let argument = |h: &String| h == "x" && crate::parser::definition_head(line).is_some_and(|(name, args)| name != *h && args.contains(h));
+                    if !declares && heads(line).iter().any(|h| !argument(h) && (need.contains(h) || entries(h))) {
                         return None;
                     }
                 }
