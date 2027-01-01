@@ -704,6 +704,15 @@ function places(toks: Tok[]): Tok[] {
     if (SIZE.test(toks[k])) {
       const next = toks[k + 1]
       if (next === '(' || next === ')') continue
+      if (next === '[' && !toks[k].endsWith('r') && /(?:^|[^a-zA-Z\\])[EV]$|\\mathbb\{?\s*E\}?$|\\math(?:cal|scr)(?:\{[LF]\}|\s?[LF])(?:\^\{-1\})?$|\\operatorname\{(?:E|Var|Cov)\}$/.test(joinTokens(out.slice(-12)))) {
+        // 期待値 E\bigl[X\bigr]・ラプラス変換 \mathcal L\bigl[f\bigr] の角括弧は、まとめの括弧でない
+        const end = toks.findIndex((t, j) => j > k + 1 && t === ']' && SIZE.test(toks[j - 1]))
+        if (end > 0 && !toks.slice(k + 2, end).includes('[')) {
+          out.push('[', ...places(toks.slice(k + 2, end - 1)), ']')
+          k = end
+          continue
+        }
+      }
       if (next === '\\{' && !toks[k].endsWith('r')) {
         // 集合の波括弧なら、対になる \bigr\} の大きさも外す
         const end = closing(toks, k + 1)

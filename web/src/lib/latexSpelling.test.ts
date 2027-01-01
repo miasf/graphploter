@@ -95,6 +95,9 @@ for (const [other, usual] of [
   [raw`\sum_{\begin{subarray}{l}1\le i\le3\\1\le j\le3\end{subarray}}ij`, raw`\sum_{\substack{1\le i\le3\\1\le j\le3}}ij`],
   [raw`y=x\qquad(2)`, 'y=x'],
   ['(2) y=x^2', 'y=x^2'],
+  [raw`E\bigl[X^2\bigr]-E\bigl[X\bigr]^2`, raw`E[X^2]-E[X]^2`],
+  [raw`\mathcal L^{-1}\Bigl[\frac1{s+1}\Bigr](t)`, raw`\mathcal L^{-1}\left[\frac1{s+1}\right](t)`],
+  [raw`2\bigl[x+1\bigr]`, raw`2(x+1)`],
   [raw`\mathop{\rm lim}_{x\to0}\frac{\sin x}{x}=1`, raw`\lim_{x\to0}\frac{\sin x}{x}=1`],
   [raw`\mathop{\rm max}\limits_{0\le t\le1}t^2`, raw`\max_{0\le t\le1}t^2`],
   [raw`A^{\rm T}A`, raw`A^{\mathrm T}A`],
@@ -143,7 +146,7 @@ for (const [source, rows] of [
   ['y=x^2', null],
 ] as [string, string[] | null][]) check(`行に分ける ${JSON.stringify(source)}`, pastedRows(source), rows)
 check('1 つの欄に入れるときは連立', pasted('y=x^2\ny=2x+1'), 'y=x^(2),y=2x+1')
-check('文章の混ざった行は案内', text('$a>0$ のとき $a+1>0$').startsWith('読めない: 1 つの行に、式が 2 つ以上あるか'), true)
+check('文章の混ざった行は案内', text('$a>0$ のとき $a+1>0$').startsWith('読めない: 式を 1 つずつ、別の行に貼り付けてください'), true)
 
 if (failures > 0) throw new Error(`latexSpelling: ${failures} 件失敗`)
 console.log(`latexSpelling: すべて成功（表 ${table.length} 行・書き方を替えた組 ${pairs}）`)

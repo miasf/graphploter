@@ -12599,7 +12599,7 @@ function boundaryView(
 /** 行の全体の書き方を 1 つの形に（latexSpelling.ts）: 囲みの $…$・文の終わりの「.」・\\leqslant・全角の字など */
 const oneSpelling = (source: string) => {
   const latex = stackedRows(bareRow(canonicalSpelling(plainLatex(source))))
-  if (hasLooseWrapper(latex)) throw new LatexError('1 つの行に、式が 2 つ以上あるか、文章が混ざっています。式を 1 つずつ、別の行に貼り付けてください')
+  if (hasLooseWrapper(latex)) throw new LatexError('式を 1 つずつ、別の行に貼り付けてください（1 つの行に、式が 2 つ以上あるか、文章が混ざっています）')
   return latex === source ? latex : canonicalSpelling(latex)
 }
 
