@@ -437,7 +437,8 @@ impl<'a> System<'a> {
                 solve.push(k);
             }
         }
-        (!names.is_empty() && names.len() <= 6).then_some(())?;
+        // 名前の印（[`code`]）は a〜z の 1 字
+        (1..=26).contains(&names.len()).then_some(())?;
         // 主張が、そのどれかを使っているか
         let asked = Scan::new(t)?;
         (0..asked.len_tokens()).any(|k| {
