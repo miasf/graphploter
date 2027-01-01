@@ -44,6 +44,8 @@ mod late;
 /// 初めて見る式の書き方を読む段
 mod first_sight;
 mod second_reading;
+/// 書き直して読み直す段
+mod rephrased;
 /// 複素解析の、行どうしで決まる書き方（級数の係数・調和共役・リーマン球面・℘）
 mod complex_given;
 mod complex_rows;

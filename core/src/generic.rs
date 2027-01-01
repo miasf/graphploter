@@ -694,6 +694,19 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         return Err(why);
     }
     let _names = crate::missing_rows::reading(src, rows.first());
+    let sorted = crate::rephrased::ordered(src);
+    let src = sorted.as_deref().unwrap_or(src);
+    // くくっただけ・移項しただけで、ほかの段が別の意味に読む行（rephrased.rs）
+    if let Some((src, row, why)) = (rows.len() == 1).then(|| crate::rephrased::open(src, &rows[0])).flatten() {
+        rows[0].clone_from(&row);
+        let out = install_as_written(&src, rows, params)?;
+        crate::rephrased::late(&row, why);
+        return Ok(out);
+    }
+    install_as_written(src, rows, params)
+}
+
+fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     let given = rows.first().cloned();
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
@@ -701,7 +714,18 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     if let Some(t) = rows.first().and_then(|r| crate::late::operators_opened(src, r, params)) {
         rows[0] = t;
     }
-    let out = install_rows(src, rows, params)?;
+    let out = match install_rows(src, rows, params) {
+        Ok(out) => out,
+        // くくっただけ・両辺を入れ替えただけで読めない行は、同じ意味の書き方で（rephrased.rs）
+        Err(e) => {
+            let Some((src, row)) = rows.first().zip(given.as_ref()).and_then(|(_, g)| crate::rephrased::instead(src, g, params)) else { return Err(e) };
+            let mut own = [row];
+            let out = install(&src, &mut own, params)?;
+            rows[0] = std::mem::take(&mut own[0]);
+            return Ok(out);
+        }
+    };
+    crate::rephrased::remember(src, given.clone(), rows.first());
     crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::late::remember(src, given.clone(), rows.first());
     crate::consistent::remember(src, given, rows.first());
@@ -713,12 +737,12 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     rows.iter().try_for_each(|r| crate::depth::check(r))?;
     let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
     let src = shallow.as_deref().unwrap_or(src);
+    // 使わない定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す。関係の無い h(x)=… があると、x_i の x が決めた文字に見える）
+    let needed = crate::needed_rows::kept(src, rows);
+    let src = needed.as_deref().unwrap_or(src);
     // 成分を決めていないテンソル・場・形式の公式（any_tensor.rs）。番号の文字を、ほかの段が数と読む前に
     // 答えた行だけなら、ほかの行は読まない（自分の行が一覧に入っていると、F^*(α∧β)=F^*α∧F^*β を F の定義として何度も開く）
     let src = if crate::textbook::tensor_identities::open(src, rows, params) { "" } else { src };
-    // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
-    let needed = crate::needed_rows::kept(src, rows);
-    let src = needed.as_deref().unwrap_or(src);
     // σ=(1 2 3)∈S_3 の、書き添えた群
     let placed = src.lines().any(|l| crate::textbook::permutations::plain(l).is_some()).then(|| src.lines().map(|l| crate::textbook::permutations::plain(l).unwrap_or(l)).collect::<Vec<_>>().join("\n"));
     let src = placed.as_deref().unwrap_or(src);

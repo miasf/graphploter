@@ -161,6 +161,11 @@ impl Scan {
         self.chars[a..b.max(a)].iter().collect()
     }
 
+    /// 字の番号 `a` から後ろの文
+    pub(crate) fn from_char(&self, a: usize) -> String {
+        self.chars(a, self.len())
+    }
+
     /// 字句 `k` から終わりまでの文
     pub(crate) fn from(&self, k: usize) -> String {
         if k < self.toks.len() { self.chars(self.start(k), self.chars.len()) } else { String::new() }

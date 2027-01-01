@@ -69,11 +69,14 @@ fn implication(source: &str, params: &Params) -> Option<String> {
         return None;
     }
     let at = coordinates(&s, params)?;
-    let heads: String = at.iter().map(|v| format!("@forall({v}∈ℝ) ")).collect();
+    // Im z・i のある文の z は複素数。実数と読むと、$\operatorname{Im}z>0$ を満たす z が無く、どんな文も「真」になる
+    let complex = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Const(crate::parser::Constant::I)))) || ["Im ", "Im(", "Re ", "Re(", "conj(", "{Arg}"].iter().any(|w| source.contains(w));
+    let heads: String = at.iter().map(|v| format!("@forall({v}∈{}) ", if complex && v == "z" { "ℂ" } else { "ℝ" })).collect();
     let decided = |k: &String| k.starts_with("成り立つ（真）") || k.starts_with("成り立たない（偽）");
     let kind = asked(&format!("{heads}({source})"), params).filter(decided).or_else(|| as_sets(source, &at, params))?;
     if kind.starts_with("成り立つ（真）") {
-        return Some(format!("どの {} でも成り立つ（真）", at.join(", ")));
+        // 複素数の文の「真」は、理由も書く道（complex_given.rs）が答える
+        return (!complex || at != ["z"]).then(|| format!("どの {} でも成り立つ（真）", at.join(", ")));
     }
     kind.strip_prefix("成り立たない（偽）").map(|rest| format!("いつでも成り立つ文ではない（偽）{rest}"))
 }

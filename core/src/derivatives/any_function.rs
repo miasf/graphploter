@@ -764,8 +764,9 @@ fn judged(line: &str, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool) 
         everywhere &= !head.contains(',') && head.split_once('∈').is_none_or(|(_, set)| matches!(set.trim(), "ℝ" | "(0,∞)" | "[0,∞)"));
         rest = r[end..].trim_start();
     }
-    // 決めていない H(x) は、階段関数（$H'(x)=\delta(x)$）
-    if crate::antiderivatives::general_names(rest).iter().any(|n| n == "H" && !settled(sheet, n)) || rest.contains("dirac") {
+    // 決めていない H(x) は、階段関数（$H'(x)=\delta(x)$）。$H'(x)=h(x)$ の行があれば、その原始関数
+    let primitive = others.iter().any(|l| l.trim_start().starts_with("H'(") && l.contains('=') && !l.contains("dirac") && !l.contains("{delta}"));
+    if !primitive && crate::antiderivatives::general_names(rest).iter().any(|n| n == "H" && !settled(sheet, n)) || rest.contains("dirac") {
         return None;
     }
     // 積分の範囲の不等式・端の差を先に開く
@@ -1040,6 +1041,15 @@ fn told(asked: &Asked, sheet: &Sheet, notes: &mut Vec<String>, under: &mut bool)
         let sides: Vec<&str> = line.split('=').map(str::trim).collect();
         !held_rows::relates(&sides) && !((held.turns.iter().any(|t| t.0 == h.0) || given.iter().any(|g| g.name == h.0)) && h.1.iter().all(|a| held_rows::point_letter(a)))
     };
+    // $f^{-1}(f(A))=A$ の大文字は集合かもしれない（集合なら、単射でなければ成り立たない）
+    let set_like = |e: &Expr| {
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        vars.iter().any(|v| v.len() == 1 && v.chars().all(|c| c.is_ascii_uppercase()) && !sheet.params.contains_key(v) && !names.contains(v))
+    };
+    if !inverses.is_empty() && !calculus && (set_like(&l) || set_like(&r)) {
+        return None;
+    }
     if !calculus && !turned && !inner && inverses.is_empty() || crate::parser::definition_head(line).is_some_and(names_it) {
         return None;
     }

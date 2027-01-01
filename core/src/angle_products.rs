@@ -40,7 +40,9 @@ fn read(line: &str) -> Option<String> {
             continue;
         }
         let pi = |j: usize| matches!(s.tok(j), Some(Tok::Const(Constant::Pi)));
-        let letter = |j: usize| matches!(s.tok(j), Some(Tok::Var(v)) if ANGLES.contains(&crate::views::unwritten(v).as_str()));
+        // 積分・∀・微分の変数 y も、角の文字（名前を替えても、同じ読み方）
+        let bound = |v: &String| !NUMBERS.contains(&v.as_str()) && (0..s.len_tokens()).any(|j| matches!(s.tok(j), Some(Tok::Op(o)) if matches!(o.as_str(), "int" | "forall" | "diff")) && s.tok(j + 1) == Some(&Tok::LParen) && s.tok(j + 2) == Some(&Tok::Var(v.clone())));
+        let letter = |j: usize| matches!(s.tok(j), Some(Tok::Var(v)) if ANGLES.contains(&crate::views::unwritten(v).as_str()) || bound(v));
         let mut next = end + 1;
         while pi(next) {
             next += 1;
@@ -108,11 +110,12 @@ mod tests {
             ("((sin (2k+1) pi x)/(2k+1))", "((sin ((2k+1) pi x))/(2k+1))"),
             ("sin ^(2)(n+1)x", "sin ^(2)((n+1)x)"),
             ("cos (n+1) pi =(-1)^(n+1)", "cos ((n+1) pi) =(-1)^(n+1)"),
+            ("@int(y,0,pi)(cos (n+1)y cos ny)", "@int(y,0,pi)(cos ((n+1)y) cos ny)"),
             ("sin (2k+1)((pi x)/(L))", "sin ((2k+1)((pi x)/(L)))"),
         ] {
             assert_eq!(read(from).as_deref(), Some(to), "{from}");
         }
-        for same in ["sin (x)x", "sin (2)x", "sin (a+b)x", "sin (n+1)*x", "sin (n+1)x^(2)", "sin (n)x", "sin ((n+1)x)", "sin (x+n)x", "sin (n+1)x(t)", "sin (n+1)((n)/(2))", "sin (n+1)(x+1)", "sin (n+1)((x+1)/(2))"] {
+        for same in ["sin (x)x", "sin (2)x", "sin (a+b)x", "sin (n+1)*x", "sin (n+1)x^(2)", "sin (n)x", "sin ((n+1)x)", "sin (x+n)x", "sin (n+1)x(t)", "sin (n+1)((n)/(2))", "sin (n+1)y", "@sum(k,1,n) sin (n+1)k", "sin (n+1)(x+1)", "sin (n+1)((x+1)/(2))"] {
             assert_eq!(read(same), None, "{same}");
         }
     }

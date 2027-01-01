@@ -1400,6 +1400,8 @@
   続けて細かく計算して1回だけ差し替える
 - 非表示の式は計算しない（表示したときに計算する）。ただし、数の行と、ほかの行が使う名前を決めているかもしれない行（$p=1+2i+3j$ など）は、名前を知るために計算する
 - 計算担当の Worker を CPU のコア数に合わせて最大 4 つにし、式ごとに担当を分けて並列に計算する
+- **書き方で答えが変わらないための読み直し**（`core/src/rephrased.rs`）: $(A)=(B)$・$A-B=0$・$B=A$・$n^2+\dots+2^2+1^2$・$\lim_{m\to\infty}$ のように、意味は同じでも真偽の決まらない書き方の行を、$A=B$ や慣用の名前に直して読む。
+  $\det(2A)-2\det A=0$・$(ab)^2-a^2b^2=0$（$a,b\in G$）・$I=AB-BA$ のように、数の式や定義と読むと答えが逆になる行は、始めから等式に直す
 - 止まる・終わらない行の守り（でたらめな行と操作で壊す検査 `core/scripts/fuzz/README.md` で見つけた所）
   - 括弧・関数の入れ子と、つないだ項の数は、合わせて 960 段まで計算できる（`core/src/depth.rs`。WASM のスタック 4 MB で決まる。組み込みのサンプルは最大 53 段）。
     それより深い行は、理由を書いて断る。コンマで並べた一覧・組は、いくつ並べても 1 段と数える
@@ -1695,6 +1697,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `cargo run --profile fasttest --example step_times -- 出力.tsv` | 答えの表の全部の行を、行を答えに替える段ごとの時間つきで流し、100 ms を超える行と、答えない段に使った時間を大きい順に出す（遅かった所と直し方は `docs/perf/judge.md`） |
 | ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
 | `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
+| ルート | `node core/scripts/rows/ways.mjs --part 1/40` | 答えの表の行を、意味を変えない書き換え（両辺の入れ替え・移項・かっこ・名前・前提の順番・関係の無い行など）と反対になる書き換えにかけて、真偽の変わる対を並べる（40 分の 1 で 30 秒ほど）。直した対は `core/tests/ways_pairs.rs` |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `core/` | `python3 scripts/build_cost/copies.py names.txt` | 組み立てた計算エンジンの関数を、複製の多い順に並べる（作り方はファイルの頭。組み立ての時間とメモリの内訳は `docs/perf/build.md`） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |

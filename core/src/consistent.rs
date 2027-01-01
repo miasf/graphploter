@@ -131,7 +131,7 @@ fn plan(text: &str) -> Option<Plan> {
 }
 
 /// 種類の文が言い切っている真偽
-fn verdict(kind: &str) -> Option<bool> {
+pub(crate) fn verdict(kind: &str) -> Option<bool> {
     let head: String = kind.chars().take(60).collect();
     if ["調べた", "見積もり", "近似"].iter().any(|w| head.contains(w)) {
         return None;
@@ -144,6 +144,15 @@ fn verdict(kind: &str) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// 文字 2 つの `b≠c` だけの文か
+fn letters_apart(text: &str) -> bool {
+    let letter = |t: &str| {
+        let t = crate::views::set_of_sets::bare(t);
+        t.chars().count() == 1 && t.chars().all(char::is_alphabetic)
+    };
+    text.split_once('≠').is_some_and(|(a, b)| letter(a) && letter(b))
 }
 
 /// 部分の答えから言える真偽と、その理由
@@ -163,6 +172,8 @@ fn derived(p: &Plan, of: &mut dyn FnMut(&str) -> Option<bool>) -> Option<(bool, 
             all.then_some((true, "「かつ」でつないだ文がどれも真"))
         }
         Plan::Or(v) => v.iter().any(|a| of(a) == Some(true)).then_some((true, "「または」でつないだ文に、真のものがある")),
+        // $\{a,b\}=\{a,c\}\Rightarrow b\ne c$: 集合の元の文字は、1 つの行では別々の元と読むが、仮定のある文では等しいこともある
+        Plan::Then(_, b) if letters_apart(b) => None,
         Plan::Then(a, b) => match of(b) {
             Some(true) => Some((true, "⇒ の右の文が真")),
             Some(false) => (of(a) == Some(true)).then_some((false, "⇒ の左の文が真で、右の文が偽")),
@@ -193,6 +204,10 @@ fn part(text: &str, src: &str, params: &Params, space: &Space, depth: usize) -> 
         let _defs = crate::generic::install(src, &mut own, params).ok()?;
         let plot = crate::equation::compile_one(&own[0], params, space).ok()?;
         // もう決めた数列の項の行 a_0 = 1 の真偽は、注に書いてある
+        // 省いた「どの正の数でも」を補って決めた真偽は、つないだ文（$a<0\Rightarrow\sqrt{a^2}=a$）の部分には使えない
+        if crate::expand::notes().iter().any(|n| n.contains("どの正の数") || n.contains("分母が 0 になる値は除きます")) {
+            return None;
+        }
         let told = crate::expand::notes().into_iter().find(|n| n.starts_with("式で決まる ")).and_then(|n| verdict(&n));
         told.or_else(|| verdict(&crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())))
     })
@@ -279,6 +294,8 @@ mod tests {
         assert_eq!(say("P=1∨Q=1", &[("P=1", false), ("Q=1", false)]), None);
         assert_eq!(say("P=1⇒Q=1", &[("P=1", true), ("Q=1", false)]), Some(false));
         assert_eq!(say("P=1⇒Q=1", &[("P=1", false), ("Q=1", false)]), None);
+        assert_eq!(say("P=1⇒b≠c", &[("b≠c", true), ("P=1", true)]), None);
+        assert_eq!(say("P=1⇒(b)≠(c)", &[("(b)≠(c)", true), ("P=1", true)]), None);
         assert_eq!(say("P=1⇔Q=1", &[("P=1", false), ("Q=1", false)]), None);
         assert_eq!(say("P=1⇔Q=1", &[("P=1", true), ("Q=1", false)]), Some(false));
     }
