@@ -207,7 +207,8 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
             return (!page.decided(&n)).then(|| Told { kind: format!("{} の範囲の宣言（{}）。{0} を使うほかの行の、条件として使います", crate::expand::screen_name(&n), pretty(&chain)), notes: Vec::new() });
         }
         let list = names.iter().map(|n| pretty(&format!("{{{n}}}"))).collect::<Vec<_>>().join("・");
-        if set == "ℚ" {
+        // 座標の x∈ℚ は、図に描けない集合（今までの誤りのまま）
+        if set == "ℚ" && !names.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z" | "w")) {
             return Some(with(format!("{list} は有理数"), valued(&names)));
         }
         // f∈C^(1)・f∈C^(∞)(ℝ)・f∈L^(2)(ℝ)

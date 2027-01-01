@@ -42,12 +42,12 @@ pub(crate) struct Page<'a> {
     params: &'a Params,
 }
 
-/// 宣言と読める行が誤りになったときの、答えの文
-pub(crate) type Spare = Option<String>;
+/// 宣言と読める行が誤りになったときの、答えの文と注
+pub(crate) type Spare = Option<(String, Vec<String>)>;
 
 thread_local! {
     /// 宣言と読める行の、直した後の文と、誤りになったときの答え
-    static SPARE: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+    static SPARE: RefCell<Option<(String, (String, Vec<String>))>> = const { RefCell::new(None) };
 }
 
 pub(crate) fn tight(t: &str) -> String {
@@ -346,7 +346,7 @@ fn settle(row: &mut String, told: Told) {
 
 /// 宣言の言葉か記号がありそうな行か（ほとんどの行は、ここで終わる）
 fn likely(l: &str) -> bool {
-    l.contains(['は', 'を', '→', '∈', '⟂']) || l.contains("isprime") || l.contains(',') && l.contains(['<', '>', '≤', '≥', '≠'])
+    l.contains(['は', 'を', '→', '∈', '⟂', '∼', '⊂', '⊆']) || l.contains("{Omega}") || l.contains("isprime") || l.contains(',') && l.contains(['<', '>', '≤', '≥', '≠'])
 }
 
 /// 一覧 `src` の宣言の行を、ほかの段が読む形に直す。これから読む行が、宣言から直に決まれば答えに替える。変わらなければ None
@@ -409,9 +409,7 @@ fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Opt
         }
     }
     if let Some(t) = spare {
-        let told = answer(Answer { kind: t.kind, latex: String::new() });
-        told_ahead(&told, t.notes);
-        *kept = Some(told);
+        *kept = Some((answer(Answer { kind: t.kind, latex: String::new() }), t.notes));
     }
     changed.then(|| lines.join("\n"))
 }
@@ -422,20 +420,25 @@ pub(crate) fn remember(read: Option<&String>, spare: Spare) {
 }
 
 /// 描く所で誤りになった宣言の行を、何を決めた行かの答えに
-pub(crate) fn kept(source: &str) -> Option<String> {
+pub(crate) fn kept(source: &str) -> Spare {
     SPARE.with(|s| s.borrow().clone()).filter(|(own, _)| own == source.trim()).map(|s| s.1)
 }
 
 /// [`kept`] の答えを行にする
-pub(crate) fn settled(read: Result<Plot, String>, spare: Option<String>, params: &Params, space: &Space) -> Result<Plot, String> {
-    match (read, spare) {
-        (Err(_), Some(t)) => {
-            crate::expand::clear_kind();
-            crate::expand::clear_notes();
-            crate::equation::compile_one(&t, params, space)
-        }
-        (read, _) => read,
-    }
+pub(crate) fn settled(read: Result<Plot, String>, spare: Spare, source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let Some((told, notes)) = spare else { return read };
+    // 一覧を入れる所で誤りになった行は、もう答えの文に替えてある
+    let read = if source.trim() == told {
+        read
+    } else if read.is_err() {
+        crate::expand::clear_kind();
+        crate::expand::clear_notes();
+        crate::equation::compile_one(&told, params, space)
+    } else {
+        return read;
+    };
+    notes.iter().for_each(|n| crate::expand::add_note(n));
+    read
 }
 
 #[cfg(test)]
