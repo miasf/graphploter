@@ -44,6 +44,7 @@ mod endpoints;
 mod holomorphic;
 pub(crate) use holomorphic::{analytic, toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod late_terms;
 mod open_indices;
 mod many;
 mod marching;
@@ -69,6 +70,7 @@ pub(crate) mod parts;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
 pub(crate) mod slow_items;
+mod thin_regions;
 pub(crate) mod units;
 pub(crate) mod block_sizes;
 pub(crate) mod kron_sizes;
@@ -12761,7 +12763,8 @@ impl<'a> Expander<'a> {
                 Ok(None) => {}
                 // 重ならない集合の A ∩ B の上は 0。条件で書いた 1 つの集合が空のときは、書き間違いかもしれないので誤りのまま
                 Err(_) if args[1..args.len() - 1].iter().any(|a| matches!(a, Expr::Cond(f) if overlaps(f, 0))) && self.is_empty_region(&vars, &pairs) => return Ok(Expr::Num(0.0)),
-                Err(e) => return Err(e),
+                // 格子の点に当たらない小さな領域
+                Err(e) => return self.thin_region(&vars, &pairs, body).ok_or(e),
             }
             return Err(format!(
                 "積分する領域は、それぞれの変数の範囲を書いてください（例: 0 ≤ {0} ≤ 1, 0 ≤ {1} ≤ {0}）",
@@ -12772,6 +12775,10 @@ impl<'a> Expander<'a> {
         // 範囲の形にならない条件: 条件の外で 0 になる因子を掛ける（近似）
         let mut f = body.clone();
         if !rest.is_empty() {
+            // 境目が 2 次までの平面の領域は、交わる所で分けて（細い帯・小さな円板を格子で探すと、見落とす）
+            if let Some(e) = self.thin_region(&vars, &pairs, body) {
+                return Ok(e);
+            }
             // 境目を数値で探せる領域なら、そうする（条件の外を 0 にする近似より、ずっと正確）
             if let Ok(Some(e)) = self.general_region(&vars, &pairs, body) {
                 return Ok(e);
@@ -12792,7 +12799,15 @@ impl<'a> Expander<'a> {
         }
         let mut bounds = bounds;
         self.narrow_outer(&order, &mut bounds);
-        self.nested_integral(&order, &bounds, f)
+        let missed = (!rest.is_empty()).then(|| f.clone());
+        let found = self.nested_integral(&order, &bounds, f);
+        // 条件の内側に標本が 1 つも入らなかった 0 は、値ではない
+        if let (Ok(Expr::Num(v)), Some(Expr::Bin(_, _, inside))) = (&found, missed) {
+            if *v == 0.0 && matches!(self.nested_integral(&order, &bounds, *inside), Ok(Expr::Num(a)) if a == 0.0) && !self.is_empty_region(&vars, &pairs) {
+                return Err(crate::region::NOT_FOUND.into());
+            }
+        }
+        found
     }
 
     /// 中身の値が複素数の、領域の上の積分 $\int_D(u+iv)\,dA=\int_Du\,dA+i\int_Dv\,dA$。適応型の積分は実数の中身だけなので、分けないと
@@ -14150,7 +14165,11 @@ impl<'a> Expander<'a> {
                 let im = part(&|xs| values(xs).into_iter().map(|v| finite(v.im)).collect())?;
                 Ok(complex_constant(C::new(re, im)))
             })(),
-            r => r.map(Expr::Num),
+            r => match late_terms::sum(&g, var, a, self.params, &r) {
+                Some(Err(e)) => return Err(e),
+                Some(v) => v.map(Expr::Num),
+                None => r.map(Expr::Num),
+            },
         };
         numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e)).map_err(|e| match e.contains("発散します") && !steady_terms(&g) {
             true => "Σ が収束するかを確かめられません（項が大きい番号で変わる式なので、調べた番号までの値からは決められません）".into(),

@@ -1079,6 +1079,33 @@ def nothing(rng):
     ])()
 
 
+@family("きわどい所")
+def edges(rng):
+    """狭い山の最大値・遠くの山の和と積分・高い次数まで打ち消す極限・とても遅い極限・たくさんの段"""
+    f = mp.mpf
+    a, b, k = rng.randint(1, 5), rng.randint(1, 5), rng.randint(2, 6)
+    N = 10 ** rng.randint(3, 8)
+    c = rng.choice([("1/3", f(1) / 3), ("0.3", f("0.3")), ("pi/5", mp.pi / 5), (f"1/{k + 1}", f(1) / (k + 1)), ("sqrt(2)/2", mp.sqrt(2) / 2)])
+    far_n = rng.choice([100, 1000, 5000, 20000, 100000])
+    theta = mp.nsum(lambda n: mp.exp(-n * n), [-20, 20])
+    x0 = rng.choice([("0", f(0)), (f"{a}", f(a)), ("pi", +mp.pi)])
+    u = f"(x-{x0[0]})" if x0[0] != "0" else "x"
+    return rng.choice([
+        lambda: (f"@max(x,0,1)({b}-{N}(x-{c[0]})^2)", f(b)), lambda: (f"@max(x,0,1)(e^(-{N}(x-{c[0]})^2)/{a})", f(1) / a),
+        lambda: (f"@min(x,0,1)(abs(x-{c[0]})*{N})", f(0)), lambda: (f"@max(x,0,1)((1)/(1+{N}(x-{c[0]})^2))", f(1)), lambda: (f"@max(x,0,{N})(x*e^(-x/{a}))", a * mp.exp(-1)), lambda: (f"@max(x,0,1)(sin({N}x))", f(1)), lambda: (f"@min(x,-1,1)(x^4-10^(-4)x^2)", -f(10) ** -8 / 4),
+        lambda: (f"@sum(n,1,∞)({a}*e^(-(n-{far_n})^2))", a * theta), lambda: (f"@sum(n,1,{2 * far_n})(e^(-(n-{far_n})^2))", theta), lambda: (f"@sum(n,1,∞)((1)/(1+(n-{far_n})^2))", mp.fsum(1 / (1 + f(j) ** 2) for j in range(1, far_n)) + (mp.pi * mp.coth(mp.pi) + 1) / 2),
+        lambda: (f"@sum(n,1,∞)(@cases({a},n={far_n};0))", f(a)), lambda: (f"@sum(n,1,∞)(@cases(1,n<={far_n};1/2^n))", f(far_n) + f(2) ** -far_n), lambda: (f"@sum(n,1,{N * 100})(1)", f(N * 100)), lambda: (f"@sum(n,1,{N})((-1)^n/n)", (mp.harmonic(N // 2) - mp.harmonic(N))),
+        lambda: (f"@sum(n,1,∞)(n^{a}*0.9^n)", mp.polylog(-a, f("0.9"))), lambda: (f"@int(x,0,∞)({a}*e^(-(x-{far_n})^2))", a * mp.sqrt(mp.pi)), lambda: (f"@int(x,-∞,∞)((1)/(1+(x-{far_n})^4))", mp.pi / mp.sqrt(2)), lambda: (f"@int(x,0,{far_n})(floor(x))", f(far_n * (far_n - 1) // 2)),
+        lambda: (f"@int(x,0,{k})(floor(x^2))", mp.fsum(j * (mp.sqrt(j + 1) - mp.sqrt(j)) for j in range(k * k))), lambda: (f"@int(x,0,1)(mod({far_n}x,1))", f(1) / 2), lambda: (f"@int(x,0,1)(floor({a}/(x+1/{k})))", mp.fsum(min(f(1), max(f(0), f(a) / j - f(1) / k)) for j in range(1, a * k + 1))),
+        lambda: (f"@lim(x,{x0[0]})((sin{u if u != 'x' else '(x)'}-{u}+{u}^3/6)/({u}^5))", f(1) / 120), lambda: (f"@lim(x,0)((e^(x)-1-x-x^2/2)/(x^3))", f(1) / 6), lambda: (f"@lim(x,0)((tan(x)-sin(x))/(x^3))", f(1) / 2), lambda: (f"@lim(x,0)((cos({a}x)-1+{a * a}x^2/2)/(x^4))", f(a) ** 4 / 24),
+        lambda: (f"@lim(x,0)((ln(1+x)-x+x^2/2-x^3/3)/(x^4))", -f(1) / 4), lambda: (f"@lim(x,0)((sin({N}x))/(x))", f(N)), lambda: (f"@lim(x,0)((1-cos(x/{N}))/(x^2))", f(1) / (2 * f(N) ** 2)), lambda: (f"@lim(x,0,1)(x^(1/{far_n}))", f(0)), lambda: (f"@lim(x,0,1)(x^(x^{a}))", f(1)), lambda: (f"@lim(x,0,1)((1)/(ln(x)))", f(0)),
+        lambda: (f"@lim(x,∞)((1)/(ln(ln(x))))", f(0)), lambda: (f"@lim(x,∞)((ln(x)^{k})/(x^(1/{k})))", f(0)), lambda: (f"@lim(x,∞)(x^(1/x))", f(1)), lambda: (f"@lim(x,∞)(x(sqrt(x^2+{a})-x))", f(a) / 2), lambda: (f"@lim(x,∞)(x^2(1-cos({a}/x)))", f(a * a) / 2), lambda: (f"@lim(x,∞)((x^3+1)^(1/3)-x)", f(0)),
+        lambda: (f"@lim(x,0)((1+{a}x)^({b}/x))", mp.exp(a * b)), lambda: (f"@lim(x,0)((({a + 1}^x+{b + 1}^x)/2)^(1/x))", mp.sqrt((a + 1) * (b + 1))), lambda: (f"@lim(n,∞)((n!)^(1/n)/n)", mp.exp(-1)), lambda: (f"@lim(n,∞)(nCr(2n,n)^(1/n))", f(4)), lambda: (f"@lim(n,∞)(sqrt(n)*nCr(2n,n)/4^n)", 1 / mp.sqrt(mp.pi)),
+        lambda: (f"@lim(n,∞)(n*(2^(1/n)-1))", mp.log(2)), lambda: (f"@lim(n,∞)(mod(n,{k})/n)", f(0)), lambda: (f"@lim(n,∞)((1/n)@sum(j,1,n)(sin(j/n)))", 1 - mp.cos(1)), lambda: (f"@lim(n,∞)(@sum(j,1,n)((j)/(n^2+j)))", f(1) / 2), lambda: (f"@lim(n,∞)(@prod(j,1,n)(1+j/n^2))", mp.sqrt(mp.e)),
+        lambda: (f"f(x)=@cases(x^2*sin(1/x),x≠0;0);;f'(0)", f(0)), lambda: (f"f(x)=@cases((sin(x))/(x),x≠0;1);;f''(0)", -f(1) / 3), lambda: (f"f(x)=x^{k}*abs(x);;f'(0)", f(0)), lambda: (f"f(x)=e^(-{N}x);;f'(0)", -f(N)), lambda: (f"f(x)=sin({N}x);;f''({a}/{N})", -f(N) ** 2 * mp.sin(a)), lambda: (f"f(x)=ln(x);;f'(1/{N})", f(N)),
+    ])()
+
+
 def check_maybe(w, out):
     """w が None なら、値の無い行"""
     if w is not None:
@@ -1101,7 +1128,7 @@ def check_maybe(w, out):
 
 CHECK = {"方程式": check_equation, "連立": check_system, "微分": check_derivative, "命令": check_derivative, "行列": check_matrix, "確率": check_chance, "整数": check_number, "定数": check_constant,
          "スライダー積分": check_sliding, "積分領域": check_region, "最大最小": check_extreme, "留数": check_residue, "係数": check_coefficient, "複素数": check_maybe,
-         "場合分け": check_maybe, "割る数": check_maybe, "漸化式": check_maybe, "遠い所": check_maybe, "求積": check_maybe, "組み合わせ": check_maybe, "値の無い行": check_maybe,
+         "場合分け": check_maybe, "割る数": check_maybe, "漸化式": check_maybe, "遠い所": check_maybe, "求積": check_maybe, "組み合わせ": check_maybe, "値の無い行": check_maybe, "きわどい所": check_maybe,
          "2 つの乱数": check_two, "整数論": check_maybe, "ベクトル": check_maybe, "ラプラス変換": check_transform}
 
 

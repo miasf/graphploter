@@ -149,6 +149,18 @@ fn narrow_strips_count_both_halves() {
     assert!(!matches!(r.outcome, Outcome::Found(_) | Outcome::Guess(_)), "{}", r.latex);
 }
 
+/// 格子の点に当たらない、細い帯・小さな円板（前は 0 や 1/3 の値）
+#[test]
+fn thin_plane_regions() {
+    near(&[
+        ("@intset((x,y),abs(x-y)<=1/1000,0<=x<=1,0<=y<=1; {d_A}) (e^(x))", 0.00343470480222925160),
+        ("@intset((x,y),abs(x-y)<=1/10,0<=x<=1,0<=y<=1; {d_A}) (e^(x))", 0.325335982072352470),
+        ("@intset((x,y),(x-1/3)^2+(y-1/7)^2<=1/10^6,0<=x<=1,0<=y<=1; {d_A}) (1)", std::f64::consts::PI * 1e-6),
+        ("@intset((x,y),x^2+y^2<=1,x+y>=1.41; {d_A}) (1)", 0.000306521675114256),
+        ("@intset((x,y),x^2+y^2<=1; {d_A}) (x^2)", std::f64::consts::FRAC_PI_4),
+    ]);
+}
+
 // ---- 級数 ----
 
 /// 始めの項だけが小さく、後で限りなく大きくなる級数・数列（前は、小さくなった所までの和を答えていた）
@@ -165,6 +177,27 @@ fn series_that_blow_up_later_have_no_value() {
     close("@sum(n,0,∞) (50^n/n!)", 50f64.exp());
     close("@sum(n,1,∞) (n^25/3^n)", value("@sum(n,1,400) (n^25/3^n)").unwrap());
     near(&[("@lim(n,∞) (50^n/n!)", 0.0), ("@lim(n,∞) (n^5/1.001^n)", 0.0)]);
+}
+
+/// 大きい番号にだけ山・境目のある級数（前は、始めの項からの見積りで、後ろの項を落としていた）
+#[test]
+fn series_with_late_terms() {
+    let pi = std::f64::consts::PI;
+    let peak = |c: u32| (1..c).map(|j| 1.0 / (1.0 + f64::from(j) * f64::from(j))).sum::<f64>() + (pi / pi.tanh() + 1.0) / 2.0;
+    near(&[
+        ("@sum(n,1,∞) (1/(1+(n-5000)^2))", peak(5000)),
+        ("@sum(k,1,∞) (1/(1+(k-20000)^2))", peak(20000)),
+        ("@sum(n,1,∞) (@cases(3,n=100000;0))", 3.0),
+        ("@sum(n,1,∞) (@cases(1,n<=100000;1/2^n))", 100000.0),
+        ("@sum(n,1,∞) (@cases(0,n<1000;1/n^2))", 0.001000500166666633),
+        // 前からのもの
+        ("@sum(n,1,∞) (1/n^2)", pi * pi / 6.0),
+        ("@sum(n,1,∞) ((n-100)/2^n)", -98.0),
+        ("@sum(n,1,∞) (1/((n-1/2)^2))", pi * pi / 2.0),
+    ]);
+    for row in ["@sum(n,1,∞) (@cases(0,n<100000;1/n))", "@sum(n,1,∞) (@cases(1/2^n,n<10^5;1))", "@sum(n,1,∞) (@cases(0,n<10^9;1/n))"] {
+        assert!(value(row).is_err(), "{row}: {:?}", value(row));
+    }
 }
 
 // ---- 近似値の桁 ----
