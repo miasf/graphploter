@@ -2,12 +2,14 @@
 //
 // | 行 | 渡す行 |
 // |---|---|
-// | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y |
+// | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y・{Omega}=A∪B |
+// | P(abs(X-mu)>=k sigma)<=1/k^2・rho(X,Y)=0 | 上の行の、同じ確率変数の符号と平均などの名前 X>=0・E[X]=mu・V[X]=sigma^2・{Cov}(X,Y)=0（chanceRows.ts） |
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 
 import { perText } from '../perText.ts'
+import { chanceClaim, chancePremise, chancePremisesFor, isSourceRow, sourceRowsFor } from './chanceRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -38,15 +40,18 @@ const equated = perText((source): readonly string[] | null => {
 })
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || chancePremise(source) || isSourceRow(source) || named(source) !== null || equated(source) !== null)
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
+  if (own === null || own.includes('\n')) return []
+  if (!/[=<>≤≥≠]/.test(own)) return sourceRowsFor(rows, at, values)
   let text = tight(own)
   const out: number[] = []
-  if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
+  if (chance(text) || chanceClaim(own)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
+  out.push(...chancePremisesFor(rows, at, values).filter((k) => !out.includes(k)))
+  out.push(...sourceRowsFor(rows, at, values).filter((k) => !out.includes(k)))
   // 上の行の等式のうち、文字でつながるもの
   const letters = new Set(equated(own) ?? [])
   if (letters.size > 0 && ![...letters].some((n) => values.has(n))) {
