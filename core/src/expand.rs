@@ -14804,6 +14804,11 @@ impl<'a> Expander<'a> {
             Some(Err(e)) if !body.uses_var(var) => return Err(e),
             s => s.and_then(Result::ok),
         };
+        // 番号の入らない大きな中身は、写しを並べずに項の数を掛ける（入れ子の Σ で、式が段ごとに何倍にもなる）
+        let count = b.saturating_sub(a).saturating_add(1);
+        if let Some(t) = symbolic.as_ref().filter(|t| sum && !body.uses_var(var) && !matches!(t, Expr::Num(_) | Expr::Tuple(_) | Expr::Matrix { .. }) && t.node_count().saturating_mul(count as usize) > 4096) {
+            return Ok(Expr::Bin(BinOp::Mul, Box::new(Expr::Num(count as f64)), Box::new(t.clone())));
+        }
         let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
         // 展開すると木が大きくなりすぎる和（$\sum_{i=1}^{1000}\sum_{j=1}^{1000}$）は、項の多い和と同じに、展開せずに番号を回す
         if symbolic.as_ref().is_some_and(|s| !matches!(s, Expr::Tuple(_) | Expr::Matrix { .. }) && s.node_count().saturating_mul((b.saturating_sub(a).saturating_add(1)) as usize) > MAX_NODES) {

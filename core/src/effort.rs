@@ -6,7 +6,7 @@
 //!
 //! 数えるのは時計でなく量なので、機械の速さ・混み具合によらず、いつも同じ行で止まる。
 //!
-//! - 利用者の点の数・分割の数・範囲の設定には、上限を付けない: [`within`] の外（図を作る計算）では数えない。読みの中の長い標本・和は、
+//! - 利用者の点の数・分割の数・範囲の設定には、上限を付けない: [`within`] の外（図を作る計算）と、見方の標本（[`samples`]）では数えない。読みの中の長い和は、
 //!   1 回の頼みの持ち時間（[`crate::timing::job`]）で区切って続きから進むので、1 回分の量はここの上限よりずっと少ない
 //! - 超えた読みの答えは、途中で切れたものなので使わない。[`within`] の出口がいつも誤りに替える
 //! - 超えた後に段が覚えた「決まらなかった」は、次の行で使わない: 覚えた答えの鍵（[`crate::timing::digest`]）に [`age`] を混ぜてあり、
@@ -28,6 +28,8 @@ thread_local! {
     static AGE: Cell<u64> = const { Cell::new(0) };
     /// 終わった読みの量の合計（調べるため）
     static TOTAL: Cell<u64> = const { Cell::new(0) };
+    /// 点の値の計算を数えない間（[`samples`]）
+    static SAMPLING: Cell<bool> = const { Cell::new(false) };
     /// 断った行（新しいものが後ろ）
     static REFUSED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
@@ -49,6 +51,26 @@ pub(crate) fn charge(n: u64) {
             }
         }
     });
+}
+
+/// 点の値の計算を `n` だけ数える（[`samples`] の中では数えない）
+#[inline]
+pub(crate) fn charge_points(n: u64) {
+    if !SAMPLING.with(Cell::get) {
+        charge(n);
+    }
+}
+
+/// 分野ごとの見方の計算: 標本・刻みの数は利用者が決めるので、その点の値の計算は数えない（長ければ、頼みの持ち時間で区切って続きから進む）
+pub(crate) fn samples<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SAMPLING.with(|s| s.set(self.0));
+        }
+    }
+    let _back = Back(SAMPLING.with(|s| s.replace(true)));
+    f()
 }
 
 /// 今の読みの量が [`MOST`] を超えたか

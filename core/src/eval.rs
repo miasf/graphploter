@@ -707,7 +707,7 @@ impl Code {
     /// （式に出てこない変数の列は空でもよい）
     /// `run_inner` を呼び、かかった時間と点の数を記録する（[`crate::timing`]）
     fn run<S: Sink>(&self, inputs: &[&[f64]], n: usize, sink: &mut S) {
-        crate::effort::charge(n as u64 * self.cost / 96 + 1);
+        crate::effort::charge_points(n as u64 * self.cost / 96 + 1);
         let t = crate::timing::now_ms();
         self.run_inner(inputs, n, sink);
         crate::timing::record_eval(crate::timing::now_ms() - t, n);

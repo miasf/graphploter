@@ -1561,7 +1561,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         VIEWS.iter().find(|v| v.0 == h.name && !mine)
     });
     let (mut feature, mut shaped) = match named {
-        Some((_, feature, f)) => (*feature, f(&row)?),
+        Some((_, feature, f)) => (*feature, crate::effort::samples(|| f(&row))?),
         None => motion::first(&row),
     };
     if matches!(shaped, Shaped::No) {
@@ -1570,7 +1570,7 @@ pub(crate) fn row(source: &str, params: &Params, space: &Space) -> Result<Next, 
         // 集合を取る命令 λ(ℚ)・μ([0,1]∪[2,3]) は、λ 倍の集合・集合だけの行と読まない（文書 28 の 2.6）
         let sized = measure::value_row(text);
         for (name, f) in SHAPES.iter().filter(|s| !(equality && s.0 == "lines" || sized && (matches!(s.0, "numbers" | "quotient" | "lines") || s.0 == "random" && text.starts_with("P_(")))) {
-            (feature, shaped) = (*name, f(&row)?);
+            (feature, shaped) = (*name, crate::effort::samples(|| f(&row))?);
             if !matches!(shaped, Shaped::No) {
                 break;
             }
