@@ -951,7 +951,9 @@
     if (!premise) return text
     const waited = text.replace(WAITING, PREMISE)
     if (!assumed || waited !== text) return waited
-    return text.replace(/^真か偽か、この方法では決められません/, PREMISE).replace(/^成り立たない（偽）。(反例: [^·]*?)(?=\s*(?:·|$))/, `${PREMISE}。いつも成り立つ式ではありません（$1）`)
+    return text.replace(/^真か偽か、この方法では決められません/, PREMISE)
+      .replace(/^[A-Z]・?[^（]{0,12} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での(反例: [^）]*)）。[^·]*/, `${PREMISE}。いつも成り立つ式ではありません（$1） `)
+      .replace(/^成り立たない（偽）。(反例: [^·]*?)(?=\s*(?:·|$))/, `${PREMISE}。いつも成り立つ式ではありません（$1）`)
   }
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
