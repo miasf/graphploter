@@ -36,12 +36,14 @@ const curve = (s: string) => /^[a-z](?:\([a-z]\))?=[^=∈<>@]+$/.test(s)
 const jacobi = (s: string) => /^([a-z])=[^=]*jacobi[SCD]N/.exec(s)?.[1] ?? null
 /** 数体・ガロア群の行 K=ℚ(ζ_5)・G=Gal(K/ℚ) の名前 */
 const field = (s: string) => /^([A-Z])=(?:ℚ\(|\{Gal\}\().*\)$/.exec(s)?.[1] ?? null
+/** 体を作る数 θ=∛2（座標の角と同じ字なので、定義として渡らない） */
+const generator = (s: string) => /^(theta|phi|rho)=(?:sqrt|surd|[\d(])[^=<>]*$/.exec(s)?.[1] ?? null
 const mentions = (s: string, n: string) => new RegExp(`(?<![A-Za-z{])${n}(?![a-z(])|_${n}\\}`).test(s)
 const wp = (s: string) => /^(?:[a-z]|e_\d)=[^=]*\{wp\}/.test(s)
 
 export const isLawPremise = (source: string) => {
   const s = tight(source)
-  return map(source) !== null || SIDE.test(s) || lagrangian(source) !== null || wp(s) || jacobi(s) !== null || field(s) !== null
+  return map(source) !== null || SIDE.test(s) || lagrangian(source) !== null || wp(s) || jacobi(s) !== null || field(s) !== null || generator(s) !== null
 }
 
 /** 行 `at` に渡す前提の行の番号（上にある行だけ） */
@@ -62,9 +64,10 @@ export function lawPremisesFor(rows: readonly (string | null)[], at: number): nu
   })
   // 数体・群の名前は、その右辺の名前まで
   let text = s
+  // θ^2∈K の θ と、K=ℚ(θ) の中の θ
   for (let k = above.length - 1; k >= 0; k--) {
     const r = above[k] === null ? '' : tight(above[k]!)
-    const n = field(r)
+    const n = field(r) ?? (text !== s ? generator(r) : null)
     if (n === null || !mentions(text, n)) continue
     out.add(k)
     text += ` ${r.slice(2)}`

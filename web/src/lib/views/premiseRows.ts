@@ -22,6 +22,7 @@ import { conditionRowsFor as schoolRowsFor, mayCondition } from './conditionRows
 import { isAnalysisPremise, analysisPremisesFor } from './analysisPremises.ts'
 import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
 import { isLinkedRow, linkedRowsFor } from './linkedRows.ts'
+import { isSymbolRow, symbolRowsFor } from './symbolRows.ts'
 import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
@@ -105,6 +106,7 @@ const FIELDS: readonly Field[] = [
   { is: isConditionRow, rowsFor: conditionRowsFor },
   { is: (source) => source !== null && mayCondition(source), rowsFor: schoolRowsFor },
   { is: isLawPremise, rowsFor: lawPremisesFor },
+  { is: isSymbolRow, rowsFor: (rows, at) => symbolRowsFor(rows, at) },
   { is: isAnalysisPremise, rowsFor: analysisPremisesFor },
   { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
   // 行の形によらない決まり。上の決まりは、座標・名前を決める形の行を条件に読む分野だけ

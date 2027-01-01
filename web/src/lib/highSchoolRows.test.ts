@@ -41,7 +41,7 @@ for (const [rows, want, values] of [
   [[R`\sin\theta=\frac35`, R`\frac\pi2<\theta<\pi`, R`\cos\theta=-\frac45`], '0,1'],
   [[R`\sin\theta=\frac35`, R`\frac\pi2<\theta<\pi`, R`\cos\theta=-\frac45`], '', ['theta']],
   [[R`2^a=5^b=10`, R`\frac1a+\frac1b=1`], '0'],
-  [[R`2^a=5^b=10`, R`\frac1a+\frac1b=1`], '', ['a']],
+  [[R`2^a=5^b=10`, R`\frac1a+\frac1b=1`], '0', ['a']],
   [[R`f(x+y)=f(x)+f(y)`, R`f(0)=0`], '0'],
   [[R`f(x)=x^2`, R`f(0)=0`], ''],
   [[R`ax^2+bx+c=a(x-\alpha)(x-\beta)`, R`\alpha+\beta=-\frac ba`], '0'],

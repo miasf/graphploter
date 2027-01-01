@@ -18,7 +18,9 @@ for (const [rows, want, values] of [
   [[R`a+\frac1a=3`, R`a^3+\frac1{a^3}=18`], '0'],
   [[R`\omega^3=1`, R`\omega\ne1`, R`\omega^2+\omega+1=0`], '0,1'],
   [[R`a+b=3`, R`c^2=4`], ''],
-  [[R`a+b=3`, R`a^2+b^2=5`], '', ['a']],
+  // スライダーの値は計算エンジンが入れるので、ほかの文字でつながれば渡す
+  [[R`a+b=3`, R`a^2+b^2=5`], '0', ['a']],
+  [[R`b>a`, R`b^2>a^2`], '0', ['a']],
   [[R`x+y=3`, R`x^2+y^2=5`], ''],
   // 三角形の角と、三角関数の値
   [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '0'],
@@ -43,7 +45,8 @@ for (const [rows, want, values] of [
   [[R`A+B=C`, R`(A+B)^2=C^2`], '0'],
   [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], '0,1'],
   [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], '0,1'],
-  [[R`a>b`, R`a+1>b+1`], '', ['a']],
+  [[R`a>b`, R`a+1>b+1`], '0', ['a']],
+  [[R`a>b`, R`a+1>b+1`], '', ['a', 'b']],
   [[R`x>y`, R`x+1>y+1`], ''],
   // 複素数の条件と、文字の決め方（complexPremises.ts）
   [[R`|z|=1`, R`\bar z=\frac1z`], '0'],
@@ -137,6 +140,27 @@ for (const [rows, want, values] of [
   [[R`V-E+F=2`, R`3F\le2E`, R`E\le3V-6`], '0,1'],
   [[R`V-E+F=2`, R`3F\le2E`, R`E\le3V-6`], '', ['E']],
   [[R`T(n)=2T\left(\frac n2\right)+n`, R`T(1)=0`, R`T(8)=24`], '0,1'],
+  // 行の形によらない決まり（views/linkedRows.ts）
+  [[R`f(a)=0`, R`f'(a)=0`, R`\lim_{x\to a}\frac{f(x)}{(x-a)^2}=f''(a)`], '1'],
+  [[R`E[X]=0`, R`V[X]=E[X^2]`], '0'],
+  [[R`\rho(X,Y)=1`, R`\operatorname{Cov}(X,Y)=\sigma(X)\sigma(Y)`], '0'],
+  [[R`R\text{ は対称的}`, R`R\text{ は推移的}`, R`xRy\Rightarrow xRx`], '0,1'],
+  [[R`xRy\Leftrightarrow x^2=y^2`, R`\forall x\forall y\forall z\ xRy\land yRz\Rightarrow xRz`], '0'],
+  [[R`G=\mathbb Z/10\mathbb Z`, R`H=\{0,5\}`, R`H\subseteq G`, R`\forall g\in H\ \forall h\in H\ g-h\in H`], '2'],
+  // 定義を通して使う文字
+  [[R`T(z)=\frac{z-a}{1-\overline az}`, R`|a|<1`, R`|z|<1`, R`|T(z)|<1`], '1,2'],
+  // つながらない行
+  [[R`p^2=2q^2`, R`a+b\ge2\sqrt{ab}`], ''],
+  // 複素数の条件（views/complexPremises.ts）
+  [[R`|z|=|w|`, R`z\bar z=w\bar w`], '0'],
+  [[R`z+w=0`, R`|z|=|w|`], '0'],
+  [[R`|z|=|w|`, R`z=w`], '0'],
+  [[R`z^n=1`, R`z\ne1`, R`\sum_{k=0}^{n-1}z^k=0`], '0,1'],
+  // 名前の付かない決め方（views/symbolRows.ts）
+  [[R`(z_1,z_2;z_3,z_4)=\frac{(z_1-z_3)(z_2-z_4)}{(z_1-z_4)(z_2-z_3)}`, R`(0,1;2,3)=\frac43`], '0'],
+  [[R`x\in[0,1]`, R`\max_xx^2=1`], '0'],
+  [[R`x\in[0,1]`, R`\max_tt^2=1`], ''],
+  [[R`\theta=\sqrt[3]2`, R`K=\mathbb Q(\theta)`, R`[K:\mathbb Q]=3`], '0,1'],
   // 使わない行・値の決まった名前
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],
   [[R`m=\frac{a+b}2`, R`2m=a+b`], '', ['m']],

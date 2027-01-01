@@ -4568,7 +4568,9 @@
       if (joints.has(it.id) && (joints.get(it.id) === joints.get(except.id) || declares)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
-        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : texts[k] ?? rowText(it.latex, it.view))
+        const text = it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : texts[k] ?? rowText(it.latex, it.view)
+        // 宣言・決まりの行として、もう入っていれば重ねない（格子の行 Λ=ℤ+iℤ が 2 つあると、どちらか分からない）
+        if (!out.includes(text)) out.push(text)
       } catch {
         // 変換できない行は使わない
       }

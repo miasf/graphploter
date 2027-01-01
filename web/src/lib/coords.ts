@@ -561,6 +561,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   // 角度の名前のパラメータを使う式は、座標の名前で上書きしないよう対象外
   if (['theta', 'phi', 'rho'].some((n) => used.has(n) && defined.has(n))) return null
   const onlyR = free('r') && !used.has('x') && !used.has('y')
+  // 極限・和の値の等式 lim r^n=0 (|r|<1) の r は、公比などの文字（曲線の式ではない）
+  if (onlyR && !used.has('theta') && /^@(?:lim|sum|prod)\(/.test(t)) return null
   if (!free('theta') && !free('phi') && !free('rho') && !onlyR) return null
   // 負の半径は、等式で r と θ だけの式（極座標の曲線と、それを縦に延ばした面）だけ。不等式では r < 0 の所が
   // 全部満たしてしまい、z = f(r, θ) では r < 0 の所に別の面ができる

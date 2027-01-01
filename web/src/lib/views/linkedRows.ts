@@ -32,8 +32,8 @@ const head = perText((source): Readonly<{ name: string; uses: readonly string[] 
   const s = tight(source)
   const m = new RegExp(String.raw`^(?:@arrow)?(\{\w+\}|(?:${GREEK})(?![a-z])|[A-Za-z]\d*)(?:_(?:\d+|\([^()]*\)))?(?:\([^()=]*\))?(?::?=|:?⇔|:)(?!=)([^=]*)`).exec(s)
   if (m === null) return null
-  // 引数が数だけの f(0)=1 は値の条件
-  if (/^(?:\{\w+\}|[A-Za-z]+\d*)\((?:-?[\d./()]+|[^()]*[+\-*/^][^()]*)\)=/.test(s)) return null
+  // 引数が数だけの f(0)=1 は値の条件、引数が大文字の rho(X,Y)=1 は確率変数・集合の量の条件
+  if (/^(?:\{\w+\}|[A-Za-z]+\d*)\((?:-?[\d./()]+|[^()]*[+\-*/^][^()]*|[A-Z](?:,[A-Z])*)\)=/.test(s)) return null
   const name = m[1].replace(/^\{(\w+)\}$/, '$1')
   const inside = new Set(/^[^=(]*\(([a-z](?:,[a-z])*)\)/.exec(s)?.[1].split(',') ?? [])
   const uses = [...namesOf(m[2])].filter((n) => !inside.has(n))
@@ -94,22 +94,31 @@ export function linkedRowsFor(rows: readonly (string | null)[], at: number, valu
   const name = definedName(own)
   if (name !== null && !above.some((r) => r !== null && isLinkedRow(r) && namesOf(r).has(name))) return []
   const known = settledIn(rows.map((r, k) => (k === at ? null : r)), values)
-  // 値のある文字の文は、その値での真偽（どの値でもの条件でない）
-  const reach = new Set(namesOf(own))
-  if ([...reach].some((n) => values.has(n))) return []
+  // スライダーの文字ではつながない（値は計算エンジンが入れる。a=1 の下の b>a と b²>a² は、b でつながる）。
+  // ベクトル・行列・集合の文は、計算エンジンが文字のまま読むので、スライダーの文字があれば渡さない
+  const mixed = (names: Iterable<string>) => [...names].some((n) => values.has(n)) && [...names].some((n) => /^(?:vec_|[A-Z])/.test(n))
+  if (mixed(namesOf(own))) return []
+  const reach = new Set([...namesOf(own)].filter((n) => !values.has(n)))
+  // 定義 T(z)=(z-a)/(1-az) を通して使う a も
+  const through = () => rows.forEach((r, k) => {
+    const d = r === null || k === at ? null : head(r)
+    if (d !== null && reach.has(d.name)) d.uses.forEach((n) => !values.has(n) && reach.add(n))
+  })
+  through()
   const out: number[] = []
   for (let grown = true; grown; ) {
     grown = false
     above.forEach((r, k) => {
       if (r === null || out.includes(k) || !isLinkedRow(r)) return
-      const all = [...givenNames(r)]
-      if (all.some((n) => values.has(n))) return
+      if (mixed(givenNames(r))) return
+      const all = givenNames(r).filter((n) => !values.has(n))
       const open = all.filter((n) => !known.has(n))
       // 決まっていない名前でつなぐ。決まった名前だけの文は、ℤ/10ℤ の中の集合と読ませる H⊆G のような包含だけ
       const by = open.length > 0 ? open : /^[A-Z][⊂⊆][A-Z]$/.test(tight(r)) ? all : []
       if (!by.some((n) => reach.has(n))) return
       out.push(k)
       by.forEach((n) => reach.add(n))
+      through()
       grown = true
     })
   }
