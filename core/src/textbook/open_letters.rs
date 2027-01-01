@@ -231,6 +231,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if open.is_empty() || open.len() > 8 || !open.iter().all(plain) || others.iter().any(|l| l.starts_with("@arrow") || l.contains('∼')) {
         return None;
     }
+    // $p=1+2i+3j,\ q=2-k$ の j・k は四元数の単位
+    let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
+    if open.iter().any(|n| n == "j" || n == "k") && (unit(t) || others.iter().any(|l| unit(l))) {
+        return None;
+    }
     let mut filler = Filler { sheet, values, used: BTreeSet::new(), deep: 0 };
     let full = filler.fill(t)?;
     let used: Vec<String> = filler.used.into_iter().collect();
