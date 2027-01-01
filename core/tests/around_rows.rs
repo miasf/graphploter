@@ -161,7 +161,8 @@ fn the_screen_and_the_exact_value_agree() {
         ("x=3", "@int(x,2,5)(g'(x)) =g(5)-g(2)", "q", "真"),
         ("x=3", "@int(x,2,5)(g'(x)) =g(5)+g(2)", "q", "偽"),
     ] {
-        let mut s = sets::Sets::new().slider(name, 3.0);
+        // 画面は、どの行にも ⚙ の値の文を添える（その文の中の字は、名前でない）
+        let mut s = sets::Sets::new().slider(name, 3.0).set("line=true").set("joined=true");
         if !def.is_empty() {
             s = s.def(def);
         }

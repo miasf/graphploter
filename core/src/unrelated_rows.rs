@@ -10,6 +10,7 @@
 //! | 外すもの | 条件 |
 //! |---|---|
 //! | スライダーの値 | その名前が、一覧か描く行に出てきて、**どれも束縛された所**（∀・∃・∫・Σ・lim の中、集合の中、`f(x)=` の引数） |
+//! | 1 文字のスライダーの値 | その名前が、どこにも出てこない（[`SIZES`] を除く）。読む段が、中で使う文字に同じ字を選んでも、値が入らない |
 //! | `名前=式` の行 | その名前が、ほかの行では束縛された所だけに出てくる |
 //! | `名前=式`・`名前(文字)=式` の行 | その名前が、ほかのどの行にも出てこず、式の中に決めていない文字も無い（[`IMPLIED`] の名前・面や曲線の行を除く） |
 //! | 空の行・括弧の閉じていない行 | いつも（その行の誤りは、その行を描くときに出る） |
@@ -25,6 +26,8 @@ use std::rc::Rc;
 /// 名前を書かずに使う機能のある名前の、頭の 1 文字（計量 $g$・確率 $P$・頂点と辺 $V,E$・微分 $d$・単位行列 $I$・群 $G$・体 $K$・枠 $W$・母数 $k,m$・
 /// 曲率を測る面と曲線 $X,S,c$ など）と、座標・媒介変数
 const IMPLIED: &str = "gPVEdeiIOCDJGKWSXHNFTnkmftruvwxz";
+/// 出てこなくても使うことのあるスライダー（大きさ $n$・時刻 $t$・母数 $k,m$・次元 $d$）
+const SIZES: &str = "ntkmd";
 /// 引数のある行（1 変数の数の関数）で、同じく残す名前
 const IMPLIED_FUNCTIONS: &str = "fxyzrPpEVFHT";
 /// `x(t)=…` を、括弧の無い `x` でも使う名前（位置）
@@ -315,7 +318,7 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
     }
     // ⚙ の値などの式も、描く行と同じに数える
     let aside = crate::needed_rows::mentioned();
-    let own: Vec<Rc<Fact>> = rows.iter().chain(&aside).flat_map(|r| r.lines()).map(|r| fact(r.trim(), true)).collect();
+    let own: Vec<Rc<Fact>> = rows.iter().map(String::as_str).chain(aside.iter().flat_map(|a| a.lines()).flat_map(settings)).map(|r| fact(r.trim(), true)).collect();
     let mine = |l: &str| !l.trim().is_empty() && rows.iter().any(|r| r.trim() == l.trim());
     // 描く行と同じ行は、描く行として数えてある
     let lines: Vec<(&str, bool, Rc<Fact>)> = src.lines().map(|l| (l, mine(l), fact(l.trim(), false))).collect();
@@ -342,13 +345,22 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
         keep[k] = false;
     }
     let left: Vec<&Rc<Fact>> = lines.iter().zip(&keep).filter(|((_, mine, _), k)| **k && !mine).map(|((.., f), _)| f).chain(&own).collect();
+    let apart = |n: &str| n.len() == 1 && !SIZES.contains(n);
     let hidden = params
         .keys()
-        .filter(|n| left.iter().any(|f| f.bound.contains(*n)) && !left.iter().any(|f| f.free.contains(*n) || f.head.as_ref().is_some_and(|h| h.0 == **n) || soft(f, n, &lines, &own)))
+        .filter(|n| (apart(n) || left.iter().any(|f| f.bound.contains(*n))) && !left.iter().any(|f| f.free.contains(*n) || f.head.as_ref().is_some_and(|h| h.0 == **n) || soft(f, n, &lines, &own)))
         .cloned()
         .collect();
     let src = keep.contains(&false).then(|| lines.iter().zip(&keep).filter(|(_, k)| **k).map(|((l, ..), _)| *l).collect::<Vec<_>>().join("\n"));
     (src, hidden)
+}
+
+/// ⚙ の値の行（`鍵=値`・`@名前 鍵=値`）の中の式と名前。鍵の字（`line`）と、`true`・`stft` のような言葉は、名前でない
+fn settings(line: &str) -> impl Iterator<Item = &str> {
+    let (head, value) = line.split_once('=').map_or(("", line), |(k, v)| (k.trim(), v));
+    let word = |t: &str| t.len() > 1 && t.bytes().all(|b| b.is_ascii_alphabetic());
+    let name = head.strip_prefix('@').and_then(|k| k.split_once(' ')).map(|(n, _)| n);
+    name.into_iter().chain(Some(value.trim()).filter(|v| head.is_empty() || !word(v)))
 }
 
 /// 行 `f`（`x(t)=cos t`）の引数 `name` が、ほかの行の括弧の無い `x`（今の位置 x(t)）にも効くか。`x'` と書く行があれば、`x` は関数
@@ -415,8 +427,18 @@ mod tests {
         assert!(hidden(&["x(t)=cos t"], "x(0)=1", "t"));
         // 描く行の頭
         assert!(!hidden(&[], "f(a)=3", "a"));
-        // 出てこない名前は、そのまま（大きさを決める n など）
-        assert!(!hidden(&[], "y=x", "n"));
+        // 出てこない名前。大きさを決める n などは、そのまま
+        assert!(hidden(&[], "y=x", "b") && !hidden(&[], "y=x", "n") && !hidden(&[], "y=x", "a1"));
+    }
+
+    #[test]
+    fn names_in_the_settings() {
+        let of = |t: &'static str| settings(t).collect::<Vec<_>>();
+        assert_eq!(of("line=true"), Vec::<&str>::new());
+        assert_eq!(of("tfMap=stft"), Vec::<&str>::new());
+        assert_eq!(of("point=(a,1)"), ["(a,1)"]);
+        assert_eq!(of("@A seed=7"), ["A", "7"]);
+        assert_eq!(of("(k,2)"), ["(k,2)"]);
     }
 
     #[test]
