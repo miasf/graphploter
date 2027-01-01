@@ -433,7 +433,7 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     letters.retain(|n| !decided(n) && !bound.contains(n));
     let typed = |n: &String| kinds.iter().any(|(m, _)| m == n);
     // 自分の ∀p∈ℙ の中の、範囲の無い文字 a
-    let words = |t: &str| t.contains("mod(") || t.contains(['∣', '∤']) || t.contains("gcd") || t.contains("lcm");
+    let words = |t: &str| t.contains("mod(") || t.contains("%%") || t.contains(['∣', '∤']) || t.contains("gcd") || t.contains("lcm");
     let ranged_inside = row.contains(&format!("∈{PRIMES})")) || row.contains("∈ℤ)") || row.contains("∈ℕ)");
     let linked = ranged_inside && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n)));
     let inner = ranged_inside && words(row);
