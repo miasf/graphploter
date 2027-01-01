@@ -216,8 +216,10 @@ fn at_root(var: &str, r: &Root, q: &Formula, params: &Params) -> Option<bool> {
 
 /// 値が整数の定数の式（$\frac{24}{24}$）を、その整数に。丸めを入れた割り算では 1 より少し小さい数も入り、$1-\cos x\ge0$ と言えない
 fn whole_constants(e: &Expr) -> Expr {
+    // 定義も記法も無い式では、文字の残る節の値は数に決まらない（節ごとに全体を展開して確かめると、長い導関数で何百 ms もかかる）
+    let plain = !e.has_notation() && !crate::expand::mentions_defs(e) && elementary(e);
     e.rewrite(&|x| {
-        if !matches!(x, Expr::Bin(..)) {
+        if !matches!(x, Expr::Bin(..)) || plain && lettered(x) {
             return None;
         }
         let q = super::rational(x)?;
@@ -225,6 +227,28 @@ fn whole_constants(e: &Expr) -> Expr {
         let whole = v.abs() < 1e9 && v.fract() == 0.0 && crate::exact::num::Rat::from(v as i32) == q;
         whole.then(|| if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) })
     })
+}
+
+/// 数・文字の四則と初等関数だけの式か
+fn elementary(e: &Expr) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,
+        Expr::Neg(a) => elementary(a),
+        Expr::Bin(_, a, b) => elementary(a) && elementary(b),
+        Expr::Call(Func::Sin | Func::Cos | Func::Tan | Func::Asin | Func::Acos | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Exp | Func::Ln | Func::Log10 | Func::Sqrt | Func::Abs, v) => v.iter().all(elementary),
+        _ => false,
+    }
+}
+
+/// [`elementary`] な式に、文字があるか
+fn lettered(e: &Expr) -> bool {
+    match e {
+        Expr::Var(_) => true,
+        Expr::Neg(a) => lettered(a),
+        Expr::Bin(_, a, b) => lettered(a) || lettered(b),
+        Expr::Call(_, v) => v.iter().any(lettered),
+        _ => false,
+    }
 }
 
 fn size(e: &Expr) -> usize {

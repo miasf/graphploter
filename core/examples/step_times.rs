@@ -34,6 +34,7 @@ fn samples(path: &str) -> Vec<Entry> {
 
 fn work(e: &Entry) -> (Duration, Vec<StepTime>) {
     graph_core::mesh::set_fixed_timing(true);
+    graph_core::equation::set_flat_view(true);
     let params: Params = e.sliders.iter().map(|(n, v)| (n.clone(), Complex64::new(*v, 0.0))).collect();
     let mut own = [e.row.clone()];
     let t = Instant::now();

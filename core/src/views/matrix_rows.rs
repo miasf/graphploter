@@ -86,7 +86,12 @@ struct Numbers {
 }
 
 fn numbers(e: &Expr, params: &Params) -> Result<Option<Numbers>, String> {
-    let (rows, cols, items) = match crate::expand::units::settled(crate::expand::expand(e, params)?)? {
+    numbers_of(crate::expand::expand(e, params)?, params)
+}
+
+/// 展開した式の、数の行列
+fn numbers_of(e: Expr, params: &Params) -> Result<Option<Numbers>, String> {
+    let (rows, cols, items) = match crate::expand::units::settled(e)? {
         Expr::Matrix { rows, cols, items } => (rows, cols, items),
         Expr::Tuple(items) => (items.len(), 1, items),
         _ => return Ok(None),
@@ -151,17 +156,25 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     };
     let cut = super::block_rows::cuts(&[&l, &r], params);
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && free("O", params));
-    let vector = |e: &Expr| crate::expand::isolated(|| numbers(e, params)).ok().flatten();
+    // 展開した式と、その数の行列。積分・和のある辺の展開は重いので、下でも使い回す
+    let vector = |e: &Expr| {
+        crate::expand::isolated(|| {
+            let wide = crate::expand::expand(e, params).ok()?;
+            let of = numbers_of(wide.clone(), params).ok().flatten();
+            Some((wide, of))
+        })
+        .map_or((None, None), |(wide, of)| (Some(wide), of))
+    };
     // どちらかが数の行列（順序は行列だけ。等式は、両辺のどちらかが書いた組でないベクトルでもよい）
-    let (vl, vr) = (vector(&l), vector(&r));
+    let ((wide_l, vl), (wide_r, vr)) = (vector(&l), vector(&r));
     let Some(known) = vl.as_ref().or(vr.as_ref()) else {
         if let (Claim::Above { strict, swap }, true) = (claim, super::matrix_order::complex(&l, params) || super::matrix_order::complex(&r, params)) {
             let nothing = [zero(&l), zero(&r)];
             return Some(hermitian(source, [l, r], nothing, strict, swap, params));
         }
         // 両辺とも大きさの決まらない 1ᵀ1 = 3
-        let left = |e: &Expr| crate::expand::isolated(|| crate::expand::expand(e, params)).ok().filter(crate::expand::units::only_units).is_some();
-        return if left(&l) || left(&r) { Some(numbers(&bin(BinOp::Sub, l, r), params).map(|_| ())) } else { None };
+        let left = |e: &Option<Expr>| e.as_ref().is_some_and(crate::expand::units::only_units);
+        return if left(&wide_l) || left(&wide_r) { Some(numbers(&bin(BinOp::Sub, l, r), params).map(|_| ())) } else { None };
     };
     if known.cols == 1 && known.rows == 1 {
         return None;
@@ -177,8 +190,8 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
         Expr::Neg(Box::new(r))
     } else {
         // 数と行列は比べられない（単位行列の倍 3I は、引き算の中で読む）
-        for (e, v) in [(&l, &vl), (&r, &vr)] {
-            if v.is_none() && !crate::expand::units::mentions(e) && crate::expand::isolated(|| crate::expand::expand(e, params)).is_ok_and(|e| crate::expand::numbers(&[e], params).is_some()) {
+        for (e, v, wide) in [(&l, &vl, wide_l), (&r, &vr, wide_r)] {
+            if v.is_none() && !crate::expand::units::mentions(e) && wide.is_some_and(|e| crate::expand::numbers(&[e], params).is_some()) {
                 // det AB = 6 は (det A)B = 6 と読む
                 let loose = [left, right].iter().any(|t| t.contains("@det ") && !t.contains("@det ("));
                 return Some(Err(if loose { "行列と数は比べられません（det AB は (det A)B と読みます。積の行列式は det(AB) と書いてください）" } else { "行列と数は比べられません（数の倍の単位行列なら 3I のように書いてください）" }.into()));

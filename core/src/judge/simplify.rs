@@ -290,8 +290,13 @@ impl Known {
 
     /// 式の値の区間
     fn value(&self, q: &MPoly) -> Iv {
+        self.value_without(q, None)
+    }
+
+    /// [`Known::value`] の、項 `but` を除いた値
+    fn value_without(&self, q: &MPoly, but: Option<&Vec<u32>>) -> Iv {
         let mut sum = Iv::point(Rat::ZERO);
-        for (e, c) in &q.t {
+        for (e, c) in q.t.iter().filter(|(e, _)| but != Some(*e)) {
             let mut m = Iv::point(Rat::ONE);
             for (i, k) in e.iter().enumerate().filter(|(_, k)| **k > 0) {
                 let v = self.vars.get(i).cloned().unwrap_or_else(Iv::all);
@@ -319,10 +324,7 @@ impl Known {
                     if e.iter().sum::<u32>() != 1 {
                         continue;
                     }
-                    let (e, c) = (e.clone(), c.clone());
-                    let mut rest = (*q).clone();
-                    rest.t.remove(&e);
-                    let v = Iv::of(&r).add(&self.value(&rest).scale(&-Rat::ONE)).scale(&(Rat::ONE / c));
+                    let v = Iv::of(&r).add(&self.value_without(&q, Some(e)).scale(&-Rat::ONE)).scale(&(Rat::ONE / c));
                     match self.vars[i].meet(&v) {
                         None => return false,
                         Some((m, smaller)) => {

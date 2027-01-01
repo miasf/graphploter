@@ -16,7 +16,7 @@ type Pair = (Fr, Fr);
 impl Builder {
     /// 引数 `arg` の関数 `f` を、恒等式で開いた値。開けない引数なら None（ふつうに読む）
     pub(super) fn opened(&mut self, f: Func, arg: &Expr) -> R<Option<Cases>> {
-        if !matches!(f, Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh) {
+        if !opens(f) {
             return Ok(None);
         }
         self.found = true;
@@ -141,6 +141,11 @@ impl Builder {
         }
         Ok(Fr { num, den: d.den })
     }
+}
+
+/// 恒等式で開ける関数か
+pub(super) fn opens(f: Func) -> bool {
+    matches!(f, Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh | Func::Tanh)
 }
 
 /// 角の和の（sin, cos）

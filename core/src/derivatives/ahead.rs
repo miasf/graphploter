@@ -213,17 +213,20 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             continue;
         }
         let given = row.clone();
+        // 一覧の読み取りは、行が書き直されたときだけやり直す（段ごとに全部の行を写して、関数の表などを作り直さない）
+        let mut sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+        let mut fresh = true;
         for (at, step) in FIRST.iter().enumerate() {
-            let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let Some(new) = super::step_times::step("FIRST", at, || step(&row, &sheet, &mut notes))? else { continue };
             trace(1000, &row, &new);
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
-            drop(sheet);
             rows[k] = new.trim().into();
             row = rows[k].clone();
+            sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+            fresh = false;
         }
         if super::answered(&row).is_none() {
             swap(&mut lines, &row);
@@ -236,7 +239,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             super::alone::collect(&given, &Sheet::new(params, &lines, std::slice::from_ref(&given)), &[("FIRST", FIRST), ("BEFORE", BEFORE), ("CLAIMS", claims(&given)), ("STEPS", STEPS), ("LATER", LATER)]);
             continue;
         }
-        let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+        if !fresh {
+            sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+        }
         super::alone::collect(&row, &sheet, &[("BEFORE", BEFORE), ("CLAIMS", claims(&row)), ("STEPS", STEPS), ("LATER", LATER)]);
         // 「決められません」は控えにして、後の段に続きを聞く
         let mut spare: Option<(String, Vec<String>, Vec<String>)> = None;

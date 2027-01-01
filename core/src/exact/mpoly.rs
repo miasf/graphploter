@@ -9,7 +9,7 @@ use super::num::Rat;
 use super::poly::Poly;
 use super::terms::Terms;
 use dashu::base::BitTest;
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
 
 /// 式が大きくなりすぎた（項の数の上限を超えた）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,23 @@ fn add_to(v: &mut Rat, c: &Rat) {
 /// $ab$。整数どうしなら、約分をしない
 fn times(a: &Rat, b: &Rat) -> Rat {
     if a.is_int() && b.is_int() { Rat::from(a.numerator() * b.numerator()) } else { a.clone() * b }
+}
+
+/// 項 $c\,x^e$ を足す（0 になれば消す）
+fn join(t: &mut BTreeMap<Vec<u32>, Rat>, e: Vec<u32>, c: &Rat) {
+    match t.entry(e) {
+        Entry::Vacant(v) => {
+            if !c.is_zero() {
+                v.insert(c.clone());
+            }
+        }
+        Entry::Occupied(mut v) => {
+            add_to(v.get_mut(), c);
+            if v.get().is_zero() {
+                v.remove();
+            }
+        }
+    }
 }
 
 /// 多変数の多項式。鍵は変数ごとの指数（長さは変数の数）
@@ -113,13 +130,51 @@ impl MPoly {
         }
         let mut t: BTreeMap<Vec<u32>, Rat> = (*self.t).clone();
         for (e, c) in &o.t {
-            let v = t.entry(e.clone()).or_insert(Rat::ZERO);
-            add_to(v, c);
-            if v.is_zero() {
-                t.remove(e);
-            }
+            join(&mut t, e.clone(), c);
         }
         MPoly { n: self.n, t: t.into() }.check()
+    }
+
+    /// その場で足す（`x = x.add(o)?` と同じ。全体を写さない）
+    pub(crate) fn plus(&mut self, o: &MPoly) -> Result<(), Big> {
+        if self.t.is_empty() {
+            *self = self.add(o)?;
+            return Ok(());
+        }
+        if !o.t.is_empty() {
+            let t = &mut *self.t;
+            for (e, c) in &o.t {
+                join(t, e.clone(), c);
+            }
+        }
+        super::spend(self.t.len() as u64);
+        if self.t.len() > MAX_TERMS { Err(Big) } else { Ok(()) }
+    }
+
+    /// 割り切れるときの商（辞書式の順の先頭の項で割っていく）。`each` は 1 歩ごとに、残り・商・割る式の項の数の和を受け取る。
+    /// 残りはその場で引く（数える仕事の量は、1 歩ごとに `add`・`mul`・`sub` を呼ぶのと同じ）
+    pub(crate) fn divided<E: From<Big>>(&self, q: &MPoly, each: &mut dyn FnMut(usize) -> Result<(), E>) -> Result<Option<MPoly>, E> {
+        let Some((qe, qc)) = q.t.iter().next_back() else { return Ok(None) };
+        let mut rest: BTreeMap<Vec<u32>, Rat> = (*self.t).clone();
+        let mut out: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
+        while let Some((e, c)) = rest.iter().next_back() {
+            if e.iter().zip(qe).any(|(a, b)| a < b) {
+                return Ok(None);
+            }
+            each(rest.len() + out.len() + q.t.len())?;
+            let (k, by): (Vec<u32>, Rat) = (e.iter().zip(qe).map(|(a, b)| a - b).collect(), c.clone() / qc);
+            let less = -by.clone();
+            out.insert(k.clone(), by);
+            for (f, d) in &q.t {
+                let e: Vec<u32> = k.iter().zip(f).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
+                join(&mut rest, e, &times(&less, d));
+            }
+            super::spend((out.len() + q.t.len() + rest.len()) as u64);
+            if [out.len(), q.t.len(), rest.len()].iter().any(|n| *n > MAX_TERMS) {
+                return Err(Big.into());
+            }
+        }
+        Ok(Some(MPoly { n: self.n, t: out.into() }))
     }
 
     pub fn neg(&self) -> MPoly {
@@ -145,6 +200,13 @@ impl MPoly {
         for (a, b) in [(self, o), (o, self)] {
             if a.is_one() && b.t.values().all(|c| !c.is_zero()) {
                 return MPoly { n: self.n, t: b.t.clone() }.check();
+            }
+        }
+        // 項が 1 つだけの式を掛けても、項の並びの順は変わらない
+        for (a, b) in [(self, o), (o, self)] {
+            if let (1, Some((e1, c1))) = (a.t.len(), a.t.iter().next()) {
+                let terms = b.t.iter().map(|(e2, c2)| Some((e1.iter().zip(e2).map(|(a, b)| a.checked_add(*b)).collect::<Option<Vec<u32>>>()?, times(c1, c2)))).collect::<Option<Vec<_>>>().ok_or(Big)?;
+                return MPoly { n: self.n, t: terms.into_iter().filter(|(_, c)| !c.is_zero()).collect_tree().into() }.check();
             }
         }
         let mut t: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
@@ -186,7 +248,7 @@ impl MPoly {
 
     /// 変数 i の次数
     pub fn deg_in(&self, i: usize) -> u32 {
-        self.t.keys().map(|e| e[i]).max().unwrap_or(0)
+        self.t.degree(i)
     }
 
     /// 変数 i を −(変数 i) にする

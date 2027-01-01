@@ -4114,7 +4114,7 @@ fn partial_tex(f: &str, vars: &[&str]) -> String {
 }
 
 /// 式が、定義された名前を（呼び出しでなく）使っているか
-fn mentions_defs(e: &Expr) -> bool {
+pub(crate) fn mentions_defs(e: &Expr) -> bool {
     let defs = current();
     if defs.is_empty() {
         return false;

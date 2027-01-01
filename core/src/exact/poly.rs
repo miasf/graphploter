@@ -164,11 +164,13 @@ pub fn gcd(a: &Poly, b: &Poly) -> Poly {
             }
         }
     }
-    let (mut x, mut y) = (a.clone(), b.clone());
+    // 途中の余りは、整数の互いに素な係数にそろえる（分数のままだと、1 回ごとに桁が何倍にもなる。終わりはモニックなので、答えは同じ）
+    let small = |p: Poly| if p.is_zero() { p } else { p.primitive().1 };
+    let (mut x, mut y) = (small(a.clone()), small(b.clone()));
     while !y.is_zero() {
         let r = x.divrem(&y).1;
         x = y;
-        y = r;
+        y = small(r);
     }
     x.monic()
 }

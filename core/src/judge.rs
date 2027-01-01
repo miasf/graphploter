@@ -1893,7 +1893,14 @@ fn resolve(f: &Formula, params: &Params) -> Option<Settled> {
                 (true, Vec::new())
             })
         })
-        .or_else(|| attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new())));
+        .or_else(|| {
+            // 初めの軽い調べ方と同じ計算にしかならないなら、もう一度はしない
+            if let Some(cost) = first.same {
+                cost.again();
+                return None;
+            }
+            attempt(f, params, WORK, &[false])?.truth.map(|t| (t, Vec::new()))
+        });
     if truth.is_none() {
         let settled = sums.and_then(|g| resolve(&g, params)).filter(|s| matches!(s.answer, Answer::Known(..)));
         if let Some(s) = settled {
@@ -2029,29 +2036,64 @@ fn only_all(f: &Formula) -> bool {
 struct Tried {
     truth: Option<bool>,
     used: Vec<String>,
+    /// 決まらなかったとき、仕事の量の上限を大きくしても、全部の不等式を使っても、同じ計算になるなら、その仕事の量
+    same: Option<algebra::Cost>,
 }
 
 /// 1 回調べる（`ways`: 軽い調べ方か、の並び）。受けない文は None
 fn attempt(f: &Formula, params: &Params, work: i64, ways: &[bool]) -> Option<Tried> {
+    let (((out, asked), cost), over) = {
+        let (out, cost, over) = algebra::watched(|| eval::asking(|| attempted(f, params, work, ways)));
+        ((out, cost), over)
+    };
+    out.map(|t| Tried { same: (t.truth.is_none() && !asked && !over).then_some(cost), ..t })
+}
+
+fn attempted(f: &Formula, params: &Params, work: i64, ways: &[bool]) -> Option<Tried> {
     let mut used = Vec::new();
     // 長さが 2 つ以上あれば、三角不等式だけで先に調べる。三角関数・指数関数があれば、加法定理などで開いて先に調べる
     // 等式は、三角不等式では決まらないので、長さの道は最後に
     let order = if equation(f) { ["identities", "plain", "norms"] } else { ["norms", "identities", "plain"] };
+    let build = |mut b: Builder| {
+        let (made, cost, _) = algebra::watched(|| algebra::within(work, || Ok(b.formula(f))).unwrap_or(Err(No::Big)));
+        (b, made, cost)
+    };
+    // どの読み方でも同じ木になる文なら、木を作る仕事の量（2 つ目からは、量だけを数える）と、まだ使っていない木
+    let (mut alike, mut kept) = (None, None);
     for way in order {
         let plain = way == "plain";
-        let mut b = match way {
-            "norms" => Builder::with_norms(params),
-            "identities" => {
-                let mut first = Builder::with_identities(params, Vec::new());
-                let _ = algebra::within(work, || Ok(first.formula(f)));
-                if !first.found() {
-                    continue;
-                }
-                Builder::with_identities(params, first.angles())
+        if let (Some(cost), true) = (alike, kept.is_some() || !plain) {
+            algebra::Cost::again(cost);
+            if !plain {
+                continue;
             }
-            _ => Builder::new(params),
+        }
+        let (b, made) = match kept.take() {
+            Some(tree) => tree,
+            None => {
+                let (b, made, cost) = build(match way {
+                    "norms" => Builder::with_norms(params),
+                    "identities" => Builder::with_identities(params, Vec::new()),
+                    _ => Builder::new(params),
+                });
+                if b.alike() {
+                    alike = Some(cost);
+                    if !plain {
+                        kept = Some((b, made));
+                        continue;
+                    }
+                }
+                if way == "identities" {
+                    if !b.found() {
+                        continue;
+                    }
+                    let (b, made, _) = build(Builder::with_identities(params, b.angles()));
+                    (b, made)
+                } else {
+                    (b, made)
+                }
+            }
         };
-        let made = algebra::within(work, || Ok(b.formula(f))).unwrap_or(Err(No::Big));
         used = b.used.clone();
         if !plain && !b.found() {
             continue;
@@ -2062,21 +2104,49 @@ fn attempt(f: &Formula, params: &Params, work: i64, ways: &[bool]) -> Option<Tri
             Err(_) => continue,
         };
         let constants = b.constants();
+        // 強めても弱めても同じ文は、1 回の計算で両方を見る
+        let even = constants.is_empty() && eval::even(&tree);
+        // 決まらなかった前の調べ方が、軽い調べ方かどうかによらない計算だけだったら、その仕事の量
+        let mut same: Option<algebra::Cost> = None;
         for &quick in ways {
-            let side = |strong: bool| eval::quickly(quick, || algebra::within(work, || eval::reduce(&tree, strong, &mut Vec::new()).and_then(|c| eval::close(c, &constants, strong))));
-            let truth = if side(true) == Ok(Cond::True) {
-                Some(true)
-            } else if side(false) == Ok(Cond::False) {
-                Some(false)
-            } else {
-                None
-            };
-            if truth.is_some() {
-                return Some(Tried { truth, used });
+            if let Some(cost) = same {
+                cost.again();
+                continue;
             }
+            let plain = std::cell::Cell::new(None);
+            let side = |strong: bool| {
+                eval::quickly(quick, || {
+                    algebra::within(work, || {
+                        let (c, cost, _) = algebra::watched(|| eval::reduce(&tree, strong, &mut Vec::new()));
+                        if even {
+                            plain.set(Some((c.clone(), cost)));
+                        }
+                        c.and_then(|c| eval::close(c, &constants, strong))
+                    })
+                })
+            };
+            let ((truth, asked), cost, _) = algebra::watched(|| {
+                eval::asking(|| {
+                    if side(true) == Ok(Cond::True) {
+                        return Some(true);
+                    }
+                    let weak = match plain.take() {
+                        Some((c, cost)) => {
+                            cost.again();
+                            c
+                        }
+                        None => side(false),
+                    };
+                    (weak == Ok(Cond::False)).then_some(false)
+                })
+            });
+            if truth.is_some() {
+                return Some(Tried { truth, used, same: None });
+            }
+            same = (!asked).then_some(cost);
         }
     }
-    Some(Tried { truth: None, used })
+    Some(Tried { truth: None, used, same: None })
 }
 
 /// 数を入れて調べる
@@ -2117,14 +2187,17 @@ impl Search<'_> {
                     let before = algebra::used();
                     // 数だけになった等式・不等式は、値の差の符号で
                     near::reset();
-                    let got = match crate::expand::isolated(|| numbers(&h, self.params)) {
-                        Some(t) => Some(Tried { truth: Some(t), used: Vec::new() }),
+                    let first = crate::expand::isolated(|| numbers(&h, self.params));
+                    // 積分・極限の展開は重いので、近似の値になると分かった辺を、もう一度は展開しない
+                    let rough = near::rough();
+                    let got = match first {
+                        Some(t) => Some(Tried { truth: Some(t), used: Vec::new(), same: None }),
                         None => attempt(&h, self.params, TRY_WORK, &[true, false]),
                     };
                     // 複素数の値の等式は、値の差の大きさで
                     let got = match got {
                         Some(Tried { truth: Some(_), .. }) => got,
-                        _ if !exists && at == 0 && names.len() == depth && crate::expand::isolated(|| near::apart(&h, self.params)) => Some(Tried { truth: Some(false), used: Vec::new() }),
+                        _ if !exists && at == 0 && names.len() == depth && !rough && crate::expand::isolated(|| near::apart(&h, self.params)) => Some(Tried { truth: Some(false), used: Vec::new(), same: None }),
                         _ => got,
                     };
                     self.left -= algebra::used() - before + TRY_WORK / 60;
@@ -2208,6 +2281,7 @@ fn numbers(f: &Formula, params: &Params) -> Option<bool> {
         };
         c.exprs.iter().map(one).collect::<Option<Vec<_>>>()
     });
+    near::expanded(read.as_ref().is_none_or(|v| v.iter().any(|s| s.1)));
     let (sides, rounded): (Vec<Expr>, Vec<bool>) = read?.into_iter().unzip();
     // 探した最大・見積もった極限の値からは、差が大きく見えても決めない
     if !doubts.is_empty() {

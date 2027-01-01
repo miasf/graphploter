@@ -12,11 +12,22 @@ const APART: f64 = 1e-3;
 
 thread_local! {
     static USED: Cell<bool> = const { Cell::new(false) };
+    /// 直前に [`super::numbers`] が展開した辺に、読めないか、近似の値になるものがあったか（[`apart`] も、そこで None になる）
+    static ROUGH: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn expanded(rough: bool) {
+    ROUGH.set(rough);
+}
+
+pub(super) fn rough() -> bool {
+    ROUGH.get()
 }
 
 /// 近似で決めた印を消す（数を 1 つ入れて調べる前に）
 pub(super) fn reset() {
     USED.set(false);
+    ROUGH.set(false);
 }
 
 /// 直前に入れた数で、近似で決めていれば、そう書く
