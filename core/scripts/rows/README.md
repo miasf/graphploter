@@ -44,6 +44,7 @@ node core/scripts/rows/ways.mjs --only linear --ways 移項,両辺の入れ替�
 2. 片方だけ決められない・図になる・誤り
 
 - 表の行の意味が書き換えで変わるもの（ルジャンドルの記号を `/` で書く・四元数の積の順番・$f=O(g)$ の左右など）は、`SPECIAL` と、書き換えごとの条件で除く。除き漏れもあるので、直す前に手で確かめる
+  （$A^2=O\Rightarrow A=O$ の A が決まっていて前提が偽なら、反対の主張も正しく真）
 - 直した対は `core/tests/data/ways_pairs.tsv` に足す（テストは `core/tests/ways_pairs.rs`）
 
 ## 中身

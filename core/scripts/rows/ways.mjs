@@ -149,7 +149,7 @@ export function same(rows) {
     for (const side of ['left', 'right']) {
       const sum = terms(c[side])
       if (sum) put('項の順番', glue(c, side === 'left' ? `${sum.reverse().join('+')}${c.op}${c.right}` : `${c.left}${c.op}${sum.reverse().join('+')}`))
-      const product = !/\^\(T\)|[∧]|vec_H|∈ *G\b|[A-Zd]/.test(all) && factors(c[side], calls)
+      const product = !/\(\d+( \d+)+\)/.test(c[side]) && !/\^\(T\)|[∧]|vec_H|∈ *G\b|[A-Zd]/.test(all) && factors(c[side], calls)
       if (product) put('因数の順番', glue(c, side === 'left' ? `${product.reverse().join('*')}${c.op}${c.right}` : `${c.left}${c.op}${product.reverse().join('*')}`))
     }
   }
@@ -172,12 +172,15 @@ export function same(rows) {
   let free = 0
   for (const x of used) {
     if (!'fgh'.includes(x) && calls.has(x)) continue
+    // 計量の g・圧力の p（テンソルの行）
+    if ('pq'.includes(x) && /\bH\b/.test(all)) continue
+    if ('fghp'.includes(x) && /[RG]_\(|\b(mu|nu)\b|@bdiff|@backdiff/.test(all)) continue
     if (x === 'c' && /\^\(c\)/.test(all)) continue
     if (bound.includes(x) || FIXED.has(x) || 'xyztrwuvsnXYZ'.includes(x) || free > 1) continue
     const y = fresh(x, kinOf(x))
     // 行で決めていない F_n・C_n・p(n) は、決まった意味の数
     const decided = new RegExp(`(^| ; )\\$?${x}[^ ]*=`).test(all)
-    if (new RegExp(`\\{(?:[^}]*_[^}]*)?${x}(?:_[^}]*)?\\}|\\{${x}\\}|@prodset\\(${x}`).test(all)) continue
+    if (new RegExp(`\\{(?:[^}]*_[^}]*)?${x}(?:_[^}]*)?\\}|\\{${x}\\}|@(?:prod|sum)set\\(${x}|⦃[^∣⦄]*\\b${x}\\b[^∣⦄]*⦄=`).test(all)) continue
     if (!y || ('FABpfq'.includes(x) && !decided && new RegExp(`${x}(_\\(|\\([a-z0-9]*n)`).test(all))) continue
     free++
     out.push(['自由な文字の名前', rows.map((r) => rename(r, x, y))])
@@ -195,7 +198,7 @@ export function same(rows) {
 /** 元の主張と同時には成り立たない書き換え */
 export function against(rows) {
   const c = claim(rows.at(-1))
-  if (!c || c.head.includes('@exists') || /@unique/.test(c.left)) return []
+  if (!c || c.head.includes('@exists') || /@unique/.test(c.left) || /∈∅/.test(rows.at(-1))) return []
   const above = rows.slice(0, -1)
   const out = [['反対の関係', [...above, glue(c, `${c.left}${AGAINST[c.op]}${c.right}`)]]]
   if (c.op === '=' && !NOT_NUMBER.test(c.left + c.right) && !/^\(.*,.*\)$/.test(c.left + c.right)) {
@@ -219,6 +222,8 @@ const SPECIAL = [
   ['順序数', /順番|1 を足す/],
   ['条件を満たす値が無い', /反対|1 を足す/],
   ['ルジャンドルの記号', /分数と/],
+  ['素数', /自由な文字/],
+  ['素数・互いに素な数の累乗の余り', /分数と|自由な文字/],
   ['大きさのどの関数', /入れ替え/],
   ['カタラン', /自由な文字/],
   ['を x で微分すると、被積分関数と同じ', /1 を足す/],

@@ -569,6 +569,14 @@ pub(crate) fn functions(lines: &[String]) -> std::collections::HashMap<String, (
     out
 }
 
+/// 1 点での値の条件 $f(a)=0$（a は点の文字、右辺は数だけ）の、関数の名前。$f$ がいつも 0 という定義ではない
+pub(crate) fn value_at_point(line: &str) -> Option<String> {
+    let (_, r) = line.split_once('=')?;
+    let (name, args) = crate::parser::definition_head(line)?;
+    let point = matches!(args.as_slice(), [a] if held_rows::point_letter(a)) && name.starts_with(|c: char| c.is_ascii_lowercase());
+    (point && !r.trim().is_empty() && r.chars().all(|c| c.is_ascii_digit() || " -().".contains(c))).then_some(name)
+}
+
 /// 名前 `name` を、どれかの行かスライダーが決めているか（$D$・$L$ などを自分で決めた人の行は、今までの読みのまま）
 pub(crate) fn taken(sheet: &Sheet, name: &str) -> bool {
     sheet.params.contains_key(name) || sheet.lines.iter().any(|l| decides(l, name))

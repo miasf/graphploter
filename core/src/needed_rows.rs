@@ -142,7 +142,9 @@ fn head(toks: &[&Tok]) -> Option<String> {
         }
         at += 1;
     }
-    let simple = at == 4 && matches!(name.as_str(), "f" | "g" | "h" | "p" | "q") && matches!(toks[2], Tok::Var(v) if named(v).is_some());
+    // 自分の変数だけで書いた関数（f(z)=z^4g(z) のように、ほかの名前とつながる行は残す）
+    let alone = || toks.iter().skip(at + 1).all(|t| !matches!(t, Tok::Var(v) if Some(v) != (if let Tok::Var(p) = toks[2] { Some(p) } else { None })));
+    let simple = at == 4 && alone() && unnumbered(name) && matches!(toks[2], Tok::Var(v) if named(v).is_some());
     if **toks.get(at)? != Tok::Rel(Rel::Eq) || !(simple || droppable(name)) || toks.len() == at + 1 {
         return None;
     }
@@ -175,6 +177,21 @@ fn fact(line: &str) -> Rc<Fact> {
     new
 }
 
+/// 関係の無い関数 h(x)=… の x が「決めた文字」に見えると答えの変わる行か: 番号で足す $x_ix_i$・群の元 $x\in G$・固有ベクトル $Ax=\lambda x$・乱数の密度・グラフの曲率。
+/// ほかの行では、座標の手がかりになるので残す
+fn sensitive(src: &str, rows: &[String]) -> bool {
+    let index = |l: &str| ["_(i", "_(j", "_(k", "@diff(i)", "@diff(j)"].iter().any(|w| l.contains(w));
+    let vector = |l: &str| l.as_bytes().windows(2).enumerate().any(|(k, w)| w[0].is_ascii_uppercase() && matches!(w[1], b'x' | b'v') && !(k > 0 && l.as_bytes()[k - 1].is_ascii_alphanumeric()));
+    // グラフ z=h(x,y) の曲率 K・H と基本量 E, F, G は、2 変数の関数の行が 1 つのとき
+    let surface = src.lines().any(|l| l.contains("(x,y)=")) && rows.iter().any(|r| ["K", "H", "EG"].iter().any(|n| r.trim_start().starts_with(n)));
+    surface || src.lines().chain(rows.iter().map(String::as_str)).any(|l| !l.contains('⦃') && (index(l) || vector(l) || l.contains('∼') || l.trim_end().ends_with("∈G") || l.contains("{vec_")))
+}
+
+/// 1 変数の関数の、番号の無い名前か（[`head`] の `simple`）
+fn unnumbered(name: &str) -> bool {
+    matches!(name, "f" | "g" | "h" | "p" | "q")
+}
+
 /// 定義の一覧 `src` から、描く行 `rows` に関係のある行だけを、元の順に。外す行が無ければ None
 pub(crate) fn kept(src: &str, rows: &[String]) -> Option<String> {
     let aside = ASIDE.with(|a| std::mem::take(&mut *a.borrow_mut()));
@@ -195,9 +212,10 @@ pub(crate) fn kept(src: &str, rows: &[String]) -> Option<String> {
             family.entry(named(h)?.0).or_default().push(k);
         }
     }
-    let mut keep: Vec<bool> = facts.iter().map(|f| f.head.is_none()).collect();
+    let plain = !sensitive(src, rows);
+    let mut keep: Vec<bool> = facts.iter().map(|f| f.head.as_deref().is_none_or(|h| plain && unnumbered(h))).collect();
     let mut open: Vec<Rc<Fact>> = rows.iter().map(|r| fact(r.trim())).chain(aside.iter().flat_map(|t| t.lines()).map(|l| fact(l.trim()))).collect();
-    open.extend(facts.iter().filter(|f| f.head.is_none() && !f.names.is_empty()).cloned());
+    open.extend(facts.iter().zip(&keep).filter(|(f, k)| **k && !f.names.is_empty()).map(|(f, _)| f.clone()));
     let mut seen: HashSet<String> = HashSet::new();
     while let Some(f) = open.pop() {
         for name in &f.names {
@@ -257,8 +275,12 @@ mod tests {
         assert_eq!(left(&own, "y=x").len(), 4);
         // 同じ名前の 2 行は、どちらも残すか、どちらも外す
         assert_eq!(left(&["h_1(x)=x", "h_1(x)=2x", "k_1=3"], "y=h_1(x)"), ["h_1(x)=x", "h_1(x)=2x"]);
-        // 名前の出てこない 1 変数の関数は外す。使う行があれば残す
-        assert_eq!(left(&["h(x)=x^2", "f(x)=g(x)", "g(x)=x"], "y=f(1)"), ["f(x)=g(x)", "g(x)=x"]);
+        // 名前の出てこない 1 変数の関数は、x_i などの行でだけ外す
+        assert_eq!(left(&["h(x)=x^2"], "x_(i)x_(i)=1"), Vec::<String>::new());
+        assert_eq!(left(&["h(x)=x^2"], "h(1)x_(i)x_(i)=1").len(), 1);
+        for (def, row) in [("h(x)=x^2", "y=x"), ("h(x)=x^2", "X=(⦃x,y⦄)"), ("f(x)=x^(4)g(x)", "g(0)x_(i)x_(i)=1")] {
+            assert_eq!(left(&[def], row).len(), 1, "{def}");
+        }
         // 描く行が分からなければ全部
         assert!(kept(&list.join("\n"), &[]).is_none());
     }

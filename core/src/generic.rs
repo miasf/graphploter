@@ -689,6 +689,8 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    let sorted = crate::rephrased::ordered(src);
+    let src = sorted.as_deref().unwrap_or(src);
     // くくっただけ・移項しただけで、ほかの段が別の意味に読む行（rephrased.rs）
     if let Some((src, row, why)) = (rows.len() == 1).then(|| crate::rephrased::open(src, &rows[0])).flatten() {
         rows[0].clone_from(&row);

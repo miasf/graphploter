@@ -78,7 +78,8 @@ fn closing(text: &str) -> Option<usize> {
             ')' | ']' | '⦄' | '⟧' | '}' | '⟩' | '⌋' | '⌉' => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(k);
+                    // 呼ぶ所は、閉じる字が 1 バイトだと見て、すぐ後ろを読む。`(a⦄` のように壊れた文の閉じは使わない
+                    return c.is_ascii().then_some(k);
                 }
             }
             _ => {}
@@ -107,7 +108,7 @@ impl Claim {
         }
         let marks = outside(body)?;
         // 定義・つないだ文・鎖・合同・条件の付いた文は、どこまでが片側かが決まらない
-        if body.contains("@converges") || marks.iter().any(|(_, c)| "⇔∧∨⇒:,;∣≡∼→↦∈∉⊂⊆¬≈≅≃≤≥⊥∥".contains(*c) || ('ぁ'..='ヿ').contains(c) || ('一'..='鿿').contains(c)) {
+        if body.contains("@converges") || marks.iter().any(|(_, c)| "⇔∧∨⇒:,;∣≡∼→←↦⊨⊭⊢⊬⊩⊕⊻∈∉⊂⊆¬≈≅≃≤≥⊥∥".contains(*c) || ('ぁ'..='ヿ').contains(c) || ('一'..='鿿').contains(c)) {
             return None;
         }
         let mut found: Vec<(usize, &'static str)> = Vec::new();
@@ -159,7 +160,8 @@ impl Claim {
         if a.is_empty() || b.is_empty() || bare(a) || outside(b)?.iter().any(|m| m.1 == '+') || a.ends_with(['*', '/', '^', '+', '=']) {
             return None;
         }
-        let side = |t: &str| stripped(t).to_string();
+        // くくったかっこは 1 組だけ外す。((((2)/(5))))-(1)=0 の中身は、ルジャンドルの記号
+        let side = |t: &str| stripped_once(t).to_string();
         let (left, right) = if zero_left { (side(b), side(a)) } else { (side(a), side(b)) };
         Some(Self { head: self.head.clone(), left, sign: self.sign, right })
     }
@@ -174,6 +176,11 @@ fn stripped(text: &str) -> &str {
     t
 }
 
+/// 分数 ((a)/(b)) の、外のかっこを除いた形 `(a)/(b)` か
+fn fraction(inner: &str) -> bool {
+    closing(inner).is_some_and(|k| inner.starts_with('(') && inner[k + 1..].starts_with("/(") && closing(&inner[k + 2..]) == Some(inner.len() - k - 3))
+}
+
 fn stripped_once(t: &str) -> &str {
     if !t.starts_with('(') || closing(t) != Some(t.len() - 1) {
         return t;
@@ -181,8 +188,7 @@ fn stripped_once(t: &str) -> &str {
     let inner = t[1..t.len() - 1].trim();
     let cycle = inner.contains(' ') && inner.chars().all(|c| c.is_ascii_digit() || c == ' ');
     // 分数 ((a)/(b)) のかっこは、分数の一部
-    let fraction = closing(inner).is_some_and(|k| inner.starts_with('(') && inner[k + 1..].starts_with("/(") && closing(&inner[k + 2..]) == Some(inner.len() - k - 3));
-    if inner.is_empty() || cycle || fraction || outside(inner).is_none_or(|m| m.iter().any(|(_, c)| ",;∣".contains(*c))) { t } else { inner }
+    if inner.is_empty() || cycle || fraction(inner) || outside(inner).is_none_or(|m| m.iter().any(|(_, c)| ",;∣".contains(*c))) { t } else { inner }
 }
 
 /// ほかの段が読む前に外すかっこ: 集合・命令の式の全体をくくったもの、二重のもの。$(6)$・$(x^2+1)$ はイデアル、`(((2)/(5)))` はルジャンドルの記号
@@ -192,7 +198,11 @@ fn unwrapped(text: &str) -> &str {
     loop {
         let inner = stripped_once(t);
         let sets = inner.starts_with(['@', '⦃']) || inner.starts_with('{') && !bare_name(inner) || inner.starts_with("mod(") || inner.contains(['∪', '∩', '∖', '∅']);
-        let doubled = inner.starts_with('(') && stripped_once(inner) != inner;
+        // 記号の積 (((p)/(q)))(((q)/(p))) をくくったもの
+        let symbols = inner.starts_with("(((") && !fraction(inner);
+        // ((0,0)) は、点 1 つの集合
+        let tuple = inner.starts_with('(') && closing(inner) == Some(inner.len() - 1) && outside(&inner[1..inner.len() - 1]).is_some_and(|m| m.iter().any(|m| m.1 == ','));
+        let doubled = symbols || !tuple && inner.starts_with('(') && closing(inner) == Some(inner.len() - 1) && !fraction(inner[1..inner.len() - 1].trim());
         if inner == t || !(sets || doubled) {
             return t;
         }
@@ -206,17 +216,71 @@ fn bare_name(text: &str) -> bool {
     t.chars().count() == 1 && t.chars().all(char::is_alphabetic) || t.starts_with('{') && t.ends_with('}') && !t[1..].contains('{')
 }
 
-/// 1 文字の名前の呼び出し `p(4)`・`C(1-p)` だけの式か
+/// 1 文字の名前の呼び出し `p(4)`・`C(1-p)`・`H_2(x)` だけの式か
 fn called(text: &str) -> bool {
     let t = text.trim();
     let Some(open) = t.find('(') else { return false };
-    let name = &t[..open];
-    name.len() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()) && closing(t) == Some(t.len() - 1)
+    // H_2(x) も
+    let (name, index) = t[..open].split_once('_').unwrap_or((&t[..open], "0"));
+    name.len() == 1 && name.chars().all(|c| c.is_ascii_alphabetic()) && !index.is_empty() && index.chars().all(|c| c.is_ascii_digit()) && closing(t) == Some(t.len() - 1)
+}
+
+/// 大文字 1 つか（曲率 K・行列 C。イデアルの生成元ではない）
+fn capital(text: &str) -> bool {
+    text.len() == 1 && text.chars().all(|c| c.is_ascii_uppercase())
+}
+
+/// 左辺に置くと、自分の名前で自分を決める行になるか（$f(a)=\lim_{x\to a}f(x)$ を f の定義と読むと、f の中の f を開き続けて止まる）
+fn circular(left: &str, right: &str) -> bool {
+    head_like(left) && left.split(['(', '_']).next().is_some_and(|n| bare_name(n) && mentions(right, n))
+}
+
+/// 縁が無いことを書いた式 $\partial M=\emptyset$ の両辺か
+fn edgeless(left: &str, right: &str) -> bool {
+    left.trim_start().starts_with('∂') && right.trim() == "∅"
+}
+
+/// 式が名前 `name` を使うか
+fn mentions(text: &str, name: &str) -> bool {
+    crate::generic::Scan::new(text).is_some_and(|s| s.names().iter().any(|n| n == name.trim()))
 }
 
 /// 一覧の別の行で決めた名前か
 fn decided(name: &str, src: &str, row: &str) -> bool {
-    bare_name(name) && src.lines().any(|l| l.trim() != row.trim() && l.split_once('=').is_some_and(|(n, r)| n.trim() == name.trim() && !r.contains(['=', '<', '>'])))
+    bare_name(name) && src.lines().any(|l| l.trim() != row.trim() && l.split_once('=').is_some_and(|(n, r)| n.trim() == name.trim() && !r.contains(['=', '<', '>']) && crate::generic::Scan::new(r).is_some_and(|s| !s.names().iter().any(|m| m == name.trim()))))
+}
+
+/// 名前を決める行の左辺の形か: 名前 1 つ・`g(x,y)`・`a_(n+1)`・`f_(X)(x)`・`K_2`
+fn head_like(text: &str) -> bool {
+    let t = text.trim();
+    let mut rest = if let Some(r) = t.strip_prefix('{') {
+        let Some((_, after)) = r.split_once('}') else { return false };
+        after
+    } else {
+        let Some(c) = t.chars().next().filter(|c| c.is_alphabetic()) else { return false };
+        &t[c.len_utf8()..]
+    }
+    .trim_start();
+    if let Some(r) = rest.strip_prefix('_') {
+        rest = if r.starts_with('(') {
+            let Some(k) = closing(r) else { return false };
+            &r[k + 1..]
+        } else {
+            r.trim_start_matches(|c: char| c.is_ascii_alphanumeric())
+        };
+    }
+    // K(P,Q)(x,y) も
+    let mut rest = rest.trim();
+    while rest.starts_with('(') {
+        let Some(k) = closing(rest) else { return false };
+        rest = rest[k + 1..].trim_start();
+    }
+    rest.is_empty()
+}
+
+/// 番号の付いた名前を決める行（数列・漸化式・密度 `f_(X)(x)`）の左辺か
+fn indexed_head(text: &str) -> bool {
+    head_like(text) && text.contains('_')
 }
 
 /// 右辺を左に置かないと、ほかの段が別の意味（定義・点の座標）に読む等式か
@@ -225,17 +289,75 @@ fn backward(c: &Claim, src: &str) -> bool {
         return false;
     }
     let squeezed: String = c.right.chars().filter(|c| !c.is_whitespace()).collect();
+    let others = || src.lines().map(str::trim).filter(|l| l.contains('='));
+    // テイラーの定理の Σ f^(k)(a)/k!…=f(x) と、決めた y(t)=… の方程式 f(t)=y''+y: 名前だけの f(x) は、数 f と x の積ではない
+    let own = |t: &str| t.split_once('(').map(|(n, _)| n.trim().to_string());
+    if called(&c.right) && !head_like(&c.left) && own(&c.right).is_some_and(|n| c.left.contains(&format!("{n}^((")) && c.left.contains("@sum(")) {
+        return true;
+    }
+    if called(&c.left) && own(&c.left).is_some_and(|n| !others().any(|l| l.starts_with(&format!("{n}(")))) && others().filter_map(|l| crate::parser::definition_head(l)).any(|h| h.1.len() == 1 && c.right.contains(&format!("{}'", h.0))) {
+        return true;
+    }
+    // 決めた関数の値・導関数だけの右辺 2x=f'(x)・(x-1)(x-2)=P(x)
+    let bare: String = c.right.replacen("^(-1)(", "(", 1).chars().filter(|c| *c != '\'').collect();
+    let apart = |n: &str| !c.left.contains(&format!("{n}(")) && !c.left.contains(&format!("{n}'")) && !c.left.contains(&format!("{n}^"));
+    let others_only = |n: &str| !c.left.contains("@toward") && crate::generic::Scan::new(&c.left).is_some_and(|s| !s.names().iter().any(|m| m == n));
+    // 引数は 1 つで、左辺も同じ文字の式（a^2=f(x,y) は、f の値の曲線）
+    let same_letter = || bare.split_once('(').is_some_and(|(_, a)| a.strip_suffix(')').is_some_and(|a| bare_name(a) && crate::generic::Scan::new(&c.left).is_some_and(|s| s.names().iter().any(|n| n == a.trim()))));
+    if called(&bare) && same_letter() && !head_like(&c.left) && own(&bare).is_some_and(|n| others_only(&n)) && own(&bare).is_some_and(|n| apart(&n) && others().filter_map(|l| crate::parser::definition_head(l)).any(|h| h.0 == n)) {
+        return true;
+    }
+    // 番号で決めた関数 H_n(x)=… の H_2(x)
+    if called(&c.right) && !head_like(&c.left) && squeezed.split_once('_').is_some_and(|(n, _)| others().any(|l| l.starts_with(&format!("{n}_(")))) {
+        return true;
+    }
+    // 漸化式で決めた数列の a_(n) だけ
+    if let Some((name, index)) = squeezed.split_once("_(") {
+        let whole = index.strip_suffix(')').is_some_and(|k| k.len() == 1 && k.chars().all(|c| c.is_ascii_lowercase()));
+        if whole && bare_name(name) && !head_like(&c.left) && !c.left.contains(&format!("{name}_(")) && others().any(|l| l.starts_with(&format!("{name}_(")) && l.contains(&format!("{name}_({}+", &index[..index.len() - 1]))) {
+            return true;
+        }
+    }
+    // 単位の列 e_2=S(e_1)
+    if c.left.strip_prefix("e_").is_some_and(|k| k.chars().all(|c| c.is_ascii_digit())) && called(&c.right) {
+        return true;
+    }
+    // 5=p(4): 決まった意味の数 p(n)
+    let parts = squeezed.strip_prefix("p(").and_then(|r| r.strip_suffix(')')).is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit()));
+    if parts && c.left.chars().all(|c| c.is_ascii_digit()) {
+        return true;
+    }
+    // 条件の行 ABC=E の下の E=BCA
+    if matches!(c.left.as_str(), "E" | "O") && others().any(|l| ["=E", "=-E", "=O"].iter().any(|w| l.ends_with(w))) {
+        return true;
+    }
+    // 自分の名前を、決めた作用素の中で使う a=S(T(a))
+    if bare_name(&c.left) && mentions(&c.right, &c.left) && others().filter_map(|l| l.split_once('(')).any(|(head, _)| bare_name(head) && squeezed.starts_with(&format!("{}(", head.trim()))) {
+        return true;
+    }
+    // ほかの「名前だけの右辺」（4=M_12・1/2=h_12・ℤ=A）は、左に置くと定義の行になる
+    if head_like(&c.right) {
+        return false;
+    }
     // 不定積分 @int(x)(…)
     let family = |t: &str| t.trim_start().strip_prefix("@int(").and_then(|r| r.split_once(')')).is_some_and(|(v, _)| !v.contains(','));
-    if family(&c.right) && !c.left.contains("@int(") {
+    if family(&c.right) && !c.left.contains("@int(") && !head_like(&c.left) {
         return true;
     }
     // (1,2) は、共通部分・和集合・定義域との等式なら区間
-    if c.left.starts_with(['(', '[']) && ["@bigcap(", "@bigcup(", "{dom}", "{ran}", "@interior", "@cl("].iter().any(|w| squeezed.starts_with(w)) {
+    if c.left.starts_with(['(', '[']) && ["@bigcap(", "@bigcup(", "{dom}", "{ran}", "Im(x↦", "@interior", "@cl("].iter().any(|w| squeezed.starts_with(w)) {
         return true;
     }
-    // ℤ=[0]∪[1]・∅=A∩B
-    if matches!(c.left.as_str(), "ℤ" | "ℕ" | "ℚ" | "ℝ" | "ℂ" | "∅") && !matches!(c.right.as_str(), "ℤ" | "ℕ" | "ℚ" | "ℝ" | "ℂ" | "∅") || c.left == "0" && squeezed.starts_with("mod(") {
+    // f(a)=lim f(x)
+    if squeezed.starts_with("@lim(") && circular(&c.left, &c.right) {
+        return true;
+    }
+    // ∅=∂M は、∂M=∅ と同じ答えに
+    if edgeless(&c.right, &c.left) {
+        return true;
+    }
+    // ℤ=[0]∪[1]・ℝ=⋃(A+n)
+    if matches!(c.left.as_str(), "ℤ" | "ℕ" | "ℚ" | "ℝ" | "ℂ" | "∅") && (c.right.contains("@gauss(") || c.right.contains("@bigcup(")) || c.left == "0" && c.right != "0" {
         return true;
     }
     // もう決めた E と、E から作ったもの E=E°（定義なら、右辺に自分の名前は無い）
@@ -246,38 +368,37 @@ fn backward(c: &Claim, src: &str) -> bool {
     if c.left.starts_with("{vec_") && bare_name(&c.left) && c.right.starts_with('@') && src.lines().any(|l| l.trim().strip_prefix(c.left.as_str()).is_some_and(|r| r.trim_start().starts_with('('))) {
         return true;
     }
-    // 単位の列 e_2=S(e_1)
-    if c.left.strip_prefix("e_").is_some_and(|k| k.chars().all(|c| c.is_ascii_digit())) && called(&c.right) {
+    // φ(n)=Σ_{d|n}…
+    if ["phi (n)", "sigma (n)", "mu (n)"].contains(&c.left.as_str()) && squeezed.starts_with("@sumset(") {
         return true;
     }
-    let others = || src.lines().map(str::trim).filter(|l| l.contains('='));
-    // 5=p(4): 決まった意味の数 p(n)
-    if c.left.chars().all(|c| c.is_ascii_digit()) && called(&c.right) {
+    // 1/2=E[X]・1={argmin}…: 数だけの左辺と、文字のある右辺
+    // （(7)+(3)=(1) in R はイデアル、(-1,1)=U は区間）
+    let ideal = src.contains("ℤ/") || c.right.contains(" in ");
+    let wrapped = |t: &str| t.starts_with('(') && closing(t) == Some(t.len() - 1) && !fraction(&t[1..t.len() - 1]);
+    let number = |t: &str| !ideal && !wrapped(t) && !t.contains(['@', '⦃', '⟦', '[', ']', '{', '∞', '…', ',']) && crate::generic::Scan::new(t).is_some_and(|s| s.names().is_empty() && !(0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(crate::parser::Tok::Const(crate::parser::Constant::E | crate::parser::Constant::I))))) && t.contains(|c: char| c.is_ascii_digit());
+    if number(&c.left) && !number(&c.right) && crate::generic::Scan::new(&c.right).is_some_and(|s| !s.names().is_empty()) {
         return true;
     }
     // I=AB-BA・I_60=⟦…⟧ の I は、単位行列（決めた行があれば、その名前）
     let unit = c.left == "I" || c.left == "O" || c.left.strip_prefix("I_").is_some_and(|k| k.chars().all(|c| c.is_ascii_digit()));
-    if unit && (c.right.contains(['⟦', '∘']) || c.right.starts_with('[') || src.lines().any(|l| l.contains('⟦') || l.contains("∈M_("))) && !c.right.contains("@int") && !others().any(|l| l.starts_with(&format!("{}=", c.left)) && l != format!("{}={}", c.left, c.right)) {
+    if unit && (c.right.contains(['⟦', '∘']) || c.right.starts_with('[') || src.lines().any(|l| l.contains('⟦') || ["∈M_(", "∈O(", "∈SO(", "∈GL(", "∈SL(", "∈U("].iter().any(|w| l.contains(w)) || l.starts_with("@arrow"))) && !c.right.contains("@int") && !others().any(|l| l.starts_with(&format!("{}=", c.left)) && l != format!("{}={}", c.left, c.right)) {
+        return true;
+    }
+    // 2xz=det J。r=rank [I_r O; O O] は、右辺に自分の名前があるので、r の定義ではない（定義と読むと、r の中の r を開き続けて止まる）
+    let itself = || crate::generic::Scan::new(&c.right).is_some_and(|s| s.names().iter().any(|n| n == c.left.trim()));
+    if ["@det", "@tr", "@rank", "@div", "@lap", "@diff("].iter().any(|w| squeezed.starts_with(w)) && (!head_like(&c.left) || itself()) && !c.left.contains(['@', '⟦']) {
         return true;
     }
     // e=π^4 の e は、置換・群の元の式が相手なら単位元
-    if c.left == "e" && src.lines().any(|l| l.contains("∈S_") || l.trim_end().ends_with("∈G") || l.contains('⟦')) {
+    // 巡回置換 s=(1 2 3)
+    let cycle = |l: &str| l.split('(').skip(1).any(|t| t.split_once(')').is_some_and(|(t, _)| t.contains(' ') && t.chars().all(|c| c.is_ascii_digit() || c == ' ')));
+    if c.left == "e" && src.lines().any(|l| cycle(l) || l.contains("∈S_") || l.trim_end().ends_with("∈G") || l.contains('⟦')) {
         return true;
     }
     // もう決めた群 G=(ℤ/7ℤ)^× と、元で書いた集合
     if bare_name(&c.left) && c.right.starts_with('⦃') && others().any(|l| l.split_once('=').is_some_and(|(n, r)| n.trim() == c.left && r.contains("ℤ/"))) {
         return true;
-    }
-    // 漸化式で決めた数列の a_(n) だけ
-    if let Some((name, index)) = squeezed.split_once("_(") {
-        let whole = index.strip_suffix(')').is_some_and(|k| k.len() == 1 && k.chars().all(|c| c.is_ascii_lowercase()));
-        if whole && bare_name(name) && !c.left.contains(&format!("{name}_(")) && others().any(|l| l.starts_with(&format!("{name}_(")) && l.contains(&format!("{name}_({}+", &index[..index.len() - 1]))) {
-            return true;
-        }
-    }
-    // 自分の名前を、決めた作用素の中で使う a=S(T(a))
-    if bare_name(&c.left) && crate::generic::Scan::new(&c.right).is_some_and(|s| s.names().iter().any(|n| *n == c.left.trim())) {
-        return others().filter_map(|l| l.split_once('(')).any(|(head, _)| bare_name(head) && squeezed.starts_with(&format!("{}(", head.trim())));
     }
     false
 }
@@ -294,12 +415,56 @@ fn differences(c: &Claim, src: &str) -> bool {
 
 /// ほかの段が読む前に、意味の同じ、読める書き方へ。返すのは一覧・行・断り
 pub(crate) fn open(src: &str, row: &str) -> Option<(String, String, &'static str)> {
+    let mut now = open_once(src, row)?;
+    // ((A)-(B))=(0) は、かっこを外してから移項する
+    for _ in 0..3 {
+        let Some(next) = open_once(&now.0, &now.1) else { break };
+        now = (next.0, next.1, if next.2.is_empty() { now.2 } else { next.2 });
+    }
+    Some(now)
+}
+
+/// 一覧の中の順番に頼る段のために、行を並べ直す: 計量 $ds^2=\dots$ は始めに、$f(z)=\sum_{n=-\infty}^\infty c_n(z-a)^n$ は、同じ $f(z)$ の式の後に
+pub(crate) fn ordered(src: &str) -> Option<String> {
+    if !src.contains("ds^(2)=") && !src.contains("@sum(n,-∞,∞)") {
+        return None;
+    }
+    let lines: Vec<&str> = src.lines().collect();
+    let head = |l: &str| l.split_once('=').map(|(h, _)| h.trim().to_string());
+    let rank = |l: &&str| {
+        let t = l.trim();
+        let series = t.contains("=@sum(n,-∞,∞)") || t.contains("= @sum(n,-∞,∞)");
+        if t.starts_with("ds^(2)=") { 0 } else if series && lines.iter().any(|m| m.trim() != t && head(m).is_some() && head(m) == head(t)) { 2 } else { 1 }
+    };
+    let mut sorted = lines.clone();
+    sorted.sort_by_key(rank);
+    (sorted != lines).then(|| sorted.join("\n"))
+}
+
+fn open_once(src: &str, row: &str) -> Option<(String, String, &'static str)> {
     let claim = Claim::read(row)?;
     let mut plain = Claim { left: unwrapped(&claim.left).into(), right: unwrapped(&claim.right).into(), ..claim.clone() };
+    // 両側をくくってあり、片側が二重なら、もう片側のかっこも、くくっただけのもの。(0) はイデアルと書かないので、相手のかっこも
+    let wrapped = |t: &str| stripped_once(t) != t;
+    if wrapped(&claim.left) && wrapped(&claim.right) && (claim.left == "(0)" || claim.right == "(0)") && !claim.left.contains("∩") {
+        (plain.left, plain.right) = (stripped_once(&claim.left).into(), stripped_once(&claim.right).into());
+    } else if wrapped(&claim.left) && wrapped(&claim.right) {
+        if plain.left != claim.left && plain.right == claim.right {
+            plain.right = stripped_once(&plain.right).into();
+        } else if plain.right != claim.right && plain.left == claim.left {
+            plain.left = stripped_once(&plain.left).into();
+        }
+    }
+    // (L_21)=(2)・(…)=(a_(n)): 番号の付いた名前
+    let indexed = |t: &str| t.split_once('_').is_some_and(|(n, k)| n.len() == 1 && n.chars().all(|c| c.is_ascii_alphabetic()) && (k.chars().all(|c| c.is_ascii_digit()) || k.starts_with('(') && closing(k) == Some(k.len() - 1)));
     // (M)=(⟦…⟧)・(C(p))=(C(1-p)): 決めた名前・関数の値は、イデアルでなくその値
-    let value = |t: &str| t.starts_with('(') && (stripped(t) == "e" || called(stripped(t)) || decided(stripped(t), src, row));
+    let value = |t: &str| t.starts_with('(') && (stripped(t) == "e" || capital(stripped(t)) || indexed(stripped(t)) || called(&stripped(t).replacen("^(-1)(", "(", 1)) || decided(stripped(t), src, row));
     if value(&plain.left) || value(&plain.right) {
         (plain.left, plain.right) = (stripped(&plain.left).into(), stripped(&plain.right).into());
+    }
+    // 名前を決める行 N=(ℤ∩[0,∞)) の右辺は、そのまま
+    if claim.sign == "=" && claim.head.is_empty() && head_like(&claim.left) {
+        plain.right.clone_from(&claim.right);
     }
     // 積分・和の値の相手の (2) は、イデアルでなく数
     // （記号 (((2)/(5))) の相手の (-1) も。点の集合 {-1} は (-1) の文で届くので、ほかの行では外さない）
@@ -320,8 +485,15 @@ pub(crate) fn open(src: &str, row: &str) -> Option<(String, String, &'static str
         (now, why) = (now.turned(), TURNED);
     }
     let text = if now == claim { row.to_string() } else { now.text() };
-    // もう決めた名前の 2 つ目の行 P=(3,6) は、主張（画面は、一覧に入れない）
-    let twice = now.sign == "=" && now.head.is_empty() && src.lines().any(|l| l.trim() == row.trim()) && decided(&now.left, src, row);
+    // もう決めた名前の 2 つ目の行 P=(3,6) は、主張（画面は、一覧に入れない）。前の行 P=2A の A が、その後の行で決まるときは、
+    // 前の行を読めずに 2 つ目の行どうしを比べて「真」になるので、外しておく
+    let later = || {
+        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| *l != row.trim()).collect();
+        let at = lines.iter().position(|l| l.split_once('=').is_some_and(|(n, _)| n.trim() == now.left))?;
+        let used = crate::generic::Scan::new(lines[at].split_once('=')?.1)?.names();
+        lines[at + 1..].iter().any(|l| l.split_once('=').is_some_and(|(n, _)| used.iter().any(|u| u == n.trim()))).then_some(())
+    };
+    let twice = now.sign == "=" && now.head.is_empty() && src.lines().any(|l| l.trim() == row.trim()) && decided(&now.left, src, row) && later().is_some();
     if twice {
         let rest: Vec<&str> = src.lines().filter(|l| l.trim() != row.trim()).collect();
         return Some((rest.join("\n"), text, why));
@@ -367,12 +539,16 @@ fn renamed(row: &str, src: &str) -> Option<String> {
     let s = crate::generic::Scan::new(row)?;
     let letter = |t: &str| t.len() == 1 && t.chars().all(|c| c.is_ascii_lowercase());
     let after = |head: &str| row.match_indices(head).filter_map(|(k, _)| row[k + head.len()..].split_once([',', ')', '∈'])).map(|p| p.0.trim().to_string()).find(|v| letter(v));
+    // ∀m∈ℕ
+    let counted = || after("@forall(").filter(|v| matches!(v.as_str(), "m" | "k" | "l") && (row.contains(&format!("({v}∈ℕ")) || row.contains(&format!("({v}∈(ℕ")))).map(|v| (v, "n"));
     let whole = after("@lim(").filter(|v| matches!(v.as_str(), "m" | "k" | "l") && row.contains(&format!("@lim({v},∞)"))).map(|v| (v, "n"));
     let complex = || after("@forall(").or_else(|| after("@exists(")).filter(|v| row.contains(&format!("({v}∈ℂ"))).map(|v| (v, "z"));
     let inner = || after("@int(").filter(|v| !matches!(v.as_str(), "r" | "d")).map(|v| (v, "x"));
-    let (old, new) = whole.or_else(complex).or_else(inner)?;
+    let (old, new) = whole.or_else(counted).or_else(complex).or_else(inner)?;
     let uses = |line: &str, n: &str| crate::generic::Scan::new(line).is_none_or(|s| s.names().iter().any(|v| v.strip_prefix(n).is_some_and(|r| r.chars().all(|c| c.is_ascii_digit()))));
-    if old == new || uses(row, new) || src.lines().filter(|l| l.trim() != row.trim()).any(|l| uses(l, &old) || uses(l, new)) {
+    // ほかの関数 h(x)=… の中の x は、その行だけの変数
+    let own = |l: &str| crate::parser::definition_head(l).is_some_and(|h| h.1.iter().any(|a| a == new));
+    if old == new || uses(row, new) || src.lines().filter(|l| l.trim() != row.trim() && !own(l)).any(|l| uses(l, &old) || uses(l, new)) {
         return None;
     }
     let (mut out, mut from) = (String::new(), 0);
@@ -389,7 +565,7 @@ fn renamed(row: &str, src: &str) -> Option<String> {
 
 /// 名前を決める行 $g(x)=f(x)+1$・$a=b+c$ の形か。主張でなく定義かもしれないので、読み直して偽になっても「偽」と言わない（真になる $f(x)=\frac d{dx}\int_0^xf$ は、主張）
 fn names_it(row: &str) -> bool {
-    Claim::read(row).is_some_and(|c| c.sign == "=" && c.head.is_empty() && (bare_name(&c.left) || crate::parser::definition_head(row).is_some()))
+    Claim::read(row).is_some_and(|c| c.sign == "=" && c.head.is_empty() && (head_like(&c.left) && (bare_name(&c.left) || crate::parser::definition_head(row).is_some())))
 }
 
 /// 読み直した答えを使ってよいか
@@ -408,6 +584,18 @@ fn alternatives(row: &str, src: &str) -> Vec<(String, &'static str)> {
 
 fn rewritten(row: &str) -> Vec<(String, &'static str)> {
     let Some(claim) = Claim::read(row) else { return Vec::new() };
+    // 縁の無い図形 ∂M=∅ の M は、多様体かもしれない
+    if edgeless(&claim.left, &claim.right) {
+        return Vec::new();
+    }
+    // 自分の名前を右辺に使う A=A∪A は、定義にならない行（誤りのまま）
+    if claim.sign == "=" && claim.head.is_empty() && bare_name(&claim.left) && mentions(&claim.right, &claim.left) {
+        return Vec::new();
+    }
+    // 漸化式・数列の項の式 a_(n+1)=…・密度 f_(X)(x)=… は、主張ではない
+    if claim.sign == "=" && claim.head.is_empty() && indexed_head(&claim.left) {
+        return Vec::new();
+    }
     let plain = Claim { left: stripped(&claim.left).into(), right: stripped(&claim.right).into(), ..claim.clone() };
     let mut out: Vec<(String, &'static str)> = Vec::new();
     let mut add = |c: &Claim, why| {
@@ -419,13 +607,17 @@ fn rewritten(row: &str) -> Vec<(String, &'static str)> {
     add(&plain, "");
     if let Some(m) = claim.moved().or_else(|| plain.moved()) {
         add(&m, MOVED);
-        add(&m.turned(), MOVED);
+        if !circular(&m.right, &m.left) {
+            add(&m.turned(), MOVED);
+        }
     }
     let (l, r) = (sorted(&plain.left), sorted(&plain.right));
     if l.is_some() || r.is_some() {
         add(&Claim { left: l.unwrap_or_else(|| plain.left.clone()), right: r.unwrap_or_else(|| plain.right.clone()), ..plain.clone() }, SORTED);
     }
-    add(&plain.turned(), TURNED);
+    if !circular(&plain.right, &plain.left) {
+        add(&plain.turned(), TURNED);
+    }
     out
 }
 
@@ -486,6 +678,18 @@ pub(crate) fn kept(source: &str) -> Kept {
     Kept(if INSIDE.with(Cell::get) || crate::second_reading::busy() { None } else { GIVEN.with(|g| g.borrow().clone().filter(|g| g.read == source)) }, crate::timing::now_ms())
 }
 
+/// 上の行 $f(b)=0$ を「f はいつも 0」と読んだせいの「真」か: 行が $f'$ を使い、f を決める行がほかに無いのに、条件の行を使ったと言わない答え
+fn pointwise(src: &str, row: &str, kind: &str) -> Option<String> {
+    if crate::consistent::verdict(kind) != Some(true) || kind.contains("条件の行を満たす") {
+        return None;
+    }
+    let lines = || src.lines().map(str::trim).filter(|l| *l != row.trim());
+    lines().filter_map(|l| crate::derivatives::value_at_point(l).map(|n| (n, l))).find_map(|(n, l)| {
+        let other = lines().any(|m| crate::derivatives::value_at_point(m).is_none() && crate::parser::definition_head(m).is_some_and(|h| h.0 == n));
+        (row.contains(&format!("{n}'")) && !other).then(|| l.to_string())
+    })
+}
+
 /// 1 つの行として読んだ、言い切った真偽の文と注
 fn answer(src: &str, row: &str, params: &Params, space: &Space) -> Option<(String, Vec<String>)> {
     if crate::timing::overtime() {
@@ -496,7 +700,12 @@ fn answer(src: &str, row: &str, params: &Params, space: &Space) -> Option<(Strin
         let _defs = crate::generic::install(src, &mut own, params).ok()?;
         let plot = crate::equation::compile_with(&own[0], params, space).ok()?;
         let k = kind(&plot);
-        sure(&k).then(|| (k, crate::expand::notes()))
+        let mut notes = crate::expand::notes();
+        // 集合・群の行の反例は、図の説明にある
+        if let Plot::Scene(s) = &plot {
+            notes.extend(s.notes.iter().cloned());
+        }
+        (sure(&k) && pointwise(src, row, &k).is_none()).then_some((k, notes))
     })
 }
 
@@ -504,7 +713,8 @@ fn answer(src: &str, row: &str, params: &Params, space: &Space) -> Option<(Strin
 pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
     let Some(given) = kept.0 else { return read };
     let slow = !crate::mesh::fixed_timing() && crate::timing::now_ms() - kept.1 > SLOW_MS;
-    let open = !slow && match &read {
+    let doubt = read.as_ref().ok().and_then(|p| pointwise(&given.src, &given.row, &kind(p)));
+    let open = doubt.is_some() || !slow && match &read {
         Ok(plot) => kind(plot).contains("決められません"),
         Err(_) => true,
     };
@@ -528,8 +738,10 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         }
     }
     if !open {
+        // 図になる行には、書き直しの断りは要らない
+        let said = read.as_ref().is_ok_and(|p| crate::consistent::verdict(&kind(p)).is_some());
         LATE.with(|l| {
-            if let Some((_, why)) = l.borrow_mut().take().filter(|l| l.0 == given.row && !l.1.is_empty()) {
+            if let Some((_, why)) = l.borrow_mut().take().filter(|l| said && l.0 == given.row && !l.1.is_empty()) {
                 crate::expand::add_note(why);
             }
         });
@@ -544,7 +756,12 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         found
     });
     INSIDE.with(|i| i.set(false));
-    let Some(((k, notes), why)) = found else { return read };
+    let Some(((k, notes), why)) = found else {
+        let Some(line) = doubt else { return read };
+        crate::expand::clear_notes();
+        crate::expand::set_kind(format!("真か偽か、この方法では決められません（{line} は、1 点での値の条件と読みました）"));
+        return Ok(Plot::Multi(Vec::new()));
+    };
     crate::expand::clear_notes();
     crate::expand::set_kind(k);
     notes.iter().for_each(|n| crate::expand::add_note(n));
@@ -579,12 +796,23 @@ mod tests {
         assert_eq!(of("", "((((2)/(5))))=(-1)"), some("(((2)/(5)))=-1"));
         assert_eq!(of("", "(((2)/(5)))=-1"), None);
         assert_eq!(of("", "-(((3)/(7)))=(((7)/(3)))"), None);
+        assert_eq!(of("", "((((6)/(7))))=((((2)/(7)))(((3)/(7))))"), some("(((6)/(7)))=(((2)/(7)))(((3)/(7)))"));
+        assert_eq!(of("", "((((2)/(5))))-(-1)=0"), some("(((2)/(5)))=-1"));
+        assert_eq!(of("", "(A∩B)=((1,2))"), some("A∩B=(1,2)"));
+        assert_eq!(of("", "((((p)/(q)))(((q)/(p))))=((-1)^(k))"), some("(((p)/(q)))(((q)/(p)))=(-1)^(k)"));
+        assert_eq!(of("y(t)=sin t", "f(t)=y''+y"), some("y''+y=f(t)"));
+        assert_eq!(of("", "f(x)=g'(x)"), None);
         assert_eq!(of("", "(6)=(2)"), None);
         assert_eq!(of("", "(@int(x,0,1)(y))=(2)"), some("@int(x,0,1)(y) =2"));
         assert_eq!(of("", "(((a)/(b)))-(((c)/(d)))=0"), some("((a)/(b))=((c)/(d))"));
         assert_eq!(of("", "(x^(2)+1)=(x+1)"), None);
         assert_eq!(of("", "@det (2A)-2 @det A=0"), some("@det (2A)=2 @det A"));
         assert_eq!(of("a,b∈G", "(ab)^(2)-a^(2)b^(2)=0"), some("(ab)^(2)=a^(2)b^(2)"));
+        assert_eq!(of("a,b∈G", "(((ab)^(2))-(a^(2)b^(2)))=(0)"), some("(ab)^(2)=a^(2)b^(2)"));
+        assert_eq!(of("", "(K)=(0)"), some("K=0"));
+        assert_eq!(of("", "(L_21)=(2)"), some("L_21=2"));
+        assert_eq!(of("a_(n+1)=2a_(n)", "(2^(n))=(a_(n))"), some("a_(n)=2^(n)"));
+        assert_eq!(of("ABC=E", "E=BCA"), some("BCA=E"));
         assert_eq!(of("", "x^(2)-4=0"), None);
         assert_eq!(of("", "F(x)+C=@int(x)(f(x))"), some("@int(x)(f(x)) =F(x)+C"));
         assert_eq!(of("", "I=@int(x,0,1)(x)"), None);
@@ -592,8 +820,26 @@ mod tests {
         assert_eq!(of("S(a)=(0,a_1,…)", "a=S(a)"), some("S(a)=a"));
         assert_eq!(of("", "a=a^(2)"), None);
         assert_eq!(of("", "5=p(4)"), some("p(4)=5"));
+        assert_eq!(of("f(x)=x^(2)", "2x=f'(x)"), some("f'(x)=2x"));
+        assert_eq!(of("", "2x=f'(x)"), None);
+        assert_eq!(of("f(x)=2^(x)", "@logbase(2) x=f^(-1)(x)"), some("f^(-1)(x)=@logbase(2) x"));
+        assert_eq!(of("", "((1)/(2))=E[X]"), some("E[X]=((1)/(2))"));
+        assert_eq!(of("", "3x=@diff(x) (x^(2))+x"), some("@diff(x) (x^(2))+x=3x"));
+        assert_eq!(of("", "2=1+1"), None);
+        assert_eq!(of("", "r=@rank ⟦I_(r),O;O,O⟧"), some("@rank ⟦I_(r),O;O,O⟧=r"));
+        assert_eq!(of("A=⟦1,2;3,4⟧", "d=@det A"), None);
+        assert_eq!(of("R=ℤ/16ℤ", "(3)+(7)=(1) in R"), None);
+        assert_eq!(of("U=(-1,0)∪(0,1)", "(-1,1)=U"), None);
+        assert_eq!(of("f(x)=e^(x)", "f'(x)=f(x)"), None);
+        assert_eq!(of("s=(1 2 3)", "e=s^(3)"), some("s^(3)=e"));
+        assert_eq!(of("s=3", "e=s^(3)"), None);
+        assert_eq!(of("H_(n)(x)=(x+1)^(n)", "(x+1)^(2)=H_2(x)"), some("H_2(x)=(x+1)^(2)"));
+        assert_eq!(of("S_(n)=@sum(k,1,n) a_(k)", "2+a=S_(n)"), None);
+        assert_eq!(of("", "0=f''(x)+f(x)"), some("f''(x)+f(x)=0"));
         assert_eq!(of("E=⦃x∣x∈((0,1])⦄", "E=@interior E"), some("@interior E=E"));
         assert_eq!(of("", "(1,∞)={dom} (t↦ ln t)"), some("{dom} (t↦ ln t)=(1,∞)"));
+        assert_eq!(of("N=ℕ", "N=(ℤ∩[0,∞))"), None);
+        assert_eq!(of("R(c)=(0,c_1,…)", "c=R(L(c))"), some("R(L(c))=c"));
         assert_eq!(of("", "ℤ=@gauss(0)∪@gauss(1)"), some("@gauss(0)∪@gauss(1)=ℤ"));
         assert_eq!(of("", "ℕ=ℤ"), None);
         assert_eq!(of("", "(C(p))=(C(1-p))"), some("C(p)=C(1-p)"));
@@ -601,6 +847,13 @@ mod tests {
         assert_eq!(of("", "(a)=(b)"), None);
         assert_eq!(of("A,B∈M_(n)(ℝ)", "I=AB-BA"), some("AB-BA=I"));
         assert_eq!(of("", "I=2A"), None);
+        // 定義の行
+        for (src, row) in [("f(x,y)=xy", "g(x,y)=@diff(x) f"), ("K_(n)=⟦1⟧", "a_(n)=@det K_(n)"), ("x_(n+1)=y_(n)", "y_(n+1)=x_(n)"), ("", "B(x)=@int(x)(x)"), ("A=(⦃1,2⦄)", "ℤ=A"), ("O(x)=x^(2)", "@toward(x,0)sin x=O(x)"), ("R=ℤ/2ℤ", "R⊨x-y=0"), ("", "e^(2)=s"), ("", "4=M_12"), ("", "((1)/(2))=h_(1,2)"), ("f(t)=t^(2)", "Df(3)=f(1)"), ("f(x,y)=xy", "a^(2)=f(x,y)"), ("", "{Sing} (f)=((0,0))"), ("P(x,y)=x", "K(P,Q)(x,y)=@diff(x) Q")] {
+            assert_eq!(of(src, row), None, "{row}");
+        }
+        assert!(rewritten("@lim(x,a) f(x)=f(a)").is_empty() && of("", "f(a)=@lim(x,a) f(x)") == some("@lim(x,a) f(x)=f(a)"));
+        assert!(rewritten("∂M=∅").is_empty() && of("", "∅=∂M") == some("∂M=∅"));
+        assert!(rewritten("a_(n+1)=a_(n)+d").is_empty() && rewritten("f_(X)(x)=2x").is_empty());
         assert_eq!(open("P=2A\nA=(1,2)\nP=(3,6)", "P=(3,6)").unwrap().0, "P=2A\nA=(1,2)");
     }
 
@@ -614,15 +867,33 @@ mod tests {
     }
 
     #[test]
+    fn rows_that_come_first() {
+        assert_eq!(ordered("f(z)= @sum(n,-∞,∞) c_(n)z^(n)\nf(z)=((1)/(z))").as_deref(), Some("f(z)=((1)/(z))\nf(z)= @sum(n,-∞,∞) c_(n)z^(n)"));
+        assert_eq!(ordered("A(r)=r\nds^(2)=dr^(2)").as_deref(), Some("ds^(2)=dr^(2)\nA(r)=r"));
+        assert_eq!(ordered("ds^(2)=dr^(2)\nA(r)=r"), None);
+        assert_eq!(ordered("g(z)= @sum(n,-∞,∞) c_(n)z^(n)\nf(z)=z"), None);
+    }
+
+    #[test]
     fn terms_and_bound_letters() {
         assert_eq!(of("n^(2)+…+2^(2)+1^(2)=3")[0], "1^(2)+2^(2)+…+n^(2)=3");
         assert_eq!(of("f(a+h)=O(h)+f(a)")[0], "f(a+h)=f(a)+O(h)");
         let name = |row: &str, src: &str| renamed(row, src);
         assert_eq!(name("@lim(m,∞) (floor(m)/m)=1", "").as_deref(), Some("@lim(n,∞) (floor(n)/n)=1"));
         assert_eq!(name("@lim(m,∞) (floor(m)/m)=1", "n=3"), None);
+        assert_eq!(name("@forall(m∈ℕ) m>=1", "").as_deref(), Some("@forall(n∈ℕ) n>=1"));
         assert_eq!(name("@lim(m,∞) (m/n)=1", ""), None);
+        assert!(name("g(y)>=0⇒ @int(y,a,b)(g(y)) >=0", "h(x)=x^(2)").is_some());
         assert_eq!(name("f(y)>=0⇒ @int(y,a,b)(f(y)) >=0", "").as_deref(), Some("f(x)>=0⇒ @int(x,a,b)(f(x)) >=0"));
         assert_eq!(name("@forall(w∈ℂ^(2)) (w_1=w_2)", "").as_deref(), Some("@forall(z∈ℂ^(2)) (z_1=z_2)"));
+    }
+
+    #[test]
+    fn torn_rows() {
+        for row in ["(a⦄=(b", "(a⦄)=(b)", "((⦃a)=b⦄", "{a=b}", "_(⦃=1", "f(⦃x⦄=)", "a_(⦄=1", "(⟦1⟧=⦃⦄)"] {
+            let _ = (open("A=A∪A", row), of(row), renamed(row, ""), head_like(row));
+        }
+        assert_eq!(open("A = A∪A", "A=A∪A"), None);
     }
 
     #[test]

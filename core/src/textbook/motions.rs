@@ -50,6 +50,10 @@ enum Mode {
 /// 名前を決める行 `E=…`・`H(q,p)=…`
 fn definition(line: &str) -> Option<(String, Vec<String>, String)> {
     let (l, r) = line.split_once('=').filter(|(_, r)| !r.contains('=') || r.contains("@cases(") && !r.replace("<=", "").replace(">=", "").contains('='))?;
+    // f(a)=0 は、1 点での値の条件（f がいつも 0 という定義ではない）
+    if crate::derivatives::value_at_point(line).is_some() {
+        return None;
+    }
     if let Some((n, args)) = crate::parser::definition_head(&format!("{l}=0")) {
         return Some((n, args, r.trim().into()));
     }

@@ -146,6 +146,12 @@ pub(crate) fn verdict(kind: &str) -> Option<bool> {
     }
 }
 
+/// 文字 2 つの `b≠c` だけの文か
+fn letters_apart(text: &str) -> bool {
+    let letter = |t: &str| t.trim().chars().count() == 1 && t.trim().chars().all(char::is_alphabetic);
+    text.split_once('≠').is_some_and(|(a, b)| letter(a) && letter(b))
+}
+
 /// 部分の答えから言える真偽と、その理由
 fn derived(p: &Plan, of: &mut dyn FnMut(&str) -> Option<bool>) -> Option<(bool, &'static str)> {
     match p {
@@ -163,6 +169,8 @@ fn derived(p: &Plan, of: &mut dyn FnMut(&str) -> Option<bool>) -> Option<(bool, 
             all.then_some((true, "「かつ」でつないだ文がどれも真"))
         }
         Plan::Or(v) => v.iter().any(|a| of(a) == Some(true)).then_some((true, "「または」でつないだ文に、真のものがある")),
+        // $\{a,b\}=\{a,c\}\Rightarrow b\ne c$: 集合の元の文字は、1 つの行では別々の元と読むが、仮定のある文では等しいこともある
+        Plan::Then(_, b) if letters_apart(b) => None,
         Plan::Then(a, b) => match of(b) {
             Some(true) => Some((true, "⇒ の右の文が真")),
             Some(false) => (of(a) == Some(true)).then_some((false, "⇒ の左の文が真で、右の文が偽")),
@@ -283,6 +291,7 @@ mod tests {
         assert_eq!(say("P=1∨Q=1", &[("P=1", false), ("Q=1", false)]), None);
         assert_eq!(say("P=1⇒Q=1", &[("P=1", true), ("Q=1", false)]), Some(false));
         assert_eq!(say("P=1⇒Q=1", &[("P=1", false), ("Q=1", false)]), None);
+        assert_eq!(say("P=1⇒b≠c", &[("b≠c", true), ("P=1", true)]), None);
         assert_eq!(say("P=1⇔Q=1", &[("P=1", false), ("Q=1", false)]), None);
         assert_eq!(say("P=1⇔Q=1", &[("P=1", true), ("Q=1", false)]), Some(false));
     }

@@ -73,6 +73,25 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     if inside && free.iter().any(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_uppercase()) && !crate::high_rows::others(row.source).iter().any(|l| crate::declare::mentions(l, n))) && free.iter().filter(|n| n.chars().all(|c| c.is_ascii_uppercase())).count() == 1 {
         return None;
     }
+    // f^{(k)}(0)・f'(a) のある行の f は関数で、f(x) は数 f と x の積ではない。上の行 f(a)=0 は、f がいつも 0 という定義ではない
+    let orders = |n: &String| {
+        let mark = format!("{n}^((");
+        // f^((k))(0): 肩のかっこの後ろに、引数のかっこが続く（a^((m)/(n)) はべき）
+        row.source.match_indices(&mark).any(|(k, _)| {
+            let t = &row.source[k + n.len() + 1..];
+            crate::views::set_of_sets::matching(t).is_some_and(|e| t[e + 1..].starts_with('(') && t[1..e].starts_with('(') && crate::views::set_of_sets::matching(&t[1..e]) == Some(e - 2))
+        })
+    };
+    let differentiated_name = |n: &String| orders(n) || row.source.contains(&format!("{n}'"));
+    let others = crate::high_rows::others(row.source);
+    let valued = || others.iter().filter_map(|l| crate::derivatives::value_at_point(l)).any(|n| row.source.contains(&format!("{n}(")) || row.source.contains(&format!("{n}'")));
+    if free.iter().any(differentiated_name) || valued() {
+        return None;
+    }
+    // 群の元 a,b∈G の積は、順番を替えられない
+    if crate::high_rows::others(row.source).iter().filter_map(|l| l.split_once('∈')).any(|(names, set)| !names.contains(['@', '⦃', '(', '=']) && (matches!(set.trim(), "G" | "H" | "K") || set.trim().starts_with("S_")) && names.split(',').any(|n| free.iter().any(|f| f == n.trim()))) {
+        return None;
+    }
     let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || super::letters::GREEK.contains(&n.as_str()) || n == "omega" || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
     let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "D" | "I" | "E");
     // $\cos(n+1)x+\cos(n-1)x=2\cos nx\cos x$: 座標 x と決まっていない文字の式は、文字のまま等しいと示せたときだけ、公式の主張
