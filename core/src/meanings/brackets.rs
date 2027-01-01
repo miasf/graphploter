@@ -299,7 +299,10 @@ fn one(text: &str, s: &Scan, c: &Claim, p: &Page, several: bool) -> Option<(Stri
     });
     // [z_1,z_2,z_3,z_4]=… と決めた記号
     let made = p.others().any(|l| l.starts_with(['[', '(']) && l.split_once('=').is_some_and(|(h, r)| h.trim_end().ends_with([']', ')']) && h.contains(',') && Scan::new(r).is_some_and(|r| r.len_tokens() > 1 && !r.names().is_empty())));
-    if words || made {
+    // v=(3,4) は点を決める行。組の外に、整数と決まっていない文字があるのは、整数の話の (a,b)=d だけ
+    let outside = (from..to).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if p.kind(v) != Some(Kind::Whole)) && !all.iter().any(|g| g.open < k && k < g.close));
+    let divisor = || !names.is_empty() && !sides[0].is_empty() && arithmetic(p, text);
+    if words || made || outside && !divisor() {
         return None;
     }
     // 整数の組でなければ、点・区間・交換子のまま
@@ -325,7 +328,10 @@ fn one(text: &str, s: &Scan, c: &Claim, p: &Page, several: bool) -> Option<(Stri
         !several && !names.is_empty() && whole_letters && !names.iter().all(|n| p.params.contains_key(n)) && always(text, &names, p)
     };
     if !settled {
-        return None;
+        // 整数の組どうしの等式で、点の等式と読んだもの
+        let pairs = !scalar && !several && whole_letters && !names.is_empty() && !names.iter().all(|n| p.params.contains_key(n)) && all.iter().all(|g| !g.square && s.arguments(g.open, g.close).len() == 2);
+        let args = s.arguments(first.open, first.close).join(", ");
+        return pairs.then(|| (text.to_string(), vec![format!("({args}) は 2 つの数の組（点）と読みました（最大公約数なら gcd({args}) と書いてください）")]));
     }
     let sub = Scan::new(text)?;
     let g = groups(&sub, 0, sub.len_tokens(), p);

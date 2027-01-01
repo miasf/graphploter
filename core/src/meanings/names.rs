@@ -31,12 +31,19 @@ pub(super) fn constants(p: &mut Page) {
         // 一覧に出てこない字は見ない
         let Some(own) = Scan::new(&p.row) else { return };
         let here = |s: &Scan| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&tok));
-        if own.tok(0) == Some(&tok) && own.tok(1) == Some(&Tok::Rel(Rel::Eq)) && constant(&own.from(2)).is_some() && !p.above().iter().any(|l| defined(l, &tok)) {
+        if own.tok(0) == Some(&tok) && own.tok(1) == Some(&Tok::Rel(Rel::Eq)) && settled(&own.from(2), p).is_some() && !p.above().iter().any(|l| defined(l, &tok, p)) {
+            if let Tok::Const(c) = &tok {
+                let usual = match key { "e" => 1f64.exp(), "pi" => std::f64::consts::PI, _ => f64::NAN };
+                let differs = settled(&own.from(2), p).is_some_and(|v| (v - usual).abs() > 1e-9 || usual.is_nan());
+                if let Some(f) = face(*c).filter(|_| differs) {
+                    p.note(format!("この行の {0} は決まった定数と読みました。下の行では、{0} をこの行の値と読みます", f.1));
+                }
+            }
             continue;
         }
-        let value = p.others().find(|l| defined(l, &tok)).and_then(|l| l.split_once('=')).map(|(_, r)| whole(r)).or_else(|| p.params.get(key).filter(|v| v.im == 0.0).map(|v| slider(*v)));
+        let value = p.others().find(|l| defined(l, &tok, p)).and_then(|l| l.split_once('=')).map(|(_, r)| whole(r)).or_else(|| p.params.get(key).filter(|v| v.im == 0.0).map(|v| slider(*v)));
         let Some(value) = value else { continue };
-        let Some(v) = constant(&value) else { continue };
+        let Some(v) = settled(&value, p) else { continue };
         // 定義の式のとおりの e=\exp(1)・i=\sqrt{-1}・π=4\arctan 1 は、決まった定数のまま
         let same = match key {
             "e" => (v - std::f64::consts::E).abs() < 1e-9,
@@ -49,7 +56,7 @@ pub(super) fn constants(p: &mut Page) {
             continue;
         }
         let change = |l: &str, defines: bool| -> Option<(String, bool)> {
-            let s = Scan::new(l).filter(|s| here(s) && !defined(l, &tok))?;
+            let s = Scan::new(l).filter(|s| here(s) && !defined(l, &tok, p))?;
             if key != "Gamma" && moved(&s, &tok, defines) {
                 return None;
             }
@@ -71,36 +78,59 @@ pub(super) fn constants(p: &mut Page) {
         let (own, mine) = (p.own, p.row.clone());
         // a_i=6 は、a_i=2i の行が別にあれば、i 番の値についての主張
         let family = mine.split_once("_(").is_some_and(|(a, _)| !a.contains(['=', '(']) && p.others().any(|l| l.starts_with(&format!("{a}_("))));
-        for k in 0..p.lines.len() {
-            if Some(k) != own {
-                if let Some((t, _)) = change(&p.lines[k], true) {
-                    p.lines[k] = t;
-                }
-            }
-        }
-        if let Some((t, left)) = change(&mine, !family) {
+        let lines: Vec<String> = p.lines.iter().enumerate().map(|(k, l)| if Some(k) == own { l.clone() } else { change(l, true).map_or_else(|| l.clone(), |t| t.0) }).collect();
+        // 2 つ目の e=0.8 は、上の行の式で決まる e についての主張
+        let now = match mine.split_once('=') {
+            Some((_, r)) if defined(&mine, &tok, p) => Some((format!("{value}={r}"), false)),
+            _ => change(&mine, !family),
+        };
+        p.lines = lines;
+        if let Some((t, left)) = now {
             p.put(folded(&t).unwrap_or(t));
             let (shown, usual) = match &tok {
                 Tok::Const(c) => face(*c).map_or((key, ""), |f| (f.1, f.2)),
                 _ => ("Γ", "ガンマ関数は、Γ = … の行を消すと使えます"),
             };
-            let value = value.trim_matches(['(', ')']);
-            let value = if value.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-')) { format!("上の行で決めた数 {shown} = {value}") } else { "上の行で決めた数".to_string() };
-            p.note(format!("{shown} は、{value} と読みました（{usual}{}）", if key == "Gamma" { "" } else { " と書いてください" }));
+            let plain = value.trim_matches(['(', ')']);
+            let plain = if plain.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-')) { format!("上の行で決めた数 {shown} = {plain}") } else { "上の行で決めた数".to_string() };
+            p.note(format!("{shown} は、{plain} と読みました（{usual}{}）", if key == "Gamma" { "" } else { " と書いてください" }));
             if left {
                 p.note("右上に文字のある eˣ は、自然対数の底の累乗と読みました");
             }
             if p.params.contains_key(key) {
                 p.used.push(key.into());
             }
+            p.used.extend(Scan::new(&value).map(|s| s.names()).unwrap_or_default());
         }
     }
 }
 
-/// 行 `e=2`（右辺は文字の無い数）か
-fn defined(l: &str, tok: &Tok) -> bool {
+/// 数の式の値: 文字が無いか、どの文字もスライダー（$e=\sqrt{1-\frac{b^2}{a^2}}$）
+fn settled(t: &str, p: &Page) -> Option<f64> {
+    constant(t).or_else(|| {
+        let s = Scan::new(t)?;
+        let names = s.names();
+        let simple = (0..s.len_tokens()).all(|k| matches!(s.tok(k), Some(Tok::Num(_) | Tok::Var(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen | Tok::Func(Func::Sqrt))));
+        (simple && !names.is_empty() && names.iter().all(|n| p.params.contains_key(n) && crate::equation::coord_index(n).is_none())).then(|| super::evaluated(t, p.params)).flatten()
+    })
+}
+
+/// 行 `e=2`（右辺は数）か
+fn defined(l: &str, tok: &Tok, p: &Page) -> bool {
+    // 長い一覧のどの行でも呼ばれるので、先に頭の字を見る
+    let key = match tok {
+        Tok::Const(Constant::E) => "e",
+        Tok::Const(Constant::I) => "i",
+        Tok::Const(Constant::Pi) => "pi",
+        _ => "{Gamma}",
+    };
+    let head = l.trim_start();
+    let head = head.strip_prefix(key).or_else(|| head.strip_prefix(['π', 'Γ']));
+    if !head.is_some_and(|r| r.trim_start().starts_with('=')) {
+        return false;
+    }
     // 数を並べた (1 2) は置換
-    Scan::new(l).is_some_and(|s| s.tok(0) == Some(tok) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && !(2..s.len_tokens()).any(|k| matches!((s.tok(k), s.tok(k + 1)), (Some(Tok::Num(_)), Some(Tok::Num(_))))) && constant(&s.from(2)).is_some())
+    Scan::new(l).is_some_and(|s| (s.tok(0) == Some(tok) || *tok == Tok::Func(Func::Gamma) && s.tok(0) == Some(&Tok::Var("Gamma".into()))) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && !(2..s.len_tokens()).any(|k| matches!((s.tok(k), s.tok(k + 1)), (Some(Tok::Num(_)), Some(Tok::Num(_))))) && settled(&s.from(2), p).is_some())
 }
 
 /// 印の付いた名前（$a'$・$a^*$・$\overline A$）の、行の中の場所: 名前・印・始まり・終わりの次
@@ -298,6 +328,10 @@ pub(super) fn indices(p: &mut Page) {
         return;
     }
     let Some(s) = Scan::new(&p.row) else { return };
+    // 図の行 D_k・(n,a_n) は、スライダーを動かして見る今までの道のまま。値についての主張だけ
+    if !s.outside(|t| matches!(t, Tok::Rel(_))) || s.outside(|t| matches!(t, Tok::Sym('∈'))) || p.row.starts_with('@') {
+        return;
+    }
     let mut letters: Vec<String> = Vec::new();
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(a)) = s.tok(k) else { continue };
@@ -409,7 +443,8 @@ pub(super) fn decided(p: &mut Page) {
         return;
     }
     let right = s.from(2);
-    let Some(line) = p.above().iter().find(|l| l.split_once('=').is_some_and(|(h, _)| super::name(h).as_deref() == Some(v.as_str()))) else { return };
+    let first = v.chars().next();
+    let Some(line) = p.above().iter().find(|l| l.chars().find(|c| *c != '{') == first && l.split_once('=').is_some_and(|(h, _)| super::name(h).as_deref() == Some(v.as_str()))) else { return };
     let Some(by) = line.split_once('=').map(|l| l.1.to_string()) else { return };
     // 数そのものの行（スライダー）は、決め直した行
     let letters = Scan::new(&by).map(|b| b.names()).unwrap_or_default();

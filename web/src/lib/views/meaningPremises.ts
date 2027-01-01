@@ -24,8 +24,8 @@ const mark = perText((source): Mark | null => {
   const s = tight(source)
   if (source.includes('\n')) return null
   // 定数・関数と同じ字の数
-  const constant = /^(e|i|pi|Gamma)=(?!.*(?:lim|@sum|@int))[-\d.()/*^sqrt]+$/.exec(s)
-  if (constant !== null) return { uses: (r) => has(r, constant[1]) }
+  const constant = /^(e|i|pi|\{Gamma\})=(?!.*(?:lim|@sum|@int))[-\d.()/*^sqrt]+$/.exec(s)
+  if (constant !== null) return { uses: (r) => has(r, constant[1] === '{Gamma}' ? 'gamma' : constant[1]) }
   // 印の付いた名前
   const marked = /^([A-Za-z]'|[A-Za-z]\^\(∗\)|conj\([A-Z]\))=(.+)$/.exec(s)
   if (marked !== null && !/[=<>'∂]|@|∗|conj/.test(marked[2]) && (/^[-\d.()/*,^sqrt]+$/.test(marked[2]) || /[⦃∖]/.test(marked[2]))) return { uses: (r) => tight(r).includes(marked[1]) }

@@ -17,14 +17,14 @@ const url = (name: string) => new URL(`../../../core/tests/data/${name}`, import
 const read = (name: string): string[] => readFileSync(url(name), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
 const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
 /** 値だけの行 a=2・{hat_p}=0.5（スライダー。名前は画面と同じ） */
-const VALUE = /^(?:([a-zA-Z](?:_\d+)?)|\{([a-z_]{2,10})\}|(pi|phi|sigma|theta|chi))=(-?[\d.]+|\(\(-?\d+\)\/\(\d+\)\))$/
+const VALUE = /^(?:([a-zA-Z](?:_\d+)?)|\{([a-z_]{2,10})\}|(pi|phi|sigma|theta|chi)|\{(Gamma)\})=(-?[\d.]+|\(\(-?\d+\)\/\(\d+\)\))$/
 const amount = (t: string) => {
   const q = /^\(\((-?\d+)\)\/\((\d+)\)\)$/.exec(t)
   return q === null ? Number(t) : Number(q[1]) / Number(q[2])
 }
 const slider = (r: string): string | null => {
   const m = VALUE.exec(r.replace(/\s/g, ''))
-  return m === null ? null : `$${(m[1] ?? m[2] ?? m[3]).replace(/^([a-zA-Z])_/, '$1')}=${amount(m[4])}`
+  return m === null ? null : `$${(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/^([a-zA-Z])_/, '$1')}=${amount(m[5])}`
 }
 
 const rows = read('two_meanings.tsv').map((l) => l.split('\t'))
