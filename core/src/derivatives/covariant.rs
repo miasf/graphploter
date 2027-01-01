@@ -680,6 +680,13 @@ impl<'a> Eval<'a> {
             book.say_line(&format!("計量の行の座標 {} と場の引数が違うので、その計量は使わず、場の座標の標準の計量で計算しました", m.order()));
         }
         let chart = if let Some(m) = metric.filter(|_| !foreign) {
+            // 決めていない関数 A(r) の入る計量は、偏微分を文字のまま計算できない（any_tensor/chart.rs が先に読む）
+            let mut names = Vec::new();
+            m.rows.iter().flatten().for_each(|t| crate::exact::solve::collect_syms(t, &mut names));
+            let called = |v: &str| sheet.lines.iter().any(|l| metric_line(l) && l.contains(&format!("{}(", written(v))));
+            if let Some(v) = names.iter().filter_map(|n| n.strip_prefix("jet_")).map(|n| n.split('_').next().unwrap_or(n).to_string()).find(|v| called(v)) {
+                return Err(format!("計量に決めていない関数 {} があり、この式はまだ計算できません（{} の式の行を足してください）", screen_name(&v), screen_name(&v)));
+            }
             let root = (line.contains("abs(") || line.contains("@det")).then(|| book.root_of(&m).clone());
             Chart { names: m.names.iter().map(|c| c.name()).collect(), metric: m.rows.clone(), inverse: m.inverse().to_vec(), label: m.label().to_string(), root, gamma: Default::default(), riemann: Default::default() }
         } else {

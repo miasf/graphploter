@@ -296,6 +296,7 @@ pub(crate) mod solutions;
 pub(crate) mod spheres;
 mod block_literals;
 mod settled_cases;
+pub(crate) mod tensor_identities;
 mod vector_names;
 mod unbounded;
 pub(crate) mod waves;

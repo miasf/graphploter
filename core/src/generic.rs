@@ -702,6 +702,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     rows.iter().try_for_each(|r| crate::depth::check(r))?;
     let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
     let src = shallow.as_deref().unwrap_or(src);
+    // 成分を決めていないテンソル・場・形式の公式（any_tensor.rs）。番号の文字を、ほかの段が数と読む前に
+    // 答えた行だけなら、ほかの行は読まない（自分の行が一覧に入っていると、F^*(α∧β)=F^*α∧F^*β を F の定義として何度も開く）
+    let src = if crate::textbook::tensor_identities::open(src, rows, params) { "" } else { src };
     // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
     let needed = crate::needed_rows::kept(src, rows);
     let src = needed.as_deref().unwrap_or(src);

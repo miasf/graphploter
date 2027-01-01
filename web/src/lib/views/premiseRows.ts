@@ -8,6 +8,7 @@
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 // | @int(x,0,2pi) (sin(nx)^(2))=pi・max(a,b)=a | n∈ℕ・a>b（文字の範囲だけの行。views/letterRanges.ts と core/src/textbook/letter_conditions.rs） |
+// | S_(ij)A_(ij)=0・dF=0 | S_(ij)=S_(ji)・F=dA（core/src/any_tensor.rs。tensorPremises.ts） |
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
@@ -21,6 +22,7 @@ import { isGivenRow, givenRowsFor } from './givenRows.ts'
 import { isMotionRow, motionRowsFor } from './motionRows.ts'
 import { rangeLetters, rangesFor } from './letterRanges.ts'
 import { isStatementPremise, statementRowsFor } from './statementRows.ts'
+import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -105,6 +107,7 @@ const FIELDS: readonly Field[] = [
   { is: isConditionRow, rowsFor: conditionRowsFor },
   { is: (source) => source !== null && rangeLetters(source) !== null, rowsFor: rangesFor },
   { is: isStatementPremise, rowsFor: statementRowsFor },
+  { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
 ]
 
 /** ほかの行の前提になりうる行か */

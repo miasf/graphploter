@@ -28,6 +28,7 @@ mod formulas;
 mod graphs;
 mod matrices;
 mod regions;
+mod surfaces;
 mod things;
 mod vectors;
 
@@ -492,7 +493,7 @@ impl<'a> Sheet<'a> {
             return Ok(self.walk(&t[1..t.len() - 1])?.map(|x| format!("({x})")));
         }
         if self.whole && self.scope.is_empty() && (t.starts_with('@') || t.starts_with('¬')) {
-            if let Some(x) = curves::read(self, t).or_else(|| regions::read(self, t)) {
+            if let Some(x) = curves::read(self, t).or_else(|| surfaces::read(self, t)).or_else(|| regions::read(self, t)) {
                 return Ok(Some(self.walk(&x)?.unwrap_or(x)));
             }
             if let Some(x) = analysis::coordinates(self, t)? {
@@ -526,7 +527,7 @@ impl<'a> Sheet<'a> {
             }
         }
         if self.whole && self.scope.is_empty() {
-            if let Some(x) = curves::read(self, t).or_else(|| regions::read(self, t)) {
+            if let Some(x) = curves::read(self, t).or_else(|| surfaces::read(self, t)).or_else(|| regions::read(self, t)) {
                 return Ok(Some(self.walk(&x)?.unwrap_or(x)));
             }
             if let Some(x) = analysis::coordinates(self, t)? {
@@ -602,7 +603,7 @@ fn denied(text: String, no: bool) -> String {
 
 /// 言葉か、直す形の記号があるかを、字の並びだけで見る
 fn about(l: &str) -> bool {
-    l.contains(['は', 'が', '∥', '∼']) || l.contains("なら") || l.contains(" is") || l.contains(" are") || l.contains('\'') || curves::about(l) || l.contains("@intset((") || formulas::about(l)
+    l.contains(['は', 'が', '∥', '∼']) || l.contains("なら") || l.contains(" is") || l.contains(" are") || l.contains('\'') || curves::about(l) || surfaces::about(l) || l.contains("@intset((") || formulas::about(l)
 }
 
 /// 一覧 `src`（改行区切り）とこれから読む行 `rows` を書き直す
@@ -613,8 +614,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Result<Op
     if crate::complex_rows::busy() || !rows.iter().any(|r| about(r)) {
         return Ok(None);
     }
+    // 名前の無いグラフ z=xy の曲率は、関数の行を足して読む
+    let graph = rows.iter().find_map(|r| surfaces::graph(r, src));
+    let wide = graph.map(|l| format!("{src}\n{l}"));
+    let src = wide.as_deref().unwrap_or(src);
     let mut out = Opened { src: src.to_string(), notes: Vec::new(), uses: Vec::new() };
-    let mut changed = false;
+    let mut changed = wide.is_some();
     for (k, r) in rows.iter_mut().enumerate() {
         let old = r.trim().to_string();
         if !about(&old) {

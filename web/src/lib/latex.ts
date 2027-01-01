@@ -9,6 +9,7 @@
 
 import { analysisWriting } from './analysisWriting.ts'
 import { informationBars } from './views/informationRows.ts'
+import { gatherBrackets } from './indexBrackets.ts'
 import { stirlingBraces } from './stirlingBraces.ts'
 import { propositionArrows } from './propositionArrows.ts'
 import { singleSet } from './statementArrows.ts'
@@ -483,6 +484,15 @@ function normalizeEllipsis(toks: Token[]): Token[] {
   }
   return out
 }
+
+const INDEX_WORDS = /^(?:alpha|beta|gamma|delta|kappa|lambda|mu|nu|rho|sigma|tau)$/
+/** テンソルの番号に使うギリシャ文字 1 つの添字なら、その文（core の字句で 1 つの名前になる形） */
+const indexWord = (sub: string): string | null => {
+  const word = sub.trim().replace(/^\{(\w+)\}$/, '$1')
+  return INDEX_WORDS.test(word) ? sub.trim() : null
+}
+/** ベクトル場の大文字の式 [X,Y]・X+Y・fX+gY か */
+const alongFields = (sub: string): boolean => /^\[\s*[U-Z]\s*,\s*[U-Z]\s*\]$/.test(sub.trim()) || /^[a-z0-9]?\s*[U-Z](?:\s*[+-]\s*[a-z0-9]?\s*[U-Z])+$/.test(sub.trim())
 
 /** 添字の付いた名前のギリシャ文字の添字になる名前（\theta などは座標の名前の表 SYMBOLS の名前） */
 const GREEK_SYMBOL_NAMES = new Set(['theta', 'phi', 'rho', 'sigma', 'tau', 'mu', 'nu', 'psi'])
@@ -3232,7 +3242,9 @@ class Converter {
         return
       }
       // 計量の名前つきの X^{\flat_h}・\omega^{\sharp_h}（文書 39）
-      if (!/[a-zA-Z}♭♯]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
+      // 変換した後の成分 T'_{ij}・g'_{\mu\nu}（2 つ以上の番号）
+      const primed = /(?:[A-Za-z]|\})'\s*$/.test(this.out) && /^\s*(?:[a-z]|\{\w+\}|[a-z]{2,7}(?=\s|$))(?:\s*'?\s*(?:[a-z]|\{\w+\}))+\s*'?\s*$/.test(sub)
+      if (!primed && !/[a-zA-Z}♭♯]$/.test(this.out)) throw new LatexError('添字は文字の後ろに付けてください（例: w₂）')
       // 数字でない添字（行列の成分 A_{1,2}・数列の項 a_{n+1}）は _( ) の形
       this.out += /^\d+$/.test(sub) ? `_${sub}` : `_(${sub})`
       // 行の頭の B_1(\bm 0, 1) = \{…\}（名前でない引数の定義の左辺は、名前だけ。文書 21 の RD3）
@@ -4476,6 +4488,12 @@ class Converter {
             this.out += ` {delta} ^(${sup.trim()}) `
             return
           }
+          // 上付きの番号 \nabla^\mu（\nabla^i は discreteText.ts）
+          const raised = name === 'nabla' && sup !== null ? indexWord(sup) : null
+          if (raised) {
+            this.out += ` @backdiff(${raised}) `
+            return
+          }
           throw new LatexError(`${t} はまだ使えません（差分なら ${t}_{x} のように変数を下に書いてください）`)
         }
         const op = name === 'Delta' ? 'fdiff' : name === 'nabla' ? 'bdiff' : 'cdiff'
@@ -4498,6 +4516,11 @@ class Converter {
         const basis = name === 'nabla' && cut < 0 && sup === null ? /^@diff\((\w+)\)$/.exec(v)?.[1] : undefined
         if (basis || (name === 'nabla' && cut < 0 && sup === null && /^[1-9]$/.test(v))) {
           this.out += ` @bdiff(${basis ?? v}) `
+          return
+        }
+        // 番号のギリシャ文字 \nabla_\lambda と、場の式に沿った \nabla_{[X,Y]}・\nabla_{X+Y}（core/src/any_tensor.rs）
+        if (name === 'nabla' && sup === null && (indexWord(sub) || alongFields(sub))) {
+          this.out += ` @bdiff(${sub.trim()}) `
           return
         }
         const speed = name === 'nabla' && cut < 0 && sup === null && /^(?:\{\w+\}|[A-Za-z])\s*'(?:\(\w\))?$/.test(v)
@@ -12547,7 +12570,7 @@ export function latexToText(latex: string): string {
   if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(informationBars(latex)))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(latex))))))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
@@ -12794,7 +12817,7 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(informationBars(latex)))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(latex))))))
     const row = riemannSphere(planar)
     const text = singleSet(sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark)))
     setTextCache.set(latex, text)
