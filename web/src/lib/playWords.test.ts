@@ -13,5 +13,5 @@ check('繰り返す', playAround(false), '今の値から最大値まで動か�
 check('往復', playBounce(false, 4), '最小値と最大値の間を往復する（片道 4 秒）')
 for (const words of [playOnce(true, '0', '1', 4), playAround(true), playBounce(true, 4)]) check('動いている間', words, '止める')
 
-if (failures) process.exit(1)
+if (failures) throw new Error(`${failures} 件の失敗`)
 console.log('playWords: OK')

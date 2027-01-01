@@ -234,18 +234,12 @@
     cursor: default;
   }
   @media (pointer: coarse) {
-    .view-strip button {
-      height: 38px;
-    }
+    /* ボタンとスライダーの大きさは touch.css（44 px） */
     .cut {
-      height: 40px;
-    }
-    .cut .chip {
-      height: 34px;
+      height: 44px;
     }
     .cut .home {
-      flex-basis: 40px;
-      height: 36px;
+      flex-basis: 44px;
     }
   }
 </style>

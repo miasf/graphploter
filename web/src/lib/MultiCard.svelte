@@ -103,6 +103,8 @@
   let opened = $state(false)
   const mini = $derived(narrow && !opened)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  /** グラフの上のボタンの段（視点・再描画・設定）の高さ。指の画面は 44 px のボタン（touch.css） */
+  const topBar = coarse ? 60 : 52
   const barH = coarse ? 44 : 28
   const cardW = $derived(mini ? Math.min(width - 16, curve ? 236 : 200) : Math.min(width - 16, 470))
   const inner = $derived(cardW - (mini ? 8 : 18))
@@ -138,7 +140,7 @@
   </div>
 {/snippet}
 
-<div class="multi-card" class:mini style:width="{cardW}px" style:max-height="{height - 16 - 52}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の点の値">
+<div class="multi-card" class:mini style:width="{cardW}px" style:max-height="{height - 16 - topBar}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の点の値">
   {#if narrow}
     <button type="button" class="size" aria-label={opened ? '小さくする' : '大きくする'} title={opened ? '小さくする' : '大きくする'} onclick={() => (opened = !opened)}>{opened ? '⤡' : '⤢'}</button>
   {/if}

@@ -84,24 +84,39 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
   const errors = []
   let page
   let label = ''
+  const plain = async () => { if (!args.includes('--draw')) await page.evaluate(() => { window.__viewer.renderer.render = () => {} }) }
+  /** サンプルを押した後: 読み直しが起きていれば、開き終わるまで待つ */
+  const ready = async () => {
+    await page.waitForFunction(() => !!document.querySelector('.app .panel-body') && !!window.__viewer, null, { timeout: 60000 })
+    await plain()
+  }
   const fresh = async () => {
     await page?.close().catch(() => {})
     page = await ctx.newPage()
     page.on('pageerror', (e) => errors.push(`${label}: ${e.message.slice(0, 200)}`))
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${label}: ${m.text().slice(0, 200)}`) })
-    await page.addInitScript(() => { try { localStorage.clear() } catch {} })
+    // 保存は初めの 1 回だけ消す（定義の名前がぶつかるサンプルは、新しいグラフに書いて読み直すので、毎回消すと空になる）
+    await page.addInitScript(() => { try { if (!sessionStorage.getItem('cleared')) { localStorage.clear(); sessionStorage.setItem('cleared', '1') } } catch {} })
     await page.addInitScript(tools)
     await page.goto(base + '/?motion=0', { waitUntil: 'domcontentloaded', timeout: 90000 })
     await page.waitForFunction(() => !!window.__viewer && document.querySelectorAll('details.samples button.chip').length > 0, null, { timeout: 90000 })
+    // 図は描かない（位置だけを見る。ソフトウェアの描画では、描くと数倍遅い）。--draw で描く
+    await plain()
   }
   await fresh()
   const labels = await page.evaluate(() => [...document.querySelectorAll('details.samples button.chip')].map((b) => b.textContent.trim()))
   const picked = labels.map((l, i) => [l, i]).filter(([l]) => (!only || l.includes(only)) && (!listed || listed.has(l))).filter((_, n) => n % stride === 0).filter((_, n) => n % shards === shard)
   const results = []
   const pressed = new Set()
+  let used = false
   const open = async (i) => {
+    // サンプルの行は今の一覧の下に足されるので、毎回、空のグラフから始める
+    if (used) await fresh()
+    used = true
     await page.evaluate((i) => document.querySelectorAll('details.samples button.chip')[i].click(), i)
-    await settle(page, 200, 12000)
+    await page.waitForTimeout(150)
+    await ready()
+    await settle(page, 60, 12000)
     // 開いた直後に始まる ▶ は止める（比べる間は、自分が動かしたものだけが動く）
     await page.evaluate(() => { for (const b of document.querySelectorAll('.app button')) if (/止める$/.test(b.getAttribute('aria-label') ?? '') && b.textContent.includes('❚❚')) b.click() })
   }
@@ -111,7 +126,6 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
   for (const [name, i] of picked) {
     label = name
     try {
-      if (done && done % 50 === 0) await fresh()
       await open(i)
       if (drag) {
         const count = await page.evaluate(() => window.__steady.ranges().length)

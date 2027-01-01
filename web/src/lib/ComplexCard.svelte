@@ -87,9 +87,11 @@
   const cardW = $derived(mini ? Math.max(150, Math.min(190, width * 0.42)) : Math.min(width - 16, 560))
   const inner = $derived(cardW - 18)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  /** グラフの上のボタンの段（視点・再描画・設定）の高さ。指の画面は 44 px のボタン（touch.css） */
+  const topBar = coarse ? 60 : 52
   const barH = coarse ? 44 : 28
   /** 図に使える高さ（上の「視点・再描画・設定」のボタン 52 px と、札のボタン・目盛り・凡例の分を除く） */
-  const room = $derived(height - 16 - 52 - 2 * (barH + 6) - 50)
+  const room = $derived(height - 16 - topBar - 2 * (barH + 6) - 50)
   const side = $derived(mini ? cardW - 10 : Math.max(90, Math.min((inner - 8) / 2, room, 270)))
   /** 高さの 3D の小窓の大きさ */
   const surfaceW = $derived(mini ? cardW - 10 : Math.max(180, Math.min(inner, 340)))

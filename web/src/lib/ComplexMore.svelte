@@ -41,10 +41,12 @@
   let opened = $state(false)
   const mini = $derived(narrow && !opened)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  /** グラフの上のボタンの段（視点・再描画・設定）の高さ。指の画面は 44 px のボタン（touch.css） */
+  const topBar = coarse ? 60 : 52
   const barH = coarse ? 44 : 28
   const cardW = $derived(mini ? Math.min(width - 16, 236) : Math.min(width - 16, 560))
   const inner = $derived(cardW - (mini ? 10 : 18))
-  const side = $derived(mini ? (inner - 6) / 2 : Math.max(110, Math.min((inner - 8) / 2, height - 16 - 52 - 2 * (barH + 6) - 46, 270)))
+  const side = $derived(mini ? (inner - 6) / 2 : Math.max(110, Math.min((inner - 8) / 2, height - 16 - topBar - 2 * (barH + 6) - 46, 270)))
 
   // ---- 値の格子（見えている範囲の真ん中の正方形） ----
   const square = $derived.by((): Square => ({
@@ -414,7 +416,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="complex-more" class:mini style:width="{cardW}px" style:max-height="{height - 16 - 52}px" style:--bar="{barH}px" role="group" aria-label="式 {index} のほかの見せ方"
+<div class="complex-more" class:mini style:width="{cardW}px" style:max-height="{height - 16 - topBar}px" style:--bar="{barH}px" role="group" aria-label="式 {index} のほかの見せ方"
   onpointerdown={(e) => e.stopPropagation()}>
   {#if narrow}
     <button type="button" class="size" aria-label={opened ? '小さくする' : '大きくする'} title={opened ? '小さくする' : '大きくする'} onclick={() => (opened = !opened)}>{opened ? '⤡' : '⤢'}</button>

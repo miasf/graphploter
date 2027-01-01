@@ -129,8 +129,8 @@
     }
     if (note) {
       ctx.font = '12px system-ui'
-      ctx.strokeText(note, width / 2, height - 8)
-      ctx.fillText(note, width / 2, height - 8)
+      ctx.strokeText(note, width / 2, height - 8, width - 8)
+      ctx.fillText(note, width / 2, height - 8, width - 8)
     }
   })
 

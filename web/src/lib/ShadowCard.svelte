@@ -964,11 +964,13 @@
   let opened = $state(false)
   const mini = $derived(narrow && !opened)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  /** グラフの上のボタンの段（視点・再描画・設定）の高さ。指の画面は 44 px のボタン（touch.css） */
+  const topBar = coarse ? 60 : 52
   const barH = coarse ? 44 : 28
   const cardW = $derived(mini ? Math.min(width - 16, 236) : Math.min(width - 16, 470))
   const inner = $derived(cardW - (mini ? 10 : 18))
   const titleH = $derived(high ? 34 : 18)
-  const room = $derived(height - 16 - 52 - 4 * (barH + 6) - 90 - titleH)
+  const room = $derived(height - 16 - topBar - 4 * (barH + 6) - 90 - titleH)
   const side = $derived(mini ? (inner - 6) / 2 : Math.max(130, Math.min((inner - 8) / 2, room)))
   /** 図の 1 画素の長さと、押した所を寄せるきりのよい刻み */
   const pixel = $derived((box.half * 1.62 * 2) / side)
@@ -997,7 +999,7 @@
 
 <svelte:window onpointerdowncapture={forget} onkeydowncapture={forget} />
 
-<div class="shadow-card" class:mini style:width="{cardW}px" style:max-height="{height - 16 - 52}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の射影と断面">
+<div class="shadow-card" class:mini style:width="{cardW}px" style:max-height="{height - 16 - topBar}px" style:--bar="{barH}px" role="group" aria-label="式 {index} の射影と断面">
   {#if narrow}
     <button type="button" class="size" aria-label={opened ? '小さくする' : '大きくする'} title={opened ? '小さくする' : '大きくする'} onclick={() => (opened = !opened)}>{opened ? '⤡' : '⤢'}</button>
   {/if}

@@ -3,7 +3,7 @@
 //   xvfb-run -a node scripts/check-phone.cjs [--base http://localhost:5191] [--sizes 360x740,390x844,430x932] [--only 名前の一部]
 //     [--list 名前のファイル] [--stride N] [--shard I/M] [--out 結果.json] [--shots 絵の置き場] [--settings] [--min 44]
 //
-// サンプルは 1 つのページで続けて開き、幅は開いたまま替える。見るもの:
+// サンプルごとにページを開き直し、幅は開いたまま替える。見るもの:
 //   はみ出し: 窓か、横に送れる祖先の外へ出た部品。切れた題のボタン（… で省いていないもの）。一覧が横に送れてしまうこと
 //   重なり:   押せるもの 2 つが、互いに 3 px より深く重なる所（枠の中どうし。浮いた札は、浮いた札どうし）
 //   大きさ:   押せる所（::before・::after で広げた当たり判定と、包む label を含む）の縦か横が --min 未満
@@ -64,7 +64,7 @@ function audit(MIN) {
       const intended = s && ((/auto|scroll/.test(ox) && !/auto|scroll/.test(getComputedStyle(s).overflowY)) || s.scrollWidth <= s.clientWidth + 1 || getComputedStyle(s).textOverflow === 'ellipsis' || /hidden|clip/.test(ox) && s.matches('.exact-math, .error, .info, .said, .line, .note'))
       if (!intended) out.push({ what: 'はみ出し', kind: kind(el), name: name(el), by: Math.round(over) })
     }
-    if (el.matches('button, select') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis' && getComputedStyle(el).overflowX !== 'auto') out.push({ what: '文が切れる', kind: kind(el), name: name(el), by: el.scrollWidth - el.clientWidth })
+    if (el.matches('button, select') && el.innerText.trim() && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el, '::after').position !== 'absolute' && getComputedStyle(el).textOverflow !== 'ellipsis' && getComputedStyle(el).overflowX !== 'auto') out.push({ what: '文が切れる', kind: kind(el), name: name(el), by: el.scrollWidth - el.clientWidth })
   }
   for (const el of all) if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollWidth > el.clientWidth + 1 && el.matches('.panel-body, .card-body, .settings-body, .tab-body, .card, .shadow-card, .multi-card, .complex-more')) out.push({ what: '箱が横に送れる', kind: kind(el), name: '', by: el.scrollWidth - el.clientWidth })
   // --- 押せる所の大きさ（広げた当たり判定も入れる）
@@ -129,14 +129,23 @@ function audit(MIN) {
   const errors = []
   let page
   let label = ''
+  const plain = async () => { if (!args.includes('--draw')) await page.evaluate(() => { window.__viewer.renderer.render = () => {} }) }
+  /** サンプルを押した後: 読み直しが起きていれば、開き終わるまで待つ */
+  const ready = async () => {
+    await page.waitForFunction(() => !!document.querySelector('.app .panel-body') && !!window.__viewer, null, { timeout: 60000 })
+    await plain()
+  }
   const fresh = async () => {
     await page?.close().catch(() => {})
     page = await ctx.newPage()
     page.on('pageerror', (e) => errors.push(`${label}: ${e.message.slice(0, 200)}`))
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${label}: ${m.text().slice(0, 200)}`) })
-    await page.addInitScript(() => { try { localStorage.clear() } catch {} })
+    // 保存は初めの 1 回だけ消す（定義の名前がぶつかるサンプルは、新しいグラフに書いて読み直すので、毎回消すと空になる）
+    await page.addInitScript(() => { try { if (!sessionStorage.getItem('cleared')) { localStorage.clear(); sessionStorage.setItem('cleared', '1') } } catch {} })
     await page.goto(base + '/?motion=0', { waitUntil: 'domcontentloaded', timeout: 90000 })
     await page.waitForFunction(() => !!window.__viewer && document.querySelectorAll('details.samples button.chip').length > 0, null, { timeout: 90000 })
+    // 図は描かない（位置だけを見る。ソフトウェアの描画では、描くと数倍遅い）。--draw で描く
+    await plain()
   }
   await fresh()
   const labels = await page.evaluate(() => [...document.querySelectorAll('details.samples button.chip')].map((b) => b.textContent.trim()))
@@ -145,18 +154,19 @@ function audit(MIN) {
   const buttons = new Map()
   const cover = []
   const slow = []
-  /** 計算が落ち着くまで（「計算中」が無くなり、一覧の高さが続けて同じ）。長い行は 15 秒まで */
+  /** 計算が落ち着くまで（「計算中」が無くなり、一覧の高さが続けて同じ）。開くと始まる ▶ は止める。長い行は 8 秒まで */
   const settle = async () => {
     const t = Date.now()
     let last = ''
-    for (let quiet = 0; quiet < 2 && Date.now() - t < 15000; ) {
+    for (let quiet = 0; quiet < 2 && Date.now() - t < 8000; ) {
       const now = await page.evaluate(() => {
+        for (const b of document.querySelectorAll('.app button')) if (/止める$/.test(b.getAttribute('aria-label') ?? '') && b.textContent.includes('❚❚')) b.click()
         const list = document.querySelector('.panel-body .list')
         return `${list?.innerText.includes('計算中') ? 'busy' : ''}${list?.scrollHeight}`
       })
       quiet = now === last && !now.startsWith('busy') ? quiet + 1 : 0
       last = now
-      await page.waitForTimeout(120)
+      await page.waitForTimeout(80)
     }
     if (last.startsWith('busy')) slow.push(label)
   }
@@ -189,9 +199,11 @@ function audit(MIN) {
   for (const [name, i] of picked) {
     label = name
     try {
-      if (done && done % 60 === 0) await fresh()
+      // サンプルの行は今の一覧の下に足されるので、毎回、空のグラフから始める
+      if (done) await fresh()
       await page.evaluate((i) => document.querySelectorAll('details.samples button.chip')[i].click(), i)
       await page.waitForTimeout(150)
+      await ready()
       await settle()
       let news = await look('一覧')
       if (settings) {
@@ -221,6 +233,6 @@ function audit(MIN) {
   const list = [...found.values()].sort((a, b) => (a.what < b.what ? -1 : a.what > b.what ? 1 : b.n - a.n))
   for (const o of list) console.log(`NG ${o.what}（${o.size ?? `${o.by} px`}・幅 ${o.widths.join('/')}・${o.n} 回） ${o.kind}「${o.name}」 ${o.sample}・${o.where}`)
   for (const e of errors) console.log(`誤り ${e}`)
-  console.log(`サンプル ${done} 個・${Math.round((Date.now() - t0) / 1000)} 秒・見つけた種類 ${list.length}・誤り ${errors.length}・15 秒で落ち着かない ${slow.length}`)
+  console.log(`サンプル ${done} 個・${Math.round((Date.now() - t0) / 1000)} 秒・見つけた種類 ${list.length}・誤り ${errors.length}・8 秒で落ち着かない ${slow.length}`)
   process.exitCode = list.length || errors.length ? 1 : 0
 })()
