@@ -80,7 +80,7 @@ async function look(page) {
         for (const key of Object.keys(p)) if (p[key]?.isObject3D) visit(p[key])
         return `${n}:${sum.toPrecision(5)}`
       }).sort()
-      return { state, said, marks, busy: document.querySelector('aside').innerText.includes('計算中') }
+      return { state, said, marks, busy: document.querySelector('aside').innerText.includes('計算中') || window.__check?.idle?.() === false }
     })
     const text = JSON.stringify(now)
     same = !now.busy && text === last ? same + 1 : 0
@@ -209,6 +209,23 @@ const TESTS = {
       await page.mouse.move(600, 400); await page.mouse.wheel(0, -300); await page.waitForTimeout(400)
     })
     await shot(page, 'undo-flat')
+    await done(page)
+  },
+  async 積分の範囲(browser) {
+    const page = await open(browser)
+    await type(page, String.raw`\iint_{D}x^2dxdy`)
+    await look(page)
+    const field = () => page.locator('aside li.item .region math-field').first()
+    const write = (v) => async () => {
+      await field().evaluate((f, v) => { f.value = v; f.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true })) }, v)
+      await page.waitForTimeout(400)
+      await blur(page)
+    }
+    // 空の欄（保存する状態には残らない）から書いて戻すと、また空
+    await write('')()
+    await one(page, '範囲の式', write('x^2+y^2<1'), /積分の範囲を戻しました/)
+    await undo(page)
+    check('範囲の欄は空', await field().evaluate((f) => f.value), '')
     await done(page)
   },
   async 札(browser) {

@@ -40,7 +40,9 @@ async function make(n) {
   const rows = (await tables({})).rows
     .filter((r) => r.source.includes(';;') && r.how !== '読めない')
     .filter((r) => !seen.has(r.source) && seen.add(r.source))
-  return [...samples, ...spread(rows, n).map((r) => ({ at: r.at, rows: r.source.split(';;').map((x) => x.trim()) }))]
+  const sheets = spread(rows, n).map((r) => ({ at: r.at, rows: r.source.split(';;').map((x) => x.trim()) }))
+  // 途中で止めても両方が見られるように、交互に
+  return sheets.flatMap((g, k) => [g, ...samples.slice(k, k + 1)])
 }
 /** 表の 1 行: サンプル<TAB>題 か 行<TAB>LaTeX ;; LaTeX … */
 const read = (path) =>
@@ -87,6 +89,9 @@ async function pageLook(limit = 25000) {
     for (const it of state.items) if (it.shadow) { delete it.shadow.open; if (!Object.keys(it.shadow).length) delete it.shadow }
     for (const f of state.folders ?? []) delete f.collapsed
     delete state.title
+    // 2D の切り口の既定（書いていなければ、開いたときに入る）
+    state.space = { flatPlane: 2, flatPos: state.space.slice.map(() => 0).slice(0, 3), flatTilt: [0, 0], ...state.space }
+    for (const r of rows) if (r.param) delete r.info // 「計算中」の覚え。スライダーの行では出さない
     return { rows: JSON.parse(JSON.stringify(rows)), aux, state }
   }
   const t0 = performance.now()
@@ -171,16 +176,18 @@ async function pageAct([kind, k, value]) {
 // ---- 比べる ----
 
 const VERDICT = /恒等式としては偽|いつも偽|偽|真|決められません|決まりません|分かりません|成り立ちません|成り立ちます|矛盾|解ではありません|解です/g
+/** 誤りの行には、前の種類の文が残っていても画面には出ない */
+const kindOf = (r) => (r.error ? undefined : r.kind)
 /** 行の答え（真偽の言葉・値・誤り） */
 const answer = (r) => ({
-  verdict: ([r.kind, r.info, ...(r.notes ?? [])].join(' ').match(VERDICT) ?? []).slice(0, 2).join(' '),
+  verdict: ([kindOf(r), r.info, ...(r.notes ?? [])].join(' ').match(VERDICT) ?? []).slice(0, 2).join(' '),
   error: r.error ? r.error.slice(0, 200) : '',
   value: r.value,
   exact: r.exact?.latex ?? (r.exact?.kind === 'notExist' ? '無' : ''),
   param: r.param,
   limit: r.limit && { kind: r.limit.kind, value: r.limit.value },
 })
-const words = (r) => [r.kind, r.info, r.paramNote, r.notes]
+const words = (r) => [kindOf(r), r.info, r.paramNote, r.notes?.length ? r.notes : undefined]
 /** 図の違い: 頂点の和は、軸の目盛り・破線の分だけ揺れる。メッシュと GPU のどちらで描くかは計算の時間で決まる */
 const sameFigure = (a, b) => {
   if (a === b) return true
@@ -328,7 +335,7 @@ async function one(page, g, seed) {
     note('消した後と、開き直した後', compare(await fresh(), deleted))
     if (want('共有')) {
       // 共有リンクは、元の並びで
-      await page.evaluate(async (s) => { location.hash = new URL(await (await import('/src/lib/persist.ts')).shareUrl(s)).hash }, first.state)
+      await page.evaluate(async (s) => { location.hash = new URL(await window.__check.share(s)).hash }, first.state)
       await page.reload()
       await ready(page)
       note('共有リンクで開く', compare(first, await look(page)))

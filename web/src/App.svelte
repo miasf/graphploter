@@ -102,6 +102,7 @@
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
+  import { SheetCheck } from './lib/sheetCheck'
   import { readersThrough } from './lib/readsThrough'
   import { computedDefinition } from './lib/exactRows'
   import { buildPlotRequest, perspectiveDistance, plotsWaiting, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
@@ -2841,7 +2842,12 @@
     }
 
     // 積分の範囲・図
-    if (hit(/^g\/regions$/)) for (const [name, latex] of Object.entries(s.regions ?? {})) if (regions[name] !== latex) setRegion(name, latex)
+    // 書いていなかった範囲は、段の前後どちらかにある名前だけを空に戻す（保存する状態には、使っている範囲だけが入る）
+    for (const p of step.patches) {
+      if (p.path !== 'g/regions') continue
+      const names = [p.before, p.after].flatMap((t) => Object.keys(JSON.parse(t ?? '{}') as Record<string, string>))
+      for (const name of new Set(names)) if ((regions[name] ?? '') !== (s.regions?.[name] ?? '')) setRegion(name, s.regions?.[name] ?? '')
+    }
     const reversed = s.reversedRegions ?? []
     for (const name of new Set([...reversedRegions, ...reversed])) if (reversedRegions.includes(name) !== reversed.includes(name)) setRegionReversed(name, reversed.includes(name))
     const areas = new Set([
@@ -3235,6 +3241,7 @@
     paneHandles.delete(id)
     pendingPlot.delete(id)
     probedNames.delete(id)
+    sheetCheck.forget(id)
     sentParams.delete(id)
     textSeen.delete(id)
     askedAt.delete(id)
@@ -3975,6 +3982,32 @@
   }
   const probeKey = (item: PlotItem, source: string) => `${source}\n${currentDefinitions(item)}`
 
+  /**
+   * 行ごとに、最後の計算で渡したほかの行の文（lib/sheetCheck.ts）。並べ替え・削除・元に戻すで、渡す行（上の条件だけを読む行・近い方の曲線など）が
+   * 変わったのに前の答えが残ることのないように、計算が落ち着くたびに今の並びと比べ、違う行を計算し直す
+   */
+  const sheetCheck = new SheetCheck()
+  let sheetTimer: ReturnType<typeof setTimeout> | undefined
+  function checkSheet() {
+    sheetTimer = undefined
+    // 動かしている間・計算の残っている間は待つ（計算が終わるたびに、もう一度来る）
+    if (!loaded || pendingPlot.size + running.size + again.size + fineNext.size > 0 || shapeChanging()) return
+    const rows = items.filter((it) => !isAux(it) && !it.stale && it.note === undefined)
+    const late = new Set(sheetCheck.changed(rows.map((it) => ({ id: it.id, latex: it.latex, context: () => currentDefinitions(it) }))))
+    for (const it of rows) if (late.has(it.id)) schedule(it, 0)
+  }
+  const checkSheetSoon = () => (sheetTimer ??= setTimeout(checkSheet, 0))
+  /** 行の並び。変わったら、公式の条件（上の行だけを読む）も数え直す */
+  const rowOrder = $derived(items.flatMap((it) => (isAux(it) ? [] : [it.id])).join())
+  $effect(() => {
+    void rowOrder
+    untrack(() => {
+      if (!loaded) return
+      notePrimitives()
+      checkSheetSoon()
+    })
+  })
+
   /** `full` なら、2段階の表示をせずに細かく計算する（2段階の表示の2回目） */
   async function replot(item: PlotItem, full = false) {
     pendingPlot.delete(item.id)
@@ -4023,6 +4056,7 @@
       // 粗い版の計算中に新しい依頼が来ていたら、細かい計算はせずに、新しい依頼を（必要なら2段階で）計算する
       if (again.delete(item.id) && items.includes(item)) replot(item)
       else if (fineNext.delete(item.id) && items.includes(item)) replot(item, true)
+      checkSheetSoon()
     }
   }
 
@@ -5688,6 +5722,7 @@
 
   async function replotNow(item: PlotItem, full = false) {
     if (!viewer) return
+    if (!isAux(item) && !shapeChanging()) sheetCheck.note(item.id, currentDefinitions(item))
     // 出す場所（文書 18 の PP1）: 頭で 1 回決め、頼みと結果の両方で同じ Viewer を使う（途中で出す場所が変わったら、返事を元の Viewer に渡さない）
     const where = movePlace(item)
     if (where === 'off') return offPane(item)
@@ -11898,6 +11933,7 @@
       loaded: () => loaded && undoLog !== null,
       stop: () => stopAllPlaying(),
       state: () => snapshot(),
+      share: shareUrl,
       settleUndo: () => flushUndo(),
       /** 行ごとの答え（計算の結果として画面に出すもの） */
       rows: () => listed().map((it) => $state.snapshot({
