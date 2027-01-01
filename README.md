@@ -1787,6 +1787,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 決めていない名前の文: $|S_n|=n^2$・$\oint_C\frac1zdz$・$\sum_{k=1}^{10}k^2+k$ は、足す行の形や括弧の付け方を言う（`core/src/row_hints.rs`）
 - **集合・論理・位相・関係の、教科書の書き方のままの行**（答えを確かめた 1,040 行の表は `core/tests/data/sets_logic_topology.tsv`。`?` の 21 行はまだ決められない。テストは `core/tests/sets_logic_topology.rs`）
   - **中身を決めていない文字の文**（`core/src/views/any_letters.rs`）: 行で決めていない文字を「どの集合（写像・述語・関係）でも」と読み、真なら証明、偽なら反例を付ける。決めた名前が 1 つでもあれば、今までどおりその集合・写像の話
+  - **上の行を条件にした文**（`any_letters/premises.rs`）: $A\subset B$ の下の $A\cap B=A$・$|A|\le|B|$。「$f$ は連続」の下の $f(\overline A)\subset\overline{f(A)}$ は `any_letters/continuous.rs`。「$A$ は閉集合」のような言葉の行も条件にする。条件があるのに決められないときは、偽と言わない
+  - **写像の定義の文**（`core/src/textbook/first_order.rs`）: 「$g\circ f$ が単射 ⇒ $f$ が単射」・$(g\circ f)^{-1}=f^{-1}\circ g^{-1}$・$[a]\cap[b]\ne\emptyset\Rightarrow[a]=[b]$・「$R$ は推移的 ⇔ $R\circ R\subset R$」を 1 階の論理の文に開き、偽は元が 3 個までの反例、真は矛盾を導く証明で答える。集合の族 $\bigcap_iA_i\subset\bigcup_iA_i$ は `family_laws.rs`、特性関数 $\chi_{A\cap B}=\chi_A\chi_B$ は `characteristic.rs`
+  - **閉包・境界を正確な集合に直す**（`core/src/textbook/closures.rs`）: $S=\{(-1)^n(1+\frac1n)\}$ の $\overline S\setminus S=\{-1,1\}$、$\partial\{xy>0\}=\{xy=0\}$
+  - **省いた ∀**（`core/src/textbook/omitted_all.rs`）: $d(x,z)\le d(x,y)+d(y,z)$・$(\forall\varepsilon>0\ |a-b|<\varepsilon)\Rightarrow a=b$・$f(x_1)=f(x_2)\Rightarrow x_1=x_2$。$\to$ を「ならば」に使った文と $\forall yP(x,y)$ は `web/src/lib/statementArrows.ts`
+  - 答えの表は `core/tests/data/sets_and_maps.tsv`（782 行。`?` の 31 行はまだ決められない。テストは `core/tests/sets_and_maps.rs`）
     - 閉包・内部・境界（`topology.rs`）: $\overline{A\cup B}=\overline A\cup\overline B$・$\partial(\partial A)=\partial A$・$A\subseteq B\Rightarrow\overline A\subseteq\overline B$。点ごとに、どの集合とどの内部に入るかの型を全部調べる。反例は $\mathbb R$ の部分集合。
       上線だけの文は、補集合として成り立てば補集合、閉包としてだけ成り立てば閉包と読み、どちらで読んだかを注に書く。$\partial A=\emptyset\Leftrightarrow A=\emptyset\lor A=\mathbb R$ は $\mathbb R$ の連結性から
     - 像と逆像（`maps.rs`）: $f(A\cap B)=f(A)\cap f(B)$・$f^{-1}(Y\setminus B)=X\setminus f^{-1}(B)$・$(g\circ f)^{-1}(C)=f^{-1}(g^{-1}(C))$。「$f$ は単射」の行や「$f$ が単射 $\Rightarrow\dots$」の仮定も使う

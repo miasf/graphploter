@@ -51,6 +51,8 @@ struct Page<'a> {
     given: &'a Given<'a>,
     sets: Vec<String>,
     maps: Vec<String>,
+    /// 宣言の無い X・Y を、始域・終域と読むか
+    rooms: bool,
 }
 
 fn not(a: S) -> S {
@@ -165,7 +167,7 @@ impl Page<'_> {
             let t = r.peek()?.clone();
             r.at += 1;
             match t {
-                T::Name(n) if self.given.declared.iter().any(|d| d.1 == n || d.2 == n) => S::Room,
+                T::Name(n) if self.given.declared.iter().any(|d| d.1 == n || d.2 == n) || self.rooms && matches!(n.as_str(), "X" | "Y") => S::Room,
                 T::Name(n) if !lower(&n) && !(self.given.known)(&n) => {
                     let k = self.sets.iter().position(|s| *s == n).unwrap_or_else(|| {
                         self.sets.push(n);
@@ -532,7 +534,20 @@ fn example(f: &F, atoms: &[Atom], page: &Page) -> Option<String> {
 
 /// 行の答え。写像の像・逆像の入った、決めていない文字の文でなければ None
 pub(super) fn answer(t: &[T], given: &Given) -> Option<Found> {
-    let mut page = Page { given, sets: Vec::new(), maps: Vec::new() };
+    let plain = told(t, given, false)?;
+    // 宣言の無い X・Y は、f: X → Y の始域・終域と読めば成り立つなら、そう読む: f⁻¹(Y∖B) = X∖f⁻¹(B)
+    let named = |w: &str| matches!(t.iter().find(|t| matches!(t, T::Name(n) if n == w)), Some(_)) && !(given.known)(w);
+    if plain.truth == Some(false) && given.declared.is_empty() && (named("X") || named("Y")) {
+        if let Some(mut found) = told(t, given, true).filter(|f| f.truth == Some(true)) {
+            found.notes.push("X は写像の始域、Y は終域と読みました（f: X → Y）".into());
+            return Some(found);
+        }
+    }
+    Some(plain)
+}
+
+fn told(t: &[T], given: &Given, rooms: bool) -> Option<Found> {
+    let mut page = Page { given, sets: Vec::new(), maps: Vec::new(), rooms };
     let mut r = Reader::new(t.to_vec());
     // 「f は単射 ⇒ …」は、印の字句にして渡される
     let f = r.whole(&mut |r| {
@@ -555,7 +570,7 @@ pub(super) fn answer(t: &[T], given: &Given) -> Option<Found> {
         return None;
     }
     // f(A) = g(B) のような、集合の文字だけの写像の値は、像と決まらない
-    if page.sets.is_empty() && given.declared.is_empty() {
+    if page.sets.is_empty() && given.declared.is_empty() && !t.contains(&T::Sign('∅')) {
         return None;
     }
     // B = f(A) は、B を決める行

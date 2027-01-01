@@ -10,6 +10,7 @@
 import { analysisWriting } from './analysisWriting.ts'
 import { stirlingBraces } from './stirlingBraces.ts'
 import { propositionArrows } from './propositionArrows.ts'
+import { singleSet } from './statementArrows.ts'
 import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
 import { derivativeSpellings } from './derivativeSpellings.ts'
 import { sequenceArrows } from './sequenceArrows.ts'
@@ -3828,7 +3829,9 @@ class Converter {
         }
         // 1 要素の集合の閉包 \overline{\{y\}}（小数部分の共役を書く人はいない。文書 42 の D2）
         const single = bracesAreSets ? singleBrace(written) : undefined
-        const inner = single === undefined ? written : `⦃${single}⦄`
+        // 条件の集合の閉包 \overline{\{x^2+y^2<1\}}（括弧の中が関係なら、数の式の共役でない）
+        const condition = bracesAreSets && single === undefined && /^\((?=[^()]*(?:\([^()]*\)[^()]*)*[<>≤≥=]).*\)$/.test(written) && splitOutside(written, (c) => c === ',')?.length === 1 ? written.slice(1, -1).trim() : undefined
+        const inner = condition !== undefined ? `⦃${condition}⦄` : single === undefined ? written : `⦃${single}⦄`
         // 片方だけ丸い括弧 [0,1) は、いつも区間。[0,1] は、保存した行では数の並び（文書 26 の SN22）
         const interval = isIntervalText(inner) && (bracesAreSets || inner[0] === '(' !== inner.endsWith(')'))
         this.out += interval || /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext|rel\w+)\b|^[ℝℤℕℚ]$/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
@@ -12792,7 +12795,7 @@ export function latexToSetText(latex: string): string {
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(latex))))
     const row = riemannSphere(planar)
-    const text = sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark))
+    const text = singleSet(sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark)))
     setTextCache.set(latex, text)
     return text
   } catch (e) {
@@ -13067,6 +13070,11 @@ function setEqualityRow(text: string): string {
   // 逆像だけの行 f^{-1}(f(\{1\}))
   if (signs.length === 0 && /^(?:[A-Za-z]|\{\w+\})\^\(-1\)\s*\(/.test(text)) return imaged(text.trim()) ?? text
   if (!sides || sides.length < 2 || sides.some((s) => s === '') || SET_HEAD.test(text) || /^[ℝℤℕℚℂ]$/.test(sides[0])) return text
+  // 条件の集合の閉包との等式 \overline{\{x^2+y^2<1\}}=\{x^2+y^2\le1\} の、条件だけの波括弧も集合
+  let shut = false
+  if (sides.some((s) => /^@(?:cl|interior|ext)\(⦃/.test(s))) sides.forEach((s, k) => {
+    if (/^\([^@⦃]*[<>≤≥=][^@⦃]*\)$/.test(s) && splitOutside(s, (c) => c === '(')?.length === 1 && splitOutside(s.slice(1, -1), (c) => c === ',')?.length === 1) [sides[k], shut] = [`⦃${s.slice(1, -1).trim()}⦄`, true]
+  })
   // `=` のほかの関係・論理の記号が括弧の外にある行は、別の読み
   if (sides.some((s) => (splitOutside(s, (c) => SET_RELATIONS.test(c) || c === ',')?.length ?? 2) > 1)) return text
   if (sides.some((s) => imaged(s) !== null)) sides.forEach((s, k) => (sides[k] = imaged(s) ?? s))
@@ -13081,7 +13089,7 @@ function setEqualityRow(text: string): string {
   const numbers = single.every((e) => e !== undefined && /^-?[\d./()]+$/.test(e))
   // 数を集合で決める 1={0}・n+1={n}（文書 31 の LF7）: 整数の小数部分は 0 なので、小数部分の式としては意味が無い
   const digit = sides.length === 2 && (/^[1-9]\d*$/.test(sides[0]) && /^\d+$/.test(single[1] ?? '') || /^[kmn]\s*\+\s*1$/.test(sides[0]) && single[1]?.trim() === sides[0][0])
-  if (!numbers && !digit && !sides.some(sure)) return text
+  if (!numbers && !digit && !sides.some(sure)) return shut ? sides.reduce((left, right, k) => `${left}${signs[k - 1]}${right}`) : text
   return sides
     .map((s, k) => {
       const e = single[k]

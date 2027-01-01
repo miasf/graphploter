@@ -902,6 +902,8 @@
    * （スライダーの名前はまとめて 1 つ、関数の呼び出しの形 f(…) は「f(x) の定義を追加」）
    */
   const missingAll = $derived(awaited?.missing ?? missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
+  /** 下の行の条件として使われている行の、この行だけでは計算できないという誤りは、誤りにしない（α+β=3・A⊂B・A は閉集合・m\ddot x=-kx・E=\frac12m\dot x^2+…） */
+  const waiting = $derived(premise && (missingAll.length > 0 || /'|\\(?:d?dot|prime|partial|nabla)(?![a-z])|\\frac\{d/.test(item.latex) || /定義がありません|(?:変数|関係) .+(?:使えません|定義されていません)/.test(item.error ?? '')))
   const missingButtons = $derived(addButtons(missingAll, item.latex))
   /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
   const nearHint = $derived(nearName(item.error))
@@ -944,10 +946,8 @@
   /** 次元の上限（SpacePanel と同じ） */
   const MAX_DIMS = 10
   /** 下の行の条件に使われている行（ω³ = 1 など）の説明と、その代わりに出さない真偽（ほかの条件だけで調べた答え） */
-  /** 下の行の条件として使われている行の、この行だけでは計算できないという誤りは、誤りにしない（m\ddot x=-kx・E=\frac12m\dot x^2+… は、値の無い文字と x' だけの行） */
-  const waitsAsPremise = $derived(premise && (missingAll.length > 0 || /'|\\(?:d?dot|prime|partial|nabla)(?![a-z])|\\frac\{d/.test(item.latex)))
   const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
-  const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）)/
+  const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）|成り立たない（偽）(?:（上線[^）]*）)?(?= · |$))/
   /** a⃗·b⃗=0・AB=BA の行は、いつも成り立つ式ではないのが当たり前なので、反例は添えるだけにする */
   const asPremise = (text: string) => {
     if (!premise) return text
@@ -2000,7 +2000,7 @@
 {/snippet}
 
 
-<li class="item" class:has-error={!!item.error && !waitsAsPremise} class:dragging class:in-folder={!!item.folder}
+<li class="item" class:has-error={!!item.error && !waiting} class:dragging class:in-folder={!!item.folder}
   data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
   <div class="gutter">
     {#if draft}
@@ -3233,7 +3233,7 @@
     <div class="status" class:two-lines={complexStrip} class:one-line={!!multiSource} bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if jointHint}<p class="info joint-hint">{jointHint}</p>{/if}
     {#if item.error}
-      {#if waitsAsPremise}
+      {#if waiting}
         <p class="info">{PREMISE}</p>
       {:else}
         <p class="error">{awaited?.error ?? item.error}{nearHint ? `（近い名前: ${nearHint}）` : ''}</p>

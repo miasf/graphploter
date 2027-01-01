@@ -93,8 +93,8 @@ fn set(text: &str, depth: usize) -> Option<Card> {
             Err(_) => low.pow(go(up)?).ok(),
         };
     }
-    // aℤ・b+aℤ
-    if let Some(head) = t.strip_suffix('ℤ') {
+    // aℤ・b+aℤ・aℕ
+    if let Some(head) = t.strip_suffix(['ℤ', 'ℕ']) {
         let k = head.rsplit('+').next().unwrap_or("").trim_matches(['(', ')', ' ', '-']);
         if k.is_empty() || k.parse::<f64>().is_ok_and(|v| v != 0.0) {
             return Some(Card::Beth(0));
