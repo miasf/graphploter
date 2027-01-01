@@ -363,7 +363,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             if let (false, Some(t), Some(given)) = (valued, read(&now), given) {
                 notes.push(match &product {
                     Some(p) if !p.usual() => format!("[{0}, {1}] は、上の行の式で計算しました", p.left, p.right),
-                    _ => "[A, B] は、交換子 AB − BA と読みました".into(),
+                    _ => "[A, B] は交換子 AB − BA と読みました".into(),
                 });
                 now = t;
                 lines = given.into_iter().filter(|l| Product::read(l).is_none()).collect();

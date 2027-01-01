@@ -256,7 +256,8 @@ fn read(own: &str, map: &Map, lines: &[String], params: &Params) -> Option<(Stri
         }
     }
     // 引数が数の g_2(3)=5・合成と、下が数の g_0(y)=f(y) は、開いた文を今までの道へ
-    let numeric = {
+    // （番号・文字の添字 f_n(x)=x^n の f_2(x) は、今までの道が図・恒等式まで読む。座標の字を添えた g_x(y) の g_2(y) だけ）
+    let numeric = matches!(map.under.as_str(), "x" | "y" | "z") && {
         let (mut from, mut hit) = (0, false);
         while let Some((_, u, end)) = map.next(own, from) {
             hit |= u.trim().parse::<f64>().is_ok();

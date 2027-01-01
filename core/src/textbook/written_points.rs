@@ -165,7 +165,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     let mut changed = false;
     let mut all: Vec<Point> = Vec::new();
-    let lines: Vec<String> = src.lines().flat_map(|l| match points(l).filter(|p| free(p, l.trim())) {
+    let mut lines: Vec<String> = src.lines().flat_map(|l| match points(l).filter(|p| free(p, l.trim())) {
         Some(ps) => {
             changed = true;
             let now = ps.iter().map(|p| format!("{}=({})", p.name, p.at.join(","))).collect::<Vec<_>>();
@@ -221,6 +221,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
                     continue;
                 }
                 told_with(&now, vec!["点の座標を入れて計算しました".into()], Vec::new());
+                // 一覧に残る自分の行を、条件の行と読まないように
+                lines.iter_mut().filter(|l| l.trim() == row.trim()).for_each(|l| *l = now.clone());
                 *row = now;
             }
         }
