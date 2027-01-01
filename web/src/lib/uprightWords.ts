@@ -7,10 +7,10 @@
  * - 名前の真下に書いた範囲 `\underset{z=0}{\mathrm{Res}}`・`\mathop{\mathrm{Res}}\limits_{z=0}` → `\operatorname{Res}_{z=0}`
  */
 
-/** `\operatorname` と書いたときだけ、1 つの名前・演算子として読まれる語 */
+/** `\operatorname` と書いたときだけ、1 つの名前・演算子として読まれる語。`\mathrm{deg}` は角度の単位のこともあるので、ここでは替えない（latexSpelling.ts が後ろの字で決める） */
 const WORDS = new Set(
   ('div rot grad curl adj ord Hom Aut End diag Tr rk nullity codim Cov Var Corr Res supp conv argmax argmin sup inf limsup liminf ' +
-    'diam dist vol area deg Gal char disc Spec Ann Inn Out Stab Orb Fix cof perm proj Proj Frac trdeg id').split(' '),
+    'diam dist vol area Gal char disc Spec Ann Inn Out Stab Orb Fix cof perm proj Proj Frac trdeg id').split(' '),
 )
 
 /** 下に範囲を書く名前（命令のままのもの） */
