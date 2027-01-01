@@ -1968,6 +1968,10 @@ pub(crate) fn orbit_points(starts: &[Expr], steps: &Expr, dots: bool, params: &P
     if starts.iter().any(|&(_, first)| first.checked_add(steps).is_none()) {
         return Err("最後の項の添字が大きすぎます".into());
     }
+    // 長い軌道は、規則を 1 回だけ命令の列にして進める（値はもとの道とビットまで同じ）
+    if steps > 1_000 {
+        starts.iter().for_each(|&(name, first)| expander.fill_ahead(name, first + steps));
+    }
     if let [(name, first)] = starts.as_slice() {
         let mut complex = false;
         let points = (0..=steps).map(|offset| {
@@ -3367,6 +3371,17 @@ pub(crate) fn without_param<T>(name: &str, f: impl FnOnce() -> T) -> T {
         USED_PARAMS.with(|u| u.borrow_mut().retain(|n| n != name));
     }
     out
+}
+
+/// 使った定義とスライダーの記録を、そのまま（[`set_used`] で戻すため。[`used`] は画面に見せる名前に直したもの）
+pub(crate) fn used_record() -> (Vec<String>, Vec<String>) {
+    (USED.with(|u| u.borrow().clone()), USED_PARAMS.with(|u| u.borrow().clone()))
+}
+
+/// 使った定義とスライダーの記録を、覚えてあった答えのものに替える（`complex_rows/known_terms.rs`）
+pub(crate) fn set_used(names: Vec<String>, sliders: Vec<String>) {
+    USED.set(names);
+    USED_PARAMS.set(sliders);
 }
 
 /// 定義を「使った」に数える（定義が変わったら、使う行を計算し直すため）

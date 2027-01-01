@@ -709,7 +709,8 @@ impl RangedSum {
 
 /// 条件（`code` は 0: <・1: ≤・2: =・3: ≠）が成り立つか
 fn meets(code: u8, a: C, b: C) -> bool {
-    let same = (a - b).norm() <= 1e-9 * a.norm().max(b.norm()).max(1.0);
+    // 実数どうしなら、絶対値を平方根なしで（`hypot(x, 0)` は |x| そのもの。番号ごとに 3 回呼ぶので、和の時間の 2 割だった）
+    let same = if a.im == 0.0 && b.im == 0.0 { (a.re - b.re).abs() <= 1e-9 * a.re.abs().max(b.re.abs()).max(1.0) } else { (a - b).norm() <= 1e-9 * a.norm().max(b.norm()).max(1.0) };
     match code {
         0 => a.re < b.re && !same,
         1 => a.re <= b.re || same,

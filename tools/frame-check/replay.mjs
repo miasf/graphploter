@@ -1,6 +1,6 @@
 // check.cjs --requests が残した頼みを、画面と同じ計算担当（plot.worker.ts）のまま Node で流し直す（docs/perf/frames.md）。
 //
-//   node tools/frame-check/replay.mjs <requests.jsonl> [--wasm 置き場] [--other 直す前の置き場] [--jobs 3] [--only 名前の一部] [--repeat 1] [--still] [--out 結果.json]
+//   node tools/frame-check/replay.mjs <requests.jsonl> [--wasm 置き場] [--other 直す前の置き場] [--jobs 3] [--only 名前の一部] [--repeat 1] [--still] [--limit 300] [--out 結果.json]
 //
 // - 1 つの版なら、操作ごとの計算の時間（1 歩の中央値。同じ担当の行は足し、担当どうしはいちばん長いもの）を遅い順に出す
 // - --other があれば、同じ頼みを 2 つの版で交互に流し、時間の比と、返事の頂点・法線・番号・線・文が同じかを比べる。
@@ -28,10 +28,11 @@ const opt = (name, def) => {
 
 const unpack = (_, v) => (v && typeof v === 'object' && typeof v.$ === 'string' ? (v.$ === 'n' ? Number(v.v) : globalThis[v.$].from(v.v.map(Number))) : v)
 
-/** 見るたびに 0.1 µs だけ進む時計。時間の守り・時間で変える細かさが、機械の速さによらず同じになる（--still） */
+/** 見るたびに 2 µs だけ進む時計（--still）。時間で変える細かさが、機械の速さによらず同じになる。時間の守りで区切る長い計算は、
+ * 時計を見た回数で切れるので、見る回数の違う版どうしでは切れ目がずれる（途中までの図どうしの比べになる） */
 function stillClock() {
   let t = 0
-  return { now: () => (t += 1e-4) }
+  return { now: () => (t += 2e-3) }
 }
 
 /** 1 つの版の計算担当を 1 つ起こす。束ねたファイルを、担当ごとに別のモジュールとして読む */
@@ -50,6 +51,8 @@ async function startWorker(bundle, wasm, n, still) {
   // plot.worker.ts は self に onmessage を付けるので、読む間だけ self をこの入れ物にする。束ねた文では self を引数の名前に置き換えてある
   const mod = await import(`${pathToFileURL(bundle).href}?${n}`)
   mod.default(scope, async () => new Response(readFileSync(wasm), { headers: { 'content-type': 'application/wasm' } }), still ? stillClock() : performance)
+  // WASM を読み終えるまで待つ（初めの頼みの時間に入れない）
+  await scope.onmessage({ data: { releaseItem: -1 } })
   return {
     stopped: () => stopped,
     ask: (m) => {
@@ -69,10 +72,13 @@ function flatten(v, at, out) {
   else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) flatten(x, `${at}.${k}`, out)
   else if (v !== undefined) out.set(at, v)
 }
+/** 数の並びの中の、判定にかかった時間の場所（web/src/lib/relationText.ts の RELATION_MS・CONVEX_MS）。比べるときは 0 にする */
+const CLOCKS = { 'mesh.relation': 91, 'mesh.convex': 16 }
 const SKIP = new Set(['requestId', 'ms', 'timing'])
 function parts(reply) {
   const out = new Map()
   for (const [k, v] of Object.entries(reply)) if (!SKIP.has(k)) flatten(v, k, out)
+  for (const [k, at] of Object.entries(CLOCKS)) if (out.get(k)?.length > at) out.get(k)[at] = 0
   return out
 }
 const hash = (v) => (ArrayBuffer.isView(v) ? createHash('sha1').update(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).digest('hex') : JSON.stringify(v))
@@ -191,7 +197,7 @@ async function main() {
           const [sample, lines] = next
           const got = await new Promise((done) => {
             const p = fork(here, ['--child'], { env: { ...process.env, FRAME_REPLAY: JSON.stringify({ bundle, wasms, still: args.includes('--still') }) }, execArgv: ['--no-warnings', '--max-old-space-size=3000', ...(prof ? ['--cpu-prof', `--cpu-prof-dir=${prof}`] : [])] })
-            const timer = setTimeout(() => p.kill(), 300_000)
+            const timer = setTimeout(() => p.kill(), Number(opt('--limit', '300')) * 1000)
             p.on('message', (m) => {
               if (m.ready) p.send({ sample, lines })
               else {

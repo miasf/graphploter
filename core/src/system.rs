@@ -7,6 +7,8 @@
 //! 今は、$A^2 + B^2 = 0$ のように式の形から「面にならず、線・点だけになる」と分かる陰関数に使う
 //! （[`crate::eval::Program::common_zero_sets`]）。複素数の陰関数 $\operatorname{Re} F = \operatorname{Im} F = 0$・連立方程式の土台にもなる。
 
+mod straight;
+
 use crate::eval::{as_real, Program};
 use crate::mesh::{self, Domain, Mesh, Refine};
 use num_complex::Complex64 as C;
@@ -484,6 +486,17 @@ fn sign_changes(points: &[[f64; 3]], segs: &[[usize; 2]], g: &[f64]) -> Vec<[f64
 /// 互いに 0.25h より近い点は 1 つにまとめ、表示範囲の外の点は捨てる
 pub fn points_on_curve(progs: &[Program], dom: Domain, n: usize, refine: Refine) -> Vec<[f64; 3]> {
     assert!(progs.len() >= 3);
+    // 平面どうしなら、線をなぞらずに解く（全部の式の上にあるか・表示範囲の中かは、下と同じ決まりで見る）
+    if let Some(p) = straight::crossing(progs).filter(|_| !mesh::field_mode_is_split()) {
+        let refs: Vec<&Program> = progs.iter().collect();
+        let h = cell(dom, n);
+        return distinct_inside(newton_onto(&refs, &[p], h).into_iter().flatten(), dom, 3, DISTINCT * h);
+    }
+    followed_points(progs, dom, n, refine)
+}
+
+/// [`points_on_curve`] の、はじめの 2 つの式の線をなぞる道
+fn followed_points(progs: &[Program], dom: Domain, n: usize, refine: Refine) -> Vec<[f64; 3]> {
     let (points, segs) = curve_points(&progs[0], &progs[1], dom, n, refine);
     let h = cell(dom, n);
     if points.is_empty() {
@@ -655,7 +668,11 @@ fn onto_curve(eq: &Program, pts: &[[f64; 3]], h: f64) -> (Vec<[f64; 3]>, Vec<f64
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、
 /// 横・奥の座標だけを動かすニュートン法で寄せる
 pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
-    let curve = mesh::implicit_curve_2d(f1, dom, n);
+    flat_points_on(&mesh::implicit_curve_2d(f1, dom, n), f1, f2, dom, n)
+}
+
+/// [`flat_points`] の、F₁ = 0 の曲線 `curve`（[`mesh::implicit_curve_2d`]）をもう作ってあるとき
+pub(crate) fn flat_points_on(curve: &mesh::Mesh, f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
     let mut points = Vec::new();
     let mut segs = Vec::new();
     for s in curve.positions.chunks_exact(9) {

@@ -508,20 +508,27 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             now = Some(lines);
         }
     }
+    let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
+    // 一覧の写しと、そこから作る表（関数・成分・番号の定義）は、どれかの行が変わるまで、次の段でもそのまま使う
+    // （段は 100 を超え、ほとんどの段はどの行も変えない）
+    let mut held: Option<Sheet> = None;
     for step in STEPS {
-        let mut lines: Vec<String> = now.take().unwrap_or_else(|| src.lines().map(|l| l.trim().to_string()).collect());
-        let sheet = Sheet::new(params, &lines, rows);
+        let sheet = held.take().unwrap_or_else(|| Sheet::new(params, &lines, rows));
+        let mut moved = false;
         for l in lines.iter_mut() {
             let mut notes = Vec::new();
             if let Ok(Some(t)) = step(l, &sheet, &mut notes) {
                 remember(l, &t, notes);
+                moved |= *l != t;
                 *l = t;
             }
         }
+        let before = rows.to_vec();
         step_rows(*step, &sheet, rows)?;
-        now = Some(lines);
+        held = (!moved && before == rows).then_some(sheet);
     }
-    let sheet = Sheet::new(params, now.as_deref().unwrap_or_default(), rows);
+    let sheet = held.take().unwrap_or_else(|| Sheet::new(params, &lines, rows));
+    let mut now = Some(lines);
     let before: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     for step in ROW_STEPS {
         step_rows(*step, &sheet, rows)?;

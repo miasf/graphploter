@@ -38,6 +38,7 @@ use crate::scene::{Act, Action, Follow, Frames, Layer, MiniSeries, Part, Role, S
 use crate::timing;
 
 pub(super) mod affine;
+mod normals;
 
 /// 過程の値: [`PATH`], 表の番号, 何番目の量か, 0, 0, 時刻, 標本の番号
 pub(super) const PATH: usize = 17;
@@ -771,11 +772,7 @@ impl Motion {
 
     /// 間の中の `at` 番目（0 から）の増え。`at` は 0 から順に進める
     fn gain(&mut self, unit: i64, at: u32, base: usize, fine: u32) -> Vec<f64> {
-        let normal = |sample: u64, k: u32| {
-            let u = fieldnum::rng::unit(self.seed, self.name, unit, sample, 2 * k);
-            let v = fieldnum::rng::unit(self.seed, self.name, unit, sample, 2 * k + 1);
-            (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
-        };
+        let normals = normals::table(self.seed, self.name, unit, base, self.now.len(), fine);
         let d = fine as usize;
         // ここから始まるいちばん広い区間の段
         let from = if at == 0 { 0 } else { d - at.trailing_zeros() as usize };
@@ -784,16 +781,15 @@ impl Motion {
             .zip(self.right.chunks_exact_mut(d + 1))
             .enumerate()
             .map(|(i, (now, right))| {
-                let sample = (base + i) as u64;
                 if at == 0 {
-                    (*now, right[0]) = (0.0, normal(sample, 0));
+                    (*now, right[0]) = (0.0, normals.at(i, 0));
                 } else {
                     // 親の区間の右半分なので、右端は同じ
                     right[from] = right[from - 1];
                 }
                 for l in from..d {
                     let half = 0.5 * 0.5f64.powi(l as i32).sqrt();
-                    right[l + 1] = 0.5 * (*now + right[l]) + half * normal(sample, (1 << l) + (at >> (d - l)));
+                    right[l + 1] = 0.5 * (*now + right[l]) + half * normals.at(i, (1 << l) + (at >> (d - l)));
                 }
                 let step = right[d] - *now;
                 *now = right[d];

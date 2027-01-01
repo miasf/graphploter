@@ -72,6 +72,21 @@ struct Field {
     items: Vec<String>,
 }
 
+/// 行の字句の並びに、関数 `lines` の成分 `u_(i)`・`u1` か `@grad u` と読めるものがあるか。無ければ、どの関数の値の大きさも要らない
+/// （式で書いた値の大きさは、一覧の定義を全部読み直して求めるので、先にこれで見分ける）
+fn mentioned(s: &Scan, lines: &[String]) -> bool {
+    let heads: Vec<String> = lines.iter().filter_map(|l| crate::parser::definition_head(&format!("{}=0", l.split_once('=')?.0))).filter(|h| (2..=3).contains(&h.1.len())).map(|h| h.0).collect();
+    (0..s.len_tokens()).any(|k| {
+        let Some(name) = letter(s.tok(k)) else { return false };
+        let used = s.tok(k + 1) == Some(&Tok::Sub) || k > 0 && matches!(s.tok(k - 1), Some(Tok::Op(o)) if o == "grad");
+        heads.iter().any(|h| *h == name && used || name.strip_prefix(h.as_str()).is_some_and(|d| d.len() == 1 && d.bytes().all(|b| b.is_ascii_digit())))
+    })
+}
+
+/// 一覧の、値がベクトルの関数（1 回だけ調べて、一覧の全部の行で使う）
+#[derive(Default)]
+pub(super) struct Fields(std::cell::OnceCell<Vec<Field>>);
+
 fn fields(lines: &[String], params: &Params) -> Vec<Field> {
     let mut out: Vec<Field> = Vec::new();
     for l in lines {
@@ -214,21 +229,24 @@ pub(super) struct Changed {
     pub note: Option<String>,
 }
 
-/// 行 1 つを直す。変わらなければ None
-pub(super) fn change(line: &str, lines: &[String], params: &Params) -> Option<Changed> {
+/// 行 1 つを直す。変わらなければ None。`known` は、同じ `lines`・`params` の呼び出しで使い回す
+pub(super) fn change(line: &str, lines: &[String], params: &Params, known: &Fields) -> Option<Changed> {
     if !line.contains("@grad ") && !line.contains('∂') && !line.contains("@diff(") {
         return None;
     }
-    let all = fields(lines, params);
+    let s = Scan::new(line)?;
+    if !mentioned(&s, lines) {
+        return None;
+    }
+    let all = known.0.get_or_init(|| fields(lines, params));
     if all.is_empty() {
         return None;
     }
-    let s = Scan::new(line)?;
     let end = s.len_tokens();
     let from = s.find_outside(|t| *t == Tok::Rel(Rel::Eq)).map_or(0, |k| k + 1);
     // ∇u だけの右辺（A=∇u・∇u(1,2)・(∇u)(1,2)）は、今までの道が読む
     let inner = if s.tok(from) == Some(&Tok::LParen) { from + 1 } else { from };
-    let alone = gradient(&s, inner, &all).is_some_and(|(_, _, to)| {
+    let alone = gradient(&s, inner, all).is_some_and(|(_, _, to)| {
         let to = if inner > from && s.tok(to) == Some(&Tok::RParen) { to + 1 } else { to };
         to == end || s.tok(to) == Some(&Tok::LParen) && s.close(to) == Some(end - 1)
     });
@@ -236,14 +254,14 @@ pub(super) fn change(line: &str, lines: &[String], params: &Params) -> Option<Ch
     let mut k = 0;
     let (mut hit, mut field, mut plain) = (false, None, true);
     while k < end {
-        if let Some((text, to)) = partial(&s, k, &all, lines) {
+        if let Some((text, to)) = partial(&s, k, all, lines) {
             out += &text;
             k = to;
             hit = true;
             continue;
         }
         let open = s.tok(k) == Some(&Tok::LParen);
-        if let Some((f, at, to)) = gradient(&s, if open { k + 1 } else { k }, &all).filter(|_| !alone && k >= from) {
+        if let Some((f, at, to)) = gradient(&s, if open { k + 1 } else { k }, all).filter(|_| !alone && k >= from) {
             let to = if !open { Some(to) } else { (s.tok(to) == Some(&Tok::RParen)).then_some(to + 1) };
             if let Some(to) = to {
                 plain &= at.is_empty();
@@ -272,7 +290,7 @@ pub(super) fn change(line: &str, lines: &[String], params: &Params) -> Option<Ch
     let mut out = out.trim().to_string();
     // div u・Δu と並べた等式は、座標の式どうしで比べる。Σ_i∂u_i/∂x_i は、項を並べる
     if ["@div ", "@div(", "@lap ", "@lap(", "@sum"].iter().any(|w| out.contains(w)) {
-        out = spelled(&out, &all).unwrap_or(out);
+        out = spelled(&out, all).unwrap_or(out);
     }
     let Some(f) = field else { return Some(Changed { text: out, note: None }) };
     let note = format!("∇{0} の (i, j) 成分は ∂ᵢ{0}ⱼ（J_{0} の転置）と読みました", crate::expand::screen_name(&f.name));

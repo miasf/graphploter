@@ -212,15 +212,21 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             continue;
         }
         let given = row.clone();
+        // 一覧の写しは、行が変わるまで次の段でも使う
+        let mut held: Option<Sheet> = None;
         for step in FIRST {
-            let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+            let sheet = held.take().unwrap_or_else(|| Sheet::new(params, &lines, std::slice::from_ref(&rows[k])));
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
-            let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
+            let Some(new) = step(&row, &sheet, &mut notes)? else {
+                held = Some(sheet);
+                continue;
+            };
             trace(1000, &row, &new);
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
             drop(sheet);
+            held = None;
             rows[k] = new.trim().into();
             row = rows[k].clone();
             if super::answered(&row).is_none() {

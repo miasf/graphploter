@@ -4,6 +4,7 @@ mod bessel;
 mod elliptic;
 mod expint;
 mod gamma_ext;
+mod grid_powers;
 mod hyper;
 mod ortho;
 mod weierstrass_p;
@@ -376,11 +377,11 @@ pub fn zeta(s: C) -> C {
         let (d, ln_k) = cache.entry(n).or_insert_with(|| borwein_coefficients(n));
         let dn = d[n];
         let mut sum = C::new(0.0, 0.0);
-        for k in 0..n {
+        // (k + 1)^(−s) = e^(−s ln(k + 1))
+        grid_powers::each(s, ln_k, |k, power| {
             let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
-            // (k + 1)^(−s) = e^(−s ln(k + 1))
-            sum += sign * (d[k] - dn) * (-s * ln_k[k]).exp();
-        }
+            sum += sign * (d[k] - dn) * power;
+        });
         -sum / (dn * (1.0 - C::new(2.0, 0.0).powc(1.0 - s)))
     })
 }

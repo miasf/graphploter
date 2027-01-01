@@ -223,6 +223,11 @@ fn slice_id() -> Option<u64> {
     SLICE.with(Cell::get).map(|(id, _)| id)
 }
 
+/// 今の頼みの番号。区切らない頼み（`set_fixed_timing(true)`）でも番号はある。頼みの外では None。1 回の頼みの中だけ覚える答えの鍵に使う
+pub(crate) fn request_number() -> Option<u64> {
+    SLICE.with(Cell::get).map(|(id, _)| id)
+}
+
 /// 今の頼みの番号（区切らないときは None）。同じ頼みの中で同じ仕事を何度も呼ぶもの（点ごとの累積の命令。BF17）が、
 /// 頼みが変わったかを見るのに使う
 pub(crate) fn current_slice() -> Option<u64> {

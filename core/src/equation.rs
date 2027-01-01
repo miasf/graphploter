@@ -971,6 +971,12 @@ fn parse_expanded_forms(source: &str, params: &Params) -> Result<(Vec<crate::par
     Ok((chains, found))
 }
 
+/// 等式 1 つだけの行の、読んで展開した式（[`compile_chains`] に渡す形。隠れた座標の値には依らない）。ほかの行は None
+pub(crate) fn one_equation(source: &str, params: &Params) -> Option<Vec<crate::parser::Chain>> {
+    let (chains, forms) = parse_expanded_forms(source, params).ok()?;
+    (forms.is_empty() && chains.len() == 1 && chains[0].rels == [Rel::Eq]).then_some(chains)
+}
+
 /// 読んだ行の関係の鎖を展開する（[`parse_expanded_forms`] の後半。主張の行の、恒等式を除いた残り（文書 21 の RD8）も同じ道で）
 pub(crate) fn expand_chains(chains: &mut [crate::parser::Chain], params: &Params) -> Result<(), String> {
     if chains.iter().any(|c| c.exprs.iter().any(crate::expand::has_vector_operator)) {

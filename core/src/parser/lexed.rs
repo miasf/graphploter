@@ -7,8 +7,12 @@
 use super::{read_tokens, ParseError, Token};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 type Answer = Result<Vec<Token>, ParseError>;
+
+/// 文の字の並びと字句
+pub(crate) type Spread = (Rc<Vec<char>>, Rc<Vec<Token>>);
 
 /// 覚えておく文の数。超えたら全部忘れて、また覚え直す（答えは変わらない）
 const KEEP: usize = 4096;
@@ -16,11 +20,32 @@ const KEEP: usize = 4096;
 thread_local! {
     /// 文 → 字句と、個数の命令（[`crate::views::set_of_sets::counted`]）の書き方が出てこない文か
     static KNOWN: RefCell<HashMap<String, (Answer, bool)>> = RefCell::new(HashMap::new());
+    /// 文 → [`super::spread`] の答え（何にもよらない文だけ）
+    static SPREADS: RefCell<HashMap<String, Spread>> = RefCell::new(HashMap::new());
 }
 
 /// 覚えている `src` の字句。後ろが偽なら、使う前に、今の定義の表で個数の命令に替わらないかを確かめる
 pub(super) fn known(src: &str) -> Option<(Answer, bool)> {
     KNOWN.with(|k| k.borrow().get(src).cloned())
+}
+
+/// 覚えている [`super::spread`] の答え
+pub(super) fn spread(text: &str) -> Option<Spread> {
+    SPREADS.with(|k| k.borrow().get(text).cloned())
+}
+
+/// 文だけで決まる文（個数の命令の書き方も無い）なら、答えを覚える
+pub(super) fn keep_spread(text: &str, answer: &Spread) {
+    if !KNOWN.with(|k| k.borrow().get(text).is_some_and(|k| k.1)) {
+        return;
+    }
+    SPREADS.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.len() >= KEEP {
+            k.clear();
+        }
+        k.insert(text.to_string(), answer.clone());
+    });
 }
 
 /// `src` を字句に分ける（[`read_tokens`]）。文だけで決まるなら覚える

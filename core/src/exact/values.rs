@@ -61,6 +61,26 @@ fn first_quadrant(r: &Rat) -> Option<(Term, Term, Option<Term>)> {
 
 /// 角 $r\pi$ の $(\cos, \sin, \tan)$（$r$ は有理数）。表に無ければ None
 pub fn trig_of_pi_multiple(r: &Rat) -> Option<(Term, Term, Option<Term>)> {
+    type Known = std::collections::HashMap<Rat, Option<(Term, Term, Option<Term>)>>;
+    thread_local! {
+        /// 角ごとの答え（角だけで決まる。等分した点の上の和では、同じ角が何百も出る）
+        static KNOWN: std::cell::RefCell<Known> = std::cell::RefCell::default();
+    }
+    if let Some(k) = KNOWN.with(|k| k.borrow().get(r).cloned()) {
+        return k;
+    }
+    let out = trig_of(r);
+    KNOWN.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.len() >= 1024 {
+            k.clear();
+        }
+        k.insert(r.clone(), out.clone());
+    });
+    out
+}
+
+fn trig_of(r: &Rat) -> Option<(Term, Term, Option<Term>)> {
     // [0, 2) に寄せる
     let two = Rat::from(Int::from(2));
     let mut a = r.clone() - Rat::from((r.clone() / &two).floor()) * &two;

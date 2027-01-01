@@ -270,7 +270,8 @@ fn loose(line: &str) -> bool {
     (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|e| matches!(s.tok(e + 1), None | Some(Tok::Eof | Tok::Plus | Tok::Minus | Tok::Comma | Tok::RParen | Tok::RBracket | Tok::Rel(_)))))
 }
 
-fn book<'a>(page: &'a Page<'a>, rows: &[String]) -> Option<Book<'a>> {
+/// 作用素を決めるかもしれない行の名前と右辺・微分の変数。変数が 2 つ以上なければ None（字句だけで決まる）
+fn variables<'a>(page: &'a Page, rows: &[String]) -> Option<(Vec<(String, &'a str)>, Vec<String>)> {
     let heads: Vec<(String, &str)> = page.lines.iter().filter_map(|l| definition(l)).filter(|h| loose(h.1) || !h.1.contains("@diff(")).collect();
     let mut coords: Vec<String> = heads.iter().map(|h| h.1).chain(rows.iter().map(String::as_str).filter(|r| loose(r))).flat_map(coordinates).collect();
     coords.sort();
@@ -278,6 +279,11 @@ fn book<'a>(page: &'a Page<'a>, rows: &[String]) -> Option<Book<'a>> {
     if coords.len() < 2 || coords.iter().any(|c| c.chars().count() > 1 && !matches!(c.as_str(), "theta" | "phi" | "rho")) {
         return None;
     }
+    Some((heads, coords))
+}
+
+fn book<'a>(page: &'a Page<'a>, rows: &[String]) -> Option<Book<'a>> {
+    let (heads, coords) = variables(page, rows)?;
     let mut b = Book { page, coords, ops: Vec::new() };
     loop {
         let before = b.ops.len();
@@ -374,12 +380,20 @@ fn row(b: &Book, line: &str) -> Result<Option<String>, String> {
         let (a, c) = spans[k];
         if (a..c).any(|j| b.bare(&s, j).is_some()) { names(&sides[k]) } else { format!("{} = {}", super::differential::side(&s, spans[k]), names(&sides[k])) }
     };
+    // 文字のままでは等しくなくても、スライダーの今の値で等しければ、今は成り立つ
+    let mut now = false;
     for k in 1..sides.len() {
-        if !plus(&sides[k - 1], &sides[k], true).is_empty() {
+        let gap = plus(&sides[k - 1], &sides[k], true);
+        if !gap.is_empty() && gap.values().all(|c| vanish::at_sliders(c, b.page.params).is_some_and(|c| tidy(c).is_zero())) {
+            now = true;
+        } else if !gap.is_empty() {
             return Ok(Some(answered(format!("成り立たない（偽）。{}、{}", what(k - 1), what(k)), "", None)));
         }
     }
     let tail = if whole { "作用素として等しい（どの関数に掛けても同じ）。" } else { "" };
+    if now {
+        return Ok(Some(answered(format!("成り立つ（真）。{tail}スライダーの今の値で等しい: {}", spans.iter().enumerate().map(|(k, _)| names(&sides[k])).collect::<Vec<_>>().join(" = ")), "", None)));
+    }
     Ok(Some(answered(format!("成り立つ（真）。{tail}両辺とも {}", names(&sides[0])), "", None)))
 }
 
@@ -389,6 +403,10 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
         return Ok(edit);
     }
     let rows: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
+    // 微分の変数が 2 つ以上なければ、作用素の行は無い（一覧の定義を読み直す前に見分ける）
+    if variables(page, &rows).is_none() {
+        return Ok(edit);
+    }
     page.with("0", |_| {
         let Some(b) = book(page, &rows) else { return Ok(()) };
         for (r, line) in rows.iter().enumerate() {
@@ -396,6 +414,8 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
             if let Ok(Some(t)) = row(&b, line) {
                 let mut told = Told::default();
                 let s = Scan::new(line);
+                // 行に直に書いたスライダーも（値で真偽が変わりうる。作用素の行の中のものは、使った名前からたどる）
+                told.uses(s.iter().flat_map(|s| s.names()).filter(|n| page.params.contains_key(n)));
                 told.uses(b.ops.iter().filter(|o| s.as_ref().is_some_and(|s| (0..s.len_tokens()).any(|k| b.named(s, k).is_some_and(|x| x.0 == o.0)))).map(|o| o.0.clone()));
                 edit.rows.push((r, t, told));
             }
