@@ -35,7 +35,8 @@ fn alone(line: &str) -> String {
 
 /// 先に言った真偽
 fn truth(kind: &str) -> Option<bool> {
-    match (kind.find("（真）"), kind.find("（偽）").or_else(|| kind.find("としては偽"))) {
+    let first = |words: [&str; 3]| words.iter().filter_map(|w| kind.find(w)).min();
+    match (first(["（真）", "この方程式の解です", "恒等式です"]), first(["（偽）", "としては偽", "この方程式の解ではありません"])) {
         (None, None) => None,
         (Some(a), Some(b)) => Some(a < b),
         (a, _) => Some(a.is_some()),
@@ -116,7 +117,7 @@ fn the_reading_is_told() {
         ("pi (10)=4", "素数の個数"),
         ("pi (10)=5", "primepi"),
         ("5!!=15", "二重階乗"),
-        ("log 100=2", "自然対数なら ln"),
+        ("log 100=2", "底が e なら ln"),
         ("nCr(1,2) * nCr(3,4) =11", "列ベクトル"),
         ("{chi} (K_4)=4", "彩色数"),
         ("conj(p∧q) = conj(p) ∨ conj(q)", "否定"),

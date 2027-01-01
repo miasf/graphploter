@@ -68,7 +68,7 @@ pub(super) fn read(source: &str, kind: &str, said: &[String], params: &Params) -
     };
     let bare = (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Func(Func::Log10)));
     if bare && s.names().is_empty() && !t.contains("ln") && !known("log") && other() == Some(true) {
-        return Some("log は底 10 の対数と読みました（自然対数なら ln、底 2 なら log₂ と書いてください）".into());
+        return Some("log は底 10 と読みました（底が e なら ln、2 なら log₂ と書いてください）".into());
     }
     None
 }

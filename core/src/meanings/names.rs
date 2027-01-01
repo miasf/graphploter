@@ -329,7 +329,7 @@ pub(super) fn indices(p: &mut Page) {
     }
     let Some(s) = Scan::new(&p.row) else { return };
     // 図の行 D_k・(n,a_n) は、スライダーを動かして見る今までの道のまま。値についての主張だけ
-    if !s.outside(|t| matches!(t, Tok::Rel(_))) || s.outside(|t| matches!(t, Tok::Sym('∈'))) || p.row.starts_with('@') {
+    if !s.outside(|t| matches!(t, Tok::Rel(_))) || s.outside(|t| matches!(t, Tok::Sym('∈'))) || p.row.starts_with('@') || p.row.contains('⊗') {
         return;
     }
     let mut letters: Vec<String> = Vec::new();

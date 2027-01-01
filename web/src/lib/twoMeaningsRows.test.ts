@@ -17,7 +17,7 @@ const url = (name: string) => new URL(`../../../core/tests/data/${name}`, import
 const read = (name: string): string[] => readFileSync(url(name), 'utf8').split(/\r?\n/).filter((l: string) => l && !l.startsWith('#'))
 const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
 /** 値だけの行 a=2・{hat_p}=0.5（スライダー。名前は画面と同じ） */
-const VALUE = /^(?:([a-zA-Z](?:_\d+)?)|\{([a-z_]{2,10})\}|(pi|phi|sigma|theta|chi)|\{(Gamma)\})=(-?[\d.]+|\(\(-?\d+\)\/\(\d+\)\))$/
+const VALUE = /^(?:([a-zA-Z](?:_\d+)?)|\{([a-z_]{2,10})\}|([a-z]{2,7})|\{(Gamma)\})=(-?[\d.]+|\(\(-?\d+\)\/\(\d+\)\))$/
 const amount = (t: string) => {
   const q = /^\(\((-?\d+)\)\/\((\d+)\)\)$/.exec(t)
   return q === null ? Number(t) : Number(q[1]) / Number(q[2])

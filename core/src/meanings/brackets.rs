@@ -244,6 +244,15 @@ fn one(text: &str, s: &Scan, c: &Claim, p: &Page, several: bool) -> Option<(Stri
     let sides: Vec<Vec<Group>> = c.sides.iter().map(|(a, b)| groups(s, *a, *b, p)).collect();
     let all: Vec<Group> = sides.iter().flatten().copied().collect();
     let first = all.first()?;
+    // 半開区間 (0,1] のある文は、区間の文
+    let half = (c.sides[0].0..c.sides[c.sides.len() - 1].1).any(|k| match s.tok(k) {
+        Some(Tok::LParen) => s.close(k).is_some_and(|e| s.tok(e) != Some(&Tok::RParen)),
+        Some(Tok::LBracket) => s.close(k).is_some_and(|e| s.tok(e) != Some(&Tok::RBracket)),
+        _ => false,
+    });
+    if half {
+        return None;
+    }
     let names: Vec<String> = all.iter().flat_map(|g| letters(s, g)).collect();
     // 相手が 1 つの数か: 組の無い側がある・組に数を足している・割り切る・大小
     let bare = |k: usize| sides[k].is_empty();

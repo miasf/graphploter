@@ -159,9 +159,9 @@ pub(super) fn read(p: &mut Page) {
     if matrices.is_empty() || plain || l == r {
         return;
     }
-    // X^* = X のような等式は、行列を決める条件の行
-    let single = |s: &Sum| s.len() == 1 && s.keys().all(|k| k.0.is_empty() && k.1.len() == 1) && s.values().all(|c| c.1 == 0);
-    if single(&a) && single(&b) && matrices.len() == 1 && a != b {
+    // X^* = X・X^*X = XX^* のような、行列 1 つの等式は、行列を決める条件の行
+    let plain = |s: &Sum| s.keys().all(|k| k.0.is_empty() && k.1.len() <= 2) && s.values().all(|c| c.1 == 0);
+    if plain(&a) && plain(&b) && matrices.len() == 1 && a != b {
         return;
     }
     let real = |n: &String| p.others().any(|l| l.contains('∈') && l.contains("(ℝ)") && crate::generic::uses(l, n));

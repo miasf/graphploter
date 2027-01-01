@@ -111,7 +111,7 @@ pub(super) fn overlines(p: &mut Page) {
         Some(Tok::Var(v)) if *b == a + 3 && capital(v) => Some((*a, b + 1, interval(p, v)?)),
         _ => None,
     }).collect();
-    if cl && bars.is_empty() || !named.is_empty() && named.len() == bars.len() {
+    if equal.is_some() && (cl && bars.is_empty() || !named.is_empty() && named.len() == bars.len()) {
         let mut spans: Vec<(usize, usize, String)> = named.iter().map(|(a, b, i)| (*a, *b, format!("@cl({})", open_interval(i)))).collect();
         if let Some(e) = equal {
             if let Some(i) = side(&s.from(e + 1)) {

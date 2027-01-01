@@ -90,7 +90,7 @@ fn alternatives(src: &str, row: &str) -> Vec<(String, String, String)> {
             out.push((lines, own.unwrap_or_else(|| row.to_string()), "log は自然対数と読みました（底 10 と読むと、成り立ちません）".to_string()));
         }
     }
-    if let Some(own) = counted(row).filter(|_| !src.lines().any(|l| l.trim_start().starts_with("pi"))) {
+    if let Some(own) = counted(row).filter(|_| !src.lines().any(|l| l.trim() != row.trim() && l.trim_start().starts_with("pi"))) {
         out.push((src.to_string(), own, "π(x) は x 以下の素数の個数と読みました（円周率の積と読むと、成り立ちません）".to_string()));
     }
     let more = primitives(src, row);
