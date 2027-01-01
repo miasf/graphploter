@@ -1,6 +1,7 @@
 //! 決めていない関数 $f$ の公式: 具体的な $f$ を 1 つ決めて、いつもの道で読み直す。
 //!
-//! 「どんな $f$ でも」の主張なので、偽になる $f$ が 1 つあれば偽。上の行に $f$ の条件があるときは、その条件も同じ $f$ で真と分かったものだけを使う
+//! 偽になる $f$ が 1 つあれば「どんな $f$ でも成り立つ等式」ではない。$f$ を決める方程式とも読めるので、偽とは言わず、
+//! $\int_0^1f(x)\,dx=1$ のような行（`derivatives/any_function.rs`）と同じ「$f$ への条件」の文に、満たさない例を添える
 
 use super::{Asked, Found};
 use crate::equation::Space;
@@ -55,7 +56,7 @@ pub(super) fn refuted(asked: &Asked, err: &str, params: &Params, space: &Space) 
     let found = BODIES.iter().find_map(|body| {
         let src = format!("{f}(x)={body}\n{}", asked.above.join("\n"));
         let said = kind(&src, row, params, space)?;
-        said.starts_with("成り立たない（偽）").then(|| Found { kind: format!("成り立たない（偽）。反例: {f}(x) = {}", body.replace("^(2)", "²").replace("e^(x)", "eˣ")), used: Vec::new() })
+        said.starts_with("成り立たない（偽）").then(|| Found { kind: format!("{f} への条件です。どんな {f} でも成り立つ等式ではなく、この等式を満たす {f} だけで成り立ちます（満たさない例: {f}(x) = {}）", body.replace("^(2)", "²").replace("e^(x)", "eˣ")), used: Vec::new() })
     });
     restored(asked, params);
     found

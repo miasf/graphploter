@@ -10,7 +10,7 @@
 //! | 陰関数・不等式の領域の図になる行で、上の行が同じ座標の条件のもの | 図はそのまま、注に偽と反例 | [`points`] |
 //! | $y=x^3$・$xy=1$ の下の $\frac{dy}{dx}=2x^2$ | 図はそのまま、注に解かどうかと反例 | [`slopes`] |
 //! | 決めた関数の微分方程式・合成・加法定理の形の書き間違い | 図はそのまま、注に「恒等式としては偽」 | [`identities`] |
-//! | 決めていない $f$ の公式 $\lim\frac2n\sum f(\frac kn)=\int_0^1f$ | 偽。反例の $f$ | [`instances`] |
+//! | 決めていない $f$ の公式 $\lim\frac2n\sum f(\frac kn)=\int_0^1f$ | $f$ への条件と、満たさない例 | [`instances`] |
 //!
 //! - 反例は、条件を全部満たし、両辺の値がある点だけ。数値で大きく外れたときだけ偽と言う（真とは言わない）
 //! - 読めない行が同じ文字の条件にあれば、何も言わない
@@ -64,7 +64,7 @@ pub(crate) fn early(asked: Option<&Asked>, params: &Params) -> Option<Result<Plo
     if !heavy && !asked.row.contains("@int(") {
         return None;
     }
-    inside(|| if heavy { points::refuted(asked, params) } else { points::whole_numbers(&asked.row, params) }).map(answer)
+    inside(|| if heavy { points::refuted(asked, params, false) } else { points::whole_numbers(&asked.row, params) }).map(|f| answer(f, params))
 }
 
 /// 所属の否定 $A\notin\mathbb R^{2\times2}$ が読めないとき、所属の文が真なら偽
@@ -108,19 +108,20 @@ pub(crate) fn settled(read: Result<Plot, String>, asked: Option<Asked>, params: 
         // 誤りの行
         let err = read.as_ref().err().map(String::as_str).unwrap_or_default();
         if asked.row.contains('∉') {
-            return inside(|| negated(&asked, params, space)).map_or(read, answer);
+            return inside(|| negated(&asked, params, space)).map_or(read, |f| answer(f, params));
         }
         if !letters_missing(err) {
             return read;
         }
-        let found = inside(|| points::refuted(&asked, params).or_else(|| instances::refuted(&asked, err, params, space)));
-        return found.map_or(read, answer);
+        let found = inside(|| points::refuted(&asked, params, false).or_else(|| instances::refuted(&asked, err, params, space)));
+        return found.map_or(read, |f| answer(f, params));
     };
     if kind.contains("決められません") {
-        return match inside(|| points::refuted(&asked, params)) {
+        let every = crate::expand::noted(&|n| n.contains("∀ が省かれていると読みました"));
+        return match inside(|| points::refuted(&asked, params, every)) {
             Some(found) => {
                 crate::expand::clear_notes();
-                answer(found)
+                answer(found, params)
             }
             None => read,
         };
@@ -138,9 +139,15 @@ pub(crate) fn settled(read: Result<Plot, String>, asked: Option<Asked>, params: 
     read
 }
 
-fn answer(found: Found) -> Result<Plot, String> {
+fn answer(found: Found, params: &Params) -> Result<Plot, String> {
     crate::expand::note_params(&found.used);
-    crate::expand::set_kind(found.kind);
+    // スライダーの今の値での答えであることを、ほかの段（`judge::report`）と同じ書き方で断る
+    let when: Vec<String> = found.used.iter().filter_map(|n| params.get(n).map(|v| format!("{} = {}", crate::expand::screen_name(n), v.re))).collect();
+    let when = if when.is_empty() { String::new() } else { format!("（{} のとき）", when.join("、")) };
+    crate::expand::set_kind(match found.kind.strip_prefix("成り立たない（偽）") {
+        Some(rest) => format!("成り立たない（偽）{when}{rest}"),
+        None => format!("{}{when}", found.kind),
+    });
     Ok(Plot::Multi(Vec::new()))
 }
 

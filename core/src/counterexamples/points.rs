@@ -60,6 +60,17 @@ fn angles(e: &Expr, out: &mut Vec<String>) {
     out.append(&mut found.into_inner());
 }
 
+/// 整数のための関数（余り・最大公約数）のある式か
+fn whole(e: &Expr) -> bool {
+    use crate::functions::Func;
+    let hit = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Call(Func::Mod | Func::Gcd | Func::Lcm, _)));
+        None
+    });
+    hit.get()
+}
+
 /// 文の中の、関係の式の全部
 fn each(f: &Formula, on: &mut dyn FnMut(&Expr)) -> bool {
     match f {
@@ -390,11 +401,24 @@ fn problem<'a>(asked: &Asked, params: &'a Params) -> Option<Problem<'a>> {
     if names.iter().any(|n| n == "d") && crate::generic::Scan::new(row).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!((s.tok(k), s.tok(k + 1)), (Some(crate::parser::Tok::Var(d)), Some(crate::parser::Tok::Var(_))) if d == "d"))) {
         return None;
     }
+    // 大文字の角 A, B, C は、三角形の角（和が π）のつもりかもしれない。∀ で範囲を書いたときだけ読む
+    if names.iter().any(|n| n.starts_with(|c: char| c.is_ascii_uppercase()) && !bound.contains(n)) {
+        return None;
+    }
+    // 2 度宣言した文字（n∈ℤ と n∈(0,3)）は、両方を守れないので読まない
+    if names.iter().any(|n| rooms.iter().filter(|r| r.0 == *n).count() > 1) {
+        return None;
+    }
+    // 合同式・最大公約数の文字は整数
+    let mut counted = false;
+    for f in given.iter().chain(std::iter::once(&shape)) {
+        each(f, &mut |e| counted |= whole(e));
+    }
     let rooms = names
         .iter()
         .map(|n| match rooms.iter().rev().find(|r| r.0 == *n) {
             Some((_, r)) => r.clone(),
-            None if matches!(n.as_str(), "n" | "m" | "k") => Room::Whole(1.0),
+            None if counted || matches!(n.as_str(), "n" | "m" | "k") => Room::Whole(1.0),
             None if angled.contains(n) && !axis(n) => Room::Angle,
             None => Room::Real,
         })
@@ -607,8 +631,8 @@ fn free(e: &Expr, params: &Params) -> Vec<String> {
     v
 }
 
-/// 誤り・「決められません」の行
-pub(super) fn refuted(asked: &Asked, params: &Params) -> Option<Found> {
+/// 誤り・「決められません」の行。`every`: 前の段が、もう「どの値でも」の主張と読んだか
+pub(super) fn refuted(asked: &Asked, params: &Params, every: bool) -> Option<Found> {
     let q = problem(asked, params)?;
     let conditioned = !q.rows.is_empty() || q.related;
     // a≠b・a>b だけの行は、次の条件
@@ -641,6 +665,11 @@ pub(super) fn refuted(asked: &Asked, params: &Params) -> Option<Found> {
             return None;
         }
     }
+    // θ>0 の下の sin θ=1/2・a>0 の下の a²=b は、文字を求める方程式か次の条件。等式の条件で文字がつながっているときだけ主張と読む
+    let joined = q.related || q.rows.iter().any(|f| matches!(f, Formula::Chain(c) if c.rels.contains(&Rel::Eq)));
+    if equation.is_some() && !q.bound && !joined && !every && !function() {
+        return None;
+    }
     let (points, alone) = q.points();
     let seen: Vec<(&Vec<f64>, bool)> = points.iter().filter_map(|p| Some((p, q.claim.holds(&q.values, p)?))).collect();
     // 分かりやすい値の反例を先に
@@ -650,7 +679,7 @@ pub(super) fn refuted(asked: &Asked, params: &Params) -> Option<Found> {
     let used = q.used.clone();
     if let (Some((l, r, _)), false) = (equation, q.bound) {
         // 名前を決める形・片側が数だけの等式は、次の条件かもしれない
-        let naming = matches!(l, Expr::Var(v) if !r.uses_var(v)) || free(l, params).is_empty() || free(r, params).is_empty();
+        let naming = matches!(l, Expr::Var(v) if !r.uses_var(v)) || matches!(r, Expr::Var(v) if !l.uses_var(v)) || free(l, params).is_empty() || free(r, params).is_empty();
         // 上の行に出てこない文字を決める行
         let fresh = matches!(l, Expr::Var(v) if !asked.above.iter().any(|a| crate::generic::uses(a, v)));
         if fresh {
@@ -703,6 +732,23 @@ fn polynomial(e: &Expr) -> bool {
     }
 }
 
+/// 指数・対数・三角関数などのある式か（根号・分数だけの式は、そうでない）
+fn transcendental(e: &Expr) -> bool {
+    use crate::functions::Func;
+    let hit = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        let own = match x {
+            Expr::Call(f, _) => !matches!(f, Func::Sqrt | Func::Abs),
+            Expr::Bin(BinOp::Pow, _, n) => !free(n, &Params::new()).is_empty(),
+            Expr::Op { op, .. } => op == "logbase",
+            _ => false,
+        };
+        hit.set(hit.get() || own);
+        None
+    });
+    hit.get()
+}
+
 /// 図になる行の注。スライダーのある式は、動かすたびに注が変わるので書かない
 pub(super) fn note(asked: &Asked, params: &Params) -> Option<String> {
     if asked.row.contains(['@', '⇒', '⇔', '∧', '∨', '¬', '\'', ',']) && !asked.row.contains("@logbase") || asked.above.is_empty() {
@@ -735,11 +781,17 @@ pub(super) fn note(asked: &Asked, params: &Params) -> Option<String> {
         let bad = seen.first()?.0;
         return Some(format!("上の行の条件を満たす所では、成り立たない（偽）。反例: {}{}", q.place(bad), q.sides(bad)));
     }
-    // 不等式: 文字の範囲だけを条件にした、多項式でない大小の文
+    // 不等式: 文字の範囲だけを条件にした、片側が多項式で、もう片側がそうでない大小の文 $e^x>1+x$・$x+y\ge2\sqrt{xy}$。
+    // $\ln x<1$・$\sin x>\cos x$・$\sqrt x>x-2$ は、解く不等式のことが多いので、何も言わない
     let range = |f: &Formula| sides(f).is_some_and(|(l, r, rel)| rel != Rel::Eq && (single(l) && free(r, params).is_empty() || single(r) && free(l, params).is_empty())) || matches!(f, Formula::Ne(..)) || matches!(f, Formula::Chain(c) if c.rels.len() == 2 && !c.rels.contains(&Rel::Eq) && single(&c.exprs[1]));
     let (a, b) = (free(l, params), free(r, params));
     let whole = q.values.names.len() == 1 || a == b && a == q.values.names;
-    if !q.rows.iter().all(range) || polynomial(l) && polynomial(r) || !whole {
+    let other = match (polynomial(l) && !a.is_empty(), polynomial(r) && !b.is_empty()) {
+        (true, false) => r,
+        (false, true) => l,
+        _ => return None,
+    };
+    if !q.rows.iter().all(range) || !whole || a != b || a.len() == 1 && !transcendental(other) {
         return None;
     }
     let (points, _) = q.points();

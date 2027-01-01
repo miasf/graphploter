@@ -67,6 +67,8 @@ fn counterexamples_are_written_out() {
     for (text, want) in [
         ("x+y=5 ; xy=6 ; x^(2)+y^(2)=12", "左辺 13・右辺 12"),
         ("a=b ; a^(2)+b<=2ab", "反例: b = "),
+        ("$k=3 ; {alpha} + {beta} =k ; {alpha} {beta} =1 ; {alpha} > {beta} ; {alpha} - {beta} = sqrt(6)", "成り立たない（偽）（k = 3 のとき）。上の行の条件を満たす値での反例: "),
+        ("@lim(n,∞) ((2)/(n)) @sum(k,0,n-1) f(((k)/(n)))= @int(x,0,1)(f(x))", "満たさない例: f(x) = x+1"),
         ("y=x^(3) ; @diff(x) y =2x^(2)", "x = 1 で 左 − 右 = 1"),
         ("x^(2)+y^(2)=1 ; @diff(x) y =((x)/(y))", "上の行 x^2+y^2=1 で決まる y は、この方程式の解ではありません"),
     ] {
@@ -78,7 +80,7 @@ fn counterexamples_are_written_out() {
 /// 図になる行は、注を足しても図のまま
 #[test]
 fn the_picture_stays() {
-    for (text, head) in [("x+y=5 ; xy=6 ; x^(2)+y^(2)=12", "陰関数"), ("x>0 ; x+((1)/(x))>=3", "不等式の領域"), ("xy=1 ; @diff(x) y =((y)/(x))", "常微分方程式の解曲線")] {
+    for (text, head) in [("x+y=5 ; xy=6 ; x^(2)+y^(2)=12", "陰関数"), ("x>0 ; e^(x)>2+x+((x^(2))/(2))", "不等式の領域"), ("xy=1 ; @diff(x) y =((y)/(x))", "常微分方程式の解曲線")] {
         let got = answer(text);
         assert!(got[1].starts_with(head) && got[1].contains('偽') || got[1].contains("解ではありません"), "{text}: {got:?}");
     }

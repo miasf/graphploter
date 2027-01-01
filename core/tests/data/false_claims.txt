@@ -72,3 +72,14 @@ A= ⟦1,2;3,4⟧ ; A∉ℝ^(2×2)
 @forall(n∈ℤ) n≠0⇒ @int(x,0,pi)(e^(inx)) =0
 @forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(p∈(0,1)) (a+b)^(p)<=a^(p)+b^(p)
 @forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(p∈(0,2)) (a+b)^(p)<=a^(p)+b^(p)
+x>0 ; y>0 ; x+y>=2 sqrt(xy)
+x>0 ; y>0 ; x+y>=3 sqrt(xy)
+x>0 ; ln x<1
+x>0 ; sin x> cos x
+x>0 ; ln x<=x-1
+x>0 ; ln x<=x-2
+theta >0 ; sin theta =((1)/(2))
+a>0 ; a^(2)=b
+@forall(x) @forall(y) x^(4)-y^(4)=1⇒xy<=((1)/(sqrt(2)))
+n>=2 ; ceil( @logbase(2) n)= floor( @logbase(2) (n-1))+1
+n>=2 ; ceil( @logbase(2) n)= floor( @logbase(2) (n-1))+2

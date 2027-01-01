@@ -46,7 +46,7 @@
 44	大小	x>0 ;; e^x>1+x+\frac{x^2}2	真	級数の残りが正
 45	大小	x>0 ;; e^x>2+x+\frac{x^2}2	偽	x = 1
 46	大小	x>0 ;; x+\frac1x\ge2	真	相加相乗
-47	大小	x>0 ;; x+\frac1x\ge3	偽	x = 1
+47	大小	x>0 ;; x+\frac1x\ge3	中	解く不等式かもしれない（図のまま）
 48	大小	a=b ;; a^2+b^2\le2ab	真	等号
 49	大小	a=b ;; a^2+b\le2ab	偽	a = b = 1/2
 50	大小	x\ge0 ;; y\ge0 ;; x+y\le4 ;; 2x+y\le6	中	領域の条件
@@ -63,8 +63,8 @@
 61	決めた関数	f(x)=e^{2x}\sin x ;; f''(x)-4f'(x)+5f(x)=0	真	特性方程式の解 2±i
 62	決めた関数	f(x)=e^{2x}\sin x ;; f''(x)+4f'(x)+5f(x)=0	偽	符号
 63	区分求積	\lim_{n\to\infty}\frac1n\sum_{k=0}^{n-1}f\left(\frac kn\right)=\int_0^1f(x)\,dx	真	定義
-64	区分求積	\lim_{n\to\infty}\frac2n\sum_{k=0}^{n-1}f\left(\frac kn\right)=\int_0^1f(x)\,dx	偽	2 倍
-65	区分求積	\lim_{n\to\infty}\frac1n\sum_{k=1}^{n}g\left(\frac kn\right)=\int_0^2g(x)\,dx	偽	範囲
+64	区分求積	\lim_{n\to\infty}\frac2n\sum_{k=0}^{n-1}f\left(\frac kn\right)=\int_0^1f(x)\,dx	中	2 倍。f への条件として、満たさない例を言う
+65	区分求積	\lim_{n\to\infty}\frac1n\sum_{k=1}^{n}g\left(\frac kn\right)=\int_0^2g(x)\,dx	中	範囲。g への条件として、満たさない例を言う
 66	行列	A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; D=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; L=D-A ;; L=\begin{pmatrix}1&-1\\-2&1\end{pmatrix}	偽	(2,1) 成分
 67	行列	L=D-A ;; A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; D=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; L=\begin{pmatrix}1&-1\\-2&1\end{pmatrix}	偽	行の順を変えた形
 68	行列	L=D-A ;; A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; D=\begin{pmatrix}1&0\\0&1\end{pmatrix} ;; L=\begin{pmatrix}1&-1\\-1&1\end{pmatrix}	真	差
@@ -74,3 +74,14 @@
 72	どの値でも	\forall n\in\mathbb Z\ (n\ne0\Rightarrow\int_0^{\pi}e^{inx}dx=0)	偽	n = 1 で 2i
 73	どの値でも	\forall a\in(0,\infty)\ \forall b\in(0,\infty)\ \forall p\in(0,1)\ (a+b)^p\le a^p+b^p	真	劣加法性
 74	どの値でも	\forall a\in(0,\infty)\ \forall b\in(0,\infty)\ \forall p\in(0,2)\ (a+b)^p\le a^p+b^p	偽	p = 3/2
+75	大小	x>0 ;; y>0 ;; x+y\ge2\sqrt{xy}	真	相加相乗
+76	大小	x>0 ;; y>0 ;; x+y\ge3\sqrt{xy}	偽	x = y
+77	大小	x>0 ;; \ln x<1	中	解く不等式
+78	大小	x>0 ;; \sin x>\cos x	中	解く不等式
+79	大小	x>0 ;; \ln x\le x-1	真	接線
+80	大小	x>0 ;; \ln x\le x-2	偽	x = 1
+81	方程式	\theta>0 ;; \sin\theta=\frac12	誤り	θ を求める方程式
+82	方程式	a>0 ;; a^2=b	誤り	次の条件
+83	どの値でも	\forall x\ \forall y\ (x^4-y^4=1\Rightarrow xy\le\frac1{\sqrt2})	偽	y = 2
+84	代入	n\ge2 ;; \lceil\log_2n\rceil=\lfloor\log_2(n-1)\rfloor+1	真	2 のべきで区切る
+85	代入	n\ge2 ;; \lceil\log_2n\rceil=\lfloor\log_2(n-1)\rfloor+2	偽	n = 2
