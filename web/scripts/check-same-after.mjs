@@ -1,10 +1,10 @@
 // 保存して開き直す・元に戻す・並べ替え・複製・非表示・2D と 3D・スライダーの後も、行の答えと図と設定が前と同じかを、Chromium の本物の画面で確かめる。
 //
 //   node --experimental-strip-types --no-warnings scripts/check-same-after.mjs --base http://localhost:5191
-//        [--list 組の表.tsv] [--make 組の数] [--write 選んだ組を書く所] [--part 1/4] [--only 名前の一部] [--ops 操作,…] [--jobs 4] [--out 報告.json] [--verbose] [--times] [--reload]
+//        [--list 組の表.tsv] [--make 組の数] [--write 選んだ組を書く所] [--part 1/4] [--only 名前の一部] [--ops 操作,…] [--jobs 5] [--out 報告.json] [--verbose] [--times] [--reload]
 //
 // --base の代わりに --dist 組み立てた所（NODE_ENV=development npx vite build --mode development --outDir 組み立てた所）なら、開発サーバーは要らない。
-// 組は、既定では scripts/same-after.tsv の 60 組（2 分以内）。--make 300 は、サンプル 300 個と core/tests/data の複数の行の組 300 個を等間隔に選ぶ（1 時間ほど）。
+// 組は、既定では scripts/same-after.tsv の 60 組（4 個の CPU で 118 秒。--dist のとき）。--make 300 は、サンプル 300 個と core/tests/data の複数の行の組 300 個を等間隔に選び、本当にページを読み込み直す（1 時間ほど）。
 // 開発サーバー（vite。window.__check がある）は別に立てておく。画面の無い所でも動く（画面なしの Chromium で流す）。
 //
 // 見る所は 3 段に分ける:
@@ -37,7 +37,7 @@ const server = dist && createServer((req, res) => {
 })
 if (server) await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const base = server ? `http://127.0.0.1:${server.address().port}` : opt('--base', 'http://localhost:5191')
-const jobs = Number(opt('--jobs', 4))
+const jobs = Number(opt('--jobs', 5))
 const only = opt('--only', '')
 const ops = opt('--ops', '').split(',').filter(Boolean)
 const reloads = args.includes('--make') || args.includes('--reload')
