@@ -1,0 +1,138 @@
+# 答えの表（core/tests/data/）の行を全部、今の版と前の版で流し、違いだけを出す。手で動かす（今ある検査 test.yml・deploy.yml はそのまま）。
+# 使い方: Actions の画面か gh workflow run rows.yml --ref <ブランチ> -f base=<比べる版> -f parts=5。結果は、実行のまとめと、rows-report の report.md。
+# 手元で流すとき・出るものの見方は core/scripts/rows/README.md
+name: 答えの表を前の版と比べる
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 比べる前の版（空なら、既定の枝と分かれた所）
+        default: ''
+      parts:
+        description: 行を流す台数
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      parts: ${{ steps.list.outputs.parts }}
+    steps:
+      - id: list
+        env:
+          PARTS: ${{ inputs.parts }}
+        run: |
+          [[ "$PARTS" =~ ^[1-9][0-9]?$ ]] || { echo "台数は 1〜99: $PARTS"; exit 1; }
+          echo "parts=[$(seq -s, 1 "$PARTS")]" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [now, old]
+    env:
+      # 本体の組み立てのメモリを抑える（test.yml と同じ）
+      CARGO_PROFILE_FASTTEST_LTO: 'off'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rust を用意
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Node.js を用意
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 予備のメモリ（スワップ）を足す
+        run: |
+          sudo fallocate -l 12G /swap-build || sudo dd if=/dev/zero of=/swap-build bs=1M count=12288
+          sudo chmod 600 /swap-build
+          sudo mkswap /swap-build
+          sudo swapon /swap-build
+
+      - name: 組み立てて、行の表を作る
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          base=()
+          if [ -n "$BASE" ]; then
+            # 枝の名前なら origin の枝、番号ならそのまま
+            git rev-parse --verify --quiet "origin/$BASE^{commit}" > /dev/null && BASE="origin/$BASE"
+            base=(--base "$BASE")
+          fi
+          node core/scripts/rows/run.mjs --prepare bins --side ${{ matrix.side }} "${base[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rows-bin-${{ matrix.side }}
+          path: bins/
+          retention-days: 3
+
+  run:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rows-bin-*
+          path: bins
+          merge-multiple: true
+
+      - name: 受け持ちの行を、両方の版で流す
+        env:
+          PARTS: ${{ inputs.parts }}
+        run: node core/scripts/rows/run.mjs --bins bins --part "${{ matrix.part }}/$PARTS"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rows-out-${{ matrix.part }}
+          path: bins/*-${{ matrix.part }}.out
+          retention-days: 7
+
+  report:
+    needs: run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rows-*
+          path: all
+          merge-multiple: true
+
+      - name: 違いと、いちばん遅い 30 行
+        # 悪くなった行・流れていない行があれば失敗にする
+        run: node core/scripts/rows/compare.mjs --now all/now-*.out --old all/old-*.out --want all/now.tsv.want --report report.md
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rows-report
+          path: report.md
