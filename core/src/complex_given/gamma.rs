@@ -390,7 +390,7 @@ fn meromorphic(e: &Expr, z: &str) -> bool {
 }
 
 /// 文の中の名前 `from` を `to` に
-pub(super) fn renamed(source: &str, from: &str, to: &str) -> Option<String> {
+pub(crate) fn renamed(source: &str, from: &str, to: &str) -> Option<String> {
     let s = crate::generic::Scan::new(source)?;
     let mut out = String::new();
     for k in 0..s.len_tokens() {

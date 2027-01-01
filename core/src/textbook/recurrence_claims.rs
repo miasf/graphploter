@@ -990,6 +990,10 @@ fn closed(page: &mut Page, at: &Expr, r: &Expr, open: &[String]) -> Option<Verdi
     if page.sheet.params.contains_key(v) {
         return None;
     }
+    // $a_k=2^{n-1}$: 右辺の n は、左辺の番号 k と別の文字
+    if *v != n && r.uses_var(&n) {
+        return None;
+    }
     let back: Option<Vec<i64>> = steps.iter().map(|s| if let Step::Back(j) = s { Some(*j) } else { None }).collect();
     let samples: Vec<Rat> = [(1, 2), (2, 3), (3, 1), (5, 2), (4, 3), (7, 5), (6, 1), (5, 4)].iter().map(|(a, b)| Rat::from(*a) / Rat::from(*b)).collect();
     let told = |put: &BTreeMap<String, Rat>| put.iter().filter(|(k, _)| open.contains(k)).map(|(k, v)| format!("{} = {v}、", crate::expand::screen_name(k))).collect::<String>();

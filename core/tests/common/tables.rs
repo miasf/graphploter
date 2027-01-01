@@ -105,7 +105,7 @@ pub fn all() -> Vec<Entry> {
         let Some((stem, kind)) = n.rsplit_once('.') else { continue };
         let converted = format!("{stem}.txt");
         // 絵のビット・シェーダーの文の表と、隣に .txt のある LaTeX の表は読まない
-        if !matches!(kind, "tsv" | "txt") || ["k0_bits", "glsl_real_snapshot"].contains(&stem) || kind == "tsv" && names.contains(&converted) {
+        if !matches!(kind, "tsv" | "txt") || ["k0_bits", "glsl_real_snapshot", "recheck_readings"].contains(&stem) || kind == "tsv" && names.contains(&converted) {
             continue;
         }
         let partner = format!("{stem}.tsv");

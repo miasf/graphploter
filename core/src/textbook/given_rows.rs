@@ -28,7 +28,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     }
     // スライダーの行 k=2 は、上の行と合わなくても、値を決める行
     let slider = !t.starts_with("{vec_") && t.split_once('=').is_some_and(|(h, v)| v.trim().parse::<f64>().is_ok() && crate::generic::Scan::new(h).is_some_and(|s| s.len_tokens() == 1));
-    if contents(t) || slider {
+    if contents(t) && !redefined(t, sheet) || slider {
         return Ok(None);
     }
     Ok(sets::told(t, sheet).or_else(|| grids::told(t, sheet)).or_else(|| super::chance::first(t, sheet)))
@@ -39,9 +39,15 @@ fn contents(t: &str) -> bool {
     sets::listed(t).is_some() || grids::known(t)
 }
 
+/// 上の行 $L=D-A$ で、もう決めた名前か
+fn redefined(t: &str, sheet: &Sheet) -> bool {
+    let Some(name) = crate::generic::left_name(t) else { return false };
+    above(t, sheet).iter().any(|l| crate::generic::left_name(l).as_ref() == Some(&name) && !contents(l))
+}
+
 /// 中身を書いた行は、決める行のまま、上の行から出るかを注に書く
 pub(super) fn defining(t: &str, sheet: &Sheet, notes: &mut Vec<String>) {
-    if !contents(t) {
+    if !contents(t) || redefined(t, sheet) {
         return;
     }
     if let Some(a) = sets::told(t, sheet).or_else(|| grids::told(t, sheet)).and_then(|out| crate::derivatives::answered(&out)) {

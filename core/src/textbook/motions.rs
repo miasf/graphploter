@@ -1308,6 +1308,7 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             match found {
                 Zero::Always(_) => {}
                 Zero::Never(p, d) => {
+                    let (p, d) = if conditioned > 0 { crate::case_check::within(&conditions, p, d, &plain, &|n| shown(&ring, n)) } else { (p, d) };
                     broken.get_or_insert_with(|| {
                         let at = p.iter().map(|(n, v)| format!("{} = {}", shown(&ring, n), crate::exact::plain::text(v).unwrap_or_else(|| "…".into()))).collect::<Vec<_>>().join("、");
                         format!("{}左 − 右 = {}", if at.is_empty() { String::new() } else { format!("{at} のとき ") }, crate::critical::num_text(d))

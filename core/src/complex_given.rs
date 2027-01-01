@@ -35,7 +35,7 @@ mod bounds;
 pub(crate) mod bare_partials;
 pub(crate) mod functions;
 pub(crate) mod cross_ratio;
-mod gamma;
+pub(crate) mod gamma;
 pub(crate) mod operators;
 mod points;
 mod quantified;
@@ -806,6 +806,8 @@ fn said(ask: &Ask, before: Before, found: Found) -> (String, Option<bool>) {
     let defined = ask.rows > 0;
     match found {
         Found::True(how) => {
+            // 極形式の r・ρ のように、正の数と読んだ文字は、そう書く（$|re^{i\theta}|=r$ は、負の r では成り立たない）
+            let list = ask.letters.iter().map(|l| format!("{}{}", crate::expand::screen_name(&l.name), if l.kind == Kind::Positive { " > 0" } else { "" })).collect::<Vec<_>>().join("、");
             let whom = match (list.is_empty(), conditioned) {
                 (true, _) => String::new(),
                 (_, true) => format!("。{given}を満たし、両辺が決まるどの {list} でも"),

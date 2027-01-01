@@ -566,6 +566,7 @@ pub(crate) fn line_only(note: &str) -> bool {
 
 /// 行の種類の文・注を文字に戻す。目印を計算した値が出ていれば、その誤り
 pub(crate) fn text(t: String) -> String {
+    let t = crate::own_constants::shown(t);
     if !any() {
         return t;
     }

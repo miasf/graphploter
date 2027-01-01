@@ -16,6 +16,8 @@
 //!
 //! 条件を満たす値によって変わるときは、整数の小さい組で反例を探し、見つからなければ答えない
 
+mod defining;
+
 use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -582,6 +584,7 @@ pub(crate) fn polar_list(t: &str, lines: &[String]) -> bool {
 }
 
 /// 結論と、そのときの条件の行
+#[derive(Clone)]
 struct Case {
     given: Vec<Row>,
     goal: Row,
@@ -700,6 +703,13 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if letters.iter().filter(|n| !n.starts_with("vec_")).any(|n| whole(n).len() < n.len() && (crate::expand::is_defined(&whole(n)) || sheet.lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(&whole(n))))) {
         return None;
     }
+    // cos β と sin β の 2 行で角を決める組は、主張でない
+    if let ([case], false) = (cases.as_slice(), arrow_sign || unread) {
+        if let Some(n) = defining::angle(case, &letters) {
+            let n = crate::views::choice::greek(&n);
+            return Some(answer(Answer { kind: format!("角 {n} を決める条件です（上の行の cos {n}・sin {n} の値と合わせて、{n} は 2π の整数倍を除いて 1 つに決まります）"), latex: String::new() }));
+        }
+    }
     let verdicts: Vec<Verdict> = cases.iter().map(|c| decided(c, &letters)).collect::<Option<Vec<_>>>()?;
     // $|a|=|b|=|c|=1,\ a+b+c=0$・$\omega^3=1,\ \omega\ne1$ の文字は複素数。実数で「成り立たない」「満たす値がない」と言わない
     let sized = t.contains("abs(") || sheet.lines[..end].iter().any(|l| l.contains("abs("));
@@ -729,7 +739,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 条件で値の決まる文字だけの文
     let none = letters.iter().all(defined);
     let free = letters.iter().filter(|n| !defined(n)).map(|n| crate::views::choice::greek(n.trim_start_matches("vec_"))).collect::<Vec<_>>().join("、");
-    let kind = if let Some(Verdict::Broken(at)) = verdicts.iter().find(|v| matches!(v, Verdict::Broken(_))) {
+    let root = || if let ([case], false) = (cases.as_slice(), arrow_sign) { defining::root(case, &letters) } else { None };
+    let kind = if let Some(n) = verdicts.iter().any(|v| matches!(v, Verdict::Broken(_))).then(root).flatten() {
+        let n = crate::views::choice::greek(&n);
+        format!("{n} ≧ 0 のとき成り立つ（真）。{count}{n} が 0 以上のどの値でも等しくなります（根号の値は 0 以上なので、{n} が負の数なら符号が違います）")
+    } else if let Some(Verdict::Broken(at)) = verdicts.iter().find(|v| matches!(v, Verdict::Broken(_))) {
         // 上に行の無い $\lvert\vec a\rvert=2$ は、下の行の条件のつもりのことが多い
         let number = |e: &Expr| {
             let mut v = Vec::new();

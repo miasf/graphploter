@@ -13,7 +13,7 @@ const here = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const DATA = 'core/tests/data'
 
 /** 行の表でないもの（数値の参照値・GLSL の控え） */
-const NOT_ROWS = new Set(['glsl_real_snapshot.txt', 'k0_bits.txt'])
+const NOT_ROWS = new Set(['glsl_real_snapshot.txt', 'k0_bits.txt', 'recheck_readings.txt'])
 
 // 読み方（表を読む core のテストと同じ）。Sheet: 一覧に自分の行も入れ、範囲 ±10。Sets: 自分の行を入れず ±5
 const SHEET = 'line all view=10'
@@ -80,6 +80,7 @@ const TABLES = {
   'qa_random_seeds.tsv': grouped(WIDE),
   'sample_facts.tsv': plain(SETS),
   'step_conflicts.tsv': plain(SHEET),
+  'rechecked.tsv': plain(SHEET),
   'sample_facts_sets.tsv': plain(SETS),
   'sample_facts_ways.tsv': plain(SETS),
   'set_pairs_rest.tsv': (c) => [{ want: /^[真偽]$/.test(c[2]) ? c[2] : `文${c[2]}`, rows: semi(c[3]), given: named, how: c[1] === '新' ? SETS : 'view=5' }],
