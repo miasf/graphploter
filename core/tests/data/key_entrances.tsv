@@ -311,3 +311,6 @@
 309	数論/Z(G)	K=\left(\mathbb{R},+\right);;K\text{ は巡回群}	偽	1 つの元の整数倍で全部は作れない
 310	数論/Z(G)	K=\left(\mathbb{Z},+\right);;K\text{ は巡回群}	真	1 が生成する
 311	論理・定義/収束	b_n=-n^{2};;b_n\text{ は上に有界}	真	−1 以下
+312	論理・定義/微分可能	f\left(x\right)=x^{2};;f\text{ は微分可能}\Rightarrow f\text{ は連続}	真	どちらの文も真
+313	論理・定義/微分可能	f\left(x\right)=x^{2};;f\text{ は微分可能}\Rightarrow f\text{ は定数}	偽	微分可能だが定数でない
+314	数論/Z(G)	G=S_3;;G\text{ は群}\Rightarrow G\text{ はアーベル群}	偽	(1 2)(2 3) ≠ (2 3)(1 2)

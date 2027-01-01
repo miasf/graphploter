@@ -14,7 +14,25 @@ use super::*;
 use crate::functions::Func;
 use crate::parser::BinOp;
 
+/// 決まった真偽。⇒・∀ の中の文なら、いつも真（偽）の式にして、ほかの部分は今までの道が調べる（理由は注に）
+fn told(sheet: &mut Sheet, truth: bool, why: &str) -> Text {
+    if sheet.whole {
+        return sheet.verdict(truth, why).map(Some);
+    }
+    sheet.note(why);
+    Ok(Some(if truth { "0=0" } else { "0=1" }.into()))
+}
+
+/// 決められないとき: 1 行がその文だけなら、そう言う。ほかの文とつないだ行は、今までの道に任せる
+fn undecided(sheet: &Sheet, why: String) -> Text {
+    if sheet.whole { Err(why) } else { Ok(None) }
+}
+
 pub(super) fn read(sheet: &mut Sheet, s: &Said) -> Text {
+    // 「A は有限集合 ⇒ B は有限集合」を、1 つの文と取り違えない
+    if s.subject.contains(['⇒', '⇔', '∧', '∨', '¬', 'は', 'が']) || s.subject.contains("@forall") || s.subject.contains("@exists") {
+        return Ok(None);
+    }
     for f in [sequences, functions, sizes, groups, rings] {
         if let Some(x) = f(sheet, s)? {
             return Ok(Some(x));
@@ -92,7 +110,7 @@ fn functions(sheet: &mut Sheet, s: &Said) -> Text {
                     0 => "値がいつも同じです".to_string(),
                     _ => format!("最高次の項は {degree} 次で、係数は{}です。{x} → ∞ と {x} → −∞ での値の向きから決まります", if up { "正" } else { "負" }),
                 };
-                return sheet.verdict(holds, &why).map(Some);
+                return told(sheet, holds, &why);
             }
         }
         let v = sheet.fresh(&["a", "b", "c", "d", "p", "q", "s", "t", "u", "v"], 2 * args.len() + 1, &[])?;
@@ -119,25 +137,25 @@ fn functions(sheet: &mut Sheet, s: &Said) -> Text {
     };
     let word = ["ℝで", "実数全体で", "実数の全体で", "すべての点で", "どの点でも"].iter().find_map(|h| said.strip_prefix(h)).unwrap_or(said);
     let ([x], true) = (args.as_slice(), is(word, &["微分可能", "微分可能な関数", "differentiable"])) else { return Ok(None) };
-    let undecided = || Err(format!("{shown} がどの点でも微分可能かは、この式の形ではまだ決められません。1 点で調べるには「{shown} は {x} = 1 で微分可能」のように書いてください"));
-    let Some(kinks) = expanded(&body).and_then(|e| smooth(&e, x)) else { return undecided() };
-    let mut told = Vec::new();
+    let why = format!("{shown} がどの点でも微分可能かは、この式の形ではまだ決められません。1 点で調べるには「{shown} は {x} = 1 で微分可能」のように書いてください");
+    let Some(kinks) = expanded(&body).and_then(|e| smooth(&e, x)) else { return undecided(sheet, why) };
+    let mut smoothed = Vec::new();
     for (at, c) in kinks {
         if range.is_some_and(|(lo, hi)| at <= lo || at >= hi) {
             continue;
         }
-        let Some((truth, why)) = crate::complex_rows::differentiable(&sheet.page, &name, &c) else { return undecided() };
+        let Some((truth, why)) = crate::complex_rows::differentiable(&sheet.page, &name, &c) else { return undecided(sheet, why) };
         if !truth {
-            return sheet.verdict(false, &format!("{x} = {c} で微分できません。{why}")).map(Some);
+            return told(sheet, false, &format!("{x} = {c} で微分できません。{why}"));
         }
-        told.push(c);
+        smoothed.push(c);
     }
-    let why = if told.is_empty() {
+    let why = if smoothed.is_empty() {
         "どの点でも微分できる関数の、和・差・積・合成です".to_string()
     } else {
-        format!("折れるかもしれない点 {x} = {} でも微分でき、ほかの点では、微分できる関数の和・差・積・合成です", told.join(", "))
+        format!("折れるかもしれない点 {x} = {} でも微分でき、ほかの点では、微分できる関数の和・差・積・合成です", smoothed.join(", "))
     };
-    sheet.verdict(true, &why).map(Some)
+    told(sheet, true, &why)
 }
 
 /// 零点の値と、式の中に書く形
@@ -295,13 +313,13 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
     };
     let set = name_of(subject).map_or_else(|| value.clone(), |n| crate::views::written(&n));
     let t = tight(&value);
-    let known = |truth: bool, why: &str, sheet: &Sheet| sheet.verdict(truth == finite, why).map(Some);
+    let known = |truth: bool, why: &str, sheet: &mut Sheet| told(sheet, truth == finite, why);
     match t.as_str() {
         "∅" => return known(true, "元が 1 つも無い集合です", sheet),
         "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ" => return known(false, "どの自然数 n についても、違う元が n 個より多くあります", sheet),
         _ => {}
     }
-    let undecided = || Err(format!("{} が有限集合かは、この書き方ではまだ決められません（整数の集合・区間・多項式の条件で決めた実数の集合なら答えます）", show(subject)));
+    let why = format!("{} が有限集合かは、この書き方ではまだ決められません（整数の集合・区間・多項式の条件で決めた実数の集合なら答えます）", show(subject));
     let interval = |t: &str| -> Option<(String, String)> {
         let inner = t.strip_prefix(['[', '('])?.strip_suffix([']', ')'])?;
         let v = split(inner, |c| c == ',');
@@ -310,7 +328,7 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
     // 端の順で決まる（[2,2] は 1 点・(3,1) は空）
     let between = |(lo, hi): (String, String), sheet: &mut Sheet| {
         if lo.contains('∞') || hi.contains('∞') {
-            return sheet.verdict(!finite, "限りなく続く区間です").map(Some);
+            return told(sheet, !finite, "限りなく続く区間です");
         }
         sheet.by("長さのある区間は無限集合、端が同じ区間は 1 点か空");
         let text = format!("({hi})<=({lo})");
@@ -330,12 +348,12 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
     if pieces.len() > 1 {
         let plain = |p: &str| interval(p).is_some_and(|(lo, hi)| !lo.contains('⦃') && !hi.contains('⦃')) || braced(p).is_some_and(|i| !i.contains(['∣', '…', '⋯']));
         if !pieces.iter().all(|p| plain(p)) {
-            return undecided();
+            return undecided(sheet, why);
         }
         sheet.by("区間と有限個の点の合併は、長さのある区間を含むとき無限集合");
         return contains(sheet, &[]).map(Some);
     }
-    let Some(inner) = braced(&value).map(str::trim) else { return if t.contains(['⦃', '∩', '∖']) { undecided() } else { Ok(None) } };
+    let Some(inner) = braced(&value).map(str::trim) else { return if t.contains(['⦃', '∩', '∖']) { undecided(sheet, why) } else { Ok(None) } };
     // 四元数・複素数の集合は、ほかの段（textbook/hypercomplex/logic.rs など）が答える
     if ["ℍ", "{vec_H}", "ℂ"].iter().any(|w| inner.contains(w)) {
         return Ok(None);
@@ -347,7 +365,7 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
         // 整数で番号を付けた像 ⦃2n∣n∈ℕ⦄: 元を数える
         let indexed = tight(cond);
         if !["∈ℕ", "∈ℤ"].iter().any(|w| indexed.ends_with(w)) || indexed.contains(['∧', ',']) {
-            return undecided();
+            return undecided(sheet, why);
         }
         sheet.by("違う元の個数が有限か");
         return Ok(Some(format!("abs({set}){}∞", if finite { "<" } else { "=" })));
@@ -364,7 +382,7 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
         return Ok(Some(if finite { text } else { format!("¬({text})") }));
     }
     if !polynomial_condition(cond, &v) {
-        return undecided();
+        return undecided(sheet, why);
     }
     sheet.by("多項式の条件で決まる数の集合は、長さのある区間を含むとき無限集合、含まないとき有限個の点");
     contains(sheet, &[&v]).map(Some)
@@ -401,14 +419,14 @@ fn groups(sheet: &mut Sheet, s: &Said) -> Text {
     let t = tight(&value);
     if finite_group(&t) {
         // 交換法則と生成元は、群の行の段（groups.rs）が調べる
-        return if commutative || cyclic { Ok(None) } else { sheet.verdict(true, "有限の群です").map(Some) };
+        return if commutative || cyclic { Ok(None) } else { told(sheet, true, "有限の群です") };
     }
     // 組 (台, 演算)。sheet.row は外側の括弧を外すので、名前の行はカンマの並びで届く
     let inner = t.strip_prefix('(').and_then(|x| x.strip_suffix(')')).unwrap_or(&t);
     let [set, sign] = split(inner, |c| c == ',')[..] else { return Ok(None) };
     let (set, sign) = (set.trim(), sign.trim());
     let product = matches!(sign, "×" | "*" | "·");
-    let say = |truth: bool, why: String, sheet: &Sheet| sheet.verdict(truth, &why).map(Some);
+    let say = |truth: bool, why: String, sheet: &mut Sheet| told(sheet, truth, &why);
     if let (Some(n), true) = (residues(set), sign == "+") {
         return say(true, format!("{n} で割った余りの足し算は群で、1 が生成します（交換法則も成り立ちます）"), sheet);
     }
@@ -460,18 +478,18 @@ fn rings(sheet: &mut Sheet, s: &Said) -> Text {
         _ => return Ok(None),
     };
     if residues(set).is_some() {
-        return sheet.verdict(true, "余りの和と積は、環の決まりと積の交換法則を満たします").map(Some);
+        return told(sheet, true, "余りの和と積は、環の決まりと積の交換法則を満たします");
     }
     if set == "ℕ" {
-        return sheet.verdict(false, "1 に足して 0 になる元がありません").map(Some);
+        return told(sheet, false, "1 に足して 0 になる元がありません");
     }
     let size = set.strip_prefix("M_").and_then(|r| r.split_once('(')).and_then(|(n, k)| Some((n.parse::<u32>().ok()?, k.strip_suffix(')')?)));
     match size {
         Some((n, "ℝ" | "ℂ" | "ℚ" | "ℤ")) if n > 0 => {
             if commutative && n > 1 {
-                return sheet.verdict(false, "E₁₂E₂₁ = E₁₁ と E₂₁E₁₂ = E₂₂ が違います").map(Some);
+                return told(sheet, false, "E₁₂E₂₁ = E₁₁ と E₂₁E₁₂ = E₂₂ が違います");
             }
-            sheet.verdict(true, "行列の和と積は、環の決まりを満たします").map(Some)
+            told(sheet, true, "行列の和と積は、環の決まりを満たします")
         }
         _ => Ok(None),
     }
