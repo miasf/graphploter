@@ -68,6 +68,11 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     }
     free.sort();
     free.dedup();
+    // $\det(2A)-2\det A=0$ の A は行列。数と読むと、中身の違う式が等しくなる（A∈ℝ と書いた行は数）
+    let inside = ["@det", "@tr", "@rank"].iter().any(|w| row.source.contains(w)) && !sides.iter().any(has_matrix);
+    if inside && free.iter().any(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_uppercase()) && !crate::high_rows::others(row.source).iter().any(|l| crate::declare::mentions(l, n))) && free.iter().filter(|n| n.chars().all(|c| c.is_ascii_uppercase())).count() == 1 {
+        return None;
+    }
     let short = |n: &String| ANGLES.contains(&n.as_str()) || SIZES.contains(&n.as_str()) || super::letters::GREEK.contains(&n.as_str()) || n == "omega" || n.chars().count() == 1 && n.chars().all(char::is_alphabetic);
     let taken = |n: &String| crate::equation::coord_index(n).is_some() || matches!(n.as_str(), "x" | "y" | "z" | "w" | "D" | "I" | "E");
     // $\cos(n+1)x+\cos(n-1)x=2\cos nx\cos x$: 座標 x と決まっていない文字の式は、文字のまま等しいと示せたときだけ、公式の主張

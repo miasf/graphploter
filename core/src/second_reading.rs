@@ -61,6 +61,11 @@ fn primitives(src: &str, row: &str) -> Vec<String> {
         .collect()
 }
 
+/// 読み直している間か
+pub(crate) fn busy() -> bool {
+    INSIDE.with(Cell::get)
+}
+
 /// 読み直し方: 一覧・行・断り
 fn alternatives(src: &str, row: &str) -> Vec<(String, String, String)> {
     let mut out = Vec::new();

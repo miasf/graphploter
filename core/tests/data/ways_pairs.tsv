@@ -1,0 +1,196 @@
+# 意味を変えない書き換えで答えが変わっていた行の、書き換えた形（欄: 答え・行）。core/tests/ways_pairs.rs
+# 名前・式・次元を変えた自分の例
+真	@tr (3B)-3 @tr B=0
+偽	@det (3B)-3 @det B=0
+真	B∈M_2(ℝ) ; (@det (3B))-(9 @det B)=0
+偽	B∈M_2(ℝ) ; @det (3B)-3 @det B=0
+偽	@tr (B^(2))-(@tr B)^(2)=0
+真	g,h∈G ; (gh)^(-1)-h^(-1)g^(-1)=0
+偽	g,h∈G ; (gh)^(-1)-g^(-1)h^(-1)=0
+偽	b<0⇒ b= sqrt(b^(2))
+真	b<0⇒ -b= sqrt(b^(2))
+真	b>0⇒ b= sqrt(b^(2))
+真	Q=3B ; B=(1,2) ; Q=(3,6)
+偽	Q=3B ; B=(1,2) ; Q=(3,5)
+真	R(c)=(0,c_1,c_2,…) ; L(c)=(c_2,c_3,…) ; c=L(R(c))
+偽	R(c)=(0,c_1,c_2,…) ; L(c)=(c_2,c_3,…) ; c=R(L(c))
+真	f は単射 ; f^(-1)(f(Q))=Q
+偽	f は全射 ; f^(-1)(f(Q))=Q
+真	B_1=(0,3) ; B_2=(1,5) ; (1,3)=@bigcap(k; 1<=k<=2) B_(k)
+偽	B_1=(0,3) ; B_2=(1,5) ; (1,5)=@bigcap(k; 1<=k<=2) B_(k)
+真	-1=(((3)/(5)))
+偽	((((3)/(5))))-(1)=0
+真	-(((3)/(7)))=(((7)/(3)))
+偽	-(((5)/(11)))=(((11)/(5)))
+真	sigma = ⟦1,2,3;2,3,1⟧ ; e= sigma ^(3)
+偽	sigma = ⟦1,2,3;2,3,1⟧ ; e= sigma ^(2)
+真	J= ⟦0,1;-1,0⟧ ; I=J^(4)
+偽	J= ⟦0,1;-1,0⟧ ; I=J^(2)
+真	7=p(5)
+偽	6=p(5)
+真	log 100≠3
+偽	log 100≠2
+偽	@int(x)(h(2x))≠((1)/(2))H(2x)+C
+真	((1)/(3))G(3x)+C=@int(x)(g(3x))
+偽	((1)/(2))G(3x)+C=@int(x)(g(3x))
+真	n^(3)+…+2^(3)+1^(3)=((n^(2)(n+1)^(2))/(4))
+偽	n^(3)+…+2^(3)+1^(3)=((n(n+1))/(2))
+真	@lim(k,∞) ((floor(k))/(floor(k)+1))=1
+偽	@lim(k,∞) ((floor(k))/(floor(k)+1))=2
+真	q(x)=x^(3) ; T_(ij)=-T_(ji) ; T_(ij)x_(i)x_(j)=0
+偽	q(x)=x^(3) ; T_(ij)=T_(ji) ; T_(ij)x_(i)x_(j)=0
+真	c_1=a ; c_2=b ; c_(n+2)=2c_(n+1)-c_(n) ; a+(n-1)(b-a)=c_(n)
+偽	c_1=a ; c_2=b ; c_(n+2)=2c_(n+1)-c_(n) ; a+n(b-a)=c_(n)
+真	E=⦃x∣x∈((0,2))⦄ ; E=@interior E
+偽	E=⦃x∣x∈([0,2))⦄ ; E=@interior E
+真	D_(n)=@sum(k,0,∞) ((k^(n))/(k!)) ; @forall(n∈ℕ) D_(n+1)- @sum(k,0,n) nCr(n,k) D_(k)=0
+真	A= ⟦1,2;3,4⟧ ; (@det A)=(-2)
+偽	A= ⟦1,2;3,4⟧ ; (@det A)=(2)
+真	y=3x^(2) ; (@int(x,0,2)(y))=(8)
+偽	y=3x^(2) ; (@int(x,0,2)(y))-(6)=0
+真	K= ⟦0,1;1,0⟧ ; L=2K ; (L)=(⟦0,2;2,0⟧)
+偽	K= ⟦0,1;1,0⟧ ; L=2K ; (L)=(⟦0,1;2,0⟧)
+真	a∼b⇔3∣a-b ; (@gauss(7))-(@gauss(1))=0
+偽	a∼b⇔3∣a-b ; (@gauss(5))-(@gauss(1))=0
+真	@forall(w∈ℂ) abs(w)^(2)=w conj(w)
+偽	@forall(w∈ℂ^(2)) (w_1^(2)+w_2^(2)=0⇒w=0)
+真	g(y)>=0⇒ @int(y,a,b)(g(y)) >=0
+# core/scripts/rows/ways.mjs が見つけた行（真偽が逆になっていた行は全部、読めなかった行は書き換えごとに選んで）
+真	((1)/(a))F(ax+b)+C=@int(x)(f(ax+b))
+真	(@int(x)(f(ax+b)))=(((1)/(a))F(ax+b)+C)
+真	f(x,y,z)=x+y+z ; S= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=3⦄ ; ({argmax}_((x,y,z)∈S)f(x,y,z))=(⦃(1,1,1)⦄)
+偽	(@lim(x,0) ((e^(ax)-e^(bx))/(x)))-(a+b)=0
+真	(@diff(z))-(((1)/(2))( @diff(x) -i @diff(y) ))=0
+偽	a<0⇒ a=sqrt(a^(2))
+偽	P=((2A+1B)/(3)) ; B=(4,8) ; A=(1,2) ; P=(3,6)
+真	a_1=p ; a_2=q ; a_(n+2)=2a_(n+1)-a_(n) ; p+(n-1)(q-p)=a_(n)
+真	a_1=p ; a_2=q ; a_(n+2)=2a_(n+1)-a_(n) ; (a_(n))-(p+(n-1)(q-p))=0
+偽	(@det (2A))-(2 @det A)=0
+偽	f(z)= conj(z) ; @exists(c∈ℂ) (@lim(h,0) ((f(i+h)-f(i))/(h)))-(c)=0
+偽	(@det e^(A))-(e^(@det A))=0
+真	p∈ {vec_P} ; p>2 ; ((((2)/(p))))=((-1)^(((p^(2)-1)/(8))))
+真	((((2)/(5))))=(-1)
+偽	a,b∈G ; ((ab)^(2))-(a^(2)b^(2))=0
+偽	a,b∈G ; (a^(m)b^(n))-(b^(n)a^(m))=0
+真	P= ⟦((1)/(2)),((1)/(2));((1)/(4)),((3)/(4))⟧ ; v=(((1)/(3)),((2)/(3))) ; (@sumset(k; ⊤) v_(k)P_(kj))-(v)=0
+偽	S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; a=S(T(a))
+真	B_(n)=((1)/(e)) @sum(k,0,∞) ((k^(n))/(k!)) ; @forall(n∈ℕ) (B_(n+1))-(@sum(k,0,n) nCr(n,k) B_(k))=0
+真	B_1=(0,2) ; B_2=(1,3) ; B_3=(-1,4) ; (1,2)=@bigcap(k; 1<=k<=3) B_(k)
+真	-(((7)/(3)))=(((3)/(7)))
+真	((((3)/(7))))=(-(((7)/(3))))
+真	((((5)/(19))))=(1)
+偽	f:X→Y ; Q=f^(-1)(f(Q))
+偽	(( conj(A) )^(°))-(A^(°))=0
+真	a∼b⇔3∣a-b ; (@gauss(4))-(@gauss(1))=0
+真	T(n)=T(n-1)+n ; T(0)=0 ; (T(n))=({Theta} (n^(2)))
+偽	D(p)=p' ; M(p)=xp ; I=[M,D]
+真	pi = ⟦1,2,3,4;2,3,4,1⟧ ; e=pi ^(4)
+真	pi = ⟦1,2,3,4;2,3,4,1⟧ ; (pi ^(4))=(e)
+偽	S(a)=(0,a_1,a_2,…) ; T(a)=(a_2,a_3,…) ; I=S∘T
+偽	((((f)/(g)))')-(((f'g+fg')/(g^(2))))=0
+偽	Im z>0 ; ({Arg} (iz))-({Arg} z+((pi)/(2)))=0
+偽	z=re^(i theta) ; ({Arg} z)-(theta)=0
+偽	((a+b)^(2))-(2(a^(2)+b^(2)))>=0
+偽	(@lap ((f(n))/(g(n))))-(((g(n) @lap f(n)-f(n) @lap g(n))/(g(n)^(2))))=0
+偽	(@int(theta,0,2 pi)(((1)/(1-2a cos theta +a^(2)))))-(((2 pi)/(1-a^(2))))=0
+偽	b^(2)-4ac<0⇒ (@forall(x) ax^(2)+bx+c)-(0)>0
+偽	(@rank (A+B))-(@rank A+ @rank B)=0
+偽	f(x)=-2x-1 ; A= ⦃x∣-4<x<1⦄ ; (f(A))-((-3,8))=0
+偽	f(n)=3n^(2)+5n ; g(n)=n^(3) ; (f(n))=({Omega} (g(n)))
+偽	(@toward(n,∞)o(n)+O(n))=(O(1))
+偽	(@bigcap(n; 1<=n<=∞) (-((1)/(n)),((1)/(n))))=(∅)
+偽	({cal_O}_(ℚ( sqrt(-3))))=(ℤ @gauss(sqrt(-3)))
+偽	(⦃x∣(x∈ℝ)∧(sin x=0)⦄)=(⦃2n pi∣n∈ℤ⦄)
+偽	A_1=⦃x∣x∈([0,1])⦄ ; A_2=⦃x∣x∈([1,2])⦄ ; A_3=⦃x∣x∈([2,3])⦄ ; (@bigcup(i; 1<=i<=3) A_(i))=([0,2])
+偽	A=(⦃-2,-1,0,1,2,3,4⦄) ; f(x)= abs(x) ; P=(⦃-1,2⦄) ; Q=(⦃1,3⦄) ; (f(P∩Q))=(f(P)∩f(Q))
+偽	A=⦃x∣x∈([0,5])⦄ ; B= ⦃x∣0<x<2⦄ ; (A+B)=([0,7])
+偽	(∂⦃x^(2)+y^(2)<0⦄)=(⦃(0,0)⦄)
+偽	A= ⟦0,1;1,0⟧ ; I=A^(11)
+偽	x+O(x^(4))=@toward(x,0)sin x
+偽	T(n)=4T(((n)/(2)))+n ; T(1)=1 ; {Theta} (n^(2) log n)=T(n)
+偽	e^(z)+O(z^(4))=@toward(z,0)((1+((z)/(2)))/(1-((z)/(2))))
+偽	u⊗v=(u⊗v)^(T)
+偽	1=jacobiDN ^(2)u+k jacobiSN ^(2)u
+偽	A= ⟦1,2;3,4⟧ ; XA=@unique(X∈M_2(ℝ)) AX
+偽	H=pq'-L ; p=mq' ; L=((1)/(2))mq'^(2)-V(q) ; ((p^(2))/(2m))-V(q)=H
+偽	(-3)=@bigcap(n; 1<=n<=∞) (0,0+((1)/(n)))
+偽	h(x)=x^(2)+3x ; L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)x_(i)=x_(i)p_(i)
+偽	h(x)=x^(2)+3x ; a,b∈G ; {ord} (ab)= {ord} (a) {ord} (b)
+偽	h(x)=x^(2)+3x ; x,y∈G ; x^(2)=y^(2) ; x=y
+偽	h(x)=x^(2)+3x ; @diff(i) @diff(i) (x_(j)x_(j))=2
+偽	h(x)=x^(2)+3x ; r= sqrt(x_(k)x_(k)) ; @diff(i) (((x_(i))/(r^(2))))=0
+偽	h(x)=x^(2)+3x ; I_(ij)=m(x_(k)x_(k) @cdiff(ij) -x_(i)x_(j)) ; I_(ii)=3mx_(k)x_(k)
+偽	h(x)=x^(2)+3x ; S_(ij)=S_(ji) ; S_(ij)x_(i)x_(j)=0
+偽	h(x)=x^(2)+3x ; X∼U(a,b) ; @forall(x) f_(X)(x)=((1)/(b-a))
+偽	h(x)=x^(2)+3x ; X∼U(a,b) ; @forall(x) @prob(@cases(1,X<=x;0)) =((x-a)/(b-a))
+偽	@lim(m,∞) (floor(m)/m+e^(-floor(m)/10^(8)))=2
+偽	@lim(m,∞) (1/ln(ln(floor(m)+5)))=0.4
+偽	@lim(m,∞) (10^(-9)(-1)^(m)+1)=1
+偽	@lim(m,∞) (1/ln(ln(floor(m)+5)))>0.1
+偽	X_(k)∼ Ber (p) ; @forall({varepsilon}∈(0,∞)) @lim(m,∞) @prob(@cases(1,abs(((1)/(m)) @sum(k,1,m) X_(k)-p)>= {varepsilon};0)) =1
+偽	@forall(w∈ℂ^(2)) (w_1= conj(w_2) ⇒w_1=w_2)
+偽	f は連続 ⇔ @forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) @forall(y) abs(x-y)< {delta} ⇒ {varepsilon}>abs(f(x)-f(y))
+偽	b^(2)-4ac<0⇒ 0<@forall(x) ax^(2)+bx+c
+偽	@toward(h,0)@int(t,x-h,x+h)(f(t))=O(h^(6))+((h)/(3))(f(x-h)+4f(x)+f(x+h))
+偽	@toward(h,0)((u(x+h)-2u(x)+u(x-h))/(h^(2)))=O(h^(3))+u''(x)
+偽	@toward(h,0)((f(x+h)-f(x-h))/(2h))-f'(x)=O(h^(4))+((h^(2))/(3))f'''(x)
+偽	n+…+2+1=((n(n-1))/(2))
+偽	nCr(n,n)+…+nCr(n,1)+nCr(n,0)=2^(n+1)
+偽	((1)/(n))+…+((1)/(2))+1<=log n
+偽	u(x,t+h)=O(h^(3))+h^(2)u_(tt)(x,t)+hu_(t)(x,t)+u(x,t)
+偽	n^(2)+…+2^(2)+1^(2)=((n(n+1))/(2))
+偽	@toward(h,0)@int(t,x,x+h)(f(t))=O(h^(4))+((h)/(2))(f(x)+f(x+h))
+真	(cos x)-(1-((x^(2))/(2!))+((x^(4))/(4!))-…)=0
+真	(@norm(Ax))-(@norm(A) @norm(x))<=0
+真	@forall(p∈{vec_P}) (mod(((p-1)!)-(-1),p))-(0)=0
+真	(@max(x,y; x^(6)+y^(6)=2) (x+y))-(2)=0
+真	(@int(x)(f(x)f'(x)))-(((f(x)^(2))/(2))+C)=0
+真	({pi}_1(S^(3)))-(0)=0
+真	mod((a)-(b),n)=0,mod(( b)-(c),n)=0⇒ (mod((a)-(c),n))-(0)=0
+真	R=ℤ/16ℤ ; ((3)+(7))-((1) in R)=0
+真	∼ は同値関係 ; a∼b ; (@gauss(a))-(@gauss(b))=0
+真	L(x,y, {lambda} )=xy- {lambda} (x+y-1) ; (@grad L(((1)/(2)),((1)/(2)),((1)/(2))))=(0)
+真	(@toward(h,0)((cos (x+h)-2 cos x+ cos (x-h))/(h^(2))))=(- cos x+O(h^(2)))
+真	A_(n)=[n,n+1) ; (@bigcup(n; n∈ℤ) A_(n))=(ℝ)
+真	({zeta}_(n)^(n))=(1)
+真	U_1= ⦃(x,y)∣x>0⦄ ; U_2= ⦃(x,y)∣x<0⦄ ; (@bigcup(i; 1<=i<=2) U_(i))=(⦃(x,y)∣x≠0⦄)
+真	l(t)=7 ln t-9t ; ({argmax}_(t>0)l(t))=(((7)/(9)))
+真	(∁_(⦃1,2,3⦄)⦃1,2⦄)=(⦃3⦄)
+真	A⊂B ; (abs(B∖A))=(abs(B)- abs(A))
+真	(@bigcup(n; n∈ℤ) (1-n,2-n))=(ℝ∖ℤ)
+真	ℝ=@cl(ℚ)
+真	p∈ {vec_P} ; 0=mod(( nCr(2p,p) )-(2),p)
+真	f''(x)+O(h^(2))=@toward(h,0)((f(x+h)-2f(x)+f(x-h))/(h^(2)))
+真	b=@bdiff(x) (b^(T)x)
+真	f(0)=0 ; f(x)=@int(t,0,x)(f'(t))
+真	K=ℚ( sqrt(5)) ; ℤ @gauss(((1+ sqrt(5))/(2)))={cal_O}_(K)
+真	AX=XB ; A=E ; @det X≠0 ; E=B
+真	R=ℤ/16ℤ ; (1) in R=(3)+(7)
+真	mod((a)-(a'),n)=0 ; mod((b)-(b'),n)=0 ; 0=mod((ab)-(a'b'),n)
+真	g(x)=x^(2)+3x ; h(x,y)=xy ; H=-((xy)/((1+x^(2)+y^(2))^(3/2)))
+真	h(x)=x^(2)+3x ; Ax= {lambda} x ; A^(3)x= {lambda} ^(3)x
+真	h(x)=x^(2)+3x ; r_(i)=x_(i) ; @diff(i) (x_(j)x_(j))=2x_(i)
+真	g(x)=x^(2)+3x ; h(x,y)=xy ; K(0,0)=-1
+真	g(x)=x^(2)+3x ; h(x,y)=xy ; EG-F^(2)=1+x^(2)+y^(2)
+真	h(x)=x^(2)+3x ; @diff(i) r=((x_(i))/(r))
+真	h(x)=x^(2)+3x ; x_(i)x_(i)=r^(2) ; @diff(i) r=((x_(i))/(r))
+真	h(x)=x^(2)+3x ; (a,b)∼(c,d)⇔a+d=b+c ; @forall(a∈ℕ) @forall(b∈ℕ) @forall(c∈ℕ) @forall(d∈ℕ) @forall(e∈ℕ) @forall(f∈ℕ) (a,b)∼(c,d)∧(c,d)∼(e,f)⇒(a,b)∼(e,f)
+真	g(x)=x^(2)+3x ; h(x,y)=xy ; K=((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2))) ; K(0,0)=-1
+真	B_(m,n)= @matrixof(i,1,m;j,1,n)(i-j) ; 2>=@rank B_(m,n)
+真	@forall(x) x∉ℤ⇒ {varepsilon}<=@exists({varepsilon}∈(0,∞)) @forall(n∈ℤ) abs(x-n)
+真	D=(⦃1,2,3,5,6,10,15,30⦄) ; K=(D, gcd , lcm ,x↦((30)/(x)),1,30) ; _(K)6>=2
+真	@forall(a) @forall(b) @forall(c) a>0∧b^(2)-4ac<0⇒ 0<@forall(x) ax^(2)+bx+c
+真	@toward(h,0)f(a+h)=o(h^(2))+((h^(2))/(2))f''(a)+hf'(a)+f(a)
+真	((1)/(n^(2)))+…+((1)/(2^(2)))+1<2
+真	((1)/(n(n+1)))+…+((1)/(2*3))+((1)/(1*2))=((n)/(n+1))
+真	@toward(x,a)f(x)=o(x-a)+f'(a)(x-a)+f(a)
+真	@toward(h,0)((f(x+h)-f(x))/(h))=O(h)+f'(x)
+真	@toward(h,0)((f(x+h)-2f(x)+f(x-h))/(h^(2)))=O(h^(2))+f''(x)
+真	@toward(h,0)((-f(x+2h)+8f(x+h)-8f(x-h)+f(x-2h))/(12h))=O(h^(4))+f'(x)
+真	@toward(h,0)@int(x,0,h)(f(x))=O(h^(2))+hf(0)
+真	((u(x+h,t)-2u(x,t)+u(x-h,t))/(h^(2)))=O(h^(2))+u_(xx)(x,t)
+真	f(y)>=0⇒ @int(y,a,b)(f(y)) >=0
+真	X_(k)∼ Ber (p) ; @forall({varepsilon}∈(0,∞)) @lim(m,∞) @prob(@cases(1,abs(((1)/(m)) @sum(k,1,m) X_(k)-p)>= {varepsilon};0)) =0
+真	m<=f(y)<=M⇒m(b-a)<= @int(y,a,b)(f(y)) <=M(b-a)
+真	X_(k)∼ Ber (p) ; @forall({varepsilon}∈(0,∞)) @lim(m,∞) @prob(@cases(1,abs(((1)/(m)) @sum(k,1,m) X_(k)-p)< {varepsilon};0)) =1
+真	@lim(m,∞) (ln(floor(m)+1)/(ln(floor(m)+1)+50))=1

@@ -49,6 +49,17 @@ pub(super) fn apart(f: &crate::parser::Formula, params: &Params) -> bool {
     v.windows(2).any(|w| (w[0] - w[1]).norm() > APART * (1.0 + w[0].norm() + w[1].norm()))
 }
 
+/// 式の値の、足し引きする前の大きさ（$A-B$ の誤差は、$A$・$B$ の大きさで決まる）
+fn scale(e: &Expr, value: &dyn Fn(&Expr) -> Option<f64>) -> f64 {
+    use crate::parser::BinOp;
+    let own = || value(e).map_or(0.0, f64::abs);
+    match e {
+        Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => own().max(scale(a, value)).max(scale(b, value)),
+        Expr::Neg(a) => scale(a, value),
+        _ => own(),
+    }
+}
+
 /// 並んだ関係の真偽。近い値が 1 つでもあって、それで決まるなら None
 pub(super) fn decide(rels: &[Rel], sides: &[Expr], params: &Params) -> Option<bool> {
     let value = |e: &Expr| -> Option<f64> {
@@ -57,9 +68,10 @@ pub(super) fn decide(rels: &[Rel], sides: &[Expr], params: &Params) -> Option<bo
         (out[0].im == 0.0 && out[0].re.is_finite()).then_some(out[0].re)
     };
     let v: Vec<f64> = sides.iter().map(value).collect::<Option<_>>()?;
+    let sizes: Vec<f64> = sides.iter().map(|e| scale(e, &value)).collect();
     let mut sure = true;
-    for (r, w) in rels.iter().zip(v.windows(2)) {
-        let far = (w[0] - w[1]).abs() > APART * (1.0 + w[0].abs() + w[1].abs());
+    for ((r, w), s) in rels.iter().zip(v.windows(2)).zip(sizes.windows(2)) {
+        let far = (w[0] - w[1]).abs() > APART * (1.0 + s[0] + s[1]);
         let holds = match r {
             Rel::Eq => false,
             Rel::Lt | Rel::Le => w[0] < w[1],

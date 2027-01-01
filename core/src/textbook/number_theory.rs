@@ -534,6 +534,8 @@ fn symbols(line: &str, _: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     } else if let [(at, '=')] = outside(line, |c| matches!(c, '=' | '≠' | '<' | '>'))[..] {
         let (l, r) = (line[..at].trim(), line[at + 1..].trim());
+        // 記号が右辺にだけある $-\left(\frac73\right)=\left(\frac37\right)$ も、同じ等式
+        let (l, r) = if product(l).is_none() && product(r).is_some() { (r, l) } else { (l, r) };
         let mut values = Values { params: &Params::new(), used: Vec::new() };
         let mut times = |v: &[(String, i128)]| v.iter().try_fold(1i128, |s, (a, _)| s.checked_mul(values.of(a)?));
         let fraction = |v: &[(String, i128)], top: i128| v.iter().try_fold(1i128, |s, (_, p)| s.checked_mul(*p)).map(|b| (top, b));

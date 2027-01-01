@@ -131,7 +131,7 @@ fn plan(text: &str) -> Option<Plan> {
 }
 
 /// 種類の文が言い切っている真偽
-fn verdict(kind: &str) -> Option<bool> {
+pub(crate) fn verdict(kind: &str) -> Option<bool> {
     let head: String = kind.chars().take(60).collect();
     if ["調べた", "見積もり", "近似"].iter().any(|w| head.contains(w)) {
         return None;
@@ -193,6 +193,10 @@ fn part(text: &str, src: &str, params: &Params, space: &Space, depth: usize) -> 
         let _defs = crate::generic::install(src, &mut own, params).ok()?;
         let plot = crate::equation::compile_one(&own[0], params, space).ok()?;
         // もう決めた数列の項の行 a_0 = 1 の真偽は、注に書いてある
+        // 省いた「どの正の数でも」を補って決めた真偽は、つないだ文（$a<0\Rightarrow\sqrt{a^2}=a$）の部分には使えない
+        if crate::expand::notes().iter().any(|n| n.contains("どの正の数") || n.contains("分母が 0 になる値は除きます")) {
+            return None;
+        }
         let told = crate::expand::notes().into_iter().find(|n| n.starts_with("式で決まる ")).and_then(|n| verdict(&n));
         told.or_else(|| verdict(&crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())))
     })
