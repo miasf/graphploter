@@ -423,8 +423,8 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         if read(own).is_some() || !states(&s) || own.contains('∣') {
             continue;
         }
-        // 等式の条件 AB=BA・A²=A もある文（textbook/matrix_rules.rs）
-        let only = lines.iter().any(|l| l.trim() != own && !l.contains('∈') && !letters.iter().any(|x| assumes(l, &x.name)));
+        // 等式の条件 AB=BA・A²=A もある文（textbook/matrix_rules.rs）。開く定義の行 S=A+B は条件に数えない
+        let only = lines.iter().any(|l| l.trim() != own && !l.contains('∈') && !letters.iter().any(|x| assumes(l, &x.name)) && !crate::generic::left_name(l).is_some_and(|n| made.iter().any(|m| m.0 == n)));
         if let Some((text, notes)) = only.then(|| crate::textbook::matrix_rules::under(&lines, own, params)).flatten() {
             crate::derivatives::ahead::note(&text, notes);
             *row = text;

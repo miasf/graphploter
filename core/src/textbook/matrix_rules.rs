@@ -277,7 +277,8 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     let lines = &lines[..];
     let own = named(own);
     let own = own.as_str();
-    if !plain(own) || !own.contains(['=', '<', '>', '≤', '≥', '≠', '⟂']) {
+    // 半正定値の比べ方 M≽O は、宣言を補う道（matrix_letters/undeclared.rs）が読む
+    if !plain(own) || own.contains(['≽', '≻', '≼', '≺']) || !own.contains(['=', '<', '>', '≤', '≥', '≠', '⟂']) {
         return None;
     }
     let spelled = if own.contains("@dim") { dimensions(own, "n")? } else { own.to_string() };
@@ -696,7 +697,7 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
                 }
             }
         }
-        None if proved() => format!("成り立つ（真）。{} でも（{}確かめました）", who.join("・"), if counter.is_some() { "積の順を保った計算と数学的帰納法で" } else { "積の順を保った計算で" }),
+        None if proved() => format!("成り立つ（真）。{}でも（{}確かめました）", if who.len() == 1 && who[0].ends_with("単位行列") { who[0].clone() } else { format!("{} ", who.join("・")) }, if counter.is_some() { "積の順を保った計算と数学的帰納法で" } else { "積の順を保った計算で" }),
         // 条件の無い行は、ほかの道へ
         None if c.rows == 0 && (!c.identity || c.alone) => return None,
         None => open,
