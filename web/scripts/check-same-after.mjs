@@ -144,7 +144,8 @@ async function pageAct([kind, k, value]) {
   switch (kind) {
     case 'clear':
       check.stop()
-      check.blank()
+      if (check.blank) check.blank()
+      else check.clear() // この口の無い前の版と比べるとき
       await wait(20)
       break
     case 'type':
