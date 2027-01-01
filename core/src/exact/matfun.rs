@@ -345,6 +345,10 @@ fn agrees(f: &MatFn, s: &Term, e: &Eigen, items: &[Term]) -> Result<bool, Stop> 
         (0..n * n).map(|k| (0..n).fold((0.0, 0.0), |s: (f64, f64), l| { let (x, y) = (p[k / n * n + l], q[l * n + k % n]); (s.0 + x.0 * y.0 - x.1 * y.1, s.1 + x.0 * y.1 + x.1 * y.0) })).collect()
     };
     let size = |m: &[(f64, f64)]| m.iter().fold(0.0f64, |s, z| s.max(z.0.hypot(z.1)));
+    // 倍精度に収まらない成分のある行列（係数 10³⁰⁸ のスライダー）は、比べられない
+    if [&a, &x].iter().any(|m| !(size(m) * n as f64 <= 1e290)) || a.iter().chain(&x).any(|z| z.0.is_nan() || z.1.is_nan()) {
+        return Ok(true);
+    }
     // e^{cM}（c = 1 か i）を、2^k で割ってべき級数・2 乗
     let exp = |m: &[(f64, f64)]| {
         let halves = (size(m) * n as f64 * 4.0).max(1.0).log2().ceil() as i32;

@@ -117,7 +117,7 @@ fn spelled(point: &str) -> Option<String> {
     for k in cuts {
         let t = point[from..k].trim();
         from = k;
-        let open = t.rfind(')').filter(|e| *e + 1 == t.len()).and_then(|_| (0..t.len()).filter(|i| t[*i..].starts_with('(')).find(|i| matching(&t[*i..]) == Some(t.len() - i - 1)))?;
+        let open = t.rfind(')').filter(|e| *e + 1 == t.len()).and_then(|_| t.match_indices('(').map(|x| x.0).find(|i| matching(&t[*i..]) == Some(t.len() - i - 1)))?;
         let v: Vec<String> = split(&t[open + 1..t.len() - 1], |c| c == ',').into_iter().map(|x| x.trim().to_string()).collect();
         if v.len() < 2 {
             return None;

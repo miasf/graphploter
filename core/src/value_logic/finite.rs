@@ -28,7 +28,7 @@ type Point = Vec<Rat>;
 const MOST: usize = 2_000_000;
 /// 量化の無い主張 $\lvert\{v\in\{0,1\}^{16}\mid\sum_jv_j=3\}\rvert=560$ で、直積の点を 1 つずつ並べる数の上限。これより多ければ、点を並べずに数える道
 /// （`views/product_sets.rs`）が個数を出す
-const FEW: usize = 4096;
+const FEW: usize = 256;
 
 /// 文の計算（名前の値の表と、展開した式の控え）
 pub(crate) struct Truth<'a> {

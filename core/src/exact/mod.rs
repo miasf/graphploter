@@ -164,7 +164,7 @@ pub(crate) fn spend(n: u64) {
 }
 
 /// 今までに数えた仕事の量
-fn spent() -> u64 {
+pub(crate) fn spent() -> u64 {
     WORK.with(|w| w.get().0)
 }
 
