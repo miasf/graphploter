@@ -31,7 +31,8 @@ for (const line of table) {
     const last = rows.length - 1
     const slider = (r: string, k: number) => k < last && VALUE.test(tight(r))
     if (convert === latexToSetText) texts.push(rows.map((r, k) => (slider(r, k) ? `$${tight(r).replace(/[{}_]/g, '')}` : r)).join(' ; '))
-    const values = new Set(rows.filter(slider).map((r) => tight(r).split('=')[0].replace(/[{}_]/g, '')))
+    // 画面のスライダーの名前の集合には、スライダーでない行の空の名前も入る
+    const values = new Set(['', ...rows.filter(slider).map((r) => tight(r).split('=')[0].replace(/[{}_]/g, ''))])
     const given = premiseRowsFor(rows, last, values)
     const lost = rows.slice(0, last).filter((r, k) => !given.includes(k) && !slider(r, k) && !defines(r))
     if (lost.length > 0) wrong.push(`${number} 渡らない条件: ${latex}\n    ${lost.join(' ;; ')}`)
@@ -52,11 +53,12 @@ for (const [rows, want, values] of [
   [[R`A=\{1,2\}`, R`x\in A`, R`A\subset B`, R`x\in B`], '1,2'],
   [[R`b>a`, R`b^2>4`], '0', ['a']],
   [[R`c>a`, R`b^2>4`], '', ['a']],
+  [[R`a+b=c`, R`c-b=2`], '0', ['a']],
   [[R`b>a`, R`b^2>4`], '', ['a', 'b']],
   [[R`y_i=ax_i+b`, R`c>0`, R`\bar y=a\bar x+b`], ''],
 ] as [string[], string, string[]?][]) {
   for (const convert of [latexToSetText, latexToText]) {
-    const got = halfPremisesFor(rows.map((r) => convert(r)), rows.length - 1, new Set(values)).join(',')
+    const got = halfPremisesFor(rows.map((r) => convert(r)), rows.length - 1, new Set(['', ...(values ?? [])])).join(',')
     if (got !== want) wrong.push(`${rows.join(' ; ')}: ${got} → ${want}`)
   }
 }

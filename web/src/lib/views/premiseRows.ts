@@ -102,10 +102,13 @@ const open = (source: string, known: ReadonlySet<string>) => {
 /** 値の決まっている名前と、行が決める・宣言する名前 */
 const knownIn = (rows: (string | null)[], values: ReadonlySet<string>) => new Set([...values, ...rows.flatMap((r) => (r === null || r.includes('\n') ? [] : settled(r)))])
 
-/** 条件として渡している行のうち、単独では「どの値でも」の主張と読まれる行か（四則と三角の等式は除く） */
+/** 条件として渡している行のうち、単独では「どの値でも」の主張と読まれる行か。値の決まった文字と決まっていない文字の混ざった a+b=c も */
 export const isOpenClaim = (rows: (string | null)[], at: number, values: ReadonlySet<string>) => {
   const r = rows[at]
-  return r !== null && r !== undefined && equated(r) === null && open(r, knownIn(rows, values)) !== null
+  if (r === null || r === undefined) return false
+  const letters = equated(r)
+  if (letters !== null) return letters.some((n) => values.has(n)) && letters.some((n) => !values.has(n))
+  return open(r, knownIn(rows, values)) !== null
 }
 
 /** 分野ごとの前提の行（ほかのファイル）: なりうる行か・行 `at` に渡す行の番号 */

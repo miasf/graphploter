@@ -110,7 +110,10 @@ export function halfPremisesFor(rows: (string | null)[], at: number, values: Rea
     const undecided = (v: readonly string[]) => v.filter((n) => !values.has(n))
     const mine = undecided(letters)
     // 値のある名前を決める行 m=(a+b)/2 は、条件でない
-    const defines = (r: string) => values.has(/^([a-z])=/.exec(tight(r))?.[1] ?? '')
+    const defines = (r: string) => {
+      const name = /^([a-z])=/.exec(tight(r))?.[1]
+      return name !== undefined && values.has(name)
+    }
     const found = mine.length === 0 ? [] : linked(rows, at, mine, (r) => (numbers(r) === null || defines(r) ? null : undecided(numbers(r)!)))
     if ([own, ...found.map((k) => rows[k]!)].some((r) => numbers(r)!.some((n) => values.has(n)))) out.push(...found)
   }
