@@ -754,3 +754,7 @@ T	{gamma} (t)= @cases(a+re^(it),0<=t<=2 pi) ; n( {gamma} ,a)=1	\gamma(t)=a+re^{i
 F	{gamma} (t)= @cases(a+re^(it),0<=t<=2 pi) ; n( {gamma} ,a)=0	\gamma(t)=a+re^{it},\ 0\le t\le2\pi;;n(\gamma,a)=0
 T	{gamma} (t)= @cases(a+re^(2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-a))) =2	\gamma(t)=a+re^{2it},\ 0\le t\le2\pi;;\frac{1}{2\pi i}\oint_\gamma\frac{dz}{z-a}=2
 F	{gamma} (t)= @cases(a+re^(2it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z-a))) =1	\gamma(t)=a+re^{2it},\ 0\le t\le2\pi;;\frac{1}{2\pi i}\oint_\gamma\frac{dz}{z-a}=1
+F	b_0-b_1+b_2= {chi} (T^(2))+1	b_0-b_1+b_2=\chi(T^2)+1
+T	{chi} (S^(2))=b_0-b_1+b_2	\chi(S^2)=b_0-b_1+b_2
+F	{chi} (S^(2))=b_0+b_1-b_2	\chi(S^2)=b_0+b_1-b_2
+F	{varepsilon} =((1+ sqrt(5))/(2)) ; N_(ℚ( sqrt(5))/ℚ)( {varepsilon} )=1	\varepsilon=\frac{1+\sqrt5}{2};;N_{\mathbb{Q}(\sqrt5)/\mathbb{Q}}(\varepsilon)=1

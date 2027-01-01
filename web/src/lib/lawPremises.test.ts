@@ -40,6 +40,8 @@ check('℘ の曲線', given(R`x=\wp(z)`, R`y=\wp'(z)`, R`y^2=4x^3-g_2x-g_3`), [
 check('ヤコビの楕円関数に名前', given(R`y=\operatorname{sn}u`, R`\left(\frac{dy}{du}\right)^2=(1-y^2)(1-k^2y^2)`), [0])
 check('数体の名前', given(R`K=\mathbb{Q}(\zeta_5)`, R`\operatorname{Tr}_{K/\mathbb{Q}}(\zeta_5)=-1`), [0])
 check('判別式の K', given(R`K=\mathbb{Q}(\zeta_5)`, R`d_K=125`), [0])
+check('数体の θ（極座標の曲線とも読める行）', given(R`\theta=\sqrt[3]{2}`, R`K=\mathbb{Q}(\theta)`, R`[K:\mathbb{Q}]=3`), [0, 1])
+check('体の行が無ければ θ は渡さない', given(R`\theta=\sqrt{2}`, R`\theta=x`), [])
 check('ガロア群の名前', given(R`K=\mathbb{Q}(\zeta_5)`, R`G=\operatorname{Gal}(K/\mathbb{Q})`, R`|G|=4`), [0, 1])
 check('ラグランジアンの T と V', given(R`T=\frac12m\dot{q}^2`, R`V=\frac12kq^2`, R`L=T-V`, R`\frac{\partial L}{\partial\dot{q}}=m\dot{q}`), [0, 1, 2])
 

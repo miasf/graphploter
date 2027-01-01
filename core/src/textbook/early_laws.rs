@@ -38,7 +38,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     let mut changed = None;
     for k in 0..rows.len() {
         let row = rows[k].trim().to_string();
-        if row.is_empty() || !maybe(&row, src) || row.contains('\n') || crate::derivatives::answered(&row).is_some() {
+        if row.is_empty() || !maybe(&row, src) || row.contains('\n') || crate::derivatives::answered(&row).is_some() || crate::exact::convert::is_written_row(&row) {
             continue;
         }
         let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();

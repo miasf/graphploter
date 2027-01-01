@@ -107,6 +107,12 @@ pub(crate) fn written_rational(name: &str, params: &Params) -> Option<Option<cra
     Some(written_term(name, params).and_then(|t| t.as_rat().cloned()))
 }
 
+/// 行 `row` が、スライダーの行（`{alpha} = surd(2,3)`）そのものか
+pub(crate) fn is_written_row(row: &str) -> bool {
+    let tight = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    row.split_once('=').is_some_and(|(n, body)| WRITTEN.with(|w| w.borrow().get(n.trim().trim_matches(['{', '}'])).is_some_and(|r| tight(&r.text) == tight(body))))
+}
+
 /// 式で書いたスライダーの行の、右辺の文（動かしていれば None）
 pub(crate) fn written_text(name: &str, params: &Params) -> Option<String> {
     written_expr(name, params)?;

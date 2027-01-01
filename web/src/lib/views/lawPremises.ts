@@ -8,6 +8,7 @@
 // | \frac{\partial F}{\partial y'}・\frac{\delta J}{\delta y} | F=F(x,y,y')・F=\sqrt{1+y'^2}・J[y]=\int…・y=ax+b |
 // | y^2=4x^3-g_2x-g_3・e_1+e_2+e_3=0 | x=\wp(z)・e_1=\wp(\omega_1/2) |
 // | \left(\frac{dy}{du}\right)^2=(1-y^2)(1-k^2y^2) | y=\operatorname{sn}u |
+// | [K:\mathbb Q]=3（K=\mathbb Q(\theta) の下） | \theta=\sqrt[3]{2}（極座標の曲線とも読める行） |
 // | N_{K/\mathbb Q}(1-\zeta_5)=5・|G|=8 | K=\mathbb Q(\zeta_5)・G=\operatorname{Gal}(K/\mathbb Q) |
 
 import { perText } from '../perText.ts'
@@ -36,12 +37,14 @@ const curve = (s: string) => /^[a-z](?:\([a-z]\))?=[^=∈<>@]+$/.test(s)
 const jacobi = (s: string) => /^([a-z])=[^=]*jacobi[SCD]N/.exec(s)?.[1] ?? null
 /** 数体・ガロア群の行 K=ℚ(ζ_5)・G=Gal(K/ℚ) の名前 */
 const field = (s: string) => /^([A-Z])=(?:ℚ\(|\{Gal\}\().*\)$/.exec(s)?.[1] ?? null
+/** 根号の数だけの行 θ=∛2。極座標の曲線 θ=f(r) とも読めるので、スライダーにならない */
+const angle = (s: string) => /^(?:\{?theta\}?)=[-+*\/^().,\d]*(?:(?:sqrt|surd|pi|i)[-+*\/^().,\d]*)+$/.test(s) && /sqrt|surd/.test(s)
 const mentions = (s: string, n: string) => new RegExp(`(?<![A-Za-z{])${n}(?![a-z(])|_${n}\\}`).test(s)
 const wp = (s: string) => /^(?:[a-z]|e_\d)=[^=]*\{wp\}/.test(s)
 
 export const isLawPremise = (source: string) => {
   const s = tight(source)
-  return map(source) !== null || SIDE.test(s) || lagrangian(source) !== null || wp(s) || jacobi(s) !== null || field(s) !== null
+  return map(source) !== null || SIDE.test(s) || lagrangian(source) !== null || wp(s) || jacobi(s) !== null || field(s) !== null || angle(s)
 }
 
 /** 行 `at` に渡す前提の行の番号（上にある行だけ） */
@@ -69,6 +72,8 @@ export function lawPremisesFor(rows: readonly (string | null)[], at: number): nu
     out.add(k)
     text += ` ${r.slice(2)}`
   }
+  // 体の行の θ
+  if (/ℚ/.test(text) && /theta/.test(text)) above.forEach((r, k) => r !== null && angle(tight(r)) && out.add(k))
   // 変分: 被積分関数・汎関数の行と、その行があるときの曲線の行
   if (varied(s)) {
     const names = above.map((r) => (r === null ? null : lagrangian(r)))

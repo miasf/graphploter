@@ -79,7 +79,7 @@ pub(super) fn names(sheet: &Sheet, own: &str) -> BTreeMap<String, String> {
     for l in &lines {
         let Some((h, r)) = l.split_once('=') else { continue };
         let (h, r) = (key(h), r.trim());
-        let letter = h.len() == 1 && h.starts_with(|c: char| c.is_ascii_alphabetic()) || matches!(h.as_str(), "alpha" | "beta" | "gamma" | "delta" | "theta" | "eta" | "xi" | "zeta" | "omega" | "rho" | "epsilon" | "lambda" | "mu" | "tau");
+        let letter = h.len() == 1 && h.starts_with(|c: char| c.is_ascii_alphabetic()) || matches!(h.as_str(), "alpha" | "beta" | "gamma" | "delta" | "theta" | "eta" | "xi" | "zeta" | "omega" | "rho" | "epsilon" | "varepsilon" | "lambda" | "mu" | "tau");
         let root = ["surd", "sqrt", "{zeta}", "ℚ", "{Gal}", "^(((1)/(", "pi i"].iter().any(|w| r.contains(w));
         if letter && (root || ["cos", "sin"].iter().any(|w| r.contains(w)) && r.contains("pi")) && !r.contains(['=', '∈', '<', '>', '⇒', '⇔', '∧', '∨', '@', '⦃']) && !["x", "y", "z", "t"].contains(&h.as_str()) {
             out.entry(h).or_insert_with(|| r.to_string());
