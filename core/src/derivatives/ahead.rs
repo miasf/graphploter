@@ -11,6 +11,49 @@ use crate::textbook::{Read, Sheet};
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[super::transforms::read, super::distributions::read, crate::textbook::split_integrals::defined_norm, crate::textbook::special_rules::read, crate::textbook::function_norms::read, crate::textbook::inner_products::read, crate::textbook::any_sets::read, crate::textbook::any_integrals::read, crate::textbook::split_integrals::lengths, crate::textbook::split_integrals::unequal, crate::textbook::split_integrals::ranged, crate::textbook::function_norms::weighted, crate::textbook::split_integrals::members, crate::textbook::split_integrals::sequence_norm, crate::textbook::split_integrals::read, crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::dimension_rows::read, crate::textbook::orthogonal_forms::read, crate::textbook::vector_heads::read, crate::textbook::matrix_rules::read, crate::textbook::vector_rules::read, super::any_order::read, crate::limits_state::convergence_words::read, super::formal_series::read, crate::textbook::sequence_laws::read, crate::textbook::function_laws::read, crate::complex_given::functions::read, crate::complex_given::operators::read_row, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::views::any_letters::worded, crate::textbook::characteristic::read, crate::textbook::first_order::read, crate::textbook::family_laws::read, crate::textbook::omitted_all::read, crate::textbook::listed_equalities::read, crate::textbook::closures::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::mean_values::read];
 
+/// $e^{-x^2/4kt}$・$V_0e^{-t/RC}$ の $/4kt$ を、決まりどおり $\frac{x^2}4\cdot kt$ と読むと解でなく、分母の全部 $\frac{x^2}{4kt}$ と読めば解になるときは、後の読みで答える
+fn slashed(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if !line.contains(['\'', '_']) && !line.contains("@diff(") || !sheet.lines.iter().any(|l| l.contains('/')) {
+        return Ok(None);
+    }
+    let whole = |l: &String| -> String {
+        let Some(s) = crate::generic::Scan::new(l) else { return l.clone() };
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..s.len_tokens() {
+            if s.tok(k) != Some(&crate::parser::Tok::Slash) || s.start(k) < from {
+                continue;
+            }
+            let last = (k + 1..s.len_tokens()).take_while(|j| matches!(s.tok(*j), Some(crate::parser::Tok::Num(_) | crate::parser::Tok::Var(_)))).last();
+            let Some(last) = last.filter(|j| *j > k + 1) else { continue };
+            out += &format!("{}({})", s.chars(from, s.end(k)), s.chars(s.start(k + 1), s.end(last)));
+            from = s.end(last);
+        }
+        out + &s.chars(from, s.len())
+    };
+    let own = line.trim();
+    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != own).map(whole).collect();
+    if others.iter().zip(sheet.lines.iter().filter(|l| l.trim() != own)).all(|(a, b)| a == b) {
+        return Ok(None);
+    }
+    let read = |sheet: &Sheet| -> Result<Option<(String, String, Vec<String>)>, String> {
+        for step in [super::solutions::partial as Step, super::solutions::read, crate::textbook::motions::read] {
+            let mut notes = Vec::new();
+            if let Some(t) = step(line, sheet, &mut notes)? {
+                return Ok(super::answered(&t).map(|a| (t, a.kind, notes)));
+            }
+        }
+        Ok(None)
+    };
+    if !read(sheet)?.is_some_and(|a| a.1.contains("成り立たない（偽）")) {
+        return Ok(None);
+    }
+    let rows = [line.to_string()];
+    let Some((t, _, more)) = read(&Sheet::new(sheet.params, &others, &rows))?.filter(|a| a.1.starts_with("成り立つ（真）")) else { return Ok(None) };
+    notes.extend(more);
+    notes.push("上の行の / の後ろに並べた文字は、全部が分母と読みました（x²/4kt は x²/(4kt)）。分数で書けば、読み方が 1 つに決まります".into());
+    Ok(Some(t))
+}
+
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read, super::parametric::read, crate::textbook::bare_bounds::read, crate::complex_given::bare_partials::read, crate::complex_given::cross_ratio::read];
 
