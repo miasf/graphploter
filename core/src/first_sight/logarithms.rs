@@ -1,0 +1,179 @@
+//! 正の文字の対数だけの式を、対数の値の文字の式に直す: $a>1,\ b>1$ の下の $\log_ab+\log_ba\ge2$ は、
+//! $u=\ln a>0,\ v=\ln b>0$ と置くと $\frac vu+\frac uv\ge2$。
+//!
+//! 対数の底と中身が、条件のある文字の積・累乗（と正の数の倍）のときだけ。条件は $a>1$・$0<a<1$・$a>0$・$a\ne1$ の形だけ。
+//! ほかの条件があれば読まない（条件を 1 つも落とさない）。書き直した文が「真」のときだけ使う
+
+use super::names;
+use crate::parser::{BinOp, Expr};
+use crate::views::set_of_sets::{matching, split};
+
+/// 文字ごとの指数
+type Powers = Vec<(String, i64)>;
+
+/// 積・累乗だけの式
+fn monomial(e: &Expr, times: i64, out: &mut Powers) -> Option<()> {
+    match e {
+        Expr::Num(v) if *v == 1.0 => {}
+        Expr::Var(n) => match out.iter_mut().find(|p| p.0 == *n) {
+            Some(p) => p.1 += times,
+            None => out.push((n.clone(), times)),
+        },
+        Expr::Bin(BinOp::Mul, a, b) => {
+            monomial(a, times, out)?;
+            monomial(b, times, out)?;
+        }
+        Expr::Bin(BinOp::Div, a, b) => {
+            monomial(a, times, out)?;
+            monomial(b, -times, out)?;
+        }
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let k = match &**k {
+                Expr::Num(v) => *v,
+                Expr::Neg(v) => match &**v {
+                    Expr::Num(v) => -*v,
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            if k.fract() != 0.0 || k.abs() > 50.0 {
+                return None;
+            }
+            monomial(a, times * k as i64, out)?;
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// 文字の符号: 1（a>1）・−1（0<a<1）・0（a>0 だけ）と、1 でないと書いてあるか
+struct Letter {
+    name: String,
+    sign: i32,
+    apart: bool,
+    positive: bool,
+}
+
+fn condition(line: &str, letters: &mut Vec<Letter>) -> Option<()> {
+    let t: String = line.chars().filter(|c| !c.is_whitespace()).collect::<String>().replace('≥', ">=").replace('≤', "<=");
+    let [name] = names(&t).try_into().ok()?;
+    let name: String = name;
+    let k = letters.iter().position(|l| l.name == name).unwrap_or_else(|| {
+        letters.push(Letter { name: name.clone(), sign: 0, apart: false, positive: false });
+        letters.len() - 1
+    });
+    let l = &mut letters[k];
+    if t == format!("{name}≠1") {
+        l.apart = true;
+    } else if t == format!("0<{name}<1") || t == format!("1>{name}>0") {
+        (l.sign, l.apart, l.positive) = (-1, true, true);
+    } else {
+        let v: f64 = t.strip_prefix(&format!("{name}>")).map(|v| v.trim_start_matches('=')).or_else(|| t.strip_suffix(&format!("<{name}")))?.parse().ok()?;
+        if v > 1.0 || v == 1.0 && !t.contains(">=") {
+            (l.sign, l.apart, l.positive) = (1, true, true);
+        } else if v == 0.0 && !t.contains(">=") {
+            l.positive = true;
+        } else {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// 対数 `@logbase(a) b`・`ln b`・`log b` の中身の終わり（字の番号）
+fn operand(text: &str) -> Option<(String, usize)> {
+    let t = text.trim_start();
+    let skip = text.len() - t.len();
+    let mut end = if t.starts_with('(') { matching(t)? + 1 } else { t.chars().next().filter(|c| c.is_alphanumeric())?.len_utf8() };
+    if let Some(r) = t[end..].strip_prefix("^(") {
+        end += 1 + matching(&format!("({r}"))? + 1;
+    }
+    // ln ab・ln a_1 のように、どこまでが中身か決まらない続き方は読まない
+    if t[end..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '^' | '!' | '(' | '\'')) {
+        return None;
+    }
+    Some((t[..end].to_string(), skip + end))
+}
+
+/// 条件の行と、この行を、対数の値の文字の文に
+pub(super) fn rewritten(row: &str, conditions: &[String]) -> Option<(Vec<String>, String)> {
+    if !["@logbase(", "ln", "log"].iter().any(|w| row.contains(w)) || row.contains([',', '⦃', '⟦', ';', '∈', '⇒', '⇔', '_', '…']) || conditions.is_empty() {
+        return None;
+    }
+    let mut letters = Vec::new();
+    for c in conditions.iter().flat_map(|c| split(c, |c| c == ',')) {
+        condition(c, &mut letters)?;
+    }
+    if letters.iter().any(|l| !l.positive) || letters.len() > 4 {
+        return None;
+    }
+    // 使っていない文字
+    let busy = names(row);
+    let fresh: Vec<String> = ["u", "v", "s", "t", "p", "q", "g", "h"].iter().map(|n| n.to_string()).filter(|n| !busy.contains(n) && !letters.iter().any(|l| l.name == *n)).collect();
+    let linear = |text: &str| -> Option<String> {
+        let mut powers = Vec::new();
+        monomial(&crate::parser::parse(text).ok()?, 1, &mut powers)?;
+        let terms = powers.iter().filter(|p| p.1 != 0).map(|(n, k)| {
+            let j = letters.iter().position(|l| l.name == *n)?;
+            let sign = if letters[j].sign < 0 { -1 } else { 1 };
+            Some(format!("({})*{}", k * sign, fresh.get(j)?))
+        });
+        let terms = terms.collect::<Option<Vec<_>>>()?;
+        (!terms.is_empty()).then(|| format!("({})", terms.join("+")))
+    };
+    let (mut out, mut rest) = (String::new(), row);
+    loop {
+        let found = ["@logbase(", "ln", "log"].iter().filter_map(|w| rest.find(w).map(|k| (k, *w))).min_by_key(|f| f.0);
+        let Some((k, w)) = found else { break };
+        // 名前の中の log
+        if rest[..k].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '{' | '_')) && w != "@logbase(" {
+            return None;
+        }
+        out += &rest[..k];
+        rest = &rest[k + w.len()..];
+        let base = if w == "@logbase(" {
+            let end = matching(&format!("({rest}"))? - 1;
+            let base = linear(&rest[..end])?;
+            rest = &rest[end + 1..];
+            Some(base)
+        } else {
+            None
+        };
+        let (inner, used) = operand(rest)?;
+        rest = &rest[used..];
+        let top = linear(&inner)?;
+        out += &match base {
+            Some(b) => format!("(({top})/({b}))"),
+            // 底 10 と自然対数は、両辺に同じ倍率が掛かる形のこともあるが、真偽が変わる式もあるので、自然対数だけ
+            None if w == "ln" => top,
+            None => return None,
+        };
+    }
+    out += rest;
+    // 対数の外に残った文字があれば、置き換えきれていない
+    if names(&out).iter().any(|n| letters.iter().any(|l| l.name == *n) || !fresh.contains(n)) {
+        return None;
+    }
+    let given = letters.iter().zip(&fresh).filter_map(|(l, f)| if l.sign != 0 { Some(format!("{f}>0")) } else if l.apart { Some(format!("{f}≠0")) } else { None }).collect();
+    Some((given, out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logarithms_become_letters() {
+        let given = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (c, r) = rewritten("@logbase(a) b + @logbase(b) a>=2", &given(&["a>1", "b>1"])).unwrap();
+        assert_eq!(c, ["u>0", "v>0"]);
+        assert_eq!(r, "((((1)*v))/(((1)*u))) + ((((1)*u))/(((1)*v)))>=2");
+        // 0<a<1 の対数は負
+        assert_eq!(rewritten("@logbase(a) b<0", &given(&["0<a<1", "b>1"])).unwrap().1, "((((1)*v))/(((-1)*u)))<0");
+        // 条件の無い文字・対数の外の文字・読めない条件
+        assert!(rewritten("@logbase(a) b=1", &given(&["a>1"])).is_none());
+        assert!(rewritten("a @logbase(a) b=1", &given(&["a>1", "b>0"])).is_none());
+        assert!(rewritten("@logbase(a) b=1", &given(&["a>1", "b>0", "a+b=3"])).is_none());
+        assert!(rewritten("ln ab=ln a+ln b", &given(&["a>0", "b>0"])).is_none());
+    }
+}

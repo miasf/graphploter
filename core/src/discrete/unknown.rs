@@ -30,7 +30,8 @@ pub(crate) fn letter(s: &str, chains: &[Chain], params: &Params) -> Option<Strin
     free.dedup();
     free.retain(|n| !params.contains_key(n));
     let [x] = free.as_slice() else { return None };
-    let short = x.chars().count() == 1 && !matches!(x.as_str(), "x" | "y" | "z" | "w" | "r" | "e" | "i");
+    let greek = ["alpha", "beta", "gamma", "theta", "phi", "varphi", "psi", "lambda", "mu", "omega", "tau"].contains(&x.as_str());
+    let short = greek || x.chars().count() == 1 && !matches!(x.as_str(), "x" | "y" | "z" | "w" | "r" | "e" | "i");
     // a > 0 と宣言した文字の √(a²) = a は、方程式でなく、宣言した範囲での主張
     // v² = g(v,v) は、計量の決まりの書き方
     let paired = s.replace(' ', "").contains(&format!("({x},{x})"));

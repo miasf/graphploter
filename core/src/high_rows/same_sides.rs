@@ -25,7 +25,15 @@ fn vars(e: &Expr) -> Vec<String> {
 
 const MARKS: [char; 21] = ['@', ';', '⇔', '⇒', '∧', '∨', '∈', '⦃', '⟦', '<', '>', '≤', '≥', '∣', '\'', '_', '∞', '≈', '≡', '[', '…'];
 
-/// x だけの等式が恒等式なら、その注
+/// `l` と `r` が、両辺の決まるどの文字の値でも等しいと示せるか
+pub(super) fn always(l: &str, r: &str, free: &[String], params: &Params) -> bool {
+    let names = crate::expand::names();
+    let read = |t: &str| crate::parser::parse_with(t, &names).ok();
+    let (Some(l), Some(r)) = (read(l), read(r)) else { return false };
+    matches!(gap(&l, &r, free, params), Some(Zero::Always(false)))
+}
+
+/// 座標の等式が恒等式なら、その注。$z$ だけの式は複素数とも読めるので、どちらでも同じになる整関数（多項式・$\sin$・$\cos$・指数・双曲線）だけ
 pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
     // 分数・根号・三角関数・絶対値・対数のない等式は、見れば分かる
     if !source.contains('=') || source.contains(MARKS) || !(source.contains('/') || ["sin", "cos", "tan", "sqrt", "abs(", "ln", "log", "^("].iter().any(|w| source.contains(w))) {
@@ -46,13 +54,41 @@ pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
     let names = crate::expand::names();
     let (l, r) = (crate::parser::parse_with(l, &names).ok()?, crate::parser::parse_with(r, &names).ok()?);
     let used = [vars(&l), vars(&r)].concat();
-    if !used.iter().any(|v| v == "x") || used.iter().any(|v| v != "x" && !params.contains_key(v)) || !vars(&l).iter().any(|v| v == "x") || !vars(&r).iter().any(|v| v == "x") {
+    let axes = |v: &String| matches!(v.as_str(), "x" | "y" | "z") && !params.contains_key(v);
+    let mut free: Vec<String> = used.iter().filter(|v| axes(v)).cloned().collect();
+    free.sort();
+    free.dedup();
+    if free.is_empty() || used.iter().any(|v| !axes(v) && !params.contains_key(v)) || matches!(l, Expr::Var(_)) {
         return None;
     }
-    let free = ["x".to_string()];
+    if free == ["z"] && ["abs", "sqrt", "ln", "log", "surd", "^(1/", "^((1)/", "conj", "Re", "Im", "arg", "asin", "acos", "atan", "@"].iter().any(|w| whole.contains(w)) {
+        return None;
+    }
+    if free.len() > 1 && !alike(&l, &r, &free, params) {
+        return None;
+    }
     let Zero::Always(now) = gap(&l, &r, &free, params)? else { return None };
     let when = if now { "スライダーの今の値で、" } else { "" };
-    Some(format!("{when}{}両辺が決まるどの x でも等しい（真）。恒等式です", if given { "条件の下で、" } else { "" }))
+    Some(format!("{when}{}両辺が決まるどの {} でも等しい（真）。恒等式です", if given { "条件の下で、" } else { "" }, if let [v] = free.as_slice() { v.clone() } else { format!("({})", free.join(", ")) }))
+}
+
+/// 3 つの点の値が同じか（違えば恒等式でないので、式の計算をしない。描くたびに通るので）
+fn alike(l: &Expr, r: &Expr, free: &[String], params: &Params) -> bool {
+    let names: Vec<&str> = free.iter().map(String::as_str).collect();
+    let program = |e: &Expr| crate::expand::expand(e, params).ok().and_then(|e| crate::eval::Program::compile_with(&e, &names, params).ok());
+    let (Some(p), Some(q)) = (program(l), program(r)) else { return false };
+    [[0.7, 1.3, 0.4], [1.6, 0.3, 2.1], [0.2, 0.9, 1.1]].iter().all(|at| {
+        let columns: Vec<[f64; 1]> = at.iter().map(|v| [*v]).collect();
+        let point: Vec<&[f64]> = columns[..free.len()].iter().map(|c| c.as_slice()).collect();
+        let value = |p: &crate::eval::Program| {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            p.eval_batch(&point, &mut out);
+            out[0]
+        };
+        let (a, b) = (value(&p), value(&q));
+        // 値の無い点では決めない
+        !(a - b).is_finite() || (a - b).norm() <= 1e-9 * (1.0 + a.norm().max(b.norm()))
+    })
 }
 
 /// 上の行でもう決めた関数を、もう一度決める行

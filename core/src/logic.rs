@@ -2175,13 +2175,15 @@ pub(crate) fn tautology(f: &Formula, vars: &[String]) -> String {
         Formula::Implies(a, b) => nested(a) || nested(b),
         _ => false,
     };
-    if !claim || vars.len() > 12 {
+    if vars.len() > 12 {
         return String::new();
     }
     let at = |m: u32, n: &str| vars.iter().position(|v| v == n).map(|k| m >> k & 1 == 0);
     let broken = (0..1u32 << vars.len()).find(|m| truth_value(f, &|n| at(*m, n)) != Some(true));
     match broken {
         None => "。成り立つ（真）: 変数のどの真偽でも成り立ちます（恒真）".into(),
+        // 変数の値で変わる式を書いただけの行
+        Some(_) if !claim => String::new(),
         Some(m) => format!("。成り立たない（偽）。反例: {}", vars.iter().map(|v| format!("{} = {}", crate::expand::pretty_name(v), if at(m, v) == Some(true) { "真" } else { "偽" })).collect::<Vec<_>>().join("、")),
     }
 }

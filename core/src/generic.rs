@@ -693,7 +693,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
     let out = install_rows(src, rows, params)?;
-    crate::second_reading::remember(src, given.clone(), rows.first());
+    crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::consistent::remember(src, given, rows.first());
     Ok(out)
 }

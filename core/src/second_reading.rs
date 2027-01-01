@@ -4,12 +4,14 @@
 //! |---|---|
 //! | 底を書かない $\log$ は自然対数（このアプリでは底 10） | $(a^x)'=a^x\log a$・$\log2=1-\frac12+\frac13-\cdots$・$\sum_{k=1}^n\frac1k\sim\log n$ |
 //! | 大文字の $F$ は $f$ の原始関数 | $\int f(ax+b)\,dx=\frac1aF(ax+b)+C$・$\int_a^bf(x)\,dx=F(b)-F(a)$ |
+//! | 書き方の違いだけの読み直し（[`crate::first_sight::forms`]） | 三角形の辺と角・引数を書かない $u=\sin x\cos2t$・後ろの条件 |
 //!
 //! ふつうに読んだ答えが偽か、決まらないときだけ、約束のとおりに読み直し、**真と決まれば**そう断って答える。
 //! そのまま真の行（$\log100=2$）・図になる行・どちらで読んでも偽の行の答えは変えない。$\ln$ と $\log$ を書き分けた行は、底 10 のまま
 
 use crate::equation::{Plot, Space};
 use crate::eval::Params;
+use crate::first_sight::forms::{self, Form};
 use std::cell::{Cell, RefCell};
 
 /// 読んでいる行: 一覧・書いたままの文・書き直した後の文
@@ -61,31 +63,33 @@ fn primitives(src: &str, row: &str) -> Vec<String> {
         .collect()
 }
 
-/// 読み直し方: 一覧・行・断り
-fn alternatives(src: &str, row: &str) -> Vec<(String, String, String)> {
+/// 読み直し方
+fn alternatives(src: &str, row: &str, params: &Params) -> Vec<Form> {
+    let form = |src: String, row: String, why: String| Form { src, row, why, ..Form::default() };
     let mut out = Vec::new();
     if (row.contains("log") || src.contains("log")) && !both(row) && !both(src) {
         let lines: Vec<String> = src.lines().map(|l| natural(l).unwrap_or_else(|| l.to_string())).collect();
         let lines = lines.join("\n");
         let own = natural(row);
         if own.is_some() || lines != src {
-            out.push((lines, own.unwrap_or_else(|| row.to_string()), "log は自然対数と読みました（底 10 と読むと、成り立ちません）".to_string()));
+            out.push(form(lines, own.unwrap_or_else(|| row.to_string()), "log は自然対数と読みました（底 10 と読むと、成り立ちません）".to_string()));
         }
     }
     let more = primitives(src, row);
     if !more.is_empty() {
         let names = more.iter().map(|m| format!("{} は {} の原始関数", &m[..1], &m[6..7])).collect::<Vec<_>>().join("、");
-        out.push((format!("{}\n{src}", more.join("\n")), row.to_string(), format!("{names}と読みました")));
+        out.push(form(format!("{}\n{src}", more.join("\n")), row.to_string(), format!("{names}と読みました")));
     }
+    out.extend(forms::alternatives(src, row, params));
     out
 }
 
 /// 一覧を入れた後に、書いたままの文を覚える（[`crate::generic::install`]）
-pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>) {
+pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>, params: &Params) {
     if INSIDE.with(Cell::get) {
         return;
     }
-    let given = row.zip(read).filter(|(r, _)| !alternatives(src, r).is_empty()).map(|(row, read)| Given { src: src.into(), row, read: read.clone() });
+    let given = row.zip(read).filter(|(r, _)| !alternatives(src, r, params).is_empty()).map(|(row, read)| Given { src: src.into(), row, read: read.clone() });
     GIVEN.with(|g| *g.borrow_mut() = given);
 }
 
@@ -100,6 +104,12 @@ fn kind(plot: &Plot) -> String {
     crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())
 }
 
+/// 真偽を言っていない、等式・不等式の図の種類か
+fn undecided_picture(k: &str) -> bool {
+    ["陰関数", "不等式の領域", "常微分方程式の解曲線"].iter().any(|w| k.starts_with(w)) && !k.contains("（真）") && !k.contains("（偽）") && !k.contains("の解です") && !k.contains("の解ではありません") && !crate::expand::noted(&|n| n.contains("（真）") || n.contains("偽") || n.contains("恒等式") || n.contains("の解"))
+        || k.contains("の定義（数列の点") && !k.contains("（真）") && !k.contains("とは違う数列")
+}
+
 /// 真にならなかった行を、約束のとおりに読み直す
 pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
     let Some(given) = kept.0 else { return read };
@@ -112,16 +122,27 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         }
         Err(_) => true,
     };
-    if !open {
+    // 図だけで、真偽を言っていない行
+    let pictured = !open && matches!(&read, Ok(plot) if undecided_picture(&kind(plot)));
+    if !open && !pictured {
         return read;
     }
+    let refused = read.is_err();
     let said_false = match &read {
         Ok(plot) => kind(plot).contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")),
         Err(_) => false,
     };
     INSIDE.with(|i| i.set(true));
     let (found, ..) = crate::expand::recorded(|| {
-        let found = alternatives(&given.src, &given.row).into_iter().find_map(|(src, row, why)| {
+        let found = alternatives(&given.src, &given.row, params).into_iter().filter(|f| !pictured || f.drawn).find_map(|f| {
+            let Form { src, row, why, values, either, keep, misread, .. } = f;
+            let more: Params;
+            let params = if values.is_empty() {
+                params
+            } else {
+                more = params.iter().map(|(n, v)| (n.clone(), *v)).chain(values.into_iter().map(|(n, v)| (n, num_complex::Complex64::new(v, 0.0)))).collect();
+                &more
+            };
             crate::expand::isolated(|| {
                 let mut own = [row];
                 let _defs = crate::generic::install(&src, &mut own, params).ok()?;
@@ -132,7 +153,10 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
                 // 底 10 では偽でも、自然対数なら決められない式を、偽とは言わない
                 let drawn = k.starts_with("陰関数") && crate::expand::noted(&|n| n.contains("収束する範囲")) && !crate::expand::noted(&|n| n.contains("としては偽"));
                 let open = why.starts_with("log") && (k.contains("値では成り立つ") || said_false && (k.contains("決められません") || drawn));
-                (sure || open).then(|| (k, crate::expand::notes(), why, plot))
+                let sure = sure || k.contains("でも同じ（真）");
+                // 元の読みが誤りだった行は、偽の答えも
+                let refuted = (either && refused || misread) && (k.starts_with("成り立たない（偽）") || k.starts_with("一般には成り立たない（偽）") || crate::expand::noted(&|n| n.contains("としては偽")));
+                (sure || open || refuted).then(|| (k, crate::expand::notes(), why, plot, keep))
             })
         });
         // 段ごとの「今の行」の記録を、この行のものに戻す
@@ -141,18 +165,21 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         found
     });
     INSIDE.with(|i| i.set(false));
-    let Some((k, notes, why, plot)) = found else { return read };
-    // 図のまま、注で真と言った行・決められない行
-    if k.starts_with("陰関数") || !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
-        crate::expand::clear_notes();
-        notes.iter().for_each(|n| crate::expand::add_note(n));
+    let Some((k, notes, why, plot, keep)) = found else { return read };
+    if keep && !refused {
+        // 図は元のまま
         crate::expand::add_note(&why);
+        return read;
+    }
+    // 図のまま、注で真と言った行・決められない行
+    if k.starts_with("陰関数") || k.contains("数列の点") || !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
+        crate::expand::clear_notes();
+        notes.iter().chain((!why.is_empty()).then_some(&why)).for_each(|n| crate::expand::add_note(n));
         return Ok(plot);
     }
     crate::expand::clear_notes();
     crate::expand::set_kind(k);
-    notes.iter().for_each(|n| crate::expand::add_note(n));
-    crate::expand::add_note(&why);
+    notes.iter().chain((!why.is_empty()).then_some(&why)).for_each(|n| crate::expand::add_note(n));
     Ok(Plot::Multi(Vec::new()))
 }
 

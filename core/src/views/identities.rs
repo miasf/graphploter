@@ -103,7 +103,8 @@ fn decided(e: &Expr, params: &crate::eval::Params) -> Zero {
 fn series(row: &Row) -> Option<Scene> {
     use crate::exact::term::{pow, split_coeff, Term};
     use crate::parser::{Formula, Rel, SetE};
-    if !row.source.contains("@sum(") || !row.source.contains('∞') || row.source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈', '≡']) {
+    let dots = row.source.contains('…');
+    if !dots && (!row.source.contains("@sum(") || !row.source.contains('∞')) || row.source.contains(['<', '>', '≤', '≥', '≠', '∣', '⦃', '⇔', '⇒', '∈', '∧', '∨', '¬', '∼', ';', '≈', '≡']) {
         return None;
     }
     let (l, r) = row.source.split_once('=').filter(|(_, r)| !r.contains('='))?;

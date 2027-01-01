@@ -1,0 +1,63 @@
+# kc35 の自分の例: 名前・式・変数・次元を変えた、正しい主張と間違った主張の対（番号・分野・行・答え・理由）
+1	立体の名前	\boldsymbol{G}=(z,x,y) ;; \mathrm{rot}\boldsymbol{G}=(1,1,1)	真	∂y/∂y − ∂x/∂z = 1 ほか
+2	立体の名前	\boldsymbol{G}=(z,x,y) ;; \mathrm{rot}\boldsymbol{G}=(1,-1,1)	偽	2 番目は 1
+3	立体の名前	\mathrm{div}\,\mathrm{grad}f=\Delta f	真	定義
+4	立体の名前	\mathrm{rot}(f\boldsymbol{B})=\nabla f\times\boldsymbol{B}+f\,\mathrm{rot}\boldsymbol{B}	真	積の公式
+5	立体の名前	\mathrm{rot}(f\boldsymbol{B})=\nabla f\times\boldsymbol{B}-f\,\mathrm{rot}\boldsymbol{B}	偽	符号
+6	真下の範囲	\underset{z=1}{\mathrm{Res}}\,\frac{z^2}{z-1}=1	真	1²
+7	真下の範囲	\underset{z=1}{\mathrm{Res}}\,\frac{z^2}{z-1}=2	偽	1
+8	集合の個数	|A|=10 ;; |B|=7 ;; |A\cup B|=13 ;; |A\cap B|=4	真	10+7−13
+9	集合の個数	|A|=10 ;; |B|=7 ;; |A\cup B|=13 ;; |A\setminus B|=5	偽	6
+10	集合の個数	A\subset B ;; |A|=3 ;; |B|=8 ;; |B\setminus A|=5	真	差
+11	集合の個数	|A|=3 ;; |B|=4 ;; |A\cup B|\leqq 7	真	和の上限
+12	集合の個数	|A|=3 ;; |B|=4 ;; |A\cup B|=7	偽	重なりがあれば小さい
+13	集合の個数	|U|=50 ;; |A|=30 ;; |B|=25 ;; |A\cap B|=10 ;; |\overline{A\cup B}|=5	真	50−45
+14	置換の文字	\alpha,\beta\in S_4 ;; (\alpha\beta)^{-1}=\beta^{-1}\alpha^{-1}	真	群
+15	置換の文字	\alpha,\beta\in S_4 ;; (\alpha\beta)^{-1}=\alpha^{-1}\beta^{-1}	偽	順が逆
+16	置換の文字	\sigma\in S_3 ;; \sigma^6=e	真	位数は 1, 2, 3
+17	置換の文字	\sigma\in S_4 ;; \sigma^6=e	偽	長さ 4 の巡回置換
+18	置換の文字	\begin{pmatrix}1&2&3\\2&3&1\end{pmatrix}^{-1}=\begin{pmatrix}1&2&3\\3&1&2\end{pmatrix}	真	逆
+19	置換の文字	\begin{pmatrix}1&2&3\\2&3&1\end{pmatrix}^2=\begin{pmatrix}1&2&3\\2&3&1\end{pmatrix}	偽	2 乗は逆
+20	次元	g:\mathbb{R}^4\to\mathbb{R}^2 ;; \dim\mathrm{Ker}g\geqq 2	真	4−2
+21	次元	g:\mathbb{R}^4\to\mathbb{R}^2 ;; \dim\mathrm{Ker}g=2	偽	0 写像なら 4
+22	次元	[S_5:A_5]=2	真	符号
+23	次元	[S_5:A_5]=5	偽	2
+24	べき零	B^m=O\Rightarrow|B|=0	真	行列式
+25	三角形	\triangle ABC ;; c^2=a^2+b^2-2ab\cos C	真	余弦定理
+26	三角形	\triangle ABC ;; c^2=a^2+b^2+2ab\cos C	偽	符号
+27	三角形	\triangle ABC ;; a=b\cos C+c\cos B	真	第 1 余弦定理
+28	三角形	\triangle ABC ;; \frac{a}{\sin A}=2R	真	正弦定理
+29	三角形	\triangle ABC ;; S=\frac{1}{2}ab\sin C	真	面積
+30	三角形	\triangle ABC ;; S=\frac{1}{2}ab\cos C	偽	sin
+31	引数の無い関数	w=x^3t^2 ;; \frac{\partial w}{\partial t}=2x^3t	真	微分
+32	引数の無い関数	v=\cos x\sin 3t ;; \frac{\partial^2v}{\partial t^2}=9\frac{\partial^2v}{\partial x^2}	真	どちらも −9v
+33	引数の無い関数	v=\cos x\sin 3t ;; \frac{\partial^2v}{\partial t^2}=3\frac{\partial^2v}{\partial x^2}	偽	9 倍
+34	引数の無い関数	z=e^{x}\sin y ;; \frac{\partial^2z}{\partial x^2}+\frac{\partial^2z}{\partial y^2}=0	真	調和
+35	引数の無い関数	z=xy^2 ;; \frac{\partial z}{\partial y}=xy	偽	2xy
+36	並べた定義	x=u+v,\ y=u-v ;; \frac{\partial(x,y)}{\partial(u,v)}=-2	真	行列式
+37	並べた定義	x=u+v,\ y=u-v ;; \frac{\partial(x,y)}{\partial(u,v)}=2	偽	−2
+38	並べた定義	b_1=1,\ b_2=3 ;; b_{n+2}=4b_{n+1}-3b_n ;; b_n=3^{n-1}	真	特性根 1, 3
+39	実部と虚部	g(z)=e^z ;; g(x+iy)=u+iv ;; \frac{\partial u}{\partial y}=-\frac{\partial v}{\partial x}	真	コーシー・リーマン
+40	実部と虚部	g(z)=e^z ;; g(x+iy)=u+iv ;; \frac{\partial u}{\partial y}=\frac{\partial v}{\partial x}	偽	符号
+41	文字の半径	b>0 ;; \iint_{x^2+y^2\leqq b^2}(x^2+y^2)\,dxdy=\frac{\pi b^4}{2}	真	極座標
+42	文字の半径	b>0 ;; \iiint_{x^2+y^2+z^2\leqq b^2}z^2\,dxdydz=\frac{4}{15}\pi b^5	真	4π/3·b^5/5
+43	文字の半径	b>0 ;; \iiint_{x^2+y^2+z^2\leqq b^2}dxdydz=4\pi b^3	偽	1/3 が要る
+44	余因子行列	B=\begin{pmatrix}2&1\\5&3\end{pmatrix} ;; \tilde{B}B=|B|E	真	余因子展開
+45	内積	(\boldsymbol{u}+\boldsymbol{v},\boldsymbol{w})=(\boldsymbol{u},\boldsymbol{w})+(\boldsymbol{v},\boldsymbol{w})	真	双線型
+46	内積	(\boldsymbol{u},\boldsymbol{v})=(\boldsymbol{v},\boldsymbol{u})	真	対称
+47	内積	(\boldsymbol{u},\boldsymbol{v})=-(\boldsymbol{v},\boldsymbol{u})	偽	対称
+48	座標の条件	x+y=5 ;; xy=6 ;; x^2+y^2=13	真	25−12
+49	座標の条件	x-\frac{1}{x}=2 ;; x^2+\frac{1}{x^2}=6	真	4+2
+50	座標の条件	2^x=5^y=10^z ;; xyz\neq 0 ;; \frac{1}{x}+\frac{1}{y}=\frac{1}{z}	真	対数
+51	座標の条件	x>0 ;; y>0 ;; x\neq 1 ;; \log_{x^3}y=\frac{1}{3}\log_x y	真	底の変換
+52	対数	p>1 ;; q>1 ;; \log_p q\cdot\log_q p=1	真	底の変換
+53	対数	p>1 ;; q>1 ;; 4\log_p q+\log_q p\geqq 4	真	相加相乗 2√4
+54	恒等式	(x-y)(x^2+xy+y^2)=x^3-y^3	真	展開
+55	恒等式	\cos(x-y)=\cos x\cos y+\sin x\sin y	真	加法定理
+56	恒等式	\cos^2 x+\sin^2 x=1	真	円
+57	恒等式	\mathrm{Arctan}\,x+\mathrm{Arccos}\frac{x}{\sqrt{1+x^2}}=\frac{\pi}{2}	真	余角
+58	級数	\ln(1-x)=-x-\frac{x^2}{2}-\frac{x^3}{3}-\cdots	真	−1≦x<1
+59	級数	\ln(1-x)=x-\frac{x^2}{2}+\frac{x^3}{3}-\cdots	偽	ln(1+x) の級数
+60	命題	(P\lor Q)\land\neg Q\Rightarrow P	真	選言三段論法
+61	対称な積分	\int_0^{\pi}x\sin^2x\,dx=\frac{\pi^2}{4}	真	π/2·π/2
+62	有理化	\int_0^3\frac{dx}{\sqrt{x+1}-\sqrt{x}}=\frac{14}{3}+2\sqrt{3}	真	2/3(8−1)+2/3·3√3

@@ -1446,6 +1446,115 @@ fn missing_root(lhs: &str, rhs: &str, x: &str, s: &Solutions, excluded: &[f64], 
     None
 }
 
+/// 方程式の後ろに書いた範囲 $0\le x<2\pi$
+struct Range {
+    name: String,
+    lo: Option<(f64, bool)>,
+    hi: Option<(f64, bool)>,
+}
+
+impl Range {
+    /// 範囲の中に並べる解の上限（超えれば、番号 n の範囲で書く）
+    const LISTED: i64 = 60;
+
+    /// `式=式,範囲,…` の、式と範囲。範囲は、文字 1 つと数の端だけ
+    fn after<'a>(source: &'a str, params: &crate::eval::Params) -> Option<(&'a str, Range)> {
+        let parts = crate::views::set_of_sets::split(source, |c| c == ',');
+        let (equation, rest) = parts.split_first()?;
+        if rest.is_empty() || equation.contains(['<', '>', '≤', '≥', '≠']) || !equation.contains('=') {
+            return None;
+        }
+        let mut out = Range { name: String::new(), lo: None, hi: None };
+        for r in rest {
+            use crate::parser::{Expr, Rel};
+            let chains = crate::parser::parse_system_with(r, &[]).ok()?;
+            let [c] = chains.as_slice() else { return None };
+            let at = c.exprs.iter().position(|e| matches!(e, Expr::Var(v) if !params.contains_key(v)))?;
+            let Expr::Var(name) = &c.exprs[at] else { return None };
+            if !out.name.is_empty() && out.name != *name || c.exprs.len() > 3 || c.exprs.iter().filter(|e| matches!(e, Expr::Var(_))).count() != 1 {
+                return None;
+            }
+            out.name = name.clone();
+            let value = |e: &Expr| {
+                let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                crate::eval::Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);
+                (out[0].re.is_finite() && out[0].im == 0.0).then_some(out[0].re)
+            };
+            for (k, rel) in c.rels.iter().enumerate() {
+                // 文字の左の端と右の端
+                let (end, below) = if k + 1 == at { (value(&c.exprs[k])?, true) } else if k == at { (value(&c.exprs[k + 1])?, false) } else { return None };
+                let (small, open) = match rel {
+                    Rel::Lt => (true, true),
+                    Rel::Le => (true, false),
+                    Rel::Gt => (false, true),
+                    Rel::Ge => (false, false),
+                    _ => return None,
+                };
+                // a<x なら下の端、x<a なら上の端
+                let side = if below == small { &mut out.lo } else { &mut out.hi };
+                if side.is_some() {
+                    return None;
+                }
+                *side = Some((end, open));
+            }
+        }
+        (!out.name.is_empty()).then_some((*equation, out))
+    }
+
+    fn holds(&self, v: f64) -> bool {
+        let near = |e: f64| (v - e).abs() <= 1e-10 * (1.0 + e.abs());
+        self.lo.map_or(true, |(e, open)| if near(e) { !open } else { v > e }) && self.hi.map_or(true, |(e, open)| if near(e) { !open } else { v < e })
+    }
+
+    /// 範囲に入る解だけにする。値の分からない解があれば false
+    fn clip(&self, s: &mut Solutions) -> bool {
+        let mut points = Vec::new();
+        for p in std::mem::take(&mut s.points) {
+            let Some(v) = approx(&p) else { return false };
+            if self.holds(v) {
+                points.push(p);
+            }
+        }
+        let mut families = Vec::new();
+        for (b, p, mut r) in std::mem::take(&mut s.families) {
+            let (Some(b0), Some(p0)) = (approx(&b), approx(&p)) else { return false };
+            if p0 <= 0.0 {
+                return false;
+            }
+            let first = self.lo.map(|(e, _)| ((e - b0) / p0).floor() as i64 - 1);
+            let last = self.hi.map(|(e, _)| ((e - b0) / p0).ceil() as i64 + 1);
+            if let Some(f) = first {
+                let from = (f..f + 5).find(|n| self.holds(b0 + p0 * *n as f64) || self.hi.is_some_and(|(e, _)| b0 + p0 * *n as f64 > e)).unwrap_or(f);
+                r.lo = Some(r.lo.map_or(from, |l| l.max(from)));
+            }
+            if let Some(l) = last {
+                let to = (l - 5..=l).rev().find(|n| self.holds(b0 + p0 * *n as f64) || self.lo.is_some_and(|(e, _)| b0 + p0 * (*n as f64) < e)).unwrap_or(l);
+                r.hi = Some(r.hi.map_or(to, |h| h.min(to)));
+            }
+            match (r.lo, r.hi) {
+                (Some(l), Some(h)) if h - l < Self::LISTED => {
+                    for n in (l..=h).filter(|n| r.contains(*n) && self.holds(b0 + p0 * *n as f64)) {
+                        points.push(add(vec![b.clone(), mul(vec![Term::int(n), p.clone()])]));
+                    }
+                }
+                _ => families.push((b, p, r)),
+            }
+        }
+        // 2 つの族に入る解は 1 つに
+        let mut kept: Vec<Term> = Vec::new();
+        for p in points {
+            let v = approx(&p);
+            if !kept.iter().any(|q| matches!((approx(q), v), (Some(a), Some(b)) if (a - b).abs() <= 1e-10 * (1.0 + b.abs()))) {
+                kept.push(p);
+            }
+        }
+        sort_points(&mut kept);
+        s.points = kept;
+        s.families = families;
+        true
+    }
+}
+
 /// 方程式の行（`x^2 = 2`・連立 `x^2 + y^2 = 1, y = x`）なら、その解の答え。方程式の行でなければ None
 pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) -> Option<super::Report> {
     use super::{latex, Outcome, Report};
@@ -1455,7 +1564,16 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
     }
     let defs = crate::expand::current_defs();
     let names = defs.names();
+    let whole = source;
+    let (source, range) = match Range::after(whole, params) {
+        Some((equation, range)) => (equation, Some(range)),
+        None => (whole, None),
+    };
     let chains = crate::parser::parse_system_with(source, &names).ok()?;
+    // 導関数のある式（dx/dt・x″）は、微分方程式
+    if chains.iter().flat_map(|c| &c.exprs).any(|e| !super::ode::to_prime(e).primes().is_empty()) {
+        return None;
+    }
     if chains.is_empty() || !chains.iter().all(|c| c.exprs.len() == 2 && c.rels == [Rel::Eq]) {
         return None;
     }
@@ -1538,10 +1656,24 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
                     return Ok(Some(rep));
                 }
             }
+            if let Some(r) = &range {
+                if r.name != *x || s.all || !s.spans.is_empty() || !r.clip(&mut s) {
+                    return Ok(None);
+                }
+                if s.is_empty() {
+                    rep.latex = "\\text{この範囲に実数の解はありません}".into();
+                    rep.outcome = Outcome::Found(Term::List(Vec::new()));
+                    return Ok(Some(rep));
+                }
+                rep.rules.push("範囲に入る解だけを残した");
+            }
             rep.latex = solutions_latex(x, &s, &st);
             rep.rules.push("方程式を解き、解を元の式に入れて確かめた");
             rep.outcome = Outcome::Found(Term::List(s.points.clone()));
             return Ok(Some(rep));
+        }
+        if range.is_some() {
+            return Ok(None);
         }
         // 連立方程式の点（多項式。変数は 2 つか 3 つで、式と同じ数）
         if !(2..=3).contains(&vars.len()) || vars.len() != sides.len() {

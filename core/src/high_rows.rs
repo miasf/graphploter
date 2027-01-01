@@ -41,6 +41,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     now
 }
 
+/// `l` と `r` が、両辺の決まるどの文字の値でも等しいと示せるか
+pub(crate) fn always_same(l: &str, r: &str, free: &[String], params: &Params) -> bool {
+    same_sides::always(l, r, free, params)
+}
+
 /// ほかの行が範囲を宣言している文字か（[`ranges`]）。その文字の等式は、範囲の中の全部の値についての主張
 pub(crate) fn ranged(source: &str, letter: &str, params: &Params) -> bool {
     ranges::ranged(source, letter, params)
