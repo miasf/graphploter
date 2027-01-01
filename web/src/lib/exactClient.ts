@@ -5,6 +5,7 @@
 
 import ExactWorker from './exact.worker.ts?worker'
 import type { ExactJob, ExactReply, ExactState, FsmReport, LogicReport, MultiReport, TruthTable } from './types'
+import { giveEngine } from './engineLoad'
 import { workerName } from './wasmLoad'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
@@ -29,6 +30,7 @@ function ensureWorker(): Worker {
   if (!worker) {
     worker = new ExactWorker({ name: workerName('exact') })
     const w = worker
+    giveEngine(w)
     w.onmessage = (ev: MessageEvent<ExactReply>) => {
       if (ev.data.engineStopped && worker === w) {
         w.terminate()

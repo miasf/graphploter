@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
@@ -24,9 +25,13 @@ function closedIntegralMetrics(): Plugin {
   }
 }
 
+/** 計算エンジン（SIMD 版）の大きさ。読み込み中の「何 %」に使う（src/lib/engineLoad.ts）。まだ組み立てていなければ 0（% を出さない） */
+const engineBytes = statSync(resolve(import.meta.dirname, 'src/wasm-core/graph_core_bg.wasm'), { throwIfNoEntry: false })?.size ?? 0
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [closedIntegralMetrics(), svelte()],
+  define: { __ENGINE_BYTES__: engineBytes },
   // 開発時と本番ビルドの両方で、同じ MathLive のモジュールに寸法補正を適用する。
   resolve: { alias: [{ find: /^mathlive$/, replacement: mathlive }] },
   optimizeDeps: { exclude: ['mathlive'] },

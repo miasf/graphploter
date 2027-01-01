@@ -107,7 +107,8 @@ import { tilingInfo } from './tilingInfo'
 import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
 import { contourData } from './contourView'
-import { forcedOrigin, proxyOff, wasmSource } from './wasmLoad'
+import { engineFromPage } from './engineInWorker'
+import { forcedOrigin, proxyOff } from './wasmLoad'
 import { tooWide, valueUnit, volumeGradient } from './volumeGradient'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
@@ -125,7 +126,7 @@ const PROXY = !proxyOff()
 
 // WASM の読み込み（最初の1回だけ。SIMD 版か SIMD 無し版かは wasmLoad.ts が選ぶ）。読み込んだら性能の設定を渡す（この Worker の間ずっと効く）
 const alive = new EngineAlive(stack_mark)
-const ready = init({ module_or_path: wasmSource() }).then(() => {
+const ready = init({ module_or_path: engineFromPage() }).then(() => {
   alive.started()
   perf_options(PROXY, false)
   // 確かめる用（文書 3 の K0。?k0origin=x,y,z）: 頂点を送る基準点をずらす

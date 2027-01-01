@@ -7,6 +7,7 @@ import type { ParamValue } from './types'
 import ValueWorker from './value.worker.ts?worker'
 import type { ValueJob, ValueReply } from './value.worker'
 import { ValueQueue, type ValueResult } from './valueQueue'
+import { giveEngine } from './engineLoad'
 import { workerName } from './wasmLoad'
 
 /** 1 つの計算がこれより長ければ、Worker を作り直して「時間切れ」にする（計算エンジンの中で止まらないときの最後の手段） */
@@ -33,6 +34,7 @@ const queue = new ValueQueue((key, job) => {
 function ensureWorker(): Worker {
   if (worker) return worker
   const w = new ValueWorker({ name: workerName('value') })
+  giveEngine(w)
   let answered = false
   w.onmessage = (ev: MessageEvent<ValueReply>) => {
     answered = true

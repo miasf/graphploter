@@ -30,6 +30,7 @@ import { gridIndices } from './rotationGrid'
 import { isEngineStopped, toAskAgain, type EngineStopped } from './engineAlive.ts'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
+import { engineModule, giveEngine } from './engineLoad'
 import { workerName } from './wasmLoad'
 import { volumeSlabs } from './sliceVolume.ts'
 
@@ -102,6 +103,16 @@ function revive(k: number) {
   }
 }
 
+/** 起動できないと決める: 全部の担当を止め、待っている依頼と、これからの依頼を、理由の文で終わらせる */
+function cannotStart(why: string) {
+  startFailure = `計算担当を起動できませんでした（${why}）。新しい版が公開された後の古いページの可能性があります。「再描画」を押すとページを読み込み直します`
+  failPending(null, startFailure)
+  for (let j = 0; j < workers.length; j++) {
+    workers[j].terminate()
+    workers[j] = deadWorker()
+  }
+}
+
 function startWorker(k: number) {
   if (startFailure) {
     workers[k] = deadWorker()
@@ -109,6 +120,7 @@ function startWorker(k: number) {
   }
   // 名前は、画面の ?simd=0 を Worker の中の WASM の読み込み（wasmLoad.ts）に渡すため
   const w = new PlotWorker({ name: workerName(`plot ${k}`) })
+  giveEngine(w)
   let answered = false
   w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse | EngineStopped>) => {
     if (isEngineStopped(ev.data)) {
@@ -136,15 +148,7 @@ function startWorker(k: number) {
     // 一度も返事をしないうちの誤りが続く = 起動できない。作り直しを止めて、読み込み直しを頼む
     // 中身の無い誤り（ErrorEvent でない・文が空）は、計算担当のファイルを読み込めなかったとき。作り直しても同じなので、すぐ止める
     if (!answered && (!detail || ++startFails[k] > START_RETRIES)) {
-      startFailure =
-        '計算担当を起動できませんでした（' +
-        (detail || '計算担当のファイルを読み込めません') +
-        '）。新しい版が公開された後の古いページの可能性があります。「再描画」を押すとページを読み込み直します'
-      failPending(null, startFailure)
-      for (let j = 0; j < workers.length; j++) {
-        if (j !== k) workers[j].terminate()
-        workers[j] = deadWorker()
-      }
+      cannotStart(detail || '計算担当のファイルを読み込めません')
       return
     }
     startWorker(k)
@@ -155,6 +159,8 @@ function startWorker(k: number) {
   workers[k] = w
 }
 for (let k = 0; k < WORKERS; k++) startWorker(k)
+// 計算エンジンを取り直しても読み込めなかった: 待っている行を「計算中」のまま残さず、理由を出す
+engineModule().catch((e: unknown) => cannotStart(e instanceof Error ? e.message : String(e)))
 
 /**
  * 計算担当が起動できない状態か（新しい版が公開された後の古いページなど）。このときの「再描画」は、計算担当を作り直しても

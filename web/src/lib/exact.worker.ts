@@ -4,10 +4,10 @@
 import init, { exact_eval, stack_mark } from '../wasm-core/graph_core.js'
 import { EngineAlive, STOPPED } from './engineAlive'
 import type { ExactJob, ExactReply } from './types'
-import { wasmSource } from './wasmLoad'
+import { engineFromPage } from './engineInWorker'
 
 const alive = new EngineAlive(stack_mark)
-const ready = init({ module_or_path: wasmSource() }).then(() => alive.started())
+const ready = init({ module_or_path: engineFromPage() }).then(() => alive.started())
 
 self.onmessage = async (ev: MessageEvent<{ id: number; job: ExactJob; budget: number }>) => {
   await ready

@@ -23,6 +23,7 @@
 // RUSTFLAGS は npm のスクリプトから渡す（.cargo/config.toml にすると、ネイティブのテストまで変わるので作らない）。
 import { execSync, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { foldWasm } from './wasmFold.mjs'
 import { withoutNames } from './wasmNames.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,6 +61,20 @@ function envFor(nosimd) {
   return env
 }
 
+/** 同じ関数をまとめて詰め直す（wasmFold.mjs。動きは同じ）。できなければ、知らせて元のまま使う（公開は止めない） */
+function packed(bytes) {
+  try {
+    const t0 = Date.now()
+    const got = foldWasm(bytes)
+    if (!WebAssembly.validate(got.bytes)) throw new Error('詰め直した WASM が正しくない')
+    console.log(`同じ関数をまとめた: ${got.funcs} 個のうち ${got.folded} 個・${bytes.length} → ${got.bytes.length} バイト（${((Date.now() - t0) / 1e3).toFixed(1)} 秒）`)
+    return got.bytes
+  } catch (e) {
+    console.log(`::warning title=WASM を詰め直せない::${e instanceof Error ? e.message : e}。元のまま使う（web/scripts/wasmFold.mjs を直す）`)
+    return bytes
+  }
+}
+
 // --fast は wasm-pack の --profile で組み立てる（置き場は target/wasm32-unknown-unknown/wasm-fast/ で、release の結果を消さない）。
 // wasm-opt は release でも切っている（Cargo.toml）ので、ここでも --no-opt で切る
 const cargoProfile = fast ? '--profile wasm-fast' : '--release'
@@ -90,12 +105,12 @@ for (const nosimd of kinds) {
   const profile = fast ? '--profile wasm-fast --no-opt' : ''
   // シェル経由で呼ぶ（Windows で wasm-pack が .cmd のときも動くように）。パスは引用符で囲む
   execSync(`wasm-pack build "${core}" --target web --out-dir "${outDir}" --no-pack ${profile}`, { env: envFor(nosimd), stdio: 'inherit' })
-  if (!names) {
+  if (!fast) {
     const file = path.join(outDir, 'graph_core_bg.wasm')
     const before = readFileSync(file)
-    const after = withoutNames(before)
-    writeFileSync(file, after)
-    console.log(`関数の名前の表を外した: ${before.length} → ${after.length} バイト`)
+    const plain = names ? before : withoutNames(before)
+    if (!names) console.log(`関数の名前の表を外した: ${before.length} → ${plain.length} バイト`)
+    writeFileSync(file, packed(plain))
   }
 }
 

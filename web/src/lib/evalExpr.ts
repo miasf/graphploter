@@ -7,7 +7,7 @@ import { latexToText } from './latex'
 import { missingParams } from './params'
 import type { NdOrigins } from './ndFiber'
 import type { ParamValue, PlotRequest } from './types'
-import { wasmSource } from './wasmLoad'
+import { engineModule } from './engineLoad'
 import type { ImagePoint } from './imagePane'
 
 let wasm: 'none' | 'loading' | 'ready' = 'none'
@@ -20,7 +20,7 @@ function ready(onReady: () => void): boolean {
   waiting.add(onReady)
   if (wasm === 'none') {
     wasm = 'loading'
-    init({ module_or_path: wasmSource() }).then(() => {
+    init({ module_or_path: engineModule() }).then(() => {
       wasm = 'ready'
       const all = [...waiting]
       waiting.clear()

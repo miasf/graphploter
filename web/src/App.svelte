@@ -5,6 +5,7 @@
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
+  import { engineProgress } from './lib/engineLoad'
   import { exactBusy, requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
@@ -9959,10 +9960,17 @@
    */
   function slowWatch(item: PlotItem, token: number): () => void {
     if (item.param || (!item.error && item.info)) return () => {}
-    const t0 = performance.now()
+    let t0 = performance.now()
     const show = () => {
       if (latest.get(item.id) !== token || !items.includes(item)) return stop()
       item.error = undefined
+      // 計算エンジンが届くまでは、計算の秒数でなく、届いた割合を出す（秒数は、計算を始めてから数える）
+      const loading = engineProgress()
+      if (loading !== null) {
+        item.info = loading
+        t0 = performance.now()
+        return
+      }
       const s = Math.floor((performance.now() - t0) / 1000)
       item.info = s < 2 ? '計算中' : `計算に ${s} 秒かかっています`
     }

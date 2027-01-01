@@ -4,7 +4,7 @@
 
 import init, { definitions, eval_range, stack_mark } from '../wasm-core/graph_core.js'
 import { EngineAlive, STOPPED } from './engineAlive'
-import { wasmSource } from './wasmLoad'
+import { engineFromPage } from './engineInWorker'
 
 export interface ValueJob {
   id: number
@@ -19,7 +19,7 @@ export type ValueReply = { id: number; value: number } | { id: number; error: st
 
 const alive = new EngineAlive(stack_mark)
 // 読み込みに失敗したら、依頼ごとに誤りの返事を送る（捕まえないと返事が来ず、窓口が依頼ごとに時間切れまで待つ）
-const ready: Promise<string | null> = init({ module_or_path: wasmSource() }).then(
+const ready: Promise<string | null> = init({ module_or_path: engineFromPage() }).then(
   () => (alive.started(), null),
   (e: unknown) => `計算エンジンを読み込めませんでした（${e instanceof Error ? e.message : String(e)}）`,
 )

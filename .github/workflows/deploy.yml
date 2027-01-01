@@ -181,6 +181,11 @@ jobs:
           node scripts/wasm.mjs ${{ matrix.args }}
           ls -l src/${{ matrix.dir }}
 
+      - name: 大きさの記録（増えていても止めない）
+        # 覚えてある大きさ（tools/wasm-size/sizes.json）と比べ、gzip で 3 % を超えて増えていたら注意を出す
+        continue-on-error: true
+        run: node tools/wasm-size/watch.mjs ${{ matrix.kind }} web/src/${{ matrix.dir }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.dir }}
