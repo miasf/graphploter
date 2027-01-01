@@ -51,6 +51,7 @@ mod jacobian;
 mod laurent;
 mod function_limits;
 mod limit_words;
+pub(crate) use limit_words::differentiable;
 pub(crate) mod plane_maps;
 pub(crate) mod written_maps;
 pub(crate) mod letters;

@@ -794,6 +794,12 @@ fn special(sheet: &mut Sheet, s: &Said) -> Text {
         return Ok(None);
     }
     let Some(f) = Func::read(sheet, f) else { return Ok(None) };
+    // 変曲点は、グラフの上の点 (a, f(a)) でも書く
+    if let ([_], "変曲点", Some(name), [a, b]) = (f.args.as_slice(), w.as_str(), &f.name, parts(unlabelled(s.subject)).as_slice()) {
+        let on = format!("({name}({a})={b})");
+        let one = Said { subject: a, rest: s.rest.clone(), word: s.word.clone(), no: false };
+        return Ok(special(sheet, &one)?.map(|t| format!("{on}∧({t})")));
+    }
     let (Some(at), Some(name)) = (point(&f, s.subject), f.name.clone()) else { return Ok(None) };
     if f.args.len() > 1 {
         if w != "臨界点" {

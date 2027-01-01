@@ -1567,6 +1567,7 @@ graphploter/
             ├── MathInput.svelte       数式の入力欄（MathLive）
             ├── mathSetup.ts           数式入力欄の設定・数式キーボードの配置
             ├── keyboardSymbols.ts     数式キーボードの abc タブの文字と記号（ページごと）
+            ├── keyMore.ts             あとから足した記法・言葉の文の入れ口（長押しの候補と、「論理・定義」の頁の言葉の段）
             ├── latex.ts               入力欄の LaTeX → 計算エンジン用の式への変換
             ├── persist.ts             保存・共有（ブラウザへの保存と共有リンク）
             ├── shownViews.ts          式ごとに表示しているもの（直書きの範囲・項の表）の保存と復元
@@ -1673,6 +1674,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | 場所 | コマンド | 内容 |
 |---|---|---|
 | `core/` | `cargo test` | Rust 側のテストを実行 |
+| `web/` | `node --experimental-strip-types --no-warnings scripts/key-entrances.mjs` | 読める記法（答えの表と README の式）が、キーボードのどこから入るかの表 `docs/key-entrances.md` を作り直す。`--check` なら、入れ口の無い記法だけを出す |
 | `web/` | `xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 --base http://localhost:ポート` | サンプルを順に開き、スライダーを決めた値にして撮り、30 個ずつ 1 枚の絵にまとめる。重い例は `--hold ミリ秒` で待ち、`--wide 1` で左の行も入れる（説明と図を見比べる検算。`docs/record-sample-facts-sets.md`）。行の誤りと console の誤りも出す |
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
@@ -8059,7 +8061,7 @@ $D$・$I$・$E$・$q$・$\sigma$・$\mu$ と同じ名前のスライダー・行
 | $\ker f$・$\operatorname{im}f$ | 核 $\{x\in G\mid f(x)=e_H\}$ と像 $f(G)$ |
 | $B_X(c,r)$・$\bar B_X(c,r)$・$d_X(p,q)$ | 距離の球 $\{p\in X\mid d(p,c)<r\}$（$\bar B$ は $\le$）と距離 |
 
-- 「群である」という名前は用意していない。$\operatorname{Gr}(G):\Leftrightarrow(\forall a,b,c\in G\ (a\star_Gb)\star_Gc=a\star_G(b\star_Gc))\land(\dots)$ と定義の行を書けば、
+- 「$G$ は群」と書けば群かを答える。自分の名前を付けるなら、$\operatorname{Gr}(G):\Leftrightarrow(\forall a,b,c\in G\ (a\star_Gb)\star_Gc=a\star_G(b\star_Gc))\land(\dots)$ と定義の行を書けば、
   $\operatorname{Gr}(M)$ の行で構造を渡せる。括弧で囲んだ条件を $\land$ でつないだ文なら、条件ごとの答えも式の下に出る
 - 元が札（値の無い文字）か数の組なら、$e_D$・$\operatorname{ord}_D$・$\langle\ \rangle_D$ は、それだけの行で使える
 - 仕組み: 組の行は代数の行と同じ読み手（`core/src/algebra/read.rs`）が読み、法則と図は `core/src/structure.rs`・`core/src/structure/`。短い書き方は、
@@ -8172,6 +8174,7 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\forall x\in\mathbb R\ \exists!\,n\in\mathbb Z\ n\le x<n+1$・$\forall x\ \exists!\,y\ y^3=x$・$\exists!\,(x,y)\in\mathbb R^2\ (x+y=3\land x-y=1)$ | 「ただ 1 つ」は「ある」と「2 つ無い」に分けて調べる。幅の決まった範囲の整数は、幅だけで決める（`core/src/judge/unique.rs`） |
 | $\forall(x,y)\ne(0,0)\ \dots$ | 組の「等しくない」は、範囲を平面全体として、条件「どれかの成分が違う」を付けた文 |
 | 「$f$ は $x=0$ で連続」・「$x=0$ で微分可能」・「$f$ は一様連続」・「$f$ は周期 $2\pi$ の周期関数」・「$A$ は有界」 | 定義の極限・$\forall$ の文で。周期の文は、$T$ が最小かは問わない |
+| 「$f$ は定数」・「$a_n$ は上に有界」・「$f$ は微分可能」（実数の全体で）・「$A$ は有限集合」・「$G$ は群」（$G=(\mathbb Z/6\mathbb Z,\times)$ など）・「$\mathbb Z/6\mathbb Z$ は環」 | $\forall a,b\ f(a)=f(b)$・$\exists t\,\forall n\ a_n\le t$・$\lvert u\rvert$ の折れうる点の左右の傾き・整数の集合は有界か、多項式の条件の集合は区間を含むか・結合法則と単位元と逆元、の答え（`core/src/property_words/wholes.rs`）。アーベル群は、群であることも調べる（$(\mathbb Z/6\mathbb Z,\times)$ は偽）。決めていない $f$・$G$ の文は、今までどおり下の行の条件 |
 | 「$A$ は対称行列」（交代・直交・ユニタリ・エルミート・正規・冪零・冪等・対角・三角・正定値・不定値・対角化可能）・「$A$ は正定値でも負定値でもない」・「$3$ は $A$ の固有値」・「$A$ と $B$ は相似」・「$A$ の階数は $2$」 | 定義の式 $A^{\mathsf T}=A$・$\forall x\ne0\ x^{\mathsf T}Ax>0$・$\det(A-3I)=0$・$\exists P\ P^{-1}AP=B$ に書き直して、その式の答えを出す（`core/src/property_words.rs`。使った定義は注に書く）。対角化可能は、固有値ごとの固有空間の次元で決め、実数と複素数で答えが変わるなら範囲を聞く |
 | $A\in M_2(\mathbb R)$ の行の下の「$A$ が対称行列ならば $A^2$ も対称行列」（「$A^2$ も」だけでも）・「$A$ と $B$ が対称行列ならば …」 | 「ならば」は $\Rightarrow$。「も」で終わる文の述語は、前の文と同じ。宣言した行列は「どの $A$ でも」の文になる |
 | $\exists P\in M_n(\mathbb R)\ (\det P\ne0\land P^{-1}AP=B)$（$AP=PB$・$A=PBP^{-1}$・$P\in GL_n$・$A\sim B$ も） | 「$A$ と $B$ は相似」と同じ。成分が分数なら、$AX=XB$・$AX=XA$・$BX=XB$ の解の空間の次元が 3 つとも同じかで決める（6 次まで）。右辺が $\begin{pmatrix}a&0\\0&b\end{pmatrix}$（$\exists a,b$）なら対角化可能 |

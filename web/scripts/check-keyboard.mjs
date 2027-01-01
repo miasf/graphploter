@@ -25,6 +25,8 @@ function checkFunctions(layouts) {
   }
   const source = readFileSync(new URL('../../core/src/functions.rs', import.meta.url), 'utf8')
   const groups = [...source.matchAll(/Func::\w+,\s*&\[("[^\]]+)\]/g)].map(m => JSON.parse('[' + m[1] + ']'))
+    // ǀ の入った名前は、計算エンジンの中だけで使う（℘ の値と微分。打つ記法は \wp_{\Lambda}(z)）
+    .filter(group => !group.every(name => name.includes('ǀ')))
   assert.ok(groups.length >= 100, '関数表を読み取れません')
   assert.deepEqual(groups.filter(group => !group.some(name => names.has(name))), [], 'キーボードにない関数')
 }
@@ -149,6 +151,9 @@ try {
         await press(layer.getByText('方程式', { exact: true }))
         const prime = layer.locator('.MLK__row').first().locator('.ML__msubsup')
         assert.ok(await prime.count())
+        // 数論のキーは「数論」の頁
+        await press(layer.getByText('▾'))
+        await press(layer.getByText('数論', { exact: true }))
         const phi = layer.locator('[data-keycap-value*="totient"] .ML__mathit')
         assert.ok(await phi.count())
         const japanese = layer.locator('.jp-label').filter({ hasText: '素数?' })

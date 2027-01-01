@@ -176,6 +176,15 @@ fn local(page: &Page, line: &str) -> Result<Option<String>, String> {
     Ok(Some(verdict(truth != negated, why)))
 }
 
+/// 1 変数の関数 `f` は、点 `at` で微分可能か（真偽と理由。決められなければ None）
+pub(crate) fn differentiable(page: &Page, f: &str, at: &str) -> Option<(bool, String)> {
+    let (args, _) = page.function(f)?;
+    let line = format!("{} は {}={at} で微分可能", crate::views::written(f), args.first()?);
+    let kind = crate::derivatives::answered(&local(page, &line).ok()??)?.kind;
+    let why = kind.split_once("（真）（").or_else(|| kind.split_once("（偽）（")).and_then(|(_, w)| w.strip_suffix('）')).unwrap_or_default().to_string();
+    Some((kind.starts_with("成り立つ（真）"), why))
+}
+
 /// 2 変数・3 変数の関数の、1 点での連続と（全）微分可能:
 /// $\lim_{h\to0}\frac{\lvert f(a+h)-f(a)-\nabla f(a)\cdot h\rvert}{\lvert h\rvert}=0$
 fn plane(page: &Page, name: &str, args: &[String], place: &str, smooth: bool, negated: bool) -> Option<String> {

@@ -664,9 +664,14 @@ fn gathered<'a>(src: &str, rows: &[String], params: &'a Params) -> Option<Page<'
     }
     // ほかの行の定義の表。テンソルを使う行は、ここで読むので入れない
     let ours: BTreeSet<&String> = groups.values().flatten().map(|g| &g.line).collect();
+    // 形の行 T∈ℝ^(2×3×4) の下の size(T)=24 は、関数 size の定義でなく、確かめる等式
+    let measured = |l: &String| {
+        let t = marked(l);
+        ["{shape}", "{size}", "{ndim}"].iter().any(|w| t.trim_start().starts_with(w)) && lines.iter().filter_map(|m| declared(m)).any(|d| names(&t).contains(&d.0))
+    };
     let rest: Vec<&str> = lines
         .iter()
-        .filter(|l| !ours.contains(l) && !spans.iter().any(|s| s.0 == **l) && declared(l).is_none() && !names(&marked(l)).iter().any(|n| groups.contains_key(n)) && (l.contains('=') || l.contains('∈')))
+        .filter(|l| !measured(l) && !ours.contains(l) && !spans.iter().any(|s| s.0 == **l) && declared(l).is_none() && !names(&marked(l)).iter().any(|n| groups.contains_key(n)) && (l.contains('=') || l.contains('∈')))
         .map(String::as_str)
         .collect();
     let rest = rest.join("\n");
