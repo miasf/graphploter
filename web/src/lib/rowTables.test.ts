@@ -1,8 +1,8 @@
 // 答えの表を前の版と比べる道具（core/scripts/rows/）: 判定の段・時間切れを合格に数えないこと・表の読み漏れが無いこと
-// @ts-ignore 型の無い台本
-import { compare, fits, parse, verdict, worse } from '../../../core/scripts/rows/compare.mjs'
-// @ts-ignore 型の無い台本
-import { make } from '../../../core/scripts/rows/tables.mjs'
+// 型の無い台本なので、型の検査がたどらないように、場所を式で渡して読み込む
+const tool = (name: string) => import(new URL(`../../../core/scripts/rows/${name}`, import.meta.url).href)
+const { compare, fits, parse, verdict, worse } = await tool('compare.mjs')
+const { make } = await tool('tables.mjs')
 
 let failures = 0
 const check = (name: string, got: unknown, want: unknown) => {
