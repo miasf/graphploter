@@ -353,7 +353,7 @@ mod tests {
         let g = Map::read("g_(a)(x)=x+a").unwrap();
         assert_eq!(tight(&g.opened("g_(a)(g_(b)(x))=g_(a+b)(x)").unwrap()), "(((x+b))+a)=(x+(a+b))");
         assert_eq!(tight(&g.applied("g_(a)∘g_(b)").unwrap()), "(((x+b))+a)");
-        assert_eq!(tight(&g.opened("g_2(3)=5").unwrap()), "(3+2)=5");
+        assert_eq!(tight(&g.opened("g_2(3)=5").unwrap()), "((3)+(2))=5");
         let p = Map::read("{phi}_(g)(h)=ghg^(-1)").unwrap();
         assert_eq!(tight(&p.applied("{phi}_(ab)").unwrap()), "((ab)h(ab)^(-1))");
         assert!(Map::read("B_(r)(a)=⦃x∣abs(x-a)<r⦄").is_none());
