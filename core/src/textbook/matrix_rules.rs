@@ -539,7 +539,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let letters = [c.letters.matrices.clone(), c.letters.vectors.clone(), c.letters.numbers.clone()].concat();
         !super::foreign::foreign(line, &letters, sheet) && !super::vector_rules::parts(line, sheet)
     });
-    Ok(c.and_then(|c| told(c, sheet.params, notes)))
+    // $A^k=O\Rightarrow\det A=0$ は first_sight が決める
+    let out = c.and_then(|c| told(c, sheet.params, notes));
+    Ok(crate::derivatives::elsewhere::settled(out, &[crate::first_sight::read], line, sheet, notes))
 }
 
 /// 大文字が行列と分かっている行（交換子・転置の ' を書き直した行）。条件の行が無くても、ここで答える

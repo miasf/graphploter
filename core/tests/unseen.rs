@@ -36,6 +36,8 @@ fn fits(want: &str, [end, kind, exact, value]: &[String; 4]) -> bool {
         _ => match want.strip_prefix('文') {
             Some(t) => answered && (kind.contains(t) || exact.contains(t)),
             None => {
+                // dim ℝ³ のように、厳密値だけを出す行
+                let value = if value.is_empty() { exact } else { value };
                 let want = want.strip_prefix('=').and_then(number).unwrap_or_else(|| panic!("答えの欄 {want}"));
                 value.parse::<f64>().is_ok_and(|v| (v - want).abs() <= 1e-7 * (1.0 + want.abs()))
             }
