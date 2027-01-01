@@ -1,12 +1,13 @@
 //! でたらめな行を流して、止まる・落ちる・終わらない・メモリがあふれる行を探す（開発用。流し方は `core/scripts/fuzz/README.md`）。
 //!
-//!     cargo run --profile fasttest --example fuzz_rows -- 文のファイル 出力.tsv [--jobs 3] [--secs 10] [--mem 3] [--stack 4096] [--small] [--fixed]
+//!     cargo run --profile fasttest --example fuzz_rows -- 文のファイル 出力.tsv [--jobs 3] [--secs 10] [--mem 3] [--stack 4096] [--small] [--fixed] [--stages]
 //!
 //! 文のファイルは 1 行に 1 つ、「ほかの行 ; 見る行」（`row_answers` と同じ。`$a=2`・`$c=1,2` はスライダー）。
 //! 出力の欄: 番号・分類（ok・err・panic・stack・memory・time・died・changed）・落ちた所か答え・ms・行。
 //! 行は、メモリとスタックの上限を付けた別のプロセスで順に流し、落ちたら作り直す。落ちた行は新しいプロセスで 1 行だけ流し直して確かめる
 //! （それで落ちなければ「前の行が残した状態で落ちた」として `state:` を付ける）。
 //! `--small`: 落ちた所ごとに 1 つ、行を縮めて（最小の再現）`出力.tsv.small` に書く。`--fixed`: 時間で描き方を変えない（答えを比べるとき）。
+//! `--stages`: 答えの終わりに、段ごとの時間を「‖‖ 定義 1・種類 250」（ms）の形で付ける（遅い行が、どの段で遅いか）。
 
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::Params;
@@ -22,6 +23,18 @@ use std::time::{Duration, Instant};
 
 const VIEW: [f64; 6] = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
 
+thread_local! {
+    /// 1 行の段と、始まった時刻（`--stages`）
+    static STAGES: std::cell::RefCell<Vec<(&'static str, Instant)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 覚えた段ごとの時間（「定義 1・種類 250」。ms）。読むと消える
+fn stage_times() -> String {
+    let all = STAGES.with(std::cell::RefCell::take);
+    let ends = all.iter().skip(1).map(|x| x.1).chain([Instant::now()]);
+    all.iter().zip(ends).map(|((s, from), to)| format!("{s} {}", to.duration_since(*from).as_millis())).collect::<Vec<_>>().join("・")
+}
+
 /// 画面と同じ順に、定義を開く → 種類と注 → 厳密値 → 図（2D と 3D）。答えの文と図のハッシュを返す
 fn answer(line: &str) -> String {
     let (sliders, mut rows): (Vec<&str>, Vec<&str>) = line.split(" ; ").partition(|r| r.starts_with('$') && r.contains('='));
@@ -36,7 +49,10 @@ fn answer(line: &str) -> String {
     let mut own = [last.to_string()];
     let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
     let defs = rows.join("\n");
-    let stage = |s: &str| eprintln!("段: {s}");
+    let stage = |s: &'static str| {
+        eprintln!("段: {s}");
+        STAGES.with(|t| t.borrow_mut().push((s, Instant::now())));
+    };
     stage("定義");
     // 画面（`plot`）と同じく、2D かどうかは定義を開く前に決める（ℂ の宣言の行を、空間で z = 0 の上に置くかが変わる）
     graph_core::equation::set_flat_view(true);
@@ -108,7 +124,7 @@ fn answer(line: &str) -> String {
     format!("ok\t{} ‖ {} ‖ {} ‖ {value} ‖ {}", clean(&kind), clean(&notes), clean(&exact), hashes.join(","))
 }
 
-fn serve(stack: usize, fixed: bool) {
+fn serve(stack: usize, fixed: bool, stages: bool) {
     // 画面の WASM のスタックは 4 MB（web/scripts/wasm.mjs の STACK）。同じ大きさの糸で流す（値はスレッドごとなので、1 つの糸で全部流す）
     let run = move || {
         graph_core::mesh::set_fixed_timing(fixed);
@@ -116,11 +132,13 @@ fn serve(stack: usize, fixed: bool) {
         for line in stdin.lock().lines().map_while(Result::ok) {
             // 「⟲」でつないだ行は、順に流して、始めと終わりの答えと図が同じかを見る（スライダーを動かして戻す）
             let all: Vec<String> = line.split('⟲').map(answer).collect();
+            let times = stage_times();
             let got = match all.as_slice() {
                 [a, .., b] if a != b => format!("changed\t{} ⟲ {}", a.replace('\t', " "), b.replace('\t', " ")),
                 [.., b] => b.clone(),
                 [] => String::new(),
             };
+            let got = if stages { format!("{got} ‖‖ {times}") } else { got };
             let mut out = std::io::stdout().lock();
             writeln!(out, "{got}").and_then(|_| out.flush()).expect("親が居ない");
         }
@@ -134,6 +152,7 @@ struct Limits {
     mem: u64,
     stack: usize,
     fixed: bool,
+    stages: bool,
 }
 
 struct Server {
@@ -154,6 +173,9 @@ impl Server {
         c.args(["--serve", &l.stack.to_string()]);
         if l.fixed {
             c.arg("--fixed");
+        }
+        if l.stages {
+            c.arg("--stages");
         }
         let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("子を起こせない");
         let to = child.stdin.take().expect("入力");
@@ -279,13 +301,13 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let flag = |n: &str| args.iter().any(|a| a == n);
     if args.get(1).is_some_and(|a| a == "--serve") {
-        return serve(args[2].parse().expect("KB"), flag("--fixed"));
+        return serve(args[2].parse().expect("KB"), flag("--fixed"), flag("--stages"));
     }
     let opt = |n: &str, d: u64| args.iter().position(|a| a == n).and_then(|k| args.get(k + 1)).map_or(d, |v| v.parse().expect("数"));
     let (Some(input), Some(out)) = (args.get(1), args.get(2)) else {
-        panic!("使い方: fuzz_rows <文のファイル> <出力.tsv> [--jobs 3] [--secs 10] [--mem 3] [--stack 4096] [--small] [--fixed]")
+        panic!("使い方: fuzz_rows <文のファイル> <出力.tsv> [--jobs 3] [--secs 10] [--mem 3] [--stack 4096] [--small] [--fixed] [--stages]")
     };
-    let l = Limits { me: args[0].clone(), secs: opt("--secs", 10), mem: opt("--mem", 3), stack: opt("--stack", 4096) as usize, fixed: flag("--fixed") };
+    let l = Limits { me: args[0].clone(), secs: opt("--secs", 10), mem: opt("--mem", 3), stack: opt("--stack", 4096) as usize, fixed: flag("--fixed"), stages: flag("--stages") };
     let text = std::fs::read_to_string(input).expect("文のファイル");
     let lines: Vec<&str> = text.lines().collect();
     let next = AtomicUsize::new(0);
