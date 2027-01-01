@@ -60,6 +60,7 @@ mod given;
 mod kept_values;
 mod listed;
 mod long_sums;
+mod smooth_sums;
 pub(crate) mod plain_conditions;
 pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
@@ -14882,6 +14883,13 @@ impl<'a> Expander<'a> {
         let g = self.with_whole_tails(|x| x.scalar(body)).ok()?;
         let prog = crate::eval::Program::compile_with(&g, &[var], self.params).ok()?;
         prog.used_params().iter().for_each(|p| note_param(p));
+        // 滑らかな項の、とても長い和は、区間ごとに（smooth_sums.rs）
+        if sum && b.abs_diff(a) >= 1 << 22 {
+            if let Some(v) = smooth_sums::total(&g, var, self.params, (a, b)) {
+                mark_rounded();
+                return Some(v);
+            }
+        }
         let values: Vec<String> = prog.used_params().iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
         let key = format!("many_terms\u{1}{sum}\u{1}{var}\u{1}{a}\u{1}{b}\u{1}{g:?}\u{1}{}", values.join(","));
         let value = |t: &Terms| if sum { t.sum.value() } else { t.product.value() };

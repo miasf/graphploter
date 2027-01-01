@@ -36,6 +36,8 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
     let coordinate = |n: &str| coord_index(shown(n)).is_some();
     let any_coordinate = elements.iter().any(|n| coordinate(n));
     let whole_tuple = !any_coordinate && distinct_names(point).is_some_and(|v| v.len() >= 2);
+    // 点の座標の全部をいちどに入れ替えるとき（$(\frac x2,\frac y2)\in\{(x,y)\mid x=1\}$ の x と y）は、条件に出てこない y も、集合の中の名前
+    let own = distinct_names(point).is_some_and(|v| v.len() >= 2 && v.iter().all(|n| coordinate(n) && index(n)));
     let items = match point {
         Expr::Tuple(items) => items.as_slice(),
         e => std::slice::from_ref(e),
@@ -48,7 +50,7 @@ pub(crate) fn names_under(point: &Expr, cond: &Formula, slider: &dyn Fn(&str) ->
             let used = in_cond.contains(n);
             given.contains(n)
                 // 外の文字と分かっている座標は、条件で宣言した名前がほかにあり、条件に出てこなければ外の名前（{y+n ∣ n ∈ ℤ} の y）
-                || (coordinate(n) && !slider(n) && !(index(n) && !given.is_empty() && !used))
+                || (coordinate(n) && !slider(n) && !(index(n) && !given.is_empty() && !used && !own))
                 || (is_param_var(n) && !slider(n) && !(index(n) && (any_coordinate || !given.is_empty() || !used)))
                 || (whole_tuple && used && !(index(n) && !given.is_empty()))
                 || (used && lone(n))

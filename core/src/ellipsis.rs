@@ -427,6 +427,10 @@ fn terms_chain(node: &Expr, roots: &[(*const Expr, usize)], at: usize) -> Result
     for (k, (sign, ptr)) in raw.into_iter().enumerate() {
         // SAFETY: `spine` は `node` の中の節を指す（`node` はこの関数の間ずっと生きている）
         let e: &Expr = unsafe { &*ptr };
+        // 鎖に分けられない商 1/⋯ は、自分が 1 つの項になる（前は、同じ節を書き直し続けて落ちた）
+        if std::ptr::eq(e, node) {
+            return Err(refuse(UNREADABLE.into()));
+        }
         if is_ellipsis(e) {
             dots = Some((k, sign));
             items.push(Item { sign, expr: e.clone() });

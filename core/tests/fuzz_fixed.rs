@@ -547,3 +547,12 @@ fn counting_points_of_a_cube_does_not_list_them() {
     assert!(row("{count} (⦃v∣(v∈⦃0,1⦄^(30))∧(@sum(j,1,30) v_(j)=3)⦄) =4061").is_ok_and(|k| k.contains("（偽）")));
     let _ = row("$n=100 ; {count} (⦃v∣(v∈⦃0,1⦄^(n))∧(@choicemin(j) v_(j)=0)⦄) =15");
 }
+
+/// 分母が … だけの商は、鎖に分けられない（前は、同じ節を書き直し続けてスタックがあふれた）
+#[test]
+fn an_ellipsis_alone_under_a_fraction_is_refused() {
+    for line in ["1/…=2", "4π/3*32/5/…=(4π/15)*32"] {
+        let got = roomy(move || row(line));
+        assert!(got.as_ref().is_err_and(|e| e.contains("…")), "{line}: {got:?}");
+    }
+}
