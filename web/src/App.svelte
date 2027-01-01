@@ -45,6 +45,7 @@
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
+  import { isSubgroupRow } from './lib/views/givenRows'
   import { isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
@@ -7407,6 +7408,8 @@
   /** 条件の行で、名前のスライダーがまだ無ければ、範囲つきで足すスライダー（Q2）。スライダーの行の計算待ちなら 'wait' */
   function missingRangeSliders(item: PlotItem): RangeSlider[] | 'wait' | null {
     if (item.param || isAux(item)) return null
+    // 部分群の行 H≤G（views/givenRows.ts）
+    if (isSubgroupRow(engineTextOf(item.latex, item.view))) return null
     const conds = parsedConditions(item.latex)
     if (!conds) return null
     const params = currentParams()

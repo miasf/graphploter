@@ -1,5 +1,6 @@
 // 整数・素数・群・グラフの文に渡す条件の行（views/givenRows.ts）。計算エンジンの側は core/tests/number_algebra.rs
 import { latexToText } from './latex.ts'
+import { isSubgroupRow } from './views/givenRows.ts'
 import { isPremiseRow, premiseRowsFor } from './views/premiseRows.ts'
 
 const R = String.raw
@@ -38,6 +39,8 @@ for (const [rows, want, values] of [
   [[R`R\text{ は可換環}`, R`a,b\in R`, R`(a+b)^2=a^2+2ab+b^2`], '0,1'],
   [[R`R=\mathbb Z/6\mathbb Z`, R`a,b\in R`, R`(a+b)^2=a^2+2ab+b^2`], ''],
   [[R`a\in G`, R`\operatorname{ord}(a)=6`, R`\operatorname{ord}(a^2)=3`], '0,1'],
+  [[R`R\text{ は環}`, R`a,b\in R`], '0'],
+  [[R`F_{n+1}F_{n-1}-F_n^2=(-1)^n`, R`m,n\text{ は奇数}`, R`m+n\text{ は偶数}`], '1'],
   // グラフ
   [[R`T\text{ は木}`, R`|E|=|V|-1`], '0'],
   // つながらない行・ほかの種類の行
@@ -52,5 +55,8 @@ for (const [rows, want, values] of [
 }
 for (const [latex, want] of [[R`p\in\mathbb P`, true], [R`a,b\in G`, true], [R`H\le G`, true], [R`G=S_3`, false], [R`x\in A`, false], [R`x^2+y^2=1`, false]] as const) {
   if (isPremiseRow(latexToText(latex)) !== want) throw new Error(`${latex}: ${latexToText(latex)}`)
+}
+for (const [latex, want] of [[R`H\le G`, true], [R`H\le K\le G`, true], [R`a\le b`, false], [R`x\le G`, false]] as const) {
+  if (isSubgroupRow(latexToText(latex)) !== want) throw new Error(`部分群の行 ${latex}`)
 }
 console.log('givenRows: ok')

@@ -45,6 +45,8 @@ const condition = perText((source): Readonly<{ kind: Kind; letters: readonly str
   const letters = lettersOf(s)
   // 座標の式・1 つの名前を決める行 m=… は、条件ではない
   const named = /^([A-Za-z]|\{[a-z]+\})(?:_?\d+|_\([^()]*\))?=(.*)$/.exec(s)
+  // ほかの数列の等式 F_{n+1}F_{n−1}−F_n²=(−1)^n は、番号の文字が同じでも条件ではない
+  if (/[^<>]=/.test(s) && /(?<!\})_\(/.test(s) && !/^\{/.test(s)) return null
   // α=pα+q のように、右辺にも自分がある行は、値の条件
   const itself = named !== null && /^[a-z]$|^\{/.test(named[1]) && named[2].includes(named[1]) && !s.includes('_(')
   if (letters.length === 0 || named !== null && !itself && !/^[a-z]=e$/.test(s) || /^[A-Za-z]\([a-z,]*\)=/.test(s) && !s.startsWith('mod')) return null
@@ -66,7 +68,9 @@ function lettersOf(s: string): string[] {
 const defines = (row: string, name: string) => tight(row).startsWith(`${name}=`) || tight(row).startsWith(`${name}:=`)
 
 /** 条件を受け取る主張の行か（素数かどうか・ℤ/nℤ が体かどうかも） */
-const CLAIM = new RegExp(String.raw`[=<>≤≥≠∣∤≅⊴⇒]|∈${PRIMES}$|^ℤ/[a-z]ℤは`)
+const CLAIM = new RegExp(String.raw`[=<>≤≥≠∣∤≅⊴⇒]|∈${PRIMES}$|^ℤ/[a-z]ℤは|^[a-z](?:,[a-z])*∈R$`)
+/** 群 G の部分群の行 H≤G か（H・G の大小の条件ではない） */
+export const isSubgroupRow = (source: string | null) => source !== null && /^[HKLMN](?:<=[HKLMN])?<=G$/.test(tight(source))
 /** 座標の文字のある式（図になる行）か */
 const drawn = (s: string) => lettersOf(s).some((c) => 'xyzw'.includes(c))
 
