@@ -741,6 +741,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let n = rule.var.as_str();
     let called = |k: &dyn std::fmt::Display| if rule.called { format!("{}({k})", rule.name) } else { format!("{}_{k}", crate::expand::screen_name(&rule.name)) };
 
+    // $P(n)=\prod_{k=1}^nk$ の下の $P(n+1)=(n+1)P(n)$ は、決める行でなく、確かめる等式
+    if t == rule.row && sheet.others.iter().map(|l| l.trim()).any(|l| l != t && crate::derivatives::decides(l, &rule.name) && !rules.iter().any(|r| r.row == l)) && sheet.functions().get(&rule.name).is_some_and(|f| f.0 == [rule.var.clone()]) {
+        return None;
+    }
     if t == rule.row {
         if !rule.called {
             return None;

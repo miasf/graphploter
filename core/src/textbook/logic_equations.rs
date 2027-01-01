@@ -143,6 +143,14 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if !t.contains('=') || !t.contains(['∧', '∨', '⊕', '⊼', '⊽']) {
         return None;
     }
+    // ほかの行が決めた演算 $x\oplus y=x+2y$・宣言した演算
+    let defined = |l: &str| l.contains("@op(") || l.split_once('=').is_some_and(|(a, b)| {
+        let a: Vec<char> = a.chars().filter(|c| !c.is_whitespace()).collect();
+        matches!(a.as_slice(), [x, s, y] if x.is_alphabetic() && y.is_alphabetic() && t.contains(*s) && !b.contains(*s))
+    });
+    if sheet.others.iter().map(|l| l.trim()).any(|l| l != t && defined(l)) {
+        return None;
+    }
     let sides = split(t, |c| c == '=');
     let [l, r] = sides.as_slice() else { return None };
     let (left, right) = (parsed(l)?, parsed(r)?);
