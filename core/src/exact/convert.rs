@@ -2237,13 +2237,27 @@ const MAX_FINITE_TERMS: i64 = 10_000;
 /// これより短い和は、多項式でも 1 項ずつ足す
 const SHORT_SUM: i64 = 64;
 
-/// 番号 `own` の多項式か: 数・番号・値の決まった外の番号の、和・差・積・正の整数の冪と、端が数の Σ だけでできた式（割り算が無いので、どの番号でも値がある）
+/// 番号 `own` によらない、0 でない数か（数と値の決まった文字の、積・商・べき）
+fn nonzero_number(c: &Converter, e: &Expr, own: &[String]) -> bool {
+    match e {
+        Expr::Num(v) => v.is_finite() && *v != 0.0,
+        Expr::Var(v) => !own.contains(v) && matches!(c.lookup(v), Some(Term::Num(q)) if !q.is_zero()),
+        Expr::Neg(a) => nonzero_number(c, a, own),
+        Expr::Bin(BinOp::Mul | BinOp::Div, a, b) => nonzero_number(c, a, own) && nonzero_number(c, b, own),
+        Expr::Bin(BinOp::Pow, a, k) => matches!(**k, Expr::Num(k) if k.fract() == 0.0 && k.abs() <= 64.0) && nonzero_number(c, a, own),
+        _ => false,
+    }
+}
+
+/// 番号 `own` の多項式か: 数・番号・値の決まった外の番号の、和・差・積・正の整数の冪と、端が数の Σ だけでできた式（割り算は 0 でない数でだけなので、どの番号でも値がある）
 fn polynomial_body(c: &Converter, e: &Expr, own: &mut Vec<String>) -> bool {
     match e {
         Expr::Num(v) => v.is_finite(),
         Expr::Var(v) => own.contains(v) || matches!(c.lookup(v), Some(Term::Num(_) | Term::Sym(_))),
         Expr::Neg(a) => polynomial_body(c, a, own),
         Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => polynomial_body(c, a, own) && polynomial_body(c, b, own),
+        // 0 でないと分かる数で割る $\frac{k^2}{n^3}$
+        Expr::Bin(BinOp::Div, a, b) => polynomial_body(c, a, own) && nonzero_number(c, b, own),
         Expr::Bin(BinOp::Pow, a, k) => matches!(**k, Expr::Num(k) if k.fract() == 0.0 && (1.0..=16.0).contains(&k)) && polynomial_body(c, a, own),
         Expr::Binder { op, var, args, body } if op == "sum" => {
             let whole = |e: &Expr| matches!(e, Expr::Num(v) if v.fract() == 0.0 && v.abs() < 1e15);
@@ -2376,6 +2390,12 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         }
     }
     if count > Int::from(MAX_FINITE_TERMS) {
+        // 上の端を文字にした閉じた形（long_sum.rs）
+        if let Ok(t) = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body)) {
+            if let Some(v) = super::long_sum::total(&t, var, &a, &b, sum) {
+                return Ok(v);
+            }
+        }
         return Err(Stop::NotFound("項が多すぎます（閉じた形はまだ計算できません）".into()));
     }
     let Ok(count) = i64::try_from(&count) else { return Err(Stop::NotFound("項が多すぎます".into())) };

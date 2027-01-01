@@ -63,8 +63,28 @@ fn whole(v: f64) -> bool {
     (v - v.round()).abs() < 1e-12
 }
 
+/// 重ねた積分 $I^\alpha I^\beta f=I^{\alpha+\beta}f$ と、積分の後の微分 $D^\alpha I^\beta f=I^{\beta-\alpha}f$（$\beta>\alpha$。どちらも同じ変数・同じ始まり）を、
+/// 1 回の積分に。求積の和を重ねると、項が点の数の 2 乗になる
+fn joined(x: &mut Expander, op: &str, args: &[Expr]) -> Option<[Expr; 4]> {
+    let [Expr::Var(var), alpha, start, Expr::Op { op: inner, args: own }] = args else { return None };
+    let [Expr::Var(v), beta, from, f] = own.as_slice() else { return None };
+    if !matches!(op, "fraci" | "fracd") || inner != "fraci" || v != var || from != start {
+        return None;
+    }
+    let (a, b) = (x.number(alpha, "分数階の階数").ok()?, x.number(beta, "分数階の階数").ok()?);
+    let order = match op {
+        "fraci" if a > 0.0 && b > 0.0 => add(alpha.clone(), beta.clone()),
+        "fracd" if a > 0.0 && b > a => sub(beta.clone(), alpha.clone()),
+        _ => return None,
+    };
+    Some([Expr::Var(var.clone()), order, start.clone(), f.clone()])
+}
+
 pub(super) fn form(x: &mut Expander, op: &str, args: &[Expr], exact: bool) -> Result<Expr, String> {
     let [Expr::Var(var), alpha, start, body] = args else { return Err("分数階の微分・積分は、D^{1/2} f(x) のように書いてください".into()) };
+    if let Some(joined) = joined(x, op, args) {
+        return form(x, "fraci", &joined, exact);
+    }
     let (integral, order) = (op == "fraci", x.scalar(alpha)?);
     let v = x.number(alpha, "分数階の階数")?;
     if !v.is_finite() || v.abs() > MAX_ORDER {

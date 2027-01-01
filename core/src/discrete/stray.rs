@@ -30,7 +30,8 @@ impl Stray {
 /// `左辺 2πi の値・右辺 0`（相手より十分に小さい端数は 0 と書く）
 pub(super) fn both(l: C, r: C) -> String {
     let small = 1e-9 * l.norm().max(r.norm());
-    let tidy = |v: f64| if v.abs() <= small { 0.0 } else { v };
+    // 整数は端数でない（左辺 1・右辺 2³² − 1 の 1 を 0 と書かない）
+    let tidy = |v: f64| if v.abs() <= small && v.fract() != 0.0 { 0.0 } else { v };
     let text = |v: C| match (tidy(v.re), tidy(v.im)) {
         (re, 0.0) => shown(re),
         (0.0, im) => format!("{} i", shown(im)),

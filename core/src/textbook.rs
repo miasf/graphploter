@@ -163,6 +163,7 @@ mod general_terms;
 mod steady_limits;
 pub(crate) mod generated_maps;
 pub(crate) mod fredholm;
+pub(crate) mod integer_counts;
 mod integral_equations;
 mod operator_families;
 mod memberships;

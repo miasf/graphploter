@@ -496,12 +496,27 @@ fn tuple_text(p: &[Option<Num>]) -> String {
     format!("({})", p.iter().flatten().map(number_text).collect::<Vec<_>>().join(", "))
 }
 
+/// 場合分けの文に開いてよい式の大きさ
+const LONG: usize = 300;
+
 /// 行の条件が成り立つか（文字の残らない文）
 fn holds(f: &Formula) -> Result<bool, String> {
     if *f == Formula::And(Vec::new()) {
         return Ok(true);
     }
     let sliders = crate::expand::sliders();
+    // 数だけの文は、分数の計算で（成分の多い点の最小・最大を、場合分けの文に開くと大きくなりすぎる）
+    if let Ok(t) = crate::value_logic::finite::Truth::new(&sliders).at(Vec::new(), f) {
+        return Ok(t);
+    }
+    let size = std::cell::Cell::new(0usize);
+    let _ = f.rewrite_exprs(&|_| {
+        size.set(size.get() + 1);
+        None
+    });
+    if size.get() > LONG {
+        return Err(UNSURE.to_string());
+    }
     crate::judge::holds(f, &sliders).or_else(|| crate::judge::truth(f, &sliders)).ok_or_else(|| UNSURE.to_string())
 }
 

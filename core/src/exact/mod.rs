@@ -55,6 +55,7 @@ pub mod power_series;
 pub mod integrate;
 pub mod kinks;
 pub mod latex;
+mod long_sum;
 pub mod limit;
 pub(crate) mod limit_methods;
 pub(crate) mod partial_sums;

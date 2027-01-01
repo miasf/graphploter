@@ -12,7 +12,7 @@ type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::unknown::read, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
-const FIRST: &[Step] = &[super::strict::read];
+const FIRST: &[Step] = &[super::strict::read, crate::textbook::integer_counts::read];
 
 /// 読んだ行の文・注・使った名前
 type Told = (String, Vec<String>, Vec<String>);

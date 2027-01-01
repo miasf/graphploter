@@ -35,6 +35,7 @@ use std::rc::Rc;
 
 pub(crate) mod boxes;
 pub(crate) mod cycles;
+pub(crate) mod divisor_sets;
 mod double_contour;
 mod list_copies;
 mod endpoints;
@@ -55,7 +56,10 @@ pub(crate) mod ends;
 pub(crate) mod extremum;
 pub mod geometry;
 mod given;
+mod kept_values;
 mod listed;
+mod long_sums;
+pub(crate) mod plain_conditions;
 pub(crate) use given::{inlined, not_a_scaled_matrix, written_value};
 pub mod linalg;
 pub(crate) mod parts;
@@ -6107,6 +6111,14 @@ impl<'a> Expander<'a> {
                     hi[k] = hi[k].max(h[k]);
                 }
             }
+            // N を割り切る番号は、N の約数だけを候補にする（divisor_sets.rs）
+            if let [v] = vars {
+                if hi[0] - lo[0] >= divisor_sets::SHORT {
+                    if let Some(found) = self.divisor_candidates(v, &clauses, lo[0], hi[0]) {
+                        return self.keep_satisfying(vars, cond, Candidates::List(found?));
+                    }
+                }
+            }
             // 素数の添字（どのかたまりにも isprime(p) = 1）は、篩で素数だけを候補にする（範囲の大きさに上限を付けない。文書 19 の EL14・D23）
             if let [v] = vars {
                 if !clauses.is_empty() && clauses.iter().all(|c| c.iter().any(|Lit { l: a, op, r: b }| prime_literal(a, *op, b, v))) {
@@ -6171,7 +6183,13 @@ impl<'a> Expander<'a> {
         let job = crate::timing::job();
         while state.next < total {
             let vals = candidates.get(state.next);
-            if self.satisfies(vars, cond, &vals)? {
+            // 整数の比べだけの条件は、そのまま整数で（初めの 1 つは、使ったスライダーと誤りを知るために、ふつうの道で）
+            let quick = if state.next > 0 { plain_conditions::At { vars, values: &vals, params: self.params }.holds(cond) } else { None };
+            let kept = match quick {
+                Some(t) => t,
+                None => self.satisfies(vars, cond, &vals)?,
+            };
+            if kept {
                 state.kept.push(vals);
             }
             state.next += 1;
@@ -6596,11 +6614,11 @@ impl<'a> Expander<'a> {
     /// 命令列でまとめて計算して桁を保って足す（掛ける）。素数の条件でない・項が数にならない・実数にならない項があれば None（今の誤り）
     fn prime_values_total(&mut self, sum: bool, names: &[String], cond: &crate::parser::Formula, body: &Expr, values: &[Vec<f64>]) -> Option<f64> {
         let [v] = names else { return None };
-        mark_numeric();
         let clauses = crate::logic::clauses(cond, names, &|n: &str| set_def(n)).ok()?;
         if clauses.is_empty() || !clauses.iter().all(|c| c.iter().any(|lit| prime_literal(&lit.l, lit.op, &lit.r, v))) {
             return None;
         }
+        mark_numeric();
         let g = self.scalar(body).ok()?;
         let f = crate::eval::Program::compile_with(&g, &[v.as_str()], self.params).ok()?;
         f.used_params().iter().for_each(|p| note_param(p));
@@ -6630,6 +6648,9 @@ impl<'a> Expander<'a> {
             return None;
         }
         let out: Vec<f64> = out.into_iter().map(|t| t.re).collect();
+        let mut whole = long_sums::Whole::default();
+        out.iter().for_each(|v| whole.add(*v));
+        whole.mark(sum);
         Some(if sum { crate::accurate::sum(&out) } else { crate::accurate::product(&out) })
     }
 
@@ -9182,6 +9203,23 @@ impl<'a> Expander<'a> {
     /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err。
     /// 値は、中身が複素数の 1 重の定積分（文書 6 の Z2）だけ複素数で、ほかは実数
     fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(num_complex::Complex64, bool, bool), String>> {
+        use kept_values::Value;
+        // 時間のかかった値は覚えておく（kept_values.rs）
+        let vars = [var.to_string()];
+        if lo.uses_var(var) || hi.uses_var(var) {
+            return self.closed_integral_now(var, lo, hi, body, pv);
+        }
+        self.kept(
+            if pv { "pv" } else { "int" },
+            &vars,
+            &[lo, hi, body],
+            |v: &Option<Result<_, String>>| if let Some(Ok((v, a, b))) = v { Some(Value::Line(*v, *a, *b)) } else { None },
+            |v| if let Value::Line(v, a, b) = v { Some(Some(Ok((v, a, b)))) } else { None },
+            |x| x.closed_integral_now(var, lo, hi, body, pv),
+        )
+    }
+
+    fn closed_integral_now(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(num_complex::Complex64, bool, bool), String>> {
         let real = |v: f64| num_complex::Complex64::new(v, 0.0);
         use crate::eval::Program;
         let mut levels: Vec<(String, Expr, Expr)> = vec![(var.to_string(), lo.clone(), hi.clone())];
@@ -13189,6 +13227,21 @@ impl<'a> Expander<'a> {
     }
 
     fn general_region(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Option<Expr>, String> {
+        use kept_values::Value;
+        // 時間のかかった値は覚えておく（kept_values.rs）
+        let strict: String = pairs.iter().map(|p| if p.1 { '<' } else { '≤' }).collect();
+        let parts: Vec<&Expr> = pairs.iter().flat_map(|p| [&p.0, &p.2]).chain([body]).collect();
+        self.kept(
+            &format!("region {strict}"),
+            vars,
+            &parts,
+            |v: &Result<Option<Expr>, String>| if let Ok(Some(e @ Expr::Num(_))) = v { Some(Value::Region(e.clone())) } else { None },
+            |v| if let Value::Region(e) = v { Some(Ok(Some(e))) } else { None },
+            |x| x.general_region_now(vars, pairs, body),
+        )
+    }
+
+    fn general_region_now(&mut self, vars: &[String], pairs: &[(Expr, bool, Expr)], body: &Expr) -> Result<Option<Expr>, String> {
         let n = vars.len();
         // 値は求積の近似（求まった 0 を、ちょうどの 0 として比べない）
         mark_rounded();
@@ -14653,6 +14706,10 @@ impl<'a> Expander<'a> {
                     });
                 }
             }
+            // 閉じた形のある長い和は、足さずに（long_sums.rs）
+            if let Some(v) = self.closed_total(sum, var, (a, b), body) {
+                return Ok(Expr::Num(v));
+            }
             if let Some(e) = self.looped(sum, var, (a, b), body) {
                 return Ok(e);
             }
@@ -14758,6 +14815,8 @@ impl<'a> Expander<'a> {
             next: i64,
             sum: crate::accurate::Sum,
             product: crate::accurate::Product,
+            /// 整数だけを、桁を落とさずに足し・掛けたか
+            whole: long_sums::Whole,
         }
         const CHUNK: i64 = 1 << 16;
         let g = self.with_whole_tails(|x| x.scalar(body)).ok()?;
@@ -14775,6 +14834,7 @@ impl<'a> Expander<'a> {
         let mut t = match crate::timing::resume::<Terms>(&key) {
             Resumed::Done(t) => {
                 let v = value(&t);
+                t.whole.mark(sum);
                 crate::timing::save(&key, t, true);
                 return Some(v);
             }
@@ -14784,7 +14844,7 @@ impl<'a> Expander<'a> {
                 crate::timing::save(&key, t, false);
                 return Some(v);
             }
-            Resumed::Continue(t) => t.unwrap_or(Terms { next: a, sum: Default::default(), product: Default::default() }),
+            Resumed::Continue(t) => t.unwrap_or(Terms { next: a, sum: Default::default(), product: Default::default(), whole: Default::default() }),
         };
         let job = crate::timing::job();
         let mut ks: Vec<f64> = Vec::with_capacity(CHUNK as usize);
@@ -14800,6 +14860,7 @@ impl<'a> Expander<'a> {
                 if c.im != 0.0 || !c.re.is_finite() {
                     return None;
                 }
+                t.whole.add(c.re);
                 if sum {
                     t.sum.add(c.re);
                 } else {
@@ -14819,6 +14880,7 @@ impl<'a> Expander<'a> {
         }
         t.next = b.saturating_add(1);
         let v = value(&t);
+        t.whole.mark(sum);
         crate::timing::save(&key, t, true);
         Some(v)
     }
