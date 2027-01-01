@@ -432,13 +432,6 @@ pub(crate) fn under_conditions(own: &str, others: &[&str], params: &crate::eval:
     any_function::conditional(own, &sheet)
 }
 
-/// 一時の跡（KC8 を入れたときだけ）
-pub(crate) fn trace(f: impl FnOnce() -> String) {
-    if std::env::var("KC8").is_ok() {
-        eprintln!("{}", f());
-    }
-}
-
 pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())

@@ -4,6 +4,7 @@
 // |---|---|
 // | `\widehat{f*g}(\xi)`・`\widehat{f'}(\xi)`・`\widehat{fg}` | `\mathcal{F}[f\ast g](\xi)`（変換の約束は core の derivatives/transforms.rs が、定義の行から読む） |
 // | `f*g`・`(f*g)*h`・`\hat f*\hat g`・`f*\delta` の、貼り付けた `*` | `\ast`（打った `*` は `\cdot` になるので、関数の文字の間に残った `*` は畳み込み） |
+// | `1_{[-1,1]}(x)` | `\mathbf{1}_{[-1,1]}(x)` |
 // | `\left(\int_0^1fg\right)^2\le\int_0^1f^2\int_0^1g^2` | 省いた `(x)` と `\,dx` を足す（中身が f・g・h だけの積分） |
 // | `\int_0^1\int_0^1|x-y|=\frac13` | 後ろに `\,dx\,dy` を足す（範囲がどれも同じ数で、中身の文字が x, y のとき） |
 
@@ -87,6 +88,9 @@ function missingDifferentials(latex: string): string {
   })
 }
 
+/** 太字にしない指示関数 `1_{[-1,1]}`・`1_A` のうち、区間の添字のもの */
+const plainIndicators = (latex: string) => latex.replace(/(?<![\w.\\]|\\math\w+\s*)1_\{\s*(?=(?:\\left)?[[(])/g, '\\mathbf{1}_{')
+
 export function analysisWriting(latex: string): string {
-  return missingDifferentials(convolutions(wideHats(latex)))
+  return missingDifferentials(convolutions(wideHats(plainIndicators(latex))))
 }

@@ -110,6 +110,28 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     }
     let mut list = Vec::new();
     inside.iter().for_each(|i| names(i, &mut list));
+    // 条件の行 A∩B=∅・A⊂B・μ(A)=3。文字でつながる行の集合も
+    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
+    let measured = |l: &str| lifted(l, m, 0).filter(|x| !x.1.is_empty() && x.1.iter().all(|i| names_of(i) && !i.contains(['_', '@']))).is_some() && relation(bare(l)).is_some();
+    let of = |l: &str| {
+        let mut v = Vec::new();
+        names(&l.replace(m, " "), &mut v);
+        v
+    };
+    let mut above: Vec<&String> = Vec::new();
+    for _ in 0..3 {
+        for l in sheet.lines[..end].iter().filter(|l| l.trim() != t) {
+            let plain = empty(l).is_some_and(|e| !e.contains('_') && !of(&e).is_empty());
+            if above.contains(&l) || !(plain || measured(l)) || l.contains('@') {
+                continue;
+            }
+            let own = of(l);
+            if own.iter().any(|n| list.contains(n)) || own == ["X"] {
+                own.into_iter().for_each(|n| if !list.contains(&n) { list.push(n) });
+                above.push(l);
+            }
+        }
+    }
     // 全体の集合 X
     let whole = list.iter().any(|n| n == "X") && !crate::derivatives::taken(sheet, "X");
     list.retain(|n| n != "X");
@@ -119,45 +141,21 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
         return None;
     }
     let space = Space { names: &list };
-    let set = |s: &str| {
-        let s = s.replace('X', "{Omega}");
-        space.set(&s)
-    };
+    let set = |s: &str| space.set(&s.replace('X', "{Omega}"));
     let mut nothing = 0u32;
     let mut facts = Vec::new();
     // 測度の値の条件 μ(A)=0・μ(A)=μ(B)
-    let mut equal: Vec<String> = Vec::new();
-    for g in &given {
-        facts.push(shown(g));
-        if lifted(g, m, 0).is_some_and(|x| !x.1.is_empty()) {
-            equal.push(g.trim().to_string());
-            continue;
-        }
-        nothing |= set(&empty(g)?)?;
-    }
-    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
-    for l in &sheet.lines[..end] {
-        let Some(e) = empty(l).filter(|e| {
-            let mut v = Vec::new();
-            names(e, &mut v);
-            !e.contains('_') && !v.is_empty() && v.iter().all(|n| list.contains(n))
-        }) else {
-            // 測度 0 の条件の行。ほかの値を与えた行 μ(A)=2 があれば、公式ではない
-            let null = l.rsplit_once('=').is_some_and(|(_, r)| r.trim() == "0") && lifted(l, m, 0).is_some_and(|x| x.1.len() == 1 && names_of(&x.1[0]) && !x.1[0].contains('_'));
-            if null {
-                equal.push(l.trim().to_string());
-                facts.push(shown(l));
-                notes.push("上の行を条件にしました".into());
-                continue;
-            }
-            if lifted(l, m, 0).is_some_and(|x| x.1.iter().any(|i| names_of(i))) {
-                return None;
-            }
-            continue;
-        };
-        nothing |= set(&e)?;
-        facts.push(shown(l));
+    let mut valued: Vec<String> = Vec::new();
+    if !above.is_empty() {
         notes.push("上の行を条件にしました".into());
+    }
+    for g in given.iter().copied().chain(above.iter().map(|l| l.as_str())) {
+        facts.push(shown(g));
+        if measured(g) {
+            valued.push(g.trim().to_string());
+        } else {
+            nothing |= set(&empty(g)?)?;
+        }
     }
     let count = 1usize << list.len();
     let letter = |a: usize| format!("m{a}");
@@ -168,78 +166,109 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
         let Frac(p, q) = poly::read(&crate::parser::parse(&text).ok()?, &|n| index(n).and_then(|k| found.get(k)).map(|p| Frac::of(p.clone())))?;
         q.letters().is_empty().then(|| q.eval(&|_| None)).flatten().filter(|q| *q != Rat::ZERO).map(|q| p.scale(&(Rat::ONE / q)))
     };
-    // 条件の等式: 係数の符号がそろっていれば、その部分は全部 0
-    let mut by: Vec<(String, Poly)> = Vec::new();
-    for e in &equal {
-        let (a, sign, b) = relation(bare(e))?;
-        if sign != '=' {
-            return None;
-        }
-        let mut gap = side(&b)?.sub(&side(&a)?);
-        for (n, p) in &by {
-            gap = gap.put(&|x| (x == n).then(|| p.clone()))?;
-        }
-        let parts: Vec<(String, Rat)> = gap.0.iter().map(|(k, c)| (k.len() == 1 && k.values().all(|e| *e == 1)).then(|| (k.keys().next().cloned().unwrap_or_default(), c.clone()))).collect::<Option<_>>()?;
-        if parts.iter().all(|p| p.1 > Rat::ZERO) || parts.iter().all(|p| p.1 < Rat::ZERO) {
-            by.extend(parts.into_iter().map(|p| (p.0, Poly::num(Rat::ZERO))));
-        } else {
-            let (n, c) = parts.first()?.clone();
-            let rest = gap.sub(&Poly::var(&n).scale(&c)).scale(&(Rat::from(-1) / c));
-            by.push((n, rest));
-        }
-    }
-    let under_values = |p: Poly| by.iter().try_fold(p, |p, (n, q)| p.put(&|x| (x == n).then(|| q.clone())));
-    let (l, r) = (under_values(side(&left)?)?, under_values(side(&right)?)?);
+    let (l, r) = (side(&left)?, side(&right)?);
     let gap = r.sub(&l);
     let whose = if list.is_empty() { String::new() } else { format!("。どの可測集合 {} でも", list.join("・")) };
     let under = if facts.is_empty() { String::new() } else { format!("（条件 {} のもとで）", facts.join("、")) };
     let minus = if t.contains('-') || t.contains('−') { "。測度が有限のとき" } else { "" };
-    if gap.is_zero() && sign != '<' || sign == '≤' && gap.0.values().all(|c| *c >= Rat::ZERO) {
-        return told(format!("成り立つ（真）{whose}{under}（互いに重ならない部分に分けて比べました{minus}）"));
+    let sure = format!("成り立つ（真）{whose}{under}（互いに重ならない部分に分けて比べました{minus}）");
+    if gap.is_zero() && sign != '<' {
+        return told(sure);
     }
-    // 反例: 部分の測度を 0, 1, 2 で
     let alive: Vec<usize> = (0..count).filter(|a| nothing >> a & 1 == 0).collect();
-    for k in 0..3usize.pow(alive.len().min(9) as u32) {
-        let mut rest = k;
-        let at: std::collections::BTreeMap<String, Rat> = alive.iter().enumerate().map(|(j, a)| {
-            // 外側の部分は、後で
-            let d = if j < 9 { let d = rest % 3; rest /= 3; d } else { 0 };
-            (letter(*a), Rat::from([1, 0, 2][d]))
-        }).collect();
-        // 条件の等式に合わせる
-        let mut at = at;
-        for (n, p) in by.iter().rev() {
-            let v = p.eval(&|x| at.get(x).cloned()).unwrap_or(Rat::ZERO);
-            at.insert(n.clone(), v);
+    // 1 次式の係数と、数の項
+    let linear = |p: &Poly| -> Option<(Vec<Rat>, Rat)> {
+        let mut out = vec![Rat::ZERO; alive.len()];
+        let mut plain = Rat::ZERO;
+        for (k, c) in &p.0 {
+            if k.is_empty() {
+                plain = c.clone();
+                continue;
+            }
+            let (n, e) = k.iter().next()?;
+            (k.len() == 1 && *e == 1).then_some(())?;
+            out[alive.iter().position(|a| letter(*a) == *n)?] = c.clone();
         }
-        if at.values().any(|v| *v < Rat::ZERO) {
-            continue;
-        }
-        let look = |n: &str| at.get(n).cloned();
-        let (Some(x), Some(y)) = (l.eval(&look), r.eval(&look)) else { continue };
-        let bad = match sign { '=' => x != y, '<' => x >= y, _ => x > y };
-        if !bad {
-            continue;
-        }
-        let of = |s: u32| space.sum(s, &weights).eval(&look).map_or(String::new(), |v| v.to_string());
-        let mut said: Vec<String> = list.iter().filter_map(|n| Some(format!("μ({n}) = {}", of(space.set(n)?)))).collect();
-        for (i, a) in list.iter().enumerate() {
-            for b in &list[i + 1..] {
-                said.push(format!("μ({a}∩{b}) = {}", of(space.set(a)? & space.set(b)?)));
+        Some((out, plain))
+    };
+    // 条件の等式・不等式（不等式は、0 以上の差の文字を足す）
+    let mut rows: Vec<(Vec<Rat>, Rat, bool)> = Vec::new();
+    for v in &valued {
+        let (a, s, b) = relation(bare(v))?;
+        let (c, d) = linear(&side(&b)?.sub(&side(&a)?))?;
+        rows.push((c, -d, s != '='));
+    }
+    let slacks = rows.iter().filter(|r| r.2).count();
+    let mut used = 0;
+    let (table, values): (Vec<Vec<Rat>>, Vec<Rat>) = rows.into_iter().map(|(mut c, d, slack)| {
+        c.extend((0..slacks).map(|k| if slack && k == used { Rat::from(-1) } else { Rat::ZERO }));
+        used += usize::from(slack);
+        (c, d)
+    }).unzip();
+    // 1 次でない式（μ(A∩B)=μ(A)μ(B)）は、小さい値で反例だけを探す
+    let bad: Option<Vec<Rat>> = match linear(&gap) {
+        Some((mut c, plain)) => {
+            use super::least_value::{least, Least};
+            c.extend(vec![Rat::ZERO; slacks]);
+            let low = |c: &[Rat], plain: &Rat| least(&table, &values, c, &-plain.clone());
+            let down = low(&c, &plain)?;
+            let up = low(&c.iter().map(|v| -v.clone()).collect::<Vec<_>>(), &-plain.clone())?;
+            match (sign, down, up) {
+                (_, Least::Empty, _) | (_, _, Least::Empty) => return told("上の条件を全部満たす測度はありません".into()),
+                ('=', Least::At(v, x), Least::At(w, y)) => {
+                    if v.clone() + plain.clone() == Rat::ZERO && w.clone() - plain.clone() == Rat::ZERO {
+                        return told(sure);
+                    }
+                    Some(if v + plain != Rat::ZERO { x } else { y })
+                }
+                ('=', Least::Below(x), _) | ('=', _, Least::Below(x)) => Some(x),
+                (_, Least::Below(x), _) => Some(x),
+                (s, Least::At(v, x), _) => {
+                    let v = v + plain;
+                    if v > Rat::ZERO || v == Rat::ZERO && s != '<' {
+                        return told(sure);
+                    }
+                    Some(x)
+                }
             }
         }
-        let (x, y) = if last.contains(">=") || last.contains(['>', '≥']) { (y, x) } else { (x, y) };
-        let hint = if facts.is_empty() && list.len() == 2 && sign == '=' {
-            let both = space.set(&list[0])? & space.set(&list[1])?;
-            let apart: Vec<Poly> = (0..count).filter(|a| both >> a & 1 == 1).map(|a| Poly::var(&letter(a))).collect();
-            let rest = gap.put(&|n| apart.iter().any(|p| p.letters().iter().any(|m| m == n)).then(|| Poly::num(Rat::ZERO)))?;
-            if rest.is_zero() { format!("。{} と {} が重ならなければ成り立ちます", list[0], list[1]) } else { String::new() }
-        } else {
-            String::new()
-        };
-        return told(format!("一般には成り立たない（偽）{under}。反例: {} のとき、左辺 {x}・右辺 {y}{hint}", said.join("、")));
+        None if valued.is_empty() => (0..3usize.pow(alive.len().min(9) as u32)).find_map(|k| {
+            let mut rest = k;
+            let x: Vec<Rat> = alive.iter().enumerate().map(|(j, _)| Rat::from(if j < 9 { let d = rest % 3; rest /= 3; [1, 0, 2][d] } else { 0 })).collect();
+            let look = |n: &str| alive.iter().position(|a| letter(*a) == n).map(|j| x[j].clone());
+            let v = gap.eval(&look)?;
+            (match sign { '=' => v != Rat::ZERO, '<' => v <= Rat::ZERO, _ => v < Rat::ZERO }).then_some(x)
+        }),
+        None => None,
+    };
+    let Some(x) = bad else { return told("真か偽か、この方法では決められません".into()) };
+    // 値だけを聞く行 μ(A)=2 は、条件かもしれない
+    let has = |t: &str| lifted(t, m, 0).is_some_and(|x| !x.1.is_empty());
+    if valued.is_empty() && has(&left) != has(&right) {
+        return super::inner_products::premise();
     }
-    told("真か偽か、この方法では決められません".into())
+    let look = |n: &str| alive.iter().position(|a| letter(*a) == n).map(|j| x[j].clone());
+    let (p, q) = (l.eval(&look)?, r.eval(&look)?);
+    let of = |s: u32| space.sum(s, &weights).eval(&look).map_or(String::new(), |v| v.to_string());
+    let mut said: Vec<String> = list.iter().filter_map(|n| Some(format!("μ({n}) = {}", of(space.set(n)?)))).collect();
+    for (i, a) in list.iter().enumerate() {
+        for b in &list[i + 1..] {
+            said.push(format!("μ({a}∩{b}) = {}", of(space.set(a)? & space.set(b)?)));
+        }
+    }
+    if whole || t.contains("^(c)") {
+        said.push(format!("μ(X) = {}", of(space.all())));
+    }
+    let (p, q) = if last.contains(">=") || last.contains(['>', '≥']) { (q, p) } else { (p, q) };
+    let hint = if facts.is_empty() && list.len() == 2 && sign == '=' {
+        let both = space.set(&list[0])? & space.set(&list[1])?;
+        let apart: Vec<Poly> = (0..count).filter(|a| both >> a & 1 == 1).map(|a| Poly::var(&letter(a))).collect();
+        let rest = gap.put(&|n| apart.iter().any(|p| p.letters().iter().any(|m| m == n)).then(|| Poly::num(Rat::ZERO)))?;
+        if rest.is_zero() { format!("。{} と {} が重ならなければ成り立ちます", list[0], list[1]) } else { String::new() }
+    } else {
+        String::new()
+    };
+    told(format!("一般には成り立たない（偽）{under}。反例: {} のとき、左辺 {p}・右辺 {q}{hint}", said.join("、")))
 }
 
 // ---- 集合の列 ----

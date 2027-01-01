@@ -17,7 +17,7 @@ use crate::derivatives::{answer, Answer};
 use crate::exact::num::Rat;
 use crate::functions::Func;
 use crate::parser::{parse, BinOp, Expr};
-use crate::views::set_of_sets::split;
+use crate::views::set_of_sets::{bare, split};
 
 /// 関係 1 つの両辺と記号（`≤`・`<`・`=`）。大なりは入れ替える
 pub(super) fn relation(text: &str) -> Option<(String, char, String)> {
@@ -44,6 +44,11 @@ pub(super) fn judged(text: &str, sheet: &Sheet) -> Option<bool> {
     } else {
         kind.starts_with("成り立たない（偽）").then_some(false)
     }
+}
+
+/// 値を決めるだけの行 $\mu(A)=3$・$\int f=2$
+pub(super) fn premise() -> Option<String> {
+    told("条件（値を決める行。下の行の前提に使います）".into())
 }
 
 pub(super) fn told(kind: String) -> Option<String> {
@@ -150,6 +155,11 @@ fn coefficient(e: &Expr, k: &str) -> Option<Combo> {
     }
 }
 
+/// 矢印・太字のベクトルの 1 次結合か
+fn arrows(e: &Expr) -> bool {
+    combo(e).is_some_and(|c| !c.is_empty() && c.keys().all(|n| n.starts_with("vec_")))
+}
+
 fn value(e: &Expr) -> Option<Value> {
     Some(match e {
         Expr::Num(v) => Value::Num(rational(*v)?),
@@ -157,6 +167,8 @@ fn value(e: &Expr) -> Option<Value> {
         Expr::Neg(a) => Value::Mul(vec![Value::Num(Rat::from(-1)), value(a)?]),
         Expr::Bin(BinOp::Add, a, b) => Value::Add(vec![value(a)?, value(b)?]),
         Expr::Bin(BinOp::Sub, a, b) => Value::Add(vec![value(a)?, Value::Mul(vec![Value::Num(Rat::from(-1)), value(b)?])]),
+        // 矢印のベクトルの積 a·b は内積
+        Expr::Bin(BinOp::Mul, a, b) if arrows(a) && arrows(b) => Value::Dot(combo(a)?, combo(b)?),
         Expr::Bin(BinOp::Mul, a, b) => Value::Mul(vec![value(a)?, value(b)?]),
         Expr::Bin(BinOp::Div, a, b) => Value::Div(Box::new(value(a)?), Box::new(value(b)?)),
         Expr::Bin(BinOp::Pow, a, k) => match &**k {
@@ -344,6 +356,11 @@ pub(super) struct Claim {
 }
 
 fn claim(text: &str) -> Option<Claim> {
+    // 直交 a⟂b
+    if let Some((a, b)) = text.split_once('⟂') {
+        let one = |t: &str| combo(&parse(t).ok()?);
+        return Some(Claim { left: Value::Dot(one(a)?, one(b)?), sign: '=', right: Value::Num(Rat::ZERO) });
+    }
     let (l, sign, r) = relation(crate::views::set_of_sets::bare(text))?;
     let one = |t: &str| value(&parse(t).ok()?);
     // ベクトルの等式 x=0・x=y は ‖x−y‖=0
@@ -357,6 +374,22 @@ fn claim(text: &str) -> Option<Claim> {
                 }
             }
             return Some(Claim { left: Value::Pow(Box::new(Value::Norm(gap)), 2), sign, right: Value::Num(Rat::ZERO) });
+        }
+    }
+    // ‖v‖=c・‖v‖=√c は、両辺の 2 乗
+    if sign == '=' {
+        let size = |t: &str| match parse(t).ok()? {
+            Expr::Num(v) if v >= 0.0 => rational(v).map(|v| v.clone() * v),
+            Expr::Call(Func::Sqrt, v) => match v.first()? {
+                Expr::Num(v) if *v >= 0.0 => rational(*v),
+                _ => None,
+            },
+            _ => None,
+        };
+        for (v, c) in [(&l, &r), (&r, &l)] {
+            if let (Some(Value::Norm(w)), Some(c)) = (one(v), size(c)) {
+                return Some(Claim { left: Value::Pow(Box::new(Value::Norm(w)), 2), sign, right: Value::Num(c) });
+            }
         }
     }
     Some(Claim { left: one(&l)?, sign, right: one(&r)? })
@@ -579,12 +612,101 @@ fn schwarz(c: &Claim) -> bool {
     gap.is_zero()
 }
 
+/// 成分を決めた行 $x=(1,2)$ があるとき、$\lVert x+y\rVert$・$\langle x,y\rangle$ を成分の式に
+pub(super) fn components(t: &str, sheet: &Sheet) -> Option<String> {
+    let rows: Vec<(String, Vec<String>)> = sheet.lines.iter().filter(|l| l.trim() != t).filter_map(|l| {
+        let (h, r) = l.split_once('=')?;
+        let inner = r.trim().strip_prefix('(')?.strip_suffix(')')?;
+        let parts = split(inner, |c| c == ',');
+        // 実数の成分だけ（3+4i は、複素数のベクトルの今までの道で）
+        let plain = |p: &&str| !p.replace("sqrt", "").replace("pi", "").contains(|c: char| c.is_alphabetic());
+        (vector(h.trim()) && parts.len() > 1 && parts.iter().all(plain)).then(|| (h.trim().to_string(), parts.iter().map(|p| p.trim().to_string()).collect()))
+    }).collect();
+    if rows.is_empty() || rows.iter().any(|r| r.1.len() != rows[0].1.len()) {
+        return None;
+    }
+    let parts = |c: &Combo| -> Option<Vec<String>> {
+        (0..rows[0].1.len()).map(|k| {
+            let terms: Vec<String> = c.iter().map(|(n, p)| {
+                let v = &rows.iter().find(|r| r.0 == *n)?.1[k];
+                let c = p.letters().is_empty().then(|| p.eval(&|_| None)).flatten()?;
+                Some(format!("({c})*({v})"))
+            }).collect::<Option<_>>()?;
+            Some(if terms.is_empty() { "0".into() } else { terms.join("+") })
+        }).collect()
+    };
+    let (mut out, mut at, mut hit) = (String::new(), 0, false);
+    while at < t.len() {
+        let rest = &t[at..];
+        let head = ["@norm(", "@lpnorm(", "@dot("].into_iter().find(|h| rest.starts_with(h));
+        let Some(h) = head else {
+            let c = rest.chars().next()?;
+            out.push(c);
+            at += c.len_utf8();
+            continue;
+        };
+        let open = h.len() - 1;
+        let end = crate::views::set_of_sets::matching(&rest[open..])? + open;
+        let mut inner = split(&rest[open + 1..end], |c| c == ',');
+        // ‖x‖_p・‖x‖_∞ の p
+        let power = (h == "@lpnorm(" && inner.len() == 2).then(|| inner.pop()).flatten().map(|p| bare(p).trim().to_string());
+        let args: Vec<Vec<String>> = inner.into_iter().map(|a| parts(&combo(&parse(a).ok()?)?)).collect::<Option<_>>()?;
+        out += &match (h, args.as_slice()) {
+            ("@norm(", [a]) => format!("sqrt({})", a.iter().map(|x| format!("({x})^(2)")).collect::<Vec<_>>().join("+")),
+            ("@lpnorm(", [a]) => {
+                let sizes: Vec<String> = a.iter().map(|x| format!("abs({x})")).collect();
+                match power?.as_str() {
+                    "∞" => format!("max({})", sizes.join(",")),
+                    "1" => format!("({})", sizes.join("+")),
+                    "2" => format!("sqrt({})", a.iter().map(|x| format!("({x})^(2)")).collect::<Vec<_>>().join("+")),
+                    p if p.parse::<f64>().is_ok_and(|p| p >= 1.0) => format!("({})^((1)/({p}))", sizes.iter().map(|x| format!("{x}^({p})")).collect::<Vec<_>>().join("+")),
+                    _ => return None,
+                }
+            }
+            ("@dot(", [a, b]) => format!("({})", a.iter().zip(b).map(|(x, y)| format!("({x})*({y})")).collect::<Vec<_>>().join("+")),
+            _ => return None,
+        };
+        hit = true;
+        at += end + 1;
+    }
+    for r in &rows {
+        crate::derivatives::remember(vec![r.0.clone()]);
+    }
+    hit.then_some(out)
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
+    if t.contains("abs(") && t.contains("vec_") {
+        let lines: Vec<String> = sheet.lines.iter().map(|l| sized(l)).collect();
+        let own = sized(t);
+        if own != t && !own.contains(['∈', '⦃', '⟦', '[', ';', '⊛', '∣']) && !own.contains("@forall") && !own.contains("@exists") {
+            return Ok(decided(&own, &Sheet::new(sheet.params, &lines, &[]), notes));
+        }
+    }
     if !["@norm(", "@dot(", "@lpnorm(", "^(∗)"].iter().any(|w| t.contains(w)) || t.contains(['∈', '⦃', '⟦', '∀', '∃', '[', ';', '⊛', '∣']) || t.contains("@forall") || t.contains("@exists") || t.contains("{hat_") {
         return Ok(None);
     }
+    if let Some(t) = components(t, sheet) {
+        notes.push("ベクトルの成分を入れました".into());
+        return Ok(Some(t));
+    }
     Ok(super::operator_norms::read(t, sheet).or_else(|| decided(t, sheet, notes)))
+}
+
+/// 矢印のベクトルの大きさ $|\vec a+\vec b|$ を $\lVert\vec a+\vec b\rVert$ に
+fn sized(t: &str) -> String {
+    let mut out = t.to_string();
+    let mut from = 0;
+    while let Some(k) = out[from..].find("abs(").map(|k| k + from) {
+        let Some(end) = crate::views::set_of_sets::matching(&out[k + 3..]) else { break };
+        from = k + 4;
+        if out[k + 4..k + 3 + end].contains("vec_") && parse(&out[k + 4..k + 3 + end]).is_ok_and(|e| arrows(&e)) {
+            out.replace_range(k..k + 4, "@norm(");
+            from = k + 6;
+        }
+    }
+    out
 }
 
 fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
@@ -620,7 +742,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let mut above = 0;
     let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
     for l in &sheet.lines[..end] {
-        let Some(c) = ["@norm(", "@dot("].iter().any(|w| l.contains(w)).then(|| claim(l)).flatten() else { continue };
+        let Some(c) = ["@norm(", "@dot(", "@lpnorm(", "vec_", "⟂"].iter().any(|w| l.contains(w)).then(|| claim(l)).flatten() else { continue };
         let (mut v, mut s, mut more) = (Vec::new(), Vec::new(), false);
         letters(&c.left, &mut v, &mut s, &mut more);
         letters(&c.right, &mut v, &mut s, &mut more);
@@ -648,6 +770,12 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
 
     // ⟨x,x⟩ ≥ 0
     if one_sided && given.is_empty() && !series {
+        // ‖u‖=1・‖f‖₂=1 の行は、下の行の前提（x, y, z は図の座標でもあるので、図のまま）
+        let number = [&claims.left, &claims.right].iter().any(|v| matches!(v, Value::Num(_)));
+        let plane = vectors.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z"));
+        if number && claims.gap().is_none_or(|g| g.letters().len() == 1) && !(plane && !t.contains("@lpnorm(")) && !matches!((&claims.left, &claims.right), (_, Value::Num(c)) | (Value::Num(c), _) if *c < Rat::ZERO) && !(claims.sign == '≤' && matches!(&claims.left, Value::Num(c) if *c <= Rat::ZERO)) {
+            return premise();
+        }
         let squares = claims.gap().is_some_and(|g| !g.is_zero() && g.0.iter().all(|(k, c)| *c > Rat::ZERO && k.len() == 1 && k.iter().all(|(n, e)| *e == 1 && n.strip_prefix("g ").and_then(|n| n.split_once(' ')).is_some_and(|(a, b)| a == b))));
         return if claims.sign == '≤' && squares && t.contains("@dot(") { told(format!("成り立つ（真）。{whose}")) } else { None };
     }
@@ -679,9 +807,40 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         if rest.is_zero() && matches!(claims.sign, '=' | '≤') {
             return told(format!("成り立つ（真）。{whose}{space}{base}"));
         }
+        // 条件で決まる値と違う: ‖a‖=2・‖b‖=3・a·b=0 の下の ‖a+b‖=5
+        let fixed = rest.letters().is_empty().then(|| rest.eval(&|_| None)).flatten();
+        if claims.sign == '=' && vectors.len() == 2 && fixed.is_some_and(|v| v != Rat::ZERO) {
+            let value = |a: &str, b: &str| facts.iter().find_map(|f| {
+                let c = f.0.iter().find(|(k, _)| k.len() == 1 && (k.contains_key(&format!("g {a} {b}")) || k.contains_key(&format!("g {b} {a}"))) && k.values().all(|e| *e == 1))?.1.clone();
+                let plain = f.0.iter().find(|(k, _)| k.is_empty()).map_or(Rat::ZERO, |p| p.1.clone());
+                (f.0.keys().filter(|k| !k.is_empty()).count() == 1).then(|| -plain / c)
+            });
+            let (a, b) = (&vectors[0], &vectors[1]);
+            if let (Some(p), Some(q), Some(r)) = (value(a, a), value(b, b), value(a, b)) {
+                // そういうベクトルが実際にある
+                if p >= Rat::ZERO && q >= Rat::ZERO && r.clone() * r <= p * q {
+                    return told(format!("成り立たない（偽）。条件から決まる値と違います{space}"));
+                }
+            }
+        }
     }
-    // 反例: 平面のベクトル
-    let pool: [[i64; 2]; 7] = [[1, 0], [1, 1], [0, 1], [2, 1], [-1, 2], [1, -2], [0, 0]];
+    // 反例: 平面のベクトル（長さを決めた条件 ‖v‖=3 の長さのものも）
+    let mut pool: Vec<[i64; 2]> = vec![[1, 0], [1, 1], [0, 1], [2, 1], [-1, 2], [1, -2], [0, 0]];
+    for c in &given {
+        let size = match (&c.left, &c.right) {
+            (Value::Norm(_), Value::Num(r)) => r.to_f64().value(),
+            // ‖v‖=3 は ‖v‖²=9 にしてある
+            (Value::Pow(n, 2), Value::Num(r)) if matches!(&**n, Value::Norm(_)) => r.to_f64().value().sqrt(),
+            _ => continue,
+        };
+        {
+            let v = size;
+            if v.fract() == 0.0 && (2.0..=20.0).contains(&v) {
+                let n = v as i64;
+                [[n, 0], [0, n], [-n, 0]].into_iter().for_each(|p| if !pool.contains(&p) { pool.push(p) });
+            }
+        }
+    }
     let numbers = [2, -1, 1, 3, 0];
     let total = pool.len().pow(vectors.len() as u32) * numbers.len().pow(scalars.len().min(3) as u32);
     if scalars.len() > 3 {
@@ -715,6 +874,9 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             let (l, r) = if t.contains(">=") || t.contains(['≥', '>']) && !t.contains('≤') { (r, l) } else { (l, r) };
             return told(format!("一般には成り立たない（偽）。反例: {point}{orth} のとき、左辺 {}・右辺 {}", num(l), num(r)));
         }
+    }
+    if !met && !given.is_empty() {
+        return told("真か偽か、この方法では決められません（条件を満たす例を、平面のベクトルで見つけられません）".into());
     }
     if !met || one_sided && given.is_empty() {
         return None;

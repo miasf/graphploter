@@ -23,7 +23,7 @@ use crate::views::set_of_sets::{matching, split};
 /// 変換の後の文字（ほかの名前とぶつからない）
 const W: &str = "hat_w0";
 /// 決めていない関数の文字
-const LETTERS: [&str; 10] = ["f", "g", "h", "u", "v", "phi", "varphi", "psi", "k", "y"];
+const LETTERS: [&str; 9] = ["f", "g", "h", "u", "v", "phi", "varphi", "psi", "y"];
 
 // ---- 式の小さな道具 ----
 
@@ -998,9 +998,7 @@ impl Case<'_> {
         };
         let ((l, a), (r, b)) = (side(self.left)?, side(self.right)?);
         let (l, r) = (self.settled(l)?, self.settled(r)?);
-        super::trace(|| format!("L {l:?}\nR {r:?}"));
         let told = compare(&l, &r, self.calc);
-        super::trace(|| format!("told {told:?}"));
         let told = told?;
         // 積の変換は、その導関数との関係を見ていない
         let primed = self.left.contains(['\'', '′']) || self.right.contains(['\'', '′']) || self.left.contains("@diff") || self.right.contains("@diff");
@@ -1031,8 +1029,8 @@ fn moving(inner: &str, place: Option<&str>) -> String {
 fn unknown(line: &str, sheet: &Sheet) -> Vec<String> {
     let names = Scan::new(&line.replace("{hat_", "{")).map(|s| s.names()).unwrap_or_default();
     LETTERS.iter().filter(|n| names.iter().any(|m| m == *n) && !super::taken(sheet, n)).filter(|n| {
-        // $k$・$y$・$v$ などは、関数として使っているときだけ
-        !matches!(**n, "k" | "y" | "u" | "v") || {
+        // $y$・$v$ などは、関数として使っているときだけ
+        !matches!(**n, "y" | "u" | "v") || {
             let w = crate::views::written(n);
             [format!("{w}("), format!("{w}'"), format!("{w} ⊛"), format!("⊛ {w}"), format!("[{w}]"), format!("({w})"), format!("{{hat_{n}}}")].iter().any(|p| line.contains(p.as_str()))
         }
@@ -1081,8 +1079,30 @@ fn moved_letter(t: &str) -> Option<String> {
 }
 
 /// 読む行
+/// 実数全体の積分 $\int_{\mathbb R}f(x)\,dx$ を $\int_{-\infty}^\infty$ の形に
+fn whole_line(t: &str) -> String {
+    let mut out = t.to_string();
+    while let Some((at, head)) = ["@lebint(ℝ; {dx}; ", "@intset(ℝ; {dx}; "].into_iter().find_map(|h| out.find(h).map(|k| (k, h))) {
+        let Some(end) = out[at + head.len()..].find(')') else { break };
+        let x = out[at + head.len()..at + head.len() + end].to_string();
+        out.replace_range(at..at + head.len() + end + 1, &format!("@int({x},-∞,∞)"));
+    }
+    out
+}
+
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let t = line.trim();
+    let moved = whole_line(line.trim());
+    let lines: Vec<String> = sheet.lines.iter().map(|l| whole_line(l)).collect();
+    let t = moved.as_str();
+    let sheet = &Sheet::new(sheet.params, &lines, &[]);
+    // この行そのものは、定義に入れない（反転公式 f(x)=∫… の f は、決めた名前ではない）。g(x)=(f*h)(x) の形は、g の定義
+    if let Some((name, _)) = crate::parser::definition_head(t) {
+        if LETTERS.contains(&name.as_str()) && !t.contains(&format!("{{hat_{name}}}")) {
+            return Ok(None);
+        }
+    }
+    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != t).cloned().collect();
+    let sheet = &Sheet::new(sheet.params, &others, &[]);
     if let Some(t) = placed(t, sheet) {
         // 変換の後の文字を書いていない $\mathcal L[t^n]=\frac{n!}{s^{n+1}}$
         return Ok(super::with_definitions(sheet, || decided(&t, sheet, notes)).or(super::function_slots::laplace(&t, sheet, notes)?).or(Some(t)));
@@ -1186,7 +1206,6 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 関数 g(x)=f(x-a) の行は、右辺を入れてから
     let (left, right) = (opened(&moved_letter(&cancelled(left))?, t, sheet)?, opened(&moved_letter(&cancelled(right))?, t, sheet)?);
     let whole = format!("{left}={right}");
-    super::trace(|| format!("whole {whole}"));
     if whole.contains("{cal_F} ^(-1)") || whole.contains("{cal_F}^(-1)") {
         return None;
     }

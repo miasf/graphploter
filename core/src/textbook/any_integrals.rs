@@ -9,13 +9,13 @@
 //! 範囲の長さ $\ell$ が決まっていれば、次数の低い項に $\frac1\ell\sum w_i=1$ を掛けて次数をそろえる
 
 use super::any_sets::{index, lifted, MEASURES};
-use super::inner_products::{judged, relation, told};
+use super::inner_products::{premise, judged, relation, told};
 use super::{Read, Sheet};
 use crate::functions::Func;
 use crate::parser::{parse_with, BinOp, Expr};
 use crate::views::set_of_sets::{bare, matching, split};
 
-const FUNCTIONS: [&str; 3] = ["f", "g", "h"];
+pub(super) const FUNCTIONS: [&str; 3] = ["f", "g", "h"];
 
 /// 積分 1 つ: 範囲の文と、中身（$f,g$ の値の式）
 struct Leaf {
@@ -24,7 +24,7 @@ struct Leaf {
 }
 
 /// 積分を名前に替えた文
-fn holes(text: &str, out: &mut Vec<(String, String, String)>) -> Option<String> {
+pub(super) fn holes(text: &str, out: &mut Vec<(String, String, String)>) -> Option<String> {
     let (mut now, mut at) = (String::new(), 0);
     'next: while at < text.len() {
         let rest = &text[at..];
@@ -104,7 +104,7 @@ fn free(e: &Expr) -> bool {
     v.iter().all(|n| index(n).is_none())
 }
 
-fn expanded(e: &Expr) -> Option<Terms> {
+pub(super) fn expanded(e: &Expr) -> Option<Terms> {
     if free(e) {
         return Some(if matches!(e, Expr::Num(v) if *v == 0.0) { Vec::new() } else { vec![(e.clone(), Vec::new())] });
     }
@@ -282,12 +282,27 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     let names = crate::generic::Scan::new(&t.replace(" a.e. ", " ").replace("a.e.", " "))?.names();
     let used: Vec<&str> = FUNCTIONS.iter().copied().filter(|f| names.iter().any(|n| n == f)).collect();
-    if used.is_empty() || used.iter().any(|f| crate::derivatives::taken(sheet, f)) || raw.iter().any(|r| r.0 != raw[0].0) {
+    if used.is_empty() || used.iter().any(|f| sheet.params.contains_key(*f) || sheet.lines.iter().filter(|l| l.trim() != t).any(|l| crate::derivatives::taken(&Sheet::new(sheet.params, std::slice::from_ref(l), &[]), f))) {
         return None;
     }
     // 関数への条件の行 f(x)>0・f(-x)=f(x) があれば、条件の下で読む段に任せる
     let about = |l: &String| crate::generic::Scan::new(l).is_none_or(|s| s.names().iter().any(|n| used.contains(&n.as_str())));
     if sheet.lines.iter().any(|l| l.trim() != t && !l.contains("@int") && about(l)) {
+        return None;
+    }
+    // 積分の値の行 ∫f=2・∫g=3
+    let number = |s: &str| crate::generic::Scan::new(s).is_some_and(|x| x.names().iter().all(|n| n == "pi"));
+    let valued: Vec<&String> = sheet.lines.iter().filter(|l| l.trim() != t && l.contains("@int") && relation(l).is_some_and(|(a, _, b)| number(&a) || number(&b))).collect();
+    // 範囲の違う積分は、区間をつないで
+    if sign == '=' && given.is_empty() && !t.contains("@intset") && !t.contains("@lebint") && (raw.iter().any(|r| r.0 != raw[0].0) || !valued.is_empty()) {
+        let rows: Vec<(String, String)> = valued.iter().filter_map(|l| relation(l)).filter(|r| r.1 == '=').map(|r| (r.0, r.2)).collect();
+        match super::interval_integrals::decided(&left, &right, &rows) {
+            Some(holds) if !rows.is_empty() => return by_values(holds, notes),
+            Some(true) => return told("成り立つ（真）。積分の線型性と、区間の加法性で決まります".into()),
+            _ => {}
+        }
+    }
+    if raw.iter().any(|r| r.0 != raw[0].0) {
         return None;
     }
     // X を決めた行があれば、その範囲で
@@ -369,9 +384,21 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         p.gap.retain(|(c, _)| !matches!(c, Expr::Num(v) if *v == 0.0));
         // 係数が 0 になる組も、そのまま
     }
+    // ∫f=2・∫g=3 の下の ∫(f+g)=5
+    if let Some(said) = (!valued.is_empty() && inner.is_empty()).then(|| combined(&problems[0], &leaves[0].range, &valued, sign, notes)).flatten() {
+        return Some(said);
+    }
     // 片側に関数の無い等式 ∫f=1 は、関数への条件
     let has = |s: &str| used.iter().any(|f| crate::generic::Scan::new(s).is_some_and(|x| x.names().iter().any(|n| n == f)));
     if sign == '=' && given.is_empty() && !(has(&left) && has(&right)) {
+        // 値の行があれば、その行だけでは決まらない（∫f=2・∫g=3 の下の ∫fg=6）
+        if valued.iter().any(|l| has(l)) {
+            return told("真か偽か、上の行の積分の値だけでは決められません".into());
+        }
+        // 1 行だけなら、「f への条件です」の答え（今までの道）
+        if !valued.is_empty() && (abstract_space || number(&leaves[0].range)) && (number(&left) || number(&right)) {
+            return premise();
+        }
         return None;
     }
     if !given.is_empty() {
@@ -382,6 +409,9 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if sure && sign != '<' {
         let how = if problems[0].gap.iter().any(|t| t.1.len() == 2) { "2 点ずつの値で比べました" } else { "各点の値で比べました" };
         return told(format!("成り立つ（真）。{whose}（{how}）"));
+    }
+    if !valued.is_empty() {
+        return told("真か偽か、上の行の積分の値だけでは決められません".into());
     }
     let hit = if sign == '=' && !inner.is_empty() {
         // 両方の向きで 0 でない
@@ -397,6 +427,44 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         Some(_) => told(format!("一般には成り立たない（偽）。反例: 長さ 1 の 2 つの部分で {} = 1, −1（積分の中で打ち消し合う）", used[0])),
         None => None,
     }
+}
+
+/// 値を決めた積分の行の 1 次結合か（等式だけ）
+fn combined(p: &Problem, range: &str, rows: &[&String], sign: char, notes: &mut Vec<String>) -> Option<String> {
+    use super::chance::poly::Poly;
+    use super::interval_integrals::{polynomial, settled, ONE};
+    if sign != '=' {
+        return None;
+    }
+    let linear = |gap: &Terms, leaves: &[Leaf]| -> Option<Poly> {
+        let mut out = Poly::num(crate::exact::num::Rat::ZERO);
+        for (c, k) in gap {
+            out = out.add(&match k.as_slice() {
+                [] => polynomial(c)?.mul(&Poly::var(ONE))?,
+                [j] => polynomial(c)?.mul(&polynomial(&leaves[*j].body)?)?,
+                _ => return None,
+            });
+        }
+        Some(out)
+    };
+    let mut base: Vec<Poly> = Vec::new();
+    for l in rows {
+        let (a, s, b) = relation(l)?;
+        let mut raw = Vec::new();
+        let whole = holes(&format!("({b})-({a})"), &mut raw)?;
+        if s != '=' || raw.is_empty() || raw.iter().any(|r| r.0 != range) {
+            continue;
+        }
+        let leaves: Vec<Leaf> = raw.into_iter().map(|(range, x, body)| Some(Leaf { range, body: values(&body, &x)? })).collect::<Option<_>>()?;
+        base.push(linear(&expanded(&parse_with(&whole, &[]).ok()?)?, &leaves)?);
+    }
+    by_values(settled(base, linear(&p.gap, &p.leaves)?)?, notes)
+}
+
+/// 上の行の積分の値で決まった答え
+fn by_values(holds: bool, notes: &mut Vec<String>) -> Option<String> {
+    notes.push("上の行を条件にしました".into());
+    told(if holds { "成り立つ（真）。積分の線型性から、上の行の値で決まります" } else { "成り立たない（偽）。積分の線型性から決まる値と違います" }.into())
 }
 
 /// $\mu(\{|f|\ge a\})\le\frac1a\int|f|\,d\mu$: 集合の上では中身が 1 以上、外では 0 以上か

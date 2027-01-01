@@ -391,7 +391,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if !(spikes || bent) || !t.contains('=') || t.contains(['∈', '⇒', '⇔', '⦃', '∣', '⟦', '<', '>', '≤', '≥', '≠', '∧', ';', '⊛', '∇', '[']) {
         return Ok(None);
     }
-    if ["@forall", "@exists", "@laplace", "{cal_F}", "{hat_", "@sum", "@lim", "@prod", "@lebint"].iter().any(|w| t.contains(w)) {
+    // δ_1 は、1 の所の点の重み（測度）
+    if ["{delta}_", "@forall", "@exists", "@laplace", "{cal_F}", "{hat_", "@sum", "@lim", "@prod", "@lebint"].iter().any(|w| t.contains(w)) {
         return Ok(None);
     }
     // この行そのもの（δ(x)=… が名前の定義に見える）は、定義に入れない
@@ -422,7 +423,6 @@ fn decided(t: &str, sheet: &Sheet) -> Option<String> {
     let calc = Calc { sheet };
     let r = Reader { calc: &calc, x, names: &names };
     let parsed = |s: &str| parse_with(s, &known).ok();
-    super::trace(|| format!("dist {:?} {:?}", parsed(left).map(|e| r.of(&e).is_some()), parsed(right).map(|e| r.of(&e).is_some())));
     let (l, q) = (r.of(&parsed(left)?)?, r.of(&parsed(right)?)?);
     // デルタ関数・段の微分が 1 つも出てこない行（y=H(x) など）は、今までの道で
     if l.bumps.is_empty() && q.bumps.is_empty() && !t.contains("dirac") && !t.contains("{delta}") && !bent(t) {

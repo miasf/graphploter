@@ -367,12 +367,43 @@ fn applied(f: &str, at: &str, sheet: &Sheet) -> Option<String> {
     }
     let (mut out, mut from) = (String::new(), 0);
     for k in s.uses(&letter) {
-        out.push_str(&s.chars(from, s.start(k)));
-        out.push_str(&format!("({at})"));
+        // sin 2x の x に (x) を入れると sin 2·(x) と読まれるので、括弧の無い引数は全体を囲む
+        let head = (0..k).rev().take_while(|j| matches!(s.tok(*j), Some(Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_)))).find(|j| matches!(s.tok(*j), Some(Tok::Func(_))));
+        match head.filter(|h| s.end(*h) >= from && h + 1 < k) {
+            Some(h) => {
+                let end = (k + 1..s.len_tokens()).take_while(|j| matches!(s.tok(*j), Some(Tok::Num(_) | Tok::Var(_) | Tok::Const(_)))).last().unwrap_or(k);
+                // sin 2x^2・sin x(1+x) は、どこまでが引数か決めない
+                if s.tok(end) != s.tok(k) || matches!(s.tok(end + 1), Some(Tok::Caret | Tok::LParen)) {
+                    return None;
+                }
+                out.push_str(&s.chars(from, s.end(h)));
+                out.push_str(&format!("({}({at}))", s.chars(s.end(h), s.start(k)).trim()));
+            }
+            None => {
+                out.push_str(&s.chars(from, s.start(k)));
+                out.push_str(&format!("({at})"));
+            }
+        }
         from = s.end(k);
     }
     out.push_str(&s.chars(from, s.len()));
     Some(format!("({out})"))
+}
+
+#[cfg(test)]
+mod substitution {
+    use super::*;
+
+    /// sin 2x の x に値を入れても、引数は 2x のまま
+    #[test]
+    fn open_arguments_stay_whole() {
+        let params = crate::eval::Params::default();
+        let sheet = Sheet::new(&params, &[], &[]);
+        let at = |f: &str, at: &str| applied(f, at, &sheet).map(|t| t.replace(' ', ""));
+        assert_eq!(at("sin 2x", "x").as_deref(), Some("(sin(2(x)))"));
+        assert_eq!(at("sin x", "x-t").as_deref(), Some("(sin(x-t))"));
+        assert_eq!(at("x^(2)", "3").as_deref(), Some("((3)^(2))"));
+    }
 }
 
 /// 内積の定義の行 `@dot(f,g)=右辺`: 2 つの文字と右辺

@@ -25,6 +25,11 @@ kept(String.raw`2*(x+1)`)
 kept(String.raw`\langle Tx,y\rangle=\langle x,T^*y\rangle`)
 kept(String.raw`f^*g`)
 
+// 太字にしない指示関数
+same(String.raw`\int_0^{2}1_{[0,1]}(x)\,dx`, String.raw`\int_0^{2}\mathbf{1}_{[0,1]}(x)\,dx`)
+same(String.raw`f(x)=1_{[-1,1]}(x)`, String.raw`f(x)=\mathbf{1}_{[-1,1]}(x)`)
+kept(String.raw`x_{1}`)
+
 // 省いた (x) と dx
 same(String.raw`\left(\int_0^1fg\right)^2\le\int_0^1f^2\int_0^1g^2`, String.raw`\left(\int_0^1f(x)g(x)\,dx\right)^2\le\int_0^1f(x)^2\,dx\int_0^1g(x)^2\,dx`)
 same(String.raw`\int_0^1\int_0^1|x-y|=\frac13`, String.raw`\int_0^1\int_0^1|x-y|\,dx\,dy=\frac13`)
