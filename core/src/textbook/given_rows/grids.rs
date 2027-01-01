@@ -382,6 +382,29 @@ pub(super) fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if open.is_empty() || open.len() > 3 || known.iter().any(|k| k.1.rows != size) || letters.iter().any(|n| sheet.params.contains_key(n)) {
         return None;
     }
+    // 分解の行 $A=LU$・$PA=LU$・$A=QR$ は、因子の名前を決める行
+    let split = |l: &str| -> bool {
+        let Ok(Formula::Chain(c)) = parse_formula(l, &[]) else { return false };
+        let uses = |e: &Expr| {
+            let mut v = Vec::new();
+            e.collect_vars(&mut v);
+            v
+        };
+        let is_known = |n: &String| known.iter().any(|k| k.0 == *n);
+        let single = |e: &Expr| matches!(e, Expr::Var(n) if is_known(n));
+        let fresh = |e: &Expr| uses(e).iter().filter(|n| solid(n) && !is_known(n) && !["I", "E", "O", "T"].contains(&n.as_str())).count();
+        named(l).is_none() && c.exprs.len() == 2 && (single(&c.exprs[0]) && fresh(&c.exprs[1]) > 0 || uses(&c.exprs[0]).iter().any(is_known) && !uses(&c.exprs[1]).iter().any(is_known) && fresh(&c.exprs[1]) > 1)
+    };
+    if lines.iter().copied().chain([t]).any(split) {
+        return None;
+    }
+    // 成分の式 $C_{ij}=A_{ik}B_{kj}$ など、ほかの決め方をした名前
+    if open.iter().any(|n| lines.iter().any(|l| {
+        let n = crate::generic::body::written(n);
+        settles(l, &n) && !l.strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with('='))
+    })) {
+        return None;
+    }
     // どの名前も式で決めた一覧 $L=D-A$ は、値の道で計算する
     let made = |n: &String| lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| crate::views::unwritten(h.trim()) == **n && vars(r.trim()).is_some_and(|v| !v.contains(n) && v.iter().all(|m| m == "T" || known.iter().any(|k| k.0 == *m)))));
     if open.iter().all(|n| made(n)) {

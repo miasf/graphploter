@@ -134,6 +134,14 @@ fn told(t: &str, sheet: &Sheet, named: bool) -> Option<String> {
     if given.is_empty() || !each_other && !named && given.iter().all(|(l, _)| defines(l)) {
         return None;
     }
+    // 置換 $\sigma=(1\ 2)$・点 $v=(1,3)$ のように、ほかの決め方をした文字のある行は、数の式でない
+    if named {
+        let plain = |l: &String| given.iter().any(|(g, d)| g.trim() == l.trim() && d.letters().len() > 1);
+        let defined = |n: &String| sheet.lines.iter().filter(|l| l.trim() != t && !plain(l)).any(|l| crate::generic::left_name(l.trim()).as_ref() == Some(n));
+        if letters.iter().any(defined) {
+            return None;
+        }
+    }
     // 分母 d には、u d = 1
     let mut dens: BTreeMap<String, Poly> = BTreeMap::new();
     for f in given.iter().map(|g| &g.1).chain([&own]) {

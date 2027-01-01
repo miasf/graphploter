@@ -26,7 +26,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if t.starts_with("@derived") || t.contains(['∀', '…', ';']) && !t.contains('⟦') && !t.starts_with("@prob(") && !t.starts_with("f_(") && !t.starts_with("F_(") || t.contains(":=") || t.contains('≔') {
         return Ok(None);
     }
-    if contents(t) {
+    // スライダーの行 k=2 は、上の行と合わなくても、値を決める行
+    let slider = !t.starts_with("{vec_") && t.split_once('=').is_some_and(|(h, v)| v.trim().parse::<f64>().is_ok() && crate::generic::Scan::new(h).is_some_and(|s| s.len_tokens() == 1));
+    if contents(t) || slider {
         return Ok(None);
     }
     Ok(sets::told(t, sheet).or_else(|| grids::told(t, sheet)).or_else(|| super::chance::first(t, sheet)))
