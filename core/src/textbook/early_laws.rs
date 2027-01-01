@@ -1,5 +1,6 @@
 //! ほかの段より先に読む公式の行: 数体（[`super::number_fields`]・[`super::field_letters`]）・楕円関数（[`super::jacobi_laws`]・[`super::wp_laws`]）・
-//! 変分（[`crate::derivatives::variations`]）・次元が文字の図形の不変量（[`crate::homotopy::families`]）・連続写像の不動点と写像度（[`super::fixed_points`]）。
+//! 変分（[`crate::derivatives::variations`]）・次元が文字の図形の不変量（[`crate::homotopy::families`]）・連続写像の不動点と写像度（[`super::fixed_points`]）・
+//! 片方だけ決めた文字の文（[`super::given_rows`]）。
 //!
 //! どの段も自分の形の行だけを読み、答えの印 `@derived(番号)` か、今までの道が読む文に替える。ほかの行・一覧の定義には触らない。
 //! 字の並びで見分けるので、関係のない行では何も読まない（[`maybe`]）
@@ -17,6 +18,7 @@ const STEPS: &[Step] = &[
     crate::homotopy::families::read,
     super::fixed_points::read,
     crate::derivatives::variations::read,
+    super::given_rows::read,
 ];
 
 /// 読む段があるかもしれない行か（行と、一覧の全部の行の字の並び）
@@ -28,6 +30,7 @@ fn maybe(row: &str, src: &str) -> bool {
         || row.contains('[') && row.contains(':')
         || src.contains("surd") || src.contains('ℚ')
         || src.contains("]=@int(")
+        || super::given_rows::maybe(row, src)
 }
 
 /// これから読む行 `rows` を開く。返すのは、書き足した一覧（変わらなければ None）
@@ -58,6 +61,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
                 done = Some((new, crate::derivatives::used()));
                 break;
             }
+        }
+        if done.is_none() {
+            super::given_rows::defining(&row, &sheet, &mut notes);
         }
         match done {
             Some((new, names)) => {

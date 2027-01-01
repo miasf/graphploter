@@ -29,6 +29,9 @@ enum Span {
     Share,
 }
 
+/// [`Prover::tail`] が、確率が 1 以下であることも使って、累乗の平均の式の平方根で抑えたときの印
+pub(super) const ROOTED: u32 = 100;
+
 pub(super) struct Prover<'a> {
     pub page: &'a Page<'a>,
     /// 条件の等式で決まる文字 $E[X]=2$・$V[X]=1$（$E[X^2]=1+E[X]^2$）
@@ -460,7 +463,7 @@ impl<'a> Prover<'a> {
         found
     }
 
-    /// マルコフ型: $P(u\ge t)\le r$。使った関数 φ の次数（指数関数なら 0）
+    /// マルコフ型: $P(u\ge t)\le r$。使った関数 φ の次数（指数関数なら 0。根号をとったら [`ROOTED`]）
     pub fn tail(&self, event: &[super::tree::Link], r: &Frac) -> Option<u32> {
         let [(a, rel, b)] = event else { return None };
         let (big, small) = match rel {
@@ -480,6 +483,10 @@ impl<'a> Prover<'a> {
                 let bound = self.page.mean(&up, &none)?.div(&down)?;
                 if self.at_most(&bound, r) == Some(true) {
                     return Some(k);
+                }
+                // p ≤ B と p ≤ 1 から p ≤ √B: 右辺の 2 乗と比べる（P(|X−μ| ≥ ε) ≤ σ/ε）
+                if k % 2 == 0 && self.nonnegative_value(r) && self.at_most(&bound, &r.mul(r)?) == Some(true) {
+                    return Some(ROOTED);
                 }
             }
         }

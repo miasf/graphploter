@@ -109,7 +109,7 @@ fn frac_text(page: &Page, f: &Frac) -> Option<String> {
 }
 
 /// 共通の単項式と、定数倍を約す
-fn reduced(f: &Frac) -> Option<Frac> {
+pub(super) fn reduced(f: &Frac) -> Option<Frac> {
     if f.0.is_zero() {
         return Some(Frac::of(f.0.clone()));
     }

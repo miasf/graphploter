@@ -34,14 +34,16 @@ pub(super) fn applied(row: &str) -> bool {
     })
 }
 
-/// 等式 `=`・条件 `≠` の両辺の差
-fn difference(row: &str, sign: char, sheet: &Sheet) -> Option<Frac> {
+/// 等式 `=`・条件 `≠` の両辺の差。`capitals`: 大文字も数の文字と読む
+fn difference(row: &str, sign: char, sheet: &Sheet, capitals: bool) -> Option<Frac> {
     if row.contains(['@', ';', ',', '∀', '∃', '⦃', '⟦', '[', '∈', '<', '>', '≤', '≥', '∣', '⇒', '⇔', '∧', '∨', '\'', '|']) || applied(row) {
         return None;
     }
     let sides = split(row, |c| c == '=' || c == '≠').into_iter().filter(|_| row.contains(sign)).collect::<Vec<_>>();
     let [l, r] = sides.as_slice() else { return None };
-    let leaf = |n: &str| (letter(n) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)).then(|| Frac::of(Poly::var(n)));
+    // 値の決まった文字は、その値で
+    let given = |n: &str| sheet.params.get(n).filter(|v| v.im == 0.0 && letter(n)).and_then(|v| crate::exact::num::rat_of_literal(v.re)).map(|v| Frac::of(Poly::num(v)));
+    let leaf = |n: &str| if let Some(v) = given(n) { Some(v) } else { ((letter(n) || capitals && n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase())) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n)).then(|| Frac::of(Poly::var(n))) };
     let side = |t: &str| fraction(&parse(t).ok()?, &leaf);
     let d = side(l)?.sub(&side(r)?)?;
     (!d.0.is_zero() && !d.letters().is_empty()).then_some(d)
@@ -79,18 +81,26 @@ pub(crate) fn apart<const MOST: usize>(ps: &[Poly], names: &[String]) -> Option<
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet))
+    Ok(told(line.trim(), sheet, false))
 }
 
-fn told(t: &str, sheet: &Sheet) -> Option<String> {
+/// $m=2k+1,\ n=2l+1$ の下の $mn=2(2kl+k+l)+1$: 名前を決めた行だけの条件。右辺に開く道が読まなかったとき
+pub(crate) fn opened(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    let t = line.trim();
+    Ok(if defines(t) { None } else { told(t, sheet, true) })
+}
+
+fn told(t: &str, sheet: &Sheet, named: bool) -> Option<String> {
     if defines(t) && parse(t.split_once('=')?.1).is_ok_and(|e| matches!(e, crate::parser::Expr::Num(_))) {
         return None;
     }
-    let own = difference(t, '=', sheet)?;
+    // $V=IR$ の下の $R=\frac VI$: 分母に書いた大文字は、行列でなく数
+    let capitals = defines(t) && t.split_once("/(").is_some_and(|(_, r)| r.trim_start().starts_with(|c: char| c.is_ascii_uppercase()));
+    let own = difference(t, '=', sheet, capitals)?;
     // 条件は、上の行の等式（画面は上の行だけを渡す）
     let end = sheet.lines.iter().position(|l| l.trim() == t).or_else(|| crate::complex_given::part_of(&sheet.lines, t)).unwrap_or(sheet.lines.len());
-    let rows: Vec<(&String, Frac)> = sheet.lines[..end].iter().filter(|l| l.trim() != t).filter_map(|l| Some((l, difference(l.trim(), '=', sheet)?))).collect();
-    let unequal: Vec<Frac> = sheet.lines[..end].iter().filter_map(|l| difference(l.trim(), '≠', sheet)).collect();
+    let rows: Vec<(&String, Frac)> = sheet.lines[..end].iter().filter(|l| l.trim() != t).filter_map(|l| Some((l, difference(l.trim(), '=', sheet, capitals)?))).collect();
+    let unequal: Vec<Frac> = sheet.lines[..end].iter().filter_map(|l| difference(l.trim(), '≠', sheet, capitals)).collect();
     // 共通の文字でつながる行だけ
     let mut letters = own.letters();
     let mut used = vec![false; rows.len()];
@@ -116,7 +126,12 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     }
     let given: Vec<&(&String, Frac)> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r).collect();
     // 名前を決めた行 $m=\frac{a+b}2$ だけなら、右辺に開く道で読む
-    if given.is_empty() || given.iter().all(|(l, _)| defines(l)) {
+    // $s=vt$ の下の $v=\frac st$ は、互いに相手で決める行なので、右辺に開けない（等式として解く）
+    let each_other = defines(t) && given.iter().any(|(l, d)| {
+        let name = |row: &str| row.split_once('=').map(|(h, _)| crate::views::unwritten(h.trim()));
+        name(t).is_some_and(|v| d.letters().contains(&v)) && name(l).is_some_and(|s| own.letters().contains(&s)) && name(t) != name(l)
+    });
+    if given.is_empty() || !each_other && !named && given.iter().all(|(l, _)| defines(l)) {
         return None;
     }
     // 分母 d には、u d = 1
@@ -145,12 +160,40 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let with = |p: Poly| ps.iter().cloned().chain([p]).collect::<Vec<_>>();
     let forced = apart::<MOST>(&with(own.0.mul(&Poly::var("#t"))?.sub(&one)), &names)?;
     let never = apart::<MOST>(&with(own.0.clone()), &names)?;
+    // 使ったスライダー（値が変わったら計算し直す）
+    let used: Vec<String> = {
+        let mut v: Vec<String> = given.iter().map(|g| g.0.as_str()).chain([t]).filter_map(crate::generic::Scan::new).flat_map(|s| s.names()).filter(|n| sheet.params.contains_key(n)).collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    given.iter().map(|g| g.0.as_str()).chain([t]).for_each(|l| crate::views::note_sliders(l, sheet.params));
     let count = if given.len() == 1 { "上の行の等式".to_string() } else { format!("上の {} つの等式", given.len()) };
+    let count = if used.is_empty() { count } else { format!("{} のとき、{count}", used.iter().map(|n| format!("{} = {}", crate::expand::screen_name(n), crate::critical::num_text(sheet.params[n].re))).collect::<Vec<_>>().join("、")) };
     let list = letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
     let kind = match (forced, never) {
         (true, true) => format!("{count}を同時に満たす {list} の値がありません"),
         (true, false) => format!("成り立つ（真）。{count}を満たす、どの {list} でも（等式から文字を消して確かめました）"),
         (false, true) => format!("成り立たない（偽）。{count}を満たす {list} では、決して成り立ちません"),
+        (false, false) if each_other => format!("{count}だけからは決まりません（満たす値によって変わります）"),
+        // 名前を決めただけの行の下: 右辺の文字に数を入れて、反例を作る
+        (false, false) if named => {
+            let heads: Vec<(String, &str)> = given.iter().filter_map(|(l, _)| l.split_once('=').map(|(h, r)| (crate::views::unwritten(h.trim()), r))).collect();
+            let at = [[1, 2], [2, 1], [1, 3], [2, 5]].iter().find_map(|v| {
+                let mut at: BTreeMap<String, Rat> = letters.iter().filter(|n| !heads.iter().any(|h| h.0 == **n)).enumerate().map(|(k, n)| (n.clone(), Rat::from(v[k % 2]))).collect();
+                for _ in 0..heads.len() {
+                    for (h, r) in &heads {
+                        let v = fraction(&parse(r).ok()?, &|n| at.get(n).cloned().map(|v| Frac::of(Poly::num(v)))).and_then(|f| f.eval(&|_| None));
+                        if let Some(v) = v {
+                            at.insert(h.clone(), v);
+                        }
+                    }
+                }
+                let wrong = letters.iter().all(|n| at.contains_key(n)) && own.eval(&|n| at.get(n).cloned())? != Rat::ZERO && given.iter().all(|g| g.1.eval(&|n| at.get(n).cloned()) == Some(Rat::ZERO));
+                wrong.then_some(at)
+            })?;
+            format!("成り立たない（偽）。反例: {}", at.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), v.to_string().replace('-', "−"))).collect::<Vec<_>>().join("、"))
+        }
         (false, false) => return None,
     };
     Some(answer(Answer { kind, latex: String::new() }))

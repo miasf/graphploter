@@ -562,6 +562,25 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), sheet, notes))
 }
 
+/// r と θ だけの、r について解いた式 $r=f(\theta)$（右辺に θ のあるもの）か
+fn polar_curve(line: &str) -> bool {
+    let Some((head, body)) = line.split_once('=') else { return false };
+    if head.trim() != "r" || body.contains(['=', '<', '>', '≤', '≥', '≠']) {
+        return false;
+    }
+    crate::generic::Scan::new(body).is_some_and(|s| {
+        let v = s.names();
+        !v.is_empty() && v.iter().all(|n| n == "theta")
+    })
+}
+
+/// 極座標の曲線を並べた $r=1+\cos\theta$ と $r=2\cos\theta$ か: 1 つの点の条件と結論ではないので、主張と読まない。
+/// 上の行がどれも曲線か、r・θ を使わない行のとき
+pub(crate) fn polar_list(t: &str, lines: &[String]) -> bool {
+    let above = &lines[..lines.iter().position(|l| l.trim() == t).unwrap_or(lines.len())];
+    polar_curve(t) && above.iter().any(|l| polar_curve(l.trim())) && above.iter().all(|l| polar_curve(l.trim()) || !crate::generic::uses(l, "r") && !crate::generic::uses(l, "theta"))
+}
+
 /// 結論と、そのときの条件の行
 struct Case {
     given: Vec<Row>,

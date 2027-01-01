@@ -67,6 +67,7 @@
   import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
+  import { PREMISE, rowWords } from './views/premiseWords'
   import { hiddenColorOf, hiddenViewText, shownAs } from './hiddenView'
   import { MOST_AXES } from './manyAxes'
   import { blendOf, liftable, CUT_DEPTH, DEFAULT_HIDDEN, GLOBAL_GROUP, volumeLookOf, type VolumeLook, hiddenOf, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
@@ -946,21 +947,10 @@
   const moreDims = $derived(neededDims(item.error ?? item.info))
   /** 次元の上限（SpacePanel と同じ） */
   const MAX_DIMS = 10
-  /** 下の行の条件に使われている行（ω³ = 1 など）の説明と、その代わりに出さない真偽（ほかの条件だけで調べた答え） */
-  const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
-  const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）|成り立たない（偽）(?:（上線[^）]*）)?(?= · |$))/
-  /** 片側が数だけの条件 $\vec a\cdot\vec b=1$ の、上の行だけを条件にした反例。a·b = 2 の点も入るので、終わりの「 · 32 ms」まで */
-  const WAITING_VALUE = /^(?:成り立たない（偽）。上の[^。]*条件にすると、反例があります|いつも成り立つ式ではありません（文字を決める条件の式と読みました）。成り立たない例): .*?(?= · \d+ ms|$)/
-  /** a⃗·b⃗=0・AB=BA の行は、いつも成り立つ式ではないのが当たり前なので、反例は添えるだけにする */
-  const asPremise = (text: string) => {
-    if (!premise) return text
-    const waited = (/=\s*-?[\d.]+\s*$/.test(item.latex) ? text.replace(WAITING_VALUE, PREMISE) : text).replace(WAITING, PREMISE)
-    if (!assumed || waited !== text) return waited
-    return text.replace(/^真か偽か、この方法では決められません/, PREMISE)
-      .replace(/^[A-Z]・?[^（]{0,12} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での(反例: [^）]*)）。[^·]*/, `${PREMISE}。いつも成り立つ式ではありません（$1） `)
-      .replace(/^成り立たない（偽）。(反例: [^·]*?)(?=\s*(?:·|$))/, `${PREMISE}。いつも成り立つ式ではありません（$1）`)
-  }
-
+  /** 下の行の条件に使われている行（ω³ = 1・a⃗·b⃗=0 など）は、真偽の代わりに条件の行と言う（views/premiseWords.ts） */
+  const asPremise = (text: string) => rowWords(text, { latex: item.latex, premise, assumed })
+  /** 図を描かない行（真偽の行・値の無い文字のある条件の行）。座標系の案内と角度の範囲の欄は出さない。角度の欄の誤りでは隠さない */
+  const figureless = $derived(!!item.figureless || (premise && missingAll.length > 0))
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
@@ -3025,10 +3015,10 @@
         </div>
       {/each}
     {/if}
-    {#if autoCoordName}
+    {#if autoCoordName && !figureless}
       <div class="auto-coord">{autoCoordName}で描いています（r は表示範囲に合わせます）</div>
     {/if}
-    {#each autoAngles as a (a.name)}
+    {#each figureless ? [] : autoAngles as a (a.name)}
       <!-- θ・φ を使う式は、自動で極座標・円柱座標・球座標で描く。角度の範囲を変えられる（r は表示範囲に合わせる） -->
       <div class="param-range" title="{autoCoordName}で描いています（r は表示範囲に合わせます）">
         <MathInput small value={a.range[0]} label="{prettyCoordName(a.name)} の最小値" onInput={(v) => onAngleRange?.(a.name, 0, v)} />

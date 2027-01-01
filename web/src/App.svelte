@@ -45,7 +45,7 @@
   import { primitiveName, primitiveRowsFor, sliderConditions, valueRowsOf } from './lib/views/primitiveRows'
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
-  import { isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
+  import { isConclusion, isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
   import { laterRelation } from './lib/views/setPremises'
   import { isSubgroupRow } from './lib/views/givenRows'
   import { statementRowsFor } from './lib/views/statementRows'
@@ -176,6 +176,7 @@
   import SpherePane from './lib/views/SpherePane.svelte'
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
   import { STATEMENT_KIND } from './lib/views/evidenceRow'
+  import { figurelessKind } from './lib/views/premiseWords'
   import TripleSlices from './lib/views/TripleSlices.svelte'
   import SightCard from './lib/views/SightCard.svelte'
   import SightMasks from './lib/views/SightMasks.svelte'
@@ -4553,6 +4554,10 @@
     const companion = (text: string | null) => isCompanionRow(text) || isLagInput(text, lags) || (ranged && isRangeRow(text))
     const again = sequence !== null && items.some((it, k) => it !== except && !it.param && texts[k] !== null && sequenceDefinitionName(texts[k]) === sequence)
     const out: string[] = wedgeContext !== null && axiomRows.has(except.id) ? [wedgeContext] : []
+    // 下の行 a=b が、この行 a²=b² を条件にしているなら、a=b は決める行として渡さない（条件の行が b²=b² になり、いつも真になる）
+    const at = items.indexOf(except)
+    const plainRows = texts.map((t, k) => (items[k].param || items[k].boolean ? null : t))
+    const concluded = (k: number) => at >= 0 && k > at && !isAux(except) && !except.param && isConclusion(plainRows, k, at, sliderNames)
     // 決まりの行を書かずに使った四元数の単位 i, j, k（どの行にも、同じ読みが要る）
     if (cliffordContext === UNITS_RULE && !isAux(except) && !except.param) out.push(UNITS_RULE)
     // 双対の基底の決まりの行（まだ書いていなくても、書き方から分かるとき）
@@ -4563,7 +4568,7 @@
     for (const [k, it] of items.entries()) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
-      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self && !again) || (!defNameOf(it) && (isAux(it) || !companion(texts[k]))) || laterRelation(texts, k, items.indexOf(except))) continue
+      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self && !again) || (!defNameOf(it) && (isAux(it) || !companion(texts[k]))) || laterRelation(texts, k, at) || concluded(k)) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       // 1 つの図に合わせた行 ζ = 3e^{it} は、宣言の行 (ζ,η)∈ℂ² の文字を決めた定義ではない
@@ -6438,6 +6443,7 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    if (!res.mesh.transformOnly) item.figureless = res.mesh.indices.length === 0 && res.mesh.positions.length === 0 && figurelessKind(res.kind)
     item.kindSlice = [...req.space.slice]
     // 2D としての種類（本体が 3D 表示のとき、小窓に出せるかを決める。文書 25 の FV14a）
     if (req.flat && (item.kind2d?.kind !== res.kind || item.kind2d.latex !== inputLatex)) item.kind2d = { latex: inputLatex, kind: res.kind }

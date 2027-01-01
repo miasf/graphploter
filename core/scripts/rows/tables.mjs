@@ -61,6 +61,7 @@ const TABLES = {
     const [want, text] = c[0].split(' | ')
     return [{ want: want.trim(), rows: semi(text), how: SETS }]
   },
+  'given_rows.tsv': numbered(SHEET, sliders),
   'high_school.tsv': (c) => [{ want: c[0] === '別' ? '' : c[0].replace(/^=/, '文'), rows: semi(c[2]), how: SHEET }],
   'integral_rows.tsv': (c) => [{ want: c[1] ? `=${c[1]}` : '', rows: two(c[0]), how: 'all view=10 value' }],
   // 分野の終わりに「未決」のある行は、反対の答えを言わないことだけを見る
