@@ -119,7 +119,13 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
             free.push(v.clone());
         }
     }
-    if free.is_empty() || free.len() > 4 {
+    // 上の行を条件にする行は、textbook/matrix_rules.rs
+    if free.is_empty() || free.len() > 4 || crate::textbook::matrix_rules::takes(lines, own, params) {
+        return None;
+    }
+    // 条件として読めない行が、同じ文字を使っている（textbook/matrix_rules.rs が読まなかった）
+    let condition = |l: &str| left_name(l).is_none() && l.contains(['=', '≠', '<', '>', '≤', '≥', '∈', 'は', '≻']) && !l.contains(['⟦', '@']);
+    if others().any(|l| condition(l) && free.iter().any(|n| crate::generic::uses(l, n))) {
         return None;
     }
     // 仮定の行 QᵀQ = I・Sᵀ = S と、その下の行（`views/expansion/isotropy.rs`）

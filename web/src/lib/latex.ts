@@ -8339,12 +8339,18 @@ function matrixGroupNames(toks: Token[]): Token[] {
     if (toks[k] !== '\\in' && toks[k] !== '\\notin') continue
     let j = k + 1
     while (SPACES.has(toks[j] ?? '')) j++
+    // 字の並びのまま書いた量化の範囲 \exists Q\in SO(2) も、立体の名前に
+    if (toks[j] === 'S' && toks[j + 1] === 'O' && /^(?:\\left)?\((?:\d+|n)(?:\\right)?\)/.test(toks.slice(j + 2, j + 9).join('')) && /^[A-Z]$/.test(toks[k - 1] ?? '') && ['\\exists', '\\forall'].includes(toks[k - 2] ?? '')) {
+      out.push('\\operatorname', '{', 'S', 'O', '}')
+      k = j + 1
+      continue
+    }
     if (!['\\mathrm', '\\operatorname'].includes(toks[j] ?? '') || toks[j + 1] !== '{') continue
     const end = toks.indexOf('}', j)
     const name = toks.slice(j + 2, end).filter((t) => !SPACES.has(t)).join('')
     if (!/^(?:GL|SL|SO|O)$/.test(name) || !['_', '(', '\\left'].includes(toks[end + 1] ?? '')) continue
     // ∀ の範囲の回転の全体 SO(2) は、1 つの名前のまま（latexDecor.ts と setRangeEnd）
-    out.push(...(name === 'SO' && toks[end + 1] !== '_' && toks.includes('\\forall') ? ['\\operatorname', '{', ...name, '}'] : name))
+    out.push(...(name === 'SO' && toks[end + 1] !== '_' && (toks.includes('\\forall') || toks.includes('\\exists')) ? ['\\operatorname', '{', ...name, '}'] : name))
     k = end
   }
   return out

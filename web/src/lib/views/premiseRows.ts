@@ -5,9 +5,11 @@
 // | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y |
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
+// | (E-A)^(2)=E-A・abs({vec_a}+{vec_b})=sqrt(15) | A^(2)=A・{vec_a}*{vec_b}=1（行列・ベクトルの条件。matrixPremises.ts） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 
 import { perText } from '../perText.ts'
+import { conditionRowsFor, isConditionRow } from './matrixPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -38,12 +40,12 @@ const equated = perText((source): readonly string[] | null => {
 })
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || isConditionRow(source))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
+  if (own === null || own.includes('\n') || !/[=<>≤≥≠⟂∥]/.test(own)) return []
   let text = tight(own)
   const out: number[] = []
   if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
@@ -61,6 +63,7 @@ export function premiseRowsFor(rows: (string | null)[], at: number, values: Read
       })
     }
   }
+  for (const k of conditionRowsFor(rows, at, values)) if (!out.includes(k)) out.push(k)
   if (named(own) !== null) return out.sort((a, b) => a - b)
   // 使う名前の行と、その右辺が使う名前の行
   for (let grown = true; grown; ) {

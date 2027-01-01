@@ -66,7 +66,12 @@ fn rewritten(line: &str, vectors: &[(String, usize)]) -> Option<String> {
     let s = Scan::new(line)?;
     let mut at: Vec<(usize, String)> = Vec::new();
     for (letter, n) in vectors {
-        for (k, part) in parts(&s, letter) {
+        let found = parts(&s, letter);
+        // $c_1\vec a+c_2\vec b+c_3\vec c$ の c₁, c₂ は、$\vec c$ の成分でなく係数
+        if found.iter().filter(|(k, _)| matches!(s.tok(k + 1), Some(Tok::Var(v)) if v.starts_with("vec_"))).count() > 1 {
+            continue;
+        }
+        for (k, part) in found {
             match part {
                 Part::Number(i) if (1..=*n).contains(&i) => at.push((k, format!("{{vec_{letter}}}_({i})"))),
                 Part::Number(_) => {}

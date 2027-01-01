@@ -1,0 +1,668 @@
+# 線型代数・ベクトル・幾何の公式を、教科書に書いてあるとおりに打った行。1 行 = 正しい答え（真・偽・― は真偽を言わない）<TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）
+# 答えは手計算。core/tests/linear_rules.rs と web/src/lib/latexLinearRules.test.ts が読む。linear_rules.txt は、同じ行を計算エンジンの文にしたもの
+# 階数・次元
+真	\operatorname{rank}(AB)\le\min(\operatorname{rank}A,\operatorname{rank}B)
+偽	\operatorname{rank}(AB)\ge\min(\operatorname{rank}A,\operatorname{rank}B)
+真	\operatorname{rank}(A+B)\le\operatorname{rank}A+\operatorname{rank}B
+偽	\operatorname{rank}(A+B)=\operatorname{rank}A+\operatorname{rank}B
+真	\operatorname{rank}A=\operatorname{rank}A^\top
+偽	\operatorname{rank}A=\operatorname{rank}A^2
+真	\operatorname{rank}A^\top A=\operatorname{rank}A
+真	\operatorname{rank}(A^\top A)=\operatorname{rank}A
+真	\operatorname{rank}A+\dim\ker A=n
+偽	\operatorname{rank}A+\dim\ker A=n+1
+真	\forall A\in M_{m,n}(\mathbb R)\ \operatorname{rank}A+\dim\ker A=n
+偽	\forall A\in M_{m,n}(\mathbb R)\ \operatorname{rank}A+\dim\ker A=m
+真	\dim\ker A+\dim\operatorname{Im}A=n
+真	\forall A\in M_{3,5}(\mathbb R)\ \dim\ker A\ge2
+偽	\forall A\in M_{3,5}(\mathbb R)\ \dim\ker A\ge3
+真	\dim(U+V)+\dim(U\cap V)=\dim U+\dim V
+偽	\dim(U+V)=\dim U+\dim V
+真	\dim(U+V)=\dim U+\dim V-\dim(U\cap V)
+真	\dim(W_1+W_2)=\dim W_1+\dim W_2-\dim(W_1\cap W_2)
+偽	\dim(W_1+W_2)=\dim W_1+\dim W_2+\dim(W_1\cap W_2)
+真	\vec a=(1,2);;\vec b=(3,4);;s\vec a+t\vec b=\vec0\Rightarrow s=t=0
+偽	\vec a=(1,2);;\vec b=(2,4);;s\vec a+t\vec b=\vec0\Rightarrow s=t=0
+真	\vec a=(1,2);;\vec b=(3,4);;\forall s,t\in\mathbb R\ (s\vec a+t\vec b=\vec0\Rightarrow s=t=0)
+真	\vec a=(1,0,1);;\vec b=(0,1,1);;\vec c=(1,1,0);;c_1\vec a+c_2\vec b+c_3\vec c=\vec0\Rightarrow c_1=c_2=c_3=0
+偽	\vec a=(1,0,1);;\vec b=(0,1,1);;\vec c=(1,1,2);;c_1\vec a+c_2\vec b+c_3\vec c=\vec0\Rightarrow c_1=c_2=c_3=0
+真	\det(AB)=\det A\det B
+偽	\det(A+B)=\det A+\det B
+真	\det A^\top=\det A
+真	\det(A^{-1})=\frac{1}{\det A}
+偽	\det(A^{-1})=\det A
+真	\det(cA)=c^n\det A
+偽	\det(cA)=c\det A
+真	\det(PAP^{-1})=\det A
+真	(AB)^{-1}=B^{-1}A^{-1}
+―	(AB)^{-1}=A^{-1}B^{-1}
+真	(AB)^\top=B^\top A^\top
+偽	(AB)^\top=A^\top B^\top
+真	\operatorname{tr}(AB)=\operatorname{tr}(BA)
+偽	\operatorname{tr}(AB)=\operatorname{tr}A\operatorname{tr}B
+真	\operatorname{tr}(A+B)=\operatorname{tr}A+\operatorname{tr}B
+真	\operatorname{tr}(P^{-1}AP)=\operatorname{tr}A
+真	\operatorname{tr}(ABC)=\operatorname{tr}(BCA)
+偽	\operatorname{tr}(ABC)=\operatorname{tr}(ACB)
+# 条件を上の行に
+真	A^2=A;;(E-A)^2=E-A
+偽	A^2=A;;(E-A)^2=A
+真	A^2=A;;(I-A)^2=I-A
+真	A^2=A;;A^3=A
+真	A^2=A;;A(E-A)=O
+偽	A^2=A;;A=E
+偽	A^2=A;;A=O
+真	A^2=A;;\det A=0\lor\det A=1
+真	P^2=P;;\operatorname{rank}P=\operatorname{tr}P
+偽	P^2=P;;\operatorname{rank}P=\operatorname{tr}P+1
+真	A^2=O;;(E-A)(E+A)=E
+真	A^2=O;;(E+A)^{-1}=E-A
+偽	A^2=O;;(E+A)^{-1}=E+A
+偽	A^2=O;;A=O
+真	A^3=O;;(E-A)^{-1}=E+A+A^2
+真	A^2=E;;A^{-1}=A
+偽	A^2=E;;A=E
+真	A^2=E;;\det A=1\lor\det A=-1
+真	AB=BA;;(A+B)^2=A^2+2AB+B^2
+偽	AB=-BA;;(A+B)^2=A^2+2AB+B^2
+真	AB=-BA;;(A+B)^2=A^2+B^2
+真	AB=BA;;(A+B)(A-B)=A^2-B^2
+真	AB=BA;;(AB)^2=A^2B^2
+真	AB=BA;;A^2B=BA^2
+真	AB=BA;;e^{A+B}=e^Ae^B
+真	AB=BA;;A^{-1}B=BA^{-1}
+偽	AB=BA;;A=B
+真	A^\top=-A;;\operatorname{tr}A=0
+偽	A^\top=-A;;\operatorname{tr}A=1
+真	A^\top=-A;;\vec x^\top A\vec x=0
+真	A^\top=-A;;(A^2)^\top=A^2
+偽	A^\top=-A;;(A^2)^\top=-A^2
+偽	A^\top=-A;;\det A=0
+真	A^\top=A;;B^\top=B;;(AB)^\top=BA
+偽	A^\top=A;;B^\top=B;;(AB)^\top=AB
+真	A^\top=A;;B^\top=B;;(AB+BA)^\top=AB+BA
+真	P^{-1}AP=D;;A=PDP^{-1}
+偽	P^{-1}AP=D;;A=P^{-1}DP
+真	P^{-1}AP=D;;A^n=PD^nP^{-1}
+偽	P^{-1}AP=D;;A^n=P^nD^nP^{-n}
+真	P^{-1}AP=D;;\det A=\det D
+真	P^{-1}AP=D;;\operatorname{tr}A=\operatorname{tr}D
+真	P^{-1}AP=B;;A^2=PB^2P^{-1}
+真	B=P^{-1}AP;;\det B=\det A
+真	B=P^{-1}AP;;B^n=P^{-1}A^nP
+偽	B=P^{-1}AP;;B^n=PA^nP^{-1}
+真	A\vec v=\lambda\vec v;;A^n\vec v=\lambda^n\vec v
+偽	A\vec v=\lambda\vec v;;A^n\vec v=n\lambda\vec v
+真	Av=\lambda v;;A^nv=\lambda^nv
+偽	Av=\lambda v;;A^nv=\lambda v
+真	Av=\lambda v;;A^2v=\lambda^2v
+真	Av=\lambda v;;(A+E)v=(\lambda+1)v
+偽	Av=\lambda v;;(A+E)v=\lambda v
+真	Av=\lambda v;;A^{-1}v=\frac1\lambda v
+真	Av=\lambda v;;(A-\lambda E)v=0
+真	A^\top A=E;;\det A=1\lor\det A=-1
+真	A^\top A=E;;(\det A)^2=1
+偽	A^\top A=E;;\det A=1
+真	Q^\top Q=E;;|Q\vec x|=|\vec x|
+真	Q^\top Q=I;;QQ^\top=I
+真	Q^\top Q=E;;Q\vec x\cdot Q\vec y=\vec x\cdot\vec y
+偽	Q^\top Q=E;;|Q\vec x|=2|\vec x|
+真	A+B=AB\Rightarrow AB=BA
+偽	A+B=AB\Rightarrow A=B
+真	A+B=AB;;AB=BA
+真	AB=E\Rightarrow BA=E
+真	AB=E;;BA=E
+偽	AB=O\Rightarrow BA=O
+偽	AB=O\Rightarrow A=O\lor B=O
+真	e^{O}=E
+真	\det e^A=e^{\operatorname{tr}A}
+偽	\det e^A=e^{\det A}
+真	(e^A)^{-1}=e^{-A}
+真	e^{PAP^{-1}}=Pe^AP^{-1}
+―	e^{A+B}=e^Ae^B
+真	A\operatorname{adj}A=(\det A)E
+真	\operatorname{adj}(A)A=(\det A)I
+―	A\operatorname{adj}A=E
+真	A^{-1}=\frac{1}{\det A}\operatorname{adj}A
+真	\det(\operatorname{adj}A)=(\det A)^{n-1}
+真	\forall A\in M_2(\mathbb R)\ A^2-(\operatorname{tr}A)A+(\det A)E=O
+偽	\forall A\in M_2(\mathbb R)\ A^2+(\operatorname{tr}A)A+(\det A)E=O
+真	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^2-(a+d)A+(ad-bc)E=O
+偽	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^2-(a+d)A-(ad-bc)E=O
+真	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;A^{-1}=\frac1{ad-bc}\begin{pmatrix}d&-b\\-c&a\end{pmatrix}
+真	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;\det A=ad-bc
+偽	A=\begin{pmatrix}a&b\\c&d\end{pmatrix};;\det A=ad+bc
+真	p(\lambda)=\det(\lambda E-A);;p(A)=O
+# 固有値・2次形式
+真	\exists Q\in O(2)\ Q^\top\begin{pmatrix}2&2\\2&5\end{pmatrix}Q=\operatorname{diag}(6,1)
+偽	\exists Q\in O(2)\ Q^\top\begin{pmatrix}2&2\\2&5\end{pmatrix}Q=\operatorname{diag}(6,2)
+真	A=\begin{pmatrix}2&2\\2&5\end{pmatrix};;\exists Q\in O(2)\ Q^\top AQ=\operatorname{diag}(6,1)
+偽	A=\begin{pmatrix}2&2\\2&5\end{pmatrix};;\exists Q\in O(2)\ Q^\top AQ=\operatorname{diag}(5,2)
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\operatorname{diag}(3,1)
+偽	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;\exists P\in GL_2(\mathbb R)\ P^{-1}AP=\operatorname{diag}(1,1)
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\det(A-\lambda E)=\lambda^2-4\lambda+3
+偽	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\det(A-\lambda E)=\lambda^2-4\lambda+5
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\det(A-\lambda E)=0\iff\lambda=1\lor\lambda=3
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\forall\vec x\ne\vec0\ \vec x^\top A\vec x>0
+偽	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\forall\vec x\ne\vec0\ \vec x^\top A\vec x>0
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\vec x\ne\vec0\Rightarrow\vec x^\top A\vec x>0
+偽	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\vec x\ne\vec0\Rightarrow\vec x^\top A\vec x>0
+真	\vec x^\top A^\top A\vec x\ge0
+―	\vec x^\top A^\top A\vec x>0
+真	\vec x^\top A\vec y=\vec y^\top A^\top\vec x
+真	A\vec x\cdot\vec y=\vec x\cdot A^\top\vec y
+偽	A\vec x\cdot\vec y=\vec x\cdot A\vec y
+真	P=\frac{\vec a\vec a^\top}{\vec a^\top\vec a};;P^2=P
+偽	P=\frac{\vec a\vec a^\top}{\vec a^\top\vec a};;P^2=E
+真	P=\frac{\vec a\vec a^\top}{\vec a^\top\vec a};;P^\top=P
+真	P=A(A^\top A)^{-1}A^\top;;P^2=P
+真	P=A(A^\top A)^{-1}A^\top;;P^\top=P
+偽	P=A(A^\top A)^{-1}A^\top;;P^2=2P
+真	H=E-2\vec u\vec u^\top;;|\vec u|=1;;H^2=E
+真	A^\top=A;;A\vec u=\lambda\vec u;;A\vec v=\mu\vec v;;\lambda\ne\mu;;\vec u\cdot\vec v=0
+偽	A\vec u=\lambda\vec u;;A\vec v=\mu\vec v;;\lambda\ne\mu;;\vec u\cdot\vec v=0
+真	A^\top A\vec x=A^\top\vec b;;A^\top(\vec b-A\vec x)=\vec0
+# ベクトルと図形
+真	\vec a\cdot\vec b=|\vec a||\vec b|\cos\theta;;\cos\theta=\frac{\vec a\cdot\vec b}{|\vec a||\vec b|}
+偽	\vec a\cdot\vec b=|\vec a||\vec b|\cos\theta;;\cos\theta=\frac{\vec a\cdot\vec b}{|\vec a|}
+真	\cos\theta=\frac{\vec a\cdot\vec b}{|\vec a||\vec b|};;|\vec a-\vec b|^2=|\vec a|^2+|\vec b|^2-2|\vec a||\vec b|\cos\theta
+偽	\cos\theta=\frac{\vec a\cdot\vec b}{|\vec a||\vec b|};;|\vec a-\vec b|^2=|\vec a|^2+|\vec b|^2+2|\vec a||\vec b|\cos\theta
+真	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=1;;|\vec a+\vec b|=\sqrt{15}
+偽	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=1;;|\vec a+\vec b|=5
+真	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=3;;|\vec a-\vec b|=\sqrt7
+真	|\vec a|=2;;|\vec b|=3;;|\vec a+\vec b|=4;;\vec a\cdot\vec b=\frac32
+偽	|\vec a|=2;;|\vec b|=3;;|\vec a+\vec b|=4;;\vec a\cdot\vec b=3
+真	|\vec a\cdot\vec b|\le|\vec a||\vec b|
+真	|\vec a+\vec b|\le|\vec a|+|\vec b|
+偽	|\vec a+\vec b|=|\vec a|+|\vec b|
+真	|\vec a+\vec b|^2+|\vec a-\vec b|^2=2(|\vec a|^2+|\vec b|^2)
+真	\vec a\cdot\vec b=\frac14(|\vec a+\vec b|^2-|\vec a-\vec b|^2)
+偽	\vec a\cdot\vec b=\frac12(|\vec a+\vec b|^2-|\vec a-\vec b|^2)
+真	|\vec a\times\vec b|^2=|\vec a|^2|\vec b|^2-(\vec a\cdot\vec b)^2
+真	\vec a\times(\vec b\times\vec c)=(\vec a\cdot\vec c)\vec b-(\vec a\cdot\vec b)\vec c
+偽	\vec a\times(\vec b\times\vec c)=(\vec a\times\vec b)\times\vec c
+真	\vec a\cdot(\vec b\times\vec c)=\vec b\cdot(\vec c\times\vec a)
+真	\vec a\times\vec b=-\vec b\times\vec a
+真	S=\frac12\sqrt{|\vec a|^2|\vec b|^2-(\vec a\cdot\vec b)^2};;\vec a=(a_1,a_2);;\vec b=(b_1,b_2);;S=\frac12|a_1b_2-a_2b_1|
+偽	S=\frac12\sqrt{|\vec a|^2|\vec b|^2-(\vec a\cdot\vec b)^2};;\vec a=(a_1,a_2);;\vec b=(b_1,b_2);;S=\frac12|a_1b_2+a_2b_1|
+真	\vec a=(a_1,a_2);;\vec b=(b_1,b_2);;\vec a\cdot\vec b=a_1b_1+a_2b_2
+偽	\vec a=(a_1,a_2);;\vec b=(b_1,b_2);;\vec a\cdot\vec b=a_1b_1-a_2b_2
+真	\vec a=(a_1,a_2);;\vec b=(b_1,b_2);;|\vec a|^2|\vec b|^2-(\vec a\cdot\vec b)^2=(a_1b_2-a_2b_1)^2
+# 内分・重心
+真	\vec p=\frac{n\vec a+m\vec b}{m+n};;n(\vec p-\vec a)=m(\vec b-\vec p)
+偽	\vec p=\frac{n\vec a+m\vec b}{m+n};;m(\vec p-\vec a)=n(\vec b-\vec p)
+真	\vec g=\frac{\vec a+\vec b+\vec c}3;;(\vec a-\vec g)+(\vec b-\vec g)+(\vec c-\vec g)=\vec0
+偽	\vec g=\frac{\vec a+\vec b+\vec c}2;;(\vec a-\vec g)+(\vec b-\vec g)+(\vec c-\vec g)=\vec0
+真	\overrightarrow{AB}=\overrightarrow{OB}-\overrightarrow{OA}
+偽	\overrightarrow{AB}=\overrightarrow{OA}-\overrightarrow{OB}
+真	\overrightarrow{AB}+\overrightarrow{BC}=\overrightarrow{AC}
+偽	\overrightarrow{AB}+\overrightarrow{BC}=\overrightarrow{CA}
+真	\overrightarrow{AB}+\overrightarrow{BC}+\overrightarrow{CA}=\vec0
+真	\overrightarrow{OG}=\frac{\overrightarrow{OA}+\overrightarrow{OB}+\overrightarrow{OC}}3;;\overrightarrow{GA}+\overrightarrow{GB}+\overrightarrow{GC}=\vec0
+偽	\overrightarrow{OG}=\frac{\overrightarrow{OA}+\overrightarrow{OB}+\overrightarrow{OC}}3;;\overrightarrow{GA}+\overrightarrow{GB}=\vec0
+真	\overrightarrow{OM}=\frac{\overrightarrow{OA}+\overrightarrow{OB}}2;;|\overrightarrow{OA}|^2+|\overrightarrow{OB}|^2=2(|\overrightarrow{OM}|^2+|\overrightarrow{AM}|^2)
+真	\overrightarrow{OP}=\frac{n\overrightarrow{OA}+m\overrightarrow{OB}}{m+n};;n\overrightarrow{AP}=m\overrightarrow{PB}
+# 三角形
+真	a^2=b^2+c^2-2bc\cos A;;\cos A=\frac{b^2+c^2-a^2}{2bc}
+偽	a^2=b^2+c^2-2bc\cos A;;\cos A=\frac{b^2+c^2+a^2}{2bc}
+真	\cos A=\frac{b^2+c^2-a^2}{2bc};;a^2=b^2+c^2-2bc\cos A
+偽	\cos A=\frac{b^2+c^2-a^2}{2bc};;a^2=b^2+c^2+2bc\cos A
+真	\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}=2R;;a=2R\sin A
+偽	\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}=2R;;a=R\sin A
+真	\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}=2R;;\frac{a+b+c}{\sin A+\sin B+\sin C}=2R
+真	S=\frac12bc\sin A;;a=2R\sin A;;S=\frac{abc}{4R}
+偽	S=\frac12bc\sin A;;a=2R\sin A;;S=\frac{abc}{2R}
+真	S=\frac12bc\sin A;;\cos A=\frac{b^2+c^2-a^2}{2bc};;16S^2=(a+b+c)(-a+b+c)(a-b+c)(a+b-c)
+偽	S=\frac12bc\sin A;;\cos A=\frac{b^2+c^2-a^2}{2bc};;4S^2=(a+b+c)(-a+b+c)(a-b+c)(a+b-c)
+真	s=\frac{a+b+c}2;;S=\sqrt{s(s-a)(s-b)(s-c)};;16S^2=2a^2b^2+2b^2c^2+2c^2a^2-a^4-b^4-c^4
+真	a=5;;b=4;;c=3;;\cos A=\frac{b^2+c^2-a^2}{2bc};;\cos A=0
+真	a^2+b^2=c^2;;a^2=b^2+c^2-2bc\cos A;;\cos A=\frac bc
+真	A+B+C=\pi;;\tan A+\tan B+\tan C=\tan A\tan B\tan C
+# 点と直線・平面・図形の式
+真	d=\frac{|ax_0+by_0+c|}{\sqrt{a^2+b^2}};;d^2(a^2+b^2)=(ax_0+by_0+c)^2
+偽	d=\frac{|ax_0+by_0+c|}{\sqrt{a^2+b^2}};;d^2(a^2+b^2)=(ax_0+by_0-c)^2
+真	d=\frac{|ax_1+by_1+c|}{\sqrt{a^2+b^2}};;a=3;;b=4;;c=5;;x_1=1;;y_1=2;;d=\frac{16}5
+真	\frac{|3\cdot1+4\cdot2+5|}{\sqrt{3^2+4^2}}=\frac{16}5
+偽	\frac{|3\cdot1+4\cdot2+5|}{\sqrt{3^2+4^2}}=\frac{16}{25}
+真	\min_{3x+4y+5=0}\sqrt{(x-1)^2+(y-2)^2}=\frac{16}5
+真	\{(x,y)\mid y-2=3(x-1)\}=\{(x,y)\mid y=3x-1\}
+偽	\{(x,y)\mid y-2=3(x-1)\}=\{(x,y)\mid y=3x+1\}
+真	y-y_1=m(x-x_1)\iff y=mx+(y_1-mx_1)
+偽	y-y_1=m(x-x_1)\iff y=mx+(y_1+mx_1)
+真	\vec n\cdot(\vec x-\vec p)=0\iff\vec n\cdot\vec x=\vec n\cdot\vec p
+偽	\vec n\cdot(\vec x-\vec p)=0\iff\vec n\cdot\vec x=\vec p\cdot\vec p
+真	\vec n=(a,b,c);;\vec x=(x,y,z);;\vec p=(x_0,y_0,z_0);;\vec n\cdot(\vec x-\vec p)=a(x-x_0)+b(y-y_0)+c(z-z_0)
+真	\vec n=(a,b);;\vec d=(b,-a);;\vec n\cdot\vec d=0
+偽	|\vec x-\vec c|=r\iff(\vec x-\vec c)\cdot(\vec x-\vec c)=r^2
+真	r>0;;|\vec x-\vec c|=r\iff(\vec x-\vec c)\cdot(\vec x-\vec c)=r^2
+真	\vec a\cdot\vec b=0;;|\vec a+\vec b|=|\vec a-\vec b|
+真	|\vec a+\vec b|=|\vec a-\vec b|;;\vec a\cdot\vec b=0
+偽	|\vec a+\vec b|=|\vec a-\vec b|;;\vec a=\vec b
+真	\vec a\parallel\vec b\iff\vec a\times\vec b=\vec0
+真	\vec a\perp\vec b\iff\vec a\cdot\vec b=0
+真	\vec a+\vec b+\vec c=\vec0;;\vec a\times\vec b=\vec b\times\vec c
+偽	\vec a+\vec b+\vec c=\vec0;;\vec a\times\vec b=\vec c\times\vec b
+真	\vec a+\vec b+\vec c=\vec0;;|\vec a|=|\vec b|=|\vec c|=1;;\vec a\cdot\vec b=-\frac12
+真	|\vec a|=|\vec b|=|\vec c|=1;;\vec a+\vec b+\vec c=\vec0;;\vec a\cdot\vec b+\vec b\cdot\vec c+\vec c\cdot\vec a=-\frac32
+真	\operatorname{proj}_{\vec b}\vec a=\frac{\vec a\cdot\vec b}{|\vec b|^2}\vec b
+真	\vec p=\frac{\vec a\cdot\vec b}{|\vec b|^2}\vec b;;(\vec a-\vec p)\cdot\vec b=0
+偽	\vec p=\frac{\vec a\cdot\vec b}{|\vec b|^2}\vec b;;(\vec a-\vec p)\cdot\vec a=0
+# 階数・次元の別の形
+真	A\in M_{3,5}(\mathbb R);;\operatorname{rank}A+\dim\ker A=5
+偽	A\in M_{3,5}(\mathbb R);;\operatorname{rank}A+\dim\ker A=3
+真	\forall A\in\mathbb R^{m\times n}\ \operatorname{rank}A\le\min(m,n)
+偽	\forall A\in\mathbb R^{m\times n}\ \operatorname{rank}A=\min(m,n)
+真	\forall A\in M_{2,4}(\mathbb R)\ \operatorname{rank}A\le2
+真	\operatorname{rank}A+\operatorname{rank}B-n\le\operatorname{rank}(AB)
+偽	\operatorname{rank}A+\operatorname{rank}B\le\operatorname{rank}(AB)
+真	AB=O\Rightarrow\operatorname{rank}A+\operatorname{rank}B\le n
+真	AB=O;;\operatorname{rank}A+\operatorname{rank}B\le n
+偽	AB=O;;\operatorname{rank}A+\operatorname{rank}B=n
+真	\operatorname{rank}(AB)\le\operatorname{rank}A
+偽	\operatorname{rank}(AB)=\operatorname{rank}(BA)
+真	\det A\ne0;;\operatorname{rank}(AB)=\operatorname{rank}B
+―	\det A\ne0;;\operatorname{rank}(AB)=\operatorname{rank}A
+真	U\cap V=\{0\};;\dim(U+V)=\dim U+\dim V
+偽	U\cap V=\{0\};;\dim(U+V)=\dim U
+真	\dim(U\cap V)\ge\dim U+\dim V-n
+偽	\dim(U\cap V)=\dim U+\dim V-n
+真	U\subset V\Rightarrow\dim U\le\dim V
+偽	\dim U\le\dim V\Rightarrow U\subset V
+真	\dim(U\oplus V)=\dim U+\dim V
+真	U\subset V;;\dim(U+V)=\dim V
+真	\dim(U+V)\le\dim U+\dim V
+# E と I、上の行
+真	A^2=A;;\operatorname{rank}A+\operatorname{rank}(E-A)=n
+真	A^2=E;;(E+A)(E-A)=O
+真	A^2=E;;B=\frac{E+A}2;;B^2=B
+偽	A^2=E;;B=\frac{E+A}2;;B^2=E
+真	A^2=A;;A^n=A
+偽	A^2=A;;A^n=O
+真	A^2=E;;A^{2n}=E
+偽	A^2=E;;A^n=E
+真	A^2=3A;;A^n=3^{n-1}A
+偽	A^2=3A;;A^n=3^nA
+真	A^2=2A-E;;A^n=nA-(n-1)E
+偽	A^2=2A-E;;A^n=nA-nE
+真	A^2-5A+6E=O;;A^3=19A-30E
+偽	A^2-5A+6E=O;;A^3=19A+30E
+真	A^2-5A+6E=O;;A^{-1}=\frac{5E-A}6
+真	A^2+A+E=O;;A^3=E
+真	A^2+A+E=O;;A^{-1}=-A-E
+真	AB=BA;;(AB)^n=A^nB^n
+真	AB=BA;;A^nB=BA^n
+偽	AB=-BA;;(AB)^2=A^2B^2
+真	AB=-BA;;(AB)^2=-A^2B^2
+真	AB=A;;BA=B;;A^2=A
+偽	AB=A;;BA=B;;A=B
+真	AB-BA=E;;A^2B-BA^2=2A
+真	A^\top A=O\Rightarrow A=O
+真	A^\top=A;;B^\top=B;;AB=BA\iff(AB)^\top=AB
+真	S=\frac{A+A^\top}2;;S^\top=S
+真	K=\frac{A-A^\top}2;;K^\top=-K
+偽	K=\frac{A-A^\top}2;;K^\top=K
+真	A=S+K;;S^\top=S;;K^\top=-K;;S=\frac{A+A^\top}2
+偽	A=S+K;;S^\top=S;;K^\top=-K;;S=\frac{A-A^\top}2
+真	A^\top=-A;;Q=(E-A)(E+A)^{-1};;Q^\top Q=E
+真	Q^\top Q=E;;P^\top P=E;;(PQ)^\top(PQ)=E
+真	Q^\top Q=E;;Q^{-1}=Q^\top
+偽	Q^\top Q=E;;Q^{-1}=Q
+真	Q^\top Q=E;;|\det Q|=1
+真	Q^{-1}=Q^\top;;\det Q=1\lor\det Q=-1
+真	B=P^{-1}AP;;\operatorname{rank}B=\operatorname{rank}A
+真	B=P^{-1}AP;;\det(B-\lambda E)=\det(A-\lambda E)
+偽	B=P^{-1}AP;;B=A
+真	B=P^{-1}AP;;B^{-1}=P^{-1}A^{-1}P
+真	A=PDP^{-1};;A^n=PD^nP^{-1}
+偽	A=PDP^{-1};;A^n=P^nDP^{-n}
+真	A=PDP^{-1};;e^{A}=Pe^{D}P^{-1}
+真	A=QDQ^\top;;Q^\top Q=E;;D^\top=D;;A^\top=A
+真	A=QDQ^\top;;Q^\top Q=E;;A^2=QD^2Q^\top
+真	\det A=2;;\det B=3;;\det(AB)=6
+偽	\det A=2;;\det B=3;;\det(AB)=5
+真	\det A=2;;\det(A^{-1})=\frac12
+真	\det A=2;;\det(A^3)=8
+真	|AB|=|A||B|
+真	|A^\top|=|A|
+偽	|A+B|=|A|+|B|
+# 固有ベクトル
+真	A\vec x=\lambda\vec x;;B\vec x=\mu\vec x;;AB\vec x=\lambda\mu\vec x
+偽	A\vec x=\lambda\vec x;;B\vec x=\mu\vec x;;AB\vec x=(\lambda+\mu)\vec x
+真	A\vec x=\lambda\vec x;;B\vec x=\mu\vec x;;(A+B)\vec x=(\lambda+\mu)\vec x
+真	A\vec x=\lambda\vec x;;(A^2+3A+2E)\vec x=(\lambda^2+3\lambda+2)\vec x
+真	A\vec v=\lambda\vec v;;\vec v\ne\vec0;;\det(A-\lambda E)=0
+真	A\vec v=\lambda\vec v;;B=P^{-1}AP;;\vec w=P^{-1}\vec v;;B\vec w=\lambda\vec w
+真	A^2=A;;A\vec v=\lambda\vec v;;\vec v\ne\vec0;;\lambda=0\lor\lambda=1
+真	Q^\top Q=E;;Q\vec v=\lambda\vec v;;\vec v\ne\vec0;;\lambda=1\lor\lambda=-1
+真	A^\top=-A;;A\vec v=\lambda\vec v;;\vec v\ne\vec0;;\lambda=0
+偽	A^\top=-A;;A\vec v=\lambda\vec v;;\vec v\ne\vec0;;\lambda=1
+真	A^3=O;;A\vec v=\lambda\vec v;;\vec v\ne\vec0;;\lambda=0
+真	A^\top=A;;A\vec u=2\vec u;;A\vec v=3\vec v;;\vec u\cdot\vec v=0
+真	A\vec u=\vec b;;A\vec v=\vec 0;;A(\vec u+\vec v)=\vec b
+偽	A\vec u=\vec b;;A\vec v=\vec 0;;A(\vec u+\vec v)=2\vec b
+真	A(s\vec x+t\vec y)=sA\vec x+tA\vec y
+真	A^\top A\vec x=\vec0\Rightarrow A\vec x=\vec0
+真	A^\top=A;;A\vec x\cdot\vec y=\vec x\cdot A\vec y
+真	\vec x^\top\vec y=\vec x\cdot\vec y
+真	(A\vec x)^\top=\vec x^\top A^\top
+真	|A\vec x|^2=\vec x^\top A^\top A\vec x
+真	H=E-2\vec u\vec u^\top;;|\vec u|=1;;H\vec u=-\vec u
+真	H=E-2\vec u\vec u^\top;;|\vec u|=1;;H^\top=H
+偽	H=E-2\vec u\vec u^\top;;|\vec u|=1;;H\vec u=\vec u
+真	P^2=P;;P^\top=P;;P\vec x\cdot(\vec x-P\vec x)=0
+―	P^2=P;;P\vec x\cdot(\vec x-P\vec x)=0
+# 具体的な行列
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A\begin{pmatrix}1\\1\end{pmatrix}=3\begin{pmatrix}1\\1\end{pmatrix}
+真	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;A^n=\begin{pmatrix}1&n\\0&1\end{pmatrix}
+偽	A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;A^n=\begin{pmatrix}1&1\\0&1\end{pmatrix}
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A^2-4A+3E=O
+偽	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;A^2-4A+4E=O
+真	A=\begin{pmatrix}2&0&1\\0&3&0\\1&0&2\end{pmatrix};;\exists Q\in O(3)\ Q^\top AQ=\operatorname{diag}(1,3,3)
+偽	A=\begin{pmatrix}2&0&1\\0&3&0\\1&0&2\end{pmatrix};;\exists Q\in O(3)\ Q^\top AQ=\operatorname{diag}(1,2,4)
+真	A=\begin{pmatrix}2&2\\2&5\end{pmatrix};;\exists Q\in SO(2)\ A=Q\operatorname{diag}(1,6)Q^\top
+真	A=\begin{pmatrix}2&2\\2&5\end{pmatrix};;\exists Q\in O(2)\ Q^{-1}AQ=\begin{pmatrix}1&0\\0&6\end{pmatrix}
+偽	A=\begin{pmatrix}1&1\\0&2\end{pmatrix};;\exists Q\in O(2)\ Q^\top AQ=\operatorname{diag}(1,2)
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\lambda^2-4\lambda+3=0\iff\det(A-\lambda E)=0
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists\vec v\ne\vec0\ A\vec v=3\vec v
+偽	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\exists\vec v\ne\vec0\ A\vec v=2\vec v
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\operatorname{tr}A=4\land\det A=3
+―	\begin{pmatrix}x&y\end{pmatrix}\begin{pmatrix}2&2\\2&5\end{pmatrix}\begin{pmatrix}x\\y\end{pmatrix}=2x^2+2xy+5y^2
+真	A=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\max_{|x|=1}x^\top Ax=3
+# 図形
+真	\vec a=(1,2);;\vec b=(3,4);;\vec p=\frac{2\vec a+\vec b}{3};;\vec p=\left(\frac53,\frac83\right)
+真	\vec p=(1-t)\vec a+t\vec b;;\vec p-\vec a=t(\vec b-\vec a)
+偽	\vec p=(1-t)\vec a+t\vec b;;\vec p-\vec b=t(\vec b-\vec a)
+真	\overrightarrow{OP}=(1-t)\overrightarrow{OA}+t\overrightarrow{OB};;\overrightarrow{AP}=t\overrightarrow{AB}
+真	\overrightarrow{AM}=\frac{\overrightarrow{AB}+\overrightarrow{AC}}2;;|\overrightarrow{AB}|^2+|\overrightarrow{AC}|^2=2(|\overrightarrow{AM}|^2+|\overrightarrow{BM}|^2)
+偽	\overrightarrow{AM}=\frac{\overrightarrow{AB}+\overrightarrow{AC}}2;;|\overrightarrow{AB}|^2+|\overrightarrow{AC}|^2=|\overrightarrow{AM}|^2+|\overrightarrow{BM}|^2
+真	|\overrightarrow{OA}|=|\overrightarrow{OB}|;;\overrightarrow{OM}=\frac{\overrightarrow{OA}+\overrightarrow{OB}}2;;\overrightarrow{OM}\cdot\overrightarrow{AB}=0
+真	|\overrightarrow{OA}|=|\overrightarrow{OB}|=|\overrightarrow{OC}|;;\overrightarrow{OH}=\overrightarrow{OA}+\overrightarrow{OB}+\overrightarrow{OC};;\overrightarrow{AH}\cdot\overrightarrow{BC}=0
+偽	|\overrightarrow{OA}|=|\overrightarrow{OB}|=|\overrightarrow{OC}|;;\overrightarrow{OH}=\overrightarrow{OA}+\overrightarrow{OB}+\overrightarrow{OC};;\overrightarrow{AH}\cdot\overrightarrow{AB}=0
+真	\overrightarrow{AB}\cdot\overrightarrow{AC}=0;;|\overrightarrow{AB}|^2+|\overrightarrow{AC}|^2=|\overrightarrow{BC}|^2
+偽	\overrightarrow{AB}\cdot\overrightarrow{AC}=0;;|\overrightarrow{AB}|^2+|\overrightarrow{BC}|^2=|\overrightarrow{AC}|^2
+真	|\vec a|=1;;|\vec b|=2;;\vec a\cdot\vec b=-1;;|2\vec a+\vec b|=2
+偽	|\vec a|=1;;|\vec b|=2;;\vec a\cdot\vec b=-1;;|2\vec a+\vec b|=4
+真	|\vec a|=3;;|\vec b|=2;;|\vec a-2\vec b|=4;;\vec a\cdot\vec b=\frac94
+真	|\vec a|=2;;|\vec b|=3;;\cos\theta=\frac{\vec a\cdot\vec b}{|\vec a||\vec b|};;\cos\theta=\frac12;;\vec a\cdot\vec b=3
+真	|\vec a|=2;;|\vec b|=3;;\vec a\cdot\vec b=3;;\vec a\cdot\vec b=|\vec a||\vec b|\cos\theta;;\cos\theta=\frac12
+真	S=\frac12ab\sin C;;c^2=a^2+b^2-2ab\cos C;;16S^2=4a^2b^2-(a^2+b^2-c^2)^2
+真	S=\frac12bc\sin A;;\sin A=\frac a{2R};;S=\frac{abc}{4R}
+真	S=rs;;s=\frac{a+b+c}2;;r=\frac{2S}{a+b+c}
+真	S=rs;;s=\frac{a+b+c}2;;S=\frac12r(a+b+c)
+偽	S=rs;;s=\frac{a+b+c}2;;S=r(a+b+c)
+真	\cos A=\frac{b^2+c^2-a^2}{2bc};;a=b;;b=c;;\cos A=\frac12
+真	a^2=b^2+c^2-2bc\cos A;;\cos A=0;;a^2=b^2+c^2
+真	\frac a{\sin A}=2R;;\sin A=\frac a{2R}
+偽	\frac a{\sin A}=2R;;\sin A=\frac aR
+真	\vec n\cdot\vec u=0;;\vec n\cdot\vec v=0;;\vec n\cdot(s\vec u+t\vec v)=0
+真	\vec n=\vec u\times\vec v;;\vec n\cdot\vec u=0
+偽	\vec n=\vec u\times\vec v;;\vec n\cdot\vec u=1
+真	\vec a=(a_1,a_2,a_3);;\vec b=(b_1,b_2,b_3);;\vec a\times\vec b=(a_2b_3-a_3b_2,a_3b_1-a_1b_3,a_1b_2-a_2b_1)
+偽	\vec a=(a_1,a_2,a_3);;\vec b=(b_1,b_2,b_3);;\vec a\times\vec b=(a_2b_3-a_3b_2,a_1b_3-a_3b_1,a_1b_2-a_2b_1)
+真	|\vec x-\vec a|^2=|\vec x|^2-2\vec a\cdot\vec x+|\vec a|^2
+真	ax+by+c=0\iff by=-ax-c
+真	m=\frac{y_2-y_1}{x_2-x_1};;y-y_1=m(x-x_1);;y-y_2=m(x-x_2)
+# 文字の種類を取り違えないか・今までどおりか
+真	a+b=3;;ab=2;;a^2+b^2=5
+偽	a+b=3;;ab=2;;a^2+b^2=6
+真	a+b+c=0;;a^3+b^3+c^3=3abc
+真	\sin\theta+\cos\theta=\frac12;;\sin\theta\cos\theta=-\frac38
+真	A+B+C=\pi;;\sin(A+B)=\sin C
+偽	A+B+C=\pi;;\sin(A+B)=-\sin C
+真	r>0;;|\vec x|=r\iff\vec x\cdot\vec x=r^2
+真	\sqrt{a^2}=|a|
+―	\sqrt{a^2}=a
+真	|ab|=|a||b|
+偽	|a+b|=|a|+|b|
+# 命題・集合の大文字
+# 物理の大文字
+真	V=IR;;W=VI;;W=I^2R
+偽	V=IR;;W=VI;;W=IR^2
+# ベクトルの頭のある文
+真	\forall\vec a,\vec b\in\mathbb R^3\ |\vec a\times\vec b|\le|\vec a||\vec b|
+真	\vec a=(1,2,3);;\vec b=(4,5,6);;\vec a\cdot\vec b=32
+偽	\vec a=(1,2,3);;\vec b=(4,5,6);;\vec a\cdot\vec b=31
+真	\vec a=(1,2,3);;\vec b=(4,5,6);;\vec a\times\vec b=(-3,6,-3)
+真	\vec a=(1,2);;|\vec a|=\sqrt5
+# 行列で偽・数で真
+偽	B=P^{-1}AP;;A=B
+偽	AB=BA;;AC=CA;;BC=CB
+偽	A^2=B^2;;A=B
+偽	A^2=B^2\Rightarrow A=B\lor A=-B
+偽	AB=O;;BA=O
+真	AB=AC;;\det A\ne0;;B=C
+偽	AB=AC;;\det A=0;;B=C
+真	A^\top=A;;A^2=O;;A=O
+偽	A^\top=A;;A^2=E;;A=E
+真	AB=E;;AC=E;;B=C
+真	ABC=E;;BCA=E
+偽	ABC=E;;ACB=E
+真	(A+B)^2=A^2+AB+BA+B^2
+真	\operatorname{tr}(A^\top A)=0\Rightarrow A=O
+真	\operatorname{tr}(A^\top B)=\operatorname{tr}(B^\top A)
+真	\operatorname{tr}(AB-BA)=0
+真	AB-BA=E\Rightarrow\operatorname{tr}E=0
+真	A^\top=A;;\vec x^\top A\vec y=\vec y^\top A\vec x
+真	A^\top=A;;e^{A}=(e^{A})^\top
+真	A^\top=-A;;(e^{A})^\top e^{A}=E
+偽	A^\top=-A;;(e^{A})^\top=e^{A}
+真	A^2=O;;e^{A}=E+A
+偽	A^2=O;;e^{A}=E
+真	A^2=E;;\operatorname{tr}A=2\operatorname{rank}(E+A)-n
+真	\operatorname{adj}(AB)=\operatorname{adj}B\operatorname{adj}A
+偽	\operatorname{adj}(AB)=\operatorname{adj}A\operatorname{adj}B
+真	\det A=0;;A\operatorname{adj}A=O
+真	\operatorname{adj}(A^\top)=(\operatorname{adj}A)^\top
+# 単位行列の字
+真	A^2=A;;(I-A)A=O
+真	A^2=A;;(E-A)A=0
+真	AB=I;;BA=I
+真	AB=I_n;;BA=I_n
+真	A^2=O;;(I-A)(I+A)=I
+真	A^{\mathsf T}=-A;;\operatorname{tr}A=0
+真	{}^tA=-A;;\operatorname{tr}A=0
+真	A^T=A;;B^T=B;;(ABA)^T=ABA
+# もっと広く: 教科書の行
+真	A^\top=A;;B=P^\top AP;;B^\top=B
+真	B=P^\top AP;;\det B=(\det P)^2\det A
+偽	B=P^\top AP;;\det B=\det A
+真	A^k=O;;\det A=0
+真	A^2=O;;\det A=0
+真	A^2=O;;\operatorname{tr}A=0
+真	A^2=O;;\det(E+A)=1
+真	A^3=E;;A^{-1}=A^2
+偽	A^3=E;;A^{-1}=A
+真	(E-A)(E+A+A^2)=E-A^3
+真	A^2=A;;\det(E+A)=2^{\operatorname{rank}A}
+真	A^2=A;;B=2A-E;;B^2=E
+偽	A^2=A;;B=2A-E;;B=E
+真	A^2=A;;(E+A)^{-1}=E-\frac12A
+偽	A^2=A;;(E+A)^{-1}=E-A
+真	A=BC;;B^2=B;;BA=A
+真	AB=BA;;AC=CA;;A(B+C)=(B+C)A
+真	AB=BA;;AC=CA;;A(BC)=(BC)A
+真	AB=BA;;(A+B)^3=A^3+3A^2B+3AB^2+B^3
+―	(A+B)^3=A^3+3A^2B+3AB^2+B^3
+真	AB=E;;\det A\det B=1
+真	AB=E;;A^{-1}=B
+偽	AB=E;;A=B
+真	A^{-1}=A;;A^2=E
+真	A^\top A=E;;B^\top B=E;;(AB)^{-1}=B^\top A^\top
+真	A^\top=A^{-1};;|A\vec x|=|\vec x|
+偽	A^\top=A;;|A\vec x|=|\vec x|
+真	\vec x\cdot A\vec y=A^\top\vec x\cdot\vec y
+真	(A\vec x)\cdot(A\vec y)=\vec x\cdot A^\top A\vec y
+真	A\vec x=\vec b;;\det A\ne0;;\vec x=A^{-1}\vec b
+偽	A\vec x=\vec b;;\det A\ne0;;\vec x=A\vec b
+真	A\vec x=\vec b;;A\vec y=\vec b;;A(\vec x-\vec y)=\vec0
+真	A\vec x=\vec b;;A\vec y=\vec b;;\det A\ne0;;\vec x=\vec y
+偽	A\vec x=\vec b;;A\vec y=\vec b;;\vec x=\vec y
+真	A\vec x=\vec0;;\vec x\ne\vec0;;\det A=0
+偽	A\vec x=\vec0;;\vec x\ne\vec0;;\det A=1
+真	A\vec u=\lambda\vec u;;\vec w=2\vec u;;A\vec w=\lambda\vec w
+真	A\vec u=\lambda\vec u;;A\vec v=\lambda\vec v;;A(\vec u+\vec v)=\lambda(\vec u+\vec v)
+偽	A\vec u=\lambda\vec u;;A\vec v=\mu\vec v;;A(\vec u+\vec v)=(\lambda+\mu)(\vec u+\vec v)
+真	A\vec v=\lambda\vec v;;e^A\vec v=e^\lambda\vec v
+真	A\vec v=\lambda\vec v;;\vec v\cdot A\vec v=\lambda|\vec v|^2
+真	\lambda=\frac{\vec v\cdot A\vec v}{|\vec v|^2};;A\vec v=\mu\vec v;;\lambda=\mu
+真	Ax=b;;Ay=0;;A(x+y)=b
+真	A^\top A x=A^\top b;;A^\top(b-Ax)=0
+真	Ax=\lambda x;;A^3x=\lambda^3x
+偽	Ax=\lambda x;;A^3x=3\lambda x
+真	A^\top=A;;Au=\lambda u;;Av=\mu v;;\lambda\ne\mu;;u^\top v=0
+偽	Au=\lambda u;;Av=\mu v;;\lambda\ne\mu;;u^\top v=0
+真	P=A(A^\top A)^{-1}A^\top;;PA=A
+偽	P=A(A^\top A)^{-1}A^\top;;P=E
+真	P=A(A^\top A)^{-1}A^\top;;P(E-P)=O
+真	\vec a\cdot\vec b=0;;|\vec a+\vec b|^2=|\vec a|^2+|\vec b|^2
+偽	\vec a\cdot\vec b=0;;|\vec a+\vec b|=|\vec a|+|\vec b|
+真	|\vec a|=|\vec b|;;(\vec a+\vec b)\cdot(\vec a-\vec b)=0
+偽	|\vec a|=|\vec b|;;\vec a=\vec b
+真	\vec a=k\vec b;;\vec a\times\vec b=\vec0
+真	|\vec a|=1;;|\vec b|=1;;|\vec a+\vec b|=\sqrt3;;\vec a\cdot\vec b=\frac12
+真	|\vec a|=1;;|\vec b|=1;;|\vec a+\vec b|=\sqrt3;;|\vec a-\vec b|=1
+偽	|\vec a|=1;;|\vec b|=1;;|\vec a+\vec b|=\sqrt3;;|\vec a-\vec b|=\sqrt2
+真	|\vec a|=3;;|\vec b|=4;;\vec a\perp\vec b;;|\vec a+\vec b|=5
+偽	|\vec a|=3;;|\vec b|=4;;\vec a\perp\vec b;;|\vec a+\vec b|=7
+真	\overrightarrow{PA}+2\overrightarrow{PB}+3\overrightarrow{PC}=\vec0;;\overrightarrow{AP}=\frac{2\overrightarrow{AB}+3\overrightarrow{AC}}6
+偽	\overrightarrow{PA}+2\overrightarrow{PB}+3\overrightarrow{PC}=\vec0;;\overrightarrow{AP}=\frac{2\overrightarrow{AB}+3\overrightarrow{AC}}5
+真	\overrightarrow{AB}=\overrightarrow{DC};;\overrightarrow{AD}=\overrightarrow{BC}
+偽	\overrightarrow{AB}=\overrightarrow{DC};;\overrightarrow{AC}=\overrightarrow{BD}
+真	\overrightarrow{AB}=\overrightarrow{DC};;|\overrightarrow{AC}|^2+|\overrightarrow{BD}|^2=2(|\overrightarrow{AB}|^2+|\overrightarrow{AD}|^2)
+真	\overrightarrow{AD}=\frac{\overrightarrow{AB}+2\overrightarrow{AC}}3;;\overrightarrow{BD}=2\overrightarrow{DC}
+真	c^2=a^2+b^2-2ab\cos C;;C=\frac\pi2;;c^2=a^2+b^2
+真	\frac a{\sin A}=\frac b{\sin B};;a\sin B=b\sin A
+偽	\frac a{\sin A}=\frac b{\sin B};;a\sin A=b\sin B
+真	a=2R\sin A;;b=2R\sin B;;\frac a{\sin A}=\frac b{\sin B}
+真	a=2R\sin A;;b=2R\sin B;;c=2R\sin C;;\frac{a+b+c}{\sin A+\sin B+\sin C}=2R
+真	a=2R\sin A;;S=\frac12bc\sin A;;abc=4RS
+真	a=b\cos C+c\cos B;;b=c\cos A+a\cos C;;c=a\cos B+b\cos A;;a^2=b^2+c^2-2bc\cos A
+―	a=b\cos C+c\cos B;;b=c\cos A+a\cos C;;c=a\cos B+b\cos A;;a^2=b^2+c^2+2bc\cos A
+真	d=\sqrt{(x_1-x_2)^2+(y_1-y_2)^2};;d^2=(x_1-x_2)^2+(y_1-y_2)^2
+真	m_1m_2=-1;;m_1=2;;m_2=-\frac12
+真	m_1=\tan\alpha;;m_2=\tan\beta;;\tan(\alpha-\beta)=\frac{m_1-m_2}{1+m_1m_2}
+真	x_1=r\cos\theta;;y_1=r\sin\theta;;x_1^2+y_1^2=r^2
+真	a\cos\theta=b;;a\sin\theta=c;;a^2=b^2+c^2
+真	(x_1-a)^2+(y_1-b)^2=r^2;;(x_1-a)(x_1-a)+(y_1-b)(y_1-b)=r^2
+真	\cos\theta=\frac{\vec u\cdot\vec v}{|\vec u||\vec v|};;\sin^2\theta=\frac{|\vec u|^2|\vec v|^2-(\vec u\cdot\vec v)^2}{|\vec u|^2|\vec v|^2}
+真	\cos\theta=\frac{\vec u\cdot\vec v}{|\vec u||\vec v|};;\vec u\cdot\vec v=|\vec u||\vec v|\cos\theta
+真	\cos\theta=\frac{\vec a\cdot\vec b}{|\vec a||\vec b|};;\theta=\frac\pi2;;\vec a\cdot\vec b=0
+真	A\text{ は対称行列};;(A^2)^\top=A^2
+偽	A\text{ は対称行列};;A^\top=-A
+真	A\text{ は直交行列};;|\det A|=1
+偽	A\text{ は直交行列};;\det A=1
+真	Q\text{ は直交行列};;|Q\vec x|=|\vec x|
+真	A\text{ はべき零};;\det A=0
+真	P\text{ は射影行列};;P^2=P
+真	A\text{ は正則};;AA^{-1}=E
+真	A\text{ は正則};;AB=O;;B=O
+偽	A\text{ は正則};;AB=BA;;B=E
+真	A\text{ は正定値};;\det A>0
+偽	A\text{ は正定値};;\det A<0
+真	A\text{ は交代行列};;\vec x\cdot A\vec x=0
+真	A\succ0;;\vec x\ne\vec0\Rightarrow\vec x^\top A\vec x>0
+真	\vec a\perp\vec b;;\vec a\perp\vec c;;\vec a\cdot(\vec b+\vec c)=0
+真	\vec a\perp\vec b;;|\vec a+\vec b|=|\vec a-\vec b|
+偽	\vec a\perp\vec b;;\vec a=\vec b
+真	\vec a\parallel\vec b;;\vec a\times\vec b=\vec0
+真	\vec a\perp(\vec a-\vec b);;|\vec a|^2=\vec a\cdot\vec b
+真	\vec a\times\vec b\perp\vec a
+真	a>0;;b>0;;ab=4;;a+b\ge4
+真	a>0;;b>0;;\sqrt{ab}\le\frac{a+b}2
+真	a>0;;\sqrt{a^2}=a
+真	a<0;;\sqrt{a^2}=-a
+偽	a<0;;\sqrt{a^2}=a
+―	r>0;;r^2=9;;r=2
+真	0<\theta<\pi;;\cos\theta=\frac35;;\sin\theta=\frac45
+真	\sin\theta=\frac35;;\cos^2\theta=\frac{16}{25}
+真	0\le t\le1;;\vec p=(1-t)\vec a+t\vec b;;\vec p-\vec a=t(\vec b-\vec a)
+真	s+t=1;;\vec p=s\vec a+t\vec b;;\vec p-\vec a=t(\vec b-\vec a)
+偽	s+t=1;;\vec p=s\vec a+t\vec b;;\vec p-\vec a=s(\vec b-\vec a)
+真	\vec a\ne\vec0;;\vec b\ne\vec0;;\vec a\cdot\vec b=0;;|\vec a+\vec b|^2=|\vec a|^2+|\vec b|^2
+真	\lambda\ne0;;A\vec v=\lambda\vec v;;\vec v=\frac1\lambda A\vec v
+真	n\in\mathbb N;;A^2=A;;A^n=A
+真	A,B\in M_n(\mathbb R);;AB=BA;;(A+B)^2=A^2+2AB+B^2
+偽	A,B\in M_n(\mathbb R);;(A+B)^2=A^2+2AB+B^2
+真	A\in M_n(\mathbb R);;A^2=A;;\operatorname{rank}A=\operatorname{tr}A
+真	A\in M_n(\mathbb R);;A^2=O;;(E-A)^{-1}=E+A
+真	A\in M_2(\mathbb R);;A\vec v=\lambda\vec v;;A^2\vec v=\lambda^2\vec v
+真	\vec a,\vec b\in\mathbb R^3;;\vec a\cdot\vec b=0;;|\vec a+\vec b|^2=|\vec a|^2+|\vec b|^2
+真	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;A^2=O
+偽	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;A=O
+真	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=A^\top;;\det B=\det A
+真	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\vec v=(1,1);;A\vec v=(3,7)
+偽	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;\vec v=(1,1);;A\vec v=(3,8)
+真	\vec a=(1,2);;\vec b=(2,-1);;\vec a\perp\vec b
+偽	\vec a=(1,2);;\vec b=(2,1);;\vec a\perp\vec b
+真	\vec a=(k,2);;\vec b=(2,-1);;\vec a\cdot\vec b=0;;k=1
+偽	\vec a=(k,2);;\vec b=(2,-1);;\vec a\cdot\vec b=0;;k=2
+# さらに: 名前・式・条件の書き方を変えたもの
+真	M^2=M;;N^2=N;;MN=NM;;(MN)^2=MN
+偽	M^2=M;;N^2=N;;(MN)^2=MN
+真	M^2=M;;N^2=N;;MN=NM;;(M+N-MN)^2=M+N-MN
+真	X^2=E;;Y^2=E;;XY=YX;;(XY)^2=E
+偽	X^2=E;;Y^2=E;;(XY)^2=E
+真	S^2=S;;S\vec v=\lambda\vec v;;\vec v\ne\vec0;;\lambda(\lambda-1)=0
+真	R^\top R=E;;\det R=1;;\det(R^{-1})=1
+真	J^2=-E;;J^{-1}=-J
+偽	J^2=-E;;J^{-1}=J
+真	J^2=-E;;J^4=E
+真	J^2=-E;;(aE+bJ)(aE-bJ)=(a^2+b^2)E
+偽	J^2=-E;;(aE+bJ)(aE-bJ)=(a^2-b^2)E
+真	N^2=O;;(E+tN)^n=E+ntN
+偽	N^2=O;;(E+tN)^n=E+tN
+真	N^2=O;;(aE+N)^2=a^2E+2aN
+真	A^2=A;;e^{tA}=E+(e^t-1)A
+真	AXB=C;;\det A\ne0;;\det B\ne0;;X=A^{-1}CB^{-1}
+偽	AXB=C;;\det A\ne0;;\det B\ne0;;X=B^{-1}CA^{-1}
+真	AX=B;;\det A\ne0;;X=A^{-1}B
+偽	AX=B;;\det A\ne0;;X=BA^{-1}
+真	A=LU;;\det L=1;;\det A=\det U
+真	A=QR;;Q^\top Q=E;;A^\top A=R^\top R
+真	A=QR;;Q^\top Q=E;;Q^\top A=R
+真	A=U\Sigma V^\top;;U^\top U=E;;V^\top V=E;;A^\top A=V\Sigma^\top\Sigma V^\top
+真	A=\lambda_1P_1+\lambda_2P_2;;P_1^2=P_1;;P_2^2=P_2;;P_1P_2=O;;P_2P_1=O;;A^2=\lambda_1^2P_1+\lambda_2^2P_2
+偽	A=\lambda_1P_1+\lambda_2P_2;;P_1^2=P_1;;P_2^2=P_2;;P_1P_2=O;;P_2P_1=O;;A^2=\lambda_1P_1+\lambda_2P_2
+真	P_1+P_2=E;;P_1^2=P_1;;P_1P_2=O
+真	A\text{ は対称行列};;B\text{ は対称行列};;AB=BA;;(AB)^\top=AB
+偽	A\text{ は対称行列};;B\text{ は対称行列};;(AB)^\top=AB
+真	A,B\text{ は直交行列};;(AB)^\top(AB)=E
+真	A\text{ は直交行列};;A\vec x\cdot A\vec y=\vec x\cdot\vec y
+真	A\text{ は正定値};;\vec x\ne\vec0;;\vec x^\top A\vec x>0
+偽	A\text{ は対称行列};;\vec x\ne\vec0;;\vec x^\top A\vec x>0
+真	A\text{ は半正定値};;\vec x^\top A\vec x\ge0
+真	A\text{ は正定値};;\operatorname{tr}A>0
+真	A\text{ は正則};;\operatorname{rank}A=n
+偽	A\text{ は正則};;\operatorname{rank}A=n-1
+真	A\text{ は正則};;\det(A^{-1})=\frac1{\det A}
+真	B\text{ は正則};;\operatorname{rank}(AB)=\operatorname{rank}A
+真	A\in O(3);;B\in O(3);;AB=BA;;(AB)^\top=A^\top B^\top
+真	A\in GL_n(\mathbb R);;AB=AC;;B=C
+偽	A\in M_n(\mathbb R);;AB=AC;;B=C
+真	A\in M_2(\mathbb R);;A^2=O;;\operatorname{tr}A=0
+真	A\in M_3(\mathbb R);;A^\top=-A;;\det A=0
+偽	A\in M_2(\mathbb R);;A^\top=-A;;\det A=0
+# ベクトルと図形の変形
+真	\vec u\cdot\vec v=0;;|\vec u|=|\vec v|=1;;|3\vec u+4\vec v|=5
+偽	\vec u\cdot\vec v=0;;|\vec u|=|\vec v|=1;;|3\vec u+4\vec v|=7
+真	|\vec u|=|\vec v|;;|\vec u+\vec v|^2+|\vec u-\vec v|^2=4|\vec u|^2
+真	\vec p+\vec q+\vec r=\vec0;;|\vec p|^2+|\vec q|^2+|\vec r|^2=-2(\vec p\cdot\vec q+\vec q\cdot\vec r+\vec r\cdot\vec p)
+真	\overrightarrow{OC}=\overrightarrow{OA}+\overrightarrow{OB};;\overrightarrow{AC}=\overrightarrow{OB}
+偽	\overrightarrow{OC}=\overrightarrow{OA}+\overrightarrow{OB};;\overrightarrow{BC}=\overrightarrow{OB}
+真	\overrightarrow{OD}=\frac{2\overrightarrow{OA}+\overrightarrow{OB}}3;;\overrightarrow{AD}=\frac13\overrightarrow{AB}
+偽	\overrightarrow{OD}=\frac{2\overrightarrow{OA}+\overrightarrow{OB}}3;;\overrightarrow{AD}=\frac23\overrightarrow{AB}
+真	\overrightarrow{OP}=\frac{-n\overrightarrow{OA}+m\overrightarrow{OB}}{m-n};;n\overrightarrow{AP}=m\overrightarrow{BP}
+真	\frac a{\sin A}=2R;;\frac b{\sin B}=2R;;a\sin B=b\sin A
+真	S=\frac12ab\sin C;;\sin C=\frac c{2R};;R=\frac{abc}{4S}
+偽	S=\frac12ab\sin C;;\sin C=\frac c{2R};;R=\frac{abc}{2S}
+真	b^2=c^2+a^2-2ca\cos B;;c=a;;\cos B=1-\frac{b^2}{2a^2}
+真	h=\frac{2S}a;;S=\frac12ah
+真	y_2-y_1=m(x_2-x_1);;x_1\ne x_2;;m=\frac{y_2-y_1}{x_2-x_1}
+真	\vec n=(a,b);;\vec p=(x_1,y_1);;\vec n\cdot\vec p=ax_1+by_1
+真	\vec a=(a_1,a_2);;\vec b=(-a_2,a_1);;|\vec a|=|\vec b|
+真	\vec a=(a_1,a_2);;\vec b=(-a_2,a_1);;\vec a\cdot\vec b=0
+偽	\vec a=(a_1,a_2);;\vec b=(a_2,a_1);;\vec a\cdot\vec b=0
+真	\dim(V\cap W)=\dim V+\dim W-\dim(V+W)
+偽	\dim(V\cap W)=\dim(V+W)
+真	V\cap W=\{0\};;\dim(V+W)=\dim V+\dim W
+真	\dim V=3;;\dim W=2;;\dim(V+W)\le5
