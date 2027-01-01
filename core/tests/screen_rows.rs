@@ -68,3 +68,19 @@ fn false_rows_stay_untrue_when_a_row_above_is_missing() {
     }
     assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+/// 条件の行をまだ打ち終えていない途中の状態: 1 点の値だけの関数・決めていない関数の文を「真」と言わない
+#[test]
+fn unsettled_functions_are_not_called_true() {
+    for (given, text) in [
+        (&["g(c)=0"][..], "@lim(x,c) ((g(x))/((x-c)^(2)))=g''(c)"),
+        (&["h(a)=0"], "@lim(x,a) ((h(x))/((x-a)^(3)))=h'''(a)"),
+        (&[], "@max(z; abs(z)<=1) abs(f(z)) = @max(z; abs(z)=1) abs(f(z))"),
+    ] {
+        let got = kind("view=10", given, text);
+        assert!(!got.contains("（真）"), "{given:?} の下の {text}: {got}");
+    }
+    // 条件がそろえば答える
+    let got = kind("view=10", &["g(c)=0"], "@lim(x,c) ((g(x))/(x-c))=g'(c)");
+    assert!(got.contains("（真）"), "{got}");
+}

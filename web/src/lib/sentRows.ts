@@ -16,7 +16,7 @@ import { namedSubscripts } from './namedSubscripts.ts'
 import { givenConditions, NEXT_ROW, solutionUses } from './odeConditions.ts'
 import { loneStates, odeTakenNames, plainStates, writtenStates } from './odeSystems.ts'
 import { operationAxiomNames } from './operationAxioms.ts'
-import { definitionKey, digitDefinitionName, functionDefinitionName, sequenceDefinitionName, statementName, valueKey } from './params.ts'
+import { definitionKey, digitDefinitionName, functionDefinitionName, inListOrder, sequenceDefinitionName, statementName, valueKey } from './params.ts'
 import { productNames } from './productRows.ts'
 import { setTableNames } from './setTables.ts'
 import { letterValueName, valueDefinitionNames } from './valueDefs.ts'
@@ -28,6 +28,7 @@ import { curveRowsFor, equationOfMotion, graphsOfDefinitions, readsCurve, writte
 import { formalRowsFor } from './views/formalRows.ts'
 import { isLagInput, lagRows } from './views/lagRows.ts'
 import { laterRelation } from './views/laterRelation.ts'
+import { definedName, namesOf } from './views/linkedRows.ts'
 import { rowText, withLineMark } from './views/lineMark.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
 import { premiseRowsFor } from './views/premiseRows.ts'
@@ -64,6 +65,14 @@ function definitionName(source: string): string | null {
     statementName(source) ?? digitDefinitionName(source) ?? relationDefinitionName(source) ?? functionDefinitionName(source) ??
     (source.match(SET_DEF_HEAD) ?? source.match(NUMBER_SET_HEAD))?.[1] ?? sequenceDefinitionName(source) ?? viewDefinitionName(source)
   )
+}
+
+/** 計算エンジンが定義と答えるはずの行 {eta}=ydx・m={ord}_0f の名前（画面は、答えの `def` で知る）。文字の関係 a=b・c=a+b と、座標の行は除く */
+function answered(source: string): string | null {
+  const name = definedName(source)
+  if (name === null || (/^(?:[xyzwr]|theta|phi|rho)$/.test(name) && !/^\s*[a-z]_\d/.test(source)) || /[⇒⇔∧∨<>≤≥≠]/.test(source)) return null
+  const right = source.slice(source.indexOf('=') + 1)
+  return /\{(?!alpha|beta|gamma|delta|lambda|omega|zeta|xi|eta|varepsilon|kappa)\w{2,}\}|\d\s+\d|(?<![A-Za-z])d\s*[xyz](?![a-z])|[xyz]\s*d\s*[xyz]|(?<![A-Za-z])[xyz](?![a-z])/.test(right) || (namesOf(right).size === 0 && /i/.test(right)) ? name : null
 }
 
 /** 数だけの式 3・-1.5・1/2・2π・√3 の値（前のスライダーの文字もよい） */
@@ -139,7 +148,7 @@ function sent(latexes: readonly string[]): Sent {
   const tables = valueTableRows(texts.map((source, k) => ({ source, param: param[k] ? slider(source, new Map())?.[0] : undefined })))
   const points = new Set([...sliderConditions(plain, sliders), ...unitPoints(plain)])
   const valuedW = plain.some((s) => s !== null && letterValueName(s, 3) === 'w')
-  const nameOf = (k: number) => (points.has(k) || plain[k] === null ? null : (axioms[k] ?? tables.get(k) ?? heads[k] ?? valued[k] ?? letterValueName(plain[k]!, 3, valuedW)))
+  const nameOf = (k: number) => (points.has(k) || plain[k] === null ? null : (axioms[k] ?? tables.get(k) ?? heads[k] ?? valued[k] ?? letterValueName(plain[k]!, 3, valuedW) ?? answered(plain[k]!)))
 
   // 同じ名前の 2 つ目の定義
   const seen = new Set<string>()
@@ -208,7 +217,7 @@ function sent(latexes: readonly string[]): Sent {
         // 変換できない行は使わない
       }
     }
-    return { text: asked[at], line, given: out }
+    return { text: asked[at], line, given: inListOrder(out, texts) }
   })
   return { rows, sliders: [...values] }
 }

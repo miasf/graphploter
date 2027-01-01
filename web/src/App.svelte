@@ -86,7 +86,7 @@
   import { resolveJoints } from './lib/jointRows'
   import { asComplexCoordinates, asCoordinates } from './lib/asCoordinates'
   import { rowSystem } from './lib/rowSystem'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, valueKey, waitsFor } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, inListOrder, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, valueKey, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -4621,7 +4621,8 @@
         if (text !== null && !out.includes(text)) out.push(text)
       }
     }
-    return out.join('\n')
+    // 一覧の順に並べる（漸化式と初項 a_1=p のように、前の行か後の行かで読みの決まるものがある）
+    return inListOrder(out, texts).join('\n')
   }
 
   /** 前に計算し直したときに、あった定義・スライダーの名前 */

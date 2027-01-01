@@ -21,6 +21,19 @@ node core/scripts/rows/run.mjs --no-base --wrong   # 比べずに、表の答え
 GitHub Actions では「答えの表を前の版と比べる」（`.github/workflows/rows.yml`。手で動かす）。組み立てを 1 回ずつした後、行を N 台に分け、どの台でも両方の版を流す。
 手で動かす検査は、既定の枝に `rows.yml` が入ってから使える: `gh workflow run rows.yml --ref <ブランチ> -f parts=5`
 
+## 画面の道
+
+上の流し方は、上の行を全部「定義」として渡す。画面は、`web/src/lib/` の決まりが選んだ行だけを渡すので、表では正しい行が、画面では条件が届かずに逆の真偽になることがある。
+
+```sh
+node --experimental-strip-types --no-warnings core/scripts/rows/screen.mjs               # 複数行の組から約 1,500 組（1 分以内）
+node --experimental-strip-types --no-warnings core/scripts/rows/screen.mjs --all         # 全部の組（約 7,500。3 分ほど）
+node --experimental-strip-types --no-warnings core/scripts/rows/screen.mjs --states 300  # 300 組を 1 行ずつ打った途中の状態
+```
+
+- 渡す行は `web/src/lib/sentRows.ts` が求める（画面は起こさない）。2027-01-02 に本物の画面の渡した文と比べて、568 組のうち 566 組で同じだった
+- 条件の渡し方を変えたら `--all` を流す。間違った真偽があれば終了コード 1。`--bin 実行ファイル` で、組み立てずに今ある `row_table` を使う
+
 ## 出るもの
 
 - 段: **真・偽・決められない・図や値（真偽を言わない）・誤り・時間切れ・止まった**。段が変わった行を「真 → 決められない」のように変わり方ごとに並べ、悪くなったものを先に出す。
@@ -39,6 +52,7 @@ GitHub Actions では「答えの表を前の版と比べる」（`.github/workf
 | `core/examples/row_table.rs` | 行を流す。1 組ごとに新しいスレッドで読むので、前の組の記録は残らない（`--solo` は 1 組 1 処理） |
 | `compare.mjs` | 段・表の答えとの合い方・前の版との違い |
 | `run.mjs` | 上の 3 つをつなぐ |
+| `screen.mjs` | 画面が渡す行だけで流し、表の答えと合わない行を出す |
 
 - **表を足したとき**: 「番号・分野・行（LaTeX）・答え・理由」の形なら、何もしなくてよい。ほかの形は `tables.mjs` の `TABLES` に読み方を足す
   （足すまで「流していない表」として失敗にする。`web/src/lib/rowTables.test.ts` も落ちる）

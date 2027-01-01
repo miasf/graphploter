@@ -58,4 +58,10 @@
 	{Lambda} =ℤ+iℤ ; {wp} (z+((i)/(2)))= {wp} (z) ; {wp} (z+((i)/(2)))= {wp} (z)
 	A,B,P∈M_(n)(ℝ) ; B=P^(-1)AP⇒ @tr B= @tr A
 	A,B,P∈M_(n)(ℝ) ; B=P^(-1)AP⇒B=A
+	⟦A,O;O,B⟧ ⟦C,O;O,D⟧ = ⟦AC,O;O,BD⟧
+	⟦A,O;O,B⟧ ⟦C,O;O,D⟧ = ⟦CA,O;O,BD⟧
+	⟦A,O;O,B⟧ ^(T)= ⟦A^(T),O;O,B^(T)⟧
+	⟦A,O;O,B⟧ ^(T)= ⟦A,O;O,B⟧
+	Re z>0 ; (z^(2))^(a)=z^(2a)
+	Re z<0 ; (z^(2))^(a)=z^(2a)
 	y=e^(x) ; y'^(2)=y^(2)

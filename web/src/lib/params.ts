@@ -189,6 +189,13 @@ export function sequenceDefinitionName(source: string): string | null {
   return sequenceHeadName(source.slice(0, relation.index).trim())
 }
 
+/** 一緒に渡す行を、一覧の順に並べる。一覧に無い決まりの行は、初めに置く */
+export function inListOrder(given: readonly string[], rows: readonly (string | null)[]): string[] {
+  const place = new Map<string, number>()
+  rows.forEach((r, k) => r !== null && !place.has(r) && place.set(r, k))
+  return given.map((t, k) => [t, place.get(t) ?? -1, k] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0])
+}
+
 /**
  * 引数が点の文字 1 つで、右辺にその文字の無い値の条件 `f(a)=0`・`{ord}(b)=3` の、名前と点。関数を決める行 f(x)=… が無ければ、
  * f(a)=0 と f(b)=0 は別々の条件で、2 つ目の定義ではない（変数らしい字 x・y・z・t・u・v・w・n は除く）

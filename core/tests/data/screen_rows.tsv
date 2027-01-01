@@ -61,4 +61,10 @@
 58	格子	\Lambda=\mathbb Z+i\mathbb Z;;\wp(z+\frac i2)=\wp(z)	偽	半周期は周期でない
 59	行列	A,B,P\in M_n(\mathbb R);;B=P^{-1}AP\Rightarrow\operatorname{tr}B=\operatorname{tr}A	真	相似なら跡が同じ
 60	行列	A,B,P\in M_n(\mathbb R);;B=P^{-1}AP\Rightarrow B=A	偽	A と P が可換でないとき
-61	微分の累乗	y=e^x;;y'^2=y^2	真	y'=y
+61	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}\begin{pmatrix}C&O\\O&D\end{pmatrix}=\begin{pmatrix}AC&O\\O&BD\end{pmatrix}	真	ブロックごとの積
+62	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}\begin{pmatrix}C&O\\O&D\end{pmatrix}=\begin{pmatrix}CA&O\\O&BD\end{pmatrix}	偽	AC と CA は違う
+63	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&O\\O&B^{\mathsf T}\end{pmatrix}	真	ブロックごとの転置
+64	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A&O\\O&B\end{pmatrix}	偽	A が対称でないとき
+65	複素数の累乗	\operatorname{Re}z>0;;(z^2)^a=z^{2a}	真	主値の偏角が 2 倍しても範囲の中
+66	複素数の累乗	\operatorname{Re}z<0;;(z^2)^a=z^{2a}	偽	z=-1, a=1/2 で 1 と -1
+67	微分の累乗	y=e^x;;y'^2=y^2	真	y'=y

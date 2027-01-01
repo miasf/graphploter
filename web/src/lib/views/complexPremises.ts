@@ -27,7 +27,7 @@ const letters = perText((source): readonly string[] | null => {
   // 名前を決める行 T(z)=…（z conj(z)=1 は、z と共役の積）
   if (/^\s*(?:[A-Za-z](?:_\d+)?|\{(?!Arg|Log)\w+\})\s*\([^()=]*\)\s*=/.test(source)) return null
   // z・ω だけの式。累乗の番号 n は文字でもよい（z^n=1）
-  const only = /^(?:[zw\d+\-*/()=≠]|\^\([\dkmn+-]+\)|\{(?:omega|zeta)\})+$/.test(s.replace(/sqrt(?=\()/g, '')) && /\^|\/|[zw].*[zw]/.test(s)
+  const only = /^(?:[zw\d+\-*/()=≠]|\^\([\da-dkmnpqs+-]+\)|\{(?:omega|zeta)\})+$/.test(s.replace(/sqrt(?=\()/g, '')) && /\^|\/|[zw].*[zw]/.test(s)
   if (!SIGN.test(source) && !imaginary(source) && !only && !/^(?:[zw]|\{(?:omega|zeta)\})≠/.test(s)) return null
   const names = new Set<string>()
   const plain = source.replace(new RegExp(String.raw`\{?(?<![A-Za-z])(${GREEK})(?![a-z])\}?`, 'g'), (_, n: string) => (names.add(n), ' '))
