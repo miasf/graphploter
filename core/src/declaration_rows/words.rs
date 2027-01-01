@@ -198,16 +198,17 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
             let names: Vec<String> = heads.split(',').map(name_of).collect::<Option<_>>()?;
             let shown = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>();
             let open: Vec<String> = [x, y].iter().filter_map(|n| name_of(n)).filter(|n| !page.settled(n)).map(|n| crate::expand::screen_name(&n)).collect();
-            let mut lack = Vec::new();
-            if !open.is_empty() {
-                lack.push(format!("集合 {}", open.join("・")));
+            // 両側の集合（代数・位相空間）が決まっていれば、写像を調べる行。足りない式や、入らない値は、その道の誤りが言う
+            if open.is_empty() {
+                return None;
             }
+            let mut lack = vec![format!("集合 {}", open.join("・"))];
             let free: Vec<String> = names.iter().filter(|n| !page.settled(n)).map(|n| crate::expand::screen_name(n)).collect();
             if !free.is_empty() {
                 lack.push(format!("{} の式", free.join("・")));
             }
-            let note = (!lack.is_empty()).then(|| format!("対応の図を描くには、{} を決める行を足してください", lack.join(" と ")));
-            return Some(with(format!("{} は {} から {} への写像", shown.join("・"), pretty(x), pretty(y)), note));
+            let note = format!("対応の図を描くには、{} を決める行を足してください", lack.join(" と "));
+            return Some(with(format!("{} は {} から {} への写像", shown.join("・"), pretty(x), pretty(y)), Some(note)));
         }
         return None;
     }
@@ -258,7 +259,7 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
         }
         // u,v∈V: 決めていない集合の元
         let inside = name_of(set).filter(|s| s.len() == 1 && s.starts_with(|c: char| c.is_ascii_uppercase()) && !page.decided(s))?;
-        return (!names.iter().any(|n| page.decided(n))).then(|| role(format!("{list} は {inside} の元")));
+        return (!names.iter().any(|n| page.decided(n) || matches!(n.as_str(), "x" | "y" | "z" | "w"))).then(|| role(format!("{list} は {inside} の元")));
     }
     // E⊂ℝ^(n)
     if let Some((a, b)) = t.split_once(['⊂', '⊆']) {
@@ -297,7 +298,6 @@ mod tests {
             ("T:[-∞,∞]×[-∞,∞]→[-∞,∞]×[-∞,∞] は線型", "T は ℝ² から ℝ² への線型写像"),
             ("T:V→W は線型", "T は V から W への線型写像"),
             ("{phi}:G→H は準同型", "φ は G から H への準同型"),
-            ("f,g:ℝ→ℝ", "f・g は ℝ から ℝ への写像"),
             ("(X, {cal_O} ) は位相空間", "(X, O) は位相空間"),
             ("( {Omega} , {cal_F} ,P)", "(Ω, F, P) は確率空間"),
             ("V は体 K 上のベクトル空間", "V は体K上のベクトル空間"),
@@ -315,7 +315,7 @@ mod tests {
         ] {
             assert_eq!(kind(t).as_deref(), Some(want), "{t}");
         }
-        for t in ["A は美しい行列", "f は良い関数", "x は速さの関数", "y=x^(2)", "x∈A∪B", "f(x)=x", "A は大きい", "f は x の関数で、g は y の関数", "lim f(x)→1", "a⊂⦃1⦄", "x→0"] {
+        for t in ["A は美しい行列", "f は良い関数", "x は速さの関数", "y=x^(2)", "x∈A∪B", "f(x)=x", "A は大きい", "f は x の関数で、g は y の関数", "lim f(x)→1", "a⊂⦃1⦄", "x→0", "x∈A"] {
             assert_eq!(kind(t), None, "{t}");
         }
     }
