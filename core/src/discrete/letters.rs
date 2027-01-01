@@ -346,6 +346,14 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     if letters.is_empty() || !letters.iter().all(|n| short(n) && !matches!(n.as_str(), "u" | "v" | "D" | "I" | "E")) {
         return Ok(Shaped::No);
     }
+    // ζ(s)=Σ1/n^s は、文字 ζ と s の積でなく、関数 ζ を決める行
+    let head = |n: &String| GREEK.contains(&n.as_str()) && s.split_once('=').is_some_and(|(l, _)| {
+        let l: String = l.chars().filter(|c| !c.is_whitespace() && !matches!(c, '{' | '}')).collect();
+        l.strip_prefix(n.as_str()).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).is_some_and(|a| letters.iter().any(|m| m == a))
+    });
+    if letters.iter().any(head) {
+        return Ok(Shaped::No);
+    }
     // 次元が 3 のままの ∏(x² + y² + z² + w² − k) = 0: 文字が座標の名前だけで、数を入れると違う等式は、恒等式の「偽」でなく、
     // 図形の式と読んで「次元を 4 にする」の案内へ（文字のまま展開すると、因数の数の指数で時間がかかる）
     let figure = !own && free.iter().filter(|n| matches!(n.as_str(), "x" | "y" | "z")).count() >= 2 && letters.iter().all(|n| crate::equation::coord_index(n).is_some());
@@ -377,7 +385,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の m・n は、整数の名前（実数では成り立たない）
-        numbers = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
+        numbers = letters.iter().filter(|n| (matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") || crate::textbook::letter_conditions::whole(n)) && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
         let all = |whole: &[String]| chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, whole, row.params) || !whole.is_empty() && proved_by_primitives(&p[0], &p[1], &free, whole, row.params));
         if letters.iter().all(both) || numbers.is_empty() || all(&[]) || !all(&numbers) {
             numbers.clear();
@@ -402,6 +410,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         return Ok(Shaped::Scene(Scene::new("文字の等式")));
     }
 
+    let limited = crate::textbook::letter_conditions::about(&free);
     let mut undecided = false;
     let mut tried = 0;
     let mut kind = String::new();
@@ -412,6 +421,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
         undecided = true;
         let mut good = 0;
         let started = crate::timing::now_ms();
+        let chosen = limited.then(|| crate::textbook::letter_conditions::points(&free, &whole, &[], row.params, 12));
         for k in 0..13 {
             // 遅い級数（ζ(s)）で、画面を止めない
             if good > 0 && crate::timing::now_ms() - started > 1500.0 {
@@ -422,9 +432,19 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             if corner && (ends.is_empty() || whole.is_empty()) {
                 break;
             }
-            let at: Vec<(String, f64)> = assignment(&free, &whole, k % 12).into_iter().map(|(n, v)| if corner && whole.contains(&n) { (n, 0.0) } else { (n, v) }).collect();
+            let usual = match &chosen {
+                Some(c) if !corner => match c.get(k) {
+                    Some(at) => at.clone(),
+                    None => continue,
+                },
+                _ => assignment(&free, &whole, k % 12),
+            };
+            let at: Vec<(String, f64)> = usual.into_iter().map(|(n, v)| if corner && whole.contains(&n) { (n, 0.0) } else { (n, v) }).collect();
             let mut params = row.params.clone();
             params.extend(at.iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(*v, 0.0))));
+            if limited && !crate::textbook::letter_conditions::allows(&params) {
+                continue;
+            }
             // 端の順が逆の和（Σ_{k=5}^{2}）になる値は試さない
             if !ends.iter().all(|(lo, hi)| number(lo, &params).zip(number(hi, &params)).is_none_or(|(l, h)| l.0 <= h.0 + if corner { 0.0 } else { 1.0 })) {
                 continue;
@@ -511,6 +531,9 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             super::complex_letters::as_numbers(&free);
             format!("成り立つ（真）。両辺が決まるどの {} でも（{how}{order}{unseen}）", about.join("、"))
         };
+    }
+    if limited {
+        kind += crate::textbook::letter_conditions::SAID;
     }
     Ok(Shaped::Scene(Scene::new(kind)))
 }
@@ -787,12 +810,19 @@ fn exception(sides: &[Expr], letters: &[String], free: &[String], whole: &[Strin
     if whole.is_empty() && !proved(a, b, free, whole, params) {
         return None;
     }
+    let limited = crate::textbook::letter_conditions::about(free);
     let mut found = Vec::new();
     // 試す文字の値。ほかの整数の文字は、互いに違う 3, 5, 7, …
     let mut test = |set: &[(&String, f64)], title: String| {
         let at = |n: &String, v: f64| set.iter().find(|s| s.0 == n).map(|s| s.1).or_else(|| whole.iter().position(|w| w == n).map(|k| 3.0 + 2.0 * k as f64)).unwrap_or(v);
         let mut p = params.clone();
         p.extend(assignment(free, whole, 0).into_iter().map(|(n, v)| (n.clone(), num_complex::Complex64::new(at(&n, v), 0.0))));
+        // 上の行の条件に合わない値は、例外と言わない
+        if limited && !crate::textbook::letter_conditions::allows(&p) {
+            let set: Vec<(&String, f64)> = set.to_vec();
+            let Some(at) = crate::textbook::letter_conditions::points(free, whole, &set, params, 1).pop() else { return };
+            p.extend(at.into_iter().map(|(n, v)| (n, num_complex::Complex64::new(v, 0.0))));
+        }
         let (Some(l), Some(r)) = (value(a, &p), value(b, &p)) else { return };
         if (l.0 - r.0).norm() > 1e-3 * l.0.norm().max(r.0.norm()).max(1.0) {
             found.push(format!("{title}{}）", super::stray::both(l.0, r.0)));
@@ -1210,6 +1240,12 @@ pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64
         open.retain(|n, _| !args[1..].iter().step_by(2).any(|v| *v == Expr::Var(n.clone())));
     }
     let (e, params) = (placed.as_ref().unwrap_or(e), &open);
+    // 積分は、数値で求めることがある（端で発散する被積分関数では、誤差が 10⁻⁷ ほど残る）
+    let quadrature = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        quadrature.set(quadrature.get() || matches!(x, Expr::Binder { op, .. } if op == "int" || op == "pvint"));
+        None
+    });
     let (out, rough) = crate::expand::numeric_in(|| {
         crate::expand::isolated(|| {
             let e = crate::expand::expand(e, params).ok()?;
@@ -1219,5 +1255,5 @@ pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64
             Some(out[0]).filter(|v| v.re.is_finite() && v.im.is_finite())
         })
     });
-    out.map(|v| (v, rough))
+    out.map(|v| (v, rough || quadrature.get()))
 }

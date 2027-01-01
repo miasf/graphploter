@@ -88,7 +88,7 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     }
     let end = sheet.lines.iter().position(|l| l.trim() == row).unwrap_or(sheet.lines.len());
     // 宣言のある文字は、宣言の道で読む。$R=FU^{-1}$ と決めた文字の行も（画面の premiseRows.ts の settled と同じ）
-    let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)) || l.trim() != row && defines(l, n));
+    let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)) || l.trim() != row && defines(l, n) || arrow(l).is_some_and(|m| m == n));
     if own.iter().any(|n| declared(n)) {
         return None;
     }
@@ -174,6 +174,13 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
 fn alone(text: &str) -> bool {
     let parts = text.split(['⇒', '∧']).map(crate::views::set_of_sets::bare);
     parts.into_iter().any(|p| crate::views::set_of_sets::split(p, |c| c == '=').iter().any(|s| s.trim().parse::<f64>().is_ok_and(|v| v != 0.0)) && !p.contains("@det") && !p.contains("@tr") && !p.contains("@rank"))
+}
+
+/// 写像の行 $D:V\to V,\ p\mapsto p'$（`@arrow D=…`）・$T:V\to W$ の名前。下の $D^3=O$ の D は「どの正方行列でも」でなく、この写像
+fn arrow(row: &str) -> Option<String> {
+    let row = row.trim();
+    let head = row.strip_prefix("@arrow ").and_then(|r| r.split_once('=')).or_else(|| row.split_once(':').filter(|(_, r)| r.contains('→')))?;
+    Some(crate::views::unwritten(head.0.trim()))
 }
 
 /// 行が名前 `n` を決めるか（`n=…`、右辺に n の無いもの）

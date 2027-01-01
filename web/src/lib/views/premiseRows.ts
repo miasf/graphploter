@@ -6,9 +6,11 @@
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
+// | @int(x,0,2pi) (sin(nx)^(2))=pi・max(a,b)=a | n∈ℕ・a>b（文字の範囲だけの行。views/letterRanges.ts と core/src/textbook/letter_conditions.rs） |
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
+import { rangeLetters, rangesFor } from './letterRanges.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -58,6 +60,9 @@ const stated = perText((source): readonly string[] | null => {
 /** 行が決める・宣言する名前（a=…・A=…・{vec_a}=…・a, b∈ℝ） */
 const settled = perText((source): readonly string[] => {
   const s = tight(source)
+  // 写像の行 D:V→V, p↦p'
+  const arrow = /^@arrow([A-Za-z])=|^([A-Za-z]):[^=]*→/.exec(s)
+  if (arrow !== null) return [arrow[1] ?? arrow[2]]
   const own = /^(\{vec_[a-z]\}|[A-Za-z]|\{?(?:[a-z]{2,7})\}?)=([^=]+)$/.exec(s)
   if (own !== null && !mentions(own[2], own[1])) return [own[1].startsWith('{vec_') ? own[1] : own[1].replace(/[{}]/g, '')]
   const declared = /^([^∈@⦃(]+)∈/.exec(s)
@@ -78,10 +83,17 @@ export const isOpenClaim = (rows: (string | null)[], at: number, values: Readonl
 }
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null || rangeLetters(source) !== null)
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const ranges = rangesFor(rows, at, values)
+  const out = equationRowsFor(rows, at, values)
+  return ranges.every((k) => out.includes(k)) ? out : [...new Set([...out, ...ranges])].sort((a, b) => a - b)
+}
+
+/** 前提の行のうち、文字の範囲だけの行（letterRanges.ts）でないもの */
+function equationRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠∣⟂]/.test(own)) return []
   let text = tight(own)

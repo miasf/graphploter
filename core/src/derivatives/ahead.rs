@@ -9,10 +9,10 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::unknown::read, super::kept::read];
+const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::textbook::letter_conditions::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::unknown::read, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
-const FIRST: &[Step] = &[super::strict::read];
+const FIRST: &[Step] = &[super::strict::read, crate::textbook::beta_letter::read];
 
 /// 読んだ行の文・注・使った名前
 type Told = (String, Vec<String>, Vec<String>);
@@ -33,6 +33,9 @@ pub(super) fn tell(row: &str, names: Vec<String>) {
 
 /// 読む行を書き換える。一覧の行 `src` が変わったときだけ、その文を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
+    if let Some(own) = rows.first() {
+        crate::textbook::letter_conditions::note(src, own);
+    }
     TOLD.with(|t| t.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
     if let Some(read) = super::functional::plain_heads(src, rows) {
         return Ok(Some(read));

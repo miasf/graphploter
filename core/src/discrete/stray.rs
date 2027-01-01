@@ -40,7 +40,11 @@ pub(super) fn both(l: C, r: C) -> String {
 }
 
 /// 数を入れた両辺が違うか（数値の積分などを通った値は、その誤差より十分に大きく違うときだけ）
+/// 積分の誤差が目標に届かなかった値もあるので、書き出すと同じ字になる差は、違いと言わない（「左辺 2.921195・右辺 2.921195」の反例を出さない）
 pub(super) fn differ(l: (C, bool), r: (C, bool)) -> bool {
+    if (l.0 - r.0).norm() < 1e-6 * l.0.norm().max(r.0.norm()) && shown(l.0.re) == shown(r.0.re) && shown(l.0.im) == shown(r.0.im) {
+        return false;
+    }
     (l.0 - r.0).norm() > if l.1 || r.1 { 1e-4 } else { 1e-8 } * l.0.norm().max(r.0.norm()).max(1.0)
 }
 
@@ -144,6 +148,9 @@ pub(super) fn find(sides: [&Expr; 2], free: &[String], whole: &[String], params:
         for (k, n) in free.iter().enumerate() {
             let v = whole.iter().position(|w| w == n).map_or(0.7 + 0.6 * k as f64, |i| at[i] as f64);
             p.insert(n.clone(), num_complex::Complex64::new(v, 0.0));
+        }
+        if !crate::textbook::letter_conditions::allows(&p) {
+            continue;
         }
         let (Some(l), Some(r)) = (value(sides[0], &p), value(sides[1], &p)) else {
             // 値の無い番号でなく、時間のかかる積分を途中でやめた番号

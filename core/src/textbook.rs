@@ -212,6 +212,8 @@ pub(crate) mod samples;
 pub(crate) mod set_sizes;
 pub(crate) mod angle_equations;
 pub(crate) mod above;
+pub(crate) mod letter_conditions;
+pub(crate) mod beta_letter;
 mod sequences;
 mod set_statements;
 pub(crate) mod terms;

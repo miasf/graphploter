@@ -122,7 +122,12 @@ fn atom(t: &Term, style: &Style) -> (String, Kind) {
             (format!("\\zeta({n})"), k("zeta", n.to_f64().value()))
         }
         Term::Mul(v) => {
-            let mut parts: Vec<(String, Kind)> = v.iter().map(|f| atom(f, style)).collect();
+            // 和の因子は括弧に入れる: \left(1-q\right)\left(1+\sqrt{2}\right)
+            let factor = |f: &Term| match f {
+                Term::Add(_) => (format!("\\left({}\\right)", atom(f, style).0), k("other", 0.0)),
+                _ => atom(f, style),
+            };
+            let mut parts: Vec<(String, Kind)> = v.iter().map(factor).collect();
             parts.sort_by(|a, b| cmp_kind(&a.1, &b.1));
             // 種類は、いちばん後ろの種類のもの（同じなら最初）
             let mut best = parts[0].1;
