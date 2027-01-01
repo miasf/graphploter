@@ -48,18 +48,23 @@ pub(crate) fn row(row: &Row) -> Option<Shaped> {
         return None;
     }
     let report = crate::exact::solve::equation_report(s, row.params, crate::exact::DEFAULT_WORK / 5)?;
-    let Outcome::Found(crate::exact::term::Term::List(points)) = &report.outcome else { return None };
     let name = crate::expand::screen_name(&x);
+    let answer = listed(&report, &name)?;
+    crate::views::note_sliders(s, row.params);
+    Some(Shaped::Scene(Scene::new(format!("{name} の方程式（図の座標ではない文字）。{answer}"))))
+}
+
+/// 方程式の解 `report` の文: 「実数の解は 2 個: t = -1、2」
+pub(crate) fn listed(report: &crate::exact::Report, name: &str) -> Option<String> {
+    let Outcome::Found(crate::exact::term::Term::List(points)) = &report.outcome else { return None };
     let values: Vec<f64> = points.iter().map(|p| crate::exact::ball::value(p, 64).ok().map(|v| v.to_f64().0)).collect::<Option<_>>()?;
     let list = values.iter().take(LISTED).map(|v| super::shown(*v)).collect::<Vec<_>>().join("、");
-    let answer = if values.is_empty() {
+    Some(if values.is_empty() {
         // 一般解・区間・解なしは、厳密な答えの行が言う
         if report.latex.contains("実数の解はありません") { "実数の解はありません".to_string() } else { "解は下の厳密な答えに".to_string() }
     } else if values.len() > LISTED {
         format!("実数の解は {} 個: {list}、…", values.len())
     } else {
         format!("実数の解は {} 個: {name} = {list}", values.len())
-    };
-    crate::views::note_sliders(s, row.params);
-    Some(Shaped::Scene(Scene::new(format!("{name} の方程式（図の座標ではない文字）。{answer}"))))
+    })
 }

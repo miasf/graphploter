@@ -2,7 +2,7 @@
 //!
 //! 条件の下では、余りはちょうど $r$、商はちょうど $q$（割り算の原理）なので、主張の中の $n\bmod d$・$\lfloor n/d\rfloor$ を $r$・$q$ に替え、
 //! 残りが $q,d,r$ の同じ式なら真、整数の小さい値で違えば偽と反例。文字は全部、整数と読む。
-//! 範囲は $0\le r<d$ の 1 行か、$0\le r$ と $r<d$ の 2 行。ほかに、文字についての条件の行があれば読まない
+//! 範囲は $0\le r<d$ の 1 行か、$0\le r$ と $r<d$ の 2 行。ほかに、文字についての条件の行があれば、真のときだけ答える（反例がその条件を満たすとは限らない）
 
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
@@ -17,6 +17,8 @@ struct Division {
     q: String,
     r: String,
     rows: usize,
+    /// ほかの条件の行があるか
+    more: bool,
 }
 
 fn var(e: &Expr) -> Option<&str> {
@@ -72,7 +74,7 @@ fn division(t: &str, sheet: &Sheet) -> Option<Division> {
         if (1..4).any(|k| names[..k].contains(&names[k])) || names.iter().any(|x| sheet.params.contains_key(*x)) {
             return None;
         }
-        let (mut low, mut d, mut rows) = (false, None, 1);
+        let (mut low, mut d, mut rows, mut more) = (false, None, 1, false);
         for other in above.iter().filter(|o| *o != l) {
             if !crate::generic::Scan::new(other)?.names().iter().any(|x| names.contains(&x)) {
                 continue;
@@ -81,14 +83,17 @@ fn division(t: &str, sheet: &Sheet) -> Option<Division> {
             if other.split_once('∈').is_some_and(|(_, set)| set.trim() == "ℤ") {
                 continue;
             }
-            let (l, h) = range(other, &r)?;
+            let Some((l, h)) = range(other, &r) else {
+                more = true;
+                continue;
+            };
             low |= l;
             d = d.or(h);
             rows += 1;
         }
         let d = d.filter(|d| low && (*d == a || *d == b))?;
         let q = if d == a { b } else { a };
-        Some(Division { n, d, q, r, rows })
+        Some(Division { n, d, q, r, rows, more })
     })
 }
 
@@ -137,6 +142,8 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let free: Vec<String> = of.iter().map(|n| n.to_string()).collect();
     let kind = if l == r || crate::discrete::letters::proved(&l, &r, &free, &free, &Params::new()) {
         format!("成り立つ（真）。{} を {} で割った余りは {}、商は {} です（余りが 0 以上で割る数より小さい割り方は 1 通り）", shown(&x.n), shown(&x.d), shown(&x.r), shown(&x.q))
+    } else if x.more {
+        return None;
     } else {
         let points = (1..7_i32).flat_map(|d| (-2..4_i32).flat_map(move |q| (0..d).map(move |r| (q, d, r))));
         let at = points.into_iter().find(|(q, d, r0)| {

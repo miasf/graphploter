@@ -230,3 +230,6 @@
 偽	m,n∈ℤ ; mod((m)-(n),4)=0 ; mod((m)-(n),12)=0
 真	{vec_u} *( {vec_v} × {vec_w} )= {vec_w} *( {vec_u} × {vec_v} )
 偽	{vec_u} *( {vec_v} × {vec_w} )= {vec_u} *( {vec_w} × {vec_v} )
+# 間に、割り算のほかの主張の行がある
+真	n=qd+r ; 0<=r<d ; mod(n,d)=r ; floor(((n)/(d)))=q
+真	n=qd+r ; 0<=r<d ; floor(((n)/(d)))=q ; n-d floor(((n)/(d)))=r
