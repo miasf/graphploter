@@ -206,10 +206,17 @@ fn maybe(line: &str) -> bool {
 
 /// 条件を調べる間、ほかの行を定義として入れて `f` を呼ぶ。`rows` は一緒に読む文（文の定義の展開などを通す）
 fn with_sheet<T>(others: &str, rows: &mut [String], params: &Params, f: impl FnOnce(&[String]) -> T) -> Result<T, String> {
+    let typed = rows.to_vec();
     let before = FRAGMENT.replace(true);
     let opened = crate::generic::install(others, rows, params);
     FRAGMENT.set(before);
     let _d = opened?;
+    // 条件 ‖P−A‖=‖P−B‖ は、真偽を答える行ではない
+    for (row, old) in rows.iter_mut().zip(typed) {
+        if crate::derivatives::answered(row).is_some() {
+            *row = old;
+        }
+    }
     Ok(f(rows))
 }
 

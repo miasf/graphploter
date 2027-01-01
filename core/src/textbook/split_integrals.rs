@@ -364,9 +364,13 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
     // 行の頭の ∀ は、そのまま前に残す
     let mut heads = 0;
-    while let Some(rest) = t[heads..].trim_start().strip_prefix("@forall") {
+    while let Some(rest) = t[heads..].trim_start().strip_prefix("@forall").filter(|r| r.starts_with('(')) {
         let Some(end) = matching(rest) else { return Ok(None) };
         heads = t.len() - rest.len() + end + 1;
+        // 閉じる括弧の種類が違う、書きかけの行
+        if !t.is_char_boundary(heads) {
+            return Ok(None);
+        }
     }
     if heads > 0 {
         let (head, body) = t.split_at(heads);
@@ -542,9 +546,9 @@ fn level(s: &str, line: &str, sheet: &Sheet) -> Option<String> {
         // 行の頭の ∀
         let mut out = String::new();
         let mut rest = line;
-        while let Some(t) = rest.trim_start().strip_prefix("@forall") {
+        while let Some(t) = rest.trim_start().strip_prefix("@forall").filter(|r| r.starts_with('(')) {
             let end = matching(t)?;
-            out += &format!("@forall{} ", &t[..=end]);
+            out += &format!("@forall{} ", t.get(..=end)?);
             rest = &t[end + 1..];
         }
         Some(out)

@@ -796,7 +796,34 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // ζ(s)=… の行は、組み込みの名前の定義に見えるので、定義に入れない
     let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != line.trim()).cloned().collect();
     let sheet = &Sheet::new(sheet.params, &others, &[]);
-    Ok(crate::derivatives::with_definitions(sheet, || decided(t, sheet, notes)))
+    // 微分形式 L_X(x dy)・方向微分 DJ(p)[h]・汎関数 DN(u) は、ここの L・D ではない
+    if t.contains("@gauss(") || differential(t) || sheet.lines.iter().any(|l| differential(l)) {
+        return Ok(None);
+    }
+    Ok(crate::derivatives::with_definitions(sheet, || {
+        let answer = decided(t, sheet, notes)?;
+        // 積分・級数だけの行は、いつもの判定が「a > 0 のとき成り立つ（真）」と言えれば、そちらを
+        let mine = crate::derivatives::answered(&answer).is_some_and(|a| a.kind.contains("（真）"));
+        let agrees = |k: String| k.contains(if mine { "（真）" } else { "（偽）" });
+        let letters_kept = || {
+            crate::expand::isolated(|| {
+                crate::limits_state::row::settle(t, sheet.params, Err("収束を確かめられません".into())).ok()?;
+                crate::expand::kind_label()
+            })
+        };
+        let plain = !SPECIAL.iter().any(|w| t.contains(w)) && sheet.lines.iter().all(|l| !l.contains('=')) && (super::inner_products::plain_kind(t, sheet).is_some_and(agrees) || t.matches("@int(").count() == 1 && letters_kept().is_some_and(agrees));
+        (!plain).then_some(answer)
+    }))
+}
+
+/// 微分形式の行 $x\,dy$・$ds^2=dr^2+\dots$ か（積分の $dx$ は、もう `@int` に入っている）
+pub(crate) fn differential(t: &str) -> bool {
+    let c: Vec<char> = t.chars().collect();
+    (0..c.len()).any(|k| {
+        let free = k == 0 || !c[k - 1].is_alphanumeric() && !matches!(c[k - 1], '{' | '_' | '@');
+        let end = |j: usize| c.get(j).is_none_or(|n| !n.is_alphanumeric() && *n != '}');
+        free && c[k] == 'd' && (c.get(k + 1).is_some_and(|n| matches!(n, 'x' | 'y' | 'z' | 'r' | 's' | 't' | 'u' | 'v')) && end(k + 2) || c[k + 1..].iter().collect::<String>().starts_with(" theta"))
+    })
 }
 
 /// 値だけを決めた行 `n=3` の文字か
@@ -914,6 +941,16 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if ["J", "P", "H", "T", "U", "L", "K", "E", "B"].iter().any(|n| t.contains(n) && sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| h.contains(&format!("({n}"))))) {
         return None;
     }
+    // P_n(x)=x^n の行のある P_2 は、その行の P
+    if ["J", "P", "H", "T", "U", "L"].iter().any(|n| t.contains(&format!("{n}_")) && others.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| h.trim_start().starts_with(&format!("{n}_")) || h.trim_start().starts_with(&format!("{n}("))))) {
+        return None;
+    }
+    // 汎関数 J(p)=∫p(t)dt の p は関数なので、J(pq) の積は数の積ではない
+    if others.iter().filter_map(|l| Some((crate::parser::definition_head(l)?, l.split_once('=')?.1))).any(|((_, args), r)| {
+        crate::generic::Scan::new(r).is_some_and(|s| args.iter().any(|a| s.uses(a).any(|k| s.tok(k + 1) == Some(&crate::parser::Tok::LParen))))
+    }) {
+        return None;
+    }
     let (l, r) = (parsed(left)?, parsed(right)?);
     let rules = Rules { sheet: &borrowed, kept: RefCell::default(), special: false.into(), summed: false.into(), used: RefCell::default(), signs: RefCell::default() };
     let (mut a, mut b) = (rules.normal(&l)?, rules.normal(&r)?);
@@ -972,6 +1009,12 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if !free.is_empty() && [&l, &r].iter().any(|e| letters(e).iter().all(|n| bound(e, n))) && !t.contains("@int(") && !t.contains("@sum(") {
         return None;
     }
+    // P_n(x)=x^n は、その P を決める行。文字の無い ∫…=0 は、数の値で答える今までの道で
+    let head: String = left.chars().filter(|c| !c.is_whitespace()).collect();
+    let index = ["J", "P", "H", "T", "U", "L"].iter().any(|n| ["x", "t", "z"].iter().any(|x| head == format!("{n}_(n)({x})")));
+    if index || free.is_empty() && others.is_empty() && !SPECIAL.iter().any(|w| t.contains(w)) {
+        return None;
+    }
     let (p, q) = (rules.restored(&a), rules.restored(&b));
     let mut off = Vec::new();
     for k in 0..6 {
@@ -985,7 +1028,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     let number = crate::critical::num_text;
-    told(format!("{}（偽）。反例: 両辺を特殊関数の値に直すと、左辺 {}・右辺 {} になる所があります", if shown.is_empty() { "成り立たない" } else { "一般には成り立たない" }, number(u.re), number(v.re)))
+    told(format!("{}（偽）。反例: 両辺を特殊関数の値に直すと、左辺 {}・右辺 {} になる所があります", if shown.is_empty() || !others.is_empty() { "成り立たない" } else { "一般には成り立たない" }, number(u.re), number(v.re)))
 }
 
 /// 式の中で束縛された文字か

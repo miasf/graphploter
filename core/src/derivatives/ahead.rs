@@ -13,7 +13,9 @@ type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const BEFORE: &[Step] = &[super::transforms::read, super::distributions::read, crate::textbook::split_integrals::defined_norm, crate::textbook::special_rules::read, crate::textbook::function_norms::read, crate::textbook::inner_products::read, crate::textbook::any_sets::read, crate::textbook::any_integrals::read, crate::textbook::split_integrals::lengths, crate::textbook::split_integrals::unequal, crate::textbook::split_integrals::ranged, crate::textbook::function_norms::weighted, crate::textbook::split_integrals::members, crate::textbook::split_integrals::sequence_norm, crate::textbook::split_integrals::read];
 /// 決めていない群・環・整数の文字・番号の主張の段。条件で決める定義 `d=g(a,b):⇔d∣a∧…` には掛けない
 const CLAIMS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::element_orders::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read];
-const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::chance::data, crate::textbook::dimension_rows::read, crate::textbook::orthogonal_forms::read, crate::textbook::vector_heads::read, crate::textbook::matrix_rules::read, crate::textbook::vector_rules::read, super::any_order::read, crate::limits_state::convergence_words::read, super::formal_series::read, crate::textbook::sequence_laws::read, crate::textbook::function_laws::read, crate::complex_given::functions::read, crate::complex_given::operators::read_row, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::views::any_letters::worded, crate::textbook::characteristic::read, crate::textbook::first_order::read, crate::textbook::family_laws::read, crate::textbook::omitted_all::read, crate::textbook::listed_equalities::read, crate::textbook::closures::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::mean_values::read];
+const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::chance::data, crate::textbook::dimension_rows::read, crate::textbook::orthogonal_forms::read, crate::textbook::vector_heads::read, crate::textbook::matrix_rules::read, crate::textbook::vector_rules::read, super::any_order::read, crate::limits_state::convergence_words::read, super::formal_series::read, crate::textbook::sequence_laws::read, crate::textbook::function_laws::read, crate::complex_given::functions::read, crate::complex_given::operators::read_row, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::views::any_letters::worded, crate::textbook::characteristic::read, crate::textbook::first_order::read, crate::textbook::family_laws::read, crate::textbook::omitted_all::read, crate::textbook::listed_equalities::read, crate::textbook::closures::read, crate::textbook::above::read];
+/// 微分の段の初めから後（数を入れて調べる `above` などの遅い段は入れない）
+const LATER: &[Step] = &[crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::mean_values::read];
 
 /// $e^{-x^2/4kt}$・$V_0e^{-t/RC}$ の $/4kt$ を、決まりどおり $\frac{x^2}4\cdot kt$ と読むと解でなく、分母の全部 $\frac{x^2}{4kt}$ と読めば解になるときは、後の読みで答える
 fn slashed(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -56,6 +58,22 @@ fn slashed(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     notes.extend(more);
     notes.push("上の行の / の後ろに並べた文字は、全部が分母と読みました（x²/4kt は x²/(4kt)）。分数で書けば、読み方が 1 つに決まります".into());
     Ok(Some(t))
+}
+
+/// [`BEFORE`] のうち、[`LATER`] の答えと比べる段の番号: 超関数と特殊関数（ほかの新しい段の行は、後の段が読まない）。
+/// [`LATER`] が「真」と答えられる行は、そちらの答え（範囲の条件や定義の名前が付く）を使う
+const DISTRIBUTIONS: usize = 1;
+const SPECIAL: usize = 3;
+
+/// 後の段 `rest` の答えを使うか: 新しい答え `new` と食い違わない「真」・「偽」
+fn kept(new: &str, rest: &[Step], row: &str, sheet: &Sheet) -> bool {
+    let Some(mine) = super::answered(new) else { return false };
+    super::USED.with(|u| {
+        let used = u.take();
+        let old = rest.iter().find_map(|s| s(row, sheet, &mut Vec::new()).ok().flatten()).and_then(|t| super::answered(&t));
+        u.replace(used);
+        old.is_some_and(|o| o.kind.contains("（真）") || o.kind.contains("（偽）") && !mine.kind.contains("（真）"))
+    })
 }
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
@@ -168,10 +186,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
         let defines = function_head(&row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
-        for step in BEFORE.iter().chain(CLAIMS.iter().filter(|_| !defines)).chain(STEPS) {
+        for (at, step) in BEFORE.iter().chain(CLAIMS.iter().filter(|_| !defines)).chain(STEPS).chain(LATER).enumerate() {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let Some(new) = crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut notes))? else { continue };
+            if [DISTRIBUTIONS, SPECIAL].contains(&at) && crate::textbook::letter_rows::aside(|| kept(&new, LATER, &row, &sheet)) {
+                continue;
+            }
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
             rows[k] = new;

@@ -1177,6 +1177,11 @@ fn unfolded(t: &str, sheet: &Sheet) -> Option<String> {
         let (name, args) = crate::parser::definition_head(l)?;
         (name == n.0 && args.len() == 1).then(|| Some((args[0].clone(), l.split_once('=')?.1.trim().to_string()))).flatten()
     })?;
+    // \hat f(x) の x が積分の文字と同じなら、混ざるので読まない
+    let bound = rule.1.split_once("@int(")?.1.split_once(',')?.0.trim();
+    if Scan::new(&place).is_none_or(|s| s.names().iter().any(|n| n == bound.trim_matches(['{', '}']))) {
+        return None;
+    }
     // f(x) を式に
     let s = Scan::new(&rule.1)?;
     let k = s.uses(n.0).next()?;

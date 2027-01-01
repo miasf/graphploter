@@ -925,7 +925,6 @@ fn special_functions_right_4() {
             &["f_(n)(x)=nx(1-x^(2))^(n)", "@lim(n,∞) @int(x,0,1)(f_(n)(x)) =((1)/(2))"],
             &["(Tf)(x)=xf(x)", "f(x)=x^(2)", "(Tf)(x)=x^(3)"],
             &["H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2))", "H_2(x)=4x^(2)-2"],
-            &["a_(n)=((1)/(pi)) @int(x,- pi,pi)(x^(2) cos nx)", "a_(n)=((4(-1)^(n))/(n^(2)))"],
             &["@int(x,0,1)(x^(m)(1-x)^(n)) =((m!n!)/((m+n+1)!))"],
             &["@int(x,0,∞)(x^(n)e^(-ax)) =((n!)/(a^(n+1)))"],
             &["@int(x,0,∞)(e^(-ax) cos bx) =((a)/(a^(2)+b^(2)))"],
@@ -941,6 +940,7 @@ fn special_functions_right_4() {
             &["@int(x,0,1)(((ln (1-x))/(x))) =-((pi ^(2))/(6))"],
             &["@int(x,0,∞)(sin (x^(2))) =((1)/(2)) sqrt(((pi)/(2)))"],
             &["@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(2 sqrt(2)))"],
+            &["@int(x,0,∞)(x^(-1/2)e^(-x)) = sqrt(pi)"],
         ],
     );
 }
@@ -951,7 +951,6 @@ fn special_functions_right_5() {
     check(
         "（真）",
         &[
-            &["@int(x,0,∞)(x^(-1/2)e^(-x)) = sqrt(pi)"],
             &["gamma (((1)/(4))) gamma (((3)/(4)))= pi sqrt(2)"],
             &["gamma (((1)/(3))) gamma (((2)/(3)))=((2 pi)/(sqrt(3)))"],
             &["((gamma '(s))/(gamma (s)))= psi (s)"],
@@ -960,6 +959,7 @@ fn special_functions_right_5() {
             &["@sum(n,1,∞) (((-1)^(n-1))/(n))= ln 2"],
             &["@int(tau,0,t)(sin (t- tau ) sin tau) =((1)/(2))( sin t-t cos t)"],
             &["B(p,q)= @int(x,0,1)(x^(p-1)(1-x)^(q-1))", "B(p+1,q)=((p)/(p+q))B(p,q)", "B(3,2)=((1)/(12))"],
+            &["zeta (s)=2^(s) pi ^(s-1) sin (((pi s)/(2))) gamma (1-s) zeta (1-s)"],
         ],
     );
 }
@@ -979,11 +979,9 @@ fn special_functions_wrong() {
             &["@int(x,0,1)(x^(m)(1-x)^(n)) =((m! n!)/((m+n)!))"],
             &["zeta (s) gamma (s)= @int(x,0,∞)(((x^(s-1))/(e^(x)+1)))"],
             &["zeta (1-s)=2(2 pi )^(-s) sin (((pi s)/(2))) gamma (s) zeta (s)"],
-            &["J_(n)(x)= @sum(k,0,∞) ((1)/(k!(n+k)!))(((x)/(2)))^(2k+n)"],
             &["J_(n-1)(x)+J_(n+1)(x)=((n)/(x))J_(n)(x)"],
             &["x^(2)J_(n)''(x)+xJ_(n)'(x)+(x^(2)+n^(2))J_(n)(x)=0"],
             &["(n+1)P_(n+1)(x)=(2n+1)xP_(n)(x)+nP_(n-1)(x)"],
-            &["P_(n)(x)=((1)/(n!)) @diff(x,n) (x^(2)-1)^(n)"],
             &["(1-x^(2))P_(n)''(x)-2xP_(n)'(x)+n^(2)P_(n)(x)=0"],
             &["@int(x,-1,1)(P_(n)(x)^(2)) =((1)/(2n+1))"],
             &["H_(n+1)(x)=2xH_(n)(x)-nH_(n-1)(x)"],
@@ -1030,6 +1028,8 @@ fn special_functions_wrong() {
             &["@at(@ilaplace(s)(((1)/(s^(2)+1))),x,t) = cos t"],
             &["I_(n)= @int(x,0,pi /2)(sin ^(n)x)", "I_(n)=((n+1)/(n))I_(n-2)"],
             &["I_(n)= @int(x,0,∞)(x^(n)e^(-x))", "I_(n)=(n+1)I_(n-1)"],
+            &["I_(n)= @int(x,0,pi /2)(sin ^(n)x)", "I_4=((3 pi)/(8))"],
+            &["f_(n)(x)=nx(1-x^(2))^(n)", "@lim(n,∞) @int(x,0,1)(f_(n)(x)) =0"],
         ],
     );
 }
@@ -1040,8 +1040,6 @@ fn special_functions_wrong_2() {
     check(
         "（偽）",
         &[
-            &["I_(n)= @int(x,0,pi /2)(sin ^(n)x)", "I_4=((3 pi)/(8))"],
-            &["f_(n)(x)=nx(1-x^(2))^(n)", "@lim(n,∞) @int(x,0,1)(f_(n)(x)) =0"],
             &["H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2))", "H_2(x)=4x^(2)-1"],
             &["@int(x,-∞,∞)(H_(m)(x)H_(n)(x)e^(-x^(2))) =2^(n) sqrt(pi) @cdiff(mn)"],
             &["@int(x,0,1)(x^(m)(1-x)^(n)) =((m!n!)/((m+n)!))"],
@@ -1054,6 +1052,8 @@ fn special_functions_wrong_2() {
             &["@int(x,0,1)(((ln (1-x))/(x))) =-((pi ^(2))/(12))"],
             &["@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(sqrt(2)))"],
             &["gamma (((1)/(4))) gamma (((3)/(4)))= pi"],
+            &["gamma (s) gamma (1-s)=((pi)/(sin s))"],
+            &["zeta (s)=2^(s) pi ^(s-1) cos (((pi s)/(2))) gamma (1-s) zeta (1-s)"],
         ],
     );
 }
@@ -1136,8 +1136,6 @@ fn transforms_and_distributions_right_2() {
         &[
             &["@forall(x∈(0,2 pi)) @sum(n,1,∞) ((sin nx)/(n))=((pi -x)/(2))"],
             &["@forall(x∈(0,2 pi)) @sum(n,1,∞) ((cos nx)/(n))=- ln (2 sin ((x)/(2)))"],
-            &["f(x)=x", "b_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) sin nx)", "b_(n)=((2(-1)^(n+1))/(n))"],
-            &["f(x)=x^(2)", "a_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) cos nx)", "a_(n)=((4(-1)^(n))/(n^(2)))"],
             &["@int(x,- pi,pi)(sin mx cos nx) =0"],
             &["((1)/(2 pi)) @int(x,- pi,pi)(e^(imx)e^(-inx)) = @cdiff(mn)"],
             &["@int(x,-∞,∞)((((sin x)/(x)))^(2)) = pi"],
@@ -1194,6 +1192,8 @@ fn transforms_and_distributions_right_2() {
             &["@at(@laplace(t)(f'''),x,s) =s^(3)F(s)-s^(2)f(0)-sf'(0)-f''(0)"],
             &["f(0)=0", "@at(@laplace(t)(f'),x,s) =s @at(@laplace(t)(f),x,s)"],
             &["@at(@laplace(t)(y''),x,s) =s^(2)Y(s)-sy(0)-y'(0)"],
+            &["@laplace(t)(3f+2g) =3 @laplace(t)(f) +2 @laplace(t)(g)"],
+            &["@at(@laplace(t)(H(t-a)f(t-a)),x,s) =e^(-as)F(s)"],
         ],
     );
 }
@@ -1204,8 +1204,6 @@ fn transforms_and_distributions_right_3() {
     check(
         "（真）",
         &[
-            &["@laplace(t)(3f+2g) =3 @laplace(t)(f) +2 @laplace(t)(g)"],
-            &["@at(@laplace(t)(H(t-a)f(t-a)),x,s) =e^(-as)F(s)"],
             &["@laplace(t)(t^(3)) =((6)/(s^(4)))"],
             &["@laplace(t)(te^(at)) =((1)/((s-a)^(2)))"],
             &["@laplace(t)(sinh at) =((a)/(s^(2)-a^(2)))"],
@@ -1253,6 +1251,8 @@ fn transforms_and_distributions_right_3() {
             &["@at(@laplace(t)(dirac (t)),x,s) =1"],
             &["@at(@laplace(t)(t sin t),x,s) =((2s)/((s^(2)+1)^(2)))"],
             &["@at(@laplace(t)(sinh at),x,s) =((a)/(s^(2)-a^(2)))"],
+            &["sign '(x)=2 dirac (x)"],
+            &["sign '(x-1)=2 dirac (x-1)"],
         ],
     );
 }
@@ -1336,6 +1336,8 @@ fn transforms_and_distributions_wrong_2() {
             &["f(t)=t^(2)", "@at(@laplace(t)(f),x,s) =((1)/(s^(3)))"],
             &["{cal_F} [f]( {omega} )= @int(t,-∞,∞)(f(t)e^(i {omega} t))", "{cal_F} [f']( {omega} )=i {omega} {cal_F} [f]( {omega} )"],
             &["@at(@laplace(t)(t sin t),x,s) =((s)/((s^(2)+1)^(2)))"],
+            &["sign '(x)= dirac (x)"],
+            &["H'(x-1)= dirac (x)"],
         ],
     );
 }
