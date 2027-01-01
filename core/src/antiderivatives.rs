@@ -167,7 +167,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if defines {
         all.insert(listed.unwrap_or(all.len()).min(all.len()), &own);
     }
-    let (solved, several) = named::solve(&all, &own, params);
+    let (mut solved, several) = named::solve(&all, &own, params);
+    // f'(x)=2 の行は微分方程式。ほかに f(x+y)=f(x)+f(y) などの行があっても、この行自身から決めた f=2x で確かめない
+    if defines && !own.contains("@int(") && !own.contains('⦃') && !own.starts_with('d') {
+        solved.retain(|s| s.family.line != own);
+    }
     // 値が点・行列の不定積分の、1 点での値: 今までの道は、定数を決めずに値を出す
     if !defines && !several.is_empty() && named::reaches(&own, &others, &several) && (crate::generic::left_name(&own).is_none() || named::is_condition(&own, params)) && names_in(&own).iter().all(|n| crate::equation::coord_index(n).is_none() && !matches!(n.as_str(), "t" | "u" | "v")) {
         let names: Vec<String> = several.iter().map(|n| crate::expand::screen_name(n)).collect();

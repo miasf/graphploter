@@ -23,6 +23,7 @@ import { isMotionRow, motionRowsFor } from './motionRows.ts'
 import { rangeLetters, rangesFor } from './letterRanges.ts'
 import { isStatementPremise, statementRowsFor } from './statementRows.ts'
 import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
+import { conditionRowsFor as schoolRowsFor, mayCondition } from './conditionRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -107,6 +108,7 @@ const FIELDS: readonly Field[] = [
   { is: isConditionRow, rowsFor: conditionRowsFor },
   { is: (source) => source !== null && rangeLetters(source) !== null, rowsFor: rangesFor },
   { is: isStatementPremise, rowsFor: statementRowsFor },
+  { is: (source) => source !== null && mayCondition(source), rowsFor: schoolRowsFor },
   { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
 ]
 
@@ -116,6 +118,13 @@ export const isPremiseRow = (source: string | null) =>
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const near = linkedRowsFor(rows, at, values)
+  const more = conditionRowsFor(rows, at, values).filter((k) => !near.includes(k))
+  return more.length === 0 ? near : [...near, ...more].sort((a, b) => a - b)
+}
+
+/** 確率の前提・四則の等式・ベクトルや行列の条件（高校の式の残りは conditionRows.ts） */
+function linkedRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n')) return []
   return [...new Set([...formulaRowsFor(rows, at, values), ...FIELDS.flatMap((f) => f.rowsFor(rows, at, values))])].sort((a, b) => a - b)

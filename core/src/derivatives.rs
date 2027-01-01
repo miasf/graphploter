@@ -434,7 +434,14 @@ pub(crate) fn under_conditions(own: &str, others: &[&str], params: &crate::eval:
     let lines: Vec<String> = others.iter().map(|l| l.trim().to_string()).collect();
     let rows = [own.to_string()];
     let sheet = Sheet::new(params, &lines, &rows);
-    any_function::conditional(own, &sheet)
+    let found = any_function::conditional(own, &sheet);
+    crate::textbook::function_conditions::firmer(own, &sheet, found)
+}
+
+/// 決めていない関数の微分・積分の公式の段（[`solutions`]・[`any_function`]）だけでの答え
+pub(crate) fn plain_answer(line: &str, sheet: &Sheet) -> Option<String> {
+    let steps = [solutions::read as fn(&str, &Sheet, &mut Vec<String>) -> Read, any_function::read];
+    steps.iter().find_map(|s| s(line, sheet, &mut Vec::new()).ok().flatten())
 }
 
 /// $(\mathbf F\cdot\nabla)\mathbf G$ を `{along}(F,G)` に（無ければ None）

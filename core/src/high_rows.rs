@@ -23,6 +23,7 @@ mod inline;
 mod numbered_curves;
 mod poles;
 mod ranges;
+mod same_sides;
 mod volumes;
 
 type Drawn = Result<Plot, String>;
@@ -49,6 +50,12 @@ pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&
     if old.is_ok() {
         inline::notes().iter().chain(&crate::textbook::quaternion_rows::notes()).for_each(|n| crate::expand::add_note(n));
         asides::note(source, params);
+        for n in [same_sides::identity(source, params), same_sides::again(source, params)].into_iter().flatten() {
+            crate::expand::add_note(&n);
+        }
+    } else if let Some(kind) = asides::verdict(source, params) {
+        // x=(-1)^n π/6+nπ のように、図を描けない条件の入った同値
+        return said(kind);
     }
     if let (Err(e), Some((text, note, dims))) = (&old, inline::alone(source)) {
         return match again(&text) {

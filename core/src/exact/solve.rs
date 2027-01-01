@@ -1213,6 +1213,11 @@ fn log10_to_ln(t: &Term, x: &str) -> Term {
     }
 }
 
+/// 式が文字 x を含むか
+pub(crate) fn mentions(t: &Term, x: &str) -> bool {
+    contains(t, x)
+}
+
 /// 方程式 lhs = rhs を x について解く（確かめ済み）
 pub fn solve(lhs: &Term, rhs: &Term, x: &str, budget: &Budget) -> Result<Solutions, Stop> {
     solve_on(lhs, rhs, x, &[], budget)

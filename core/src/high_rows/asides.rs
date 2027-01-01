@@ -32,7 +32,9 @@ fn asked(text: &str, params: &Params) -> Option<String> {
 /// 使っている座標（スライダーと、ほかの行で決めた名前のほか）
 fn coordinates(s: &Scan, params: &Params) -> Option<Vec<String>> {
     let names = s.names();
-    let free: Vec<String> = names.into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n)).collect();
+    // ∃n∈ℤ の n は、文の中だけの文字
+    let bound = |n: &str| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "exists") && matches!(s.tok(k + 2), Some(Tok::Var(v)) if v == n));
+    let free: Vec<String> = names.into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n) && !bound(n)).collect();
     let mut out: Vec<String> = free.iter().filter(|n| matches!(n.as_str(), "x" | "y" | "z")).cloned().collect();
     out.sort();
     (out.len() == free.len() && !out.is_empty()).then_some(out)
@@ -51,7 +53,9 @@ fn outer(source: &str) -> Vec<&str> {
 
 /// ∀ を書かない含意・同値
 fn implication(source: &str, params: &Params) -> Option<String> {
-    if !source.contains(['⇒', '⇔']) || source.contains(['@', '⦃', ';', '∈']) {
+    // 対数の底と、一般解の番号 ∃n∈ℤ は読む
+    let plain = source.replace("@logbase(", "(").replace("@exists(n∈ℤ)", "").replace("@exists(k∈ℤ)", "").replace("@exists(m∈ℤ)", "");
+    if !source.contains(['⇒', '⇔']) || plain.contains(['@', '⦃', ';', '∈']) {
         return None;
     }
     let s = Scan::new(source)?;
@@ -62,7 +66,8 @@ fn implication(source: &str, params: &Params) -> Option<String> {
     }
     let at = coordinates(&s, params)?;
     let heads: String = at.iter().map(|v| format!("@forall({v}∈ℝ) ")).collect();
-    let kind = asked(&format!("{heads}({source})"), params)?;
+    let decided = |k: &String| k.starts_with("成り立つ（真）") || k.starts_with("成り立たない（偽）");
+    let kind = asked(&format!("{heads}({source})"), params).filter(decided).or_else(|| as_sets(source, &at, params))?;
     if kind.starts_with("成り立つ（真）") {
         return Some(format!("どの {} でも成り立つ（真）", at.join(", ")));
     }
@@ -102,6 +107,34 @@ pub(super) fn letters_only(source: &str, params: &Params) -> Option<(String, Str
     let (real, integer) = (said(&|n| !whole(n) && !small(n)), said(&|n| whole(n)));
     let what = [(real, "実数"), (said(&|n| small(n)), "正の数"), (integer, "整数")].into_iter().filter(|(n, _)| !n.is_empty()).map(|(n, k)| format!("どの{k} {n} でも")).collect::<Vec<_>>().join("、");
     Some((format!("{heads}({source})"), format!("∀ が省かれていると読みました（{what}）")))
+}
+
+/// 図を描けない含意・同値の、真偽だけ
+pub(super) fn verdict(source: &str, params: &Params) -> Option<String> {
+    implication(source, params)
+}
+
+/// $\sqrt{x+2}>x\Leftrightarrow-2\le x<2$ のように、両側の解の集合を比べる
+fn as_sets(source: &str, at: &[String], params: &Params) -> Option<String> {
+    let parts = crate::views::set_of_sets::split(source, |c| c == '⇔');
+    let ([x], [a, b]) = (at, parts.as_slice()) else { return None };
+    if x != "x" || source.contains(['⇒', '@']) {
+        return None;
+    }
+    let before = crate::expand::kind_label();
+    let mut out = None;
+    crate::expand::trial(|| {
+        crate::expand::clear_kind();
+        if crate::equation::compile_one(&format!("⦃x∣(x∈ℝ)∧({a})⦄=⦃x∣(x∈ℝ)∧({b})⦄"), params, &crate::equation::Space::standard()).is_ok() {
+            out = crate::expand::kind_label();
+        }
+        None::<()>
+    });
+    match before {
+        Some(k) => crate::expand::set_kind(k),
+        None => crate::expand::clear_kind(),
+    }
+    out.filter(|k| k.starts_with("成り立つ（真）") || k.starts_with("成り立たない（偽）"))
 }
 
 /// 図のある行の答えに、注を足す
