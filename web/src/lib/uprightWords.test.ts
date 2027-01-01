@@ -21,5 +21,5 @@ for (const row of ['\\int_0^1x\\,\\mathrm{d}x', '\\mathrm{P}(1,2)', '17\\ \\math
 for (const row of ['\\underset{z=0}{\\mathrm{Res}}\\frac{1}{z}', '\\underset{z=0}{\\operatorname{Res}}\\frac{1}{z}', '\\mathop{\\mathrm{Res}}\\limits_{z=0}\\frac{1}{z}', '\\mathop{\\mathrm{Res}}_{z=0}\\frac{1}{z}']) check(row, latexToSetText(row), latexToSetText('\\operatorname{Res}_{z=0}\\frac{1}{z}'))
 check('\\underset の極限', latexToSetText('\\underset{x\\to 0}{\\lim}\\frac{\\sin x}{x}'), latexToSetText('\\lim_{x\\to 0}\\frac{\\sin x}{x}'))
 
-if (bad) process.exit(1)
+if (bad) throw new Error(`${bad} 件失敗`)
 console.log('uprightWords: 全部通過')
