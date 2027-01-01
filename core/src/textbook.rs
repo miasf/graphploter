@@ -63,11 +63,15 @@
 //! | [`graph_counts`] | グラフの次数の和 $\sum_{v\in V}\deg(v)=2\lvert E\rvert$ と、頂点・辺・面の数 |
 //! | [`boolean_laws`] | ブール代数の等式 $\overline{A\cdot B}=\overline A+\overline B$ |
 //! | [`matrix_norms`] | 決めていない行列のノルムと条件数 $\|AB\|\le\|A\|\|B\|$ |
+//! | [`extremum_pairs`] | $\max_x(f(x)+g(x))\le\max_xf(x)+\max_xg(x)$・$\max_y\min_xf(x,y)\le\min_x\max_yf(x,y)$ |
+//! | [`logic_equations`] | 命題の記号の等式 $\lnot(a\land b)=\lnot a\lor\lnot b$ と、ビットごとの演算 $5\oplus3=6$ |
+//! | [`log_upper`] | 上端が対数の和 $\sum_{k=0}^{\log_2n}\frac n{2^k}=2n-1$ は $n=2^m$ と置く |
 //! | [`extremum_laws`] | $\operatorname{argmin}_xf(x)=\operatorname{argmax}_x(-f(x))$ と、文字の残る 2 次式の最小を取る点 |
 //! | [`symmetric_terms`] | 条件 $a_{ij}=a_{ji}$ の行の下の、成分の和の等式 |
 //! | [`quadratic_gradients`] | 決めていない行列の 2 次式の勾配 $\nabla_x\|Ax-b\|^2=2A^{\mathsf T}(Ax-b)$ |
 //! | [`log_conditions`] | 条件の中の対数 $n\ge\log_2\frac{b-a}\varepsilon$ は累乗の条件・$\exists C\,\exists n_0\,\forall n\ge n_0\ f\le Cg$ は $f=O(g)$ |
 //! | [`ranged_letters`] | 範囲を後ろか上の行に書いた文字の不等式 $f(\lambda x+(1-\lambda)y)\le\dots\ (0\le\lambda\le1)$ |
+//! | [`index_named_arguments`] | 番号の文字を引数にした関数の族 $P_n(k)=k(k-1)^{n-1}$（[`crate::generic::install`] が先に呼ぶ） |
 //! | [`claim_lists`] | 所属と包含をコンマで並べた $2\in A,\ 4\notin A$（「かつ」の文） |
 //! | [`index_bounds`] | 番号を動く上限・下限の等式 $\sup_{n\in\mathbb N}a_n=1$・$\sup_na_n=1$（集合の形に） |
 //! | [`contracted`] | 範囲を省いた縮約 $\max_kP_kQ_{kj}$・$\bigvee_k(R_{ik}\land S_{kj})$ と、番号 $j$ の残った行 |
@@ -167,11 +171,15 @@ mod listed;
 mod inclusions;
 pub(crate) mod information;
 pub(crate) mod open_letters;
+pub(crate) mod index_named_arguments;
 pub(crate) mod ranged_letters;
 pub(crate) mod log_conditions;
 pub(crate) mod quadratic_gradients;
 pub(crate) mod symmetric_terms;
 pub(crate) mod extremum_laws;
+pub(crate) mod extremum_pairs;
+pub(crate) mod log_upper;
+pub(crate) mod logic_equations;
 pub(crate) mod matrix_norms;
 pub(crate) mod boolean_laws;
 pub(crate) mod graph_counts;

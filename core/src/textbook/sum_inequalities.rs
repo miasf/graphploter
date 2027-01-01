@@ -32,6 +32,15 @@ fn sum(e: &Expr) -> Option<(&str, &str, &Expr)> {
     }
 }
 
+/// $\prod_{i=1}^nb$ の番号・端・中身
+fn prod(e: &Expr) -> Option<(&str, &str, &Expr)> {
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    match (op.as_str(), args.as_slice()) {
+        ("prod", [Expr::Num(lo), Expr::Var(n)]) if *lo == 1.0 => Some((var, n, body)),
+        _ => None,
+    }
+}
+
 fn each(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     let held = std::cell::RefCell::new(f);
     let _ = e.rewrite(&|x| {
@@ -43,7 +52,7 @@ fn each(e: &Expr, f: &mut dyn FnMut(&Expr)) {
 /// 式の中の、データの文字と個数の文字
 fn found(e: &Expr, names: &mut BTreeSet<String>, counts: &mut BTreeSet<String>) {
     each(e, &mut |x| {
-        let Some((i, n, body)) = sum(x) else { return };
+        let Some((i, n, body)) = sum(x).or_else(|| prod(x)) else { return };
         counts.insert(n.to_string());
         each(body, &mut |y| {
             if let Expr::Index { name, index } = y {
@@ -67,6 +76,9 @@ fn value(e: &Expr, at: &Data, open: &[(&str, usize)], count: &str) -> Option<f64
     if let Some((i, _, body)) = sum(e) {
         return (0..at.n).map(|k| value(body, at, &open.iter().copied().chain([(i, k)]).collect::<Vec<_>>(), count)).sum();
     }
+    if let Some((i, _, body)) = prod(e) {
+        return (0..at.n).map(|k| value(body, at, &open.iter().copied().chain([(i, k)]).collect::<Vec<_>>(), count)).product();
+    }
     Some(match e {
         Expr::Num(v) => *v,
         Expr::Const(Constant::E) => std::f64::consts::E,
@@ -87,6 +99,12 @@ fn value(e: &Expr, at: &Data, open: &[(&str, usize)], count: &str) -> Option<f64
                 BinOp::Div => a / b,
                 BinOp::Pow => a.powf(b),
             }
+        }
+        // $\sqrt[n]{\prod x_i}$
+        Expr::Call(Func::Surd, v) => {
+            let [a, k] = v.as_slice() else { return None };
+            let (a, k) = (go(a)?, go(k)?);
+            (a >= 0.0).then(|| a.powf(1.0 / k))?
         }
         Expr::Call(f, v) => {
             let [a] = v.as_slice() else { return None };
@@ -266,6 +284,28 @@ impl Page<'_> {
         let convex = phi.convex(positive)?;
         let expect = natural(&expect);
         same(&other, &expect, self.sheet).then_some(convex)
+    }
+
+    /// 相乗平均 $\prod x_i^{w_i}$・$\sqrt[n]{\prod x_i}$ が、同じ重みの相加平均の小さい側にあるか
+    fn geometric(&self, small: &Expr, big: &Expr) -> bool {
+        let root = bin(BinOp::Div, Expr::Num(1.0), Expr::Var(self.count.clone()));
+        let (body, outer) = match small {
+            Expr::Call(Func::Surd, v) => match v.as_slice() {
+                [p, k] if *k == Expr::Var(self.count.clone()) => (p, Some(root)),
+                _ => return false,
+            },
+            Expr::Bin(BinOp::Pow, p, k) if prod(p).is_some() => (&**p, Some((**k).clone())),
+            e => (e, None),
+        };
+        let (Some((_, n, item)), Some(m)) = (prod(body), self.mean(big)) else { return false };
+        // 平均する数は、正のデータか、どれでも（根号・累乗のある相乗平均の文字は正と読む）
+        let item = flat(item);
+        let (base, power) = match (&item, outer) {
+            (x, Some(k)) => (x.clone(), k),
+            (Expr::Bin(BinOp::Pow, x, w), None) => ((**x).clone(), (**w).clone()),
+            _ => return false,
+        };
+        n == self.count && matches!(base, Expr::Var(_)) && same(&base, &m.item, self.sheet) && same(&power, &m.weight, self.sheet)
     }
 
     /// 差を $\sum p_i\log M_i$ の形に。文字ごとの次数（個数の文字も）と p
@@ -461,7 +501,7 @@ fn means(e: &Expr, names: &BTreeSet<String>, count: &str) -> Expr {
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    if !t.contains("@sum(") || t.contains(['⦃', '⟦', '[', ';', '⇒', '⇔', '∧', '∨', '…']) || t.contains("@forall") || t.contains("@exists") {
+    if !t.contains("@sum(") && !t.contains("@prod(") || t.contains(['⦃', '⟦', '[', ';', '⇒', '⇔', '∧', '∨', '…']) || t.contains("@forall") || t.contains("@exists") {
         return None;
     }
     let (argument, rest) = match ["{argmin}_(", "{argmax}_("].into_iter().find(|h| t.starts_with(h)) {
@@ -658,7 +698,8 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 不等式
     let (small, big) = if matches!(sign, '≤' | '<') { (&l, &r) } else { (&r, &l) };
     let strict = matches!(sign, '<' | '>');
-    let curved = has_log(&l) || has_log(&r) || Curve::outer(&l).is_some() || Curve::outer(&r).is_some();
+    let multiplied = { let mut hit = false; each(&bin(BinOp::Add, l.clone(), r.clone()), &mut |x| hit |= prod(x).is_some()); hit };
+    let curved = multiplied || has_log(&l) || has_log(&r) || Curve::outer(&l).is_some() || Curve::outer(&r).is_some();
     if !curved {
         return None;
     }
@@ -666,6 +707,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let held: BTreeSet<&String> = names.iter().filter(|n| page.positive.contains(*n) || page.unit.contains(*n)).collect();
     let rule = page.gibbs(big, small).map(str::to_string).or_else(|| {
         let why = |convex: bool| format!("イェンセンの不等式。関数が{}に凸です", if convex { "下" } else { "上" });
+        if page.geometric(small, big) {
+            return Some("相加平均と相乗平均の不等式（log が上に凸）。データは正の数です".into());
+        }
         page.jensen(small, big).filter(|c| *c).or_else(|| page.jensen(big, small).filter(|c| !*c)).map(why)
     });
     if let (Some(why), false) = (&rule, strict) {
@@ -676,7 +720,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     if !unread {
         for x in &all {
-            if x.values.iter().any(|(n, v)| held.contains(n) && v.iter().any(|v| *v < 0.0)) {
+            if x.values.iter().any(|(n, v)| (multiplied || held.contains(n)) && v.iter().any(|v| *v < 0.0)) {
                 continue;
             }
             let (Some(a), Some(b)) = (value(small, x, &[], &count), value(big, x, &[], &count)) else { continue };

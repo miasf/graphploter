@@ -225,11 +225,22 @@ impl Page<'_> {
                 BinOp::Sub => self.read(a)?.add(&self.read(b)?, -1),
                 BinOp::Mul => self.read(a)?.mul(&self.read(b)?)?,
                 BinOp::Div => {
-                    // 分母は $ch^q$ だけ
+                    // 分母 $ch^q(1+u)$ の $\frac1{1+u}$ は等比級数
                     let d = self.read(b)?;
-                    let (k, c) = d.at.iter().next().filter(|_| d.at.len() == 1 && d.upto == i32::MAX)?;
+                    let (k, c) = d.at.iter().next()?;
                     let c = if c.letters().is_empty() { c.eval(&|_| None)? } else { return None };
-                    let a = self.read(a)?;
+                    let mut a = self.read(a)?;
+                    if d.at.len() > 1 || d.upto != i32::MAX {
+                        let low = Rat::ONE / c.clone();
+                        let u = Series { at: d.at.iter().filter(|(j, _)| *j > k).map(|(j, p)| (j - k, p.scale(&-low.clone()))).collect(), upto: if d.upto == i32::MAX { TERMS } else { d.upto - k } };
+                        let one = Series { at: BTreeMap::from([(0, Poly::num(Rat::ONE))]), upto: TERMS };
+                        let (mut sum, mut power) = (one.clone(), one);
+                        for _ in 0..TERMS {
+                            power = power.mul(&u)?;
+                            sum = sum.add(&power, 1);
+                        }
+                        a = a.mul(&sum)?;
+                    }
                     let by = Rat::ONE / c;
                     Series { at: a.at.iter().map(|(j, p)| (j - k, p.scale(&by))).collect(), upto: if a.upto == i32::MAX { i32::MAX } else { a.upto - k } }
                 }
@@ -269,6 +280,69 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|_| false))
 }
 
+/// 2 変数の関数の差分 $\frac{u(x+h,t)-u(x,t)}h=u_x(x,t)+O(h)$ の、動かない引数を落として、1 変数の式 $\frac{u(x+h)-u(x)}h=u'(x)+O(h)$ に。
+/// 引数の片方がどこでも同じ文字で、偏微分が動く方の文字だけのとき
+fn one_argument(body: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(body)?;
+    let usual = |v: &str| matches!(v, "f" | "g" | "u" | "v" | "w" | "phi" | "psi") && !crate::derivatives::taken(sheet, v);
+    // 始まり・終わりの字句、名前、偏微分の文字と回数、引数
+    let mut calls: Vec<(usize, usize, String, Vec<String>, [String; 2])> = Vec::new();
+    let mut k = 0;
+    while k < s.len_tokens() {
+        let from = k;
+        k += 1;
+        let (name, by, open, close);
+        match s.tok(from)? {
+            Tok::Op(o) if o == "argat" => {
+                // `@argat(@diff(x,2) u,x,t)`
+                close = s.close(from + 1)?;
+                let args = s.arguments(from + 1, close);
+                let [head, a, b] = args.as_slice() else { return None };
+                let rest = head.trim().strip_prefix("@diff")?;
+                let end = matching(rest)?;
+                let f = rest[end + 1..].trim();
+                let (v, times) = rest[1..end].split_once(',').unwrap_or((&rest[1..end], "1"));
+                usual(f).then_some(())?;
+                let times: usize = times.trim().parse().ok().filter(|k| *k <= 8)?;
+                calls.push((from, close, f.into(), vec![v.trim().to_string(); times], [a.trim().into(), b.trim().into()]));
+                k = close + 1;
+                continue;
+            }
+            Tok::Var(v) if usual(v) => name = v.clone(),
+            _ => continue,
+        }
+        if s.tok(from + 1) == Some(&Tok::Sub) && s.tok(from + 2) == Some(&Tok::LParen) {
+            let e = s.close(from + 2)?;
+            by = s.chars(s.start(from + 3), s.start(e)).chars().filter(|c| c.is_alphabetic()).map(String::from).collect();
+            open = e + 1;
+        } else {
+            by = Vec::new();
+            open = from + 1;
+        }
+        (s.tok(open) == Some(&Tok::LParen)).then_some(())?;
+        close = s.close(open)?;
+        let args = s.arguments(open, close);
+        let [a, b] = args.as_slice() else { return None };
+        calls.push((from, close, name, by, [a.trim().into(), b.trim().into()]));
+        k = close + 1;
+    }
+    let first = calls.first()?;
+    let letter = |t: &str| !t.is_empty() && t.chars().all(char::is_alphabetic);
+    // 動かない方
+    let still = (0..2).find(|j| letter(&first.4[*j]) && calls.iter().all(|c| c.4[*j] == first.4[*j]) && calls.iter().any(|c| c.4[1 - j] != first.4[1 - j]))?;
+    let mut out = String::new();
+    let mut last = 0;
+    for (from, close, name, by, args) in &calls {
+        let at = &args[1 - still];
+        // 偏微分は、動く方の文字で
+        (by.is_empty() || letter(at) && by.iter().all(|v| v == at)).then_some(())?;
+        out += &s.chars(last, s.start(*from));
+        out += &format!("{}{}({at})", crate::generic::written(name), "'".repeat(by.len()));
+        last = s.end(*close);
+    }
+    Some(out + &s.chars(last, s.len()))
+}
+
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let (toward, body) = match t.strip_prefix("@toward") {
         Some(rest) => {
@@ -283,6 +357,8 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if !body.contains("O(") && !body.contains("O (") && !body.contains("o(") && !body.contains("o (") || ["O", "o"].iter().any(|n| crate::derivatives::taken(sheet, n)) {
         return None;
     }
+    let single = one_argument(body, sheet);
+    let body = single.as_deref().unwrap_or(body);
     let cuts = outside(body, |c| "=<>≤≥≠∈,;⇒⇔".contains(c));
     let [(at, '=')] = cuts.as_slice() else { return None };
     let (left, right) = (body[..*at].trim(), body[at + 1..].trim());
@@ -353,6 +429,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     (need <= gap.upto.saturating_add(1)).then_some(())?;
     let left_over = gap.at.iter().find(|(k, _)| **k < need);
     if left_over.is_some_and(|(_, c)| !page.stands(c)) {
+        return None;
+    }
+    // 残る項に、関数の値でも引数でもない文字が 1 次で足してあれば、その文字を決める行（$D(h)=D_0+O(h)$）
+    if left_over.is_some_and(|(_, c)| c.0.keys().any(|k| k.len() == 1 && k.iter().all(|(n, e)| !n.contains('|') && *n != page.base && *e == 1))) {
         return None;
     }
     let h_shown = crate::expand::screen_name(&h);

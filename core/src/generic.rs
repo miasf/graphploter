@@ -729,6 +729,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // 初項と規則を 1 行に並べた漸化式・ε_{123}=1（one_line_rules.rs）
     let ruled = crate::one_line_rules::open(src, rows, params);
     let src = ruled.as_deref().unwrap_or(src);
+    // k・m を引数にした関数の族 P_n(k)（textbook/index_named_arguments.rs）
+    let argued = crate::textbook::index_named_arguments::open(src, rows);
+    let src = argued.as_deref().unwrap_or(src);
     // 1 つの項に 2 回出る番号の和（textbook/repeated.rs）
     let repeated = crate::textbook::repeated::open(src, rows, params);
     let src = repeated.as_ref().map_or(src, |r| r.0.as_str());

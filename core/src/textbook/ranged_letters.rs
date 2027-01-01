@@ -9,7 +9,7 @@ use crate::generic::{written, Scan};
 use crate::views::set_of_sets::{outside, split};
 
 /// 1 文字の範囲 $0\le\lambda\le1$・$\lambda>0$・$\lambda\in[0,1]$ の、名前と ∀ の頭
-fn range(l: &str) -> Option<(String, String)> {
+pub(super) fn range(l: &str) -> Option<(String, String)> {
     let t: String = l.chars().filter(|c| !c.is_whitespace()).collect::<String>().replace('≤', "<=").replace('≥', ">=");
     let name = |s: &str| {
         let n = Scan::new(s)?.names();

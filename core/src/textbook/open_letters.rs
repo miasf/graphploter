@@ -173,7 +173,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let functions = sheet.functions();
     // 行そのものが、その関数・量を決める行なら読まない
     if crate::parser::definition_head(t).is_some_and(|(n, args)| functions.get(&n).is_some_and(|f| f.0 == args)) || t.split_once('=').is_some_and(|(a, _)| name_of(a).is_some()) {
-        return None;
+        return again(t, sheet, notes);
     }
     if !words.iter().any(|w| functions.contains_key(w) || values.iter().any(|v| v.0 == *w)) {
         return None;
@@ -250,4 +250,69 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
         Verdict::False(_) => None,
     }
+}
+
+/// 上の行で決めた量の、2 つ目の式: $S=\frac{2M+T}3$・$M=hf(\frac h2)$・$T=\frac h2(f(0)+f(h))$ の下の
+/// $S=\frac h6(f(0)+4f(\frac h2)+f(h))$。決めていない関数の値は、引数ごとの文字とみる。文字の残らない量は、今までの道で
+fn again(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let (left, right) = t.split_once('=')?;
+    let name = name_of(left)?;
+    let end = sheet.others.iter().position(|l| l.trim() == t).unwrap_or(sheet.others.len());
+    let rows: Vec<(String, &str)> = sheet.others.iter().map(|l| l.trim()).filter(|l| *l != t).filter_map(|l| {
+        let (a, b) = l.split_once('=')?;
+        let n = name_of(a).filter(|n| !sheet.params.contains_key(n) && crate::equation::coord_index(n).is_none())?;
+        let plain = !b.replace("@logbase(", "").contains(['@', '\'', '…', ',', '⟦', '⦃', '[', ';', '∘', '=', '<', '>', '∈', '∼', '⇒', '⇔']) && !b.contains("_(");
+        plain.then_some((n, b.trim()))
+    }).collect();
+    let first = sheet.others[..end].iter().find_map(|l| l.split_once('=').filter(|(a, _)| name_of(a).as_deref() == Some(name.as_str())))?.1.trim();
+    (rows.iter().any(|r| r.0 == name && r.1 == first) && !right.contains(['@', '⟦', '⦃', '[', '…', ',', '=', '<', '>', '∈', '∼'])).then_some(())?;
+    // 決めていない関数 f・g・u
+    let mut names: Vec<String> = sheet.functions().keys().cloned().collect();
+    let undecided: Vec<String> = ["f", "g", "u", "F", "G"].iter().map(|s| (*s).to_string()).filter(|n| !names.contains(n) && !crate::derivatives::taken(sheet, n)).collect();
+    names.extend(undecided.iter().cloned());
+    let calls = std::cell::RefCell::new(Vec::<Expr>::new());
+    let held = |e: &Expr| {
+        e.rewrite(&|x| match x {
+            Expr::Apply { name, primes: 0, args } if undecided.contains(name) && args.len() == 1 => {
+                let mut c = calls.borrow_mut();
+                let k = c.iter().position(|y| y == x).unwrap_or_else(|| {
+                    c.push(x.clone());
+                    c.len() - 1
+                });
+                Some(Expr::Var(format!("{name}{}", 90 + k)))
+            }
+            _ => None,
+        })
+    };
+    let but: Vec<(String, Expr)> = rows.iter().filter(|r| r.0 != name).filter_map(|(n, b)| Some((n.clone(), held(&crate::parser::parse_with(b, &names).ok()?)))).collect();
+    let used = std::cell::RefCell::new(BTreeSet::from([name.clone()]));
+    let side = |x: &str| settled_values(&held(&crate::parser::parse_with(x, &names).ok()?), &but, &used, 0);
+    let (l, r) = (side(first)?, side(right.trim())?);
+    let mut open = Vec::new();
+    l.collect_vars(&mut open);
+    r.collect_vars(&mut open);
+    open.retain(|n| !sheet.params.contains_key(n));
+    let bad = |e: &Expr| { let hit = std::cell::Cell::new(false); let _ = e.rewrite(&|x| { hit.set(hit.get() || matches!(x, Expr::Apply { .. } | Expr::Prime { .. } | Expr::Index { .. })); None }); hit.get() };
+    // ほかの行で決めたベクトルなど、代入しなかった名前が残れば、今までの道で
+    if open.iter().any(|n| crate::derivatives::taken(sheet, n)) {
+        return None;
+    }
+    // 座標の入った y=… は図の行
+    (!open.is_empty() && !open.iter().any(|n| crate::equation::coord_index(n).is_some()) && !bad(&l) && !bad(&r)).then_some(())?;
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    l.collect_vars(&mut a);
+    r.collect_vars(&mut b);
+    (a.iter().all(|n| b.contains(n)) || b.iter().all(|n| a.contains(n)) && !b.is_empty()).then_some(())?;
+    let kind = match compared(&l, &r, sheet)? {
+        Verdict::True => "成り立つ（真）。上の行の定義を入れると、両辺が同じ式です".to_string(),
+        // $v=at$ の下の $v=at+b$ は、b を決める条件かもしれない。文字がそろっているときだけ
+        Verdict::False(_) if a.len() == b.len() => "成り立たない（偽）。上の行の定義を入れた式と、右辺が違います".into(),
+        Verdict::False(_) => return None,
+    };
+    if !calls.borrow().is_empty() {
+        notes.push("決めていない関数の値は、引数ごとの文字とみて比べました".into());
+    }
+    let out = answer(Answer { kind, latex: String::new() });
+    depends(&out, used.into_inner().into_iter().collect());
+    Some(out)
 }

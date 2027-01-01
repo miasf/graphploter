@@ -70,6 +70,22 @@ function inBase(digits: string, base: number): string {
   return part ? `((${top})/(${BigInt(base) ** BigInt(part.length)}))` : `${top}`
 }
 
+/**
+ * 丸括弧で囲んだ n 進法の数 (1011)_2・(17)_8・(1F)_{16} の、10 進の文。違えば null。
+ * 下降階乗 (10)_3 と同じ書き方なので、コンピュータで使う 2・8・10・16 進法で、2 桁以上（16 進法は文字の数字 1 桁も）、どの桁も n より小さいときだけ
+ */
+function bracketedRadix(inner: Token[], sub: Token[] | null): string | null {
+  const word = (ts: Token[]) => ts.filter((t) => !SPACES.has(t)).join('')
+  const base = Number(/^\(?(2|8|10|16)\)?$/.exec(sub ? word(sub) : '')?.[1])
+  const digits = word(inner).replace(/^\\(?:mathrm|text|mathtt)\{(\w+)\}$/, '$1')
+  if (!base || !/^[0-9A-F]+(?:\.[0-9A-F]+)?$/.test(digits) || /^\d$/.test(digits)) return null
+  const value = (d: string) => parseInt(d, 16)
+  const [whole, part = ''] = digits.split('.')
+  if ([...whole, ...part].some((d) => value(d) >= base)) return null
+  const top = [...whole, ...part].reduce((v, d) => v * BigInt(base) + BigInt(value(d)), 0n)
+  return part ? `(${top})/(${BigInt(base) ** BigInt(part.length)})` : `${top}`
+}
+
 /** 計算エンジンが 1 つの名前として読む名前（`\operatorname{名前}` の知らない名前を見分ける。D3） */
 const ENGINE_NAME_SET = new Set(ENGINE_NAMES)
 
@@ -2493,6 +2509,13 @@ class Converter {
     }
     const rel = (t: Token) => [',', '=', '<', '>', '\\in', '\\le', '\\leq', '\\ge', '\\geq', '\\ne', '\\neq', '\\mid', '|', ':'].includes(t)
     if (splitTop(inner, rel).length !== 1) return false
+    // 丸括弧で囲んだ n 進法の数 (1011)_2・(0.101)_2・(1F)_{16}
+    const radix = bracketedRadix(inner, limits.sup ? null : limits.sub)
+    if (radix) {
+      this.out += `(${radix})`
+      this.i = limits.k
+      return true
+    }
     // 行列の式の成分・部分 (AB)_{1,2}・(A)_{:,2}（文書 37 の LN1）
     const before = this.i
     this.i = closeAt + 2

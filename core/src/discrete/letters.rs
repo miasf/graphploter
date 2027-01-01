@@ -406,7 +406,11 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
     let mut tried = 0;
     let mut kind = String::new();
     for pair in chain.exprs.windows(2) {
-        if proved(&pair[0], &pair[1], &free, &whole, row.params) || calculus && proved_by_primitives(&pair[0], &pair[1], &free, &whole, row.params) {
+        let counted = || {
+            let (a, b) = (super::complex_letters::constant_sums(&pair[0]), super::complex_letters::constant_sums(&pair[1]));
+            (a != pair[0] || b != pair[1]) && proved(&a, &b, &free, &whole, row.params)
+        };
+        if proved(&pair[0], &pair[1], &free, &whole, row.params) || counted() || calculus && proved_by_primitives(&pair[0], &pair[1], &free, &whole, row.params) {
             continue;
         }
         undecided = true;
