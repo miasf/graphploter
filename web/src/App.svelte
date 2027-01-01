@@ -2180,7 +2180,9 @@
       })(),
       integralsShown: (() => {
         const rows = listed()
-        const shown = items.flatMap((it) => (it.integralOf === undefined ? [] : [rows.findIndex((x) => x.id === it.integralOf)])).filter((k) => k >= 0)
+        // 図に添えた矢印・点の行も同じ式を指す。並びは作った順で変わるので、1 つずつ・上からに
+        const drawn = new Set(items.flatMap((it) => it.integralOf ?? []))
+        const shown = rows.flatMap((it, k) => (drawn.has(it.id) ? [k] : []))
         return shown.length > 0 ? shown : undefined
       })(),
       regions: (() => {
@@ -6279,6 +6281,8 @@
       heldErrors.delete(item.id)
       target.removePlot(item.id)
       dropVolume(item.id)
+      // 使う定義を消した行 A^k の、前の厳密値を残さない
+      scheduleExact(item, '', true)
       item.sequenceTable = undefined
       item.limit = undefined
       item.multiLimit = undefined

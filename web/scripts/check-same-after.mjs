@@ -100,11 +100,13 @@ async function pageLook(limit = 25000) {
   const read = () => {
     const rows = check.rows().map((r) => ({ ...r, kind: clean(r.kind), info: clean(r.info), figure: figure(r.id) }))
     const own = new Set(rows.map((r) => r.id))
-    const aux = [...window.__viewer.plots.keys()].filter((id) => !own.has(id)).map(figure).sort()
+    const aux = [...window.__viewer.plots.keys()].filter((id) => !own.has(id)).map(figure).sort((a, b) => parseInt(a) - parseInt(b))
     const state = JSON.parse(JSON.stringify(sort(check.state())))
     // 開いているだけの印・グラフの名前・画面の最後の桁
     for (const it of state.items) if (it.shadow) { delete it.shadow.open; if (!Object.keys(it.shadow).length) delete it.shadow }
     for (const it of state.items) if (it.looks) { delete it.looks.frame; if (!Object.keys(it.looks).length) delete it.looks }
+    // 図の枠の覚え（2D で一度描くと入る。図を動かさないためのもので、選んだ設定ではない）
+    for (const it of state.items) if (it.view) { for (const k of Object.keys(it.view)) if (/^box\d*$/.test(k)) delete it.view[k]; if (!Object.keys(it.view).length) delete it.view }
     for (const f of state.folders ?? []) delete f.collapsed
     delete state.title
     // 2D の切り口の既定（書いていなければ、開いたときに入る）
@@ -206,14 +208,15 @@ const answer = (r) => ({
   limit: r.limit && { kind: r.limit.kind, value: r.limit.value },
 })
 const words = (r) => [kindOf(r), r.info, r.paramNote, r.notes?.length ? r.notes : undefined]
-/** 図の違い: 頂点の和は、軸の目盛り・破線の分だけ揺れる。メッシュと GPU のどちらで描くかは計算の時間で決まる */
-const sameFigure = (a, b) => {
+/** 図の違い: 頂点の和は、軸の目盛り・破線の分だけ揺れる。メッシュと GPU のどちらで描くかは計算の時間で決まる。
+ * 積分に添える線の破線の刻みは、画面の範囲が決まる前に頼んだかで 1.5 倍変わる（slack） */
+const sameFigure = (a, b, slack = 0.02) => {
   if (a === b) return true
   const empty = (x) => x === '無' || x.startsWith('0:')
   if (a === 'gpu' || b === 'gpu') return !empty(a) && !empty(b)
   if (empty(a) || empty(b)) return empty(a) && empty(b)
   const [[n, s], [m, t]] = [a, b].map((x) => x.split(':').map(Number))
-  return Math.abs(n - m) <= 0.02 * n && Math.abs(s - t) <= 0.02 * Math.abs(s)
+  return Math.abs(n - m) <= slack * n && Math.abs(s - t) <= slack * Math.abs(s)
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 function gap(a, b, path = '') {
@@ -237,7 +240,7 @@ function compare(want, got) {
     else if (!same(words(w), words(g))) say('説明', `行 ${k + 1} ${w.latex}${gap(words(w), words(g)).join('、')}${lines}`)
     if (w.visible && !sameFigure(w.figure, g.figure)) say('図', `行 ${k + 1} ${w.latex} 図 ${w.figure} → ${g.figure}`)
   })
-  if (want.aux.length !== got.aux.length || want.aux.some((a, k) => !sameFigure(a, got.aux[k]))) say('図', `積分などの図 ${want.aux.join(' ')} → ${got.aux.join(' ')}`)
+  if (want.aux.length !== got.aux.length || want.aux.some((a, k) => !sameFigure(a, got.aux[k], 0.4))) say('図', `積分などの図 ${want.aux.join(' ')} → ${got.aux.join(' ')}`)
   for (const d of gap(want.state, got.state)) say('図', `設定 ${d}`)
   return out
 }
