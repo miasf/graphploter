@@ -1672,9 +1672,9 @@ fn on_chart(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option
 
 /// 行の答え。`above` は上の行、`decided` は値の決まっている名前（スライダーなど）か
 pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<Told> {
-    if let Some((names, degree)) = declared(row).filter(|_| !row.contains('=')) {
+    if let Some((names, degree)) = declared(row).filter(|_| !row.contains('=') && row.contains("{Omega}")) {
         // α∈Ω^1(M)。中身を決めた ω なら、確かめる主張（views/closed_forms.rs）
-        let open = names.iter().all(|n| (greek(n) || n.chars().count() == 1) && !decided(n) && !above.iter().any(|l| l.contains('=') && heads(l).contains(n)));
+        let open = names.iter().all(|n| (greek(n) || n.len() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic())) && !decided(n) && !above.iter().any(|l| l.contains('=') && heads(l).contains(n)));
         return (open && !names.is_empty()).then(|| Told { kind: format!("{} は {degree} 次の微分形式です（次数の宣言）", names.iter().map(|n| screen(n)).collect::<Vec<_>>().join("・")), notes: Vec::new(), names: Vec::new() });
     }
     let chart = above.iter().any(|l| metric_line(l));
