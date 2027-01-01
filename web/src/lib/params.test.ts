@@ -1,6 +1,6 @@
 // params.ts のテスト。実行: npm test
 import { latexToText } from './latex.ts'
-import { addButtons, complexLatex, definitionKey, dimsToRaise, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, systemNames, turned, valueKey, inListOrder, waitsFor } from './params.ts'
+import { addButtons, complexLatex, definitionKey, dimsToRaise, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, readAsUnused, functionDefinitionName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue, systemNames, turned, repeatKey, valueKey, inListOrder, waitsFor } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -69,6 +69,7 @@ check('ψ(x)=… の名前（隠した行でも定義と分かる）', [function
 check('関数の列 f_n(x) と行き先の f(x) は別の行', [definitionKey('f', 'f_(n)(x)=x^(n)'), definitionKey('f', 'f_(n)(x)=nx'), definitionKey('f', 'f(x)=0'), definitionKey('f', 'f_(x)(x,y)=2x')].join(), 'f_n,f_n,f,f')
 check('渡す行は一覧の順', inListOrder(['@units', 'c=3', 'a=1'], ['a=1', null, 'b=2', 'c=3']).join(), '@units,a=1,c=3')
 check('点での値の条件は、点ごとに別の行', ['f(a)=0', 'f(b)=((1)/(2))', 'f(x)=0', 'f(a)=a^(2)', 'f(a,b)=1', '{ord} (b)=3'].map((s) => String(valueKey('f', s))).join(), 'f(a),f(b),null,null,null,f(b)')
+check('値を 1 つずつ決めた関数の像 f(X)=Y は、2 つ目の定義。f(x)=… は決める行', [repeatKey('f', 'f(X)=Y', new Set(['X', 'f(a)'])), repeatKey('f', 'f(X)=Y', new Set(['X'])), repeatKey('f', 'f(b)=2', new Set(['f(a)'])), repeatKey('f', 'f(x)=x', new Set(['f(a)']))].join(), 'f(a),f,f(b),f')
 check('関数・番号つきの関数の名前はそのまま', [definitionKey('f', 'f(x)=x^2'), definitionKey('f1', 'f_1(x)=x')].join(), 'f,f1')
 check('べき付きの数列定義', sequenceDefinitionName('a_(n+1)^(2)=a_(n)+1'), 'a')
 check('名前付きの数列定義', sequenceDefinitionName('{alpha}_(n-2)^3=1'), 'alpha')

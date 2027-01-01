@@ -16,7 +16,7 @@ import { namedSubscripts } from './namedSubscripts.ts'
 import { givenConditions, NEXT_ROW, solutionUses } from './odeConditions.ts'
 import { loneStates, odeTakenNames, plainStates, writtenStates } from './odeSystems.ts'
 import { operationAxiomNames } from './operationAxioms.ts'
-import { definitionKey, digitDefinitionName, functionDefinitionName, inListOrder, sequenceDefinitionName, statementName, valueKey } from './params.ts'
+import { digitDefinitionName, functionDefinitionName, inListOrder, sequenceDefinitionName, repeatKey, statementName } from './params.ts'
 import { productNames } from './productRows.ts'
 import { setTableNames } from './setTables.ts'
 import { letterValueName, valueDefinitionNames } from './valueDefs.ts'
@@ -155,7 +155,7 @@ function sent(latexes: readonly string[]): Sent {
   const shadowed = plain.map((s, k) => {
     const name = s === null || axioms[k] !== null || sequenceDefinitionName(s) ? null : nameOf(k)
     if (name === null) return false
-    const key = tables.has(k) || givesMoment(s!) ? `${name} ${s!.replace(/\s/g, '')}` : ((seen.has(name) ? null : valueKey(name, s!)) ?? definitionKey(name, s!))
+    const key = tables.has(k) || givesMoment(s!) ? `${name} ${s!.replace(/\s/g, '')}` : repeatKey(name, s!, seen)
     return seen.has(key) || (seen.add(key), false)
   })
   // 上の行が決めた名前の 2 行目 U=⦃1,5⦄・I=1/6 は、等式に言い直して聞く（App.svelte の restatedDefinition・repeatedParams）

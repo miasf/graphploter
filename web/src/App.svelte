@@ -86,7 +86,7 @@
   import { resolveJoints } from './lib/jointRows'
   import { asComplexCoordinates, asCoordinates } from './lib/asCoordinates'
   import { rowSystem } from './lib/rowSystem'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, inListOrder, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, valueKey, waitsFor } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, inListOrder, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, repeatKey, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -4479,7 +4479,7 @@
       if (it.def) answeredHeads.set(it.id, { latex: it.latex, name: it.def })
       definedHeads.set(it.id, name)
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
-      const key = tables.has(it.id) || givesMoment(src) ? `${name} ${src.replace(/\s/g, '')}` : ((seen.has(name) ? null : valueKey(name, src)) ?? definitionKey(name, src))
+      const key = tables.has(it.id) || givesMoment(src) ? `${name} ${src.replace(/\s/g, '')}` : repeatKey(name, src, seen)
       const first = seen.get(key)
       if (first === undefined) seen.set(key, k)
       else out[it.id] = { name, row: first }

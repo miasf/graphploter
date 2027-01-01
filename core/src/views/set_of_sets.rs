@@ -27,6 +27,7 @@ mod draw;
 mod edges;
 mod listing;
 mod numerals;
+mod open_letters;
 mod order;
 pub(crate) mod perms;
 mod read;
@@ -821,7 +822,10 @@ pub(super) fn count(_: &mut Expander, args: &[Expr]) -> Result<Val, String> {
         return n.map(|n| Val::S(Expr::Num(n)));
     }
     let set = crate::timing::whole(|| read::set(&text))?;
-    count_of(&set).map(Val::S).ok_or_else(|| format!("{} の要素は無限個です", set.text()))
+    count_of(&set).map(Val::S).ok_or_else(|| match open_letters::of(&set) {
+        Some(n) => format!("{n} の値が決まっていないので、{} の要素の個数を決められません", set.text()),
+        None => format!("{} の要素は無限個です", set.text()),
+    })
 }
 
 /// 要素の数の式。f64 で正確に書けない大きさの冪集合は、2 の累乗のまま（|𝒫(A)| = 2¹⁰⁰ を厳密に比べられるように）

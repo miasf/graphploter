@@ -70,6 +70,18 @@ fn false_rows_stay_untrue_when_a_row_above_is_missing() {
     assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// 条件の行をまだ打ち終えていない途中の状態: n の値の行が無い間は、要素を「無限個」と言わない
+#[test]
+fn sets_with_an_open_letter_are_not_called_infinite() {
+    let a = "A= ⦃k∣(k∈ℤ)∧(1<=k<=n)⦄";
+    for (given, text) in [(&[a][..], "{cal_P} (A)"), (&[a], "abs( {cal_P} (A))=2^(n)"), (&["S= ⦃x∣x^(2)=c⦄"], "{cal_P} (S)")] {
+        let got = kind("view=10", given, text);
+        assert!(!got.contains("無限個") && got.contains("決められません"), "{given:?} の下の {text}: {got}");
+    }
+    assert!(kind("view=10", &["$n=3", a], "{cal_P} (A)").contains("8 個"));
+    assert!(kind("view=10", &["S=([0,1])"], "{cal_P} (S)").contains("無限個"));
+}
+
 /// 条件の行をまだ打ち終えていない途中の状態: 1 点の値だけの関数・決めていない関数の文を「真」と言わない
 #[test]
 fn unsettled_functions_are_not_called_true() {

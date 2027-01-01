@@ -206,6 +206,15 @@ export function valueKey(name: string, source: string): string | null {
 }
 
 /**
+ * 上の行の名前 `seen` の下で、行 `source` が 2 つ目の定義かを見る名前（[`valueKey`]・[`definitionKey`]）。
+ * 値を 1 つずつ決めた f(a)=1・f(b)=2 の下の像の文 f(X)=Y は、f の 2 つ目の定義と同じに扱う（f を決め直す行ではない）
+ */
+export function repeatKey(name: string, source: string, seen: { has(key: string): boolean; keys(): Iterable<string> }): string {
+  const image = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*[A-Z]\s*\)\s*=/.test(source) ? [...seen.keys()].find((k) => k.startsWith(`${name}(`)) : undefined
+  return image ?? (seen.has(name) ? null : valueKey(name, source)) ?? definitionKey(name, source)
+}
+
+/**
  * 同じ名前の定義が 2 つあるかを見るときの名前。座標を使う初項 `s_0 = …`・`s_1 = …` は、計算エンジンがどちらも列の名前 `s` を返すので、
  * 番号をつけて別の名前にする（前の 2 項を使う漸化式は、初項が 2 本要る）
  */
