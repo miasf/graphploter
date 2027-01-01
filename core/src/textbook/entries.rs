@@ -652,7 +652,9 @@ fn whole(text: &str, sheet: &Sheet) -> Result<i64, String> {
         match s.tok(k) {
             Some(Tok::Num(v)) => total += sign * v,
             Some(Tok::Var(v)) => {
-                total += sign * sheet.params.get(v).ok_or_else(bad)?.re;
+                // 端が n−1 でも、足すのは n の行
+                let open = || format!("行列の番号の端 {} に使う {1} の値が決まっていません（{1} = 3 のような行を足すか、数で書いてください）", text.trim(), crate::expand::screen_name(v));
+                total += sign * sheet.params.get(v).ok_or_else(open)?.re;
                 crate::expand::note_params(std::slice::from_ref(v));
             }
             Some(Tok::Plus) => {

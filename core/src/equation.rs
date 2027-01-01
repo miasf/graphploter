@@ -1483,6 +1483,12 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 書き終えていない行・打ち間違えた名前（unfinished.rs）
+    if let Some(why) = crate::unfinished::refused(source, params) {
+        return Err(why);
+    }
+    let own = crate::missing_rows::own_row();
+    let _names = crate::missing_rows::hold();
     // べき級数の微分方程式などの、ふつうの道では長くかかる文（late.rs）
     if let Some(p) = crate::late::early(source, params) {
         return p;
@@ -1497,8 +1503,12 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::second_reading::settled(read, given, params, space);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
+        let kind = || crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
+        if let Some(why) = own.and_then(|row| crate::missing_rows::graph_without_a_row(&row, params, &kind())) {
+            return Err(why);
+        }
     }
-    read.map_err(|e| crate::row_hints::explain(source, params, e))
+    read.map_err(|e| crate::missing_rows::explain(source, params, crate::row_hints::explain(source, params, e)))
 }
 
 /// [`compile_with`] の、部分の答えとの見比べの前まで
