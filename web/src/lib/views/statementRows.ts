@@ -20,8 +20,8 @@ const RELATION = /[=<>≤≥]/
 
 /** エントロピー・相互情報量・KL の式 */
 const information = (s: string) => /(?<![A-Za-z{@_\\])(?:H\([^()]*[A-Z]|I\([^()]*;|D\([^()]*∥)/.test(s)
-/** 独立 X⟂Y・X⟂Y∣Z と、Y=f(X)・X=Y */
-const dependence = (s: string) => /^[A-Z](?:_\d)?=[A-Z](?:_\d)?$/.test(s) || /^[A-Z](?:_\d)?(?:,[A-Z](?:_\d)?)*⟂[A-Z\d_,∣()]+$/.test(s) || /^[A-Z](?:_\d)?=[a-z]\([A-Z](?:_\d)?(?:,[A-Z](?:_\d)?)*\)$/.test(s)
+/** 独立 X⟂Y・X⟂Y∣Z と、Y=f(X)・X=Y・X_1=X_2（G=S_3 は群を決める行） */
+const dependence = (s: string) => /^[A-Z](?:=[A-Z]|_\d=[A-Z]_\d)$/.test(s) || /^[A-Z](?:_\d)?(?:,[A-Z](?:_\d)?)*⟂[A-Z\d_,∣()]+$/.test(s) || /^[A-Z](?:_\d)?=[a-z]\([A-Z](?:_\d)?(?:,[A-Z](?:_\d)?)*\)$/.test(s)
 
 /** 和が 1 の重みか、番号の付いた文字の範囲の行なら、その名前 */
 const weight = (s: string): string | null =>
@@ -37,10 +37,10 @@ const growth = (s: string) => /^[a-zA-Z]\d?\([nx]\)[=∈](?:O|o|\{Omega\}|\{Thet
 const faces = (s: string) => /^(?:[\dVEF+\-*/().<>=≤≥]+|[\dvef+\-*/().<>=≤≥]+)$/.test(s) && RELATION.test(s) && /[VEFvef]/.test(s) && !/^[VEFvef]=[\d.]+$/.test(s)
 /** 行列とベクトルの 1 次方程式 Ax=b の文字 */
 const linear = (s: string): string[] | null => (/^[A-Z][a-z]=[a-z]$/.test(s) || /^[a-z]=[A-Z][a-z]$/.test(s) ? s.match(/[A-Za-z]/g) : null)
-/** 名前を決める行 S=… の、名前と右辺 */
+/** 名前を決める行 S=… の、名前と右辺（集合・行列を決める行は、定義として渡る） */
 const quantity = (s: string): { name: string; by: string } | null => {
   const m = /^([A-Za-z](?:_\d)?)=([^=<>≤≥≠∈]+)$/.exec(s)
-  return m === null ? null : { name: m[1], by: m[2] }
+  return m === null || /[⦃⟦]/.test(m[2]) ? null : { name: m[1], by: m[2] }
 }
 const has = (s: string, name: string) => new RegExp(`(?<![A-Za-z{@_])${name}(?![A-Za-z}_])`).test(s.replace(/([a-zA-Z])(?=[a-zA-Z(])/g, '$1 '))
 const turned = (s: string): string | null => /^([A-Z])\^\(T\)=\1$/.exec(s)?.[1] ?? /^([A-Z])=\1\^\(T\)$/.exec(s)?.[1] ?? null

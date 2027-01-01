@@ -53,5 +53,5 @@ same(String(pointNames('A(1,2), B(4,6)')), 'A,B', '点の名前')
 same(String(pointNames('P((1+2)/2,0,-1)')), 'P', '点の名前')
 for (const t of ['A(1)', 'P(A,B)', 'A(1,2)=3', 'A=(1,2)', 'f(1,2)', 'A(1,2),', 'A(1,2)B(3,4)', 'A(1,2),A(3,4)']) same(String(pointNames(t)), 'null', t)
 
-if (failed > 0) process.exit(1)
+if (failed > 0) throw new Error(`matrixNotations: ${failed} 個失敗`)
 console.log('matrixNotations: ok')
