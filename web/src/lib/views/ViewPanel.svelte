@@ -3,6 +3,7 @@
   //   コマの文 → ▶ と段の棒 → 小さなグラフ → 機能だけの欄（panels.ts の panel。音など）
   // 行の絵が届いた時から場所を取り、⚙ の下の端で消せる（ViewSettings.svelte。docs/ui-layout.md）。計算の結果で出入りする注の行・ボタンは、
   // この欄の下（ViewNotes.svelte。説明の欄の中）。▶ は画面だけで動かす
+  import { playOnce } from '../playWords'
   import { wideNumbers } from '../kindReserve'
   import { onDestroy, untrack } from 'svelte'
   import EditableValue from '../EditableValue.svelte'
@@ -137,7 +138,7 @@
         disabled={bound || !item.visible}
         onclick={play}
         aria-label={playing ? '止める' : `${scene.frames!.name}を進める`}
-        title={playing ? '止める' : `${shortNumber(times[lead], 4)} から ${shortNumber(times[count - 1], 4)} まで進める`}>{playing ? '❚❚' : '▶'}</button
+        title={playOnce(playing, shortNumber(times[lead], 4), shortNumber(times[count - 1], 4))}>{playing ? '❚❚' : '▶'}</button
       >
     </div>
   {/if}

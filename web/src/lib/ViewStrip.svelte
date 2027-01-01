@@ -1,6 +1,7 @@
 <script lang="ts">
   // 式のすぐ下の、見せ方の切り替え（viewChoices.ts）と、隠れた座標の値のスライダー。
   // 押しても高さ・位置は変わらない（スライダーは、使わない見せ方の間も場所を取ったまま薄くする。docs/ui-layout.md）
+  import { playBounce } from './playWords'
   import EditableValue from './EditableValue.svelte'
   import { ndAxisColor } from './ndFrame'
   import type { ViewGroup } from './viewChoices'
@@ -72,7 +73,7 @@
     <span class="value">{num(q.value)}</span>
     {#if onPlay}
       {@const on = playing.includes(q.k)}
-      <button type="button" class="home play" aria-pressed={on} title={on ? '止める' : `${q.name} を自動で動かす（端から端まで 4 秒の往復）`} aria-label={on ? `${q.name} を止める` : `${q.name} を自動で動かす`} onclick={() => onPlay(q.k)}>{on ? '❚❚' : '▶'}</button>
+      <button type="button" class="home play" aria-pressed={on} title={playBounce(on, 4)} aria-label={on ? `${q.name} を止める` : `${q.name} を自動で動かす`} onclick={() => onPlay(q.k)}>{on ? '❚❚' : '▶'}</button>
     {/if}
     <button type="button" class="home" disabled={q.value === 0 && !playing.includes(q.k)} title="{q.name} を 0 に戻す" aria-label="{q.name} を 0 に戻す" onclick={() => onHome(q.k)}>⟲</button>
   </div>
@@ -88,7 +89,7 @@
       <span class="say">{q.auto ? '値の全体（自動）' : q.span ? '制限なし' : q.span === null ? '式で決めています（⚙）' : '断面の値で止めています'}</span>
     {/if}
     <span class="gap"></span>
-    <button type="button" class="chip" aria-pressed={whole(q)} title="{q.name} を実数全体で動かす（定義域の制限なし。もう一度押すと、元の範囲）" onclick={() => onSpan(q.k, whole(q) ? range : [-Infinity, Infinity])}>ℝ 全体</button>
+    <button type="button" class="chip" aria-pressed={whole(q)} title="{q.name} を実数全体で動かす（定義域の制限なし。もう一度押すと、断面の値の範囲 {num(range[0])} 〜 {num(range[1])} に戻す）" onclick={() => onSpan(q.k, whole(q) ? range : [-Infinity, Infinity])}>ℝ 全体</button>
     {#if coords.length > 1}
       <button type="button" class="chip" aria-pressed={q.span !== undefined || !!q.auto} title="{q.name} も動かして重ねる（切ると、断面の値で止める）" onclick={() => onSpan(q.k, q.span === undefined ? range : null)}>動かす</button>
     {/if}

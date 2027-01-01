@@ -1,6 +1,7 @@
 <script lang="ts">
   // 複素数の関数の行（complexRow.ts）の［高さ］［写像］［断面］の札。グラフの左下に重ねるので、式の一覧の位置は動かない。
   // 値は計算エンジンに点を渡して聞く（values）。ここでは線のつなぎ方と絵だけを決める
+  import { playOnce } from './playWords'
   import { untrack } from 'svelte'
   import ComplexSurface from './ComplexSurface.svelte'
   import type { BodyPose, Look } from './complexBody'
@@ -539,7 +540,7 @@
     {/if}
     {#if !mini}
     <div class="bar">
-      <button type="button" class="play" aria-label={playing ? '止める' : `${shareName}を再生する`} title={playing ? '止める' : shareName} onclick={play}>{playing ? '❚❚' : '▶'}</button>
+      <button type="button" class="play" aria-label={playing ? '止める' : `${shareName}を再生する`} title={playOnce(playing, '初めの端', '終わりの端', 5)} onclick={play}>{playing ? '❚❚' : '▶'}</button>
       <input type="range" min="0" max="1" step="0.002" value={share} aria-label={shareName} title={shareName} oninput={(e) => { playing = false; setShare(e.currentTarget.valueAsNumber) }} />
       <span class="value">{shareText}</span>
     </div>

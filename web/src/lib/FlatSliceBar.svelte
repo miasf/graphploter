@@ -6,6 +6,7 @@
   // 切り口では、平面のボタンの左に座標系を選ぶ欄（文書 10 の SL12）: 座標系を選ぶと、平面のボタンは「r 一定」など固定する座標になり、
   // 横と奥の入れ替え ⇄ を出す。傾き・面の式の欄は出さない（D20）。
   // 座標面では、位置のスライダーの下にゆがみの 1 行（どの量が正しいか）、長さを保って開ける面（円柱）では ⇄ の横に「長さで開く」（文書 10 の SL13・D24）
+  import { playBounce } from './playWords'
   import EditableValue from './EditableValue.svelte'
   import FieldExprLine from './FieldExprLine.svelte'
   import type { FieldHost } from './fieldExprs'
@@ -156,7 +157,7 @@
       />
       <button class="mini" class:on={playing} disabled={posByExpr} onclick={onPlay}
         aria-label="断面の位置を{playing ? '止める' : '自動で動かす'}"
-        title={posByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing ? '止める' : `位置を自動で動かす（最小 → 最大 → 最小の往復。片道 ${FLAT_PLAY_SECONDS / speed} 秒）`}>{playing ? '❚❚' : '▶'}</button>
+        title={posByExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playBounce(playing, FLAT_PLAY_SECONDS / speed)}>{playing ? '❚❚' : '▶'}</button>
       <button class="mini speed" onclick={() => onSpeed(nextSpeed)}
         aria-label="再生の速さ（今 {speed} 倍）" title="再生の速さ（押すと {nextSpeed} 倍）">{speed}×</button>
       <button class="mini" disabled={pos === resetTo && !playing && !posByExpr} onclick={onReset}
@@ -181,7 +182,7 @@
       <span class="deg">{deg(tilt[1])}</span>
       <button class="mini" class:on={tiltPlaying} onclick={onTiltPlay}
         aria-label="面の傾きを{tiltPlaying ? '止める' : '自動で動かす'}"
-        title={tiltPlaying ? '止める' : `傾き θ を自動で動かす（0° → 90° → 0° の往復。片道 ${FLAT_PLAY_SECONDS / speed} 秒）`}>{tiltPlaying ? '❚❚' : '▶'}</button>
+        title={playBounce(tiltPlaying, FLAT_PLAY_SECONDS / speed, ' 0° ', ' 90° ')}>{tiltPlaying ? '❚❚' : '▶'}</button>
       <button class="mini" disabled={tilt[0] === 0 && tilt[1] === 0 && !tiltPlaying} onclick={onTiltReset}
         aria-label="面の傾きを 0 に戻す" title="傾きを 0 に戻す（{planeName(names, plane)} 平面に平行。再生も止める）">⟲</button>
     </div>

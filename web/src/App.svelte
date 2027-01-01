@@ -16594,6 +16594,10 @@
               <input type="checkbox" checked={pick3d} onchange={(e) => setPickSetting('3d', e.currentTarget.checked)} />
               3D でグラフを押したら値と注目する点を出す
             </label>
+            <p class="note">
+              オンにすると、曲線・曲面を押した所に印と座標が出ます。y = f(x)・z = f(x, y) の式では、極大・極小・零点などの点も灰色の印で出て、押すと種類と座標が出ます。
+              2D では、式の欄に入るとその式の点が出て、マウスで点に乗ると札が薄く出ます。2D は標準でオン、3D はタッチで操作すると印が出て見づらいので標準はオフです（このブラウザに覚えます）。
+            </p>
             <label class="check-row">
               <input type="checkbox" checked={exactValues} onchange={(e) => setExactValues(e.currentTarget.checked)} />
               厳密値を計算する
@@ -16601,10 +16605,6 @@
             <p class="note">
               オンにすると、定数の式の右下に厳密値（√2、π²/6 など）を出します。厳密値は別の計算担当で計算し、別の方法で計算した値と照らし合わせてから出します。
               見つからないときは何も出しません（このブラウザに覚えます）。
-            </p>
-            <p class="note">
-              オンにすると、曲線・曲面を押した所に印と座標が出ます。y = f(x)・z = f(x, y) の式では、極大・極小・零点などの点も灰色の印で出て、押すと種類と座標が出ます。
-              2D では、式の欄に入るとその式の点が出て、マウスで点に乗ると札が薄く出ます。2D は標準でオン、3D はタッチで操作すると印が出て見づらいので標準はオフです（このブラウザに覚えます）。
             </p>
           {:else if settingsCat === 'cut'}
             {#if flat}<p class="note">2D 表示では使えません</p>{/if}

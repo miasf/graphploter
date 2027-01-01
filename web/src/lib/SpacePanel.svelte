@@ -1,5 +1,6 @@
 <script lang="ts">
   // 次元の設定: 次元の数、画面の横・奥・縦に表示する座標、表示しない座標の断面の値
+  import { playBounce } from './playWords'
   import EditableValue from './EditableValue.svelte'
   import FieldExprLine from './FieldExprLine.svelte'
   import MathInput from './MathInput.svelte'
@@ -165,7 +166,7 @@
             disabled={byExpr}
             onclick={() => onPlaySlice(k)}
             aria-label="{coordName(k)} の値を{playing.includes(k) ? '止める' : '自動で動かす'}"
-            title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playing.includes(k) ? '止める' : '値を自動で動かす（最小値から最大値まで 4 秒）'}
+            title={byExpr ? '欄の式で決めています（欄に数を書くと式が外れます）' : playBounce(playing.includes(k), 4)}
             >{playing.includes(k) ? '❚❚' : '▶'}</button
           >
           <button

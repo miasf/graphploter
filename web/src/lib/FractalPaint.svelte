@@ -181,7 +181,7 @@
           </label>
         {/each}
       </div>
-      <p class="hint">成分ごとに、色の周期をその倍率で割った回数で 1 周します（既定 1・2・3 は記事の cr(k)・cr(2k)・cr(3k)）。配色の帯は使いません</p>
+      <p class="hint">成分ごとに、色の周期をその倍率で割った回数で 1 周します（既定は 1・2・3）。配色の帯は使いません</p>
     {:else if kind === 'escape' && outer === 'trap'}
       <div class="complex-mode">
         <span class="label">罠の形</span>
