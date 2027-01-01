@@ -131,7 +131,7 @@ fn verdict(kind: &str) -> Option<bool> {
     // もう決めた数列の項・名前の行 a_0 = 1 は「式で決まる a_0 と同じ: 成り立つ（真）」
     if head.starts_with("成り立つ（真）") || head.contains("と同じ: 成り立つ（真）") {
         Some(true)
-    } else if head.starts_with("成り立たない（偽）") || head.starts_with("いつでも成り立つ式ではありません（偽）") || head.contains("なので、成り立たない（偽）") {
+    } else if head.starts_with("成り立たない（偽）") || head.starts_with("一般には成り立たない（偽）") || head.starts_with("いつでも成り立つ式ではありません（偽）") || head.contains("なので、成り立たない（偽）") {
         Some(false)
     } else {
         None
@@ -208,7 +208,8 @@ pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params,
     // 一覧に、つないだままの行も入れておく: (|I_2|=2)∧(3∈I_2) の I_2 が集合だと分かるのは、同じ行の後ろの文から。
     // ⇔ の行は入れない: `invertible(S) ⇔ det S=0` が、左の述語の定義になってしまう
     let mut lines: Vec<&str> = given.src.lines().filter(|l| l.trim() != given.row.trim()).collect();
-    if !given.row.contains('⇔') {
+    // 微分の入った行も入れない: $y'+ay=f(x)\land y(0)=0$ の y(0)=0 が、値の文でなく初期値の条件になってしまう
+    if !given.row.contains(['⇔', '\'']) && !given.row.contains("@diff(") {
         lines.push(&given.row);
     }
     let src = lines.join("\n");
