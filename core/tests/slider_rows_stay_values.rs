@@ -57,8 +57,8 @@ fn conditions_still_decide() {
         (false, &["P(x)=(x-a)Q(x)+R", "P(a)=R+1"]),
         (true, &["a sin x+b cos x=2 sin (x+((pi)/(6)))", "a^(2)+b^(2)=4"]),
         (false, &["a sin x+b cos x=2 sin (x+((pi)/(6)))", "a^(2)+b^(2)=5"]),
-        (true, &["alpha+beta+gamma=pi", "sin (alpha+beta)= sin gamma"]),
-        (false, &["alpha+beta+gamma=pi", "cos (alpha+beta)= cos gamma"]),
+        (true, &["{alpha} + {beta} + {gamma} = pi", "sin ( {alpha} + {beta} )= sin {gamma}"]),
+        (false, &["{alpha} + {beta} + {gamma} = pi", "cos ( {alpha} + {beta} )= cos {gamma}"]),
     ] {
         let k = said(rows).unwrap_or_default();
         assert!(k.contains(if good { "（真）" } else { "（偽）" }), "{rows:?}: {k}");
