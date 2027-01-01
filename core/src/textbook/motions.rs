@@ -503,7 +503,7 @@ fn swapped(line: &str, sheet: &Sheet) -> Option<String> {
     let [a, b] = args.as_slice() else { return None };
     let drawn = ["x", "y", "z"];
     let defined = sheet.lines.iter().any(|d| d.trim() != line && d.split_once('=').is_some_and(|(head, body)| call(head).is_some_and(|h| h.0 == name && h.1.len() == 2 && names(body).iter().any(|n| h.1.contains(n)))));
-    (name == other && turned == [b.clone(), a.clone()] && defined && !(drawn.contains(&a.as_str()) && drawn.contains(&b.as_str())) && !sheet.params.contains_key(a) && !sheet.params.contains_key(b)).then(|| format!("@forall({}) @forall({}) {line}", written(a), written(b)))
+    (name == other && turned == [b.clone(), a.clone()] && defined && drawn.contains(&a.as_str()) != drawn.contains(&b.as_str()) && !sheet.params.contains_key(a) && !sheet.params.contains_key(b)).then(|| format!("@forall({}) @forall({}) {line}", written(a), written(b)))
 }
 
 /// ベクトルの微分方程式の段（[`crate::vector_ode`]）が読めない行 $\frac d{dt}|\mathbf v|^2=0$・$\nabla f=(\dots)$ を、ここで読めるときの、行の文（読めなければ None）
@@ -1295,6 +1295,8 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             let (laws, own) = (gaps(&conditions)?, gaps(&targets)?);
             broken = Some(super::polynomial_fields::counterexample(&plain, &laws, &own, sheet.params)?);
         }
+        // 一覧に無い u の ∂u/∂x=f'(x)
+        Some(_) if mode == Mode::Motion && !poisson && targets.iter().any(|t| sides(t).is_some_and(|c| [(&c.left, &c.right), (&c.right, &c.left)].iter().any(|(a, b)| derivative_of(a).is_some_and(|n| ring.scalars.contains(&n) && !names(b).contains(&n) && ring.solved_order(&n).is_none() && !given.iter().any(|g| names(&g.2).contains(&n)) && !conditions.iter().any(|c| names(c).contains(&n)))))) => return None,
         // (y^2)'=2xy' は、y を決める微分方程式
         Some(_) if ask.alone && !ask.space && (targets.iter().any(|t| solved_for(t)) || mode == Mode::Motion && !radial && !constants && ring.scalars.len() == 1 && ring.vectors.is_empty() && ring.open.is_empty()) => return None,
         Some(_) if unread || ring.tangled() && !(ring.relates() && constant_gap) => return None,
@@ -1360,7 +1362,12 @@ fn derivative_of(side: &str) -> Option<String> {
     while matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") {
         k = s.close(k + 1)? + 1;
     }
-    let Some(Tok::Var(n)) = s.tok(k) else { return None };
+    // ((d x)/(dt)) は @diff(t) (x) になっている
+    let wrapped = k > 0 && s.tok(k) == Some(&Tok::LParen) && s.close(k) == Some(k + 2) && s.len_tokens() == k + 3;
+    let Some(Tok::Var(n)) = s.tok(if wrapped { k + 1 } else { k }) else { return None };
+    if wrapped {
+        return Some(n.clone());
+    }
     let end = s.after_primes(k);
     ((k > 0 || end > k + 1) && (end == s.len_tokens() || s.close(end) == Some(s.len_tokens() - 1))).then(|| n.clone())
 }
