@@ -174,9 +174,21 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         found
     });
     INSIDE.with(|i| i.set(false));
-    let Some((k, notes, why, plot, keep)) = found else { return read };
+    // 図だけの行は、別の書き方を読む間に消えた図の記録（GPU の式・角の点など）を、元の行を読み直して作り直す
+    let again = |read: Result<Plot, String>| {
+        if !pictured {
+            return read;
+        }
+        crate::expand::clear_notes();
+        crate::expand::clear_kind();
+        crate::equation::reset_row_marks();
+        let plot = crate::equation::compile_one(&given.read, params, space);
+        crate::consistent::settled(plot, &given.read, params, space)
+    };
+    let Some((k, notes, why, plot, keep)) = found else { return again(read) };
     if keep && !refused {
         // 図は元のまま
+        let read = again(read);
         crate::expand::add_note(&why);
         return read;
     }

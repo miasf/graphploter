@@ -105,7 +105,7 @@ fn alternating(line: &str, others: &[&str]) -> Option<String> {
 }
 
 /// $A^k=O\Rightarrow\det A=0$（$k$ は値を決めていない文字。数の $k$ は今までの道）
-fn nilpotent(line: &str, others: &[&str], sheet: &Sheet) -> Option<String> {
+pub(super) fn nilpotent(line: &str, others: &[&str], sheet: &Sheet) -> Option<String> {
     let t = squeezed(line);
     let parts = split(&t, |c| c == '⇒');
     let [given, claim] = parts.as_slice() else { return None };

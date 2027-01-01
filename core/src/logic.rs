@@ -2175,7 +2175,9 @@ pub(crate) fn tautology(f: &Formula, vars: &[String]) -> String {
         Formula::Implies(a, b) => nested(a) || nested(b),
         _ => false,
     };
-    if vars.len() > 12 {
+    // 仮定が、∨・¬ のある文を「かつ」で並べた (P∨Q)∧¬P⇒Q は、推論の規則の主張。真のときだけ言う（P∧Q⇒P は、式を書いただけの行）
+    let rule = matches!(f, Formula::Implies(a, _) if matches!(&**a, Formula::And(v) if v.iter().any(|f| !single(f))));
+    if !claim && !rule || vars.len() > 12 {
         return String::new();
     }
     let at = |m: u32, n: &str| vars.iter().position(|v| v == n).map(|k| m >> k & 1 == 0);

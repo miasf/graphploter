@@ -150,6 +150,8 @@ fn solution_sets_say_all_of_the_solutions() {
         ("⦃x∣2^x=8⦄", "有限集合（1 個: 3）"),
         ("⦃x∣e^x=-1⦄", "空集合"),
         ("⦃x∣sin(x)=2⦄", "空集合"),
+        // 合成・倍角で解ける（kc35）
+        ("⦃x∣sin(x)=cos(x)⦄", "限りなく続く集合（x = π/4 + πn"),
         // 範囲の中だけ。端の開閉も
         ("⦃x∣sin(x)=0, 0<=x<=π⦄", "有限集合（2 個: 0, π）"),
         ("⦃x∣sin(x)=0, 0<x<=π⦄", "有限集合（1 個: π）"),
@@ -164,7 +166,7 @@ fn solution_sets_say_all_of_the_solutions() {
         assert!(k.starts_with(want), "{row}: {k}");
     }
     // 解の全体が式で書けないもの・解でなく範囲になるものは、言い切らない
-    for row in ["⦃x∣sin(x)=cos(x)⦄", "⦃n∣(n∈ℕ)∧(gcd(n,12)=1)⦄", "⦃x∣sin(x)>=0⦄"] {
+    for row in ["⦃x∣sin(x)=x⋅cos(x)⦄", "⦃n∣(n∈ℕ)∧(gcd(n,12)=1)⦄", "⦃x∣sin(x)>=0⦄"] {
         let k = kind(&[], row);
         assert!(!k.contains("有限集合") && !k.contains("限りなく続く") && !k.contains("空集合"), "{row}: {k}");
     }
