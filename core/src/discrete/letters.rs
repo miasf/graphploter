@@ -1219,5 +1219,30 @@ pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64
             Some(out[0]).filter(|v| v.re.is_finite() && v.im.is_finite())
         })
     });
-    out.map(|v| (v, rough))
+    // 端で大きくなる積分は、数値の積分の誤差が大きい
+    out.map(|v| (v, rough || singular(e, params)))
+}
+
+/// 中身に、整数でない指数の累乗のある積分があるか
+fn singular(e: &Expr, params: &Params) -> bool {
+    let hit = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        if let Expr::Binder { op, var, body, .. } = x {
+            if op == "int" {
+                body.rewrite(&|y| {
+                    if let Expr::Bin(crate::parser::BinOp::Pow, b, k) = y {
+                        let value = Program::compile_with(k, &[], params).ok().map(|p| {
+                            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                            p.eval_batch(&[], &mut out);
+                            out[0].re
+                        });
+                        hit.set(hit.get() || b.uses_var(var) && !k.uses_var(var) && value.is_none_or(|v| v.fract() != 0.0));
+                    }
+                    None
+                });
+            }
+        }
+        None
+    });
+    hit.get()
 }

@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { analysisWriting } from './analysisWriting.ts'
 import { stirlingBraces } from './stirlingBraces.ts'
 import { propositionArrows } from './propositionArrows.ts'
 import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
@@ -12622,7 +12623,7 @@ function plainEquals(latex: string): string {
  * 省いた dx を足す。関数に引数が書いてある行・ほかの文字で積分する行は、そのまま
  */
 function textbookQuantity(written: string): string {
-  const latex = bookOperators(written)
+  const latex = bookOperators(analysisWriting(written))
   // 「A は可逆」「AB が正則」・A is invertible（文書 37 の LN8）
   const said = /^\s*([^=<>]+?)\s*\\text(?:rm)?\s*\{\s*(?:(?:は|が)\s*(?:可逆|正則)(?:行列)?|is\s+(?:invertible|nonsingular))\s*\}\s*$/s.exec(latex)
   if (said && !/\\(?:iff|Leftrightarrow|Rightarrow|implies|land|lor|wedge|vee|forall|exists|text|in)(?![A-Za-z])/.test(said[1])) return `\\operatorname{invertible}\\left(${said[1]}\\right)`

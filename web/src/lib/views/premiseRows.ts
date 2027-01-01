@@ -8,6 +8,7 @@
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 
 import { perText } from '../perText.ts'
+import { analysisPremisesFor, isAnalysisPremise } from './analysisPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -38,15 +39,16 @@ const equated = perText((source): readonly string[] | null => {
 })
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || isAnalysisPremise(source))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
   let text = tight(own)
-  const out: number[] = []
-  if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
+  // 測度・ノルム・変換の公式の前提（analysisPremises.ts）
+  const out: number[] = analysisPremisesFor(rows, at)
+  if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && !out.includes(k) && relation(tight(r)) && out.push(k))
   // 上の行の等式のうち、文字でつながるもの
   const letters = new Set(equated(own) ?? [])
   if (letters.size > 0 && ![...letters].some((n) => values.has(n))) {

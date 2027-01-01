@@ -69,7 +69,7 @@ mod sandwich;
 mod sequences;
 mod stirling;
 
-mod families;
+pub(crate) mod families;
 mod chained;
 mod half_lines;
 pub(crate) mod kinks;

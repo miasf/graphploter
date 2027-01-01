@@ -26,8 +26,8 @@ fn event(text: &str) -> Option<String> {
 }
 
 /// 事象の式の部分（ビット i は、i 番目の部分を含むか）
-struct Space<'a> {
-    names: &'a [String],
+pub(in crate::textbook) struct Space<'a> {
+    pub names: &'a [String],
 }
 
 impl Space<'_> {
@@ -36,7 +36,7 @@ impl Space<'_> {
     }
 
     /// 事象の式。$\cap$ は $\cup$ より先。差と対称差は、ほかの記号と混ぜるなら括弧が要る
-    fn set(&self, text: &str) -> Option<u32> {
+    pub fn set(&self, text: &str) -> Option<u32> {
         let t = bare(text);
         if let [a, b, ..] = split(t, |c| c == '∪' || c == '∩' || c == '∖' || c == '△' || c == ',').as_slice() {
             let _ = (a, b);
@@ -77,7 +77,7 @@ impl Space<'_> {
         Some((0..1u32 << self.names.len()).filter(|a| a >> k & 1 == 1).fold(0, |s, a| s | 1 << a))
     }
 
-    fn sum(&self, set: u32, weight: &[Poly]) -> Poly {
+    pub fn sum(&self, set: u32, weight: &[Poly]) -> Poly {
         weight.iter().enumerate().filter(|(a, _)| set >> a & 1 == 1).fold(Poly::num(Rat::ZERO), |s, (_, p)| s.add(p))
     }
 
@@ -95,7 +95,7 @@ impl Space<'_> {
 }
 
 /// 事象の名前を集める
-fn names(text: &str, out: &mut Vec<String>) {
+pub(in crate::textbook) fn names(text: &str, out: &mut Vec<String>) {
     let mut word = String::new();
     for c in text.chars().chain([' ']) {
         if c.is_ascii_alphanumeric() || c == '_' {

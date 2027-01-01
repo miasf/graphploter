@@ -118,6 +118,9 @@ mod uncalled;
 mod vector_step;
 pub(crate) mod whole;
 pub(crate) mod wirtinger;
+mod distributions;
+mod pairings;
+mod transforms;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
@@ -427,6 +430,13 @@ pub(crate) fn under_conditions(own: &str, others: &[&str], params: &crate::eval:
     let rows = [own.to_string()];
     let sheet = Sheet::new(params, &lines, &rows);
     any_function::conditional(own, &sheet)
+}
+
+/// 一時の跡（KC8 を入れたときだけ）
+pub(crate) fn trace(f: impl FnOnce() -> String) {
+    if std::env::var("KC8").is_ok() {
+        eprintln!("{}", f());
+    }
 }
 
 pub(crate) fn answered(source: &str) -> Option<Answer> {

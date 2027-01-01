@@ -3,6 +3,7 @@
 //!
 //! $0<u<2\pi$ で $\sum\frac{\cos nu}{n^{2m}}=\frac{(-1)^{m-1}(2\pi)^{2m}}{2(2m)!}B_{2m}\left(\frac u{2\pi}\right)$、
 //! $\sum\frac{\sin nu}{n^{2m+1}}=\frac{(-1)^{m-1}(2\pi)^{2m+1}}{2(2m+1)!}B_{2m+1}\left(\frac u{2\pi}\right)$（$B$ はベルヌーイ多項式）。
+//! $\sum\frac{\cos nu}n=-\ln\left(2\sin\frac u2\right)$（$0<u<2\pi$。$2\pi$ の倍数では発散する）。
 //! $(-1)^n$ は $u$ を $\pi$ だけずらし、奇数の番号だけの和は $\frac12(S(u)-S(u+\pi))$ にする。
 //! x の範囲で $u$ が $2\pi$ の倍数をまたぐ文は、またぐ点で分ける
 
@@ -128,7 +129,7 @@ fn wave(body: &Expr, n: &str, first: f64) -> Option<Wave> {
     }
     // 番号を a+n にずらしたときの (-1)^n = (-1)^a(-1)^(a+n)
     let sign = if turning && a.rem_euclid(2.0) == 1.0 { -sign } else { sign };
-    (power > 0 && (cosine == (power % 2 == 0))).then(|| Wave { scale: mul(num(sign), scale), angle: u, power, cosine, odd, turning })
+    (power > 0 && (cosine == (power % 2 == 0) || power == 1)).then(|| Wave { scale: mul(num(sign), scale), angle: u, power, cosine, odd, turning })
 }
 
 /// ベルヌーイ多項式 $B_p(t)$ の係数（低い次数から）
@@ -150,6 +151,13 @@ fn closed(u: &Expr, turns: f64, p: u32) -> Expr {
     // cos は m = p/2、sin は m = (p−1)/2 の (−1)^{m−1}（B_1 は負の符号: π−x の半分）
     let sign = if (p / 2) % 2 == 0 { -1.0 } else { 1.0 };
     mul(div(mul(num(sign), crate::diff::pow(mul(num(2.0), pi()), num(f64::from(p)))), num(2.0 * factorial)), sum)
+}
+
+/// $2\pi k<u<2\pi(k+1)$ での $\sum\frac{\cos nu}n=-\ln\left(2\sin\left(\frac u2-\pi k\right)\right)$
+fn logarithm(u: &Expr, turns: f64) -> Expr {
+    let half = div(u.clone(), num(2.0));
+    let half = if turns == 0.0 { half } else { sub(half, mul(num(turns), pi())) };
+    mul(num(-1.0), Expr::Call(Func::Ln, vec![mul(num(2.0), Expr::Call(Func::Sin, vec![half]))]))
 }
 
 /// 角 u が x の範囲で通る 2π の倍数（x の値）と、範囲の中での周期の番号
@@ -257,11 +265,11 @@ fn summed(f: &Formula) -> Option<Formula> {
                     let (a, b) = turns(u, var, from, to)?;
                     let k = a.floor();
                     if w.power == 1 && a == b && a == k {
-                        return Some(num(0.0));
+                        return (!w.cosine).then(|| num(0.0));
                     }
                     let edges = (a == k && !(*lo_open && *hi_open)) || (b == k + 1.0 && !(*lo_open && *hi_open));
                     // sin nu/n の和は、2π の倍数で 0 に跳ぶ
-                    (b <= k + 1.0 && !(w.power == 1 && edges)).then(|| closed(u, k, w.power))
+                    (b <= k + 1.0 && !(w.power == 1 && edges)).then(|| if w.power == 1 && w.cosine { logarithm(u, k) } else { closed(u, k, w.power) })
                 };
                 let half = add(w.angle.clone(), pi());
                 let sum = match (w.odd, w.turning) {
@@ -269,7 +277,7 @@ fn summed(f: &Formula) -> Option<Formula> {
                     (false, true) => piece(&half)?,
                     (false, false) => piece(&w.angle)?,
                 };
-                debug_assert!(w.cosine == (w.power % 2 == 0));
+                debug_assert!(w.cosine == (w.power % 2 == 0) || w.power == 1);
                 Some(mul(w.scale, sum))
             });
             match new {
