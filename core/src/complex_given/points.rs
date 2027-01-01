@@ -318,6 +318,8 @@ fn solved(given: &[Machine], start: &[C], others: &[(&str, Kind)], columns: &dyn
     // 始めの点を、特別な点から外す
     let mut at: Vec<C> = start.iter().zip(others).map(|(v, o)| v + C::new(0.013, if o.1 == Kind::Complex { 0.021 } else { 0.0 })).collect();
     let h = 1e-6;
+    // $v^3=w^3$ の 0 の近くのように、傾きも 0 に近い所では、差が小さくても解の近くとは限らない
+    let mut flat = false;
     for _ in 0..40 {
         let all: Vec<Vec<C>> = std::iter::once(at.clone()).chain(moves.iter().flat_map(|m| [step(&at, *m, h), step(&at, *m, -h)])).collect();
         let cols = columns(&all);
@@ -326,9 +328,6 @@ fn solved(given: &[Machine], start: &[C], others: &[(&str, Kind)], columns: &dyn
         if !f.iter().all(|v| v.is_finite()) {
             return None;
         }
-        if f.iter().all(|v| v.abs() < 1e-13) {
-            return Some(at);
-        }
         let j: Vec<Vec<f64>> = gaps
             .iter()
             .flat_map(|g| {
@@ -336,6 +335,10 @@ fn solved(given: &[Machine], start: &[C], others: &[(&str, Kind)], columns: &dyn
                 [d.iter().map(|v| v.re).collect::<Vec<f64>>(), d.iter().map(|v| v.im).collect()]
             })
             .collect();
+        flat = j.chunks(2).zip(f.chunks(2)).any(|(j, f)| f.iter().any(|v| *v != 0.0) && j.iter().flatten().map(|v| v * v).sum::<f64>().sqrt() < 1e-4);
+        if f.iter().all(|v| v.abs() < 1e-13) {
+            return (!flat).then_some(at);
+        }
         // (JJᵀ + εI) y = f、x −= Jᵀy
         let n = f.len();
         let mut a: Vec<Vec<f64>> = (0..n).map(|p| (0..n).map(|q| j[p].iter().zip(&j[q]).map(|(x, y)| x * y).sum::<f64>() + if p == q { 1e-12 } else { 0.0 }).chain([f[p]]).collect()).collect();
@@ -360,5 +363,5 @@ fn solved(given: &[Machine], start: &[C], others: &[(&str, Kind)], columns: &dyn
         }
     }
     // 丸めの残る解（重なった根など）も、条件の許す差に入れば使う
-    Some(at)
+    (!flat).then_some(at)
 }
