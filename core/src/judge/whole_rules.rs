@@ -150,6 +150,35 @@ pub(super) fn at_primes(f: &Formula, params: &Params) -> Option<Formula> {
     Some(letters.iter().rev().fold(body, |b, (n, r)| Formula::Quant { exists: false, var: (*n).clone(), range: Some(Box::new(wide(r))), body: Box::new(b) }))
 }
 
+/// $\prod_{p\mid n}(1-\frac1p)$ を $\frac{\varphi(n)}n$ に（オイラーの積の式）
+pub(super) fn euler_product(f: &Formula, _: &Params) -> Option<Formula> {
+    let hit = Cell::new(false);
+    let g = f.rewrite_exprs(&|e| {
+        Some(e.rewrite(&|x| {
+            let Expr::Binder { op, var, args, body } = x else { return None };
+            if !op.starts_with("prod") {
+                return None;
+            }
+            let n = args.iter().find_map(|a| match a {
+                Expr::Cond(c) => {
+                    let parts = if let Formula::And(v) = &**c { v.clone() } else { vec![(**c).clone()] };
+                    let found = divides(c).or_else(|| parts.iter().find_map(divides)).map(|(d, n)| (d.clone(), n.clone()))?;
+                    (found.0 == Expr::Var(var.clone())).then_some(found.1)
+                }
+                _ => None,
+            })?;
+            let want = fraction(body, &|n| Some(Frac::of(Poly::var(n))))?;
+            let p = Frac::of(Poly::var(var));
+            let one = Frac::of(Poly::num(Rat::ONE));
+            (want.same(&one.sub(&one.div(&p)?)?) == Some(true)).then(|| {
+                hit.set(true);
+                bin(BinOp::Div, Expr::Call(Func::Totient, vec![n.clone()]), n.clone())
+            })
+        }))
+    });
+    hit.get().then_some(g)
+}
+
 /// 文字の累乗 $p^{k+c}$ を $p^k\cdot p^c$ に分けると、両辺が同じ有理式になる等式か（条件は使わない）
 pub(super) fn same_powers(f: &Formula, params: &Params) -> bool {
     let (_, mut body) = heads(f);

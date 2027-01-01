@@ -61,7 +61,7 @@ fn parity(line: &str) -> Option<String> {
 }
 
 /// 和・積・量化が動かす文字 `@sumset(d; …)`・`@sum(k,1,n)`・`@forall(a∈ℤ)`（自由な文字ではない）
-fn bound_letters(row: &str) -> Vec<String> {
+pub(crate) fn bound_letters(row: &str) -> Vec<String> {
     let mut out = Vec::new();
     for part in row.split('@').skip(1) {
         let Some((word, rest)) = part.split_once('(') else { continue };
@@ -199,6 +199,19 @@ fn functions(t: &str, sheet: &Sheet, line: &str) -> Option<String> {
     (now != t).then_some(now)
 }
 
+/// $\#\{k\in\mathbb N\mid k\le n,\ \gcd(k,n)=1\}$ を $\varphi(n)$ に
+fn coprime_count(t: &str) -> Option<String> {
+    let t: String = t.chars().filter(|c| !c.is_whitespace()).collect();
+    let (head, rest) = t.split_once("{count}(⦃").or_else(|| t.split_once("abs(⦃"))?;
+    let (inner, tail) = rest.split_once("⦄)")?;
+    let c: Vec<char> = inner.chars().collect();
+    let k = c.first().filter(|c| c.is_ascii_lowercase())?;
+    let n = inner.split_once("<=")?.1.chars().next().filter(|c| c.is_ascii_lowercase() && c != k)?;
+    let plain = inner.replace(',', "∧").replace(['(', ')'], "");
+    let want = |g: String| [format!("{k}∣{k}∈ℕ∧{k}<={n}∧{g}"), format!("{k}∣{k}∈ℕ∧{g}∧{k}<={n}"), format!("{k}∣1<={k}<={n}∧{g}")];
+    [format!("gcd{k}∧{n}=1"), format!("gcd{n}∧{k}=1")].into_iter().flat_map(want).any(|w| w == plain).then(|| format!("{head} totient({n}){tail}"))
+}
+
 /// 条件のつもりかもしれない行か: 1 文字の範囲・$\gcd(a,p)=1$・$p\nmid a$・$p\ne q$・片側が数だけの等式と合同式
 fn condition(f: &Formula) -> bool {
     let constant = |e: &Expr| {
@@ -230,6 +243,61 @@ fn condition(f: &Formula) -> bool {
     }
 }
 
+/// $a,b\in\mathbb F_p$（$p$ は文字）の行の下の等式を、合同式の文と、文字の範囲の行に
+fn residues(row: &str, above: &[&str]) -> Option<(String, Vec<String>)> {
+    // `{vec_F}_(p)`・`{vec_F}_(p)^(×)` の p と、0 でない元か
+    let field = |t: &str| -> Option<(String, bool)> {
+        let t: String = t.chars().filter(|c| !c.is_whitespace()).collect();
+        let r = t.strip_prefix("{vec_F}_(").or_else(|| t.strip_prefix("{bb_F}_("))?;
+        let (p, rest) = r.split_once(')')?;
+        (p.len() == 1 && number(p)).then(|| (p.to_string(), !rest.is_empty())).filter(|_| matches!(rest, "" | "^(×)" | "^(∗)"))
+    };
+    let mut rows = Vec::new();
+    let mut prime: Option<String> = None;
+    let mut member = |names: &str, set: &str| -> Option<()> {
+        let (p, unit) = field(set)?;
+        prime.get_or_insert(p.clone());
+        for n in names.split(',').map(str::trim) {
+            rows.push(format!("{n}∈ℤ"));
+            if unit {
+                rows.push(format!("{p}∤{n}"));
+            }
+        }
+        Some(())
+    };
+    for l in above {
+        if let Some((n, s)) = l.split_once('∈') {
+            member(n, s);
+        }
+    }
+    let mut body = row;
+    while let Some(r) = body.strip_prefix("@forall(").filter(|r| r.contains("_F}")) {
+        let end = crate::views::set_of_sets::matching(&body["@forall".len()..])?;
+        let (n, s) = r[..end - 1].split_once('∈')?;
+        member(n, s)?;
+        body = body["@forall".len() + end + 1..].trim_start();
+    }
+    let p = prime?;
+    rows.insert(0, format!("{p}∈{PRIMES}"));
+    // 等式 1 つずつを合同式に
+    fn logic(t: &str, p: &str) -> Option<String> {
+        for c in ['⇔', '⇒', '∨', '∧'] {
+            let parts = split(t, |x| x == c);
+            if parts.len() > 1 {
+                return Some(parts.iter().map(|t| logic(t, p)).collect::<Option<Vec<_>>>()?.join(&c.to_string()));
+            }
+        }
+        let inner = crate::views::set_of_sets::bare(t);
+        if inner != t && split(inner, |c| c == '=').len() > 1 {
+            return logic(inner, p);
+        }
+        let parts = split(t, |c| c == '=');
+        let [a, b] = parts.as_slice() else { return None };
+        (!a.is_empty() && !b.is_empty() && !t.contains(['<', '>', '≠'])).then(|| format!("mod(({a})-({b}),{p})=0"))
+    }
+    (!row.contains("mod(")).then(|| logic(body, &p)).flatten().map(|t| (t, rows))
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(told(line.trim(), line.trim(), sheet, notes))
 }
@@ -243,11 +311,19 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         return (open && (own || names.len() > 1)).then(|| answer(Answer { kind: format!("{} は{what}です（下の行の条件に使います）", names.join("、")), latex: String::new() }));
     }
     let statement = row.contains("mod(") || row.contains(['∣', '∤', '=', '<', '>', '≤', '≥', '≠', '⇒', '⇔']);
-    if !statement || row.contains(['⦃', '⟦', ';', '…', '\'', '⊆', '∪', '∩']) && !row.contains("@sumset(") || row.starts_with("@prob") {
+    if !statement || row.contains(['⦃', '⟦', ';', '…', '\'', '⊆', '∪', '∩']) && !row.contains("@sumset(") && coprime_count(row).is_none() || row.starts_with("@prob") {
         return None;
     }
     let end = sheet.lines.iter().position(|l| l.trim() == line).unwrap_or(sheet.lines.len());
     let above: Vec<&str> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != line && !l.is_empty()).collect();
+    // 𝔽_p の元の等式は、p を法とする合同式
+    if let Some((text, line_rows)) = residues(row, &above) {
+        let given: Vec<String> = sheet.lines[..end].iter().map(|l| l.trim().to_string()).filter(|l| *l != line && !l.contains("{vec_F}") && !l.contains("{bb_F}")).chain(line_rows).chain([text.clone()]).collect();
+        let more = Sheet::new(sheet.params, &given, std::slice::from_ref(&text));
+        let out = told(&text, &text, &more, notes)?;
+        notes.push("𝔽_p の元の等式は、素数 p を法とする合同式と読みました".into());
+        return Some(out);
+    }
     let mut kinds: Vec<(String, &'static str)> = Vec::new();
     let mut odd: Vec<String> = Vec::new();
     let mut different: Vec<(String, String)> = Vec::new();
@@ -295,7 +371,11 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         open
     };
     let turned = symbols(row, &prime);
-    let own = turned.clone().unwrap_or_else(|| row.to_string());
+    // φ(n) = #{k ≤ n ∣ gcd(k, n) = 1} の右辺
+    let counted = coprime_count(turned.as_deref().unwrap_or(row));
+    let turned_row = turned_row || counted.is_some();
+    let turned = turned.or_else(|| counted.clone());
+    let own = counted.or_else(|| turned.clone()).unwrap_or_else(|| row.to_string());
     let bare = bare.into_inner();
     let f = parse_formula(&own, &[]).ok()?;
     // 名前・数列・関数を決める行 k=2m+1・a_n=2n は、主張ではない

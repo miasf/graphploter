@@ -733,6 +733,12 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
         }
     }
+    if let Some(g) = crate::expand::isolated(|| whole_rules::euler_product(f, params)) {
+        if let Some((a @ Answer::Known(..), used)) = crate::expand::isolated(|| decide(&g, params)) {
+            crate::expand::add_note("∏_{p∣n}(1 − 1/p) = φ(n)/n（オイラーの積の式。p は n の素因数）を使いました");
+            return Some((a, used));
+        }
+    }
     if crate::expand::isolated(|| whole_rules::same_terms(f, params)) {
         return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
     }

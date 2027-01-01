@@ -115,7 +115,8 @@ fn everywhere(t: &str, params: &Params) -> Option<String> {
     f.collect_vars(&mut free);
     free.sort();
     free.dedup();
-    free.retain(|n| !params.contains_key(n));
+    let bound = super::whole_claims::bound_letters(t);
+    free.retain(|n| !params.contains_key(n) && !bound.contains(n));
     if free.is_empty() || !free.iter().all(|n| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "p" | "q" | "r" | "s" | "t" | "d")) {
         return None;
     }

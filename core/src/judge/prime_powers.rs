@@ -90,6 +90,8 @@ struct Facts<'a> {
     zeros: Vec<(Expr, Expr)>,
     /// 1 ≤ a < p と分かっている文字の組
     less: Vec<(String, String)>,
+    /// 0 ≤ r < d と分かっている組
+    rests: Vec<(Expr, Expr)>,
 }
 
 fn int(k: i64) -> Poly {
@@ -243,6 +245,12 @@ impl Facts<'_> {
                 }
             }
             Formula::Chain(c) => {
+                // 0 ≤ r < d
+                if let ([Expr::Num(z), r, d], [Rel::Le, Rel::Lt]) = (c.exprs.as_slice(), c.rels.as_slice()) {
+                    if *z == 0.0 {
+                        self.rests.push((r.clone(), d.clone()));
+                    }
+                }
                 for (w, rel) in c.exprs.windows(2).zip(&c.rels) {
                     let (a, b) = (&w[0], &w[1]);
                     match (a, b, rel) {
@@ -731,6 +739,11 @@ fn prove(g: &Formula, f: &Facts) -> bool {
         return match m {
             Expr::Var(n) => Ring::new(f, n).zero(e) || matches!(e, Expr::Call(Func::Lcm, v) if v.contains(m)),
             Expr::Num(v) if *v == 1.0 => true,
+            // 最小公倍数が割り切るのは、両方が割り切るとき
+            Expr::Call(Func::Lcm, v) if v.len() == 2 => v.iter().all(|m| match m {
+                Expr::Var(n) => Ring::new(f, n).zero(e),
+                _ => false,
+            }),
             Expr::Call(Func::Gcd, v) if v.len() == 2 => combination(e, &v[0], &v[1], f) || matches!(e, Expr::Num(k) if determinant(&v[0], &v[1], f).is_some_and(|d| d != 0 && k.fract() == 0.0 && *k as i64 % d == 0)) || f.units.iter().any(|(a, b)| *a == v[0] && *b == v[1]) || no_common_prime(&v[0], &v[1], f),
             _ => false,
         };
@@ -851,9 +864,18 @@ fn equal(a: &Expr, b: &Expr, f: &Facts) -> bool {
         if let (Expr::Var(n), Expr::Num(1.0)) = (g, o) {
             return f.low.get(n).is_some_and(|l| *l >= 1) && !f.is(n, Ground::Prime) && no_common_prime(g, g, f);
         }
+        // n = qd + r、0 ≤ r < d なら n mod d = r
+        if let Expr::Call(Func::Mod, v) = g {
+            if f.rests.iter().any(|(r, d)| r == o && *d == v[1]) {
+                return matches!(&v[1], Expr::Var(n) if Ring::new(f, n).zero(&crate::diff::sub(v[0].clone(), o.clone())));
+            }
+        }
         // 余りの値 a^p mod p = a mod p
         if let (Expr::Call(Func::Mod, v), Expr::Call(Func::Mod, w)) = (g, o) {
-            return v[1] == w[1] && matches!(&v[1], Expr::Var(n) if f.low.get(n).is_some_and(|l| *l >= 1) && Ring::new(f, n).zero(&crate::diff::sub(v[0].clone(), w[0].clone())));
+            if v[1] != w[1] {
+                return false;
+            }
+            return matches!(&v[1], Expr::Var(n) if f.low.get(n).is_some_and(|l| *l >= 1) && Ring::new(f, n).zero(&crate::diff::sub(v[0].clone(), w[0].clone())));
         }
     }
     // −1・0・1 のどれかどうしなら、奇素数の法で比べてよい
@@ -957,7 +979,7 @@ fn concerned(f: &Formula) -> bool {
         let _ = e.rewrite(&|x| {
             match x {
                 Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Var(_))) => modular.set(true),
-                Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Call(Func::Gcd, _))) => special.set(true),
+                Expr::Call(Func::Mod, v) if matches!(v.get(1), Some(Expr::Call(Func::Gcd | Func::Lcm, _))) => special.set(true),
                 Expr::Call(Func::LegendreSymbol, _) => special.set(true),
                 Expr::Call(Func::Gcd, v) if v.iter().any(|e| !matches!(e, Expr::Num(_))) => special.set(true),
                 _ => {}
@@ -971,7 +993,7 @@ fn concerned(f: &Formula) -> bool {
 
 /// 整数の文字の条件 `given` から `claim` が出るか（番号の整除・最大公約数）
 pub(super) fn follows(letters: &[(String, Ground)], given: &[Formula], claim: &Formula, params: &Params) -> bool {
-    let mut facts = Facts { params, ground: letters.to_vec(), low: BTreeMap::new(), units: Vec::new(), zeros: Vec::new(), less: Vec::new() };
+    let mut facts = Facts { params, ground: letters.to_vec(), low: BTreeMap::new(), units: Vec::new(), zeros: Vec::new(), less: Vec::new(), rests: Vec::new() };
     for (n, g) in letters {
         match g {
             Ground::Prime => facts.bound(n, 2),
@@ -1000,7 +1022,7 @@ pub(super) fn decide(f: &Formula, params: &Params) -> Option<(bool, Vec<(String,
         return None;
     }
     let opened = f.rewrite_exprs(&|e| Some(crate::expand::with_arithmetic(e, params)));
-    let mut facts = Facts { params, ground: Vec::new(), low: BTreeMap::new(), units: Vec::new(), zeros: Vec::new(), less: Vec::new() };
+    let mut facts = Facts { params, ground: Vec::new(), low: BTreeMap::new(), units: Vec::new(), zeros: Vec::new(), less: Vec::new(), rests: Vec::new() };
     let mut body = &opened;
     while let Formula::Quant { exists: false, var, range: Some(r), body: b } = body {
         let g = ground(r)?;
