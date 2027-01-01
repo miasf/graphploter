@@ -5,7 +5,7 @@
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
-  import { requestExact } from './lib/exactClient'
+  import { exactBusy, requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
   import { barredMeans } from './lib/barredMeans'
@@ -21,7 +21,7 @@
   import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows, regionScene, ndFiberValues, ndOrigins } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
-  import { evalValueOff } from './lib/valueClient'
+  import { evalValueOff, valuesBusy } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
   import { engineRows, keepsExact, sumRows, type SumRow } from './lib/views/riemannRows'
@@ -69,7 +69,7 @@
   import { forgetHeights, holdHeights } from './lib/steadyHeight'
   import { pathsOf, putPaths, slopePath } from './lib/views/approachPaths'
   import { PLAYED_LOOKS, restoredDefinition, restoredLooks, savedDefinition, savedLooks } from './lib/rowLook'
-  import { validDomain, DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { validDomain, DOMAIN_DRAW_MAX, decodeState, drawableDomain, isState, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { flatten, History, unflatten, type Flat, type Step } from './lib/history'
   import { stepName, stepText } from './lib/historyText'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
@@ -103,9 +103,10 @@
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
+  import { SheetCheck } from './lib/sheetCheck'
   import { readersThrough } from './lib/readsThrough'
   import { computedDefinition } from './lib/exactRows'
-  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, plotsWaiting, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { tapPatch } from './lib/views/tapFlip'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -514,33 +515,7 @@
       graphId = init.id
       knownRev = graphRev(graphId)
       const saved = init.state
-      if (saved) {
-        // 読み込めない保存データ（別の版のものなど）で止まると、開き直しても同じ所で止まり続ける。最初の状態に戻して続ける
-        const fresh = snapshot()
-        try {
-          restore(saved)
-        } catch (e) {
-          console.error('保存した状態を読み込めませんでした', e)
-          restore(fresh)
-        }
-      }
-      viewer?.setDark(dark)
-      viewer?.setPerspective(cameraStrength())
-      viewer?.setAspect(aspect2d)
-      viewer?.setFlat(flat, viewerDomain())
-      viewer?.setLogs(logNow())
-      // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
-      if (flat && restoredView) viewer?.setFlatView(restoredView, true)
-      savedView = flat && VIEW2D ? restoredView : undefined
-      restoredView = undefined
-      // 深い拡大（文書 3 の K1）: 深い拡大の座標にしてから、中心 0・保存した高さの画面に置く（跳びでも深い拡大をやめない）
-      if (flat && VIEW2D && restoredDeep) openDeep(restoredDeep)
-      restoredDeep = undefined
-      syncViewerFlatPos()
-      viewer?.setCut(cutRequest())
-      loaded = true
-      updateSpaceRangeErrors()
-      items.forEach((it) => replot(it))
+      openSaved(saved)
       // 名前がぶつかるので新しいグラフで開いたサンプル（#280）: 読み込み直した後のこのグラフに足して、知らせる
       const pending = takePendingSample(sessionStorage, (label) => SAMPLE_GROUPS.flatMap((g) => g.samples).find((x) => x.label === label))
       if (pending) {
@@ -600,6 +575,7 @@
    */
   function scheduleExact(item: PlotItem, source: string, isDefinition: boolean) {
     clearTimeout(exactTimers.get(item.id))
+    exactTimers.delete(item.id)
     // 複素数の図の行（complexRow.ts）は、f(x + iy) の式の形を出さない（値は押した点で出す）
     if (!exactValues || isDefinition || (item.complexZ && item.complexRow) || multiShown(item)) {
       item.exact = undefined
@@ -621,6 +597,7 @@
     exactTimers.set(
       item.id,
       setTimeout(async () => {
+        exactTimers.delete(item.id)
         item.exactKey = key
         const slow = setTimeout(() => {
           // 座標の関係の図の行（x² + y² + z² = 1 など）は、厳密値が無いことが多い。出してから消すと、下の行が動く
@@ -662,7 +639,10 @@
     partners[item.id] = old && old.latex === p.latex ? { ...old, name: p.name, stale: true } : { name: p.name, latex: p.latex, stale: true }
     partnerJobs.set(
       item.id,
-      setTimeout(() => runPartner(item), 400),
+      setTimeout(() => {
+        partnerJobs.delete(item.id)
+        runPartner(item)
+      }, 400),
     )
   }
 
@@ -2203,7 +2183,9 @@
       })(),
       integralsShown: (() => {
         const rows = listed()
-        const shown = items.flatMap((it) => (it.integralOf === undefined ? [] : [rows.findIndex((x) => x.id === it.integralOf)])).filter((k) => k >= 0)
+        // 図に添えた矢印・点の行も同じ式を指す。並びは作った順で変わるので、1 つずつ・上からに
+        const drawn = new Set(items.flatMap((it) => it.integralOf ?? []))
+        const shown = rows.flatMap((it, k) => (drawn.has(it.id) ? [k] : []))
         return shown.length > 0 ? shown : undefined
       })(),
       regions: (() => {
@@ -2337,6 +2319,38 @@
     shadowId = items.find((it) => it.shadow?.open)?.id ?? null
     // 数の欄の式を計算し直す（パラメータの行がまだ計算されていなければ誤りのまま待ち、計算されたら paramsChanged から値になる）
     updateFieldExprs()
+  }
+
+  /** 保存した状態（無ければ今の状態）で画面を始める */
+  function openSaved(saved: SavedState | null) {
+    leftDeep = null
+    if (saved) {
+      // 読み込めない保存データ（別の版のものなど）で止まると、開き直しても同じ所で止まり続ける。最初の状態に戻して続ける
+      const fresh = snapshot()
+      try {
+        restore(saved)
+      } catch (e) {
+        console.error('保存した状態を読み込めませんでした', e)
+        restore(fresh)
+      }
+    }
+    viewer?.setDark(dark)
+    viewer?.setPerspective(cameraStrength())
+    viewer?.setAspect(aspect2d)
+    viewer?.setFlat(flat, viewerDomain())
+    viewer?.setLogs(logNow())
+    // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
+    if (flat && restoredView) viewer?.setFlatView(restoredView, true)
+    savedView = flat && VIEW2D ? restoredView : undefined
+    restoredView = undefined
+    // 深い拡大（文書 3 の K1）: 深い拡大の座標にしてから、中心 0・保存した高さの画面に置く（跳びでも深い拡大をやめない）
+    if (flat && VIEW2D && restoredDeep) openDeep(restoredDeep)
+    restoredDeep = undefined
+    syncViewerFlatPos()
+    viewer?.setCut(cutRequest())
+    loaded = true
+    updateSpaceRangeErrors()
+    items.forEach((it) => replot(it))
   }
 
   /** グラフと自分のサンプルで共通の復元処理。 */
@@ -2839,7 +2853,12 @@
     }
 
     // 積分の範囲・図
-    if (hit(/^g\/regions$/)) for (const [name, latex] of Object.entries(s.regions ?? {})) if (regions[name] !== latex) setRegion(name, latex)
+    // 書いていなかった範囲は、段の前後どちらかにある名前だけを空に戻す（保存する状態には、使っている範囲だけが入る）
+    for (const p of step.patches) {
+      if (p.path !== 'g/regions') continue
+      const names = [p.before, p.after].flatMap((t) => Object.keys(JSON.parse(t ?? '{}') as Record<string, string>))
+      for (const name of new Set(names)) if ((regions[name] ?? '') !== (s.regions?.[name] ?? '')) setRegion(name, s.regions?.[name] ?? '')
+    }
     const reversed = s.reversedRegions ?? []
     for (const name of new Set([...reversedRegions, ...reversed])) if (reversedRegions.includes(name) !== reversed.includes(name)) setRegionReversed(name, reversed.includes(name))
     const areas = new Set([
@@ -3233,6 +3252,7 @@
     paneHandles.delete(id)
     pendingPlot.delete(id)
     probedNames.delete(id)
+    sheetCheck.forget(id)
     sentParams.delete(id)
     textSeen.delete(id)
     askedAt.delete(id)
@@ -3473,6 +3493,9 @@
     const step = 10 ** Math.floor(Math.log10(w / 1000))
     return `Δ = (${deepTickText(Math.round(pt[0] / step) * step, step, f.k)}, ${deepTickText(Math.round(pt[1] / step) * step, step, f.k)})`
   }
+  /** 式が消えた・隠れたために出た深い拡大と、出た直後の画面。画面を動かさないうちに式が戻ったら（元に戻す・表示する）、中心の桁ごと戻す */
+  let leftDeep: { deep: DeepSaved; at: Rect } | null = null
+  const sameRect = (a: Rect, b: Rect) => Math.max(Math.abs(a.x0 - b.x0), Math.abs(a.x1 - b.x1), Math.abs(a.y0 - b.y0), Math.abs(a.y1 - b.y1)) <= 1e-3 * Math.abs(b.y1 - b.y0)
   /** 入れる 2D かどうかが変わった（式の表示・誤り・2D の切り替え・平面）: Viewer の拡大の限度を合わせ、入れなくなったら出る */
   function deepSync() {
     const cap = deepCapable()
@@ -3483,6 +3506,7 @@
       return
     }
     if (deepFrame && !cap) {
+      const left = deepSaved()
       const v = viewer?.flatView()
       const st = v ? deepStep(deepFrame, v, false, deepMove) : null
       if (st?.rebase) {
@@ -3493,7 +3517,14 @@
       // ふつうの座標の画面として、計算する範囲を作り直して全部の式を頼み直す
       const nv = viewer?.flatView()
       if (nv) onViewRect(nv, false, false)
+      leftDeep = left && nv ? { deep: left, at: nv } : null
       return
+    }
+    if (cap && !deepFrame && leftDeep) {
+      const { deep, at } = leftDeep
+      leftDeep = null
+      const now = viewer?.flatView()
+      if (now && sameRect(now, at)) return openDeep(deep)
     }
     viewer?.setDeep(cap, deepFrame ? deepFrame.k : null)
   }
@@ -3973,6 +4004,39 @@
   }
   const probeKey = (item: PlotItem, source: string) => `${source}\n${currentDefinitions(item)}`
 
+  /**
+   * 行ごとに、最後の計算で渡したほかの行の文（lib/sheetCheck.ts）。並べ替え・削除・元に戻すで、渡す行（上の条件だけを読む行・近い方の曲線など）が
+   * 変わったのに前の答えが残ることのないように、計算が落ち着くたびに今の並びと比べ、違う行を計算し直す
+   */
+  const sheetCheck = new SheetCheck()
+  /** 行の計算に渡すもののうち、並びで変わるもの: ほかの行の文と、この行か渡す行に出る文字のスライダーの名前（d_1 と d_6。値は見ない） */
+  function sheetContext(it: PlotItem): string {
+    const rows = currentDefinitions(it)
+    const text = `${rows}\n${engineTextOf(it.latex, it.view) ?? ''}`
+    const names = Object.keys(currentParams(it)).filter((n) => text.includes(n.replace(/\d+$/, '')))
+    return `${rows}\n${names.sort().join()}`
+  }
+  let sheetTimer: ReturnType<typeof setTimeout> | undefined
+  function checkSheet() {
+    sheetTimer = undefined
+    // 動かしている間・計算の残っている間は待つ（計算が終わるたびに、もう一度来る）
+    if (!loaded || pendingPlot.size + running.size + again.size + fineNext.size > 0 || shapeChanging()) return
+    const rows = items.filter((it) => !isAux(it) && !it.stale && it.note === undefined)
+    const late = new Set(sheetCheck.changed(rows.map((it) => ({ id: it.id, latex: it.latex, context: () => sheetContext(it) }))))
+    for (const it of rows) if (late.has(it.id)) schedule(it, 0)
+  }
+  const checkSheetSoon = () => (sheetTimer ??= setTimeout(checkSheet, 0))
+  /** 行の並び。変わったら、公式の条件（上の行だけを読む）も数え直す */
+  const rowOrder = $derived(items.flatMap((it) => (isAux(it) ? [] : [it.id])).join())
+  $effect(() => {
+    void rowOrder
+    untrack(() => {
+      if (!loaded) return
+      notePrimitives()
+      checkSheetSoon()
+    })
+  })
+
   /** `full` なら、2段階の表示をせずに細かく計算する（2段階の表示の2回目） */
   async function replot(item: PlotItem, full = false) {
     pendingPlot.delete(item.id)
@@ -4021,6 +4085,7 @@
       // 粗い版の計算中に新しい依頼が来ていたら、細かい計算はせずに、新しい依頼を（必要なら2段階で）計算する
       if (again.delete(item.id) && items.includes(item)) replot(item)
       else if (fineNext.delete(item.id) && items.includes(item)) replot(item, true)
+      checkSheetSoon()
     }
   }
 
@@ -4059,10 +4124,14 @@
     }
   }
 
-  /** いま定義されているパラメータ（同じ名前が複数あれば上の行を優先） */
-  function currentParams(): Record<string, ParamValue> {
+  /**
+   * いま定義されているパラメータ（同じ名前が複数あれば上の行を優先）。except の行が決めた値は入れない: 値の行 L₂₁ = 2 の頼みに自分の値を
+   * 渡すと、ほかの行（A = LU）が戻って主張に変わるはずの行が、いつまでもスライダーのままになる
+   */
+  function currentParams(except?: PlotItem): Record<string, ParamValue> {
     const out: Record<string, ParamValue> = {}
     for (const it of items) {
+      if (it === except) continue
       // 上の行が決めた名前の 2 行目は、等式として読む行（計算し直す前の値を、上の行の値の代わりに渡さない）
       // 積の行で元と分かった p = a + be（前に数と読んだ値が残っている）も渡さない
       if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id) && !productRows.has(it.id)) {
@@ -4073,10 +4142,10 @@
   }
 
   /** 式で書いたままのスライダーの行（`a=\frac{\pi}{3}`。動かすと行は小数に書き直される）。厳密値の道は、小数の値でなくこの式を使う（文書 33 の TI6） */
-  function writtenSliders(): string {
+  function writtenSliders(except?: PlotItem): string {
     const out: string[] = []
     for (const it of items) {
-      if (!it.param || it.error || /=\s*-?[\d.]+\s*$/.test(it.latex)) continue
+      if (it === except || !it.param || it.error || /=\s*-?[\d.]+\s*$/.test(it.latex)) continue
       const text = engineTextOf(it.latex, it.view)
       if (text && !text.includes('\n')) out.push(text)
     }
@@ -4384,6 +4453,10 @@
   function pendingParamName(it: PlotItem): string | undefined {
     return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
   }
+  /** スライダーの形だが、計算の結果は値でなく主張だった行 λ = 0 → その式。この行を待っても、値は来ない */
+  const claimedRows = new Map<number, string>()
+  /** まだ計算していなくて、計算すると name の値が決まりそうな行か */
+  const awaitsParam = (it: PlotItem, name: string) => !it.param && !it.error && claimedRows.get(it.id) !== it.latex && pendingParamName(it) === name
 
   /**
    * 値の名前を、上の行がもう決めている行 I = 1/6（上に I = ∫…。文書 42 の ST10）: 2 つ目の定義でなく、等式として判定する。
@@ -4972,7 +5045,7 @@
 
   /** 図の依頼に渡す値の組。返事を待っている行を使う図には、その行の値を出したときの元の値を渡す */
   function requestParams(item: PlotItem): Params {
-    const now = currentParams()
+    const now = currentParams(item)
     // そろう組が無い間（重い行が 2 つ並んで、別々に進んでいる）は、直前のそろった組のまま。両方の返事が追いつけば今の値になる
     const out = consistentParams(now, item.usedParams, lateBasis(now)) ?? sentParams.get(item.id) ?? now
     sentParams.set(item.id, out)
@@ -5696,6 +5769,7 @@
 
   async function replotNow(item: PlotItem, full = false) {
     if (!viewer) return
+    if (!isAux(item) && !shapeChanging()) sheetCheck.note(item.id, sheetContext(item))
     // 出す場所（文書 18 の PP1）: 頭で 1 回決め、頼みと結果の両方で同じ Viewer を使う（途中で出す場所が変わったら、返事を元の Viewer に渡さない）
     const where = movePlace(item)
     if (where === 'off') return offPane(item)
@@ -6035,7 +6109,7 @@
     }
     if (region && !ctx) req.region = regionFixed && ndLens && !flat ? screenText(region, ndLens) : region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
-    const written = writtenSliders()
+    const written = writtenSliders(item)
     if (written) req.written = written
     // 縦の倍率（文書 25 の FV23a）: 矢じり・画像の画素の形だけに効く
     const up = flat && !ctx ? (viewer?.aspectNow() ?? 1) : 1
@@ -6233,7 +6307,7 @@
       // まだ計算の終わっていないパラメータの行（サンプルを足した直後・開き直した直後）の名前が使えないだけなら、誤りを出さずに待つ
       // （その行の計算が終わると paramsChanged で計算し直す。待たないと、一瞬だけ「変数 'c' はここでは使えません」が赤く出る）
       const missing = /変数 '(\w+)' はここでは使えません/.exec(res.error)?.[1]
-      if (missing && items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === missing)) {
+      if (missing && items.some((it) => it !== item && awaitsParam(it, missing))) {
         awaitingParam.add(item.id)
         return
       }
@@ -6247,6 +6321,8 @@
       heldErrors.delete(item.id)
       target.removePlot(item.id)
       dropVolume(item.id)
+      // 使う定義を消した行 A^k の、前の厳密値を残さない
+      scheduleExact(item, '', true)
       item.sequenceTable = undefined
       item.limit = undefined
       item.multiLimit = undefined
@@ -6268,6 +6344,12 @@
       if (ctx && res.error.startsWith('2D 表示では')) item.kind2d = { latex: inputLatex, kind: '' }
       // 「規則が 1 つに決まりません」の読み方の候補（ボタンの文, 明示の書き方）の組（文書 19 の D6）
       item.ellipsisCandidates = res.candidates?.flatMap((_, k, a) => (k % 2 === 0 ? [[a[k], a[k + 1]] as [string, string]] : []))
+      // 誤りの行が前に使っていた定義は、数えない（開き直した時と同じ）。定義が変われば、誤りの行はいつも計算し直す
+      if (item.usedDefs !== undefined) {
+        item.usedDefs = undefined
+        fractalDefsChanged()
+        relationUsesChanged()
+      }
       // 決めていない名前の全部（BF23）。行は、誤りの文の最初の名前と合うときだけ使う（古い一覧を出さない）
       item.missing = res.missing
       item.scene = undefined
@@ -6372,6 +6454,7 @@
     } else upgradeMissed.add(item.id)
     upgrading.delete(item.id)
 
+    claimedRows.delete(item.id)
     if (res.param) {
       // パラメータの定義（a = 1 など）: グラフは描かず、値を覚えてスライダーを出す
       target.removePlot(item.id)
@@ -6392,7 +6475,7 @@
       for (const it of items.slice(k + 1)) if (it.param?.name === name) schedule(it, 0)
       const prev = item.param
       // 頼んだ後に元の値が動いた: もうそろえてある行は、古い値に戻さない（新しい値の返事が後から来る）
-      const behind = outdated(req.params, currentParams(), res.usedParams)
+      const behind = outdated(req.params, currentParams(item), res.usedParams)
       const late = derivedLate.has(name)
       if (prev?.name === name && behind && !late && derivedBasis.has(name)) {
         res.param.re = prev.re
@@ -6400,6 +6483,8 @@
       } else derivedBasis.set(name, pickParams(req.params, res.usedParams))
       if (!behind) derivedLate.delete(name)
       item.param = res.param
+      // 主張だった行 L₂₁ = 2 が値になったとき、前の真偽を残さない
+      item.kind = undefined
       // 数列の項の行 a_5 = 31 が、ほかの行の式で決まる値と合うか（計算エンジンの注）
       item.paramNote = /（(式で決まる .*)）$/s.exec(res.kind ?? '')?.[1]
       if (!given && initialLatex !== inputLatex && item.latex === inputLatex) item.latex = initialLatex
@@ -6425,6 +6510,11 @@
     }
 
     dropParam(item)
+    // 値になると思って待っていた行に、もう待たないことを知らせる
+    if (pendingParamName(item) !== undefined) {
+      claimedRows.set(item.id, item.latex)
+      for (const id of [...awaitingParam]) retryAwaiting(id)
+    }
     // 範囲で重ねた立体は、内側の境界面（穴など）が外から見えないので、最初は半透明にする
     // 媒介変数が4つ以上の図形も、面が何枚も重なるので同じようにする
     // 不等式の領域の霧は、中身を薄く塗るので不透明のまま
@@ -7440,7 +7530,7 @@
     // 座標系の座標の名前（極座標の r < 2・0 \le \theta \le \pi）は、領域の式なので今までどおり描く
     if (coordOf(item) || mapOf(item) || autoCoordOf(item)) return null
     // まだ計算の終わっていないスライダーの行（サンプル・開き直した直後）を待つ
-    if (missing.some((r) => items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === r.name))) return 'wait'
+    if (missing.some((r) => items.some((it) => it !== item && awaitsParam(it, r.name)))) return 'wait'
     // 決めていない名前 1 つの c \in [0, 1] は、「1 つ選ぶ」行（文書 28 の D2。式の下のボタンで、スライダーにもできる）
     const text = /\\in(?![A-Za-z])/.test(item.latex) ? engineTextOf(item.latex, item.view) : null
     if (text?.includes('∈') && viewDefinitionName(text) !== null) return null
@@ -11913,6 +12003,32 @@
   if (import.meta.env.DEV)
     (window as unknown as { __check: unknown }).__check = {
       busy: () => running.size > 0 || again.size > 0 || fineNext.size > 0 || animating || performance.now() - lastPlotActivity < 350,
+      /** 待っている計算が 1 つも無い（scripts/check-same-after.mjs） */
+      idle: () => pendingPlot.size + running.size + again.size + fineNext.size + exactTimers.size + partnerJobs.size + plotsWaiting() === 0 && !exactBusy() && !valuesBusy() && !animating,
+      loaded: () => loaded && undoLog !== null,
+      stop: () => stopAllPlaying(),
+      state: () => snapshot(),
+      share: shareUrl,
+      decode: decodeState,
+      /** 保存した状態を、起動したときと同じ道で開く（ページは読み込み直さない） */
+      open(saved: SavedState) {
+        if (!isState(saved)) throw new Error('保存した状態の形でない')
+        loaded = false
+        for (const it of [...items]) removeItem(it)
+        openSaved(saved)
+        startUndo()
+      },
+      /** 何も書いていない初めのグラフに戻す（見方・座標系・設定も） */
+      blank() {
+        if (blankState) (this as unknown as { open(s: SavedState): void }).open(JSON.parse(JSON.stringify(blankState)))
+      },
+      settleUndo: () => flushUndo(),
+      /** 行ごとの答え（計算の結果として画面に出すもの） */
+      rows: () => listed().map((it) => $state.snapshot({
+        id: it.id, latex: it.latex, visible: it.visible, error: it.error, info: it.info, kind: it.kind, paramNote: it.paramNote,
+        notes: it.scene?.notes, value: it.value, exact: it.exact && { kind: it.exact.kind, latex: 'latex' in it.exact ? it.exact.latex : undefined },
+        limit: it.limit, param: it.param && [it.param.name, it.param.re, it.param.im], stale: it.stale, defs: currentDefinitions(it),
+      })),
       clear() {
         for (const it of [...items]) removeItem(it)
         folders = []

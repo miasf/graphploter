@@ -897,8 +897,8 @@ impl World<'_> {
             let note = if claim.any.len() == 1 && !values && claim.any[0].dens.is_empty() { format!("。条件の等式からは、左辺 − 右辺 = {} です", t.text(&rest)) } else { String::new() };
             return Some(format!("成り立たない（偽）。{count}を満たす {shown} では、成り立ちません{note}"));
         }
-        // 文字の条件が残る: $P(a)=0$ は $R=0$ のときだけ
-        if !values && !moving && claim.any.len() == 1 && claim.any[0].dens.is_empty() {
+        // 文字の条件が残る: $P(a)=0$ は $R=0$ のときだけ。条件から何も引けない a=1 は、a の値を決める行（スライダー）なので言い直さない
+        if !values && !moving && rest != whole && claim.any.len() == 1 && claim.any[0].dens.is_empty() {
             let lead = rest.0.iter().max_by_key(|(k, _)| rank(k)).map_or(Rat::ONE, |(_, c)| c.clone());
             return Some(format!("{} = 0 のときだけ成り立ちます（条件の等式からは、左辺 − 右辺 = {}）", t.text(&rest.scale(&(Rat::ONE / lead))), t.text(&rest)));
         }

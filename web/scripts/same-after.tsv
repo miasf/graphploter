@@ -1,0 +1,63 @@
+# 行を動かした・戻した・開き直した後の答えの確かめ（scripts/check-same-after.mjs）が、ふだん流す 60 組。2 分以内で終わるように、軽い組を選んである。
+# 欄: サンプル か 印（答えの表の場所。「自 真」「自 偽」は、終わりの行の初めの答えも見る）・題 か LaTeX の行（;; 区切り）
+# 始めの 4 組は、前に違いの出た組。全部の点検は --make 300
+サンプル	ローレンツ関数のフーリエ変換（πe^(−a|k|)）
+linear_rest.tsv:100	A=\begin{pmatrix}2&1\\6&5\end{pmatrix} ;; A=LU ;; L_{21}=2
+自	d_1=3 ;; d_{n+1}=d_n+4 ;; d_6=23
+自	I=\int_0^1x^2dx ;; I=\frac13 ;; I=\frac14
+自 真	p+q=5 ;; p^2+2pq+q^2=25
+自 偽	p+q=5 ;; p^2+2pq+q^2=24
+自 真	A\subset B ;; A\cap B=A
+自 偽	A\subset B ;; A\cap B=B
+自 真	M,N\in M_n(\mathbb R) ;; MN=NM ;; (M+N)^2=M^2+2MN+N^2
+自 偽	M,N\in M_n(\mathbb R) ;; MN=-NM ;; (M+N)^2=M^2+2MN+N^2
+自 真	\vec u\cdot\vec w=0 ;; |\vec u+\vec w|^2=|\vec u|^2+|\vec w|^2
+自 偽	\vec u\cdot\vec w=0 ;; |\vec u+\vec w|^2=|\vec u|^2-|\vec w|^2
+自 真	c=4 ;; h(x)=cx^2 ;; h(3)=36
+自 偽	c=4 ;; h(x)=cx^2 ;; h(3)=35
+自 真	F(x)=\int 3x^2dx ;; F(0)=2 ;; F(1)=3
+自 偽	F(x)=\int 3x^2dx ;; F(0)=2 ;; F(1)=4
+自 真	P(G\cap H)=P(G)P(H) ;; P(G\cup H)=P(G)+P(H)-P(G)P(H)
+自 偽	P(G\cap H)=P(G)P(H) ;; P(G\cup H)=P(G)+P(H)
+自 真	z=2+i ;; |z|^2=5
+自 偽	z=2+i ;; |z|^2=4
+自 真	s>0 ;; t>0 ;; s+t\ge2\sqrt{st}
+自 偽	s>0 ;; t>0 ;; s+t\ge3\sqrt{st}
+自 真	a\mid b ;; b\mid c ;; a\mid c
+自 偽	a\mid b ;; b\mid c ;; c\mid a
+analysis_rows.tsv:233	X\to Y\to Z ;; I(X;Z)\le I(X;Y)
+any_function.tsv:261	f(x+p)=f(x) ;; \int_{a}^{a+p} f(x)\,dx=2\int_{0}^{p} f(x)\,dx
+any_function.tsv:1126	F(x)=\int_{x}^{x+1} f(t)\,dt ;; F'(x)=f(x+1)-f(x)
+definition_forms.tsv:245	N\in M_2(\mathbb R) ;; N\text{ が直交行列ならば }N^{\mathsf T}\text{ も直交行列}
+definitions.tsv:357	\operatorname{Ord}\left(A,R\right):\Leftrightarrow \left(\forall x\in A\left(\left(x,x\right)\in R\right)\right)\land\left(\forall x\in A\,\forall y\in A\left(\left(x,y\right)\in R\land\left(y,x\right)\in R\Rightarrow x=y\right)\right)\land\left(\forall x\in A\,\forall y\in A\,\forall z\in A\left(\left(x,y\right)\in R\land\left(y,z\right)\in R\Rightarrow\left(x,z\right)\in R\right)\right) ;; \operatorname{Ord}\left(\mathbb R,\left\{\left(x,y\right)\mid x\ge y\right\}\right)
+linear_ode_complex.tsv:496	y(x)=Ce^{2x} ;; y'(x)=2y(x)
+linear_rules.tsv:67	AB=-BA ;; (A+B)^2=A^2+2AB+B^2
+linear_rules.tsv:306	A^\top=-A ;; Q=(E-A)(E+A)^{-1} ;; Q^\top Q=E
+linear_rules.tsv:534	\frac a{\sin A}=\frac b{\sin B} ;; a\sin B=b\sin A
+linear_rules.tsv:805	t=\frac{p-\vec a\cdot\vec n}{\vec d\cdot\vec n} ;; \vec r=\vec a+t\vec d ;; \vec r\cdot\vec n=p
+number_algebra.tsv:795	a\in G ;; (a^m)^n=a^{m+n}
+operators.tsv:135	\langle f,g\rangle=\int_0^1f(x)g(x)\,dx ;; V(f)(x)=\int_0^xf(t)\,dt ;; W(f)(x)=\int_x^1f(t)\,dt ;; \langle V(f),g\rangle=\langle f,V(g)\rangle
+set_writings_ways.tsv:38	S=\{1,2,3,4\} ;; \{\{a,b\}\subseteq S\mid a\ne b\}=\{X\in\mathcal P(S)\mid\lvert X\rvert=2\}
+sets_and_maps.tsv:710	f:X\to Y ;; f^{-1}(f(X))=X
+サンプル	双曲螺旋 r = 1/θ
+サンプル	円らせんの媒介変数表示
+サンプル	ブール方程式の解（A + B = 1, AB̄ = 0）
+サンプル	メビウス変換 (z − 1)/(z + 1) の格子の像
+サンプル	複素数の範囲で分解する方程式（2 本の直線）
+サンプル	エノン写像の軌道（ストレンジアトラクター）
+サンプル	ヒルベルト曲線（L システムによる近似）
+サンプル	実数解をもたない2次方程式（最小値がわずかに正）
+サンプル	カージオイド（2 つの円運動を合成した軌跡）
+サンプル	逆数の写像 1/z（極 z = 0）
+sets_logic_topology.tsv:195	f:X\to Y ;; f^{-1}(B)\subseteq f^{-1}(C)\Rightarrow B\subseteq C
+sets_and_maps.tsv:37	A\subset B ;; B\subset C ;; A\subset C
+sets_logic_topology.tsv:47	f:X\to Y ;; f(A\cap B)=f(A)\cap f(B)
+sets_and_maps.tsv:186	f:X\to Y ;; g:Y\to Z ;; f\text{ が単射}\land g\text{ が単射}\Rightarrow g\circ f\text{ が単射}
+linear_rules.tsv:561	A\text{ は正定値} ;; \det A<0
+number_algebra.tsv:823	a\in G ;; \operatorname{ord}(a)\mid|G|
+サンプル	8 の字結び目の媒介変数表示
+サンプル	デルトイド（三尖点の内サイクロイド）
+サンプル	空間のリサジュー曲線（振動数 3:4:5）
+サンプル	境界値問題（解が無数にある場合）
+サンプル	複素曲線と球面の交わりの本数（z² + w² = 1 と半径 q の球面）
+サンプル	論理式の最小項と変数の個数（AB + C と BC̄）

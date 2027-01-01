@@ -68,6 +68,9 @@ function ensureWorker(): Worker {
   return w
 }
 
+/** 計算中の依頼があるか（画面の台本用。待っている依頼は、計算中のものが終わるとすぐ始まる） */
+export const valuesBusy = () => current !== null
+
 /**
  * パラメータを使ってよい式の値を、値の Worker で計算する。結果: 数値 / 誤りの説明 / まだ（null。届いたら onReady を呼ぶ）。
  * slot は依頼の枠（同じ枠の、まだ始まっていない古い依頼は捨てる）。evalExpr.ts の evalValue と同じ結果になる
