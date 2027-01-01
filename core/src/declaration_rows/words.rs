@@ -16,7 +16,7 @@ const NOUNS: &[&str] = &[
 
 /// 計算エンジンの文を、画面の文字に: `{cal_F}` → `F`・`C^(1)` → `C¹`・`[-∞,∞]` → `ℝ`
 pub(crate) fn pretty(t: &str) -> String {
-    let t = tight(t).replace("[-∞,∞]", "ℝ").replace(">=", "≥").replace("<=", "≤");
+    let t = tight(t).replace("[-∞,∞]", "ℝ").replace("ℝ×ℝ×ℝ", "ℝ³").replace("ℝ×ℝ", "ℝ²").replace(">=", "≥").replace("<=", "≤");
     let c: Vec<char> = t.chars().collect();
     let mut out = String::new();
     let mut k = 0;
@@ -69,7 +69,8 @@ pub(crate) fn pretty(t: &str) -> String {
                     e += 1;
                 }
                 let word: String = c[k..e].iter().collect();
-                if e > k + 1 && crate::parser::is_greek_letter(&word) {
+                let word = word.find("pi").filter(|at| *at == 0 && word.len() == 2).map_or(word.clone(), |_| "pi".into());
+                if e > k + 1 && (word == "pi" || crate::parser::is_greek_letter(&word)) {
                     out.push_str(&crate::expand::screen_name(&word));
                     k = e;
                 } else {
@@ -113,7 +114,11 @@ fn sentence(who: &str, word: &str) -> String {
 pub(super) fn before(own: &str, page: &Page) -> Option<Told> {
     let (who, word) = said(own)?;
     let parts = tuple(who)?;
-    (word.ends_with("空間") && noun(&word) && !parts.iter().any(|n| page.settled(n))).then(|| role(sentence(who, &word)))
+    if !word.ends_with("空間") || !noun(&word) || parts.last().is_none_or(|n| page.settled(n)) {
+        return None;
+    }
+    let known: Vec<String> = parts.iter().filter(|n| page.settled(n)).map(|n| crate::expand::screen_name(n)).collect();
+    Some(with(sentence(who, &word), (!known.is_empty()).then(|| format!("{} は、ほかの行で決めたものです", known.join("・")))))
 }
 
 /// 宣言の行なら、その答え。誤りになったときだけ使う
@@ -220,6 +225,12 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
                 return Some(with(format!("{list} は {} の関数（{}）", pretty(&format!("L^({p})")) + &over.map_or(String::new(), |o| format!("({})", pretty(o))), if p == "∞" { "ほとんど至る所で有界".to_string() } else { format!("絶対値の {} 乗が積分できる", pretty(p)) }), known));
             }
         }
+        // 一部だけ成分を決めたベクトル a,b∈ℝ^(3)
+        if names.iter().all(|n| n.starts_with("vec_")) && place(set) {
+            let (known, open): (Vec<&String>, Vec<&String>) = names.iter().partition(|n| page.decided(n));
+            let show = |v: &[&String]| v.iter().map(|n| pretty(&format!("{{{n}}}"))).collect::<Vec<_>>().join("・");
+            return (!known.is_empty() && !open.is_empty()).then(|| with(format!("{} は {} のベクトル", show(&open), pretty(set)), Some(format!("{} は、ほかの行で決めたものです", show(&known)))));
+        }
         // u,v∈V: 決めていない集合の元
         let inside = name_of(set).filter(|s| s.len() == 1 && s.starts_with(|c: char| c.is_ascii_uppercase()) && !page.decided(s))?;
         return (!names.iter().any(|n| page.decided(n))).then(|| role(format!("{list} は {inside} の元")));
@@ -257,6 +268,7 @@ mod tests {
     fn rows_are_described() {
         for (t, want) in [
             ("f:X→Y", "f は X から Y への写像"),
+            ("T:[-∞,∞]×[-∞,∞]→[-∞,∞]×[-∞,∞] は線型", "T は ℝ² から ℝ² への線型写像"),
             ("T:V→W は線型", "T は V から W への線型写像"),
             ("{phi}:G→H は準同型", "φ は G から H への準同型"),
             ("f,g:ℝ→ℝ", "f・g は ℝ から ℝ への写像"),

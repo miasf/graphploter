@@ -3,7 +3,7 @@
 //! 下の行の条件として使えているのに、その行には「集合 X の定義がありません」と出ていた。2 つのことをする。
 //!
 //! 1. [`open`]: 言葉の宣言を、ほかの段がもう読める条件の行に直して渡す（下の表）。宣言から直に決まる主張は、ここで答える
-//! 2. [`instead`]: どの段も読まずに誤りになった宣言の行に、何を決めた行と読んだかを答える（[`words`]）。誤りでない行の答えは変えない
+//! 2. [`settled`]: どの段も読まずに誤りになった宣言の行に、何を決めた行と読んだかを答える（[`words`]）。誤りでない行の答えは変えない
 //!
 //! | 宣言 | 渡し方 |
 //! |---|---|
@@ -41,6 +41,9 @@ pub(crate) struct Page<'a> {
     lines: Vec<&'a str>,
     params: &'a Params,
 }
+
+/// 宣言と読める行が誤りになったときの、答えの文
+pub(crate) type Spare = Option<String>;
 
 thread_local! {
     /// 宣言と読める行の、直した後の文と、誤りになったときの答え
@@ -117,9 +120,9 @@ fn apart(list: &[String], events: bool) -> Vec<String> {
     if !events || list.len() == 2 {
         return vec![list.join("⟂")];
     }
-    // どの 2 つ以上を選んでも、P(A∩B∩…)=P(A)P(B)…
+    // どの 2 つ以上を選んでも、P(…∩B∩A)=…P(B)P(A)（主張 P(A∩B∩C)=… と同じ文だと、自分の行と見分けられない）
     (1u32..1 << list.len().min(8)).filter(|m| m.count_ones() >= 2).map(|m| {
-        let some: Vec<&str> = list.iter().enumerate().filter(|(k, _)| m >> k & 1 == 1).map(|(_, n)| n.as_str()).collect();
+        let some: Vec<&str> = list.iter().enumerate().rev().filter(|(k, _)| m >> k & 1 == 1).map(|(_, n)| n.as_str()).collect();
         format!("P({})={}", some.join("∩"), some.iter().map(|n| format!("P({n})")).collect::<String>())
     }).collect()
 }
@@ -162,7 +165,8 @@ fn word_letters(line: &str) -> Option<Vec<String>> {
     }
     let Formula::Chain(c) = crate::parser::parse_formula(line, &[]).ok()? else { return None };
     let mut out = Vec::new();
-    (c.rels.iter().all(|r| *r == Rel::Eq) && !c.rels.is_empty() && c.exprs.iter().all(|e| product(e, &mut out)) && !out.is_empty()).then_some(out)
+    (c.rels.iter().all(|r| *r == Rel::Eq) && !c.rels.is_empty() && c.exprs.iter().all(|e| product(e, &mut out)) && !out.is_empty() && !c.exprs.iter().any(|e| matches!(e, Expr::Var(n) if "xyz".contains(n.as_str()))))
+        .then_some(out)
 }
 
 /// 区間 $\theta\in[0,2\pi]$ の、名前と大小の鎖 $0\le\theta\le2\pi$。1 文字の英字は「選んだ元」（`views/choice.rs`）なので読まない
@@ -303,17 +307,18 @@ fn given(l: &str, own: &str, page: &Page) -> Option<Vec<String>> {
             return free.then(|| apart(&list, events));
         }
         let (who, word) = said(l)?;
-        if let Some((f, x, y)) = arrow(who) {
+        if let Some((_, x, y)) = arrow(who) {
+            let head = |t: &str| t.split(':').next().unwrap_or(t).trim().to_string();
             let free = name_of(&x).is_some_and(|x| !page.decided(&x)) && name_of(&y).is_some_and(|y| !page.decided(&y));
             let word = word.trim_end_matches("写像").trim_end_matches('な').trim_end_matches('の');
             return match word {
-                "単射" | "全射" | "全単射" if free => Some(vec![format!("{f} は {word}")]),
-                "" | "準同型" if free => Some(vec![format!("{f}:{x}→{y}")]),
+                "単射" | "全射" | "全単射" if free => Some(vec![format!("{} は{word}", head(who))]),
+                "" | "準同型" if free => Some(vec![format!("{}:{x}→{y}", head(who))]),
                 _ => None,
             };
         }
         // 「を…とする」は「は」に
-        return l.contains('を').then(|| vec![format!("{who} は {word}")]);
+        return l.contains('を').then(|| vec![format!("{who} は{word}")]);
     }
     if let Some((left, all)) = rest_of(l, page.params) {
         return all.iter().all(|v| v.3).then_some(left);
@@ -345,18 +350,26 @@ fn likely(l: &str) -> bool {
 }
 
 /// 一覧 `src` の宣言の行を、ほかの段が読む形に直す。これから読む行が、宣言から直に決まれば答えに替える。変わらなければ None
-pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    SPARE.with(|s| s.take());
-    let [row] = rows else { return None };
-    if !likely(row) && !src.lines().any(likely) {
-        return None;
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> (Option<String>, Spare) {
+    if rows.len() != 1 || !likely(&rows[0]) && !src.lines().any(likely) {
+        return (None, None);
     }
+    let mut spare = None;
+    let src = opened(src, &mut rows[0], params, &mut spare);
+    (src, spare)
+}
+
+fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Option<String> {
     let own = row.trim().to_string();
     let page = Page { lines: src.lines().map(str::trim).filter(|l| !l.is_empty() && *l != own).collect(), params };
     // n=3 は、n∈ℕ の下でも値を決める行
     if let Some(n) = valued(&own) {
         let kept: Vec<&str> = src.lines().filter(|l| kinds(l).is_none_or(|k| k != n)).collect();
         return (kept.len() < src.lines().count()).then(|| kept.join("\n"));
+    }
+    if let Some((_, chain)) = interval(&own).filter(|(n, _)| params.contains_key(n)) {
+        *row = chain;
+        return None;
     }
     let spare = words::describe(&own, &page);
     if let Some(told) = partly(&own, params).or_else(|| words::before(&own, &page)) {
@@ -398,26 +411,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     if let Some(t) = spare {
         let told = answer(Answer { kind: t.kind, latex: String::new() });
         told_ahead(&told, t.notes);
-        SPARE.with(|s| *s.borrow_mut() = Some((own, told)));
+        *kept = Some(told);
     }
     changed.then(|| lines.join("\n"))
 }
 
-/// 一覧を入れる所で誤りになった宣言の行の、答えの文
-pub(crate) fn instead(row: &str) -> Option<String> {
-    SPARE.with(|s| s.borrow().clone()).filter(|(own, _)| own == row.trim()).map(|s| s.1)
-}
-
-/// 一覧を入れた後に、直した後の行の文を覚える
-pub(crate) fn follow(given: Option<&String>, read: Option<&String>) {
-    SPARE.with(|s| {
-        let mut s = s.borrow_mut();
-        let same = s.as_ref().is_some_and(|(own, _)| given.is_some_and(|g| g.trim() == own));
-        match (same, read) {
-            (true, Some(read)) => s.as_mut().into_iter().for_each(|x| x.0 = read.trim().to_string()),
-            _ => *s = None,
-        }
-    });
+/// 一覧を入れた後に、直した後の行の文と、誤りになったときの答えを覚える
+pub(crate) fn remember(read: Option<&String>, spare: Spare) {
+    SPARE.with(|s| *s.borrow_mut() = read.map(|r| r.trim().to_string()).zip(spare));
 }
 
 /// 描く所で誤りになった宣言の行を、何を決めた行かの答えに
@@ -455,6 +456,7 @@ mod tests {
         assert_eq!(word_letters("(ab)^(-1)=b^(-1)a^(-1)"), Some(vec!["a".into(), "b".into()]));
         assert_eq!(word_letters("(a+b)^(2)=a^(2)+b^(2)"), None);
         assert_eq!(word_letters("2a=a"), None);
+        assert_eq!(word_letters("y=x^(2)"), None);
     }
 
     #[test]

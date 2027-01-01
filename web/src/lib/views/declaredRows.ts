@@ -34,7 +34,7 @@ const declared = perText((source): Kind | null => {
     if (/^(?:有限|アーベル|可換|有限アーベル|巡回)?群$/.test(word) && /^(?:[A-Z]|\{Gamma\})$/.test(who)) return { kind: 'group', names: [who] }
     const map = /^(\{\w+\}|[A-Za-z])(?::(.+)→(.+))?$/.exec(who)
     if (map !== null && /線[型形]/.test(word)) return { kind: 'linear', names: [map[1], map[2] ?? '', map[3] ?? ''] }
-    if (map !== null && map[2] !== undefined && /^(?:全?単射|全射)(?:な?写像)?$/.test(word)) return { kind: 'map', names: [map[1]] }
+    if (map !== null && map[2] !== undefined && /^(?:全?単射|全射|準同型)(?:な?写像)?$/.test(word)) return { kind: 'map', names: [map[1]] }
     const pair = /^\([^,()]+,([^,()]+)\)$/.exec(who)
     if (pair !== null && word.endsWith('距離空間')) return { kind: 'metric', names: [pair[1]] }
     return null
@@ -46,15 +46,14 @@ const declared = perText((source): Kind | null => {
   return mixed === null ? null : { kind: 'number', names: [mixed[1]] }
 })
 
-/** 2 つ以上の文字の範囲 a>0,b>0・m,n∈ℤ の文字 */
+/** 2 つ以上の文字の範囲 a>0,b>0 の文字 */
 const several = perText((source): readonly string[] | null => {
   const s = tight(source)
-  if (/^[a-df-hj-v](?:,[a-df-hj-v])+∈[ℝℚℤℕ]$/.test(s)) return s.split('∈')[0].split(',')
   return /^[a-df-hj-v](?:≠|[<>]=?|[≤≥])-?[\d.]+(?:,[a-df-hj-v](?:≠|[<>]=?|[≤≥])-?[\d.]+)+$/.test(s) ? s.split(',').map((p) => p[0]) : null
 })
 
 /** 群の元の積だけの等式（数の係数・和・関数の名前は無い） */
-const product = (s: string) => /^[a-z()^\-=\dnkm·]+$/.test(s) && s.includes('=') && !/(?:^|[=(·])\d|[a-z]{4}/.test(s.replace(/\^\([^()]*\)/g, ''))
+const product = (s: string) => /^[a-z()^\-=\dnkm·]+$/.test(s) && s.includes('=') && !/(?:^|=)[xyz](?:=|$)/.test(s) && !/(?:^|[=(·])\d|[a-z]{4}/.test(s.replace(/\^\([^()]*\)/g, ''))
 const has = (s: string, name: string, after = '') => new RegExp(String.raw`(?<![A-Za-z{@_])\{?${name.replace(/[{}]/g, '')}\}?${after}`).test(s)
 
 /** 行 `s` が、種類 `k` の名前を使う主張か */
