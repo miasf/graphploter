@@ -18,6 +18,10 @@ check('ω³=1', row(R`\omega^3=1`, '成り立たない（偽）。反例: ω = 2
 check('a⃗·b⃗=0', row(R`\vec a\cdot\vec b=0`, '成り立たない（偽）。反例: a = (1, 0)、b = (1, 0) · 3 ms', true, true), `${PREMISE}。いつも成り立つ式ではありません（反例: a = (1, 0)、b = (1, 0)） · 3 ms`)
 check('上の行だけからは決まらない行', row('ab=2', '上の行だけからは決まりません（a = 1、b = 2 では成り立ち、a = 0、b = 3 では成り立ちません） · 3 ms'), `${PREMISE} · 3 ms`)
 check('実数では成り立たない行', row(R`\alpha\beta=5`, '実数の α、β では、上の行と同時には成り立ちません（α、β が複素数のときは調べていません） · 3 ms'), `${PREMISE} · 3 ms`)
+const chance = '成り立たない（偽）。どの確率変数でも成り立つわけではありません。反例: X がいつも 0 を取り、μ = 0、σ = 2 のとき、左辺 0・右辺 4 · 3 ms'
+for (const latex of [R`V[X]=\sigma^2`, R`\operatorname{Var}(X)=\sigma^{2}`, R`V\left[X\right]=4`]) check(`平均・分散の名前 ${latex}`, row(latex, chance), `${PREMISE} · 3 ms`)
+check('分散の主張', row(R`V[X+Y]=V[X]+V[Y]`, chance), chance)
+check('スライダーの混ざった条件', row('a+b=c', '成り立たない（偽）（a = 2 のとき）。反例: b = 9、c = -1 · 3 ms', true, true), `${PREMISE}。いつも成り立つ式ではありません（反例: b = 9、c = -1） · 3 ms`)
 check('真はそのまま', row('|zw|=|z||w|', '成り立つ（真） · 3 ms'), '成り立つ（真） · 3 ms')
 
 // 下に使う行が無いとき: 1 文字と数の不等式は、まだ使われていない条件。ほかの式は、偽の主張のまま

@@ -1,6 +1,6 @@
 // 公式の行の前提の行の受け渡し（views/premiseRows.ts）: A∩B=∅・X⟂Y・m=(a+b)/2 は定義ではないので、使う行にだけ渡す
 import { latexToText } from './latex.ts'
-import { isPremiseRow, premiseRowsFor } from './views/premiseRows.ts'
+import { isOpenClaim, isPremiseRow, premiseRowsFor } from './views/premiseRows.ts'
 
 const R = String.raw
 const given = (rows: string[], at: number, values: string[] = []) => premiseRowsFor(rows.map((r) => latexToText(r)), at, new Set(values)).join(',')
@@ -149,6 +149,10 @@ for (const [rows, want, values] of [
   const at = rows.length >= 3 ? rows.length - 1 : want === '1' ? 0 : 1
   const got = given(rows, at, values)
   if (got !== want) throw new Error(`${rows.join(' ; ')}: ${got} → ${want}`)
+}
+// 値の決まった文字と決まっていない文字の混ざった条件は、単独では主張と読まれる
+for (const [values, want] of [[['', 'a'], true], [[''], false], [['', 'a', 'b', 'c'], false]] as [string[], boolean][]) {
+  if (isOpenClaim(['a+b=c', 'c-b=2'], 0, new Set(values)) !== want) throw new Error(`a+b=c は主張と読まれる行か: ${values}`)
 }
 // 極座標の曲線を並べた一覧
 if (given([R`r=1+\cos\theta`, R`r=2\cos\theta`, R`r=\sqrt{\theta}`], 2) !== '') throw new Error('極座標の曲線を条件として渡した')
