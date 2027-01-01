@@ -1,0 +1,735 @@
+# 数体・楕円関数・変分・位相幾何の教科書の行（tests/fields_curves_topology.rs）。期待（T 真・F 偽）・タブ・計算エンジンの文（ ; で区切り、最後が調べる行）・タブ・もとの LaTeX
+# 位相幾何: 不変量・写像度・回転数・不動点
+T	{chi} (S^(2))=2	\chi(S^2)=2
+F	{chi} (S^(2))=0	\chi(S^2)=0
+T	{chi} (T^(2))=0	\chi(T^2)=0
+T	{chi} ( {Sigma}_(g))=2-2g	\chi(\Sigma_g)=2-2g
+F	{chi} ( {Sigma}_(g))=2-g	\chi(\Sigma_g)=2-g
+T	{chi} (S^(n))=1+(-1)^(n)	\chi(S^n)=1+(-1)^n
+F	{chi} (S^(n))=1-(-1)^(n)	\chi(S^n)=1-(-1)^n
+T	{chi} (S^(2)/(x∼-x))=1	\chi(\mathbb{RP}^2)=1
+T	{chi} (ℂP^(n))=n+1	\chi(\mathbb{CP}^n)=n+1
+F	{chi} (ℂP^(n))=n	\chi(\mathbb{CP}^n)=n
+T	{chi} (X×Y)= {chi} (X) {chi} (Y)	\chi(X\times Y)=\chi(X)\chi(Y)
+F	{chi} (X×Y)= {chi} (X)+ {chi} (Y)	\chi(X\times Y)=\chi(X)+\chi(Y)
+T	{chi} (X∨Y)= {chi} (X)+ {chi} (Y)-1	\chi(X\vee Y)=\chi(X)+\chi(Y)-1
+F	{chi} (X∨Y)= {chi} (X)+ {chi} (Y)	\chi(X\vee Y)=\chi(X)+\chi(Y)
+T	{chi} (X⊔Y)= {chi} (X)+ {chi} (Y)	\chi(X\sqcup Y)=\chi(X)+\chi(Y)
+T	{chi} (M⋕N)= {chi} (M)+ {chi} (N)-2	\chi(M\#N)=\chi(M)+\chi(N)-2
+T	{chi} (A∪B)={chi} (A)+ {chi} (B)- {chi} (A∩B)	\chi(A\cup B)=\chi(A)+\chi(B)-\chi(A\cap B)
+F	{chi} (A∪B)={chi} (A)+ {chi} (B)+ {chi} (A∩B)	\chi(A\cup B)=\chi(A)+\chi(B)+\chi(A\cap B)
+T	{chi} (X)= @sum(k,0,n) (-1)^(k)b_(k)(X)	\chi(X)=\sum_{k=0}^{n}(-1)^kb_k(X)
+T	V-E+F=2 ; {chi} (S^(2))=2	V-E+F=2;;\chi(S^2)=2
+T	{pi}_1(S^(1))≅ℤ	\pi_1(S^1)\cong\mathbb{Z}
+F	{pi}_1(S^(1))≅ℤ×ℤ	\pi_1(S^1)\cong\mathbb{Z}^2
+T	{pi}_1(S^(n))=0,n>=2	\pi_1(S^n)=0\ (n\ge2)
+T	{pi}_1(S^(2))=0	\pi_1(S^2)=0
+T	{pi}_1(S^(2))=1	\pi_1(S^2)=1
+F	{pi}_1(S^(1))=0	\pi_1(S^1)=0
+T	{pi}_1(T^(2))≅ℤ×ℤ	\pi_1(T^2)\cong\mathbb{Z}\times\mathbb{Z}
+T	{pi}_1(X×Y)≅ {pi}_1(X)× {pi}_1(Y)	\pi_1(X\times Y)\cong\pi_1(X)\times\pi_1(Y)
+T	{pi}_1(X∨Y)≅ {pi}_1(X)* {pi}_1(Y)	\pi_1(X\vee Y)\cong\pi_1(X)*\pi_1(Y)
+F	{pi}_1(X∨Y)≅ {pi}_1(X)× {pi}_1(Y)	\pi_1(X\vee Y)\cong\pi_1(X)\times\pi_1(Y)
+T	{pi}_1(ℝP^(n))≅ℤ/2ℤ (n>=2)	\pi_1(\mathbb{RP}^n)\cong\mathbb{Z}/2\mathbb{Z}\ (n\ge2)
+T	{pi}_1(ℝ^(2)∖⦃0⦄)≅ℤ	\pi_1(\mathbb{R}^2\setminus\{0\})\cong\mathbb{Z}
+T	{pi}_1(ℝ^(3)∖⦃0⦄)=0	\pi_1(\mathbb{R}^3\setminus\{0\})=0
+T	{pi}_1(ℂ^(∗))≅ℤ	\pi_1(\mathbb{C}^*)\cong\mathbb{Z}
+T	{pi}_1(SO(3))≅ℤ/2ℤ	\pi_1(SO(3))\cong\mathbb{Z}/2\mathbb{Z}
+T	{pi}_1(SU(2))=0	\pi_1(SU(2))=0
+T	{pi}_(n)(S^(n))≅ℤ	\pi_n(S^n)\cong\mathbb{Z}
+T	{pi}_3(S^(2))≅ℤ	\pi_3(S^2)\cong\mathbb{Z}
+T	{pi}_(k)(S^(n))=0,k<n	\pi_k(S^n)=0\ (k<n)
+T	H_0(S^(2))≅ℤ	H_0(S^2)\cong\mathbb{Z}
+T	H_1(S^(2))=0	H_1(S^2)=0
+T	H_(n)(S^(n))≅ℤ	H_n(S^n)\cong\mathbb{Z}
+T	H_(k)(S^(n))=0,0<k<n	H_k(S^n)=0\ (0<k<n)
+T	H_1( {Sigma}_(g))≅ℤ^(2g)	H_1(\Sigma_g)\cong\mathbb{Z}^{2g}
+F	H_1( {Sigma}_(g))≅ℤ^(g)	H_1(\Sigma_g)\cong\mathbb{Z}^{g}
+T	H_1(S^(2)/(x∼-x))≅ℤ/2ℤ	H_1(\mathbb{RP}^2)\cong\mathbb{Z}/2\mathbb{Z}
+T	H_2(S^(2)/(x∼-x))=0	H_2(\mathbb{RP}^2)=0
+F	H_2(S^(2)/(x∼-x))≅ℤ	H_2(\mathbb{RP}^2)\cong\mathbb{Z}
+T	b_1(T^(2))=2	b_1(T^2)=2
+T	b_(k)(T^(n))= nCr(n,k)	b_k(T^n)=\binom{n}{k}
+F	b_(k)(T^(n))= nCr(n,k+1)	b_k(T^n)=\binom{n}{k+1}
+T	b_1( {Sigma}_(g))=2g	b_1(\Sigma_g)=2g
+F	b_1( {Sigma}_(g))=g	b_1(\Sigma_g)=g
+T	b_0(S^(2))=1	b_0(S^2)=1
+T	@sum(k,0,n) b_(k)(T^(n))=2^(n)	\sum_{k=0}^{n}b_k(T^n)=2^n
+T	H_1(X)≅ {pi}_1(X)/[ {pi}_1(X), {pi}_1(X)]	H_1(X)\cong\pi_1(X)/[\pi_1(X),\pi_1(X)]
+T	{tilde_H}_(n)(S^(n))≅ℤ	\tilde{H}_n(S^n)\cong\mathbb{Z}
+T	{tilde_H}_(k)( {Sigma} X)≅ {tilde_H}_(k-1)(X)	\tilde{H}_k(\Sigma X)\cong\tilde{H}_{k-1}(X)
+T	ℝ^(n)≃ @fracpart(0)	\mathbb{R}^n\simeq\{0\}
+T	ℝ^(n)∖⦃0⦄≃S^(n-1)	\mathbb{R}^n\setminus\{0\}\simeq S^{n-1}
+F	ℝ^(n)∖⦃0⦄≃S^(n)	\mathbb{R}^n\setminus\{0\}\simeq S^n
+T	ℝ^(m)≇ℝ^(n),m≠n	\mathbb{R}^m\not\cong\mathbb{R}^n\ (m\ne n)
+F	S^(2)≅T^(2)	S^2\cong T^2
+T	S^(1)≄S^(2)	S^1\not\simeq S^2
+T	D^(n)≃ @fracpart(0)	D^n\simeq\{0\}
+T	@deg (g∘f)= @deg (g) @deg (f)	\deg(g\circ f)=\deg(g)\deg(f)
+F	@deg (g∘f)= @deg (g)+ @deg (f)	\deg(g\circ f)=\deg(g)+\deg(f)
+T	@deg ( {id} )=1	\deg(\operatorname{id})=1
+T	f(z)=z^(n) ; @deg (f)=n	f(z)=z^n;;\deg(f)=n
+T	f(z)=z^(3) ; @deg (f)=3	f(z)=z^3;;\deg(f)=3
+F	f(z)=z^(3) ; @deg (f)=2	f(z)=z^3;;\deg(f)=2
+T	f:S^(1)→S^(1) ; f(z)=z^(n) ; @deg f=n	f:S^1\to S^1;;f(z)=z^n;;\deg f=n
+T	f(z)= conj(z) ; @deg f=-1	f(z)=\bar{z};;\deg f=-1
+T	@arrow f=⦃(x,y)∣((x,y)∈S^(n)×S^(n))∧(y=-x)⦄ ; @deg (f)=(-1)^(n+1)	f:S^n\to S^n,\ f(x)=-x;;\deg(f)=(-1)^{n+1}
+F	@arrow f=⦃(x,y)∣((x,y)∈S^(n)×S^(n))∧(y=-x)⦄ ; @deg (f)=(-1)^(n)	f:S^n\to S^n,\ f(x)=-x;;\deg(f)=(-1)^{n}
+T	@arrow f=⦃(x,y)∣((x,y)∈S^(2)×S^(2))∧(y=-x)⦄ ; @deg (f)=-1	f:S^2\to S^2,\ f(x)=-x;;\deg(f)=-1
+T	{gamma} (t)=e^(2 pi it) ; n( {gamma} ,0)=1	\gamma(t)=e^{2\pi it};;n(\gamma,0)=1
+T	{gamma} (t)=e^(2 pi it) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z))) =1	\gamma(t)=e^{2\pi it};;\frac{1}{2\pi i}\int_\gamma\frac{dz}{z}=1
+T	{gamma} (t)=e^(2 pi int) ; ((1)/(2 pi i)) @int(t,0,1)((({gamma} '(t))/({gamma} (t)))) =n	\gamma(t)=e^{2\pi int};;\frac{1}{2\pi i}\int_0^1\frac{\gamma'(t)}{\gamma(t)}dt=n
+F	{gamma} (t)=e^(2 pi int) ; ((1)/(2 pi i)) @int(t,0,1)((({gamma} '(t))/({gamma} (t)))) =n+1	\gamma(t)=e^{2\pi int};;\frac{1}{2\pi i}\int_0^1\frac{\gamma'(t)}{\gamma(t)}dt=n+1
+T	((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((1)/(z))) =1	\frac{1}{2\pi i}\oint_{|z|=1}\frac{dz}{z}=1
+T	f(z)=z^(3) ; ((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((f'(z))/(f(z)))) =3	f(z)=z^3;;\frac{1}{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=3
+T	{gamma} (t)=( cos t, sin t) ; ((1)/(2 pi)) ( @intset((x,y),(x,y)∈ {gamma}; {d_y})(((x)/(x^(2)+y^(2)))) - @intset((x,y),(x,y)∈ {gamma}; {d_x})(((y)/(x^(2)+y^(2)))) ) =1	\gamma(t)=(\cos t,\sin t);;\frac{1}{2\pi}\oint_\gamma\frac{x\,dy-y\,dx}{x^2+y^2}=1
+T	{gamma} (t)= (@cases(cos 2t,0<=t<=2 pi),@cases(sin 2t,0<=t<=2 pi)) ; ((1)/(2 pi)) ( @intset((x,y),(x,y)∈ {gamma}; {d_y})(((x)/(x^(2)+y^(2)))) - @intset((x,y),(x,y)∈ {gamma}; {d_x})(((y)/(x^(2)+y^(2)))) ) =2	\gamma(t)=(\cos2t,\sin2t),\ 0\le t\le2\pi;;\frac{1}{2\pi}\oint_\gamma\frac{x\,dy-y\,dx}{x^2+y^2}=2
+F	{gamma} (t)= (@cases(cos 2t,0<=t<=2 pi),@cases(sin 2t,0<=t<=2 pi)) ; ((1)/(2 pi)) ( @intset((x,y),(x,y)∈ {gamma}; {d_y})(((x)/(x^(2)+y^(2)))) - @intset((x,y),(x,y)∈ {gamma}; {d_x})(((y)/(x^(2)+y^(2)))) ) =1	\gamma(t)=(\cos2t,\sin2t),\ 0\le t\le2\pi;;\frac{1}{2\pi}\oint_\gamma\frac{x\,dy-y\,dx}{x^2+y^2}=1
+T	{gamma} (t)= @cases(2+e^(it),0<=t<=2 pi) ; ((1)/(2 pi i)) @intset({gamma}; {d_z})(((1)/(z))) =0	\gamma(t)=2+e^{it},\ 0\le t\le2\pi;;\frac{1}{2\pi i}\oint_\gamma\frac{dz}{z}=0
+T	{gamma} (t)= @cases(e^(2it),0<=t<=2 pi) ; W( {gamma} ,0)=2	\gamma(t)=e^{2it},\ 0\le t\le2\pi;;W(\gamma,0)=2
+T	@forall(f∈C([0,1],[0,1])) @exists(x,0,1) f(x)=x	\forall f\in C([0,1],[0,1]),\ \exists x\in[0,1],\ f(x)=x
+T	f:[0,1]→[0,1] は連続 ; @exists(x,0,1) f(x)=x	f:[0,1]\to[0,1]\text{ は連続};;\exists x\in[0,1],\ f(x)=x
+F	f:[0,1]→[0,1] は連続 ; @forall(x,0,1) f(x)=x	f:[0,1]\to[0,1]\text{ は連続};;\forall x\in[0,1],\ f(x)=x
+T	f:D^(2)→D^(2) は連続 ; @exists(x∈D^(2)) f(x)=x	f:D^2\to D^2\text{ は連続};;\exists x\in D^2,\ f(x)=x
+T	f:S^(2)→[-∞,∞]×[-∞,∞] は連続 ; @exists(x∈S^(2)) f(x)=f(-x)	f:S^2\to\mathbb{R}^2\text{ は連続};;\exists x\in S^2,\ f(x)=f(-x)
+T	f(x)= cos x ; @exists(x,0,1) f(x)=x	f(x)=\cos x;;\exists x\in[0,1],\ f(x)=x
+F	f:S^(1)→S^(1) は連続 ; @exists(x∈S^(1)) f(x)=x	f:S^1\to S^1\text{ は連続};;\exists x\in S^1,\ f(x)=x
+T	f:ℝ→ℝ は連続 ; f(0)=1 ; f(1)=-1 ; @exists(x∈(0,1)) f(x)=0	f:\mathbb{R}\to\mathbb{R}\text{ は連続};;f(0)=1;;f(1)=-1;;\exists x\in(0,1),\ f(x)=0
+# 楕円関数
+T	jacobiSN ^(2)u+ jacobiCN ^(2)u=1	\operatorname{sn}^2u+\operatorname{cn}^2u=1
+T	jacobiSN ^(2)(u)+ jacobiCN ^(2)(u)=1	\operatorname{sn}^2(u)+\operatorname{cn}^2(u)=1
+F	jacobiSN ^(2)u- jacobiCN ^(2)u=1	\operatorname{sn}^2u-\operatorname{cn}^2u=1
+T	jacobiSN ^(2)(u,k)+ jacobiCN ^(2)(u,k)=1	\operatorname{sn}^2(u,k)+\operatorname{cn}^2(u,k)=1
+T	jacobiDN ^(2)u+k^(2) jacobiSN ^(2)u=1	\operatorname{dn}^2u+k^2\operatorname{sn}^2u=1
+F	jacobiDN ^(2)u+k jacobiSN ^(2)u=1	\operatorname{dn}^2u+k\operatorname{sn}^2u=1
+T	jacobiDN ^(2)(u,k)+k^(2) jacobiSN ^(2)(u,k)=1	\operatorname{dn}^2(u,k)+k^2\operatorname{sn}^2(u,k)=1
+T	jacobiDN ^(2)(u,m)+m jacobiSN ^(2)(u,m)=1	\operatorname{dn}^2(u,m)+m\operatorname{sn}^2(u,m)=1
+T	jacobiDN ^(2)u-k^(2) jacobiCN ^(2)u=1-k^(2)	\operatorname{dn}^2u-k^2\operatorname{cn}^2u=1-k^2
+F	jacobiDN ^(2)u-k^(2) jacobiCN ^(2)u=k^(2)	\operatorname{dn}^2u-k^2\operatorname{cn}^2u=k^2
+T	@diff(u) jacobiSN u= jacobiCN u jacobiDN u	\frac{d}{du}\operatorname{sn}u=\operatorname{cn}u\operatorname{dn}u
+F	@diff(u) jacobiSN u= jacobiCN u	\frac{d}{du}\operatorname{sn}u=\operatorname{cn}u
+T	@diff(u) jacobiCN u=- jacobiSN u jacobiDN u	\frac{d}{du}\operatorname{cn}u=-\operatorname{sn}u\operatorname{dn}u
+F	@diff(u) jacobiCN u= jacobiSN u jacobiDN u	\frac{d}{du}\operatorname{cn}u=\operatorname{sn}u\operatorname{dn}u
+T	@diff(u) jacobiDN u=-k^(2) jacobiSN u jacobiCN u	\frac{d}{du}\operatorname{dn}u=-k^2\operatorname{sn}u\operatorname{cn}u
+F	@diff(u) jacobiDN u=-k jacobiSN u jacobiCN u	\frac{d}{du}\operatorname{dn}u=-k\operatorname{sn}u\operatorname{cn}u
+T	jacobiSN 'u= jacobiCN u jacobiDN u	\operatorname{sn}'u=\operatorname{cn}u\operatorname{dn}u
+T	@diff(u) jacobiDN (u,k)=-k^(2) jacobiSN (u,k) jacobiCN (u,k)	\frac{d}{du}\operatorname{dn}(u,k)=-k^2\operatorname{sn}(u,k)\operatorname{cn}(u,k)
+T	jacobiSN (u+v)=((jacobiSN u jacobiCN v jacobiDN v+ jacobiSN v jacobiCN u jacobiDN u)/(1-k^(2) jacobiSN ^(2)u jacobiSN ^(2)v))	\operatorname{sn}(u+v)=\frac{\operatorname{sn}u\operatorname{cn}v\operatorname{dn}v+\operatorname{sn}v\operatorname{cn}u\operatorname{dn}u}{1-k^2\operatorname{sn}^2u\operatorname{sn}^2v}
+F	jacobiSN (u+v)=((jacobiSN u jacobiCN v jacobiDN v+ jacobiSN v jacobiCN u jacobiDN u)/(1+k^(2) jacobiSN ^(2)u jacobiSN ^(2)v))	\operatorname{sn}(u+v)=\frac{\operatorname{sn}u\operatorname{cn}v\operatorname{dn}v+\operatorname{sn}v\operatorname{cn}u\operatorname{dn}u}{1+k^2\operatorname{sn}^2u\operatorname{sn}^2v}
+T	jacobiCN (u+v)=((jacobiCN u jacobiCN v- jacobiSN u jacobiSN v jacobiDN u jacobiDN v)/(1-k^(2) jacobiSN ^(2)u jacobiSN ^(2)v))	\operatorname{cn}(u+v)=\frac{\operatorname{cn}u\operatorname{cn}v-\operatorname{sn}u\operatorname{sn}v\operatorname{dn}u\operatorname{dn}v}{1-k^2\operatorname{sn}^2u\operatorname{sn}^2v}
+T	jacobiDN (u+v)=((jacobiDN u jacobiDN v-k^(2) jacobiSN u jacobiSN v jacobiCN u jacobiCN v)/(1-k^(2) jacobiSN ^(2)u jacobiSN ^(2)v))	\operatorname{dn}(u+v)=\frac{\operatorname{dn}u\operatorname{dn}v-k^2\operatorname{sn}u\operatorname{sn}v\operatorname{cn}u\operatorname{cn}v}{1-k^2\operatorname{sn}^2u\operatorname{sn}^2v}
+F	jacobiSN (u+v)= jacobiSN u+ jacobiSN v	\operatorname{sn}(u+v)=\operatorname{sn}u+\operatorname{sn}v
+T	jacobiSN (2u)=((2 jacobiSN u jacobiCN u jacobiDN u)/(1-k^(2) jacobiSN ^(4)u))	\operatorname{sn}(2u)=\frac{2\operatorname{sn}u\operatorname{cn}u\operatorname{dn}u}{1-k^2\operatorname{sn}^4u}
+T	jacobiSN (u+2K)=- jacobiSN u	\operatorname{sn}(u+2K)=-\operatorname{sn}u
+T	jacobiSN (u+4K)= jacobiSN u	\operatorname{sn}(u+4K)=\operatorname{sn}u
+F	jacobiSN (u+2K)= jacobiSN u	\operatorname{sn}(u+2K)=\operatorname{sn}u
+T	jacobiDN (u+2K)= jacobiDN u	\operatorname{dn}(u+2K)=\operatorname{dn}u
+T	jacobiCN (u+2K)=- jacobiCN u	\operatorname{cn}(u+2K)=-\operatorname{cn}u
+T	jacobiSN (u+K)=((jacobiCN u)/(jacobiDN u))	\operatorname{sn}(u+K)=\frac{\operatorname{cn}u}{\operatorname{dn}u}
+T	jacobiSN (u+2iK')= jacobiSN u	\operatorname{sn}(u+2iK')=\operatorname{sn}u
+T	jacobiSN (K)=1	\operatorname{sn}(K)=1
+T	jacobiCN (K)=0	\operatorname{cn}(K)=0
+T	jacobiDN (K)= sqrt(1-k^(2))	\operatorname{dn}(K)=\sqrt{1-k^2}
+T	jacobiDN K=k'	\operatorname{dn}K=k'
+T	jacobiSN 0=0	\operatorname{sn}0=0
+T	jacobiCN 0=1	\operatorname{cn}0=1
+T	jacobiSN (-u)=- jacobiSN u	\operatorname{sn}(-u)=-\operatorname{sn}u
+F	jacobiCN (-u)=- jacobiCN u	\operatorname{cn}(-u)=-\operatorname{cn}u
+T	jacobiSN (u,0)= sin u	\operatorname{sn}(u,0)=\sin u
+T	jacobiSN (u,1)= tanh u	\operatorname{sn}(u,1)=\tanh u
+F	jacobiSN (u,1)= sin u	\operatorname{sn}(u,1)=\sin u
+T	jacobiCN (u,1)=((1)/(cosh u))	\operatorname{cn}(u,1)=\frac{1}{\cosh u}
+T	jacobiSN (iu,k)=i((jacobiSN (u,k'))/(jacobiCN (u,k')))	\operatorname{sn}(iu,k)=i\frac{\operatorname{sn}(u,k')}{\operatorname{cn}(u,k')}
+T	K= @int(theta,0,pi /2)(((1)/(sqrt(1-k^(2) sin ^(2) theta)))) ; jacobiSN (K,k)=1	K=\int_0^{\pi/2}\frac{d\theta}{\sqrt{1-k^2\sin^2\theta}};;\operatorname{sn}(K,k)=1
+T	K= @int(x,0,1)(((1)/(sqrt((1-x^(2))(1-k^(2)x^(2)))))) ; jacobiSN (u+4K,k)= jacobiSN (u,k)	K=\int_0^{1}\frac{dx}{\sqrt{(1-x^2)(1-k^2x^2)}};;\operatorname{sn}(u+4K,k)=\operatorname{sn}(u,k)
+T	EK'+E'K-KK'=((pi)/(2))	EK'+E'K-KK'=\frac{\pi}{2}
+T	y= jacobiSN u ; ( @diff(u) y )^(2)=(1-y^(2))(1-k^(2)y^(2))	y=\operatorname{sn}u;;\left(\frac{dy}{du}\right)^2=(1-y^2)(1-k^2y^2)
+F	y= jacobiSN u ; ( @diff(u) y )^(2)=(1-y^(2))(1+k^(2)y^(2))	y=\operatorname{sn}u;;\left(\frac{dy}{du}\right)^2=(1-y^2)(1+k^2y^2)
+T	( jacobiSN 'u)^(2)=(1- jacobiSN ^(2)u)(1-k^(2) jacobiSN ^(2)u)	(\operatorname{sn}'u)^2=(1-\operatorname{sn}^2u)(1-k^2\operatorname{sn}^2u)
+T	jacobiSN ''u=-(1+k^(2)) jacobiSN u+2k^(2) jacobiSN ^(3)u	\operatorname{sn}''u=-(1+k^2)\operatorname{sn}u+2k^2\operatorname{sn}^3u
+T	@lim(u,0) ((jacobiSN u)/(u))=1	\lim_{u\to0}\frac{\operatorname{sn}u}{u}=1
+T	( {wp} ')^(2)=4 {wp} ^(3)-g_2 {wp} -g_3	\left(\wp'\right)^2=4\wp^3-g_2\wp-g_3
+F	( {wp} ')^(2)=4 {wp} ^(3)-g_2 {wp} +g_3	\left(\wp'\right)^2=4\wp^3-g_2\wp+g_3
+T	{wp} '(z)^(2)=4 {wp} (z)^(3)-g_2 {wp} (z)-g_3	\wp'(z)^2=4\wp(z)^3-g_2\wp(z)-g_3
+F	{wp} '(z)^(2)=4 {wp} (z)^(3)+g_2 {wp} (z)-g_3	\wp'(z)^2=4\wp(z)^3+g_2\wp(z)-g_3
+T	{wp} '^(2)=4 {wp} ^(3)-g_2 {wp} -g_3	\wp'^2=4\wp^3-g_2\wp-g_3
+T	{wp} ''=6 {wp} ^(2)-((g_2)/(2))	\wp''=6\wp^2-\frac{g_2}{2}
+F	{wp} ''=6 {wp} ^(2)-g_2	\wp''=6\wp^2-g_2
+T	{wp} ''(z)=6 {wp} (z)^(2)-((1)/(2))g_2	\wp''(z)=6\wp(z)^2-\frac{1}{2}g_2
+T	{wp} '''=12 {wp} {wp} '	\wp'''=12\wp\wp'
+T	{wp} (-z)= {wp} (z)	\wp(-z)=\wp(z)
+T	{wp} '(-z)=- {wp} '(z)	\wp'(-z)=-\wp'(z)
+F	{wp} '(-z)= {wp} '(z)	\wp'(-z)=\wp'(z)
+T	{wp} (z+ {omega}_1)= {wp} (z)	\wp(z+\omega_1)=\wp(z)
+T	{wp} (z+2 {omega}_1)= {wp} (z)	\wp(z+2\omega_1)=\wp(z)
+T	{wp} (z+w)=- {wp} (z)- {wp} (w)+((1)/(4))((({wp} '(z)- {wp} '(w))/({wp} (z)- {wp} (w))))^(2)	\wp(z+w)=-\wp(z)-\wp(w)+\frac{1}{4}\left(\frac{\wp'(z)-\wp'(w)}{\wp(z)-\wp(w)}\right)^2
+F	{wp} (z+w)= {wp} (z)+ {wp} (w)+((1)/(4))((({wp} '(z)- {wp} '(w))/({wp} (z)- {wp} (w))))^(2)	\wp(z+w)=\wp(z)+\wp(w)+\frac{1}{4}\left(\frac{\wp'(z)-\wp'(w)}{\wp(z)-\wp(w)}\right)^2
+T	{wp} (2z)=-2 {wp} (z)+((1)/(4))((({wp} ''(z))/({wp} '(z))))^(2)	\wp(2z)=-2\wp(z)+\frac{1}{4}\left(\frac{\wp''(z)}{\wp'(z)}\right)^2
+F	{wp} (2z)=2 {wp} (z)+((1)/(4))((({wp} ''(z))/({wp} '(z))))^(2)	\wp(2z)=2\wp(z)+\frac{1}{4}\left(\frac{\wp''(z)}{\wp'(z)}\right)^2
+T	{wp} '^(2)=4( {wp} -e_1)( {wp} -e_2)( {wp} -e_3)	\wp'^2=4(\wp-e_1)(\wp-e_2)(\wp-e_3)
+T	e_1= {wp} ((({omega}_1)/(2))) ; e_2= {wp} ((({omega}_2)/(2))) ; e_3= {wp} ((({omega}_1+ {omega}_2)/(2))) ; e_1+e_2+e_3=0	e_1=\wp\left(\frac{\omega_1}{2}\right);;e_2=\wp\left(\frac{\omega_2}{2}\right);;e_3=\wp\left(\frac{\omega_1+\omega_2}{2}\right);;e_1+e_2+e_3=0
+T	{Lambda} =ℤ+iℤ ; {wp} (z+1)= {wp} (z)	\Lambda=\mathbb{Z}+i\mathbb{Z};;\wp(z+1)=\wp(z)
+T	{Lambda} =ℤ+iℤ ; {wp} '(z)^(2)=4 {wp} (z)^(3)-g_2 {wp} (z)-g_3	\Lambda=\mathbb{Z}+i\mathbb{Z};;\wp'(z)^2=4\wp(z)^3-g_2\wp(z)-g_3
+T	{Lambda} =ℤ+iℤ ; {wp} (iz)=- {wp} (z)	\Lambda=\mathbb{Z}+i\mathbb{Z};;\wp(iz)=-\wp(z)
+F	{Lambda} =ℤ+iℤ ; {wp} (z+((1)/(2)))= {wp} (z)	\Lambda=\mathbb{Z}+i\mathbb{Z};;\wp(z+\frac12)=\wp(z)
+T	{Lambda} =ℤ {omega}_1+ℤ {omega}_2 ; {wp} (z+ {omega}_1)= {wp} (z)	\Lambda=\mathbb{Z}\omega_1+\mathbb{Z}\omega_2;;\wp(z+\omega_1)=\wp(z)
+T	{Lambda} =ℤ {omega}_1+ℤ {omega}_2 ; {wp} (z+ {omega} )= {wp} (z), {omega} ∈ {Lambda}	\Lambda=\mathbb{Z}\omega_1+\mathbb{Z}\omega_2;;\wp(z+\omega)=\wp(z)\ (\omega\in\Lambda)
+T	@lim(z,0) z^(2) {wp} (z)=1	\lim_{z\to0}z^2\wp(z)=1
+T	{wp} (z)=((1)/(z^(2)))+ @sumset({omega}; {omega} ∈ {Lambda} ∖⦃0⦄) (((1)/((z- {omega} )^(2)))-((1)/({omega} ^(2)))) ; {wp} (-z)= {wp} (z)	\wp(z)=\frac{1}{z^2}+\sum_{\omega\in\Lambda\setminus\{0\}}\left(\frac{1}{(z-\omega)^2}-\frac{1}{\omega^2}\right);;\wp(-z)=\wp(z)
+T	g_2=60 @sumset({omega}; {omega} ∈ {Lambda} ∖⦃0⦄) ((1)/({omega} ^(4))) ; {wp} ''=6 {wp} ^(2)-((g_2)/(2))	g_2=60\sum_{\omega\in\Lambda\setminus\{0\}}\frac{1}{\omega^4};;\wp''=6\wp^2-\frac{g_2}{2}
+T	zeta '(z)=- {wp} (z)	\zeta'(z)=-\wp(z)
+T	((sigma '(z))/(sigma (z)))= zeta (z)	\frac{\sigma'(z)}{\sigma(z)}=\zeta(z)
+T	{wp} (z)- {wp} (w)=-((sigma (z+w) sigma (z-w))/(sigma (z)^(2) sigma (w)^(2)))	\wp(z)-\wp(w)=-\frac{\sigma(z+w)\sigma(z-w)}{\sigma(z)^2\sigma(w)^2}
+# 変分
+T	J[y]=@int(x,a,b)(F(x,y,y')) ; (({delta} J)/({delta} y))= @diff(y) F - @diff( x) ((∂F)/(∂y'))	J[y]=\int_a^bF(x,y,y')\,dx;;\frac{\delta J}{\delta y}=\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}
+F	J[y]=@int(x,a,b)(F(x,y,y')) ; (({delta} J)/({delta} y))= @diff(y) F + @diff( x) ((∂F)/(∂y'))	J[y]=\int_a^bF(x,y,y')\,dx;;\frac{\delta J}{\delta y}=\frac{\partial F}{\partial y}+\frac{d}{dx}\frac{\partial F}{\partial y'}
+T	J[y]=@int(x,0,1)(y'^(2)) ; (({delta} J)/({delta} y))=-2y''	J[y]=\int_0^1y'^2\,dx;;\frac{\delta J}{\delta y}=-2y''
+F	J[y]=@int(x,0,1)(y'^(2)) ; (({delta} J)/({delta} y))=2y''	J[y]=\int_0^1y'^2\,dx;;\frac{\delta J}{\delta y}=2y''
+T	J[y]=@int(x,0,1)((y'^(2)+y^(2))) ; (({delta} J)/({delta} y))=2y-2y''	J[y]=\int_0^1(y'^2+y^2)\,dx;;\frac{\delta J}{\delta y}=2y-2y''
+T	J[y]=@int(x,a,b)((y'^(2)-y^(2))) ; (({delta} J)/({delta} y))=0⇔y''+y=0	J[y]=\int_a^b(y'^2-y^2)\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow y''+y=0
+F	J[y]=@int(x,a,b)((y'^(2)-y^(2))) ; (({delta} J)/({delta} y))=0⇔y''-y=0	J[y]=\int_a^b(y'^2-y^2)\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow y''-y=0
+T	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; (({delta} J)/({delta} y))=0⇔y''=0	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow y''=0
+T	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; y=ax+b ; (({delta} J)/({delta} y))=0	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;y=ax+b;;\frac{\delta J}{\delta y}=0
+F	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; y=x^(2) ; (({delta} J)/({delta} y))=0	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;y=x^2;;\frac{\delta J}{\delta y}=0
+T	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; (({delta} J)/({delta} y))=-((y'')/((1+y'^(2))^(3/2)))	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;\frac{\delta J}{\delta y}=-\frac{y''}{(1+y'^2)^{3/2}}
+F	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; (({delta} J)/({delta} y))=((y'')/((1+y'^(2))^(3/2)))	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;\frac{\delta J}{\delta y}=\frac{y''}{(1+y'^2)^{3/2}}
+T	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; @diff( x) ((y')/(sqrt(1+y'^(2))))=0⇔y''=0	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;\frac{d}{dx}\frac{y'}{\sqrt{1+y'^2}}=0\Leftrightarrow y''=0
+T	F= sqrt(1+y'^(2)) ; @diff(y) F - @diff( x) ((∂F)/(∂y'))=0⇔y''=0	F=\sqrt{1+y'^2};;\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}=0\Leftrightarrow y''=0
+T	F= sqrt(1+y'^(2)) ; ((∂F)/(∂y'))=((y')/(sqrt(1+y'^(2))))	F=\sqrt{1+y'^2};;\frac{\partial F}{\partial y'}=\frac{y'}{\sqrt{1+y'^2}}
+F	F= sqrt(1+y'^(2)) ; ((∂F)/(∂y'))=((1)/(sqrt(1+y'^(2))))	F=\sqrt{1+y'^2};;\frac{\partial F}{\partial y'}=\frac{1}{\sqrt{1+y'^2}}
+T	F= sqrt(1+y'^(2)) ; @diff(y) F =0	F=\sqrt{1+y'^2};;\frac{\partial F}{\partial y}=0
+T	F=y'^(2)-y^(2) ; @diff( x) ((∂F)/(∂y'))- @diff(y) F =2y''+2y	F=y'^2-y^2;;\frac{d}{dx}\frac{\partial F}{\partial y'}-\frac{\partial F}{\partial y}=2y''+2y
+F	F=y'^(2)-y^(2) ; @diff( x) ((∂F)/(∂y'))- @diff(y) F =2y''-2y	F=y'^2-y^2;;\frac{d}{dx}\frac{\partial F}{\partial y'}-\frac{\partial F}{\partial y}=2y''-2y
+T	F(y,y')= sqrt(((1+y'^(2))/(2gy))) ; F-y'((∂F)/(∂y'))=((1)/(sqrt(2gy(1+y'^(2)))))	F(y,y')=\sqrt{\frac{1+y'^2}{2gy}};;F-y'\frac{\partial F}{\partial y'}=\frac{1}{\sqrt{2gy(1+y'^2)}}
+F	F(y,y')= sqrt(((1+y'^(2))/(2gy))) ; F-y'((∂F)/(∂y'))=((1)/(sqrt(2gy)))	F(y,y')=\sqrt{\frac{1+y'^2}{2gy}};;F-y'\frac{\partial F}{\partial y'}=\frac{1}{\sqrt{2gy}}
+T	F= sqrt(((1+y'^(2))/(2gy))) ; F-y'((∂F)/(∂y'))=((1)/(sqrt(2gy(1+y'^(2)))))	F=\sqrt{\frac{1+y'^2}{2gy}};;F-y'\frac{\partial F}{\partial y'}=\frac{1}{\sqrt{2gy(1+y'^2)}}
+T	F=y sqrt(1+y'^(2)) ; F-y'((∂F)/(∂y'))=((y)/(sqrt(1+y'^(2))))	F=y\sqrt{1+y'^2};;F-y'\frac{\partial F}{\partial y'}=\frac{y}{\sqrt{1+y'^2}}
+T	J[y]=@int(x,a,b)(2 pi y sqrt(1+y'^(2))) ; y=c cosh ((x)/(c)) ; (({delta} J)/({delta} y))=0	J[y]=\int_a^b2\pi y\sqrt{1+y'^2}\,dx;;y=c\cosh\frac{x}{c};;\frac{\delta J}{\delta y}=0
+F	J[y]=@int(x,a,b)(2 pi y sqrt(1+y'^(2))) ; y=c cos ((x)/(c)) ; (({delta} J)/({delta} y))=0	J[y]=\int_a^b2\pi y\sqrt{1+y'^2}\,dx;;y=c\cos\frac{x}{c};;\frac{\delta J}{\delta y}=0
+T	J[y]=@int(x,a,b)(y sqrt(1+y'^(2))) ; (({delta} J)/({delta} y))=0⇔yy''=1+y'^(2)	J[y]=\int_a^by\sqrt{1+y'^2}\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow yy''=1+y'^2
+T	J[y]=@int(x,0,a)(sqrt(((1+y'^(2))/(2gy)))) ; (({delta} J)/({delta} y))=0⇔2yy''+y'^(2)+1=0	J[y]=\int_0^a\sqrt{\frac{1+y'^2}{2gy}}\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow2yy''+y'^2+1=0
+F	J[y]=@int(x,0,a)(sqrt(((1+y'^(2))/(2gy)))) ; (({delta} J)/({delta} y))=0⇔2yy''-y'^(2)+1=0	J[y]=\int_0^a\sqrt{\frac{1+y'^2}{2gy}}\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow2yy''-y'^2+1=0
+T	x=r( theta - sin theta ) ; y=r(1- cos theta ) ; y(1+( @diff(x) y )^(2))=2r	x=r(\theta-\sin\theta);;y=r(1-\cos\theta);;y\left(1+\left(\frac{dy}{dx}\right)^2\right)=2r
+F	x=r( theta - sin theta ) ; y=r(1- cos theta ) ; y(1+( @diff(x) y )^(2))=r	x=r(\theta-\sin\theta);;y=r(1-\cos\theta);;y\left(1+\left(\frac{dy}{dx}\right)^2\right)=r
+T	J[y]=@int(x,a,b)((y+ {lambda} sqrt(1+y'^(2)))) ; (({delta} J)/({delta} y))=1- {lambda} ((y'')/((1+y'^(2))^(3/2)))	J[y]=\int_a^b\left(y+\lambda\sqrt{1+y'^2}\right)\,dx;;\frac{\delta J}{\delta y}=1-\lambda\frac{y''}{(1+y'^2)^{3/2}}
+F	J[y]=@int(x,a,b)((y+ {lambda} sqrt(1+y'^(2)))) ; (({delta} J)/({delta} y))=1+ {lambda} ((y'')/((1+y'^(2))^(3/2)))	J[y]=\int_a^b\left(y+\lambda\sqrt{1+y'^2}\right)\,dx;;\frac{\delta J}{\delta y}=1+\lambda\frac{y''}{(1+y'^2)^{3/2}}
+T	J[y]=@int(x,a,b)(F(x,y,y')) ; {delta} J= @int(x,a,b)(( @diff(y) F {delta} y+((∂F)/(∂y')) {delta} y'))	J[y]=\int_a^bF(x,y,y')\,dx;;\delta J=\int_a^b\left(\frac{\partial F}{\partial y}\delta y+\frac{\partial F}{\partial y'}\delta y'\right)dx
+F	J[y]=@int(x,a,b)(F(x,y,y')) ; {delta} J= @int(x,a,b)(( @diff(y) F {delta} y-((∂F)/(∂y')) {delta} y'))	J[y]=\int_a^bF(x,y,y')\,dx;;\delta J=\int_a^b\left(\frac{\partial F}{\partial y}\delta y-\frac{\partial F}{\partial y'}\delta y'\right)dx
+T	J[y]=@int(x,0,1)(y'^(2)) ; {delta} J[y; {eta} ]=@at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0)	J[y]=\int_0^1y'^2\,dx;;\delta J[y;\eta]=\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}
+T	J[y]=@int(x,0,1)(y'^(2)) ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =2 @int(x,0,1)(y' {eta} ')	J[y]=\int_0^1y'^2\,dx;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=2\int_0^1y'\eta'\,dx
+F	J[y]=@int(x,0,1)(y'^(2)) ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) = @int(x,0,1)(y' {eta} ')	J[y]=\int_0^1y'^2\,dx;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=\int_0^1y'\eta'\,dx
+T	J[y]=@int(x,0,1)(y'^(2)) ; {eta} (0)= {eta} (1)=0 ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =-2 @int(x,0,1)(y'' {eta})	J[y]=\int_0^1y'^2\,dx;;\eta(0)=\eta(1)=0;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=-2\int_0^1y''\eta\,dx
+F	J[y]=@int(x,0,1)(y'^(2)) ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =-2 @int(x,0,1)(y'' {eta})	J[y]=\int_0^1y'^2\,dx;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=-2\int_0^1y''\eta\,dx
+T	J[y]=@int(x,a,b)(F(x,y,y')) ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) = @int(x,a,b)((F_(y) {eta} +F_(y') {eta} '))	J[y]=\int_a^bF(x,y,y')\,dx;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=\int_a^b\left(F_y\eta+F_{y'}\eta'\right)dx
+T	J[y]=@int(x,a,b)(F(x,y,y')) ; {eta} (a)= {eta} (b)=0 ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) = @int(x,a,b)((F_(y)- @diff( x) F_(y')) {eta})	J[y]=\int_a^bF(x,y,y')\,dx;;\eta(a)=\eta(b)=0;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=\int_a^b\left(F_y-\frac{d}{dx}F_{y'}\right)\eta\,dx
+F	J[y]=@int(x,a,b)(F(x,y,y')) ; {eta} (a)= {eta} (b)=0 ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) = @int(x,a,b)((F_(y)+ @diff( x) F_(y')) {eta})	J[y]=\int_a^bF(x,y,y')\,dx;;\eta(a)=\eta(b)=0;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=\int_a^b\left(F_y+\frac{d}{dx}F_{y'}\right)\eta\,dx
+T	J[y]=@int(x,0,1)(y'^(2)) ; J[x]=1	J[y]=\int_0^1y'^2\,dx;;J[x]=1
+T	J[y]=@int(x,0,1)(y'^(2)) ; J[x^(2)]=((4)/(3))	J[y]=\int_0^1y'^2\,dx;;J[x^2]=\frac43
+F	J[y]=@int(x,0,1)(y'^(2)) ; J[x^(2)]=1	J[y]=\int_0^1y'^2\,dx;;J[x^2]=1
+T	J[y]=@int(x,0,1)(y''^(2)) ; (({delta} J)/({delta} y))=2y^((4))	J[y]=\int_0^1y''^2\,dx;;\frac{\delta J}{\delta y}=2y^{(4)}
+F	J[y]=@int(x,0,1)(y''^(2)) ; (({delta} J)/({delta} y))=-2y^((4))	J[y]=\int_0^1y''^2\,dx;;\frac{\delta J}{\delta y}=-2y^{(4)}
+T	S[q]=@int(t,0,T)((((1)/(2))mq'^(2)-V(q))) ; (({delta} S)/({delta} q))=-mq''-V'(q)	S[q]=\int_0^T\left(\frac12m\dot{q}^2-V(q)\right)dt;;\frac{\delta S}{\delta q}=-m\ddot{q}-V'(q)
+F	S[q]=@int(t,0,T)((((1)/(2))mq'^(2)-V(q))) ; (({delta} S)/({delta} q))=mq''-V'(q)	S[q]=\int_0^T\left(\frac12m\dot{q}^2-V(q)\right)dt;;\frac{\delta S}{\delta q}=m\ddot{q}-V'(q)
+T	S[q]=@int(t,0,T)((((1)/(2))mq'^(2)-V(q))) ; (({delta} S)/({delta} q))=0⇔mq''=-V'(q)	S[q]=\int_0^T\left(\frac12m\dot{q}^2-V(q)\right)dt;;\frac{\delta S}{\delta q}=0\Leftrightarrow m\ddot{q}=-V'(q)
+T	L=((1)/(2))mx'^(2)-((1)/(2))kx^(2) ; @diff( t) ((∂L)/(∂x'))- @diff(x) L =mx''+kx	L=\frac12m\dot{x}^2-\frac12kx^2;;\frac{d}{dt}\frac{\partial L}{\partial\dot{x}}-\frac{\partial L}{\partial x}=m\ddot{x}+kx
+F	L=((1)/(2))mx'^(2)-((1)/(2))kx^(2) ; @diff( t) ((∂L)/(∂x'))- @diff(x) L =mx''-kx	L=\frac12m\dot{x}^2-\frac12kx^2;;\frac{d}{dt}\frac{\partial L}{\partial\dot{x}}-\frac{\partial L}{\partial x}=m\ddot{x}-kx
+T	F=F(y,y') ; @diff( x) (F-y'((∂F)/(∂y')))=y'( @diff(y) F - @diff( x) ((∂F)/(∂y')))	F=F(y,y');;\frac{d}{dx}\left(F-y'\frac{\partial F}{\partial y'}\right)=y'\left(\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}\right)
+T	@diff( x) (F(y,y')-y'F_(y')(y,y'))=y'(F_(y)(y,y')- @diff( x) F_(y')(y,y'))	\frac{d}{dx}\left(F(y,y')-y'F_{y'}(y,y')\right)=y'\left(F_y(y,y')-\frac{d}{dx}F_{y'}(y,y')\right)
+T	J[u]=@intset((x,y),(x,y)∈D; {d_x},{d_y})((u_(x)^(2)+u_(y)^(2))) ; (({delta} J)/({delta} u))=-2(u_(xx)+u_(yy))	J[u]=\iint_D\left(u_x^2+u_y^2\right)dxdy;;\frac{\delta J}{\delta u}=-2(u_{xx}+u_{yy})
+F	J[u]=@intset((x,y),(x,y)∈D; {d_x},{d_y})((u_(x)^(2)+u_(y)^(2))) ; (({delta} J)/({delta} u))=2(u_(xx)+u_(yy))	J[u]=\iint_D\left(u_x^2+u_y^2\right)dxdy;;\frac{\delta J}{\delta u}=2(u_{xx}+u_{yy})
+T	J[y]=@int(x,0,pi)(y'^(2)) ; I[y]=@int(x,0,pi)(y^(2)) ; (({delta})/({delta} y))(J- {lambda} I)=-2y''-2 {lambda} y	J[y]=\int_0^{\pi}y'^2\,dx;;I[y]=\int_0^{\pi}y^2\,dx;;\frac{\delta}{\delta y}(J-\lambda I)=-2y''-2\lambda y
+T	J[y]=@int(x,a,b)(f(x) sqrt(1+y'^(2))) ; (({delta} J)/({delta} y))=- @diff( x) ((f(x)y')/(sqrt(1+y'^(2))))	J[y]=\int_a^bf(x)\sqrt{1+y'^2}\,dx;;\frac{\delta J}{\delta y}=-\frac{d}{dx}\frac{f(x)y'}{\sqrt{1+y'^2}}
+# 数体
+T	[ℚ( surd(2,3)):ℚ]=3	[\mathbb{Q}(\sqrt[3]{2}):\mathbb{Q}]=3
+F	[ℚ( surd(2,3)):ℚ]=2	[\mathbb{Q}(\sqrt[3]{2}):\mathbb{Q}]=2
+T	[ℚ( sqrt(2), sqrt(3)):ℚ]=4	[\mathbb{Q}(\sqrt{2},\sqrt{3}):\mathbb{Q}]=4
+F	[ℚ( sqrt(2), sqrt(3)):ℚ]=2	[\mathbb{Q}(\sqrt{2},\sqrt{3}):\mathbb{Q}]=2
+T	[ℚ( sqrt(2), sqrt(8)):ℚ]=2	[\mathbb{Q}(\sqrt{2},\sqrt{8}):\mathbb{Q}]=2
+T	[ℚ( {zeta}_5):ℚ]=4	[\mathbb{Q}(\zeta_5):\mathbb{Q}]=4
+F	[ℚ( {zeta}_5):ℚ]=5	[\mathbb{Q}(\zeta_5):\mathbb{Q}]=5
+T	[ℚ( {zeta}_(n)):ℚ]=phi (n)	[\mathbb{Q}(\zeta_n):\mathbb{Q}]=\varphi(n)
+F	[ℚ( {zeta}_(n)):ℚ]=n	[\mathbb{Q}(\zeta_n):\mathbb{Q}]=n
+T	[ℚ( {zeta}_(p)):ℚ]=p-1	[\mathbb{Q}(\zeta_p):\mathbb{Q}]=p-1
+T	[ℚ( surd(2,3), {omega} ):ℚ]=6	[\mathbb{Q}(\sqrt[3]{2},\omega):\mathbb{Q}]=6
+T	[ℚ( surd(2,3), {omega} ):ℚ( {omega} )]=3	[\mathbb{Q}(\sqrt[3]{2},\omega):\mathbb{Q}(\omega)]=3
+T	[ℚ( sqrt(2)+ sqrt(3)):ℚ]=4	[\mathbb{Q}(\sqrt{2}+\sqrt{3}):\mathbb{Q}]=4
+T	ℚ( sqrt(2)+ sqrt(3))=ℚ( sqrt(2), sqrt(3))	\mathbb{Q}(\sqrt{2}+\sqrt{3})=\mathbb{Q}(\sqrt{2},\sqrt{3})
+F	ℚ( sqrt(2)+ sqrt(3))=ℚ( sqrt(2))	\mathbb{Q}(\sqrt{2}+\sqrt{3})=\mathbb{Q}(\sqrt{2})
+T	ℚ( sqrt(2))≠ℚ( sqrt(3))	\mathbb{Q}(\sqrt{2})\ne\mathbb{Q}(\sqrt{3})
+T	ℚ( sqrt(2))≇ℚ( sqrt(3))	\mathbb{Q}(\sqrt{2})\not\cong\mathbb{Q}(\sqrt{3})
+T	[ℝ:ℚ]=∞	[\mathbb{R}:\mathbb{Q}]=\infty
+T	[ℂ:ℝ]=2	[\mathbb{C}:\mathbb{R}]=2
+T	[L:K]=[L:M][M:K]	[L:K]=[L:M][M:K]
+F	[L:K]=[L:M]+[M:K]	[L:K]=[L:M]+[M:K]
+T	K=ℚ( surd(2,3)) ; [K:ℚ]=3	K=\mathbb{Q}(\sqrt[3]{2});;[K:\mathbb{Q}]=3
+F	K=ℚ( surd(2,3)) ; [K:ℚ]=2	K=\mathbb{Q}(\sqrt[3]{2});;[K:\mathbb{Q}]=2
+T	K=ℚ( surd(2,3)) ; N_(K/ℚ)( surd(2,3))=2	K=\mathbb{Q}(\sqrt[3]{2});;N_{K/\mathbb{Q}}(\sqrt[3]{2})=2
+T	K=ℚ( surd(2,3)) ; N_(K/ℚ)(1+ surd(2,3))=3	K=\mathbb{Q}(\sqrt[3]{2});;N_{K/\mathbb{Q}}(1+\sqrt[3]{2})=3
+F	K=ℚ( surd(2,3)) ; N_(K/ℚ)(1+ surd(2,3))=2	K=\mathbb{Q}(\sqrt[3]{2});;N_{K/\mathbb{Q}}(1+\sqrt[3]{2})=2
+T	K=ℚ( surd(2,3)) ; {Tr}_(K/ℚ)( surd(2,3))=0	K=\mathbb{Q}(\sqrt[3]{2});;\operatorname{Tr}_{K/\mathbb{Q}}(\sqrt[3]{2})=0
+T	K=ℚ( surd(2,3)) ; {Tr}_(K/ℚ)(1+ surd(2,3))=3	K=\mathbb{Q}(\sqrt[3]{2});;\operatorname{Tr}_{K/\mathbb{Q}}(1+\sqrt[3]{2})=3
+F	K=ℚ( surd(2,3)) ; {Tr}_(K/ℚ)(1+ surd(2,3))=1	K=\mathbb{Q}(\sqrt[3]{2});;\operatorname{Tr}_{K/\mathbb{Q}}(1+\sqrt[3]{2})=1
+T	K=ℚ( surd(2,3)) ; N_(K/ℚ)(a+b surd(2,3)+c surd(4,3))=a^(3)+2b^(3)+4c^(3)-6abc	K=\mathbb{Q}(\sqrt[3]{2});;N_{K/\mathbb{Q}}(a+b\sqrt[3]{2}+c\sqrt[3]{4})=a^3+2b^3+4c^3-6abc
+F	K=ℚ( surd(2,3)) ; N_(K/ℚ)(a+b surd(2,3)+c surd(4,3))=a^(3)+2b^(3)+4c^(3)+6abc	K=\mathbb{Q}(\sqrt[3]{2});;N_{K/\mathbb{Q}}(a+b\sqrt[3]{2}+c\sqrt[3]{4})=a^3+2b^3+4c^3+6abc
+T	N_(ℚ( surd(2,3))/ℚ)(1+ surd(2,3))=3	N_{\mathbb{Q}(\sqrt[3]{2})/\mathbb{Q}}(1+\sqrt[3]{2})=3
+T	{Tr}_(ℚ( surd(2,3))/ℚ)( surd(4,3))=0	\operatorname{Tr}_{\mathbb{Q}(\sqrt[3]{2})/\mathbb{Q}}(\sqrt[3]{4})=0
+T	N_(ℚ( {zeta}_5)/ℚ)(1- {zeta}_5)=5	N_{\mathbb{Q}(\zeta_5)/\mathbb{Q}}(1-\zeta_5)=5
+F	N_(ℚ( {zeta}_5)/ℚ)(1- {zeta}_5)=4	N_{\mathbb{Q}(\zeta_5)/\mathbb{Q}}(1-\zeta_5)=4
+T	{Tr}_(ℚ( {zeta}_5)/ℚ)( {zeta}_5)=-1	\operatorname{Tr}_{\mathbb{Q}(\zeta_5)/\mathbb{Q}}(\zeta_5)=-1
+T	K=ℚ( {zeta}_5) ; {Tr}_(K/ℚ)( {zeta}_5)=-1	K=\mathbb{Q}(\zeta_5);;\operatorname{Tr}_{K/\mathbb{Q}}(\zeta_5)=-1
+T	K=ℚ( {zeta}_(p)) ; N_(K/ℚ)(1- {zeta}_(p))=p	K=\mathbb{Q}(\zeta_p);;N_{K/\mathbb{Q}}(1-\zeta_p)=p
+T	{zeta}_5^(4)+ {zeta}_5^(3)+ {zeta}_5^(2)+ {zeta}_5+1=0	\zeta_5^4+\zeta_5^3+\zeta_5^2+\zeta_5+1=0
+F	{zeta}_5^(4)+ {zeta}_5^(3)+ {zeta}_5^(2)+ {zeta}_5=1	\zeta_5^4+\zeta_5^3+\zeta_5^2+\zeta_5=1
+T	{zeta}_5^(5)=1	\zeta_5^5=1
+T	{zeta}_5+ {zeta}_5^(-1)=((sqrt(5)-1)/(2))	\zeta_5+\zeta_5^{-1}=\frac{\sqrt5-1}{2}
+F	{zeta}_5+ {zeta}_5^(-1)=((sqrt(5)+1)/(2))	\zeta_5+\zeta_5^{-1}=\frac{\sqrt5+1}{2}
+T	(1- {zeta}_5)(1- {zeta}_5^(2))(1- {zeta}_5^(3))(1- {zeta}_5^(4))=5	(1-\zeta_5)(1-\zeta_5^2)(1-\zeta_5^3)(1-\zeta_5^4)=5
+T	sqrt(5)∈ℚ( {zeta}_5)	\sqrt{5}\in\mathbb{Q}(\zeta_5)
+F	sqrt(2)∈ℚ( {zeta}_5)	\sqrt{2}\in\mathbb{Q}(\zeta_5)
+F	i∈ℚ( surd(2,3))	i\in\mathbb{Q}(\sqrt[3]{2})
+F	sqrt(2)∈ℚ( surd(2,3))	\sqrt{2}\in\mathbb{Q}(\sqrt[3]{2})
+T	surd(4,3)∈ℚ( surd(2,3))	\sqrt[3]{4}\in\mathbb{Q}(\sqrt[3]{2})
+T	((1)/(1+ surd(2,3)))=((1- surd(2,3)+ surd(4,3))/(3))	\frac{1}{1+\sqrt[3]{2}}=\frac{1-\sqrt[3]{2}+\sqrt[3]{4}}{3}
+F	((1)/(1+ surd(2,3)))=((1- surd(2,3)+ surd(4,3))/(2))	\frac{1}{1+\sqrt[3]{2}}=\frac{1-\sqrt[3]{2}+\sqrt[3]{4}}{2}
+T	{alpha} = surd(2,3) ; ((1)/(1+ {alpha}))=((1- {alpha} + {alpha} ^(2))/(3))	\alpha=\sqrt[3]{2};;\frac{1}{1+\alpha}=\frac{1-\alpha+\alpha^2}{3}
+T	{alpha} ^(3)=2 ; ((1)/(1+ {alpha}))=((1- {alpha} + {alpha} ^(2))/(3))	\alpha^3=2;;\frac{1}{1+\alpha}=\frac{1-\alpha+\alpha^2}{3}
+F	{alpha} ^(3)=2 ; ((1)/(1+ {alpha}))=((1+ {alpha} + {alpha} ^(2))/(3))	\alpha^3=2;;\frac{1}{1+\alpha}=\frac{1+\alpha+\alpha^2}{3}
+T	{alpha} ^(3)- {alpha} -1=0 ; {alpha} ^(5)= {alpha} ^(2)+ {alpha} +1	\alpha^3-\alpha-1=0;;\alpha^5=\alpha^2+\alpha+1
+F	{alpha} ^(3)- {alpha} -1=0 ; {alpha} ^(5)= {alpha} ^(2)+ {alpha}	\alpha^3-\alpha-1=0;;\alpha^5=\alpha^2+\alpha
+T	{alpha} ^(3)=2 ; (1+ {alpha} )^(3)=3+3 {alpha} +3 {alpha} ^(2)	\alpha^3=2;;(1+\alpha)^3=3+3\alpha+3\alpha^2
+T	{disc} (x^(3)+px+q)=-4p^(3)-27q^(2)	\operatorname{disc}(x^3+px+q)=-4p^3-27q^2
+F	{disc} (x^(3)+px+q)=4p^(3)+27q^(2)	\operatorname{disc}(x^3+px+q)=4p^3+27q^2
+T	{disc} (x^(3)-2)=-108	\operatorname{disc}(x^3-2)=-108
+T	{disc} (x^(2)+bx+c)=b^(2)-4c	\operatorname{disc}(x^2+bx+c)=b^2-4c
+T	K=ℚ( surd(2,3)) ; {d_K} =-108	K=\mathbb{Q}(\sqrt[3]{2});;d_K=-108
+T	K=ℚ( {zeta}_5) ; {d_K} =125	K=\mathbb{Q}(\zeta_5);;d_K=125
+T	K=ℚ( sqrt(5)) ; {d_K} =5	K=\mathbb{Q}(\sqrt{5});;d_K=5
+F	K=ℚ( sqrt(5)) ; {d_K} =20	K=\mathbb{Q}(\sqrt{5});;d_K=20
+T	abs( {Gal} (ℚ( {zeta}_5)/ℚ))=4	|\operatorname{Gal}(\mathbb{Q}(\zeta_5)/\mathbb{Q})|=4
+F	abs( {Gal} (ℚ( {zeta}_5)/ℚ))=5	|\operatorname{Gal}(\mathbb{Q}(\zeta_5)/\mathbb{Q})|=5
+T	abs( {Gal} (ℚ( surd(2,3), {omega} )/ℚ))=6	|\operatorname{Gal}(\mathbb{Q}(\sqrt[3]{2},\omega)/\mathbb{Q})|=6
+T	abs( {Gal} (ℚ( sqrt(2), sqrt(3))/ℚ))=4	|\operatorname{Gal}(\mathbb{Q}(\sqrt{2},\sqrt{3})/\mathbb{Q})|=4
+T	{Gal} (ℚ( surd(2,3), {omega} )/ℚ)≅S_3	\operatorname{Gal}(\mathbb{Q}(\sqrt[3]{2},\omega)/\mathbb{Q})\cong S_3
+F	{Gal} (ℚ( surd(2,3), {omega} )/ℚ)≅ℤ/6ℤ	\operatorname{Gal}(\mathbb{Q}(\sqrt[3]{2},\omega)/\mathbb{Q})\cong\mathbb{Z}/6\mathbb{Z}
+T	{Gal} (ℚ( sqrt(2), sqrt(3))/ℚ)≅ℤ/2ℤ×ℤ/2ℤ	\operatorname{Gal}(\mathbb{Q}(\sqrt{2},\sqrt{3})/\mathbb{Q})\cong\mathbb{Z}/2\mathbb{Z}\times\mathbb{Z}/2\mathbb{Z}
+T	{Gal} (ℚ( {zeta}_(n))/ℚ)≅(ℤ/nℤ)^(×)	\operatorname{Gal}(\mathbb{Q}(\zeta_n)/\mathbb{Q})\cong(\mathbb{Z}/n\mathbb{Z})^\times
+T	{Gal} (ℚ( {zeta}_5)/ℚ)≅ℤ/4ℤ	\operatorname{Gal}(\mathbb{Q}(\zeta_5)/\mathbb{Q})\cong\mathbb{Z}/4\mathbb{Z}
+T	abs( {Aut} (ℚ( surd(2,3))/ℚ))=1	|\operatorname{Aut}(\mathbb{Q}(\sqrt[3]{2})/\mathbb{Q})|=1
+T	abs( {Gal} (L/K))=[L:K]	|\operatorname{Gal}(L/K)|=[L:K]
+T	{Irr} ( surd(2,3),ℚ)=x^(3)-2	\operatorname{Irr}(\sqrt[3]{2},\mathbb{Q})=x^3-2
+T	m_(sqrt(2)+ sqrt(3))(x)=x^(4)-10x^(2)+1	m_{\sqrt{2}+\sqrt{3}}(x)=x^4-10x^2+1
+T	sqrt(2)+ sqrt(3) の最小多項式は x^(4)-10x^(2)+1	\sqrt{2}+\sqrt{3}\text{ の最小多項式は }x^4-10x^2+1
+F	sqrt(2)+ sqrt(3) の最小多項式は x^(4)-10x^(2)-1	\sqrt{2}+\sqrt{3}\text{ の最小多項式は }x^4-10x^2-1
+T	surd(2,3) の最小多項式は x^(3)-2	\sqrt[3]{2}\text{ の最小多項式は }x^3-2
+F	surd(2,3) の最小多項式は x^(6)-4	\sqrt[3]{2}\text{ の最小多項式は }x^6-4
+T	{Phi}_5(x)=x^(4)+x^(3)+x^(2)+x+1	\Phi_5(x)=x^4+x^3+x^2+x+1
+F	{Phi}_5(x)=x^(4)-x^(3)+x^(2)-x+1	\Phi_5(x)=x^4-x^3+x^2-x+1
+T	{Phi}_12(x)=x^(4)-x^(2)+1	\Phi_{12}(x)=x^4-x^2+1
+T	{Phi}_(n)( {zeta}_(n))=0	\Phi_n(\zeta_n)=0
+T	@prodset(d; d∣n) {Phi}_(d)(x)=x^(n)-1	\prod_{d\mid n}\Phi_d(x)=x^n-1
+T	@deg {Phi}_(n)= phi (n)	\deg\Phi_n=\varphi(n)
+T	x^(3)-2 は ℚ 上既約	x^3-2\text{ は }\mathbb{Q}\text{ 上既約}
+F	x^(3)-8 は ℚ 上既約	x^3-8\text{ は }\mathbb{Q}\text{ 上既約}
+T	{alpha} = sqrt(2)+ sqrt(3) ; {alpha} ^(4)-10 {alpha} ^(2)+1=0	\alpha=\sqrt{2}+\sqrt{3};;\alpha^4-10\alpha^2+1=0
+T	N_(L/K)( {alpha} {beta} )=N_(L/K)( {alpha} )N_(L/K)( {beta} )	N_{L/K}(\alpha\beta)=N_{L/K}(\alpha)N_{L/K}(\beta)
+F	N_(L/K)( {alpha} + {beta} )=N_(L/K)( {alpha} )+N_(L/K)( {beta} )	N_{L/K}(\alpha+\beta)=N_{L/K}(\alpha)+N_{L/K}(\beta)
+T	{Tr}_(L/K)( {alpha} + {beta} )= {Tr}_(L/K)( {alpha} )+ {Tr}_(L/K)( {beta} )	\operatorname{Tr}_{L/K}(\alpha+\beta)=\operatorname{Tr}_{L/K}(\alpha)+\operatorname{Tr}_{L/K}(\beta)
+F	{Tr}_(L/K)( {alpha} {beta} )= {Tr}_(L/K)( {alpha} ) {Tr}_(L/K)( {beta} )	\operatorname{Tr}_{L/K}(\alpha\beta)=\operatorname{Tr}_{L/K}(\alpha)\operatorname{Tr}_{L/K}(\beta)
+T	ℚ( surd(2,3))≅ℚ @gauss(x) /(x^(3)-2)	\mathbb{Q}(\sqrt[3]{2})\cong\mathbb{Q}[x]/(x^3-2)
+F	ℚ( surd(2,3))≅ℚ @gauss(x) /(x^(3)-3)	\mathbb{Q}(\sqrt[3]{2})\cong\mathbb{Q}[x]/(x^3-3)
+T	{cal_O}_(ℚ( sqrt(5)))=ℤ @gauss(((1+ sqrt(5))/(2)))	\mathcal{O}_{\mathbb{Q}(\sqrt{5})}=\mathbb{Z}\left[\frac{1+\sqrt5}{2}\right]
+F	{cal_O}_(ℚ( sqrt(5)))=ℤ @gauss(sqrt(5))	\mathcal{O}_{\mathbb{Q}(\sqrt{5})}=\mathbb{Z}[\sqrt5]
+T	[ {vec_F}_(p^(n)): {vec_F}_(p)]=n	[\mathbb{F}_{p^n}:\mathbb{F}_p]=n
+T	abs( {Gal} ( {vec_F}_(p^(n))/ {vec_F}_(p)))=n	|\operatorname{Gal}(\mathbb{F}_{p^n}/\mathbb{F}_p)|=n
+# 書き方・名前・次元・係数を変えた対
+T	[ℚ( surd(3,4)):ℚ]=4	[\mathbb{Q}(\sqrt[4]{3}):\mathbb{Q}]=4
+T	[ℚ( {zeta}_7):ℚ]=6	[\mathbb{Q}(\zeta_7):\mathbb{Q}]=6
+F	[ℚ( {zeta}_8):ℚ]=8	[\mathbb{Q}(\zeta_8):\mathbb{Q}]=8
+T	[ℚ( {zeta}_12):ℚ]=4	[\mathbb{Q}(\zeta_{12}):\mathbb{Q}]=4
+T	[ℚ( surd(2,4),i):ℚ]=8	[\mathbb{Q}(\sqrt[4]{2},i):\mathbb{Q}]=8
+T	[ℚ( surd(2,4),i):ℚ(i)]=4	[\mathbb{Q}(\sqrt[4]{2},i):\mathbb{Q}(i)]=4
+F	[ℚ( surd(2,4),i):ℚ(i)]=8	[\mathbb{Q}(\sqrt[4]{2},i):\mathbb{Q}(i)]=8
+T	[ℚ( sqrt(2+ sqrt(2))):ℚ]=4	[\mathbb{Q}(\sqrt{2+\sqrt{2}}):\mathbb{Q}]=4
+F	[ℚ( sqrt(3+2 sqrt(2))):ℚ]=4	[\mathbb{Q}(\sqrt{3+2\sqrt{2}}):\mathbb{Q}]=4
+T	[ℚ( sqrt(3+2 sqrt(2))):ℚ]=2	[\mathbb{Q}(\sqrt{3+2\sqrt{2}}):\mathbb{Q}]=2
+T	[ℚ( cos ((2 pi)/(7))):ℚ]=3	[\mathbb{Q}(\cos\frac{2\pi}{7}):\mathbb{Q}]=3
+F	[ℚ( cos ((2 pi)/(7))):ℚ]=6	[\mathbb{Q}(\cos\frac{2\pi}{7}):\mathbb{Q}]=6
+T	L=ℚ( surd(5,3)) ; N_(L/ℚ)(x+y surd(5,3))=x^(3)+5y^(3)	L=\mathbb{Q}(\sqrt[3]{5});;N_{L/\mathbb{Q}}(x+y\sqrt[3]{5})=x^3+5y^3
+F	L=ℚ( surd(5,3)) ; N_(L/ℚ)(x+y surd(5,3))=x^(3)-5y^(3)	L=\mathbb{Q}(\sqrt[3]{5});;N_{L/\mathbb{Q}}(x+y\sqrt[3]{5})=x^3-5y^3
+T	F=ℚ( sqrt(2), sqrt(3)) ; {Tr}_(F/ℚ)(( sqrt(2)+ sqrt(3))^(2))=20	F=\mathbb{Q}(\sqrt{2},\sqrt{3});;\operatorname{Tr}_{F/\mathbb{Q}}((\sqrt{2}+\sqrt{3})^2)=20
+F	F=ℚ( sqrt(2), sqrt(3)) ; {Tr}_(F/ℚ)(( sqrt(2)+ sqrt(3))^(2))=5	F=\mathbb{Q}(\sqrt{2},\sqrt{3});;\operatorname{Tr}_{F/\mathbb{Q}}((\sqrt{2}+\sqrt{3})^2)=5
+T	F=ℚ( sqrt(2), sqrt(3)) ; N_(F/ℚ( sqrt(2)))(1+ sqrt(3))=-2	F=\mathbb{Q}(\sqrt{2},\sqrt{3});;N_{F/\mathbb{Q}(\sqrt{2})}(1+\sqrt{3})=-2
+T	N_(ℚ( {zeta}_7)/ℚ)(1- {zeta}_7)=7	N_{\mathbb{Q}(\zeta_7)/\mathbb{Q}}(1-\zeta_7)=7
+T	N_(ℚ( {zeta}_8)/ℚ)(1- {zeta}_8)=2	N_{\mathbb{Q}(\zeta_8)/\mathbb{Q}}(1-\zeta_8)=2
+F	N_(ℚ( {zeta}_6)/ℚ)(1- {zeta}_6)=6	N_{\mathbb{Q}(\zeta_6)/\mathbb{Q}}(1-\zeta_6)=6
+T	{zeta}_8+ {zeta}_8^(-1)= sqrt(2)	\zeta_8+\zeta_8^{-1}=\sqrt{2}
+F	{zeta}_8+ {zeta}_8^(-1)= sqrt(3)	\zeta_8+\zeta_8^{-1}=\sqrt{3}
+T	{zeta}_12^(6)=-1	\zeta_{12}^6=-1
+T	sqrt(-3)∈ℚ( {zeta}_3)	\sqrt{-3}\in\mathbb{Q}(\zeta_3)
+T	sqrt(2)∈ℚ( {zeta}_8)	\sqrt{2}\in\mathbb{Q}(\zeta_8)
+F	sqrt(3)∈ℚ( {zeta}_8)	\sqrt{3}\in\mathbb{Q}(\zeta_8)
+T	ℚ( sqrt(-3))=ℚ( {zeta}_3)	\mathbb{Q}(\sqrt{-3})=\mathbb{Q}(\zeta_3)
+F	ℚ( sqrt(3))=ℚ( {zeta}_3)	\mathbb{Q}(\sqrt{3})=\mathbb{Q}(\zeta_3)
+T	ℚ( {zeta}_4)=ℚ(i)	\mathbb{Q}(\zeta_4)=\mathbb{Q}(i)
+T	ℚ( sqrt(2))⊂ℚ( {zeta}_8)	\mathbb{Q}(\sqrt2)\subset\mathbb{Q}(\zeta_8)
+T	K=ℚ( surd(10,3)) ; {d_K} =-300	K=\mathbb{Q}(\sqrt[3]{10});;d_K=-300
+F	K=ℚ( surd(10,3)) ; {d_K} =-2700	K=\mathbb{Q}(\sqrt[3]{10});;d_K=-2700
+T	K=ℚ( sqrt(-5)) ; {d_K} =-20	K=\mathbb{Q}(\sqrt{-5});;d_K=-20
+T	K=ℚ( {zeta}_7) ; {d_K} =-7^(5)	K=\mathbb{Q}(\zeta_7);;d_K=-7^5
+T	K=ℚ( sqrt(2), sqrt(5)) ; {d_K} =1600	K=\mathbb{Q}(\sqrt{2},\sqrt{5});;d_K=1600
+T	G= {Gal} (ℚ( surd(2,4),i)/ℚ) ; abs(G)=8	G=\operatorname{Gal}(\mathbb{Q}(\sqrt[4]{2},i)/\mathbb{Q});;|G|=8
+T	{Gal} (ℚ( surd(2,4),i)/ℚ)≅D_4	\operatorname{Gal}(\mathbb{Q}(\sqrt[4]{2},i)/\mathbb{Q})\cong D_4
+F	{Gal} (ℚ( surd(2,4),i)/ℚ)≅ℤ/8ℤ	\operatorname{Gal}(\mathbb{Q}(\sqrt[4]{2},i)/\mathbb{Q})\cong\mathbb{Z}/8\mathbb{Z}
+T	{Gal} (ℚ( {zeta}_8)/ℚ)≅ℤ/2ℤ×ℤ/2ℤ	\operatorname{Gal}(\mathbb{Q}(\zeta_8)/\mathbb{Q})\cong\mathbb{Z}/2\mathbb{Z}\times\mathbb{Z}/2\mathbb{Z}
+F	{Gal} (ℚ( {zeta}_8)/ℚ)≅ℤ/4ℤ	\operatorname{Gal}(\mathbb{Q}(\zeta_8)/\mathbb{Q})\cong\mathbb{Z}/4\mathbb{Z}
+T	{Gal} (ℚ( sqrt(2+ sqrt(2)))/ℚ)≅ℤ/4ℤ	\operatorname{Gal}(\mathbb{Q}(\sqrt{2+\sqrt{2}})/\mathbb{Q})\cong\mathbb{Z}/4\mathbb{Z}
+T	{Gal} (ℚ( {zeta}_7)/ℚ)≅ℤ/6ℤ	\operatorname{Gal}(\mathbb{Q}(\zeta_7)/\mathbb{Q})\cong\mathbb{Z}/6\mathbb{Z}
+T	abs( {Gal} (ℚ( surd(2,3), {omega} )/ℚ( {omega} )))=3	|\operatorname{Gal}(\mathbb{Q}(\sqrt[3]{2},\omega)/\mathbb{Q}(\omega))|=3
+T	ℚ( sqrt(2), sqrt(3))/ℚ はガロア拡大	\mathbb{Q}(\sqrt{2},\sqrt{3})/\mathbb{Q}\text{ はガロア拡大}
+F	ℚ( surd(2,3))/ℚ はガロア拡大	\mathbb{Q}(\sqrt[3]{2})/\mathbb{Q}\text{ はガロア拡大}
+T	ℚ( surd(2,3))/ℚ はガロア拡大でない	\mathbb{Q}(\sqrt[3]{2})/\mathbb{Q}\text{ はガロア拡大でない}
+T	sqrt(2)+ surd(2,3) の最小多項式は x^(6)-6x^(4)-4x^(3)+12x^(2)-24x-4	\sqrt{2}+\sqrt[3]{2}\text{ の最小多項式は }x^6-6x^4-4x^3+12x^2-24x-4
+T	{zeta}_5 の最小多項式は x^(4)+x^(3)+x^(2)+x+1	\zeta_5\text{ の最小多項式は }x^4+x^3+x^2+x+1
+F	{zeta}_6 の最小多項式は x^(6)-1	\zeta_6\text{ の最小多項式は }x^6-1
+T	{Irr} (1+i,ℚ)=x^(2)-2x+2	\operatorname{Irr}(1+i,\mathbb{Q})=x^2-2x+2
+T	{beta} = surd(3,3) ; ((1)/(1+ {beta} + {beta} ^(2)))=(({beta} -1)/(2))	\beta=\sqrt[3]{3};;\frac{1}{1+\beta+\beta^2}=\frac{\beta-1}{2}
+F	{beta} = surd(3,3) ; ((1)/(1+ {beta} + {beta} ^(2)))=(({beta} +1)/(2))	\beta=\sqrt[3]{3};;\frac{1}{1+\beta+\beta^2}=\frac{\beta+1}{2}
+T	{beta} ^(3)=3 ; ((1)/(1+ {beta} + {beta} ^(2)))=(({beta} -1)/(2))	\beta^3=3;;\frac{1}{1+\beta+\beta^2}=\frac{\beta-1}{2}
+T	ℚ( sqrt(2))≅ℚ @gauss(x) /(x^(2)-2)	\mathbb{Q}(\sqrt{2})\cong\mathbb{Q}[x]/(x^2-2)
+T	ℚ( sqrt(2))≅ℚ @gauss(x) /(x^(2)-8)	\mathbb{Q}(\sqrt{2})\cong\mathbb{Q}[x]/(x^2-8)
+T	ℚ( {zeta}_5)≅ℚ @gauss(x) /(x^(4)+x^(3)+x^(2)+x+1)	\mathbb{Q}(\zeta_5)\cong\mathbb{Q}[x]/(x^4+x^3+x^2+x+1)
+F	ℚ( surd(2,4))≅ℚ( surd(3,4))	\mathbb{Q}(\sqrt[4]{2})\cong\mathbb{Q}(\sqrt[4]{3})
+T	{cal_O}_(ℚ( surd(2,3)))=ℤ @gauss(surd(2,3))	\mathcal{O}_{\mathbb{Q}(\sqrt[3]{2})}=\mathbb{Z}[\sqrt[3]{2}]
+F	{cal_O}_(ℚ( sqrt(-3)))=ℤ @gauss(sqrt(-3))	\mathcal{O}_{\mathbb{Q}(\sqrt{-3})}=\mathbb{Z}[\sqrt{-3}]
+T	{cal_O}_(ℚ( {zeta}_5))=ℤ @gauss({zeta}_5)	\mathcal{O}_{\mathbb{Q}(\zeta_5)}=\mathbb{Z}[\zeta_5]
+T	K=ℚ( surd(2,3)) ; {cal_O}_(K)=ℤ @gauss(surd(2,3))	K=\mathbb{Q}(\sqrt[3]{2});;\mathcal{O}_K=\mathbb{Z}[\sqrt[3]{2}]
+T	N_(L/K)(a {alpha} )=a^([L:K])N_(L/K)( {alpha} )	N_{L/K}(a\alpha)=a^{[L:K]}N_{L/K}(\alpha)
+T	{Tr}_(L/K)(a {alpha} +b {beta} )=a {Tr}_(L/K)( {alpha} )+b {Tr}_(L/K)( {beta} )	\operatorname{Tr}_{L/K}(a\alpha+b\beta)=a\operatorname{Tr}_{L/K}(\alpha)+b\operatorname{Tr}_{L/K}(\beta)
+F	N_(L/K)(a {alpha} )=aN_(L/K)( {alpha} )	N_{L/K}(a\alpha)=aN_{L/K}(\alpha)
+T	{Tr}_(L/K)(1)=[L:K]	\operatorname{Tr}_{L/K}(1)=[L:K]
+T	[L:ℚ]=[L:ℚ]	[L:\mathbb{Q}]=[L:\mathbb{Q}]
+T	[E:F]=[E:K][K:F]	[E:F]=[E:K][K:F]
+F	[E:F]=[E:K]/[K:F]	[E:F]=[E:K]/[K:F]
+T	phi (p)=p-1	\varphi(p)=p-1
+F	phi (n)=n-1	\varphi(n)=n-1
+T	[ {vec_F}_8: {vec_F}_2]=3	[\mathbb{F}_8:\mathbb{F}_2]=3
+F	[ {vec_F}_9: {vec_F}_3]=3	[\mathbb{F}_9:\mathbb{F}_3]=3
+T	{Gal} (ℚ( {zeta}_(p))/ℚ)≅ℤ/(p-1)ℤ	\operatorname{Gal}(\mathbb{Q}(\zeta_p)/\mathbb{Q})\cong\mathbb{Z}/(p-1)\mathbb{Z}
+F	{Gal} (ℚ( {zeta}_(n))/ℚ)≅ℤ/nℤ	\operatorname{Gal}(\mathbb{Q}(\zeta_n)/\mathbb{Q})\cong\mathbb{Z}/n\mathbb{Z}
+T	{chi} (T^(n))=0	\chi(T^n)=0
+F	{chi} (T^(n))=n	\chi(T^n)=n
+T	{chi} (S^(2)/(x∼-x)⋕S^(2)/(x∼-x))=0	\chi(\mathbb{RP}^2\#\mathbb{RP}^2)=0
+T	{chi} ( {Sigma}_3)=-4	\chi(\Sigma_3)=-4
+F	{chi} (M⋕N)= {chi} (M)+ {chi} (N)	\chi(M\#N)=\chi(M)+\chi(N)
+T	H_1(X⊔Y)≅H_1(X)⊕H_1(Y)	H_1(X\sqcup Y)\cong H_1(X)\oplus H_1(Y)
+T	{pi}_2(X×Y)≅ {pi}_2(X)× {pi}_2(Y)	\pi_2(X\times Y)\cong\pi_2(X)\times\pi_2(Y)
+T	H_2( {Sigma}_(g))≅ℤ	H_2(\Sigma_g)\cong\mathbb{Z}
+F	H_2( {Sigma}_(g))≅ℤ^(g)	H_2(\Sigma_g)\cong\mathbb{Z}^g
+T	b_0( {Sigma}_(g))-b_1( {Sigma}_(g))+b_2( {Sigma}_(g))=2-2g	b_0(\Sigma_g)-b_1(\Sigma_g)+b_2(\Sigma_g)=2-2g
+T	H_1(T^(n))≅ℤ^(n)	H_1(T^n)\cong\mathbb{Z}^n
+F	H_1(T^(n))≅ℤ	H_1(T^n)\cong\mathbb{Z}
+T	{pi}_1(T^(n))≅ℤ^(n)	\pi_1(T^n)\cong\mathbb{Z}^n
+T	{pi}_1(ℂP^(n))=0	\pi_1(\mathbb{CP}^n)=0
+T	S^(n-1)≇S^(n)	S^{n-1}\not\cong S^n
+T	D^(n)≃D^(m)	D^n\simeq D^m
+F	S^(n)≃S^(m)	S^n\simeq S^m
+F	f:ℝ→ℝ は連続 ; @exists(x) f(x)=x	f:\mathbb{R}\to\mathbb{R}\text{ は連続};;\exists x\in\mathbb{R},\ f(x)=x
+F	f:(0,1)→(0,1) は連続 ; @exists(x∈(0,1)) f(x)=x	f:(0,1)\to(0,1)\text{ は連続};;\exists x\in(0,1),\ f(x)=x
+T	g:[a,b]→[a,b] は連続 ; @exists(c,a,b) g(c)=c	g:[a,b]\to[a,b]\text{ は連続};;\exists c\in[a,b],\ g(c)=c
+T	g:[0,1]×[0,1]→[0,1]×[0,1] は連続 ; @exists(p∈[0,1]×[0,1]) g(p)=p	g:[0,1]\times[0,1]\to[0,1]\times[0,1]\text{ は連続};;\exists p\in[0,1]\times[0,1],\ g(p)=p
+T	f:S^(1)→ℝ は連続 ; @exists(x∈S^(1)) f(x)=f(-x)	f:S^1\to\mathbb{R}\text{ は連続};;\exists x\in S^1,\ f(x)=f(-x)
+F	f:S^(1)→[-∞,∞]×[-∞,∞] は連続 ; @exists(x∈S^(1)) f(x)=f(-x)	f:S^1\to\mathbb{R}^2\text{ は連続};;\exists x\in S^1,\ f(x)=f(-x)
+T	f:[0,2]→ℝ は連続 ; f(0)=-3 ; f(2)=5 ; @exists(x,0,2) f(x)=1	f:[0,2]\to\mathbb{R}\text{ は連続};;f(0)=-3;;f(2)=5;;\exists x\in[0,2],\ f(x)=1
+T	@deg (f∘f)=( @deg f)^(2)	\deg(f\circ f)=(\deg f)^2
+F	@deg (f∘f)=2 @deg f	\deg(f\circ f)=2\deg f
+T	f(z)=z^(2) ; g(z)=z^(3) ; @deg (f∘g)=6	f(z)=z^2;;g(z)=z^3;;\deg(f\circ g)=6
+T	f(z)= conj(z) ^(2) ; @deg f=-2	f(z)=\bar{z}^2;;\deg f=-2
+F	f(z)= conj(z) ; @deg f=1	f(z)=\bar{z};;\deg f=1
+T	{gamma} (t)= @cases(e^(3it),0<=t<=2 pi) ; n( {gamma} ,0)=3	\gamma(t)=e^{3it},\ 0\le t\le2\pi;;n(\gamma,0)=3
+F	{gamma} (t)= @cases(e^(3it),0<=t<=2 pi) ; n( {gamma} ,0)=-3	\gamma(t)=e^{3it},\ 0\le t\le2\pi;;n(\gamma,0)=-3
+T	{gamma} (t)= @cases(3+e^(it),0<=t<=2 pi) ; n( {gamma} ,0)=0	\gamma(t)=3+e^{it},\ 0\le t\le2\pi;;n(\gamma,0)=0
+T	{gamma} (t)= @cases(3+e^(it),0<=t<=2 pi) ; n( {gamma} ,3)=1	\gamma(t)=3+e^{it},\ 0\le t\le2\pi;;n(\gamma,3)=1
+T	jacobiCN (2u)=((jacobiCN ^(2)u- jacobiSN ^(2)u jacobiDN ^(2)u)/(1-k^(2) jacobiSN ^(4)u))	\operatorname{cn}(2u)=\frac{\operatorname{cn}^2u-\operatorname{sn}^2u\operatorname{dn}^2u}{1-k^2\operatorname{sn}^4u}
+F	jacobiCN (2u)= jacobiCN ^(2)u- jacobiSN ^(2)u	\operatorname{cn}(2u)=\operatorname{cn}^2u-\operatorname{sn}^2u
+T	jacobiSN (u-v)=((jacobiSN u jacobiCN v jacobiDN v- jacobiSN v jacobiCN u jacobiDN u)/(1-k^(2) jacobiSN ^(2)u jacobiSN ^(2)v))	\operatorname{sn}(u-v)=\frac{\operatorname{sn}u\operatorname{cn}v\operatorname{dn}v-\operatorname{sn}v\operatorname{cn}u\operatorname{dn}u}{1-k^2\operatorname{sn}^2u\operatorname{sn}^2v}
+T	jacobiSN ^(2)((u)/(2))=((1- jacobiCN u)/(1+ jacobiDN u))	\operatorname{sn}^2\frac{u}{2}=\frac{1-\operatorname{cn}u}{1+\operatorname{dn}u}
+F	jacobiSN ^(2)((u)/(2))=((1+ jacobiCN u)/(1+ jacobiDN u))	\operatorname{sn}^2\frac{u}{2}=\frac{1+\operatorname{cn}u}{1+\operatorname{dn}u}
+T	jacobiCN (u+K)=-k'((jacobiSN u)/(jacobiDN u))	\operatorname{cn}(u+K)=-k'\frac{\operatorname{sn}u}{\operatorname{dn}u}
+T	jacobiDN (u+K)=((k')/(jacobiDN u))	\operatorname{dn}(u+K)=\frac{k'}{\operatorname{dn}u}
+F	jacobiDN (u+K)=((1)/(jacobiDN u))	\operatorname{dn}(u+K)=\frac{1}{\operatorname{dn}u}
+T	jacobiCN (u+2iK')=- jacobiCN u	\operatorname{cn}(u+2iK')=-\operatorname{cn}u
+T	jacobiSN (u+iK')=((1)/(k jacobiSN u))	\operatorname{sn}(u+iK')=\frac{1}{k\operatorname{sn}u}
+T	jacobiSN (u+v) jacobiSN (u-v)=((jacobiSN ^(2)u- jacobiSN ^(2)v)/(1-k^(2) jacobiSN ^(2)u jacobiSN ^(2)v))	\operatorname{sn}(u+v)\operatorname{sn}(u-v)=\frac{\operatorname{sn}^2u-\operatorname{sn}^2v}{1-k^2\operatorname{sn}^2u\operatorname{sn}^2v}
+T	( jacobiCN 'u)^(2)=(1- jacobiCN ^(2)u)(1-k^(2)+k^(2) jacobiCN ^(2)u)	(\operatorname{cn}'u)^2=(1-\operatorname{cn}^2u)(1-k^2+k^2\operatorname{cn}^2u)
+T	jacobiDN ''u=(2-k^(2)) jacobiDN u-2 jacobiDN ^(3)u	\operatorname{dn}''u=(2-k^2)\operatorname{dn}u-2\operatorname{dn}^3u
+F	jacobiDN ''u=(2-k^(2)) jacobiDN u+2 jacobiDN ^(3)u	\operatorname{dn}''u=(2-k^2)\operatorname{dn}u+2\operatorname{dn}^3u
+T	@diff(u) ((jacobiSN u)/(jacobiCN u))=((jacobiDN u)/(jacobiCN ^(2)u))	\frac{d}{du}\frac{\operatorname{sn}u}{\operatorname{cn}u}=\frac{\operatorname{dn}u}{\operatorname{cn}^2u}
+T	@diff(k) K =((E-(1-k^(2))K)/(k(1-k^(2))))	\frac{dK}{dk}=\frac{E-(1-k^2)K}{k(1-k^2)}
+F	@diff(k) K =((E-K)/(k))	\frac{dK}{dk}=\frac{E-K}{k}
+T	@diff(k) E =((E-K)/(k))	\frac{dE}{dk}=\frac{E-K}{k}
+F	EK'+E'K-KK'= pi	EK'+E'K-KK'=\pi
+T	{wp} (z-w)+ {wp} (z+w)=-2 {wp} (z)-2 {wp} (w)+(({wp} '(z)^(2)+ {wp} '(w)^(2))/(2( {wp} (z)- {wp} (w))^(2)))	\wp(z-w)+\wp(z+w)=-2\wp(z)-2\wp(w)+\frac{\wp'(z)^2+\wp'(w)^2}{2(\wp(z)-\wp(w))^2}
+T	{wp} (z-w)- {wp} (z+w)=(({wp} '(z) {wp} '(w))/(( {wp} (z)- {wp} (w))^(2)))	\wp(z-w)-\wp(z+w)=\frac{\wp'(z)\wp'(w)}{(\wp(z)-\wp(w))^2}
+F	{wp} (z-w)- {wp} (z+w)=(({wp} '(z) {wp} '(w))/({wp} (z)- {wp} (w)))	\wp(z-w)-\wp(z+w)=\frac{\wp'(z)\wp'(w)}{\wp(z)-\wp(w)}
+T	{wp} (u+v)+ {wp} (u)+ {wp} (v)=((1)/(4))((({wp} '(u)- {wp} '(v))/({wp} (u)- {wp} (v))))^(2)	\wp(u+v)+\wp(u)+\wp(v)=\frac{1}{4}\left(\frac{\wp'(u)-\wp'(v)}{\wp(u)-\wp(v)}\right)^2
+T	{wp} '(z+ {omega}_2)= {wp} '(z)	\wp'(z+\omega_2)=\wp'(z)
+T	{wp} ^((4))(z)=120 {wp} (z)^(3)-18g_2 {wp} (z)-12g_3	\wp^{(4)}(z)=120\wp(z)^3-18g_2\wp(z)-12g_3
+T	{wp} (z+(({omega}_1)/(2)))=e_1+(((e_1-e_2)(e_1-e_3))/({wp} (z)-e_1))	\wp\left(z+\frac{\omega_1}{2}\right)=e_1+\frac{(e_1-e_2)(e_1-e_3)}{\wp(z)-e_1}
+T	{wp} '((({omega}_1)/(2)))=0	\wp'\left(\frac{\omega_1}{2}\right)=0
+T	zeta (z+w)= zeta (z)+ zeta (w)+((1)/(2))(({wp} '(z)- {wp} '(w))/({wp} (z)- {wp} (w)))	\zeta(z+w)=\zeta(z)+\zeta(w)+\frac12\frac{\wp'(z)-\wp'(w)}{\wp(z)-\wp(w)}
+F	zeta '(z)= {wp} (z)	\zeta'(z)=\wp(z)
+T	J[u]=@int(x,0,L)((((1)/(2))u'^(2)+((1)/(4))u^(4))) ; (({delta} J)/({delta} u))=0⇔u''=u^(3)	J[u]=\int_0^L\left(\frac12u'^2+\frac14u^4\right)dx;;\frac{\delta J}{\delta u}=0\Leftrightarrow u''=u^3
+F	J[u]=@int(x,0,L)((((1)/(2))u'^(2)+((1)/(4))u^(4))) ; (({delta} J)/({delta} u))=0⇔u''=-u^(3)	J[u]=\int_0^L\left(\frac12u'^2+\frac14u^4\right)dx;;\frac{\delta J}{\delta u}=0\Leftrightarrow u''=-u^3
+T	J[y]=@int(x,0,1)(y'^(2)) ; y=3x+1 ; (({delta} J)/({delta} y))=0	J[y]=\int_0^1y'^2\,dx;;y=3x+1;;\frac{\delta J}{\delta y}=0
+F	J[y]=@int(x,0,1)(y'^(2)) ; y=x^(3) ; (({delta} J)/({delta} y))=0	J[y]=\int_0^1y'^2\,dx;;y=x^3;;\frac{\delta J}{\delta y}=0
+T	J[y]=@int(x,0,pi)((y'^(2)-y^(2))) ; y= sin x ; (({delta} J)/({delta} y))=0	J[y]=\int_0^\pi(y'^2-y^2)\,dx;;y=\sin x;;\frac{\delta J}{\delta y}=0
+T	L=((1)/(2))mq'^(2)-mgq ; ((∂L)/(∂q'))=mq'	L=\frac12m\dot{q}^2-mgq;;\frac{\partial L}{\partial\dot{q}}=m\dot{q}
+F	L=((1)/(2))mq'^(2)-mgq ; @diff(q) L =mg	L=\frac12m\dot{q}^2-mgq;;\frac{\partial L}{\partial q}=mg
+T	L=((1)/(2))mq'^(2)-V(q) ; @diff(t) ((∂L)/(∂q'))- @diff(q) L =mq''+V'(q)	L=\frac12m\dot{q}^2-V(q);;\frac{d}{dt}\frac{\partial L}{\partial\dot{q}}-\frac{\partial L}{\partial q}=m\ddot{q}+V'(q)
+F	L=((1)/(2))mq'^(2)-V(q) ; @diff(t) ((∂L)/(∂q'))- @diff(q) L =mq''-V'(q)	L=\frac12m\dot{q}^2-V(q);;\frac{d}{dt}\frac{\partial L}{\partial\dot{q}}-\frac{\partial L}{\partial q}=m\ddot{q}-V'(q)
+T	L=((1)/(2))mq'^(2)-V(q) ; q'((∂L)/(∂q'))-L=((1)/(2))mq'^(2)+V(q)	L=\frac12m\dot{q}^2-V(q);;\dot{q}\frac{\partial L}{\partial\dot{q}}-L=\frac12m\dot{q}^2+V(q)
+T	F=y'^(2)+2yy' ; @diff(y) F - @diff( x) ((∂F)/(∂y'))=-2y''	F=y'^2+2yy';;\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}=-2y''
+F	F=y'^(2)+2yy' ; @diff(y) F - @diff( x) ((∂F)/(∂y'))=2y'-2y''	F=y'^2+2yy';;\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}=2y'-2y''
+T	F=F(x,y,y') ; @diff(x) F=F_(x)+y'F_(y)+y''F_(y')	F=F(x,y,y');;\frac{d}{dx}F=F_x+y'F_y+y''F_{y'}
+T	J[y]=@int(x,0,2)((y^(2)+y')) ; J[x^(2)]=((52)/(5))	J[y]=\int_0^2(y^2+y')\,dx;;J[x^2]=\frac{52}{5}
+F	J[y]=@int(x,0,2)((y^(2)+y')) ; J[x^(2)]=((32)/(5))	J[y]=\int_0^2(y^2+y')\,dx;;J[x^2]=\frac{32}{5}
+T	J[y]=@int(x,a,b)(((sqrt(1+y'^(2)))/(y))) ; (({delta} J)/({delta} y))=0⇔yy''+y'^(2)+1=0	J[y]=\int_a^b\frac{\sqrt{1+y'^2}}{y}\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow yy''+y'^2+1=0
+F	J[y]=@int(x,a,b)(((sqrt(1+y'^(2)))/(y))) ; (({delta} J)/({delta} y))=0⇔yy''-y'^(2)-1=0	J[y]=\int_a^b\frac{\sqrt{1+y'^2}}{y}\,dx;;\frac{\delta J}{\delta y}=0\Leftrightarrow yy''-y'^2-1=0
+T	x=a(t- sin t) ; y=a(1- cos t) ; ( @diff(x) y )^(2)=((2a-y)/(y))	x=a(t-\sin t);;y=a(1-\cos t);;\left(\frac{dy}{dx}\right)^2=\frac{2a-y}{y}
+F	x=a(t- sin t) ; y=a(1- cos t) ; ( @diff(x) y )^(2)=((a-y)/(y))	x=a(t-\sin t);;y=a(1-\cos t);;\left(\frac{dy}{dx}\right)^2=\frac{a-y}{y}
+# 取り違え・条件の見落としを探した行
+T	f:[0,1]→[0,1] は連続 ; @exists(x,0,1) f(x)=1-x	f:[0,1]\to[0,1]\text{ は連続};;\exists x\in[0,1],\ f(x)=1-x
+T	f:[0,1]→[0,1] は連続 ; @exists(x,0,1) f(x)=x^(2)	f:[0,1]\to[0,1]\text{ は連続};;\exists x\in[0,1],\ f(x)=x^2
+F	f:[0,1]→[0,1] は連続 ; @exists(x,0,1) f(x)=((x)/(2))	f:[0,1]\to[0,1]\text{ は連続};;\exists x\in[0,1],\ f(x)=\frac{x}{2}
+F	f:[0,1]→[0,1] は連続 ; @exists(x,0,1) f(x)=((1)/(2))	f:[0,1]\to[0,1]\text{ は連続};;\exists x\in[0,1],\ f(x)=\frac12
+F	J[y]=@int(x,0,1)(y'^(2)) ; {eta} (0)=0 ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =-2 @int(x,0,1)(y'' {eta})	J[y]=\int_0^1y'^2\,dx;;\eta(0)=0;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=-2\int_0^1y''\eta\,dx
+T	J[y]=@int(x,0,1)(y'^(2)) ; {eta} (0)=0 ; {eta} (1)=0 ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =-2 @int(x,0,1)(y'' {eta})	J[y]=\int_0^1y'^2\,dx;;\eta(0)=0;;\eta(1)=0;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=-2\int_0^1y''\eta\,dx
+T	J[y]=@int(x,0,1)(y''^(2)) ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =2 @int(x,0,1)(y'' {eta} '')	J[y]=\int_0^1y''^2\,dx;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=2\int_0^1y''\eta''\,dx
+F	J[y]=@int(x,0,1)(y''^(2)) ; {eta} (0)= {eta} (1)=0 ; @at(@diff({varepsilon}) J[y+ {varepsilon} {eta} ],{varepsilon},0) =2 @int(x,0,1)(y^((4)) {eta})	J[y]=\int_0^1y''^2\,dx;;\eta(0)=\eta(1)=0;;\left.\frac{d}{d\varepsilon}J[y+\varepsilon\eta]\right|_{\varepsilon=0}=2\int_0^1y^{(4)}\eta\,dx
+T	T[x]=@int(t,0,1)((((1)/(2))x'^(2)+x)) ; (({delta} T)/({delta} x))=1-x''	T[x]=\int_0^1\left(\frac12\dot{x}^2+x\right)dt;;\frac{\delta T}{\delta x}=1-\ddot{x}
+T	J[y]=@int(x,0,1)((y'^(2)+y^(2))) ; {delta} J=2 @int(x,0,1)((y' {delta} y'+y {delta} y))	J[y]=\int_0^1(y'^2+y^2)\,dx;;\delta J=2\int_0^1(y'\delta y'+y\delta y)\,dx
+T	J[y]=@int(x,0,1)((y'^(2)+y^(2))) ; {delta} J=2 @int(x,0,1)((y-y'') {delta} y)	J[y]=\int_0^1(y'^2+y^2)\,dx;;\delta J=2\int_0^1(y-y'')\delta y\,dx
+F	J[y]=@int(x,0,1)((y'^(2)+y^(2))) ; {delta} J=2 @int(x,0,1)((y+y'') {delta} y)	J[y]=\int_0^1(y'^2+y^2)\,dx;;\delta J=2\int_0^1(y+y'')\delta y\,dx
+T	J[y]=@int(x,a,b)(F(x,y,y')) ; {delta} J= @int(x,a,b)(( @diff(y) F - @diff( x) ((∂F)/(∂y'))) {delta} y)	J[y]=\int_a^bF(x,y,y')\,dx;;\delta J=\int_a^b\left(\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}\right)\delta y\,dx
+T	J[y]=@int(x,a,b)(F(x,y,y',y'')) ; (({delta} J)/({delta} y))= @diff(y) F - @diff( x) ((∂F)/(∂y'))+ @diff( x,2) ((∂F)/(∂y''))	J[y]=\int_a^bF(x,y,y',y'')\,dx;;\frac{\delta J}{\delta y}=\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}+\frac{d^2}{dx^2}\frac{\partial F}{\partial y''}
+F	J[y]=@int(x,a,b)(F(x,y,y',y'')) ; (({delta} J)/({delta} y))= @diff(y) F - @diff( x) ((∂F)/(∂y'))- @diff( x,2) ((∂F)/(∂y''))	J[y]=\int_a^bF(x,y,y',y'')\,dx;;\frac{\delta J}{\delta y}=\frac{\partial F}{\partial y}-\frac{d}{dx}\frac{\partial F}{\partial y'}-\frac{d^2}{dx^2}\frac{\partial F}{\partial y''}
+T	J[u]=@intset((x,y),(x,y)∈D; {d_A})((((1)/(2)) abs( @grad u)^(2)-fu)) ; (({delta} J)/({delta} u))=- @lap u-f	J[u]=\iint_D\left(\frac12|\nabla u|^2-fu\right)dA;;\frac{\delta J}{\delta u}=-\Delta u-f
+T	J[y]=@int(x,0,pi)(y'^(2)) ; K[y]=@int(x,0,pi)(y^(2)) ; (({delta})/({delta} y))(J- {lambda} K)=0⇔y''+ {lambda} y=0	J[y]=\int_0^{\pi}y'^2\,dx;;K[y]=\int_0^{\pi}y^2\,dx;;\frac{\delta}{\delta y}(J-\lambda K)=0\Leftrightarrow y''+\lambda y=0
+F	J[y]=@int(x,0,pi)(y'^(2)) ; K[y]=@int(x,0,pi)(y^(2)) ; (({delta})/({delta} y))(J- {lambda} K)=0⇔y''- {lambda} y=0	J[y]=\int_0^{\pi}y'^2\,dx;;K[y]=\int_0^{\pi}y^2\,dx;;\frac{\delta}{\delta y}(J-\lambda K)=0\Leftrightarrow y''-\lambda y=0
+T	L=T-V ; T=((1)/(2))mq'^(2) ; V=((1)/(2))kq^(2) ; @diff(t) ((∂L)/(∂q'))- @diff(q) L =mq''+kq	L=T-V;;T=\frac12m\dot{q}^2;;V=\frac12kq^2;;\frac{d}{dt}\frac{\partial L}{\partial\dot{q}}-\frac{\partial L}{\partial q}=m\ddot{q}+kq
+T	L=((1)/(2))m(r'^(2)+r^(2) theta'^(2))-V(r) ; ((∂L)/(∂ theta'))=mr^(2) theta'	L=\frac12m(\dot{r}^2+r^2\dot{\theta}^2)-V(r);;\frac{\partial L}{\partial\dot{\theta}}=mr^2\dot{\theta}
+F	L=((1)/(2))m(r'^(2)+r^(2) theta'^(2))-V(r) ; ((∂L)/(∂ theta'))=mr theta'	L=\frac12m(\dot{r}^2+r^2\dot{\theta}^2)-V(r);;\frac{\partial L}{\partial\dot{\theta}}=mr\dot{\theta}
+T	L=((1)/(2))m(r'^(2)+r^(2) theta'^(2))-V(r) ; @diff(t) ((∂L)/(∂r'))- @diff(r) L =mr''-mr theta'^(2)+V'(r)	L=\frac12m(\dot{r}^2+r^2\dot{\theta}^2)-V(r);;\frac{d}{dt}\frac{\partial L}{\partial\dot{r}}-\frac{\partial L}{\partial r}=m\ddot{r}-mr\dot{\theta}^2+V'(r)
+T	K=ℚ( sqrt(2)) ; {alpha} =1+ sqrt(2) ; N_(K/ℚ)( {alpha} )=-1	K=\mathbb{Q}(\sqrt{2});;\alpha=1+\sqrt{2};;N_{K/\mathbb{Q}}(\alpha)=-1
+T	K=ℚ( surd(2,3)) ; {alpha} =1+ surd(2,3) ; N_(K/ℚ)( {alpha} )=3	K=\mathbb{Q}(\sqrt[3]{2});;\alpha=1+\sqrt[3]{2};;N_{K/\mathbb{Q}}(\alpha)=3
+F	K=ℚ( surd(2,3)) ; {alpha} =1+ surd(2,3) ; {Tr}_(K/ℚ)( {alpha} )=1	K=\mathbb{Q}(\sqrt[3]{2});;\alpha=1+\sqrt[3]{2};;\operatorname{Tr}_{K/\mathbb{Q}}(\alpha)=1
+T	theta = surd(2,3) ; K=ℚ( theta ) ; [K:ℚ]=3	\theta=\sqrt[3]{2};;K=\mathbb{Q}(\theta);;[K:\mathbb{Q}]=3
+T	theta = surd(2,3) ; K=ℚ( theta ) ; theta ^(2)∈K	\theta=\sqrt[3]{2};;K=\mathbb{Q}(\theta);;\theta^2\in K
+T	{zeta} =e^(2 pi i/5) ; [ℚ( {zeta} ):ℚ]=4	\zeta=e^{2\pi i/5};;[\mathbb{Q}(\zeta):\mathbb{Q}]=4
+F	{zeta} =e^(2 pi i/5) ; [ℚ( {zeta} ):ℚ]=5	\zeta=e^{2\pi i/5};;[\mathbb{Q}(\zeta):\mathbb{Q}]=5
+T	{zeta} =e^(2 pi i/7) ; {Tr}_(ℚ( {zeta} )/ℚ)( {zeta} )=-1	\zeta=e^{2\pi i/7};;\operatorname{Tr}_{\mathbb{Q}(\zeta)/\mathbb{Q}}(\zeta)=-1
+T	{omega} =e^(2 pi i/3) ; [ℚ( surd(2,3), {omega} ):ℚ]=6	\omega=e^{2\pi i/3};;[\mathbb{Q}(\sqrt[3]{2},\omega):\mathbb{Q}]=6
+T	cos ((2 pi)/(5))=((sqrt(5)-1)/(4))	\cos\frac{2\pi}{5}=\frac{\sqrt5-1}{4}
+T	(((1+ sqrt(5))/(2)))^(2)=((3+ sqrt(5))/(2))	\left(\frac{1+\sqrt5}{2}\right)^2=\frac{3+\sqrt5}{2}
+T	surd(2+ sqrt(5),3)+ surd(2- sqrt(5),3)=1	\sqrt[3]{2+\sqrt5}+\sqrt[3]{2-\sqrt5}=1
+T	sqrt(5+2 sqrt(6))= sqrt(2)+ sqrt(3)	\sqrt{5+2\sqrt6}=\sqrt2+\sqrt3
+F	sqrt(5+2 sqrt(6))= sqrt(2)+ sqrt(5)	\sqrt{5+2\sqrt6}=\sqrt2+\sqrt5
+T	ℚ( surd(2,3))⊂ℝ	\mathbb{Q}(\sqrt[3]{2})\subset\mathbb{R}
+F	ℚ( {omega} surd(2,3))⊂ℝ	\mathbb{Q}(\omega\sqrt[3]{2})\subset\mathbb{R}
+T	ℚ( {omega} surd(2,3))≅ℚ( surd(2,3))	\mathbb{Q}(\omega\sqrt[3]{2})\cong\mathbb{Q}(\sqrt[3]{2})
+F	ℚ( {omega} surd(2,3))=ℚ( surd(2,3))	\mathbb{Q}(\omega\sqrt[3]{2})=\mathbb{Q}(\sqrt[3]{2})
+T	[ℚ( sqrt(2), sqrt(3), sqrt(5)):ℚ]=8	[\mathbb{Q}(\sqrt{2},\sqrt{3},\sqrt{5}):\mathbb{Q}]=8
+T	abs( {Gal} (ℚ( sqrt(2), sqrt(3), sqrt(5))/ℚ))=8	|\operatorname{Gal}(\mathbb{Q}(\sqrt{2},\sqrt{3},\sqrt{5})/\mathbb{Q})|=8
+T	{disc} (x^(3)-x-1)=-23	\operatorname{disc}(x^3-x-1)=-23
+T	x^(4)+1 は ℚ 上既約	x^4+1\text{ は }\mathbb{Q}\text{ 上既約}
+T	ℚ( surd(2,3))/ℚ は正規拡大でない	\mathbb{Q}(\sqrt[3]{2})/\mathbb{Q}\text{ は正規拡大でない}
+T	ℚ( {zeta}_7)/ℚ は巡回拡大	\mathbb{Q}(\zeta_7)/\mathbb{Q}\text{ は巡回拡大}
+F	ℚ( {zeta}_8)/ℚ は巡回拡大	\mathbb{Q}(\zeta_8)/\mathbb{Q}\text{ は巡回拡大}
+T	k=((1)/(2)) ; jacobiSN ^(2)u+ jacobiCN ^(2)u=1	k=\frac12;;\operatorname{sn}^2u+\operatorname{cn}^2u=1
+T	jacobiSN (u,k)^(2)+ jacobiCN (u,k)^(2)=1	\operatorname{sn}(u,k)^2+\operatorname{cn}(u,k)^2=1
+T	jacobiSN (x+y)=((jacobiSN x jacobiCN y jacobiDN y+ jacobiSN y jacobiCN x jacobiDN x)/(1-k^(2) jacobiSN ^(2)x jacobiSN ^(2)y))	\operatorname{sn}(x+y)=\frac{\operatorname{sn}x\operatorname{cn}y\operatorname{dn}y+\operatorname{sn}y\operatorname{cn}x\operatorname{dn}x}{1-k^2\operatorname{sn}^2x\operatorname{sn}^2y}
+T	{Lambda} =ℤ+iℤ ; {wp} (z+w)=- {wp} (z)- {wp} (w)+((1)/(4))((({wp} '(z)- {wp} '(w))/({wp} (z)- {wp} (w))))^(2)	\Lambda=\mathbb{Z}+i\mathbb{Z};;\wp(z+w)=-\wp(z)-\wp(w)+\frac14\left(\frac{\wp'(z)-\wp'(w)}{\wp(z)-\wp(w)}\right)^2
+F	{Lambda} =ℤ+iℤ ; {wp} '(z)^(2)=4 {wp} (z)^(3)-g_2 {wp} (z)+1	\Lambda=\mathbb{Z}+i\mathbb{Z};;\wp'(z)^2=4\wp(z)^3-g_2\wp(z)+1
+T	y= {wp} (x) ; y'^(2)=4y^(3)-g_2y-g_3	y=\wp(x);;y'^2=4y^3-g_2y-g_3
+T	x= {wp} (z) ; y= {wp} '(z) ; y^(2)=4x^(3)-g_2x-g_3	x=\wp(z);;y=\wp'(z);;y^2=4x^3-g_2x-g_3
+F	x= {wp} (z) ; y= {wp} '(z) ; y^(2)=4x^(3)+g_2x-g_3	x=\wp(z);;y=\wp'(z);;y^2=4x^3+g_2x-g_3
+T	{wp} (z+ {omega}_1+ {omega}_2)= {wp} (z)	\wp(z+\omega_1+\omega_2)=\wp(z)
+T	{wp} (z)- {wp} (w)=((sigma (w+z) sigma (w-z))/(sigma (z)^(2) sigma (w)^(2)))	\wp(z)-\wp(w)=\frac{\sigma(w+z)\sigma(w-z)}{\sigma(z)^2\sigma(w)^2}
+T	X=S^(2)∨S^(1) ; {pi}_1(X)≅ℤ	X=S^2\vee S^1;;\pi_1(X)\cong\mathbb{Z}
+T	X=T^(2)⋕T^(2) ; {chi} (X)=-2	X=T^2\#T^2;;\chi(X)=-2
+T	{chi} (S^(2n))=2	\chi(S^{2n})=2
+F	{chi} (S^(2n+1))=2	\chi(S^{2n+1})=2
+T	{chi} (S^(2n+1))=0	\chi(S^{2n+1})=0
+T	{chi} (S^(m)×S^(n))=(1+(-1)^(m))(1+(-1)^(n))	\chi(S^m\times S^n)=(1+(-1)^m)(1+(-1)^n)
+T	H_(n)(S^(n)×S^(n))≅ℤ×ℤ	H_n(S^n\times S^n)\cong\mathbb{Z}^2
+T	H_1(ℝP^(n))≅ℤ/2ℤ (n>=2)	H_1(\mathbb{RP}^n)\cong\mathbb{Z}/2\mathbb{Z}\ (n\ge2)
+T	{pi}_1(S^(1)×S^(n))≅ℤ (n>=2)	\pi_1(S^1\times S^n)\cong\mathbb{Z}\ (n\ge2)
+F	{pi}_1(S^(1)×S^(n))≅ℤ	\pi_1(S^1\times S^n)\cong\mathbb{Z}
+T	b_1(ℝP^(n))=0,n>=2	b_1(\mathbb{RP}^n)=0\ (n\ge2)
+T	ℂ^(n)∖⦃0⦄≃S^(2n-1)	\mathbb{C}^n\setminus\{0\}\simeq S^{2n-1}
+F	{pi}_2(S^(n))=0	\pi_2(S^n)=0
+T	X×Y≅Y×X	X\times Y\cong Y\times X
+T	{pi}_1(X×S^(2))≅ {pi}_1(X)	\pi_1(X\times S^2)\cong\pi_1(X)
+T	@quotmap(f;S^(1);S^(1);z;z^(3)) ; @deg f=3	f:S^1\to S^1,\ f(z)=z^3;;\deg f=3
+T	@arrow f=⦃(x,y)∣((x,y)∈S^(3)×S^(3))∧(y=-x)⦄ ; @deg f=1	f:S^3\to S^3,\ f(x)=-x;;\deg f=1
+F	@arrow f=⦃(x,y)∣((x,y)∈S^(3)×S^(3))∧(y=-x)⦄ ; @deg f=-1	f:S^3\to S^3,\ f(x)=-x;;\deg f=-1
+T	f(x)=x^(3)+1 ; @deg f=3	f(x)=x^3+1;;\deg f=3
+T	f(x)=x^(3)+1 ; g(x)=x^(2) ; @deg (f∘g)=6	f(x)=x^3+1;;g(x)=x^2;;\deg(f\circ g)=6
+F	f(x)=x^(3)+1 ; g(x)=x^(2) ; @deg (f∘g)=5	f(x)=x^3+1;;g(x)=x^2;;\deg(f\circ g)=5
+# 名前を決めた行の下
+T	s= jacobiSN u ; jacobiSN (3u)=((3s-4(1+k^(2))s^(3)+6k^(2)s^(5)-k^(4)s^(9))/(1-6k^(2)s^(4)+4k^(2)(1+k^(2))s^(6)-3k^(4)s^(8)))	s=\operatorname{sn}u;;\operatorname{sn}(3u)=\frac{3s-4(1+k^2)s^3+6k^2s^5-k^4s^9}{1-6k^2s^4+4k^2(1+k^2)s^6-3k^4s^8}
+F	s= jacobiSN u ; jacobiSN (3u)=((3s-4(1+k^(2))s^(3)+6k^(2)s^(5)+k^(4)s^(9))/(1-6k^(2)s^(4)+4k^(2)(1+k^(2))s^(6)-3k^(4)s^(8)))	s=\operatorname{sn}u;;\operatorname{sn}(3u)=\frac{3s-4(1+k^2)s^3+6k^2s^5+k^4s^9}{1-6k^2s^4+4k^2(1+k^2)s^6-3k^4s^8}
+F	theta = surd(2,3) ; K=ℚ( theta ) ; [K:ℚ]=2	\theta=\sqrt[3]{2};;K=\mathbb{Q}(\theta);;[K:\mathbb{Q}]=2
+T	mx''=-kx-cx' ; E=((1)/(2))mx'^(2)+((1)/(2))kx^(2) ; @diff(t) E =-cx'^(2)	mx''=-kx-cx';;E=\frac12mx'^2+\frac12kx^2;;\frac{dE}{dt}=-cx'^2
+# さらに書き方を変えた行
+T	[ℚ( surd(2,3)):ℚ]=@deg (x^(3)-2)	[\mathbb{Q}(\sqrt[3]{2}):\mathbb{Q}]=\deg(x^3-2)
+T	ℚ( surd(2,3), surd(4,3))=ℚ( surd(2,3))	\mathbb{Q}(\sqrt[3]{2},\sqrt[3]{4})=\mathbb{Q}(\sqrt[3]{2})
+T	ℚ( {zeta}_5)⊃ℚ( sqrt(5))	\mathbb{Q}(\zeta_5)\supset\mathbb{Q}(\sqrt5)
+T	{zeta}_5+ {zeta}_5^(4)=2 cos ((2 pi)/(5))	\zeta_5+\zeta_5^4=2\cos\frac{2\pi}{5}
+T	@sum(k,0,4) {zeta}_5^(k)=0	\sum_{k=0}^{4}\zeta_5^k=0
+T	@prod(k,1,4) (1- {zeta}_5^(k))=5	\prod_{k=1}^{4}(1-\zeta_5^k)=5
+F	@prod(k,1,4) (1- {zeta}_5^(k))=4	\prod_{k=1}^{4}(1-\zeta_5^k)=4
+T	e^(2 pi i/5)+e^(8 pi i/5)=((sqrt(5)-1)/(2))	e^{2\pi i/5}+e^{8\pi i/5}=\frac{\sqrt5-1}{2}
+T	N_(ℚ( sqrt(2))/ℚ)(3+ sqrt(2))=7	N_{\mathbb{Q}(\sqrt2)/\mathbb{Q}}(3+\sqrt2)=7
+T	N_(ℚ(i)/ℚ)(a+bi)=a^(2)+b^(2)	N_{\mathbb{Q}(i)/\mathbb{Q}}(a+bi)=a^2+b^2
+F	N_(ℚ(i)/ℚ)(a+bi)=a^(2)-b^(2)	N_{\mathbb{Q}(i)/\mathbb{Q}}(a+bi)=a^2-b^2
+T	{Tr}_(ℚ( sqrt(2))/ℚ)(a+b sqrt(2))=2a	\operatorname{Tr}_{\mathbb{Q}(\sqrt2)/\mathbb{Q}}(a+b\sqrt2)=2a
+T	N_(ℚ( sqrt(d))/ℚ)(a+b sqrt(d))=a^(2)-db^(2)	N_{\mathbb{Q}(\sqrt{d})/\mathbb{Q}}(a+b\sqrt{d})=a^2-db^2
+F	N_(ℚ( sqrt(d))/ℚ)(a+b sqrt(d))=a^(2)+db^(2)	N_{\mathbb{Q}(\sqrt{d})/\mathbb{Q}}(a+b\sqrt{d})=a^2+db^2
+T	{Gal} (ℚ( sqrt(2))/ℚ)≅ℤ/2ℤ	\operatorname{Gal}(\mathbb{Q}(\sqrt2)/\mathbb{Q})\cong\mathbb{Z}/2\mathbb{Z}
+T	abs( {Aut} (ℚ( surd(2,4))/ℚ))=2	|\operatorname{Aut}(\mathbb{Q}(\sqrt[4]{2})/\mathbb{Q})|=2
+T	x^(4)-10x^(2)+1 は ℚ 上既約	x^4-10x^2+1\text{ は }\mathbb{Q}\text{ 上既約}
+T	{alpha} = sqrt(2)+ sqrt(3) ; sqrt(2)=(({alpha} ^(3)-9 {alpha})/(2))	\alpha=\sqrt2+\sqrt3;;\sqrt2=\frac{\alpha^3-9\alpha}{2}
+F	{alpha} = sqrt(2)+ sqrt(3) ; sqrt(2)=(({alpha} ^(3)+9 {alpha})/(2))	\alpha=\sqrt2+\sqrt3;;\sqrt2=\frac{\alpha^3+9\alpha}{2}
+T	{alpha} = sqrt(2+ sqrt(2)) ; {alpha} ^(4)-4 {alpha} ^(2)+2=0	\alpha=\sqrt{2+\sqrt2};;\alpha^4-4\alpha^2+2=0
+T	{alpha} =((1+ sqrt(5))/(2)) ; {alpha} ^(2)= {alpha} +1	\alpha=\frac{1+\sqrt5}{2};;\alpha^2=\alpha+1
+T	{omega} =((-1+ sqrt(3)i)/(2)) ; (a+b)(a+b {omega} )(a+b {omega} ^(2))=a^(3)+b^(3)	\omega=\frac{-1+\sqrt3i}{2};;(a+b)(a+b\omega)(a+b\omega^2)=a^3+b^3
+T	{chi} (S^(2)×S^(2))=4	\chi(S^2\times S^2)=4
+T	{chi} (ℝP^(n))=((1+(-1)^(n))/(2))	\chi(\mathbb{RP}^n)=\frac{1+(-1)^n}{2}
+T	{chi} (D^(n))=1	\chi(D^n)=1
+F	{chi} (D^(n))=0	\chi(D^n)=0
+T	H_0(S^(n))≅ℤ	H_0(S^n)\cong\mathbb{Z}
+T	{tilde_H}_0(S^(n))=0	\tilde{H}_0(S^n)=0
+T	H_(n)(T^(n))≅ℤ	H_n(T^n)\cong\mathbb{Z}
+T	{pi}_1(S^(3))=0	\pi_1(S^3)=0
+T	{pi}_1( {Sigma}_1)≅ℤ×ℤ	\pi_1(\Sigma_1)\cong\mathbb{Z}^2
+T	{pi}_1( {Sigma}_2)≇ℤ^(4)	\pi_1(\Sigma_2)\not\cong\mathbb{Z}^4
+T	S^(2)×S^(2)≄S^(4)	S^2\times S^2\not\simeq S^4
+T	T^(2)≅S^(1)×S^(1)	T^2\cong S^1\times S^1
+T	T^(n)≅S^(1)×T^(n-1)	T^n\cong S^1\times T^{n-1}
+F	S^(3)/(x∼-x)≅S^(3)	\mathbb{RP}^3\cong S^3
+T	f:[0,1]→[0,1] は連続 ; @exists(c,0,1) f(c)-c=0	f:[0,1]\to[0,1]\text{ は連続};;\exists c\in[0,1],\ f(c)-c=0
+T	f:[0,1]→[0,1] は連続 ; @exists(x) f(x)=x	f:[0,1]\to[0,1]\text{ は連続};;f(x)=x\text{ となる }x\text{ が存在する}
+T	f:[-1,1]→[-1,1] は連続 ; @exists(x,-1,1) f(x)=-x	f:[-1,1]\to[-1,1]\text{ は連続};;\exists x\in[-1,1],\ f(x)=-x
+T	((1)/(2 pi i)) @int(t,0,2 pi)(((ie^(it))/(e^(it)))) =1	\frac{1}{2\pi i}\int_0^{2\pi}\frac{ie^{it}}{e^{it}}dt=1
+T	{gamma} (t)= @cases(e^(-it),0<=t<=2 pi) ; n( {gamma} ,0)=-1	\gamma(t)=e^{-it},\ 0\le t\le2\pi;;n(\gamma,0)=-1
+T	jacobiSN (u+v)=((jacobiSN ^(2)u- jacobiSN ^(2)v)/(jacobiSN u jacobiCN v jacobiDN v- jacobiCN u jacobiSN v jacobiDN u))	\operatorname{sn}(u+v)=\frac{\operatorname{sn}^2u-\operatorname{sn}^2v}{\operatorname{sn}u\operatorname{cn}v\operatorname{dn}v-\operatorname{cn}u\operatorname{sn}v\operatorname{dn}u}
+T	jacobiCN ^(2)u=1- jacobiSN ^(2)u	\operatorname{cn}^2u=1-\operatorname{sn}^2u
+T	jacobiDN ^(2)u=1-k^(2) jacobiSN ^(2)u	\operatorname{dn}^2u=1-k^2\operatorname{sn}^2u
+T	jacobiDN ^(2)u=k'^(2)+k^(2) jacobiCN ^(2)u	\operatorname{dn}^2u=k'^2+k^2\operatorname{cn}^2u
+T	@diff(u) jacobiSN ^(2)u=2 jacobiSN u jacobiCN u jacobiDN u	\frac{d}{du}\operatorname{sn}^2u=2\operatorname{sn}u\operatorname{cn}u\operatorname{dn}u
+T	@diff(u,2) jacobiSN u=2k^(2) jacobiSN ^(3)u-(1+k^(2)) jacobiSN u	\frac{d^2}{du^2}\operatorname{sn}u=2k^2\operatorname{sn}^3u-(1+k^2)\operatorname{sn}u
+T	( @diff(u) jacobiSN u)^(2)=(1- jacobiSN ^(2)u)(1-k^(2) jacobiSN ^(2)u)	\left(\frac{d}{du}\operatorname{sn}u\right)^2=(1-\operatorname{sn}^2u)(1-k^2\operatorname{sn}^2u)
+T	@diff(x) jacobiSN (ax,k)=a jacobiCN (ax,k) jacobiDN (ax,k)	\frac{d}{dx}\operatorname{sn}(ax,k)=a\operatorname{cn}(ax,k)\operatorname{dn}(ax,k)
+F	@diff(x) jacobiSN (ax,k)= jacobiCN (ax,k) jacobiDN (ax,k)	\frac{d}{dx}\operatorname{sn}(ax,k)=\operatorname{cn}(ax,k)\operatorname{dn}(ax,k)
+T	@forall(u) jacobiSN (u+4K)= jacobiSN u	\forall u,\ \operatorname{sn}(u+4K)=\operatorname{sn}u
+T	@diff(z) {wp} = {wp} '	\frac{d\wp}{dz}=\wp'
+T	( @diff(z) {wp} )^(2)=4 {wp} ^(3)-g_2 {wp} -g_3	\left(\frac{d\wp}{dz}\right)^2=4\wp^3-g_2\wp-g_3
+T	@diff(z) zeta (z)=- {wp} (z)	\frac{d}{dz}\zeta(z)=-\wp(z)
+T	J[y]=@int(x,0,1)(y'^(2)) ; y=x ; J[y]=1	J[y]=\int_0^1y'^2dx;;y(x)=x;;J[y]=1
+T	J[y]=@int(x,0,1)(y'^(2)) ; J[x+ sin pi x]=1+((pi ^(2))/(2))	J[y]=\int_0^1y'^2dx;;J[x+\sin\pi x]=1+\frac{\pi^2}{2}
+T	F=y'^(2) ; @diff( x) F_(y')-F_(y)=2y''	F=y'^2;;\frac{d}{dx}F_{y'}-F_y=2y''
+T	F=((y'^(2))/(2))-xy ; F_(y)- @diff( x) F_(y')=-x-y''	F=\frac{y'^2}{2}-xy;;F_y-\frac{d}{dx}F_{y'}=-x-y''
+F	F=((y'^(2))/(2))-xy ; F_(y)- @diff( x) F_(y')=x-y''	F=\frac{y'^2}{2}-xy;;F_y-\frac{d}{dx}F_{y'}=x-y''
+T	J[y]=@int(x,0,1)((y'^(2)+12xy)) ; y=x^(3) ; (({delta} J)/({delta} y))=0	J[y]=\int_0^1(y'^2+12xy)\,dx;;y=x^3;;\frac{\delta J}{\delta y}=0
+T	S= @int(t,t_1,t_2)(L(q,q',t)) ; {delta} S= @int(t,t_1,t_2)(( @diff(q) L - @diff(t) ((∂L)/(∂q'))) {delta} q)	S=\int_{t_1}^{t_2}L(q,\dot q,t)\,dt;;\delta S=\int_{t_1}^{t_2}\left(\frac{\partial L}{\partial q}-\frac{d}{dt}\frac{\partial L}{\partial\dot q}\right)\delta q\,dt
+T	L=((1)/(2))mq'^(2)-V(q) ; p=((∂L)/(∂q')) ; p=mq'	L=\frac12m\dot{q}^2-V(q);;p=\frac{\partial L}{\partial\dot q};;p=m\dot q
+# 項の多い形
+T	jacobiSN (u+v+w)= jacobiSN (w+v+u)	\operatorname{sn}(u+v+w)=\operatorname{sn}(w+v+u)
+F	jacobiSN (u+v+w)= jacobiSN u+ jacobiSN v+ jacobiSN w	\operatorname{sn}(u+v+w)=\operatorname{sn}u+\operatorname{sn}v+\operatorname{sn}w
+T	jacobiSN (4u)=((2 jacobiSN (2u) jacobiCN (2u) jacobiDN (2u))/(1-k^(2) jacobiSN ^(4)(2u)))	\operatorname{sn}(4u)=\frac{2\operatorname{sn}(2u)\operatorname{cn}(2u)\operatorname{dn}(2u)}{1-k^2\operatorname{sn}^4(2u)}
+T	{wp} (u+v+w)= {wp} (w+u+v)	\wp(u+v+w)=\wp(w+u+v)
+T	{wp} (3z)= {wp} (2z+z)	\wp(3z)=\wp(2z+z)
+T	[ℚ( surd(2,5), {zeta}_5):ℚ]=20	[\mathbb{Q}(\sqrt[5]{2},\zeta_5):\mathbb{Q}]=20
+T	[ℚ( sqrt(2), sqrt(3), sqrt(5), sqrt(7)):ℚ]=16	[\mathbb{Q}(\sqrt2,\sqrt3,\sqrt5,\sqrt7):\mathbb{Q}]=16
+T	abs( {Gal} (ℚ( sqrt(2), sqrt(3), sqrt(5), sqrt(7))/ℚ))=16	|\operatorname{Gal}(\mathbb{Q}(\sqrt2,\sqrt3,\sqrt5,\sqrt7)/\mathbb{Q})|=16
+T	[ℚ( {zeta}_36):ℚ]=12	[\mathbb{Q}(\zeta_{36}):\mathbb{Q}]=12
+T	abs( {Gal} (ℚ( {zeta}_36)/ℚ))=12	|\operatorname{Gal}(\mathbb{Q}(\zeta_{36})/\mathbb{Q})|=12
+T	surd(2,7) の最小多項式は x^(7)-2	\sqrt[7]{2}\text{ の最小多項式は }x^7-2
+T	N_(ℚ( surd(2,7))/ℚ)(a+b surd(2,7))=a^(7)+2b^(7)	N_{\mathbb{Q}(\sqrt[7]{2})/\mathbb{Q}}(a+b\sqrt[7]{2})=a^7+2b^7
+T	abs( {Aut} (ℚ( surd(2,7))/ℚ))=1	|\operatorname{Aut}(\mathbb{Q}(\sqrt[7]{2})/\mathbb{Q})|=1
+T	K=ℚ( sqrt(2), sqrt(3), sqrt(5)) ; {d_K} =3317760000	K=\mathbb{Q}(\sqrt2,\sqrt3,\sqrt5);;d_K=3317760000
+T	J[y]=@int(x,a,b)(F(x,y,y',y'')) ; (({delta} J)/({delta} y))=F_(y)- @diff( x) F_(y')+ @diff( x,2) F_(y'')	J[y]=\int_a^bF(x,y,y',y'')\,dx;;\frac{\delta J}{\delta y}=F_y-\frac{d}{dx}F_{y'}+\frac{d^2}{dx^2}F_{y''}
+T	b_(k)(T^(n))=b_(n-k)(T^(n))	b_k(T^n)=b_{n-k}(T^n)
+T	{chi} (S^(m)×S^(n)×T^(k))=0,k>=1	\chi(S^m\times S^n\times T^k)=0\ (k\ge1)
+# 2 回目の探し
+T	{chi} (X)=V-E+F ; V=8 ; E=12 ; F=6 ; {chi} (X)=2	\chi(X)=V-E+F;;V=8;;E=12;;F=6;;\chi(X)=2
+T	b_0(T^(2))-b_1(T^(2))+b_2(T^(2))=0	b_0(T^2)-b_1(T^2)+b_2(T^2)=0
+T	@sumset(k; ⊤) (-1)^(k) @rank H_(k)( {Sigma}_(g))=2-2g	\sum_{k}(-1)^k\operatorname{rank}H_k(\Sigma_g)=2-2g
+T	@rank H_1( {Sigma}_(g))=2g	\operatorname{rank}H_1(\Sigma_g)=2g
+F	@rank H_1( {Sigma}_(g))=g	\operatorname{rank}H_1(\Sigma_g)=g
+T	@dim H_1(T^(n);ℚ)=n	\dim H_1(T^n;\mathbb{Q})=n
+T	H_(k)(T^(n))≅ℤ^(nCr(n,k))	H_k(T^n)\cong\mathbb{Z}^{\binom{n}{k}}
+F	H_(k)(T^(n))≅ℤ^(n)	H_k(T^n)\cong\mathbb{Z}^{n}
+T	H_(2k)(ℂP^(n))≅ℤ (0<=k<=n)	H_{2k}(\mathbb{CP}^n)\cong\mathbb{Z}\ (0\le k\le n)
+T	H_(2k+1)(ℂP^(n))=0	H_{2k+1}(\mathbb{CP}^n)=0
+T	{chi} (ℂP^(n)×ℂP^(m))=(n+1)(m+1)	\chi(\mathbb{CP}^n\times\mathbb{CP}^m)=(n+1)(m+1)
+T	{chi} (S^(n)∨S^(n))=1+2(-1)^(n)	\chi(S^n\vee S^n)=1+2(-1)^n
+T	{chi} ( {Sigma} X)=2- {chi} (X)	\chi(\Sigma X)=2-\chi(X)
+F	{chi} ( {Sigma} X)=1- {chi} (X)	\chi(\Sigma X)=1-\chi(X)
+T	{chi} (X×S^(1))=0	\chi(X\times S^1)=0
+F	{chi} (X×S^(1))=1	\chi(X\times S^1)=1
+T	{chi} (X×S^(2))=2 {chi} (X)	\chi(X\times S^2)=2\chi(X)
+T	{pi}_1(X×ℝ^(n))≅ {pi}_1(X)	\pi_1(X\times\mathbb{R}^n)\cong\pi_1(X)
+T	{pi}_1(T^(2)∨S^(1))≅ℤ×ℤ*ℤ	\pi_1(T^2\vee S^1)\cong\mathbb{Z}^2*\mathbb{Z}
+T	{pi}_(k)(T^(n))=0,k>=2	\pi_k(T^n)=0\ (k\ge2)
+T	S^(n)×ℝ≃S^(n)	S^n\times\mathbb{R}\simeq S^n
+T	S^(n) は単連結 (n>=2)	S^n\text{ は単連結}\ (n\ge2)
+T	ℝ^(n) は可縮	\mathbb{R}^n\text{ は可縮}
+T	∂D^(n)=S^(n-1)	\partial D^{n}=S^{n-1}
+T	@deg ( {id}_(S^(n)))=1	\deg(\operatorname{id}_{S^n})=1
+T	@deg (- {id}_(S^(n)))=(-1)^(n+1)	\deg(-\operatorname{id}_{S^n})=(-1)^{n+1}
+T	@quotmap(f;S^(1);S^(1);z;z^(n)) ; @quotmap(g;S^(1);S^(1);z;z^(m)) ; @deg (g∘f)=mn	f:S^1\to S^1,\ f(z)=z^n;;g:S^1\to S^1,\ g(z)=z^m;;\deg(g\circ f)=mn
+F	@quotmap(f;S^(1);S^(1);z;z^(n)) ; @quotmap(g;S^(1);S^(1);z;z^(m)) ; @deg (g∘f)=m+n	f:S^1\to S^1,\ f(z)=z^n;;g:S^1\to S^1,\ g(z)=z^m;;\deg(g\circ f)=m+n
+T	{gamma} (t)= @cases(e^(int),0<=t<=2 pi) ; n( {gamma} ,0)=n	\gamma(t)=e^{int},\ 0\le t\le2\pi;;n(\gamma,0)=n
+F	{gamma} (t)= @cases(e^(int),0<=t<=2 pi) ; n( {gamma} ,0)=-n	\gamma(t)=e^{int},\ 0\le t\le2\pi;;n(\gamma,0)=-n
+T	{gamma} (t)= @cases(e^(it),0<=t<=2 pi) ; @intset({gamma}; {d_z})(((1)/(z))) =2 pi i	\gamma(t)=e^{it},\ 0\le t\le2\pi;;\oint_\gamma\frac{dz}{z}=2\pi i
+T	f(z)=z^(2)(z-3) ; ((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((f'(z))/(f(z)))) =2	f(z)=z^2(z-3);;\frac{1}{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=2
+F	f(z)=z^(2)(z-3) ; ((1)/(2 pi i)) @intset((z),abs(z)=1; {d_z})(((f'(z))/(f(z)))) =3	f(z)=z^2(z-3);;\frac{1}{2\pi i}\oint_{|z|=1}\frac{f'(z)}{f(z)}dz=3
+T	K=ℚ( sqrt(5)) ; {cal_O}_(K)=ℤ @gauss(((1+ sqrt(5))/(2)))	K=\mathbb{Q}(\sqrt{5});;\mathcal{O}_K=\mathbb{Z}\left[\frac{1+\sqrt{5}}{2}\right]
+T	{varepsilon} =((1+ sqrt(5))/(2)) ; N_(ℚ( sqrt(5))/ℚ)( {varepsilon} )=-1	\varepsilon=\frac{1+\sqrt5}{2};;N_{\mathbb{Q}(\sqrt5)/\mathbb{Q}}(\varepsilon)=-1
+T	{alpha} = surd(2,3) ; ℚ( {alpha} )=ℚ( {alpha} ^(2))	\alpha=\sqrt[3]{2};;\mathbb{Q}(\alpha)=\mathbb{Q}(\alpha^2)
+T	{alpha} = surd(2,3) ; [ℚ( {alpha} , {omega} ):ℚ( {alpha} )]=2	\alpha=\sqrt[3]{2};;[\mathbb{Q}(\alpha,\omega):\mathbb{Q}(\alpha)]=2
+T	{alpha} = surd(2,4) ; [ℚ( {alpha} ):ℚ( {alpha} ^(2))]=2	\alpha=\sqrt[4]{2};;[\mathbb{Q}(\alpha):\mathbb{Q}(\alpha^2)]=2
+T	sqrt(2)∉ℚ( surd(2,3))	\sqrt{2}\notin\mathbb{Q}(\sqrt[3]{2})
+T	sqrt(3)∉ℚ( sqrt(2))	\sqrt{3}\notin\mathbb{Q}(\sqrt{2})
+T	i∉ℚ( sqrt(2))	i\notin\mathbb{Q}(\sqrt{2})
+T	{zeta}_3∈ℚ( sqrt(-3))	\zeta_3\in\mathbb{Q}(\sqrt{-3})
+T	ℚ( {zeta}_3)∩ℚ( surd(2,3))=ℚ	\mathbb{Q}(\zeta_3)\cap\mathbb{Q}(\sqrt[3]{2})=\mathbb{Q}
+T	abs( {Gal} (ℚ( {zeta}_(p))/ℚ))=p-1	|\operatorname{Gal}(\mathbb{Q}(\zeta_p)/\mathbb{Q})|=p-1
+T	{Phi}_8(x)=x^(4)+1	\Phi_8(x)=x^4+1
+T	{zeta}_(n)^(n)=1	\zeta_n^n=1
+F	{zeta}_(n)^(2)=1	\zeta_n^2=1
+T	{disc} (ℚ( sqrt(5)))=5	\operatorname{disc}(\mathbb{Q}(\sqrt{5}))=5
+T	{disc} (ℚ(i))=-4	\operatorname{disc}(\mathbb{Q}(i))=-4
+T	surd(2,3) の ℚ 上の次数は 3	\sqrt[3]{2}\text{ の }\mathbb{Q}\text{ 上の次数は }3
+T	[ℚ( pi ):ℚ]=∞	[\mathbb{Q}(\pi):\mathbb{Q}]=\infty
+T	pi は超越数	\pi\text{ は超越数}
+T	sqrt(2)+ sqrt(3) は代数的数	\sqrt2+\sqrt3\text{ は代数的数}
+T	((1+ sqrt(5))/(2)) は代数的整数	\frac{1+\sqrt5}{2}\text{ は代数的整数}
+F	((sqrt(5))/(2)) は代数的整数	\frac{\sqrt5}{2}\text{ は代数的整数}
+T	jacobiSN '(0)=1	\operatorname{sn}'(0)=1
+T	jacobiSN '0=1	\operatorname{sn}'0=1
+T	@int(u)(jacobiCN u jacobiDN u) = jacobiSN u	\int\operatorname{cn}u\operatorname{dn}u\,du=\operatorname{sn}u
+T	y= jacobiSN (t) ; y''=-(1+k^(2))y+2k^(2)y^(3)	y=\operatorname{sn}(t);;y''=-(1+k^2)y+2k^2y^3
+T	{ns} u=((1)/(jacobiSN u))	\operatorname{ns}u=\frac{1}{\operatorname{sn}u}
+T	{sd} u=((jacobiSN u)/(jacobiDN u))	\operatorname{sd}u=\frac{\operatorname{sn}u}{\operatorname{dn}u}
+T	{wp} (z)= {wp} (z; {omega}_1, {omega}_2)	\wp(z)=\wp(z;\omega_1,\omega_2)
+T	{wp} (z;g_2,g_3)'^(2)=4 {wp} (z;g_2,g_3)^(3)-g_2 {wp} (z;g_2,g_3)-g_3	\wp(z;g_2,g_3)'^2=4\wp(z;g_2,g_3)^3-g_2\wp(z;g_2,g_3)-g_3
+T	{wp} は偶関数	\wp\text{ は偶関数}
+T	{wp} ' は奇関数	\wp'\text{ は奇関数}
+T	L=((1)/(2))mx'^(2) ; @diff( t) ((∂L)/(∂x'))=mx''	L=\frac12m\dot{x}^2;;\frac{d}{dt}\frac{\partial L}{\partial\dot x}=m\ddot x
+T	L=((1)/(2))mx'^(2)-mgx ; @diff( t) ((∂L)/(∂x'))- @diff(x) L =0⇔x''=-g	L=\frac12m\dot{x}^2-mgx;;\frac{d}{dt}\frac{\partial L}{\partial\dot x}-\frac{\partial L}{\partial x}=0\Leftrightarrow\ddot x=-g
+F	L=((1)/(2))mx'^(2)-mgx ; @diff( t) ((∂L)/(∂x'))- @diff(x) L =0⇔x''=g	L=\frac12m\dot{x}^2-mgx;;\frac{d}{dt}\frac{\partial L}{\partial\dot x}-\frac{\partial L}{\partial x}=0\Leftrightarrow\ddot x=g
+T	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; y(0)=0 ; y(1)=1 ; y=x ; J[y]=sqrt(2)	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;y(0)=0;;y(1)=1;;y=x;;J[y]=\sqrt2
+T	J[y]=@int(x,0,1)(L(x,y,y')) ; @diff(y) L - @diff( x) ((∂L)/(∂y'))=(({delta} J)/({delta} y))	J[y]=\int_0^1L(x,y,y')\,dx;;\frac{\partial L}{\partial y}-\frac{d}{dx}\frac{\partial L}{\partial y'}=\frac{\delta J}{\delta y}

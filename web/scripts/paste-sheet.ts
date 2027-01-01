@@ -10,6 +10,8 @@ import { booleanLatex, complexZLatex, isBooleanNotation, latexToText, paramRange
 import { complexEvalSource } from '../src/lib/complexEval'
 import { pairReadings, rowText, wantsPixel, withLineMark } from '../src/lib/views/lineMark'
 import { complexRowsFor } from '../src/lib/views/complexRows'
+import { formalRowsFor } from '../src/lib/views/formalRows'
+import { premiseRowsFor } from '../src/lib/views/premiseRows'
 import { givenConditions } from '../src/lib/odeConditions'
 import { takesFigures, viewRequest, type OtherRow } from '../src/lib/views/settings'
 import { viewDefinitionName } from '../src/lib/views/viewNames'
@@ -144,7 +146,10 @@ function request(rows: Row[], item: Row, sheet: Sheet, given: ReturnType<typeof 
   }
   // 複素解析の行の読み方を決める行（App.svelte の currentDefinitions と同じ）
   const all = rows.map((it) => (it.param || it.boolean ? null : (texts.get(it) ?? null)))
-  const companions = item.param ? [] : complexRowsFor(all, rows.indexOf(item)).map((k) => all[k]!)
+  const at = rows.indexOf(item)
+  // 公式の行の前提の行・決めていない関数の条件の行も（App.svelte と同じ）
+  const plainRows = all.map((t, k) => (shadowed.has(rows[k]) ? null : t))
+  const companions = item.param ? [] : [...formalRowsFor(all, at), ...premiseRowsFor(plainRows, at, new Set(Object.keys(params))), ...complexRowsFor(all, at)].map((k) => all[k]!)
   const definitions = plain
     .filter((it) => it !== item && nameOf(it) && !shadowed.has(it))
     .flatMap((it) => attempt(() => (it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : rowText(it.latex, it.view))) ?? [])

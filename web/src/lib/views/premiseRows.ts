@@ -24,6 +24,7 @@ import { rangeLetters, rangesFor } from './letterRanges.ts'
 import { isStatementPremise, statementRowsFor } from './statementRows.ts'
 import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
 import { conditionRowsFor as schoolRowsFor, mayCondition } from './conditionRows.ts'
+import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -110,6 +111,7 @@ const FIELDS: readonly Field[] = [
   { is: isStatementPremise, rowsFor: statementRowsFor },
   { is: (source) => source !== null && mayCondition(source), rowsFor: schoolRowsFor },
   { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
+  { is: isLawPremise, rowsFor: lawPremisesFor },
 ]
 
 /** ほかの行の前提になりうる行か */

@@ -55,7 +55,7 @@ fn shape(t: &str) -> Option<Shape> {
     if t == "ℝ" {
         return Some(Shape::Line("1".into()));
     }
-    for (head, kind) in [("ℝ^", 0), ("S^", 1), ("D^", 2), ("B^", 2), ("[0,1]^", 2)] {
+    for (head, kind) in [("ℝ^", 0), ("S^", 1), ("D^", 2), ("[0,1]^", 2)] {
         if let Some(n) = t.strip_prefix(head) {
             let n = dimension(n);
             if !n.chars().all(|c| c.is_ascii_alphanumeric() || "+-".contains(c)) {
@@ -147,8 +147,8 @@ fn quantified(t: &str) -> Option<(bool, String, String, &str)> {
         Some((v, d)) => (v.to_string(), d.to_string()),
         None => match split(inner, |c| c == ',')[..] {
             [v, a, b] => (v.to_string(), format!("[{a},{b}]")),
-            // ∃x∈ℝ は ∃x で届く
-            [v] => (v.to_string(), "ℝ".into()),
+            // ∃x∈ℝ は ∃x で届く。範囲を書かない x は、写像の始域を動く
+            [v] => (v.to_string(), String::new()),
             _ => return None,
         },
     };
@@ -176,18 +176,19 @@ fn points(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     crate::derivatives::use_name(&map.name);
     claim(map, exists, &v, &d, rest, sheet, notes).or_else(|| {
         // 行き先・連続の条件を見ない「偽」を出さない
-        let own = rest.starts_with(&format!("{}({v})=", map.name)) || rest.ends_with(&format!("={}({v})", map.name));
+        let own = !matches!(shape(&map.to), Some(Shape::Line(_)) | None) || rest.starts_with(&format!("{}({v})=", map.name)) || rest.ends_with(&format!("={}({v})", map.name));
         own.then(|| answer(Answer { kind: "真か偽か、この方法では決められません（写像の始域・終域と連続の条件だけからは、分かりません）".into(), latex: String::new() }))
     })
 }
 
 fn claim(f: &Map, exists: bool, v: &str, d: &str, body: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let d = if d.is_empty() { f.from.as_str() } else { d };
     let (l, r) = body.split_once('=').filter(|(_, r)| !r.contains(['=', '⇒', '∧', '∨']))?;
     let call = format!("{}({v})", f.name);
     let (l, r) = if r == call { (r, l) } else { (l, r) };
-    if l != call {
-        return None;
-    }
+    // f(c)−c=0 は f(c)=c
+    let solved = if l == call { None } else { Some(alone(l, r, &call, v)?) };
+    let r = solved.as_deref().unwrap_or(r);
     let (from, to) = (shape(&f.from)?, shape(&f.to)?);
     // 不動点
     if r == v {
@@ -261,6 +262,32 @@ fn claim(f: &Map, exists: bool, v: &str, d: &str, body: &str, sheet: &Sheet, not
         return truth(true, "両端の値の間の値なので、取る点があります");
     }
     Some(answer(Answer { kind: "真か偽か、この条件だけでは決められません（両端の値の間にない値です）".into(), latex: String::new() }))
+}
+
+/// $f(v)$ の 1 次の等式を $f(v)=\cdots$ に解いた、右辺の文（右辺は $v$ の多項式）
+fn alone(l: &str, r: &str, call: &str, v: &str) -> Option<String> {
+    let text = format!("({l})-({r})").replace(call, "{fv}");
+    let f = poly::read(&crate::parser::parse(&text).ok()?, &|n| (n == "fv" || n == v).then(|| Frac::of(Poly::var(n))))?;
+    let d = f.1.letters().is_empty().then(|| f.1.eval(&|_| None)).flatten()?;
+    let mut by = Rat::ZERO;
+    let mut rest: Vec<(u32, Rat)> = Vec::new();
+    for (k, c) in &f.0 .0 {
+        let c = c.clone() / d.clone();
+        match (k.get("fv").copied().unwrap_or(0), k.get(v).copied().unwrap_or(0)) {
+            (1, 0) => by = c,
+            (0, e) => rest.push((e, c)),
+            _ => return None,
+        }
+    }
+    if by == Rat::ZERO {
+        return None;
+    }
+    let q = |c: &Rat| format!("(({})/({}))", c.numerator(), c.denominator());
+    match rest.as_slice() {
+        [] => Some("0".into()),
+        [(1, c)] if *c == -by.clone() => Some(v.to_string()),
+        all => Some(all.iter().map(|(e, c)| format!("{}*{v}^({e})", q(&(-(c.clone()) / by.clone())))).collect::<Vec<_>>().join("+")),
+    }
 }
 
 /// 閉区間 $[a,b]$ から自分への連続写像と、決まった関数のグラフが交わるか: $\exists x\in[a,b]\ f(x)=h(x)$。
@@ -368,6 +395,10 @@ fn own_degree(f: &str, sheet: &Sheet) -> Option<(Poly, String)> {
             return (a == b).then(|| a.strip_prefix("S^").map(|n| n.trim_matches(['(', ')']).to_string())).flatten();
         }
         // @arrow f=⦃(x,y)∣((x,y)∈S^(n)×S^(n))∧(y=-x)⦄
+        if let Some(r) = l.strip_prefix(&format!("@quotmap({f};")) {
+            let (a, r) = r.split_once(';')?;
+            return r.starts_with(&format!("{a};")).then(|| a.strip_prefix("S^").map(|n| n.trim_matches(['(', ')']).to_string())).flatten();
+        }
         let r = l.strip_prefix(&format!("@arrow{f}=⦃(x,y)∣((x,y)∈"))?;
         let (place, _) = r.split_once(")∧(")?;
         let (a, b) = place.split_once('×')?;
@@ -378,6 +409,11 @@ fn own_degree(f: &str, sheet: &Sheet) -> Option<(Poly, String)> {
         if let Some(r) = t.strip_prefix(&format!("@arrow{f}=⦃")) {
             let body = r.split_once(")∧(y=")?.1.strip_suffix(")⦄")?;
             return Some(("x".to_string(), body.to_string()));
+        }
+        // @quotmap(f;S^(1);S^(1);z;z^(n))
+        if let Some(r) = l.trim().strip_prefix(&format!("@quotmap({f};")).and_then(|r| r.strip_suffix(')')) {
+            let [_, _, v, body] = split(r, |c| c == ';')[..] else { return None };
+            return Some((v.trim().to_string(), body.trim().to_string()));
         }
         let (h, args) = crate::parser::definition_head(l)?;
         (h == f && args.len() == 1).then(|| (args[0].clone(), l.split_once('=').map(|p| p.1.trim().to_string()).unwrap_or_default()))
@@ -430,11 +466,14 @@ fn degree(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             };
             let mut all = Poly::num(Rat::ONE);
             for f in inner.split('∘') {
-                let p = if f == "{id}" || f == "id" {
+                let p = if f == "{id}" || f == "id" || f.starts_with("{id}_") || f == "1_X" {
                     general = true;
                     Poly::num(Rat::ONE)
+                } else if let Some(n) = f.strip_prefix("-{id}_(S^").and_then(|r| r.strip_suffix(')')) {
+                    general = true;
+                    signed(&crate::parser::parse(&format!("(-1)^(({n})+1)")).ok()?, &|_| None)?
                 } else if f.len() == 1 && f.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                    let known = sheet.lines.iter().any(|l| tight(l) != t && (crate::parser::definition_head(l).is_some_and(|h| h.0 == f) || tight(l).starts_with(&format!("@arrow{f}="))));
+                    let known = sheet.lines.iter().any(|l| tight(l) != t && (crate::parser::definition_head(l).is_some_and(|h| h.0 == f) || [format!("@arrow{f}="), format!("@quotmap({f};"), format!("{f}:")].iter().any(|h| tight(l).starts_with(h.as_str()))));
                     match own_degree(f, sheet) {
                         Some((p, why)) => {
                             concrete = true;
@@ -471,7 +510,7 @@ fn degree(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     };
     let v = exprs.iter().map(|e| signed(e, &leaf)).collect::<Option<Vec<_>>>()?;
     // deg f=2 だけの行（f を決めていない）は、条件
-    if !concrete && !text.contains('∘') && !text.contains("id") {
+    if !concrete && !text.contains('∘') && !text.contains("{id}") {
         return None;
     }
     let _ = general;

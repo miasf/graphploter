@@ -15,13 +15,26 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 use num_complex::Complex64 as C;
 
+/// 範囲を書かない Σ の上の端（番号を入れて調べる図形の次元より大きい）
+const EVERY: usize = 24;
+
 fn truth(v: bool, why: &str) -> Option<String> {
     Some(answer(Answer { kind: format!("{}。{why}", if v { "成り立つ（真）" } else { "成り立たない（偽）" }), latex: String::new() }))
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // \{0\} は 1 点の集合
-    let mut t = tight(line).replace("@fracpart(0)", "⦃0⦄").replace("ℂ^(∗)", "(ℂ∖⦃0⦄)");
+    let mut t = tight(line).replace("@fracpart(0)", "⦃0⦄").replace("ℂ^(∗)", "(ℂ∖⦃0⦄)").replace("@rankH", "@rank H").replace("@dimH", "@dim H");
+    // 範囲を書かない Σ_k は、すべての次数
+    for k in ["k", "i", "j", "q", "n", "p"] {
+        t = t.replace(&format!("@sumset({k};⊤)"), &format!("@sum({k},0,{EVERY}) "));
+    }
+    // 球体の縁は球面
+    while let Some(k) = t.find("∂D^(") {
+        let open = k + "∂D^".len();
+        let Some(end) = crate::views::set_of_sets::matching(&t[open..]) else { return Ok(None) };
+        t = format!("{}S^(({})-1){}", &t[..k], &t[open + 1..open + end], &t[open + end + 1..]);
+    }
     // 書き添えた条件 ℤ/2ℤ(n>=2)
     if let Some(k) = t.rfind('(').filter(|k| t.ends_with(')') && t[*k..].contains(['<', '>', '≠']) && !t[..*k].ends_with(',')) {
         t = format!("{},{}", &t[..k], &t[k + 1..t.len() - 1]);
@@ -31,7 +44,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let (n, rest) = r.split_once(')').unwrap_or((r, ""));
         t = format!("ℝ^(2({n})){rest}");
     }
-    let ours = ["{pi}_", "H_", "H}_", "{chi}", "b_", "{beta}_"].iter().any(|w| t.contains(w)) || t.contains(['≃', '≄', '≅', '≇']);
+    let ours = ["{pi}_", "H_", "H}_", "{chi}", "b_", "{beta}_", "は単連結", "は可縮", "はコンパクト", "は向き付け可能", "は連結"].iter().any(|w| t.contains(w)) || t.contains(['≃', '≄', '≅', '≇']) || line.contains('∂') && t.contains("S^(");
     if !ours || t.contains(['⇒', '⇔', '∧', '∀', '∃', '→']) || t.contains("{partial}") {
         return Ok(None);
     }
@@ -63,7 +76,8 @@ fn family(t: &str, sheet: &Sheet) -> bool {
 
 /// 式の文字のうち、番号の文字（Σ の番号は除く）
 fn letters(t: &str, sheet: &Sheet) -> Option<Vec<String>> {
-    let s = crate::generic::Scan::new(&t.replace(['≅', '≇', '≃', '≄'], "=").replace('⋕', "×"))?;
+    let plain = t.replace(['≅', '≇', '≃', '≄'], "=").replace(['⋕', '∨', '⊔'], "×");
+    let s = crate::generic::Scan::new(plain.split('は').next()?)?;
     let bound: Vec<String> = t.match_indices("@sum(").filter_map(|(k, h)| t[k + h.len()..].split(',').next().map(String::from)).collect();
     Some(s.names().into_iter().filter(|n| index(n) && !bound.contains(n) && !sheet.params.contains_key(n)).collect())
 }
@@ -85,8 +99,38 @@ fn fits(c: &str, params: &Params) -> Option<bool> {
     })
 }
 
+/// 次元が 0 のトーラス・射影空間、負の次元の図形・負の番号のベッチ数が出るか
+fn missing(t: &str, params: &Params) -> bool {
+    [("S^(", 0.0), ("T^(", 1.0), ("P^(", 1.0), ("D^(", 0.0), ("ℝ^(", 0.0), ("{Sigma}_(", 0.0), ("b_(", 0.0), ("H_(", 0.0)].iter().any(|(h, least)| {
+        t.match_indices(h).any(|(k, _)| {
+            let r = &t[k + h.len() - 1..];
+            crate::views::set_of_sets::matching(r).and_then(|e| crate::equation::eval_constant_with(&r[1..e], params).ok()).is_some_and(|v| v.0 < *least)
+        })
+    })
+}
+
+/// 次元・番号の式を、数に
+fn numeral(t: &str, params: &Params) -> String {
+    let mut out = t.to_string();
+    for h in ["S^(", "T^(", "P^(", "D^(", "ℝ^(", "ℤ^(", "{Sigma}_(", "H_(", "H}_(", "{pi}_(", "b_("] {
+        let mut from = 0;
+        while let Some(k) = out[from..].find(h).map(|k| k + from) {
+            let open = k + h.len() - 1;
+            from = open;
+            let Some(end) = crate::views::set_of_sets::matching(&out[open..]).map(|e| e + open) else { break };
+            let Ok((v, _)) = crate::equation::eval_constant_with(&out[open + 1..end], params) else { continue };
+            if v.fract() == 0.0 && v >= 0.0 && !out[open + 1..end].trim().bytes().all(|b| b.is_ascii_digit()) {
+                out.replace_range(open + 1..end, &format!("{v}"));
+            }
+        }
+    }
+    out
+}
+
 /// 番号を決めた行の真偽
 fn at(t: &str, sheet: &Sheet, params: &Params) -> Option<bool> {
+    let text = numeral(t, params).replace('は', " は ");
+    let t = text.as_str();
     let page = Page::new("", &[], params);
     let kind = |s: &str| if s.starts_with("成り立つ（真）") { Some(true) } else if s.starts_with("成り立たない（偽）") { Some(false) } else { None };
     if let Ok(Some(s)) = claims::read(t, &page) {
@@ -94,9 +138,9 @@ fn at(t: &str, sheet: &Sheet, params: &Params) -> Option<bool> {
     }
     let _ = sheet;
     // 空間どうし（ℝ^m と ℝ^n は、次元で）
-    if let Some((l, sign, r)) = super::page::sides(t).filter(|s| "≅≇≃≄".contains(s.1)) {
+    if let Some((l, sign, r)) = super::page::sides(t).filter(|s| "≅≇≃≄".contains(s.1) || s.1 == '=' && s.0.starts_with("S^(") && s.2.starts_with("S^(")) {
         let (a, b) = (super::space::read(l, &page)?, super::space::read(r, &page)?);
-        let v = if matches!(sign, '≅' | '≇') { super::invariants::homeomorphic(&a, &b).0 } else { super::invariants::equivalent(&a, &b).0 };
+        let v = if matches!(sign, '≅' | '≇' | '=') { super::invariants::homeomorphic(&a, &b).0 } else { super::invariants::equivalent(&a, &b).0 };
         return v.map(|v| v != matches!(sign, '≇' | '≄'));
     }
     let (text, _) = numbers::read(t, &page).ok()??;
@@ -108,7 +152,7 @@ fn at(t: &str, sheet: &Sheet, params: &Params) -> Option<bool> {
 fn numbered(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let parts = split(t, |c| c == ',');
     let (claim, conditions) = (parts[0], &parts[1..]);
-    if !family(claim, sheet) || !claim.contains(['=', '≅', '≇', '≃', '≄', '≠']) {
+    if !family(claim, sheet) || !claim.contains(['=', '≅', '≇', '≃', '≄', '≠', 'は']) {
         return None;
     }
     let names = letters(t, sheet)?;
@@ -119,27 +163,24 @@ fn numbered(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let top = if names.len() > 2 { 4 } else { 6 };
     let (mut count, mut open) = (0, None);
     let mut pick: Vec<i64> = names.iter().map(|n| low(n)).collect();
-    'all: loop {
+    loop {
         let mut params = Params::new();
         names.iter().zip(&pick).for_each(|(n, v)| {
             params.insert(n.clone(), C::new(*v as f64, 0.0));
         });
         let here = || names.iter().zip(&pick).map(|(n, v)| format!("{n} = {v}")).collect::<Vec<_>>().join(", ");
-        if conditions.iter().map(|c| fits(c, &params)).collect::<Option<Vec<bool>>>()?.iter().all(|c| *c) {
+        // T⁰・S⁻¹ のような、無い図形の出る番号は除く
+        if !missing(claim, &params) && conditions.iter().map(|c| fits(c, &params)).collect::<Option<Vec<bool>>>()?.iter().all(|c| *c) {
             match at(claim, sheet, &params) {
                 Some(true) => count += 1,
                 Some(false) => return truth(false, &format!("反例: {} のとき", here())),
                 None => open = Some(here()),
             }
         }
-        for k in 0..pick.len() {
-            pick[k] += 1;
-            if pick[k] <= top {
-                continue 'all;
-            }
-            pick[k] = low(&names[k]);
-        }
-        break;
+        // 次の組
+        let Some(k) = (0..pick.len()).find(|k| pick[*k] < top) else { break };
+        pick[k] += 1;
+        (0..k).for_each(|j| pick[j] = low(&names[j]));
     }
     if open.is_some() || count == 0 {
         return None;
@@ -195,6 +236,10 @@ fn opened(t: &str) -> String {
     }
     let Some((head, k, x)) = called(t) else { return if matches!(t, "0" | "1" | "{e}" | "⦃e⦄") { "1".into() } else { t.to_string() } };
     let x = bare(x);
+    // 1 点に縮む図形
+    if head == "{pi}" && (x.starts_with("ℝ^(") || x.starts_with("D^(") || x == "ℝ") && !x.contains(['∖', '/', '×']) {
+        return "1".into();
+    }
     // 決まった図形の、自明な群
     if !x.contains(|c: char| matches!(c, 'X' | 'Y' | 'Z' | 'A' | 'B' | 'M' | 'N' | 'U' | 'V')) && !k.contains(char::is_alphabetic) {
         let none = Params::new();
@@ -262,7 +307,8 @@ fn lettered(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         notes.push("弧状連結な図形（1 点の和は、つなぐ点の近くが 1 点に縮むもの）としました".into());
         return truth(!not, if plain { "成分の順を入れ替える写像が、同型（同相）です" } else { "積・1 点の和・懸垂・直和の公式で、両辺は同じ群です" });
     }
-    if plain {
+    // H₁(X)≅H₂(X) のような、X の性質の行は、どの X でもの主張と読まない
+    if plain || !t.contains(['×', '∨', '⊔', '⨿', '⊕', '*']) && !t.contains("{Sigma}") && !t.contains("/[") {
         return None;
     }
     // 決まった図形での反例

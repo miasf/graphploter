@@ -73,7 +73,10 @@ fn key(t: &str) -> String {
 /// 名前を決めた行: 体・代数的数・ガロア群
 pub(super) fn names(sheet: &Sheet, own: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for l in sheet.lines.iter().filter(|l| l.trim() != own) {
+    // 画面では、α=1+√2 の行は小数の値（スライダー）と、書いた式で届く
+    let written = sheet.params.keys().filter_map(|n| Some(format!("{n}={}", crate::exact::convert::written_text(n, sheet.params)?)));
+    let lines: Vec<String> = written.chain(sheet.lines.iter().filter(|l| l.trim() != own).cloned()).collect();
+    for l in &lines {
         let Some((h, r)) = l.split_once('=') else { continue };
         let (h, r) = (key(h), r.trim());
         let letter = h.len() == 1 && h.starts_with(|c: char| c.is_ascii_alphabetic()) || matches!(h.as_str(), "alpha" | "beta" | "gamma" | "delta" | "theta" | "eta" | "xi" | "zeta" | "omega" | "rho" | "epsilon" | "lambda" | "mu" | "tau");
@@ -83,6 +86,26 @@ pub(super) fn names(sheet: &Sheet, own: &str) -> BTreeMap<String, String> {
         }
     }
     out
+}
+
+/// 番号の範囲が数の和と積 $\sum_{k=0}^4\zeta_5^k$ を、項に開く
+fn listed(e: &Expr) -> Option<Expr> {
+    let failed = std::cell::Cell::new(false);
+    let out = e.rewrite(&|e| {
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let (plus, [Expr::Num(a), Expr::Num(b)]) = (op == "sum", args.as_slice()) else { return None };
+        if !plus && op != "prod" || a.fract() != 0.0 || b.fract() != 0.0 || b - a > 200.0 {
+            return None;
+        }
+        let Some(body) = listed(body) else {
+            failed.set(true);
+            return None;
+        };
+        let (from, to) = (*a as i64, *b as i64);
+        let one = |k: i64| body.substitute(&|n| (n == var).then_some(if k < 0 { Expr::Neg(Box::new(Expr::Num(-k as f64))) } else { Expr::Num(k as f64) }));
+        Some((from..=to).map(one).reduce(|s, t| Expr::Bin(if plus { BinOp::Add } else { BinOp::Mul }, Box::new(s), Box::new(t))).unwrap_or(Expr::Num(if plus { 0.0 } else { 1.0 })))
+    });
+    (!failed.get()).then_some(out)
 }
 
 fn rat(n: i64) -> Rat {
@@ -157,12 +180,16 @@ impl<'a, 'b> Page<'a, 'b> {
                 }
                 self.uses(&key);
                 by.insert(n, self.expression(&r, depth + 1)?);
-            } else if let Some(v) = self.sheet.params.get(&n).filter(|v| v.im == 0.0) {
+            } else if let Some(v) = self.sheet.params.get(&n) {
+                // 丸めた小数を、正確な値と読まない
+                if v.im != 0.0 || crate::belongs::is_rounded(v.re) {
+                    return Err(No::Other);
+                }
                 self.uses(&key);
                 by.insert(n, Expr::Num(v.re));
             }
         }
-        Ok(e.substitute(&|n| by.get(n).cloned()))
+        listed(&e.substitute(&|n| by.get(n).cloned())).ok_or(No::Other)
     }
 
     fn cyclic(&mut self, n: usize) -> Res<Id> {
@@ -657,8 +684,8 @@ impl<'a, 'b> Page<'a, 'b> {
         })
     }
 
-    /// 数の式の両辺。読めなければ [`No::Other`]
-    fn sides(&mut self, parts: &[&str]) -> Res<Vec<Val>> {
+    /// 数の式の両辺と、ノルム・次数などがあったか。読めなければ [`No::Other`]
+    fn sides(&mut self, parts: &[&str]) -> Res<(Vec<Val>, bool)> {
         let mut atoms = Vec::new();
         let mut all = Vec::new();
         for p in parts {
@@ -669,7 +696,7 @@ impl<'a, 'b> Page<'a, 'b> {
         }
         let values = atoms.iter().map(|a| self.atom(a)).collect::<Res<Vec<Val>>>()?;
         // 置いた名前に値を入れる（値は、次数・ノルムなので有理数か、文字の多項式）
-        all.iter().map(|e| self.filled(e, &values)).collect()
+        Ok((all.iter().map(|e| self.filled(e, &values)).collect::<Res<Vec<Val>>>()?, !atoms.is_empty()))
     }
 
     fn filled(&self, e: &Expr, values: &[Val]) -> Res<Val> {
@@ -707,6 +734,7 @@ fn infinite(l: &str, k: &str) -> Option<&'static str> {
         ("ℂ", "ℝ") => "(2)",
         ("ℝ", "ℝ") | ("ℂ", "ℂ") => "(1)",
         ("ℝ" | "ℂ" | "@cl(ℚ)", k) if k.starts_with('ℚ') => "∞",
+        ("ℚ(pi)" | "ℚ(e)", "ℚ") => "∞",
         _ => return None,
     })
 }
@@ -747,6 +775,49 @@ fn quotient(t: &str) -> Option<Vec<Rat>> {
     let r = t.strip_prefix("ℚ@gauss(")?;
     let (x, f) = r.split_once(")/(")?;
     polynomial(f.strip_suffix(')')?, x)
+}
+
+/// 「… は代数的整数」「… の ℚ 上の次数は 3」
+fn kinds(t: &str, page: &mut Page) -> Res<Option<String>> {
+    if let Some((a, n)) = t.split_once("次数は") {
+        let a = tight(a);
+        let Some(a) = a.strip_suffix("のℚ上の").or_else(|| a.strip_suffix("のℚの上の")) else { return Ok(None) };
+        let (e, n) = (page.expression(a, 0)?, page.expression(n.trim(), 0)?);
+        page.prepare(&e)?;
+        page.prepare(&n)?;
+        let d = page.m.minimal(&page.constant(&e)?)?.len() - 1;
+        let same = page.constant(&n)? == page.m.number(rat(d as i64));
+        return Ok(Some(truth(same, &format!("ℚ の上の最小多項式は {d} 次です"))));
+    }
+    let Some((a, w)) = t.split_once('は') else { return Ok(None) };
+    let (w, not) = match w.trim().strip_suffix("でない").or_else(|| w.trim().strip_suffix("ではない")) { Some(w) => (w.trim(), true), None => (w.trim(), false) };
+    if !matches!(w, "代数的数" | "代数的整数" | "超越数") {
+        return Ok(None);
+    }
+    if matches!(tight(a).as_str(), "pi" | "e") {
+        return Ok(Some(truth((w == "超越数") != not, "リンデマンの定理・エルミートの定理から、π・e は超越数です")));
+    }
+    let e = page.expression(a.trim(), 0)?;
+    page.prepare(&e)?;
+    let p = page.m.minimal(&page.constant(&e)?)?;
+    let holds = match w {
+        "代数的数" => true,
+        "超越数" => false,
+        _ => p.iter().all(Rat::is_int),
+    };
+    Ok(Some(truth(holds != not, &format!("ℚ の上の最小多項式は {}{}", shown(&p), if w == "代数的整数" { "（係数がどれも整数のとき、代数的整数です）" } else { "" }))))
+}
+
+/// 体の共通部分 $K\cap L=M$
+fn common(t: &str, page: &mut Page) -> Res<Option<String>> {
+    let Some((l, r)) = t.split_once('=').filter(|(l, r)| l.contains('∩') != r.contains('∩')) else { return Ok(None) };
+    let (l, r) = if l.contains('∩') { (l, r) } else { (r, l) };
+    let [a, b] = split(l, |c| c == '∩')[..] else { return Ok(None) };
+    let (Some(a), Some(b), Some(c)) = (page.field(a)?, page.field(b)?, page.field(r)?) else { return Ok(None) };
+    let (a, b, c) = (page.sub(&a)?, page.sub(&b)?, page.sub(&c)?);
+    let n = a.meet(&b);
+    let inside = c.basis.iter().all(|x| a.has(x) && b.has(x));
+    Ok(Some(truth(inside && c.degree() == n, &format!("共通部分は {n} 次、もう一方の体は {} 次", c.degree()))))
 }
 
 /// 主張の文（言葉の行）
@@ -943,7 +1014,9 @@ fn ours(t: &str, known: &BTreeMap<String, String>) -> bool {
         || s.contains("最小多項式は") || s.starts_with("{Irr}(") || s.starts_with("m_(") && number(&s)
         || field && (["{d_", "{D_", "d_(", "{Delta", "{disc", "disc(", "@lap(", "{cal_O}"].iter().any(|w| s.contains(w)) || ["はガロア", "は正規", "はアーベル拡大", "は巡回拡大"].iter().any(|w| s.contains(w)))
         || field && (s.contains("N_(") || s.contains("{Tr}_(")) && (lettered(&s) || s.contains("/ℚ("))
-        || ["[ℝ:", "[ℂ:", "[@cl(ℚ):"].iter().any(|w| s.contains(w))
+        || ["は代数的数", "は代数的整数", "は超越数", "上の次数は", "の次数は"].iter().any(|w| s.contains(w)) && !s.contains('=')
+        || s.contains('∩') && s.contains("ℚ(")
+        || ["[ℝ:", "[ℂ:", "[@cl(ℚ):", "[ℚ(pi):", "[ℚ(e):"].iter().any(|w| s.contains(w))
 }
 
 /// 文が名前 `n`（`K`・`{alpha}`）を使うか
@@ -1026,7 +1099,7 @@ fn told(t: &str, page: &mut Page) -> Res<Option<String>> {
     if let Some(a) = described(t, page)? {
         return Ok(Some(a));
     }
-    for step in [worded, normal, isomorphic, integers] {
+    for step in [worded, kinds, normal, common, isomorphic, integers] {
         if let Some(a) = step(t, page)? {
             return Ok(Some(a));
         }
@@ -1101,16 +1174,21 @@ fn equal(sides: &[&str], not: bool, page: &mut Page) -> Res<Option<String>> {
     if sides.iter().any(|s| infinite_side(s)) {
         let all = sides.iter().map(|s| page.atoms(s, &mut Vec::new())).collect::<Res<Vec<_>>>()?;
         let same = all.iter().all(|s| s.trim_matches(['(', ')']) == "∞");
-        return Ok(Some(truth(same != not, "ℝ・ℂ は ℚ の上で無限次（有限次の拡大の元は可算個しかありません）")));
+        return Ok(Some(truth(same != not, if sides.iter().any(|s| tight(s).contains("ℚ(")) { "π・e は超越数なので、ℚ の上で無限次です" } else { "ℚ の上で無限次（どんな次数の代数的数も入っています）" })));
     }
     // 名前を決める行 α=∛2 は読まない
-    let field = ["{d_", "{D_", "{Delta_", "{disc_"].iter().any(|h| tight(sides[0]).starts_with(h));
+    let field = ["{d_", "{D_", "{Delta_", "{disc"].iter().any(|h| tight(sides[0]).starts_with(h));
     if sides.len() == 2 && !field && page.names.get(&key(sides[0])).is_none() && crate::generic::left_name(&format!("{}={}", sides[0], sides[1])).is_some_and(|n| !page.sheet.lines.iter().any(|l| l.trim_start().starts_with(&crate::generic::written(&n)) && l.trim() != format!("{}={}", sides[0], sides[1]).trim())) {
         return Ok(None);
     }
-    let v = page.sides(sides)?;
-    let letters = v.iter().any(|v| v.keys().any(|k| !k.is_empty()));
+    let (v, atoms) = page.sides(sides)?;
+    let open = |v: &Val| v.keys().any(|k| !k.is_empty());
+    let letters = v.iter().any(open);
     let same = v.windows(2).all(|w| page.plus(&w[0], &w[1], true).is_empty());
+    // N(a+b√2)=1 は a・b の方程式。文字が残る ab=2 も、条件の行
+    if letters && (!atoms || !same && !v.iter().all(open)) {
+        return Ok(None);
+    }
     let value = |v: &Val| match v.iter().next() {
         None => Some("0".to_string()),
         Some((k, x)) if v.len() == 1 && k.is_empty() => Tower::rational(x).map(|q| q.to_string().replace('-', "−")),
@@ -1132,5 +1210,5 @@ fn equal(sides: &[&str], not: bool, page: &mut Page) -> Res<Option<String>> {
 
 fn infinite_side(s: &str) -> bool {
     let s = tight(s);
-    ["[ℝ:ℚ", "[ℂ:ℚ", "[@cl(ℚ):ℚ"].iter().any(|w| s.contains(w)) || s == "∞"
+    ["[ℝ:ℚ", "[ℂ:ℚ", "[@cl(ℚ):ℚ", "[ℚ(pi):ℚ", "[ℚ(e):ℚ"].iter().any(|w| s.contains(w)) || s == "∞"
 }

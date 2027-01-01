@@ -106,6 +106,12 @@ pub(crate) fn written_rational(name: &str, params: &Params) -> Option<Option<cra
     Some(written_term(name, params).and_then(|t| t.as_rat().cloned()))
 }
 
+/// 式で書いたスライダーの行の、右辺の文（動かしていれば None）
+pub(crate) fn written_text(name: &str, params: &Params) -> Option<String> {
+    written_expr(name, params)?;
+    WRITTEN.with(|w| w.borrow().get(name).map(|r| r.text.trim().to_string()))
+}
+
 /// [`written_term`] の仕事の量の上限
 const WRITTEN_WORK: u64 = 300_000;
 
