@@ -633,6 +633,10 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     let Some(found) = found else {
         return doubt();
     };
+    // $1+\omega=\omega$ の並ぶ一覧の ω は、順序数（どの数でも満たせない）
+    if matches!(found, Found::Empty) && ask.letters.len() == 1 && ask.letters[0].name == "omega" && crate::views::unbounded::ordinals::ours(source, params, &[]) {
+        return None;
+    }
     if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !(before == Before::False && ask.rows > 0) && !stated && !claims(&ask) {
         return None;
     }

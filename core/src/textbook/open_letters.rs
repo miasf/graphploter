@@ -193,7 +193,9 @@ fn by_points(t: &str, sheet: &Sheet, name: &str) -> bool {
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let named = |l: &str| l.split_once('=').is_some_and(|(a, _)| name_of(a).is_some());
-    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &named))
+    let out = guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &named);
+    // $r=\sqrt{a^2+b^2}$ と角の条件の下の $a\sin x+b\cos x=r\cos(x-\beta)$ は、角の条件を使う段が決める
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::angle_equations::read], line, sheet, notes))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
