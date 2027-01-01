@@ -691,3 +691,151 @@
 689	続き	\text{等式 }(x+1)^2=x^2+1\text{ はすべての実数 }x\text{ について成り立つ}	偽	2x
 690	続き	x^2-5x+6=0\text{ の解は }x=2,3\text{ である}	真	因数分解
 691	続き	x^2-5x+6=0\text{ の解は }x=1,6\text{ である}	偽	2,3
+692	攻め	a=2;;x>a\text{ は }x>1\text{ であるための十分条件である}	真	2>1
+693	攻め	a=0;;x>a\text{ は }x>1\text{ であるための十分条件である}	偽	1/2
+694	攻め	a=3;;x^2=9\text{ は }x=a\text{ であるための必要条件だが十分条件でない}	真	-3
+695	攻め	f(x)=x^2;;f(x)\text{ は }x=0\text{ で微分可能であり、}f'(0)=0\text{ である}	真	2x
+696	攻め	f(x)=x^2;;f(x)\text{ は }x=1\text{ で微分可能であり、}f'(1)=1\text{ である}	偽	2
+697	攻め	f(x)=x^3;;g(x)=x^2;;f\text{ は奇関数で、}g\text{ は偶関数である}	真	定義
+698	攻め	f(x)=x^3;;g(x)=x^2;;g\text{ は奇関数で、}f\text{ は偶関数である}	偽	逆
+699	攻め	f(x)=x^3;;g(x)=x^2;;f\text{ は単射だが、}g\text{ は単射でない}	真	g(1)=g(-1)
+700	攻め	f(x)=x^2;;\text{すべての実数 }x\text{ について }f(x)\ge0\text{ である}	真	平方
+701	攻め	f(x)=x^2-1;;\text{すべての実数 }x\text{ について }f(x)\ge0\text{ である}	偽	-1
+702	攻め	f(x)=x^2;;x>0\text{ ならば }f'(x)>0\text{ である}	真	2x
+703	攻め	f(x)=x^2;;x>-1\text{ ならば }f'(x)>0\text{ である}	偽	0
+704	攻め	\text{すべての実数 }x\text{ について、}x>1\text{ ならば }x^2>1\text{ である}	真	単調
+705	攻め	\text{すべての実数 }x\text{ について、}x^2>1\text{ ならば }x>1\text{ である}	偽	-2
+706	攻め	\text{ある実数 }x\text{ が存在して、}x>1\text{ かつ }x^2<2\text{ である}	真	1.2
+707	攻め	\text{ある実数 }x\text{ が存在して、}x>2\text{ かつ }x^2<2\text{ である}	偽	4
+708	攻め	x>1\text{ または }x<-1\text{ ならば }x^2>1\text{ である}	真	平方
+709	攻め	x>1\text{ または }x<1\text{ ならば }x^2>1\text{ である}	偽	0
+710	攻め	x^2=4\text{ かつ }x>0\text{ ならば }x=2\text{ である}	真	正の根
+711	攻め	x^2=4\text{ または }x>0\text{ ならば }x=2\text{ である}	偽	1
+712	攻め	x^2=4\text{ かつ }x\ne2\text{ ならば }x=-2\text{ である}	真	残りの根
+713	攻め	n\text{ が }2\text{ の倍数かつ }3\text{ の倍数であることは、}n\text{ が }6\text{ の倍数であることと同値である}	真	互いに素
+714	攻め	n\text{ が }2\text{ の倍数かつ }4\text{ の倍数であることは、}n\text{ が }8\text{ の倍数であることと同値である}	偽	4
+715	攻め	n\text{ が }2\text{ の倍数または }3\text{ の倍数であることは、}n\text{ が }6\text{ の倍数であるための必要条件である}	真	6k
+716	攻め	n\text{ が }2\text{ の倍数または }3\text{ の倍数であることは、}n\text{ が }6\text{ の倍数であるための十分条件である}	偽	2
+717	攻め	x\text{ は正でも負でもないならば }x=0\text{ である}	真	三分法
+718	攻め	x\ne1\text{ かつ }x\ne2\text{ は }(x-1)(x-2)\ne0\text{ と同値である}	真	整域
+719	攻め	x\ne1\text{ または }x\ne2\text{ は }(x-1)(x-2)\ne0\text{ と同値である}	偽	x=1
+720	攻め	\text{「}x\ge0\text{ かつ }y\ge0\text{」の否定は「}x<0\text{ または }y<0\text{」と同値である}	真	ド・モルガン
+721	攻め	\text{「}x\ge0\text{ かつ }y\ge0\text{」の否定は「}x<0\text{ かつ }y<0\text{」と同値である}	偽	(1,-1)
+722	攻め	\text{「すべての実数 }x\text{ について }x^2>1\text{」の否定は真である}	真	0
+723	攻め	1\text{ は素数でも合成数でもない}	真	定義
+724	攻め	2\text{ は素数でも合成数でもない}	偽	素数
+725	攻め	0\text{ は偶数である}	真	2·0
+726	攻め	-3\text{ は偶数である}	偽	奇数
+727	攻め	-3\text{ は奇数であり、}-3\text{ は素数でない}	真	素数は正
+728	攻め	1\text{ は }7\text{ の約数であり、}7\text{ は }1\text{ の倍数である}	真	7=7·1
+729	攻め	7\text{ は }1\text{ の約数であり、}7\text{ は }1\text{ の倍数である}	偽	7∤1
+730	攻め	\frac{22}7\text{ は有理数だが }\pi\text{ に等しくない}	真	π は無理数
+731	攻め	\frac{22}7\text{ は無理数であり、}\pi\text{ に等しくない}	偽	有理数
+732	攻め	0.999\text{ は }1\text{ より小さい}	真	小数
+733	攻め	0.5\text{ は }\frac12\text{ より小さい}	偽	等しい
+734	攻め	x\text{ が }3\text{ より大きいならば、}x\text{ は }2\text{ より大きい}	真	3>2
+735	攻め	x\text{ が }2\text{ より大きいならば、}x\text{ は }3\text{ より大きい}	偽	2.5
+736	攻め	x\text{ が }0\text{ 以上 }1\text{ 以下ならば、}x^2\le x\text{ である}	真	x(1-x)≥0
+737	攻め	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A\text{ と }B\text{ はともに正則だが、}AB\ne BA\text{ である}	真	積
+738	攻め	A=\begin{pmatrix}1&0\\0&4\end{pmatrix};;B=\begin{pmatrix}2&0\\0&3\end{pmatrix};;A\text{ と }B\text{ はともに正則だが、}AB\ne BA\text{ である}	偽	対角は可換
+739	攻め	\text{If }x\text{ is rational and }y\text{ is irrational, then }x+y\text{ is irrational.}	真	背理法
+740	攻め	\text{If }x\text{ and }y\text{ are irrational, then }xy\text{ is irrational.}	偽	√2·√2
+741	攻め	\text{For every real number }x,\text{ there exists an integer }n\text{ such that }n>x.	真	アルキメデス
+742	攻め	\text{There exists an integer }n\text{ such that }n>x\text{ for every real number }x.	≠真	最大なし
+743	攻め	n\text{ is even if and only if }n+1\text{ is odd.}	真	隣
+744	攻め	n\text{ is even if and only if }n+2\text{ is odd.}	偽	偶数
+745	攻め	\text{If }x\ne0,\text{ then }x^2>0.	真	平方
+746	攻め	x^2>0\text{ if }x>0.	真	平方
+747	攻め	x>0\text{ if }x^2>0.	偽	-1
+748	初見	\text{関数 }f(x)=x+\sin x\text{ は単調増加関数である}	真	1+cos x ≥ 0
+749	初見	\text{関数 }f(x)=x+2\sin x\text{ は単調増加関数である}	偽	x=π で 1-2
+750	初見	f(x)=\lvert x^2-1\rvert\text{ は }x=1\text{ で微分可能でないが連続である}	真	折れる
+751	初見	f(x)=\lvert x\rvert^3\text{ は }x=0\text{ で微分可能でない}	偽	0
+752	初見	f(x)=x^4-4x^3\text{ は }x=3\text{ で極小値 }-27\text{ をとる}	真	81-108
+753	初見	f(x)=x^4-4x^3\text{ は }x=0\text{ で極値をとる}	偽	符号が変わらない
+754	初見	f(x)=\frac{1}{1+x^2}\text{ は有界な偶関数である}	真	0<f≤1
+755	初見	f(x)=\frac{x}{1+x^2}\text{ は有界な偶関数である}	偽	奇関数
+756	初見	f(x)=x^3\text{ の逆関数は }\mathbb R\text{ 全体で連続である}	≠偽	立方根
+757	初見	f(x)=x^2\text{ は }[-1,2]\text{ において単射である}	偽	±1
+758	初見	\text{方程式 }e^x=3-x\text{ は区間 }(0,1)\text{ に解をもつ}	真	符号の変化
+759	初見	\text{方程式 }e^x=3-x\text{ は区間 }(1,2)\text{ に解をもつ}	偽	e>2
+760	初見	\text{2 次方程式 }x^2-2x+k=0\text{ が異なる 2 つの実数解をもつための条件は }k<1\text{ である}	真	判別式
+761	初見	\text{2 次方程式 }x^2-2x+k=0\text{ が実数解をもつための条件は }k<1\text{ である}	偽	k=1 も
+762	初見	\text{整数 }n\text{ が }5\text{ の倍数でないとき、}n^4-1\text{ は }5\text{ の倍数である}	真	フェルマー
+763	初見	\text{整数 }n\text{ が }6\text{ の倍数でないとき、}n^2-1\text{ は }6\text{ の倍数である}	偽	2
+764	初見	\text{連続する 2 つの整数の積は偶数である}	真	n(n+1)
+765	初見	\text{連続する 2 つの整数の和は偶数である}	偽	2n+1
+766	初見	\text{奇数の平方を }8\text{ で割った余りは }1\text{ である}	真	4k(k+1)+1
+767	初見	\text{奇数の平方を }16\text{ で割った余りは }1\text{ である}	偽	9
+768	初見	a\text{ と }b\text{ が互いに素ならば、}a^2\text{ と }b^2\text{ も互いに素である}	真	素因数
+769	初見	a\text{ と }b\text{ が互いに素でないならば、}a\text{ は }b\text{ の倍数である}	偽	4,6
+770	初見	2^{10}-1\text{ は }11\text{ で割り切れる}	真	1023=11·93
+771	初見	2^{11}-1\text{ は素数である}	偽	23·89
+772	初見	\sqrt[3]2\text{ は無理数である}	真	立方数でない
+773	初見	\sqrt[3]{27}\text{ は無理数である}	偽	3
+774	初見	\text{どんな有理数 }r\text{ に対しても }r^2\ne3\text{ である}	真	√3
+775	初見	\text{どんな有理数 }r\text{ に対しても }r^2\ne\frac94\text{ である}	偽	3/2
+776	初見	x=0\text{ または }x=3\text{ であることは、}x^2=3x\text{ であるための必要十分条件である}	真	因数分解
+777	初見	x=3\text{ であることは、}x^2=3x\text{ であるための必要十分条件である}	偽	0
+778	初見	a>0\text{ かつ }b>0\text{ は、}ab>0\text{ であるための十分条件であるが、必要条件ではない}	真	両方負
+779	初見	a>0\text{ かつ }b>0\text{ は、}ab>0\text{ であるための必要条件であるが、十分条件ではない}	偽	逆
+780	初見	\text{実数 }a,b\text{ に対し、}a^2+b^2\ge2ab\text{ が成り立つ。等号成立は }a=b\text{ のときに限る}	真	(a-b)²
+781	初見	\text{実数 }a,b\text{ に対し、}a^2+b^2\ge2ab\text{ が成り立つ。等号成立は }a=b=0\text{ のときに限る}	偽	a=b=1
+782	初見	\text{命題「}x\text{ が実数ならば }x^2>0\text{ である」は偽であり、反例は }x=0\text{ である}	≠偽	0
+783	初見	\text{「}xy=0\text{ ならば }x=0\text{ または }y=0\text{」の対偶は「}x\ne0\text{ かつ }y\ne0\text{ ならば }xy\ne0\text{」である}	≠偽	対偶
+784	初見	\text{「ある }x\text{ について }x^2=2\text{」は、}x\text{ を有理数とすると偽である}	≠偽	√2
+785	初見	\text{数列 }a_n=\frac{n^2}{2^n}\text{ は }0\text{ に収束する}	真	指数
+786	初見	\text{数列 }a_n=\frac{n^2+1}{2n^2}\text{ は }1\text{ に収束する}	偽	1/2
+787	初見	\text{数列 }a_n=\cos n\pi\text{ は振動し、収束しない}	≠偽	(-1)^n
+788	初見	\text{等比数列 }\{r^n\}\text{ は }\lvert r\rvert<1\text{ のとき }0\text{ に収束する}	真	等比
+789	初見	\text{等比数列 }\{r^n\}\text{ は }\lvert r\rvert\le1\text{ のとき }0\text{ に収束する}	≠真	1
+790	初見	\text{無限級数 }\sum_{n=1}^\infty\frac1{n(n+1)}\text{ は収束し、その和は }1\text{ である}	真	望遠鏡
+791	初見	\text{無限級数 }\sum_{n=1}^\infty\frac1{n(n+1)}\text{ は発散する}	偽	1
+792	初見	\text{集合 }\{x\in\mathbb R\mid x^2<2\}\text{ は開集合である}	真	開区間
+793	初見	\text{集合 }\{x\in\mathbb R\mid x^2\le2\}\text{ は開集合である}	偽	端
+794	初見	\text{集合 }\{\frac1n\mid n\in\mathbb N\}\text{ は閉集合でない}	真	0
+795	初見	\mathbb Q\text{ は }\mathbb R\text{ の開集合である}	偽	内点なし
+796	初見	\text{有限集合はコンパクトである}	≠偽	有限被覆
+797	初見	\text{2 つの開集合の共通部分は開集合である}	≠偽	位相の公理
+798	初見	A=\{1,2,3\};;\text{集合 }A\text{ の要素の個数は }3\text{ である}	真	3
+799	初見	A=\{1,2,3\};;4\text{ は }A\text{ の要素である}	偽	無い
+800	初見	A=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\text{行列 }A\text{ は逆行列をもつ}	真	det -3
+801	初見	A=\begin{pmatrix}1&2\\2&4\end{pmatrix};;\text{行列 }A\text{ は逆行列をもつ}	偽	det 0
+802	初見	A=\begin{pmatrix}2&0\\0&3\end{pmatrix};;A\text{ は対角行列であり、固有値は }2\text{ と }3\text{ である}	真	対角
+803	初見	A\text{ が交代行列ならば、}A\text{ の対角成分はすべて }0\text{ である}	≠偽	a=-a
+804	初見	\text{零行列は正則でない}	≠偽	det 0
+805	初見	\text{ベクトル }\vec a=(1,0),\ \vec b=(1,1)\text{ は }\mathbb R^2\text{ の基底をなす}	≠偽	det 1
+806	初見	\vec a=(1,2);;\vec b=(-2,-4);;\vec a\text{ と }\vec b\text{ は平行でない}	偽	-2 倍
+807	初見	\mathbb Z/12\mathbb Z\text{ は位数 }12\text{ の巡回群である}	真	1 が生成
+808	初見	\mathbb Z/12\mathbb Z\text{ は整域である}	偽	3·4
+809	初見	\text{群 }S_3\text{ の位数は }6\text{ である}	真	3!
+810	初見	x^3-2\text{ は }\mathbb Q\text{ 上既約である}	真	アイゼンシュタイン
+811	初見	x^3-8\text{ は }\mathbb Q\text{ 上既約である}	偽	2
+812	初見	P(A)=\frac14;;P(B)=\frac12;;P(A\cap B)=\frac18;;\text{事象 }A\text{ と }B\text{ は互いに独立である}	真	積
+813	初見	P(A)=\frac14;;P(B)=\frac12;;P(A\cap B)=\frac18;;\text{事象 }A\text{ と }B\text{ は互いに排反である}	偽	1/8≠0
+814	初見	f(z)=e^z\text{ は複素平面全体で正則である}	真	整関数
+815	初見	f(z)=\lvert z\rvert^2\text{ は正則関数である}	偽	コーシー・リーマン
+816	初見	y=x^2\text{ のグラフは原点を通る}	真	0=0
+817	初見	y=x^2+1\text{ のグラフは原点を通る}	偽	1
+818	初見	\text{直線 }y=3x+2\text{ は点 }(1,5)\text{ を通る}	真	3+2
+819	初見	\text{直線 }y=3x+2\text{ は点 }(1,4)\text{ を通る}	偽	5
+820	初見	\text{放物線 }y=x^2+1\text{ は }x\text{ 軸と交わらない}	真	正
+821	初見	\text{Suppose that }a\text{ and }b\text{ are odd integers. Then }ab\text{ is odd.}	真	積
+822	初見	\text{Suppose that }a\text{ and }b\text{ are odd integers. Then }a+b\text{ is odd.}	偽	2
+823	初見	\text{The number }\sqrt7\text{ is irrational.}	真	7 は平方数でない
+824	初見	\text{If }f\text{ is differentiable at }a,\text{ then }f\text{ is continuous at }a.	真	定理
+825	初見	\text{If }f\text{ is continuous at }a,\text{ then }f\text{ is differentiable at }a.	偽	|x|
+826	初見	\text{For any }x>0,\ \ln x\le x-1.	真	接線
+827	初見	実数 x が x^2≧4 を満たすならば x≧2 である	偽	-3
+828	包んだ否定	A=\begin{pmatrix}2&1\\1&1\end{pmatrix};;\text{「行列 }A\text{ は正則である」は成り立たない}	偽	det 1
+829	包んだ否定	A=\begin{pmatrix}2&1\\4&2\end{pmatrix};;\text{「行列 }A\text{ は正則である」は成り立たない}	真	det 0
+830	包んだ否定	A=\begin{pmatrix}0&-1\\1&0\end{pmatrix};;\text{「}A\text{ は直交行列だが対称行列でない」は成り立たない}	偽	回転
+831	包んだ否定	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;\text{「}A\text{ は直交行列だが対称行列でない」は成り立たない}	真	対称
+832	包んだ否定	\text{「}f(x)=\lvert x\rvert\text{ は }x=0\text{ で連続だが微分可能でない」は成り立たない}	偽	成り立つ
+833	包んだ否定	\text{「}f(x)=x^2\text{ は }x=0\text{ で連続だが微分可能でない」は成り立たない}	真	微分できる
+834	包んだ否定	\text{「}x^2=1\text{ は }x=1\text{ であるための必要条件である」は成り立たない}	偽	必要条件
+835	包んだ否定	\text{「}x^2=1\text{ は }x=1\text{ であるための十分条件である」は成り立たない}	真	-1
+836	包んだ否定	A=\{1,2\};;B=\{3,4\};;\text{「}A\text{ と }B\text{ は互いに素である」は成り立たない}	偽	共通なし
+837	包んだ否定	A=\{1,2\};;B=\{2,3\};;\text{「}A\text{ と }B\text{ は互いに素である」は成り立たない}	真	2
+838	包んだ否定	\text{「直線 }y=x\text{ と直線 }y=x+1\text{ は平行である」は成り立たない}	偽	傾き 1
+839	包んだ否定	\text{「直線 }y=x\text{ と直線 }y=2x\text{ は平行である」は成り立たない}	真	傾きが違う

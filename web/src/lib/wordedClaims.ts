@@ -30,6 +30,8 @@ type F =
   | { k: 'only'; strict: F; loose: F }
   /** 同じ意味の書き方。前から順に、真偽の決まったものを使う */
   | { k: 'try'; of: F[] }
+  /** 文字に全部値があるときだけの文 */
+  | { k: 'known'; of: F }
   /** 十分な条件。どれかが真なら真、ほかは決めない */
   | { k: 'enough'; of: F[] }
 
@@ -96,7 +98,8 @@ function wide(t: string): string[] {
 }
 
 /** 行を、言葉と式の並びに。式は [`X`] の 1 字になる */
-function segment(latex: string): { s: string; math: string[]; ja: boolean } | null {
+function segment(written: string): { s: string; math: string[]; ja: boolean } | null {
+  const latex = written.replace(/≧|≥/g, '\\ge ').replace(/≦|≤/g, '\\le ').replace(/≠/g, '\\ne ')
   const math: string[] = []
   const parts: { word: boolean; text: string }[] = []
   let buf = ''
@@ -331,6 +334,7 @@ function hasClosed(f: F): boolean {
     case 'only':
     case 'try':
     case 'enough':
+    case 'known':
       return true
     case 'and':
     case 'or':
@@ -404,7 +408,7 @@ function denied(t: string): string | null {
 }
 
 /** 「は区間 [0,1] で」の種類の言葉 */
-const unlabelled = (s: string): string => s.replace(new RegExp(`(?<=[はが、])(?:開|閉|半開)?区間(?=${X}で)`, 'g'), '')
+const unlabelled = (s: string): string => s.replace(new RegExp(`(?<=[はが、])(?:開|閉|半開)?区間(?=${X}(?:で|に|の範囲|において))`, 'g'), '')
 
 /** つなぎの中の否定「〜でなく、」「〜せず、」「〜もたず、」を、「〜でないが、」の形に */
 const denials = (s: string): string => s.replace(/(で(?:は|も)?)なく(?:て)?、?/g, '$1ないが、').replace(/(もた|とら|交わら|割り切れ|存在せ|せ)ず(?:に)?、?/g, (_, w: string) => `${w === 'せ' ? 'し' : w === '存在せ' ? '存在し' : w}ないが、`)
@@ -519,6 +523,13 @@ class Reader {
     return { k: 'closed', of: !conds.length ? f : f.k === 'imp' ? imp(and(...conds, f.a), f.b) : imp(and(...conds), f), label }
   }
 
+  /** 文の全体を、閉じた文に（中に閉じた文があれば、その外側だけ） */
+  shut(f: F): F {
+    if (!hasClosed(f)) return this.closed(f, '')
+    if (f.k === 'and' || f.k === 'or') return { k: f.k, of: f.of.map((g) => this.shut(g)) }
+    return f.k === 'not' ? not(this.shut(f.of)) : f
+  }
+
   /** 文 */
   claim(s: string): F | null {
     if (++this.steps > 4000) return null
@@ -548,6 +559,7 @@ class Reader {
       return false
     }
     undo(/(?:こと|ということ)$/, '')
+    if (undo(/(?<=[にと])等しくない$/, '等しい')) no = true
     undo(/(?:である|です|だ|となる|になる|と言える|が成り立つ|であった)$/, '')
     if (undo(/(?:では|で|とは|に)(?:ない|ありません|ならない)$/, '') || undo(/もたない$/, 'もつ') || undo(/とらない$/, 'とる') || undo(/(?:が|は)存在しない$/, 'が存在する') || undo(/割り切れない$/, '割り切れる') || undo(/しない$/, 'する')) no = true
     undo(/(?:を持つ|を有する)$/, 'をもつ')
@@ -591,6 +603,13 @@ class Reader {
         const rest = r[3] ? this.word(s, r[3]) : undefined
         return rest === null ? null : rest ? and(rest, f) : f
       }],
+      [new RegExp(`^(${X})(以上|以下|未満|より大きい|より小さい|より大きく)(?:で|かつ)?、?(${X})(以上|以下|未満|より大きい|より小さい)(?:の(.+))?$`), (r) => {
+        const sign: Record<string, string> = { 以上: '\\ge ', 以下: '\\le ', 未満: '<', より大きい: '>', より大きく: '>', より小さい: '<' }
+        const rest = r[5] ? this.word(s, r[5]) : undefined
+        const both = [m(`${s}${sign[r[2]]}${this.at(r[1])}`), m(`${s}${sign[r[4]]}${this.at(r[3])}`)]
+        return rest === null ? null : and(...(rest ? [rest] : []), ...both)
+      }],
+      [new RegExp(`^(${X})で割(?:った余りが|ると余りが)(${X})$`), (r) => this.integer(s, m(`\\operatorname{mod}(${s},${this.at(r[1])})=${this.at(r[2])}`))],
       [new RegExp(`^(${X})(?:の倍数|で割り切れる)$`), (r) => this.integer(s, m(`${wrap(this.at(r[1]))}\\mid ${wrap(s)}`))],
       [new RegExp(`^(${X})の約数$`), (r) => this.integer(`${s},${this.at(r[1])}`, m(`${wrap(s)}\\mid ${wrap(this.at(r[1]))}`))],
       [new RegExp(`^(${X})(?:に等しい|と等しい)$`), (r) => m(`${s}=${this.at(r[1])}`)],
@@ -626,6 +645,7 @@ class Reader {
 /** 行列の言葉の、定義の式 */
 const MATRIX_WORDS: [RegExp, (s: string) => string][] = [
   [/^(?:正則(?:行列)?|可逆(?:行列)?)$/, (s) => `\\det ${s}\\ne0`],
+  [/^逆行列(?:をもつ|が存在する)$/, (s) => `\\det ${s}\\ne0`],
   [/^対称(?:行列)?$/, (s) => `${s}^T=${s}`],
   [/^(?:交代|歪対称)(?:行列)?$/, (s) => `${s}^T=-${s}`],
   [/^直交行列$/, (s) => `${s}^T${s}=I`],
@@ -676,7 +696,7 @@ const RULES: Rule[] = [
     const v = re(`(.*${X})(?:は|が)、?必ずしも(?:成り立たない|正しくない|真ではない|成り立つとは限らない)`).exec(s)
     if (!r && !w && !v) return null
     const f = q.claim(r ? r[1].replace(/、?必ずしも/, '') : v ? v[1] : w![1] + w![2])
-    return f && !hasClosed(f) ? not(q.closed(f, '')) : null
+    return f && not(q.shut(f))
   },
   (q, s) => {
     const r = re(`(.*?)(${X})(?:となる|が成り立つ|を満たす)ことはない`).exec(s)
@@ -694,6 +714,13 @@ const RULES: Rule[] = [
   (q, s) => {
     const r = re(`(${X}(?:は|が))、?(${X})のとき、?((?:最大|最小|極大|極小).+)`).exec(s)
     return r ? q.claim(`${r[1]}${r[2]}で${r[3]}`) : null
+  },
+  // 「S は r>0 のとき W」は「r>0 ならば S は W」
+  (q, s) => {
+    const r = re(`([^、。「」]*${X})(?:は|が)(${X})(?:の|である)とき、?([^、。]+)`).exec(s)
+    if (!r || !relation(q.at(r[2])) || /^(?:成り立つ|成立する|に?限)/.test(r[3]) || SEQUENCE.test(q.at(r[1].at(-1)!))) return null
+    const [p, f] = [q.relations(q.at(r[2])), q.claim(`${r[1]}は${r[3]}`)]
+    return p && f && !hasClosed(f) ? imp(p, f) : null
   },
   (q, s) => {
     const r = re(`(?:三角形|△)(${X})(?:において|で|について)(?:は)?、?(.+)`).exec(s)
@@ -736,18 +763,23 @@ const RULES: Rule[] = [
     const r = re(`(?:命題|主張|文)?「(.+)」(?:という(?:命題|主張))?(?:の(逆|裏|対偶|否定))?(?:は|が)(真|偽|正しい|正しくない|成り立つ|成り立たない|誤り|誤りである)${END}`).exec(s)
     if (!r) return null
     let f = q.claim(r[1])
-    if (f === null || hasClosed(f)) return null
+    if (f === null || (hasClosed(f) && r[2] && r[2] !== '否定')) return null
     if (r[2] && r[2] !== '否定') {
       if (f.k !== 'imp') return null
       f = r[2] === '逆' ? imp(f.b, f.a) : r[2] === '裏' ? imp(not(f.a), not(f.b)) : imp(not(f.b), not(f.a))
     }
     const no = (r[2] === '否定') !== /偽|ない|誤り/.test(r[3])
-    const c = q.closed(f, '')
+    const c = hasClosed(f) ? q.shut(f) : q.closed(f, r[2] && r[2] !== '否定' ? r[2] : '')
     return no ? not(c) : c
+  },
+  (q, s) => {
+    const r = re('「([^「」]+)」(の否定)?(?:である(?:こと)?)?').exec(s)
+    const f = r && q.claim(r[1])
+    return f && !hasClosed(f) ? (r![2] ? opposite(f) : f) : null
   },
   // 「…であり、等号は…のときに限り成り立つ」
   (q, s) => {
-    const r = re(`(.+?)(${X})(?:であり|が成り立ち|が成り立つ。|である。|で|となり)、?等号(?:は|が成り立つのは|が成立するのは)、?(.+?)の?とき(?:に限り成り立つ|に限って成り立つ|に限る|だけである|のみ成り立つ|のみである|に成り立つ|である)`).exec(`\u0000${s}`)
+    const r = re(`(.+?)(${X})(?:であり|が成り立ち|が成り立つ。|である。|で|となり)、?等号(?:は|成立は|が成り立つのは|が成立するのは)、?(.+?)の?とき(?:に限り成り立つ|に限って成り立つ|に限る|だけである|のみ成り立つ|のみである|に成り立つ|である)`).exec(`\u0000${s}`)
     if (!r) return null
     const t = q.at(r[2])
     const sides = /^([\s\S]*?)(?:\\(?:leqq?|leqslant|le|geqq?|geqslant|ge)(?![A-Za-z]))([\s\S]*)$/.exec(t)
@@ -778,12 +810,12 @@ const RULES: Rule[] = [
       }
       return null
     }
-    const w = re(`(.+?)(?:が成り立つため|であるため|となるため|ため)の(必要十分条件|必要条件|十分条件|必要十分な条件)は、?(.+)`).exec(s)
+    const w = re(`(.+?)(?:が成り立つため|であるため|となるため|(?<=もつ|する|わる)ため|ため)の(必要十分条件|必要条件|十分条件|必要十分な条件|条件)は、?(.+)`).exec(s)
     if (!w) return null
     const [p, t] = [q.claim(w[1]), q.claim(nominal(w[3]))]
     if (!p || !t || hasClosed(p) || hasClosed(t)) return null
     const label = w[2]
-    return q.closed(/必要十分/.test(label) ? iff(p, t) : label === '必要条件' ? imp(p, t) : imp(t, p), label)
+    return q.closed(/必要十分|^条件/.test(label) ? iff(p, t) : label === '必要条件' ? imp(p, t) : imp(t, p), label)
   },
   // 同値
   (q, s) => {
@@ -890,7 +922,7 @@ const RULES: Rule[] = [
   },
   // 方程式の解
   (q, s) => {
-    const r = re(`(?:微分)?方程式(${X})(?:は|の|が)(.+)`).exec(s)
+    const r = re(`(?:微分|${X}次)?方程式(${X})(?:は|の|が)(.+)`).exec(s)
     return r && !s.startsWith('微分') ? solutions(q, [q.at(r[1])], r[2]) : null
   },
   (q, s) => {
@@ -908,7 +940,7 @@ const RULES: Rule[] = [
         if (!t || hasClosed(t)) return null
         if (!back) return imp(p, t)
         const rev = q.closed(imp(t, p), '逆')
-        return and(q.closed(imp(p, t), ''), /ない|偽/.test(back[2]) ? not(rev) : rev)
+        return and(q.closed(imp(p, t), '逆'), /ない|偽/.test(back[2]) ? not(rev) : rev)
       })
       if (f) return f
     }
@@ -943,6 +975,10 @@ const RULES: Rule[] = [
     const r = re(`([^${X.slice(1, -1)}]*(?:${X}つの)?[^${X.slice(1, -1)}は]+(?:${X}乗)?)は(.+)`).exec(s)
     return r ? nouns(q, r[1], r[2]) : null
   },
+  (q, s) => {
+    const r = re(`([^${X.slice(1, -1)}]+(?:${X}乗)?)を(${X})で割った(?:ときの)?余り(?:は|が)(${X})(?:である|です)?`).exec(s)
+    return r ? nouns(q, r[1], `${r[2]}で割った余りが${r[3]}`) : null
+  },
   // 余り
   (q, s) => {
     const r = re(`(${X})を(${X})で割った(?:ときの)?余り(?:は|が)(${X})${END}`).exec(s)
@@ -956,6 +992,9 @@ function counted(vars: string[], dom: string, t: string, sign: string, size: str
   const range = vars.length === 1 ? `${point}\\in${dom}` : `${point}\\in${dom}^{${vars.length}}`
   return m(`\\left|\\{${range}\\mid ${t}\\}\\right|${sign}${size}`)
 }
+
+/** `v` の、頭の係数が数の 2 次式か */
+const quadratic = (e: string, v: string): boolean => new RegExp(`^\\s*\\d*\\s*${v}\\s*\\^\\s*(?:2|\\{2\\})`).test(e) && !new RegExp(`\\^\\s*\\{?\\s*(?:[3-9]|\\d\\d|[a-z])|\\\\(?:frac|sqrt|sin|cos|tan|log|ln|left\\|)|e\\s*\\^`).test(e) && (e.match(new RegExp(`${v}\\s*\\^`, 'g')) ?? []).length === 1
 
 /** 「方程式 E は」の続き */
 function solutions(q: Reader, eqs: string[], word: string): F | null {
@@ -973,6 +1012,13 @@ function solutions(q: Reader, eqs: string[], word: string): F | null {
     where = [q.at(range[1])]
     t = range[2]
   }
+  const inside = range ? null : re(`(${X})(?:の範囲)?(?:に|で|において)(.+)`).exec(t)
+  if (inside) {
+    const ends = /^\s*(?:\\left)?\s*([([])([^()[\],]*),([^()[\],]*?)(?:\\right)?\s*([)\]])\s*$/.exec(q.at(inside[1]))
+    if (vars.length !== 1 || !ends || /infty/.test(ends[2] + ends[3])) return null
+    where = [`${ends[2]}${ends[1] === '(' ? '<' : '\\le '}${vars[0]}${ends[4] === ')' ? '<' : '\\le '}${ends[3]}`]
+    t = inside[2]
+  }
   const body = [...eqs, ...where].join('\\land ')
   const kinds: [RegExp, string][] = [[/^(?:実数解|実根|実数の解)/, '\\mathbb R'], [/^(?:有理数解|有理数の解)/, '\\mathbb Q'], [/^(?:整数解|整数の解)/, '\\mathbb Z'], [/^(?:自然数解|正の整数解)/, '\\mathbb N'], [/^(?:解|根)/, '\\mathbb R']]
   for (const v of vars) q.env.types.set(v, '\\mathbb R')
@@ -980,6 +1026,12 @@ function solutions(q: Reader, eqs: string[], word: string): F | null {
   const size = (dom: string, sign: string, n: string): F | null => {
     if (vars.length > 2) return null
     const f = counted(vars, dom, body, sign, n)
+    // 2 次方程式の解は 2 つまでなので、「異なる 2 つの解をもつ」は「違う解が 2 つある」
+    if (sign === '=' && n === '2' && vars.length === 1 && free(f).length && eqs.length === 1 && !where.length && !all.includes('u') && quadratic(eqs[0], vars[0])) {
+      q.env.types.set('u', dom)
+      const each = m(eqs[0])
+      return { k: 'ex', vars: [vars[0], 'u'], dom, cond: null, of: and(m(`${vars[0]}\\ne u`), each, put(each, vars[0], 'u')!) }
+    }
     if (sign === '=' && n === '1') {
       const other = vars.map((_, k) => ['u', 'v'][k])
       if (other.some((v) => all.includes(v))) return f
@@ -1035,6 +1087,7 @@ function solutions(q: Reader, eqs: string[], word: string): F | null {
 /** 「2 つの奇数の積」「有理数と無理数の和」「奇数の 2 乗」「素数」の文 */
 function nouns(q: Reader, who: string, pred: string): F | null {
   const signs: Record<string, string> = { 和: '+', 差: '-', 積: '\\cdot ' }
+  who = who.replace(/のうち$/, '')
   let parts: string[]
   let value: (v: string[]) => string
   let r: RegExpExecArray | null
@@ -1044,6 +1097,12 @@ function nouns(q: Reader, who: string, pred: string): F | null {
     parts = Array<string>(n).fill(r[2])
     const sign = signs[r[3]]
     value = (v) => v.join(sign)
+  } else if ((r = re(`連続する(${X})つの(整数|自然数)の(和|積)`).exec(who))) {
+    const n = Number(q.at(r[1]))
+    if (!(n >= 2 && n <= 6)) return null
+    parts = [r[2]]
+    const sign = signs[r[3]]
+    value = (v) => Array.from({ length: n }, (_, k) => (k ? `\\left(${v[0]}+${k}\\right)` : v[0])).join(sign)
   } else if ((r = /^(.+)と(.+)の(和|差|積)$/.exec(who))) {
     parts = [r[1], r[2]]
     const sign = signs[r[3]]
@@ -1093,6 +1152,19 @@ function circle(t: string): { x: string; y: string; r: string } | null {
 
 /** 決まった言い回しの文を、定義の式に */
 const SPECIAL: Rule[] = [
+  // ほかの文とつないだ文の中でも、計算エンジンがそのまま読む言い方（1 つだけの行は、今までどおり）
+  (q, s) => {
+    if (!q.inner) return null
+    const shapes = [`(?:${X})?直線${X}と(?:直線)?${X}は(?:平行|直交する|垂直)`, `点${X}は(?:円|直線|放物線|曲線)${X}の上にある`, `${X}は(?:微分方程式)?${X}の解`, `(?:集合)?${X}と(?:集合)?${X}は互いに素`]
+    const r = re(`(${shapes.join('|')})(である|です|でない|ではない|上にない)?`).exec(s)
+    if (!r) return null
+    const own = [...r[1]].filter((c) => new RegExp(X).test(c)).map((c) => q.at(c))
+    // 互いに素な集合（数の互いに素は、最大公約数で）。解は、関数の式と、導関数のある方程式だけ
+    if (/互いに素/.test(r[1]) && !own.every((x) => /^\s*(?:[A-Z](?:_\w)?|\\\{[\s\S]*)$/.test(x))) return null
+    if (/の解$/.test(r[1]) && !(/^\s*y\s*=/.test(own[0]) && /'|\\frac\s*\{?d/.test(own[1]))) return null
+    const c = /互いに素/.test(r[1]) ? m(`${own[0]}\\cap ${own[1]}=\\emptyset`) : say(written(q, r[1]))
+    return /ない$/.test(r[2] ?? '') ? not(c) : c
+  },
   // 「f(x)=sin x の周期は 2π である」: いちばん小さい正の周期
   (q, s) => {
     const r = re(`(${X})の(?:基本)?周期は(${X})(である|です|でない|ではない)?`).exec(s)
@@ -1170,6 +1242,12 @@ const SPECIAL: Rule[] = [
     const t = r && q.at(r[1])
     const d = t && SEQUENCE.exec(t)
     const named = t ? /^\s*(?:\\left)?\\\{\s*([a-z])_(?:([nkmij])|\{([nkmij])\})\s*(?:\\right)?\\\}\s*$/.exec(t) ?? /^\s*([a-z])_(?:([nkmij])|\{([nkmij])\})\s*$/.exec(t) : null
+    // 一般項だけの {r^n}
+    const bare = t && !d && !named && /^\s*(?:\\left)?\\\{\s*([^,|:]*[a-z0-9)}]\s*\^\s*\{?n\}?[^,|:]*)\s*(?:\\right)?\\\}\s*$/.exec(t)
+    if (r && bare && r[2] && !/\\(?:mid|in)(?![a-z])/.test(bare[1])) {
+      const c = m(`\\lim_{n\\to\\infty}${bare[1]}=${q.at(r[2])}`)
+      return r[3] === '収束する' ? c : r[3] === '収束しない' ? not(c) : null
+    }
     if (!r || (!d && !named) || (d && relation(d[4]))) return null
     const [, a, n1, n2] = (d ?? named)!
     const n = n1 ?? n2
@@ -1208,6 +1286,20 @@ const SPECIAL: Rule[] = [
     // 「単調」は、増加と減少のどちらでも
     return words.includes('単調') ? and(then(words.map((w) => (w === '単調' ? '単調増加' : w))), then(words.map((w) => (w === '単調' ? '単調減少' : w)))) : then(words)
   },
+  (q, s) => {
+    const r = re(`(${X})(?:は|が)位数(${X})の((?:有限|巡回|アーベル|可換)?群)(?:である|です)?`).exec(s)
+    return r && and(say(`${q.at(r[1])}\\text{ は${r[3]}}`), m(`\\left|${q.at(r[1])}\\right|=${q.at(r[2])}`))
+  },
+  // グラフ・直線が点を通る
+  (q, s) => {
+    const r = re(`(?:関数|直線|曲線|放物線|円)?(${X})(?:のグラフ)?(?:は|が)(?:点(${X})|(原点))を(通る|通らない)`).exec(s)
+    const t = r && q.at(r[1])
+    const at = r && (r[3] ? ['0', '0'] : items(/^\s*(?:\\left)?\(([\s\S]*?)(?:\\right)?\)\s*$/.exec(q.at(r[2]))?.[1] ?? ''))
+    if (!r || !t || !at || at.length !== 2 || !relation(t) || letters(t).some((v) => !/^[xy]$/.test(v))) return null
+    const f = put(m(t), 'x', at[0])
+    const g = f && put(f, 'y', at[1])
+    return g && (r[4] === '通る' ? g : not(g))
+  },
   // 同型・正規部分群
   (q, s) => {
     const r = re(`(${X})(?:は|が|と)(${X})(?:に|と|は)同型(である|です|でない|ではない)?`).exec(s)
@@ -1221,6 +1313,8 @@ const SPECIAL: Rule[] = [
   },
   // 直線が円に接する・交わる・交わらない（直線の式を入れた 2 次方程式の解の個数）
   (q, s) => {
+    // x 軸は y=0
+    s = s.replace(new RegExp(`(${X})軸`, 'g'), (all, c: string) => (q.at(c).trim() === 'x' ? `直線${q.put('y=0')}` : all))
     const r = re(`(直線|円|楕円|放物線)?(${X})(?:は|が|と)、?(直線|円|楕円|放物線)?(${X})(?:に|と|は|が)(?:(?:異なる|相異なる)?(${X})(?:点|つの点)で)?(接する|接しない|交わる|交わらない|共有点を(?:もつ|もたない))`).exec(s)
     if (!r || !/円|放物線/.test(`${r[1]}${r[3]}`)) return null
     const line = [r[2], r[4]].map((c) => /^\s*y\s*=\s*([^=]+)$/.exec(q.at(c))).findIndex((y, k) => y !== null && !/\^|円|放物線/.test(y[1] + ((k ? r[3] : r[1]) ?? '')))
@@ -1270,7 +1364,7 @@ const SPECIAL: Rule[] = [
     const r = re(`(.+?)(?:は|が)(.+)`).exec(s)
     const t = r && term(q, r[1])
     // 階数・行列式は、計算エンジンが言葉のまま読む
-    return t && (/sigma|lcm/.test(t) || q.inner) ? said(q, q.put(t), r![2]) : null
+    return t && (/sigma|lcm|^\\left\|/.test(t) || q.inner) ? said(q, q.put(t), r![2]) : null
   },
 ]
 
@@ -1285,6 +1379,8 @@ function term(q: Reader, t: string): string | null {
     [`(${X})と(${X})の積`, (a, b) => `${wrap(a)}\\cdot ${wrap(b)}`],
     [`(${X})と(${X})の差`, (a, b) => `${a}-${wrap(b)}`],
     [`(${X})の(?:平方|${X}乗)`, () => null],
+    [`(?:群)?(${X})の位数`, (a) => (/^\s*(?:[A-Z]_|\\mathbb|\(|\\left\()/.test(a) ? `\\left|${a}\\right|` : null)],
+    [`(?:集合)?(${X})の(?:要素|元)の(?:個数|数)`, (a) => `\\left|${a}\\right|`],
     [`(${X})の逆数`, (a) => `\\frac{1}{${a}}`],
     [`(${X})の絶対値`, (a) => `\\left|${a}\\right|`],
     [`(${X})の平方根`, (a) => `\\sqrt{${a}}`],
@@ -1317,6 +1413,10 @@ function joined(q: Reader, s: string, by: RegExp, join: (...f: F[]) => F): F | n
       // 右の主語を補う（述語だけの「微分可能でない」）
       if (subject && !(formula && relation(q.at(formula[1])))) {
         const place = PLACE.exec(subject[2])?.[0] ?? ''
+        if (/^(?:固有値|階数|行列式|最大値|最小値|位数|極限|和)は/.test(b)) {
+          const own = q.attempt(() => q.claim(`${subject[1]}の${b}`))
+          if (own) return join(left, own)
+        }
         const own = PLACE.test(b)
         const carried = !own && place && AT_A_PLACE.test(b) ? place + b : b
         const right = q.attempt(() => (/^[^はがも]*$/.test(b) || !new RegExp(`${X}(?:は|が|も)`).test(b) ? q.claim(`${subject[1]}は${carried}`) : null))
@@ -1331,7 +1431,7 @@ function joined(q: Reader, s: string, by: RegExp, join: (...f: F[]) => F): F | n
 }
 
 /** 主語の前の種類の言葉 */
-const LABEL = new RegExp(`^(?:連続する${X}つの(?:整数|自然数)の(?:積|和)|(?:実|複素|有理)?関数|写像|(?:${X}次)?(?:の)?(?:実)?(?:正方)?行列|集合|(?:実)?数列|(?:無限)?級数|広義積分|定積分|積分|(?:開|閉|半開)?区間|(?:列)?ベクトル|群|環|整数環|剰余環|(?:整数係数)?多項式|(?:${X}次)?対称群|極限値?|値|数|事象)(?=${X})`)
+const LABEL = new RegExp(`^(?:連続する${X}つの(?:整数|自然数)の(?:積|和)|(?:実|複素|有理)?関数|写像|(?:${X}次)?(?:の)?(?:実)?(?:正方)?行列|集合|(?:実|等比|等差)?数列|(?:無限)?級数|広義積分|定積分|積分|(?:開|閉|半開)?区間|(?:列)?ベクトル|群|環|整数環|剰余環|(?:整数係数)?多項式|(?:${X}次)?対称群|極限値?|値|数|事象)(?=${X})`)
 
 /** 「主語は述語」1 つ */
 function atom(q: Reader, s: string): F | null {
@@ -1363,6 +1463,9 @@ function atom(q: Reader, s: string): F | null {
     const cs = [...label[2]].filter((c) => new RegExp(X).test(c))
     return cs.every((c) => q.declare(label[1], c)) ? q.claim(label[2] + label[3]) : null
   }
+  // 「A の固有値は 2 と 3」は、計算エンジンが言葉のまま読む
+  const values = re(`(${X})の固有値は(${X}(?:と${X})*)(?:である|です)?`).exec(s)
+  if (values && q.inner) return say(`${q.at(values[1])}\\text{ の固有値は }${[...values[2]].map((c) => (c === 'と' ? '\\text{ と }' : q.at(c))).join('')}`)
   // 「a も b も 3 の倍数でない」
   const each = re(`(${X}(?:も${X})+)も(.+)`).exec(s)
   if (each) return said(q, each[1].replace(/も/g, 'と'), each[2])
@@ -1419,6 +1522,11 @@ function said(q: Reader, who: string, pred: string): F | null {
       : { k: 'try', of: [say(`${a}\\text{ と }${b}\\text{ は互いに排反}`), m(`0=P(${a}\\cap ${b})`)] }
     return /ない$/.test(word) ? not(f) : f
   }
+  const many = /^(有界|連続|微分可能|単調増加|単調減少)な(.*(?:関数|数列|写像))(である|です)?$/.exec(word)
+  if (many && !way && list.length === 1) {
+    const [a, b] = [spoken(q, list[0], many[1]), spoken(q, list[0], many[2])]
+    return a && b && and(a, b)
+  }
   const apart = /^(?:相)?異なる(.+)$/.exec(word)
   if (apart && !way && list.length > 1) {
     const each = list.map((x) => q.predicate(x, apart[1]))
@@ -1427,6 +1535,11 @@ function said(q: Reader, who: string, pred: string): F | null {
   }
   // 2 つのものの関係「a と b は直交する」は、並べたまま
   if (!way && list.length > 1 && /^(?:互いに)?(?:直交|平行|垂直|一次|線[形型]|相似|可換|合同|同型|基底)(?!行列|群|関数|変換)/.test(word) && !/または/.test(who)) return spoken(q, list.join(','), word)
+  // 逆行列をもつ: 決まった行列についてだけ（決まっていない A の条件の行を、どの A でもと読まない）
+  if (/^逆行列(?:をもつ|をもたない|が存在する|が存在しない)$/.test(word) && list.length === 1 && !way && q.depth <= 1) {
+    const f = q.predicate(list[0], word)
+    return f && { k: 'try', of: [{ k: 'known', of: f }] }
+  }
   const one = (x: string): F | null => q.predicate(x, word) ?? spoken(q, x, word)
   if (way) {
     const all = list.map(one)
@@ -1460,7 +1573,7 @@ const KNOWN = [
   '(?:アーベル|可換|巡回|有限|無限|単純|可解)?群', '(?:可換|整域|単位的)?環', '(?:有限|代数閉)?体', '整域', '(?:極大|素|単項|両側)?イデアル', '(?:正規)?部分群', '部分環', '部分体', '同型', '準同型(?:写像)?', '既約(?:多項式)?', '可約', '同値関係', '(?:全|半)?順序(?:関係)?', '反射的', '対称的', '推移的', '反対称的',
   '独立', '排反', '互いに', '(?:絶対|条件|一様)?収束(?:する)?', '発散(?:する)?', '解', '代数的数', '超越数', '完全数', '平方数', '約数', '倍数', '外接する', '内接する', '接する', '交わる', '根', '原始根', '位の極', '(?:除去可能|真性)特異点', '極', 'をもつ', 'をとる', '成り立つ',
 ]
-const GLUE = ['で', 'に', 'の', 'と', 'を', 'は', 'において', 'における', '上', '全体', '範囲', '点', '値', '、', 'から', 'への', 'な', 'に関して', '曲線', '関数', '行列', '集合', '群', '体', '微分方程式', '方程式', '円', '直線', 'ベクトル']
+const GLUE = ['複素平面', 'で', 'に', 'の', 'と', 'を', 'は', 'において', 'における', '上', '全体', '範囲', '点', '値', '、', 'から', 'への', 'な', 'に関して', '曲線', '関数', '行列', '集合', '群', '体', '微分方程式', '方程式', '円', '直線', 'ベクトル']
 const SAID = new RegExp(`^(?:${X}|${[...KNOWN, ...GLUE].join('|')})+$`)
 
 /** 述語を、言葉と式の並びの LaTeX に */
@@ -1536,6 +1649,13 @@ const side = (t: string) => (/^[\w√π²³ⁿ]*$/.test(t) ? t : `(${t})`)
 /** 計算エンジンに渡す文の印（`core/src/worded.rs`） */
 export const WORDED = '@worded'
 
+/** `@worded…` の行の、今までの変換の文（無ければ、葉の文）。ほかの行は、そのまま。上の行とのつながりを見るのに使う */
+export function withoutWords(text: string): string {
+  if (!text.startsWith(WORDED)) return text
+  const old = /^@worded⟪([^⟪⟫]*)⟫/.exec(text)?.[1] ?? ''
+  return old !== '' ? old : [...text.matchAll(/L⟪[^␟]*␟([^␟]*)␟/g)].map((m) => m[1]).join('∧')
+}
+
 /** 木を、計算エンジンの読む文に。葉は「閉じる文字 ␟ 文 ␟ 見せる文」 */
 function tree(q: Reader, f: F, convert: (latex: string) => string): string | null {
   const node = (k: string, v: F[]) => gather(k, v.map((x) => tree(q, x, convert)))
@@ -1548,8 +1668,14 @@ function tree(q: Reader, f: F, convert: (latex: string) => string): string | nul
       return node('T', f.of)
     case 'enough':
       return node('X', f.of)
+    case 'known':
+      // 逆の逆（M は、文字に全部値があるときだけの否定）
+      return gather('N', [gather('M', [leaf(q, f.of, false, convert)])])
     case 'closed':
-      return leaves(q, f.of, true, convert)
+      // 「f は x=0 で微分可能でない」は、部分の答えから
+      if (f.label === '' && !free(f.of).length && (f.of.k === 'and' || (f.of.k === 'not' && f.of.of.k !== 'm'))) return tree(q, f.of, convert)
+      // 文字を動かして読むのは、必要条件・同値・逆の文だけ（「『A は正則』は成り立たない」の A は、上の行の A）
+      return leaves(q, f.of, f.label !== '', convert)
     case 'not':
       // 否定だけの言葉の文は、「〜である」の答えを逆にする
       if (hasClosed(f.of) || f.of.k === 'say' || (f.of.k === 'and' && free(f.of).length === 0)) return node('N', [f.of])
@@ -1762,19 +1888,23 @@ export function wordedText(latex: string, convert: (latex: string) => string): s
   const q = new Reader(got.math)
   const f = got.ja ? q.claim(unlabelled(denials(got.s))) : english(q, got.s)
   if (f === null) return null
+  // 文をつなぐ言葉のある行
+  const linked = /だが|であり|(?<=ない|する)が|かつ|または/.test(got.s)
   // 「m,n は奇数」「p,q は異なる素数」は、下の行の条件。文字の残る、つないでいない文は、主張でない
-  if (!q.env.made && !q.env.conds.length && !q.env.always.length && open(f) && free(f).length) return null
+  if (!q.env.made && !q.env.conds.length && !q.env.always.length && open(f) && free(f).some((v) => !linked || !/^[A-Z]$/.test(v))) return null
   // `y=x^2\text{ if }x>0`・「x>0 のとき f(x)=x^2」は、範囲の付いた図・定義
   if (f.k === 'imp' && f.b.k === 'm' && drawn(f.b.tex, f.a)) return null
   // 述語 1 つの文は、今までの読み方で真偽が決まれば、そのまま
-  const alone = single(f) && !q.env.made && !q.env.defs.length && !q.env.conds.length && !q.env.always.length
+  const alone = single(f) && !linked && !q.env.made && !q.env.defs.length && !q.env.conds.length && !q.env.always.length
   // 「\\text{…}」で書いた「A は対称行列」は、計算エンジンがそのまま読む。種類の言葉の付いた文・「である」で終わる文・群や体の否定・言葉をそのまま打った行だけを直す
-  if (alone && (free(f).length || !(q.labelled || (f.k === 'not' && /[群体環域]/.test(latex)) || (f.k === 'say' && /(?:である|です)\s*\}?[\s.。]*$/.test(latex)) || !/\\(?:text|textrm|textnormal|mbox|mathrm)(?![A-Za-z])/.test(latex)))) return null
+  inside = true
+  const old = before(latex, convert)
+  inside = false
+  if (alone && (free(f).length || !(q.labelled || !got.ja || (f.k === 'm' && JA.test(old)) || (f.k === 'not' && /[群体環域]/.test(latex)) || (f.k === 'say' && /(?:である|です)\s*\}?[\s.。]*$/.test(latex)) || !/\\(?:text|textrm|textnormal|mbox|mathrm)(?![A-Za-z])/.test(latex)))) return null
   inside = true
   try {
     const t = tree(q, f, convert)
     if (t === null) return null
-    const old = before(latex, convert)
     const defs = q.env.defs.map((d) => convert(d).replace(/\s+/g, ' ').trim())
     return `${WORDED}⟪${old}⟫⟪${defs.join('␟')}⟫${alone ? `P⟪${t}⟫` : t}`
   } catch {
@@ -1843,7 +1973,7 @@ function premise(q: Reader, s: string, given: F[]): boolean {
 }
 
 function said_in_english(q: Reader, text: string): F | null {
-  const s = text.trim().replace(/^,\s*|\s*,$/g, '').replace(/^(?:we have|it holds that|then) /, '')
+  const s = text.trim().replace(/^,\s*|\s*,$/g, '').replace(/^the (?:number|function|set|matrix|group|ring|integer) /, '').replace(/^(?:we have|it holds that|then) /, '')
   if (s === '' || ++q.steps > 4000) return null
   const go = (t: string) => said_in_english(q, t)
   const type = (w: string) => ENGLISH_TYPES.find(([r]) => r.test(w.trim()))?.[1]
@@ -1877,6 +2007,8 @@ function said_in_english(q: Reader, text: string): F | null {
     if (b && of) return q.quantified('all', b, null, of)
   }
   if ((r = new RegExp(`^(.+?) for (?:all|any|every|each) (.*?) ?(${X})$`).exec(s))) {
+    // 「there exists n such that n>x for every x」は、かかり方が 2 通りに読める
+    if (/there (?:exists?|is|are)/.test(r[1])) return null
     const noun = type(r[2])
     const b = noun === undefined ? null : q.bind(noun, r[3])
     const of = b && open(go(r[1]))
@@ -1939,6 +2071,7 @@ function said_in_english(q: Reader, text: string): F | null {
     if ((k = re(`(?:divisible by|a multiple of) (${X})`).exec(word))) return `${k[1]}の倍数`
     if ((k = re(`a divisor of (${X})`).exec(word))) return `${k[1]}の約数`
     if ((k = re(`(?:coprime|relatively prime)`).exec(word))) return '互いに素'
+    if ((k = re(`(.+) at (${X})`).exec(word)) && of(k[1]) && /^\s*(?:[a-z]|-?\d+)\s*$/.test(q.at(k[2]))) return `${q.put(`x=${q.at(k[2])}`)}で${of(k[1])}`
     if ((k = re(`(.+) (?:at|on|in) (${X})`).exec(word)) && of(k[1])) return `${k[2]}で${of(k[1])}`
     return of(word) ?? null
   })()

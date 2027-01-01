@@ -1,6 +1,7 @@
 // 教科書の文のままの主張（wordedClaims.ts）が、正しい向き・否定・範囲の記号の文になるか。分からない言葉が残る行は直さないか
 import { latexToSetText } from './latex.ts'
-import { WORDED, wordedText } from './wordedClaims.ts'
+import { premiseRowsFor } from './views/premiseRows.ts'
+import { WORDED, withoutWords, wordedText } from './wordedClaims.ts'
 
 let bad = 0
 /** 葉の「閉じる文字」と文だけの、短い形 */
@@ -24,7 +25,7 @@ same(t`x^2=x\text{ となるのは }x=1\text{ のときに限る}`, 'W⟪[!x∈�
 same(t`x=1\text{ only if }x^2=1`, '[x∈ℝ: x=1⇒x^(2)=1]')
 // 否定の掛かる所
 same(t`21\text{ は素数でなく、奇数である}`, 'A⟪[isprime(21)=0][mod(21,2)=1]⟫')
-same(t`x^2=1\text{ ならば }x=1\text{ とは限らない}`, 'N⟪[!x∈ℝ: x^(2)=1⇒x=1]⟫')
+same(t`x^2=1\text{ ならば }x=1\text{ とは限らない}`, 'N⟪[x∈ℝ: x^(2)=1⇒x=1]⟫')
 same(t`\text{命題「}x>1\text{ ならば }x^2>1\text{」の逆は偽である}`, 'N⟪[!x∈ℝ: x^(2)>1⇒x>1]⟫')
 same(t`[0,1)\text{ は開集合でも閉集合でもない}`, 'A⟪N⟪[[0,1)は開集合]⟫N⟪[[0,1)は閉集合]⟫⟫')
 // 述語に、左の主語と場所を補う
@@ -66,6 +67,21 @@ if (!row.startsWith(`${WORDED}⟪`) || !row.includes('7 は素数だが')) {
   bad++
   console.error(`✗ 入口: ${row}`)
 }
+
+// 言葉の条件の行が、下の行に渡る（「A は対称行列である」も「A は対称行列」も同じ）
+for (const given of [t`A\text{ は正定値である}`, t`A\text{ は正定値}`]) {
+  const rows = [latexToSetText(given), latexToSetText(t`\det A>0`)]
+  if (premiseRowsFor(rows, 1, new Set()).join() !== '0') {
+    bad++
+    console.error(`✗ 条件の行が渡らない: ${rows.join(' ; ')}`)
+  }
+}
+if (withoutWords('x=1') !== 'x=1' || withoutWords(row) !== '7 は素数だが isprime (9)=0') {
+  bad++
+  console.error(`✗ 今までの文: ${withoutWords(row)}`)
+}
+// 「there exists … for every …」は、かかり方が 2 通り
+same(t`\text{There exists an integer }n\text{ such that }n>x\text{ for every real number }x`, 'なし')
 
 if (bad > 0) throw new Error(`${bad} 個が違う`)
 console.log('wordedClaims: ok')

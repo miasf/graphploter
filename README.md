@@ -1561,6 +1561,7 @@ graphploter/
 │       ├── special/      特殊関数（ガンマ・ゼータ・ベッセル・超幾何・楕円など）
 │       ├── expand.rs     数学の記法（関数の定義など）を今までの式に直す（展開の段）
 │       ├── property_words.rs 性質を言葉で書いた行（「A は対称行列」「v₁, v₂ は一次独立」）を定義の式に直す（言葉の表は property_words/）
+│       ├── worded.rs   教科書の文のままの主張の真偽を、文の部分ごとの答えから決める（文の形は web/src/lib/wordedClaims.ts）
 │       ├── discrete/     差分・時間尺度・q 解析・分数階の微積分（短い記号を定義の式に直す）
 │       ├── equation.rs   式の種類（陽関数・陰関数）の判定
 │       ├── mesh.rs       曲面のメッシュを作る（陽関数: 格子 / 陰関数: Surface Nets 法）
@@ -8141,6 +8142,7 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\forall m,n\in\mathbb N,\ \int_{-\pi}^{\pi}\sin mx\cos nx\,dx=0$ | 奇関数の対称な区間の積分は 0。多項式 × $\sin$・$\cos$ の積は、番号・端が文字でも正確に開く（$\cos k\pi=(-1)^k$）。$\int_{-1}^1\frac{dx}x$ のように値の無い点がある積分には使わない |
 | $\int_{-1}^{1}(\sin x^3+10^{-13})\,dx=0$ | 偽。数値でしか求まらない積分・極限・無限和は、差が $10^{-9}$ より小さくても「真」と言わず「数値では決められません」（小数を書いた行も同じ） |
 | 「任意の実数 $x$ に対して $x^2\ge0$」・「$x^2=2$ を満たす有理数 $x$ は存在しない」・「$x>1$ ならば $x^2>1$」・「for all … there exists … such that …」 | 言葉で書いた文は、記号（$\forall$・$\exists$・$\nexists$・$\Rightarrow$・$\iff$）の文と同じ読み。`\text{…}` に入れても、そのまま打ってもよい。読むのは決まった言葉だけ（`web/src/lib/quantifierWords.ts`） |
+| 「$f(x)=\lvert x\rvert$ は $x=0$ で連続だが微分可能でない」・「$x^2=1$ は $x=1$ であるための必要条件だが十分条件でない」・「$n$ が奇数ならば $n^2$ は奇数」・「$x^2=1$ ならば $x=1$ とは限らない」・「Let $n$ be an integer. If …, then …」 | 教科書の文のままの主張。文を部分に分け、部分ごとに今までの判定に渡して、真偽を組み合わせる（答えに部分ごとの真偽が出る）。値の決まっていない文字は「どの値でも」。分からない言葉が 1 つでも残れば「『…』の部分が読めません」と断る（`web/src/lib/wordedClaims.ts`・`core/src/worded.rs`。成績と決めたことは `docs/worded-claims.md`） |
 | $\forall\varepsilon>0\ \exists\delta>0\ (\lvert x\rvert<\delta\Rightarrow\lvert x^2\rvert<\varepsilon)$・$\forall\varepsilon>0\ \exists N\in\mathbb N\ (n\ge N\Rightarrow\frac1n<\varepsilon)$ | $\forall$ で始まり $\exists$ で終わる列の後の $A\Rightarrow B$ で、$A$ にある決めていない $x$・$n$ には $\forall$ が省かれていると読む（注に書く）。$a$・$x_0$ のような点の文字には補わない（`judge/implied.rs`） |
 | $\forall x\ (x+a)^2=x^2+2ax+a^2$・$\forall r>0\ \frac d{dr}\frac kr=-\frac k{r^2}$・$\forall x>0,y>0\ \log_a(xy)=\log_ax+\log_ay$ | 決めていない定数の文字に「どの値でも」を補う（Σ の端・$e$ でない底の肩の $n,k,m$ などは自然数）。$\frac b{2a}$・$\log_ax$ のある式では、値のある定数だけを動かす。等式は公式として真偽と反例を言い、不等式や ∃ の文 $\forall x\ x^2+a\ge0$・$\exists x\in\mathbb R\ x^2=a$ は、成り立つ値と成り立たない値の両方があれば「a の値によります」と両方の例を書く。大文字どうしの積・決めていない関数のある文と、座標の残る不等式（図になる）には使わない（`core/src/judge/constants.rs`） |
 | $m=\frac{a+b}2$ の下の $\forall a,b\in\mathbb R\ m-a=b-m$・$\bar x=\frac{x_1+x_2+x_3}3$ の下の $\forall x_1,x_2,x_3\ (x_1-\bar x)+(x_2-\bar x)+(x_3-\bar x)=0$ | 文字の残る式で決めた名前は、右辺に開いて読む。∀ の無い $m-a=b-m$ も同じ（`core/src/textbook/letter_rows.rs`） |
