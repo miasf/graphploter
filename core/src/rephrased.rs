@@ -131,7 +131,7 @@ impl Claim {
     fn text(&self) -> String {
         let space = if self.head.is_empty() { "" } else { " " };
         // 画面の変換は、積分の式の後ろに空白を置く。`@int(x,0,1)(y)=2` と詰めると、y(…)=2 の行と読む段がある
-        let gap = if self.left.starts_with("@int") { " " } else { "" };
+        let gap = if self.left.starts_with("@int(") { " " } else { "" };
         format!("{}{space}{}{gap}{}{}", self.head, self.left, self.sign, self.right)
     }
 
@@ -340,6 +340,10 @@ fn backward(c: &Claim, src: &str) -> bool {
     if bare_name(&c.left) && mentions(&c.right, &c.left) && others().filter_map(|l| l.split_once('(')).any(|(head, _)| bare_name(head) && squeezed.starts_with(&format!("{}(", head.trim()))) {
         return true;
     }
+    // (1,2) は、共通部分・和集合・定義域との等式なら区間
+    if c.left.starts_with(['(', '[']) && ["@bigcap(", "@bigcup(", "{dom}", "{ran}", "Im(x↦", "@interior", "@cl("].iter().any(|w| squeezed.starts_with(w)) {
+        return true;
+    }
     // ほかの「名前だけの右辺」（4=M_12・1/2=h_12・ℤ=A）は、左に置くと定義の行になる
     // （「仮定 ⇒ 0=n」の結論は、定義にならない）
     if c.head.is_empty() && head_like(&c.right) {
@@ -348,10 +352,6 @@ fn backward(c: &Claim, src: &str) -> bool {
     // 不定積分 @int(x)(…)
     let family = |t: &str| t.trim_start().strip_prefix("@int(").and_then(|r| r.split_once(')')).is_some_and(|(v, _)| !v.contains(','));
     if family(&c.right) && !c.left.contains("@int(") && !head_like(&c.left) {
-        return true;
-    }
-    // (1,2) は、共通部分・和集合・定義域との等式なら区間
-    if c.left.starts_with(['(', '[']) && ["@bigcap(", "@bigcup(", "{dom}", "{ran}", "Im(x↦", "@interior", "@cl("].iter().any(|w| squeezed.starts_with(w)) {
         return true;
     }
     // f(a)=lim f(x)
@@ -797,76 +797,85 @@ mod tests {
 
     #[test]
     fn what_other_steps_would_misread() {
+        // 組み立てに時間がかかるので、違うものを全部出してから落ちる
+        let bad = std::cell::RefCell::new(Vec::new());
+        macro_rules! same {
+            ($a:expr, $b:expr $(, $($m:tt)*)?) => {{ let (a, b) = (&$a, &$b); if *a != *b { bad.borrow_mut().push(format!("{}: {a:?} ≠ {b:?}", stringify!($a))); } }};
+        }
+        macro_rules! holds {
+            ($a:expr) => { if !$a { bad.borrow_mut().push(stringify!($a).to_string()); } };
+        }
         let of = |src: &str, row: &str| open(src, row).map(|o| o.1);
         let some = |t: &str| Some(t.to_string());
-        assert_eq!(of("", "(⦃1,2⦄)=(@bigcap(k; k∈ℕ) [0,k])"), some("⦃1,2⦄=@bigcap(k; k∈ℕ) [0,k]"));
-        assert_eq!(of("", "((((2)/(5))))=(-1)"), some("(((2)/(5)))=-1"));
-        assert_eq!(of("", "(((2)/(5)))=-1"), None);
-        assert_eq!(of("", "-(((3)/(7)))=(((7)/(3)))"), None);
-        assert_eq!(of("", "((((6)/(7))))=((((2)/(7)))(((3)/(7))))"), some("(((6)/(7)))=(((2)/(7)))(((3)/(7)))"));
-        assert_eq!(of("", "((((2)/(5))))-(-1)=0"), some("(((2)/(5)))=-1"));
-        assert_eq!(of("", "(A∩B)=((1,2))"), some("A∩B=(1,2)"));
-        assert_eq!(of("", "((A∩B))=(((1,2)))"), some("A∩B=(1,2)"));
-        assert_eq!(of("", "((((5)/(7))))=((((7)/(5))))"), some("(((5)/(7)))=(((7)/(5)))"));
-        assert_eq!(of("", "((((p)/(q)))(((q)/(p))))=((-1)^(k))"), some("(((p)/(q)))(((q)/(p)))=(-1)^(k)"));
-        assert_eq!(of("y(t)=sin t", "f(t)=y''+y"), some("y''+y=f(t)"));
-        assert_eq!(of("y(t)=sin t\nf(t)=y+y''", "f(t)=y+y''"), some("y+y''=f(t)"));
-        assert_eq!(of("", "a+b=3⇒ 0=n"), some("a+b=3⇒ n=0"));
-        assert_eq!(of("", "v=Q(R(v))"), some("Q(R(v))=v"));
-        assert_eq!(of("", "f(x)=g'(x)"), None);
-        assert_eq!(of("", "(6)=(2)"), None);
-        assert_eq!(of("", "(@int(x,0,1)(y))=(2)"), some("@int(x,0,1)(y) =2"));
-        assert_eq!(of("", "(((a)/(b)))-(((c)/(d)))=0"), some("((a)/(b))=((c)/(d))"));
-        assert_eq!(of("", "(x^(2)+1)=(x+1)"), None);
-        assert_eq!(of("", "@det (2A)-2 @det A=0"), some("@det (2A)=2 @det A"));
-        assert_eq!(of("a,b∈G", "(ab)^(2)-a^(2)b^(2)=0"), some("(ab)^(2)=a^(2)b^(2)"));
-        assert_eq!(of("a,b∈G", "(((ab)^(2))-(a^(2)b^(2)))=(0)"), some("(ab)^(2)=a^(2)b^(2)"));
-        assert_eq!(of("", "(K)=(0)"), some("K=0"));
-        assert_eq!(of("", "(L_21)=(2)"), some("L_21=2"));
-        assert_eq!(of("a_(n+1)=2a_(n)", "(2^(n))=(a_(n))"), some("a_(n)=2^(n)"));
-        assert_eq!(of("ABC=E", "E=BCA"), some("BCA=E"));
-        assert_eq!(of("", "x^(2)-4=0"), None);
-        assert_eq!(of("", "F(x)+C=@int(x)(f(x))"), some("@int(x)(f(x)) =F(x)+C"));
-        assert_eq!(of("", "I=@int(x,0,1)(x)"), None);
-        assert_eq!(of("a_(n+1)=2a_(n)", "2^(n)=a_(n)"), some("a_(n)=2^(n)"));
-        assert_eq!(of("S(a)=(0,a_1,…)", "a=S(a)"), some("S(a)=a"));
-        assert_eq!(of("", "a=a^(2)"), None);
-        assert_eq!(of("", "5=p(4)"), some("p(4)=5"));
-        assert_eq!(of("f(x)=x^(2)", "2x=f'(x)"), some("f'(x)=2x"));
-        assert_eq!(of("", "2x=f'(x)"), None);
-        assert_eq!(of("f(x)=2^(x)", "@logbase(2) x=f^(-1)(x)"), some("f^(-1)(x)=@logbase(2) x"));
-        assert_eq!(of("", "((1)/(2))=E[X]"), some("E[X]=((1)/(2))"));
-        assert_eq!(of("", "3x=@diff(x) (x^(2))+x"), some("@diff(x) (x^(2))+x=3x"));
-        assert_eq!(of("", "2=1+1"), None);
-        assert_eq!(of("", "r=@rank ⟦I_(r),O;O,O⟧"), some("@rank ⟦I_(r),O;O,O⟧=r"));
-        assert_eq!(of("A=⟦1,2;3,4⟧", "d=@det A"), None);
-        assert_eq!(of("R=ℤ/16ℤ", "(3)+(7)=(1) in R"), None);
-        assert_eq!(of("U=(-1,0)∪(0,1)", "(-1,1)=U"), None);
-        assert_eq!(of("f(x)=e^(x)", "f'(x)=f(x)"), None);
-        assert_eq!(of("s=(1 2 3)", "e=s^(3)"), some("s^(3)=e"));
-        assert_eq!(of("s=3", "e=s^(3)"), None);
-        assert_eq!(of("H_(n)(x)=(x+1)^(n)", "(x+1)^(2)=H_2(x)"), some("H_2(x)=(x+1)^(2)"));
-        assert_eq!(of("S_(n)=@sum(k,1,n) a_(k)", "2+a=S_(n)"), None);
-        assert_eq!(of("", "0=f''(x)+f(x)"), some("f''(x)+f(x)=0"));
-        assert_eq!(of("E=⦃x∣x∈((0,1])⦄", "E=@interior E"), some("@interior E=E"));
-        assert_eq!(of("", "(1,∞)={dom} (t↦ ln t)"), some("{dom} (t↦ ln t)=(1,∞)"));
-        assert_eq!(of("N=ℕ", "N=(ℤ∩[0,∞))"), None);
-        assert_eq!(of("R(c)=(0,c_1,…)", "c=R(L(c))"), some("R(L(c))=c"));
-        assert_eq!(of("", "ℤ=@gauss(0)∪@gauss(1)"), some("@gauss(0)∪@gauss(1)=ℤ"));
-        assert_eq!(of("", "ℕ=ℤ"), None);
-        assert_eq!(of("", "(C(p))=(C(1-p))"), some("C(p)=C(1-p)"));
-        assert_eq!(of("M=⟦A,O;O,I⟧", "(M)=(⟦1,2;3,4⟧)"), some("M=⟦1,2;3,4⟧"));
-        assert_eq!(of("", "(a)=(b)"), None);
-        assert_eq!(of("A,B∈M_(n)(ℝ)", "I=AB-BA"), some("AB-BA=I"));
-        assert_eq!(of("", "I=2A"), None);
+        same!(of("", "(⦃1,2⦄)=(@bigcap(k; k∈ℕ) [0,k])"), some("⦃1,2⦄=@bigcap(k; k∈ℕ) [0,k]"));
+        same!(of("", "((((2)/(5))))=(-1)"), some("(((2)/(5)))=-1"));
+        same!(of("", "(((2)/(5)))=-1"), None);
+        same!(of("", "-(((3)/(7)))=(((7)/(3)))"), None);
+        same!(of("", "((((6)/(7))))=((((2)/(7)))(((3)/(7))))"), some("(((6)/(7)))=(((2)/(7)))(((3)/(7)))"));
+        same!(of("", "((((2)/(5))))-(-1)=0"), some("(((2)/(5)))=-1"));
+        same!(of("", "(A∩B)=((1,2))"), some("A∩B=(1,2)"));
+        same!(of("", "((A∩B))=(((1,2)))"), some("A∩B=(1,2)"));
+        same!(of("", "((((5)/(7))))=((((7)/(5))))"), some("(((5)/(7)))=(((7)/(5)))"));
+        same!(of("", "((((p)/(q)))(((q)/(p))))=((-1)^(k))"), some("(((p)/(q)))(((q)/(p)))=(-1)^(k)"));
+        same!(of("y(t)=sin t", "f(t)=y''+y"), some("y''+y=f(t)"));
+        same!(of("y(t)=sin t\nf(t)=y+y''", "f(t)=y+y''"), some("y+y''=f(t)"));
+        same!(of("", "a+b=3⇒ 0=n"), some("a+b=3⇒ n=0"));
+        same!(of("", "v=Q(R(v))"), some("Q(R(v))=v"));
+        same!(of("", "f(x)=g'(x)"), None);
+        same!(of("", "(6)=(2)"), None);
+        same!(of("", "(@int(x,0,1)(y))=(2)"), some("@int(x,0,1)(y) =2"));
+        same!(of("", "(((a)/(b)))-(((c)/(d)))=0"), some("((a)/(b))=((c)/(d))"));
+        same!(of("", "(x^(2)+1)=(x+1)"), None);
+        same!(of("", "@det (2A)-2 @det A=0"), some("@det (2A)=2 @det A"));
+        same!(of("a,b∈G", "(ab)^(2)-a^(2)b^(2)=0"), some("(ab)^(2)=a^(2)b^(2)"));
+        same!(of("a,b∈G", "(((ab)^(2))-(a^(2)b^(2)))=(0)"), some("(ab)^(2)=a^(2)b^(2)"));
+        same!(of("", "(K)=(0)"), some("K=0"));
+        same!(of("", "(L_21)=(2)"), some("L_21=2"));
+        same!(of("a_(n+1)=2a_(n)", "(2^(n))=(a_(n))"), some("a_(n)=2^(n)"));
+        same!(of("ABC=E", "E=BCA"), some("BCA=E"));
+        same!(of("", "x^(2)-4=0"), None);
+        same!(of("", "F(x)+C=@int(x)(f(x))"), some("@int(x)(f(x)) =F(x)+C"));
+        same!(of("", "I=@int(x,0,1)(x)"), None);
+        same!(of("a_(n+1)=2a_(n)", "2^(n)=a_(n)"), some("a_(n)=2^(n)"));
+        same!(of("S(a)=(0,a_1,…)", "a=S(a)"), some("S(a)=a"));
+        same!(of("", "a=a^(2)"), None);
+        same!(of("", "5=p(4)"), some("p(4)=5"));
+        same!(of("f(x)=x^(2)", "2x=f'(x)"), some("f'(x)=2x"));
+        same!(of("", "2x=f'(x)"), None);
+        same!(of("f(x)=2^(x)", "@logbase(2) x=f^(-1)(x)"), some("f^(-1)(x)=@logbase(2) x"));
+        same!(of("", "((1)/(2))=E[X]"), some("E[X]=((1)/(2))"));
+        same!(of("", "3x=@diff(x) (x^(2))+x"), some("@diff(x) (x^(2))+x=3x"));
+        same!(of("", "2=1+1"), None);
+        same!(of("", "r=@rank ⟦I_(r),O;O,O⟧"), some("@rank ⟦I_(r),O;O,O⟧=r"));
+        same!(of("A=⟦1,2;3,4⟧", "d=@det A"), None);
+        same!(of("R=ℤ/16ℤ", "(3)+(7)=(1) in R"), None);
+        same!(of("U=(-1,0)∪(0,1)", "(-1,1)=U"), None);
+        same!(of("f(x)=e^(x)", "f'(x)=f(x)"), None);
+        same!(of("s=(1 2 3)", "e=s^(3)"), some("s^(3)=e"));
+        same!(of("s=3", "e=s^(3)"), None);
+        same!(of("H_(n)(x)=(x+1)^(n)", "(x+1)^(2)=H_2(x)"), some("H_2(x)=(x+1)^(2)"));
+        same!(of("S_(n)=@sum(k,1,n) a_(k)", "2+a=S_(n)"), None);
+        same!(of("", "0=f''(x)+f(x)"), some("f''(x)+f(x)=0"));
+        same!(of("E=⦃x∣x∈((0,1])⦄", "E=@interior E"), some("@interior E=E"));
+        same!(of("", "(1,∞)={dom} (t↦ ln t)"), some("{dom} (t↦ ln t)=(1,∞)"));
+        same!(of("N=ℕ", "N=(ℤ∩[0,∞))"), None);
+        same!(of("R(c)=(0,c_1,…)", "c=R(L(c))"), some("R(L(c))=c"));
+        same!(of("", "ℤ=@gauss(0)∪@gauss(1)"), some("@gauss(0)∪@gauss(1)=ℤ"));
+        same!(of("", "ℕ=ℤ"), None);
+        same!(of("", "(C(p))=(C(1-p))"), some("C(p)=C(1-p)"));
+        same!(of("M=⟦A,O;O,I⟧", "(M)=(⟦1,2;3,4⟧)"), some("M=⟦1,2;3,4⟧"));
+        same!(of("", "(a)=(b)"), None);
+        same!(of("A,B∈M_(n)(ℝ)", "I=AB-BA"), some("AB-BA=I"));
+        same!(of("", "I=2A"), None);
         // 定義の行
         for (src, row) in [("f(x,y)=xy", "g(x,y)=@diff(x) f"), ("K_(n)=⟦1⟧", "a_(n)=@det K_(n)"), ("x_(n+1)=y_(n)", "y_(n+1)=x_(n)"), ("", "B(x)=@int(x)(x)"), ("A=(⦃1,2⦄)", "ℤ=A"), ("O(x)=x^(2)", "@toward(x,0)sin x=O(x)"), ("R=ℤ/2ℤ", "R⊨x-y=0"), ("", "e^(2)=s"), ("", "4=M_12"), ("", "((1)/(2))=h_(1,2)"), ("f(t)=t^(2)", "Df(3)=f(1)"), ("f(x,y)=xy", "a^(2)=f(x,y)"), ("", "{Sing} (f)=((0,0))"), ("P(x,y)=x", "K(P,Q)(x,y)=@diff(x) Q")] {
-            assert_eq!(of(src, row), None, "{row}");
+            same!(of(src, row), None, "{row}");
         }
-        assert!(rewritten("@lim(x,a) f(x)=f(a)").is_empty() && of("", "f(a)=@lim(x,a) f(x)") == some("@lim(x,a) f(x)=f(a)"));
-        assert!(rewritten("∂M=∅").is_empty() && of("", "∅=∂M") == some("∂M=∅"));
-        assert!(rewritten("a_(n+1)=a_(n)+d").is_empty() && rewritten("f_(X)(x)=2x").is_empty());
-        assert_eq!(open("P=2A\nA=(1,2)\nP=(3,6)", "P=(3,6)").unwrap().0, "P=2A\nA=(1,2)");
+        holds!(rewritten("@lim(x,a) f(x)=f(a)").is_empty() && of("", "f(a)=@lim(x,a) f(x)") == some("@lim(x,a) f(x)=f(a)"));
+        holds!(rewritten("∂M=∅").is_empty() && of("", "∅=∂M") == some("∂M=∅"));
+        holds!(rewritten("a_(n+1)=a_(n)+d").is_empty() && rewritten("f_(X)(x)=2x").is_empty());
+        same!(open("P=2A\nA=(1,2)\nP=(3,6)", "P=(3,6)").unwrap().0, "P=2A\nA=(1,2)");
+        assert!(bad.borrow().is_empty(), "{}", bad.borrow().join("\n"));
     }
 
     #[test]

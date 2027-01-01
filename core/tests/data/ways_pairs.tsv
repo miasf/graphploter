@@ -95,6 +95,8 @@
 真	A @falling(u,n) =u_(n+1) ; B @falling(u,1) =0, B @falling(u,n) =u_(n-1),n>=2 ; v=A(B(v))
 真	B_1=(0,3) ; B_2=(1,5) ; ((@bigcap(k; 1<=k<=2) B_(k)))=(((1,3)))
 偽	⦃a,b⦄=⦃a,c⦄⇒ (b)≠(c)
+真	(3,∞)={dom} (t↦ ln (t-3))
+偽	(2,∞)={dom} (t↦ ln (t-3))
 # core/scripts/rows/ways.mjs が見つけた行（真偽が逆になっていた行は全部、読めなかった行は書き換えごとに選んで）
 真	((1)/(a))F(ax+b)+C=@int(x)(f(ax+b))
 真	(@int(x)(f(ax+b)))=(((1)/(a))F(ax+b)+C)
