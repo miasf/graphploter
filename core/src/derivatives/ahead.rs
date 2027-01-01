@@ -106,6 +106,27 @@ pub(crate) fn note(row: &str, notes: Vec<String>) {
     TOLD.with(|t| t.borrow_mut().push((row.trim().into(), notes, Vec::new())));
 }
 
+/// 「決められません」の答えか。Some(true) は、読めない条件があるとき
+fn undecided(new: &str) -> Option<bool> {
+    let a = super::answered(new)?;
+    a.kind.starts_with("真か偽か、この方法では決められません").then(|| a.kind.contains("条件として読めないもの"))
+}
+
+/// 「決められません」の代わりに使える答えか: 真か偽（`blind` なら真だけ）
+fn surer(new: &str, blind: bool) -> bool {
+    super::answered(new).is_some_and(|a| a.kind.contains("（真）") || !blind && a.kind.contains("（偽）"))
+}
+
+/// 調べるとき（`GP_STEPS=1` の、確かめ用の組み立て）だけ、どの段が答えたかを出す
+#[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+fn trace(at: usize, row: &str, new: &str) {
+    if std::env::var_os("GP_STEPS").is_some() {
+        eprintln!("段 {at}: {row} → {}", super::answered(new).map_or_else(|| new.to_string(), |a| a.kind));
+    }
+}
+#[cfg(not(all(debug_assertions, not(target_arch = "wasm32"))))]
+fn trace(_: usize, _: &str, _: &str) {}
+
 /// 自作の関数を決める行 `f(n)=…`・`g(a,b)=…` か（$\varphi(p)=p-1$ のような、決まった名前の行は違う）
 fn function_head(row: &str) -> bool {
     let Some((head, body)) = row.split_once('=') else { return false };
@@ -191,6 +212,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
+            trace(1000, &row, &new);
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
             rows[k] = new.trim().into();
@@ -201,17 +223,39 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
         let defines = function_head(&row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
+        // 「決められません」は控えにして、後の段に続きを聞く
+        let mut spare: Option<(String, Vec<String>, Vec<String>)> = None;
         for (at, step) in BEFORE.iter().chain(CLAIMS.iter().filter(|_| !defines)).chain(STEPS).chain(LATER).enumerate() {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
-            let Some(new) = crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut notes))? else { continue };
+            let new = match crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut notes)) {
+                Err(e) if spare.is_none() => return Err(e),
+                new => new.ok().flatten(),
+            };
+            let Some(new) = new else { continue };
+            trace(at, &row, &new);
             if [DISTRIBUTIONS, SPECIAL].contains(&at) && crate::textbook::letter_rows::aside(|| kept(&new, LATER, &row, &sheet)) {
                 continue;
             }
             let names = super::reached(super::USED.take(), &sheet);
+            match (undecided(&new), &spare) {
+                (Some(_), None) => {
+                    spare = Some((new, notes, names));
+                    continue;
+                }
+                (Some(_), _) => continue,
+                // 読めない条件があると言った段の後では、条件を使わなくても成り立つ「真」だけ
+                (None, Some((held, ..))) if !surer(&new, undecided(held) == Some(true)) => continue,
+                _ => {}
+            }
+            spare = None;
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
             rows[k] = new;
             break;
+        }
+        if let Some((new, notes, names)) = spare {
+            TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
+            rows[k] = new;
         }
     }
     Ok(None)

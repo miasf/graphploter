@@ -738,7 +738,9 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     }
     let claims: Vec<String> = claims.iter().map(|c| fractions(&material(c, flow)?, &mut slots)).collect::<Option<_>>()?;
     // 全微分 df=f_xdx+f_ydy の d は、数の文字ではない
-    if claims.iter().any(|c| total(c)) && !lines.iter().any(|l| definition(l).is_some_and(|d| d.0 == "d")) && !sheet.params.contains_key("d") {
+    // $y'=-cy+dxy$ の行があれば、d は数の文字
+    let number = lines.iter().any(|l| (l.contains('\'') || l.contains("@diff(")) && total(l));
+    if !number && claims.iter().any(|c| total(c)) && !lines.iter().any(|l| definition(l).is_some_and(|d| d.0 == "d")) && !sheet.params.contains_key("d") {
         return None;
     }
 

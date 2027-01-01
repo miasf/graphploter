@@ -52,9 +52,11 @@ fn excluded_values_are_not_exceptions() {
     // ℕ₀ は 0 を含む
     let from_zero = kind(&["n∈ℕ₀", "@int(x,0,2 pi)(sin ^(2)nx) = pi"]);
     assert!(from_zero.contains("（偽）"), "{from_zero}");
-    // m≠n だけでは、m = −n が残る
+    // m≠n だけの行は、教科書のとおり自然数と読み、そう読んだことを書く。整数なら m = −n が残る
     let apart = kind(&["m≠n", "@int(x,0,2 pi)(sin mx sin nx) =0"]);
-    assert!(apart.contains("（偽）") && !apart.contains("m = n（"), "{apart}");
+    assert!(apart.contains("（真）") && apart.contains("違う自然数"), "{apart}");
+    let integers = kind(&["m,n∈ℤ", "m≠n", "@int(x,0,2 pi)(sin mx sin nx) =0"]);
+    assert!(!integers.contains("（真）") && !integers.contains("m = n（"), "{integers}");
 }
 
 /// 条件を満たす値が無いときは、何でも真と言わない

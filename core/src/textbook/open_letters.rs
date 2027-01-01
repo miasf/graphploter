@@ -255,7 +255,12 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     };
     if let Some(Ok(kind)) = look(&full, false) {
         let truth = kind.starts_with("成り立つ（真）");
-        if truth || kind.starts_with("成り立たない（偽）") && free {
+        // 定義でない行 $0\le r<d$ が同じ文字を使っていれば、その条件を見ていない反例は言わない
+        let tied = others.iter().any(|l| {
+            let defines = crate::parser::definition_head(l).is_some() || l.split_once('=').is_some_and(|(a, _)| name_of(a).is_some());
+            !defines && Scan::new(l).is_some_and(|s| s.names().iter().any(|n| open.contains(n)))
+        });
+        if truth || kind.starts_with("成り立たない（偽）") && free && !tied {
             notes.push(note());
             return done(kind);
         }

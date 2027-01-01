@@ -37,6 +37,8 @@ struct Condition {
 
 thread_local! {
     static GIVEN: RefCell<Vec<Condition>> = const { RefCell::new(Vec::new()) };
+    /// 等式の行 $\omega^3=1$ に出る文字。この段は等式を条件にしないので、この文字に数を入れた反例は言わない
+    static EQUAL: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn letter(n: &str) -> bool {
@@ -113,6 +115,13 @@ pub(crate) fn note(src: &str, own: &str) {
     let own = own.trim();
     let found = src.lines().map(str::trim).take_while(|l| *l != own).filter_map(conditions).flatten().collect();
     GIVEN.with(|g| *g.borrow_mut() = found);
+    let tied = src.lines().map(str::trim).take_while(|l| *l != own).filter(|l| l.contains('=') && crate::generic::left_name(l).is_none() && crate::parser::definition_head(l).is_none() && !l.contains(['⇒', '⇔', '⦃', '⟦'])).filter_map(Scan::new).flat_map(|s| s.names()).collect();
+    EQUAL.with(|g| *g.borrow_mut() = tied);
+}
+
+/// 等式の行に出る文字があるか
+fn tied(free: &[String]) -> bool {
+    EQUAL.with(|g| g.borrow().iter().any(|n| free.contains(n)))
 }
 
 fn holds(c: &Condition, at: &Params) -> Option<bool> {
@@ -149,7 +158,7 @@ pub(crate) fn allows(at: &Params) -> bool {
 
 /// これらの文字に、上の行の条件があるか
 pub(crate) fn about(free: &[String]) -> bool {
-    GIVEN.with(|g| g.borrow().iter().any(|c| c.names.iter().any(|n| free.contains(n))))
+    !tied(free) && GIVEN.with(|g| g.borrow().iter().any(|c| c.names.iter().any(|n| free.contains(n))))
 }
 
 /// 上の行で整数と決めた文字か

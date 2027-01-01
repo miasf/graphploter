@@ -728,9 +728,9 @@
 ―	\cos A=\cos B;;\sin A=\sin B
 偽	a\sin B=b\sin A;;a=b
 偽	S=\frac12ab\sin C;;S=\frac12bc\sin A
-偽	a^2=b^2;;a=b
+―	a^2=b^2;;a=b
 真	a^2=b^2;;a>0;;b>0;;a=b
-偽	a^2=b^2+c^2;;a=b+c
+―	a^2=b^2+c^2;;a=b+c
 偽	\dim U=\dim V;;U=V
 偽	\dim U=\dim V;;\dim(U\cap V)=\dim U
 真	\dim(U+V)=\dim U;;\dim(U\cap V)=\dim V

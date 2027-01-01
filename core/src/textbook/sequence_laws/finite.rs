@@ -303,6 +303,7 @@ fn signed(t: &str) -> Option<String> {
     let t: String = t.chars().filter(|c| !c.is_whitespace()).collect();
     let head = [">=0", ">0", "≥0"].iter().find_map(|w| t.strip_suffix(w))?;
     let (name, rest) = head.split_once("_(")?;
+    let name = name.strip_prefix('{').and_then(|n| n.strip_suffix('}')).unwrap_or(name);
     (name.chars().count() == 1 && matches!(rest, "k)" | "n)" | "i)" | "j)")).then(|| name.to_string())
 }
 
@@ -359,7 +360,9 @@ pub(super) fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<
             (n.as_str(), if positive.contains(n) { row.map(f64::abs) } else { row })
         }).collect()
     };
-    for k in 0..ROWS.len().pow(names.len() as u32) {
+    // 符号のほかの条件 $\sum_i\lambda_i=1$ のある数列は、ここで入れる数が条件に合わないので、反例を言わない
+    let tied = sheet.lines.iter().filter(|l| l.trim() != own).any(|l| names.iter().any(|n| l.contains(&format!("{n}_(")) || l.contains(&format!("{{{n}}}_("))) && !split(l, |c| c == ',').iter().all(|p| signed(p).is_some()));
+    for k in 0..if tied { 0 } else { ROWS.len().pow(names.len() as u32) } {
         let rows = rows(k);
         for n in 1..=LONG {
             let at = At { rows: &rows, n };

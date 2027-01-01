@@ -419,6 +419,10 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
         }
     }
     let mut letters = free(&f);
+    // 積分・極限の主張の、番号の文字の範囲は、letter_conditions.rs
+    if row.contains("@int(") || row.contains("@lim(") {
+        return None;
+    }
     // 座標・決めた名前のある行は、ほかの道
     // （letter_rows::has_row は、この段ではまだ前に読んだ行の記録なので使わない）
     let function = |n: &str| sheet.lines.iter().any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('(') && l.contains('=')));

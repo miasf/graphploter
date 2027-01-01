@@ -926,37 +926,50 @@ fn closed(page: &mut Page, at: &Expr, r: &Expr, open: &[String]) -> Option<Verdi
     (held == Some(true) && !(rounded && direct)).then_some(Verdict::True)
 }
 
-/// 漸化式を 1 回入れた等式: いちばん先の項を右辺で、ほかの項を文字で
+/// いちばん小さい番号 $n+$`low` から `order` 個の項だけが残るまで、漸化式を入れる。残った項は文字
+fn lowered(e: &Expr, rule: &Rule, v: &str, low: i64, order: i64) -> Option<Expr> {
+    replaced(e, &rule.name, &|a| {
+        let (_, d) = line_in(a, v).filter(|(c, _)| *c == Rat::ONE)?;
+        let at = small(&d)?;
+        if at < low + order {
+            return Some(Expr::Var(HELD.get(usize::try_from(at - low).ok()?)?.to_string()));
+        }
+        let next = put(&rule.body, &rule.var, &bin(BinOp::Add, Expr::Var(v.into()), num(at)));
+        lowered(&next, rule, v, low, order)
+    })
+}
+
+/// 残った項の文字
+const HELD: [&str; 4] = ["u", "v", "s", "q"];
+
+/// 漸化式を入れた等式: 先の項を右辺で、残った項を文字で
 fn once(page: &Page, l: &Expr, r: &Expr, all: &[Expr]) -> Option<String> {
     let rule = page.rule;
     let mut vars = Vec::new();
     all.iter().for_each(|a| a.collect_vars(&mut vars));
     let [v] = vars.as_slice() else { return None };
     let places: Vec<i64> = all.iter().map(|a| line_in(a, v).filter(|(c, _)| *c == Rat::ONE).and_then(|(_, d)| small(&d))).collect::<Option<_>>()?;
-    let top = *places.iter().max()?;
-    (places.iter().any(|p| *p < top)).then_some(())?;
-    let next = put(&rule.body, &rule.var, &bin(BinOp::Add, Expr::Var(v.clone()), num(top)));
-    // 残った項 $x_{n+j}$ の文字
-    let held = |a: &Expr| -> Option<Expr> {
-        let (_, d) = line_in(a, v).filter(|(c, _)| *c == Rat::ONE)?;
-        Some(Expr::Var(["u", "v", "s", "q"].get(usize::try_from(top - 1 - small(&d)?).ok()?)?.to_string()))
-    };
+    let (top, low) = (*places.iter().max()?, *places.iter().min()?);
+    let order = calls(&rule.body, &rule.name).iter().map(|a| if let Some(Step::Back(j)) = step(a, &rule.var) { Some(j) } else { None }).collect::<Option<Vec<_>>>()?.into_iter().max()?;
+    (top >= low + order && top - low <= 8).then_some(())?;
     let free: Vec<String> = { let mut f = Vec::new(); l.collect_vars(&mut f); r.collect_vars(&mut f); rule.body.collect_vars(&mut f); f };
-    if free.iter().any(|f| matches!(f.as_str(), "u" | "v" | "s" | "q") && f != v) {
+    if free.iter().any(|f| HELD.contains(&f.as_str()) && f != v) {
         return None;
     }
-    let side = |e: &Expr| -> Option<Expr> {
-        let e = replaced(e, &rule.name, &|a| {
-            let (_, d) = line_in(a, v)?;
-            if small(&d)? == top { replaced(&next, &rule.name, &held) } else { held(a) }
-        })?;
-        Some(e)
-    };
+    let side = |e: &Expr| lowered(e, rule, v, low, order);
     let (p, q) = (side(l)?, side(r)?);
     let name = crate::expand::screen_name(&rule.name);
     let kind = match compared(&p, &q, page.sheet)? {
         Verdict::True => format!("成り立つ（真）。漸化式を入れると、両辺が決まるどの {name}_{} でも同じ式です", crate::expand::screen_name(v)),
-        Verdict::False(why) => format!("成り立たない（偽）。漸化式を入れた反例: {}", why.replace("u = ", &format!("{name}_{} = ", crate::expand::screen_name(v)))),
+        Verdict::False(why) => format!("成り立たない（偽）。漸化式を入れた反例: {}", HELD.iter().enumerate().fold(why, |w, (k, h)| {
+            let at = low + k as i64;
+            let index = match at {
+                0 => crate::expand::screen_name(v),
+                at if at > 0 => format!("({} + {at})", crate::expand::screen_name(v)),
+                at => format!("({} − {})", crate::expand::screen_name(v), -at),
+            };
+            w.split('、').map(|p| p.strip_prefix(&format!("{h} = ")).map_or_else(|| p.to_string(), |r| format!("{name}_{index} = {r}"))).collect::<Vec<_>>().join("、")
+        })),
     };
     Some(answer(Answer { kind, latex: String::new() }))
 }
