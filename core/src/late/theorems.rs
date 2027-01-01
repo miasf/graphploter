@@ -5,7 +5,7 @@
 //! | $J(0)$・$J''(0)$（$J$ はべき級数で決めた関数） | $x^0$ の項 |
 //! | $K''(0)$（$K(t)=\ln\int_0^\infty e^{tx}e^{-x}dx$） | 積分を $t$ の式に直してから微分 |
 //! | $\sum_{k\ge1}\frac{\mu(k)}{k^s}$・$\frac{\varphi(k)}{k^s}$・$\frac{\lvert\mu(k)\rvert}{k^s}$ | $\frac1{\zeta(s)}$・$\frac{\zeta(s-1)}{\zeta(s)}$・$\frac{\zeta(s)}{\zeta(2s)}$ |
-//! | $\int_a^\infty g(\lfloor x\rfloor)\,dx$（$a$ は整数） | $\sum_{n\ge a}g(n)$ |
+//! | $\int_a^\infty g(\lfloor x\rfloor)\,dx$・$\int_a^\infty g(\lceil x\rceil)\,dx$（$a$ は整数） | $\sum_{n\ge a}g(n)$・$\sum_{n\ge a+1}g(n)$ |
 //! | $\sup_{x\in\mathbb R}\lvert c\sin(ax+b)\rvert$（$a\ne0$、$c$ は $x$ によらない） | $\lvert c\rvert$ |
 //! | $\int_0^1x^{cx}dx$ | $\sum_{n\ge1}\frac{(-c)^{n-1}}{n^n}$ |
 //! | $\frac1\pi\int_0^\pi\cos(x\sin t)\,dt$ | $J_0(x)$（ベッセルの積分。[`super::figures`] も使う） |
@@ -25,7 +25,7 @@ const RULES: &[(Rule, &str)] = &[
     (center, "べき級数で決めた関数の、中心での値（x⁰ の項）を使いました"),
     (moments, "積分を、文字の式に直してから微分しました"),
     (arithmetic, "ディリクレ級数の公式（ζ(s) の比）を使いました"),
-    (floors, "⌊x⌋ は整数と次の整数の間で一定なので、積分を和に直しました"),
+    (floors, "⌊x⌋・⌈x⌉ は整数と次の整数の間で一定なので、積分を和に直しました"),
     (amplitude, "sin・cos の絶対値の、実数全体での上限は 1 なので、振幅に直しました"),
     (dream, "xˣ = e^(x ln x) を級数に展開して、項ごとに積分した式（Σ 1/nⁿ の形）に直しました"),
     (bessel, "ベッセルの積分 Jₙ(x) = (1/π)∫₀^π cos(nt − x sin t) dt を使いました"),
@@ -193,8 +193,14 @@ fn floors(e: &Expr, _: &Params) -> Option<Expr> {
     if op != "int" || to.is_some_and(|t| t <= from) {
         return None;
     }
-    let open = body.rewrite(&|x| matches!(x, Expr::Call(Func::Floor, v) if matches!(v.as_slice(), [Expr::Var(n)] if n == var)).then(|| Expr::Var("n".into())));
-    // ⌊x⌋ のほかに x があれば、区間の中で一定でない
+    // n ≤ x < n+1 では ⌊x⌋ = n、端を除いて ⌈x⌉ = n+1
+    let own = |v: &[Expr]| matches!(v, [Expr::Var(n)] if n == var);
+    let open = body.rewrite(&|x| match x {
+        Expr::Call(Func::Floor, v) if own(v) => Some(Expr::Var("n".into())),
+        Expr::Call(Func::Ceil, v) if own(v) => Some(crate::diff::add(Expr::Var("n".into()), num(1.0))),
+        _ => None,
+    });
+    // ⌊x⌋・⌈x⌉ のほかに x があれば、区間の中で一定でない
     if open.uses_var(var) || !open.uses_var("n") || body.uses_var("n") {
         return None;
     }
@@ -202,6 +208,18 @@ fn floors(e: &Expr, _: &Params) -> Option<Expr> {
 }
 
 fn amplitude(e: &Expr, _: &Params) -> Option<Expr> {
+    // 番号 n ≥ 1 を動く和の中の sup |c(n) sin nx|。n = 0 から始まる和の初めの項は 0 なので、直さない
+    if let Expr::Binder { op, var, args, body } = e {
+        if op == "sum" && args.len() == 2 && integer(&args[0]).is_some_and(|n| n >= 1) {
+            let new = body.rewrite(&|x| wave_bound(x, Some(var)));
+            return (new != **body).then(|| Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(new) });
+        }
+    }
+    wave_bound(e, None)
+}
+
+/// $\sup_{x\in\mathbb R}\lvert c\sin(ax+b)\rvert$。`index` は、1 以上の番号の文字
+fn wave_bound(e: &Expr, index: Option<&String>) -> Option<Expr> {
     let Expr::Binder { op, var, args, body } = e else { return None };
     if !matches!(op.as_str(), "sup" | "max") || args.len() < 2 || args[0].infinity_sign() != Some(-1) || args[1].infinity_sign() != Some(1) {
         return None;
@@ -226,11 +244,11 @@ fn amplitude(e: &Expr, _: &Params) -> Option<Expr> {
     }
     let (wave, size) = split(v.first()?, var)?;
     let wave = wave?;
-    // 中身が x の 1 次式で、係数が 0 でない: 傾きは番号（1 から）か、0 でない数
+    // 中身が x の 1 次式で、係数が 0 でない: 傾きは 1 以上の番号か、0 でない数
     let slope = crate::diff::diff(&wave, var).ok()?;
     let sure = match &slope {
         Expr::Num(v) => *v != 0.0,
-        Expr::Var(_) => true,
+        Expr::Var(v) => Some(v) == index,
         _ => false,
     };
     (sure && !slope.uses_var(var)).then(|| call(Func::Abs, size))

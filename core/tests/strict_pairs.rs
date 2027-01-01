@@ -4,19 +4,24 @@
 //! - `data/strict_left.tsv`: 残っていた行そのもの。4 列目に理由を書いた行は、真偽を答えないと決めた行
 //!
 //! `.txt` は、表の行を画面の変換に通したもの（web の `strictRows.test.ts` が、今の変換と同じかを見る）
-#[path = "common/sets.rs"]
-mod sets;
+#![allow(dead_code)]
 
-use sets::Sets;
+#[path = "../examples/row_table.rs"]
+mod row_table;
 
-/// 表の行 1 つの答え（`;` 区切り。最後が調べる行）。a=3 のように数を決めた行はスライダー（画面と同じ）
+/// 表の行 1 つの答え（最後が調べる行）。読み方は、表を全部流す道具と同じ: 一覧に自分の行も入れ、a=3 のように数を決めた行はスライダー
 fn read(rows: &[&str]) -> String {
     let (last, above) = rows.split_last().unwrap();
-    let ctx = above.iter().fold(Sets::new().set("line=true"), |s, r| match r.split_once('=').and_then(|(n, v)| Some((n, number(v)?))) {
-        Some((n, v)) if n.trim().chars().all(|c| c.is_alphanumeric() || "_{}".contains(c)) => s.slider(&n.trim().replace(['_', '{', '}'], ""), v),
-        _ => s.def(r),
-    });
-    format!("{:?}", ctx.read(last))
+    let mut all: Vec<String> = above
+        .iter()
+        .map(|r| match r.split_once('=').and_then(|(n, v)| Some((n.trim(), number(v)?))) {
+            Some((n, v)) if n.chars().all(|c| c.is_alphanumeric() || "_{}".contains(c)) => format!("${}={v}", n.replace(['_', '{', '}'], "")),
+            _ => r.to_string(),
+        })
+        .collect();
+    all.push(last.to_string());
+    let [end, kind, ..] = row_table::answer("line all view=10 値", &all.join(" ; "));
+    if end == "答えた" { kind } else { format!("{end}: {kind}") }
 }
 
 /// 答えの文が言い切っている真偽（図の行は注の文から）
@@ -40,6 +45,7 @@ fn check(table: &str, converted: &str, want: fn(&[&str]) -> Option<String>) {
     std::thread::scope(|s| {
         for _ in 0..std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 8)) {
             // 名前の表はスレッドごと。大きさは common/sets.rs の check_table と同じ
+            // （行ごとに新しいスレッドにはしない。前の行の記録が残っても答えが変わらないことも見る）
             let work = || {
                 while let Some((w, row)) = { let k = next.fetch_add(1, Ordering::SeqCst); table.get(k).zip(rows.get(k)) } {
                     let Some(want) = want(w) else { continue };
@@ -88,16 +94,33 @@ fn the_other_reading_is_told() {
     let k = read(&["@forall(g∈(0,∞)) @int(x,-∞,∞)(((1)/(pi (g^(2)+x^(2))))) =1"]);
     assert!(k.contains("（偽）") && !k.contains("素数"), "{k}");
     // ふつうの読みで真の行には、何も足さない
-    for rows in [vec!["pi (3)=3 pi"], vec!["@mixed(1,1,2)=((3)/(2))"], vec!["A=⦃1,2⦄", "B=⦃1⦄", "A-B=⦃0,1⦄"]] {
+    for rows in [vec!["pi (3)=3 pi"], vec!["@mixed(1,1,2)=((3)/(2))"], vec!["A=(⦃1,2⦄)", "B=(⦃1⦄)", "A-B=⦃0,1⦄"]] {
         let k = read(&rows);
         assert!(k.contains("（真）") && !k.contains("読みました（"), "{k}");
     }
 }
 
+/// 描いた後の種類の文（画面に出るもの）。式のまま計算できる恒等式は、描く道が答えるので、注を重ねない
+#[test]
+fn identities_are_told_once_when_drawn() {
+    let drawn = |src: &str| {
+        graph_core::mesh::set_fixed_timing(true);
+        graph_core::definitions("");
+        let tau = std::f64::consts::TAU;
+        graph_core::plot(src, &[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], 40, 20, "t,u,v", &[0.0, tau, 0.0, tau, 0.0, tau], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0).ok().unwrap().kind()
+    };
+    for row in ["sin ^(2)x+ cos ^(2)x=1", "@sum(i,0,2) @prodset(j; j≠i) ((x-j)/(i-j))=1", "x^(3)+1=(x+1)(x^(2)-x+1)"] {
+        let k = drawn(row);
+        assert_eq!(k.matches("恒等式").count(), 1, "{row}: {k}");
+    }
+    assert!(drawn("sin ^(2)x+ cos ^(2)x=2").contains("（偽）"));
+    assert!(drawn("x^(3)+1=(x+1)(x^(2)+x+1)").contains("恒等式としては偽: x = 1 で 左 − 右 = −4"));
+}
+
 /// 文字を求める方程式・曲線の式には、真とも偽とも言わない
 #[test]
 fn equations_to_solve_are_left_alone() {
-    for row in ["x^(2)=x+1", "x^(2)+y^(2)=1", "(x^(2)+y^(2))^(2)=x^(2)-y^(2)", "sin x= cos x", "(x-1)(x-2)=0", "e^(x)=x+2", "x^(2)-y^(2)=1", "@int(t,0,x)(sin t) =1"] {
+    for row in ["x^(2)=x+1", "x^(2)+y^(2)=1", "(x^(2)+y^(2))^(2)=x^(2)-y^(2)", "sin x= cos x", "(x-1)(x-2)=0", "e^(x)=x+2", "x^(2)-y^(2)=1", "@int(t,0,x)(sin t) =1", "sin nx= cos nx", "sin (n+1)x= sin nx", "a sin x+b=b cos x+a"] {
         let k = read(&[row]);
         assert!(!k.contains("（真") && !k.contains("（偽") && !k.contains("としては偽"), "{row}: {k}");
     }
@@ -124,6 +147,15 @@ fn a_cut_off_series_is_no_counterexample() {
     // 係数を比べられない形でも、正しい文を偽と言わない
     let k = read(&[j, "@forall(x) J(x)<=1"]);
     assert!(!k.contains("（偽）"), "{k}");
+}
+
+/// n = 0 から始まる和の sup |sin nx| は、初めの項が 0。1 から始まる和と同じ値にしない
+#[test]
+fn the_first_term_of_a_sum_of_suprema() {
+    let k = read(&["@sum(n,0,∞) @sup(x∈ℝ) abs(((sin nx)/(2^(n))))=2"]);
+    assert!(!k.contains("（真）"), "{k}");
+    let k = read(&["@sum(n,1,∞) @sup(x∈ℝ) abs(((sin nx)/(2^(n))))=1"]);
+    assert!(k.contains("（真）"), "{k}");
 }
 
 /// 上の行で決めた関数が、微分方程式の解かを、図の注に書く（名前・変数によらない）

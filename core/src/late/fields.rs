@@ -141,7 +141,8 @@ pub(super) fn along(ask: &Ask) -> Option<Found> {
         }))
     });
     let truth = crate::belongs::holds(&f, ask.params).or_else(|| crate::judge::known(&f, ask.params).map(|k| k.0))?;
-    Some(Found { truth, why: format!("曲線 {name}({t}) に沿う積分と読みました（x・y に {name}({t}) の成分を入れました）") })
+    let name = crate::expand::screen_name(name);
+    Some(Found { truth, why: format!("曲線 {name}({t}) に沿う積分と読みました（座標に {name}({t}) の成分を入れました）") })
 }
 
 /// 第一基本量の注
@@ -174,7 +175,7 @@ pub(super) fn fundamental(source: &str, params: &crate::eval::Params) -> Option<
     let told = format!("曲面 {own} の第一基本量 {} = {own}_{u}·{own}_{v} と読むと", name.trim());
     let ask = Ask { source, formula: None, params };
     match zero(&sub(value, right), &ask, args) {
-        Zero::Always(false) => Some(format!("{told}、成り立つ（真）")),
+        Zero::Always(_) => Some(format!("{told}、成り立つ（真）")),
         Zero::Never(at, _) => Some(format!("{told}、成り立たない（偽）{}", if at.is_empty() { String::new() } else { format!("。反例: {}", vanish::point_text(&at)) })),
         _ => None,
     }

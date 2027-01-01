@@ -62,14 +62,17 @@ fn ranges_over_several_periods() {
     ]);
 }
 
-/// 番号の入った角の公式は、座標 x が入っていても公式の主張。等しいと示せない式は、文字の値を決める案内のまま
+/// 番号の入った角の公式は、座標 x が入っていても公式の主張。文字を求める式は、文字の値を決める案内のまま
 #[test]
 fn identities_with_an_index_and_x() {
     for row in ["sin (n+1)x= sin nx cos x+ cos nx sin x", "cos (n+1)x+ cos (n-1)x=2 cos nx cos x", "(x+a)^(2)=x^(2)+2ax+a^(2)"] {
         let k = kind(row);
         assert!(k.contains("（真）"), "{row}: {k}");
     }
-    for row in ["cos (n+1)x- cos (n-1)x=2 sin nx sin x", "x^(2)+ax=ax+1", "ax+b=0"] {
+    // 符号の違う公式は、両辺に同じ文字のある角の公式なので、反例の値を書いて偽と答える（core/src/late/letters.rs）
+    let k = kind("cos (n+1)x- cos (n-1)x=2 sin nx sin x");
+    assert!(k.contains("（偽）") && k.contains("反例: n = 2"), "{k}");
+    for row in ["x^(2)+ax=ax+1", "ax+b=0", "sin nx=0", "cos mx= cos nx"] {
         assert!(Sheet::new(&[row]).set("line", true).read(0).is_err(), "{row}");
     }
 }

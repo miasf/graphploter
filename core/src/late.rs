@@ -87,6 +87,11 @@ fn lines() -> Vec<String> {
     GIVEN.with(|g| g.borrow().as_ref().map_or_else(Vec::new, |g| g.src.lines().map(String::from).collect()))
 }
 
+/// 読んでいる行より上の行。一覧に自分の行が入っていれば、その手前まで（前の段が文を書き直していても、書いたままの文で見分ける）
+fn above() -> Vec<String> {
+    GIVEN.with(|g| g.borrow().as_ref().map_or_else(Vec::new, |g| g.src.lines().take_while(|l| l.trim() != g.row.trim()).map(String::from).collect()))
+}
+
 /// 書いたままの行
 fn written(source: &str) -> Option<String> {
     GIVEN.with(|g| g.borrow().as_ref().filter(|g| g.read == source).map(|g| g.row.clone()))

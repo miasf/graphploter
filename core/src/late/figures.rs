@@ -2,8 +2,8 @@
 //!
 //! | 行 | 注 |
 //! |---|---|
-//! | $\sin^2x+\cos^2x=1$・$\sum_{i}\prod_{j\ne i}\frac{x-j}{i-j}=1$ | 両辺の決まるどの x でも成り立つ（真。恒等式） |
-//! | $\sin^2x+\cos^2x=2$ | どの x でも成り立たない（偽）: 左 − 右 = −1 |
+//! | $\int_0^xf(t)g(x-t)\,dt=e^x-x-1$・$\frac1\pi\int_0^\pi\cos(x\sin t)\,dt=J_0(x)$（値が近似の積分のある恒等式） | 両辺の決まるどの x でも成り立つ（真。恒等式） |
+//! | $\sin^2x+\cos^2x=1$・$\sin^2x+\cos^2x=2$ | 何も足さない（描く道が「恒等式: 定義される所の全体」・「どの点でも、左辺 − 右辺 = −1」と書く） |
 //! | $x^3+1=(x+1)(x^2+x+1)$（展開の形）・$\operatorname{erf}x=\frac1{\sqrt\pi}\int_0^xe^{-t^2}dt$（両辺に同じ文字のある、積分・特殊関数の等式） | 恒等式としては偽（外れる点） |
 //! | $x^2=x+1$・$x^2+y^2=1$ | 何も書かない（文字を求める方程式・曲線の式） |
 //! | 前の行で決めた $I=\int_0^1x\,dx$ の下の $I=\frac12$ | 前の行の I と同じ値: 成り立つ（真） |
@@ -46,7 +46,7 @@ pub(super) fn note(source: &str, plot: &Plot, kind: &str, already: &[String], pa
 fn again(source: &str, params: &Params) -> Option<String> {
     let (name, right) = source.split_once('=').filter(|(_, r)| !r.contains('='))?;
     let name = name.trim();
-    let first = super::lines().into_iter().take_while(|l| l.trim() != source.trim()).find(|l| l.split_once('=').is_some_and(|(n, _)| n.trim() == name))?;
+    let first = super::above().into_iter().find(|l| l.split_once('=').is_some_and(|(n, _)| n.trim() == name))?;
     let before = first.split_once('=')?.1;
     let names = crate::expand::names();
     let read = |t: &str| crate::parser::parse_with(t.trim(), &names).ok();
@@ -61,7 +61,7 @@ fn again(source: &str, params: &Params) -> Option<String> {
         Some(false) => Some(format!("前の行の {shown} は {} なので、成り立たない（偽）", num_text(value(&a)?))),
         None => {
             let (p, q) = (value(&a)?, value(&b)?);
-            ((p - q).abs() > 1e-4 * (1.0 + p.abs())).then(|| format!("前の行の {shown} は {} なので、成り立たない（偽）", num_text(p)))
+            Some(if (p - q).abs() > 1e-4 * (1.0 + p.abs()) { format!("前の行の {shown} は {} なので、成り立たない（偽）", num_text(p)) } else { format!("前の行の {shown} と数値では同じです（等しいかは確かめていません）") })
         }
     }
 }
@@ -71,7 +71,7 @@ fn mean(source: &str, params: &Params) -> Option<String> {
     let (head, right) = source.split_once('=').filter(|(_, r)| !r.contains('='))?;
     let head = head.trim();
     let letter = head.strip_prefix("conj(")?.strip_suffix(')')?.to_string();
-    let first = super::lines().into_iter().take_while(|l| l.trim() != source.trim()).find(|l| l.split_once('=').is_some_and(|(n, _)| n.trim() == head))?;
+    let first = super::above().into_iter().find(|l| l.split_once('=').is_some_and(|(n, _)| n.trim() == head))?;
     let names = crate::expand::names();
     let read = |t: &str| crate::parser::parse_with(t.trim(), &names).ok();
     let (a, b) = (read(first.split_once('=')?.1)?, read(right)?);
@@ -80,11 +80,11 @@ fn mean(source: &str, params: &Params) -> Option<String> {
     }
     let value = |e: &Expr| crate::expand::expand(e, params).ok().and_then(|e| value_at(&e, &[], params));
     let (p, q) = (value(&a)?, value(&b)?);
-    let told = format!("{letter}̄ を前の行で決めた平均と読むと、値は {}", num_text(p));
+    let told = format!("{letter}̄ を、前の行で決めた数の名前（平均など）と読むと、値は {}", num_text(p));
     if crate::belongs::equal(&a, &b, params) == Some(true) || (p - q).abs() == 0.0 {
         return Some(format!("{told} で、成り立つ（真）。図は、複素共役 {letter}̄ の式の線"));
     }
-    ((p - q).abs() > 1e-9 * (1.0 + p.abs())).then(|| format!("{told} なので、成り立たない（偽）。図は、複素共役 {letter}̄ の式の線"))
+    Some(if (p - q).abs() > 1e-9 * (1.0 + p.abs()) { format!("{told} なので、成り立たない（偽）。図は、複素共役 {letter}̄ の式の線") } else { format!("{told} で、数値では同じです（等しいかは確かめていません）。図は、複素共役 {letter}̄ の式の線") })
 }
 
 /// 1 階の微分方程式と初期値で決まる $f$ の下の、もう 1 つの微分方程式 $f''=-f$
@@ -94,8 +94,8 @@ fn equation_of(source: &str, params: &Params) -> Option<String> {
     // f''(x) の形だけ（f は英字 1 つ）
     let letter = source.char_indices().find(|(k, c)| c.is_ascii_alphabetic() && source[k + 1..].starts_with('\''))?.1.to_string();
     let bare = |t: &str| t.replace(&format!("{letter}''(x)"), "⟪2⟫").replace(&format!("{letter}'(x)"), "⟪1⟫").replace(&format!("{letter}(x)"), "⟪0⟫").replace(&format!("{letter}''"), "⟪2⟫").replace(&format!("{letter}'"), "⟪1⟫");
-    let lines = super::lines();
-    let others: Vec<&String> = lines.iter().take_while(|l| l.trim() != source.trim()).collect();
+    let lines = super::above();
+    let others: Vec<&String> = lines.iter().collect();
     // 上の行の f'(x)=R(x,f)
     let rule = others.iter().find_map(|t| {
         let (h, r) = t.split_once('=')?;
@@ -135,8 +135,8 @@ fn equation_of(source: &str, params: &Params) -> Option<String> {
 fn solved_by(source: &str, params: &Params) -> Option<String> {
     let (l, r) = source.split_once('=').filter(|(_, r)| !r.contains('='))?;
     let letter = source.char_indices().find(|(k, c)| c.is_ascii_alphabetic() && source[k + 1..].starts_with('\''))?.1.to_string();
-    let lines = super::lines();
-    let (t, body) = lines.iter().take_while(|l| l.trim() != source.trim()).find_map(|l| {
+    let lines = super::above();
+    let (t, body) = lines.iter().find_map(|l| {
         let (h, b) = l.split_once('=')?;
         let t = h.trim().strip_prefix(&format!("{letter}("))?.strip_suffix(')')?;
         (t.len() == 1 && t.chars().all(|c| c.is_ascii_alphabetic())).then(|| (t.to_string(), b.to_string()))
@@ -252,9 +252,19 @@ fn identity(source: &str, params: &Params) -> Option<String> {
         e.ok().map(|e| (e, rounded))
     };
     let ((l1, p), (r1, q)) = (open(l)?, open(r)?);
+    // 値が近似の積分のある式か（ベッセルの積分は、上で値に直していても）
+    let rough = p || q || [l, r].iter().any(|e| any(e, &|x| matches!(x, Expr::Binder { op, .. } if op == "int")));
     let parts = |e: Expr| if let Expr::Tuple(v) = e { v } else { vec![e] };
     let (lv, rv) = (parts(l1), parts(r1));
     if lv.len() != rv.len() || lv.iter().chain(&rv).any(|e| matches!(e, Expr::Matrix { .. } | Expr::List(..) | Expr::Tuple(_))) {
+        return None;
+    }
+    // e^x=exp x・x=x のように、同じ式を書いただけの行
+    let plain = |e: &Expr| e.rewrite(&|x| match x {
+        Expr::Call(Func::Exp, v) if v.len() == 1 => Some(crate::diff::pow(Expr::Const(crate::parser::Constant::E), v[0].clone())),
+        _ => None,
+    });
+    if !rough && lv.iter().zip(&rv).all(|(a, b)| plain(a) == plain(b)) {
         return None;
     }
     let gaps: Vec<Expr> = lv.iter().zip(&rv).map(|(a, b)| sub(a.clone(), b.clone())).collect();
@@ -268,18 +278,15 @@ fn identity(source: &str, params: &Params) -> Option<String> {
     let point = if let [v] = all.as_slice() { v.clone() } else { all.join(", ") };
     let small = |v: &f64| v.abs() < 1e-7;
     if values.iter().all(|(_, v)| v.iter().all(small)) {
+        // 式のまま計算できる恒等式には、描く道が「恒等式: 定義される所の全体」と書く（`mesh.rs`）。近似の積分のある式だけを、ここで証明する
+        if !rough {
+            return None;
+        }
         return proved(l, r, &gaps, p || q, &all, params).then(|| format!("両辺の決まるどの {point} でも成り立つ（真。恒等式）"));
     }
-    let rough = p || q;
-    // 差が 0 でない数の等式は、どこでも成り立たない
-    if gaps.len() == 1 && !rough {
-        let v = values[0].1[0];
-        if values.iter().all(|(_, w)| (w[0] - v).abs() < 1e-7) && v.abs() > 1e-6 {
-            let fixed = vanish::expr_with(&gaps[0], params, &[]).ok().filter(|(t, a)| vanish::simple(t, a).is_number());
-            if fixed.is_some() {
-                return Some(format!("どの {point} でも成り立たない（偽）: 左 − 右 = {}", num_text(v)));
-            }
-        }
+    // 差がどこでも同じ数の等式には、描く道が「成り立たない（偽）。どの点でも、左辺 − 右辺 = …」と書く
+    if gaps.len() == 1 && !rough && values.iter().all(|(_, w)| (w[0] - values[0].1[0]).abs() < 1e-7) {
+        return None;
     }
     // 両辺に同じ文字のある、公式の形だけ
     let claim = turned.is_some() || a == b && (gaps.len() > 1 || formula_like(l) || formula_like(r) || expanded(l, r, &all));

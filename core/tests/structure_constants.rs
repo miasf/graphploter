@@ -314,7 +314,7 @@ fn sums_of_powers() {
     says("$s=1", "{powersum} (x^(3)-3sxy^(2))", &["今の値では", "複素数なら 2 個"]);
     refuses("", "{powersum} (x^(2)+y)", &["斉次"]);
     // 恒等式の行は、そう注に書く
-    let noted = |row: &str| all("", row).contains("恒等式");
+    let noted = |row: &str| all("", row).contains("両辺を展開すると同じ式");
     assert!(!noted("6x^(2)y=(x+y)^(3)-(x-y)^(3)+2y^(3)"));
     says("", "@dim {Sym} ^(3)(ℝ^(3))=10", &["真"]);
 }

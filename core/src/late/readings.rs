@@ -103,7 +103,7 @@ fn equation_above(source: &str) -> Option<(String, String, String)> {
     if name.chars().count() != 1 || x.chars().count() != 1 || right.contains(&format!("{name}(")) {
         return None;
     }
-    let found = super::lines().into_iter().take_while(|l| l.trim() != source.trim()).find_map(|l| {
+    let found = super::above().into_iter().find_map(|l| {
         let (h, r) = l.split_once('=')?;
         (tight(h) == head && r.contains("@int(") && r.contains(&format!("{name}("))).then(|| r.to_string())
     })?;

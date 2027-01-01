@@ -223,9 +223,11 @@ fn doubled(e: &Expr) -> Expr {
     e.rewrite(&|x| {
         let Expr::Bin(BinOp::Pow, b, n) = x else { return None };
         let c = integer(b).filter(|c| *c > 1)?;
-        let Expr::Bin(BinOp::Add, m, j) = &**n else { return None };
-        let j = integer(j).filter(|j| (1..=6).contains(j))?;
-        Some(crate::diff::mul(Expr::Num((c as f64).powi(j as i32)), Expr::Bin(BinOp::Pow, b.clone(), m.clone())))
+        let mut names = Vec::new();
+        n.collect_vars(&mut names);
+        let [m] = names.as_slice() else { return None };
+        let (1, j) = crate::judge::index_form(n, m)? else { return None };
+        (1..=6).contains(&j).then(|| crate::diff::mul(Expr::Num((c as f64).powi(j as i32)), Expr::Bin(BinOp::Pow, b.clone(), Box::new(Expr::Var(m.clone())))))
     })
 }
 
@@ -245,7 +247,7 @@ fn telescoped(l: &Expr, r: &Expr, params: &Params) -> Option<Found> {
     let put = |e: &Expr, v: &str, to: &Expr| e.substitute(&|x: &str| (x == v).then(|| to.clone()));
     let next = crate::diff::add(Expr::Var(n.clone()), Expr::Num(1.0));
     let index = crate::diff::add(Expr::Var(n.clone()), Expr::Num((shift + 1) as f64));
-    let (now, later, item) = (r.clone(), doubled(&put(r, &n, &next)), doubled(&put(term, &k, &index)));
+    let (now, later, item) = (doubled(r), doubled(&put(r, &n, &next)), doubled(&put(term, &k, &index)));
     let parts = [now, later, item].map(|e| lettered(&e, "ϖ"));
     let mut names: Vec<String> = Vec::new();
     parts.iter().for_each(|e| e.collect_vars(&mut names));
@@ -354,6 +356,24 @@ pub(super) fn unsaid(ask: &Ask) -> Option<Found> {
     }
     if always_equal(l, r, &a, ask.params) == Zero::Always(false) {
         return Found::yes(format!("{} は、両辺の決まるどの値でもと読みました", a.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・")));
+    }
+    // sin nx = cos nx は、x を求める方程式。偽と言うのは、和の公式と、番号をずらした角のある積和の公式の形だけ
+    let count = |e: &Expr, f: &dyn Fn(&Expr) -> bool| {
+        let n = std::cell::Cell::new(0);
+        let _ = e.rewrite(&|x| {
+            n.set(n.get() + usize::from(f(x)));
+            None
+        });
+        n.get()
+    };
+    let index = |v: &str| matches!(v, "n" | "m" | "k" | "N");
+    let shifted = |e: &Expr| matches!(e, Expr::Call(_, v) if wave(e) && any(&v[0], &|x| matches!(x, Expr::Bin(BinOp::Add | BinOp::Sub, a, b) if matches!(&**a, Expr::Var(v) if index(v)) && integer(b).is_some())));
+    // 座標の入らない角 sin(n+1)
+    let bare = |e: &Expr| matches!(e, Expr::Call(_, v) if wave(e) && { let mut names = Vec::new(); v[0].collect_vars(&mut names); !names.is_empty() && names.iter().all(|n| index(n)) });
+    let both = |f: &dyn Fn(&Expr) -> bool| count(l, f) + count(r, f);
+    let formula = both(&|e| matches!(e, Expr::Binder { .. })) > 0 || both(&shifted) > 0 && (both(&wave) > 2 || both(&bare) > 0);
+    if !formula {
+        return None;
     }
     // 反例: 番号の文字は小さい整数、ほかは 1 の近く
     let gap = sub(l.clone(), r.clone());

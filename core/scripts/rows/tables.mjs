@@ -79,6 +79,7 @@ const TABLES = {
   'qa_random_seeds.tsv': grouped(WIDE),
   'sample_facts.tsv': plain(SETS),
   'step_conflicts.tsv': plain(SHEET),
+  'strict_pairs.tsv': numbered(`${SHEET} 値`, sliders),
   'sample_facts_sets.tsv': plain(SETS),
   // 答え・行（LaTeX）・今の答え・直さない理由。数を決めた行は、画面と同じくスライダーの値にする
   'strict_left.tsv': (c) => [{ want: c[0], latex: c[1], how: `${SHEET} 値`, given: sliders }],
