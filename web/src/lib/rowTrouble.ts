@@ -192,6 +192,7 @@ function missingValue(toks: Token[]): string | null {
   const own = toks.filter((t) => !SPACE.has(t) && t !== '\\left' && t !== '\\right')
   for (let k = 0; k + 1 < own.length; k++) {
     if (!/^(?:[)}\],]|\\[}])$/.test(own[k + 1])) continue
+    if (FUNCTION.test(own[k])) return `${own[k].slice(1)} の中身がまだありません。続きを書いてください`
     if (own[k] === ',') return '「,」の後ろに値がありません。続きを書くか「,」を消してください'
     if (own[k] in NEEDS_RIGHT) return `「${NEEDS_RIGHT[own[k]]}」の後ろに値がありません。続きを書いてください`
     if (own[k] === '(' && own[k + 1] === ')') return '括弧 ( ) の中がまだ空です。式を入れてください'
@@ -239,6 +240,9 @@ export function screenText(text: string): string {
     .replace(/⦃/g, '{').replace(/⦄/g, '}').replace(/∣/g, ' | ')
     .replace(/_\((\w+)\)/g, '_$1')
     .replace(/\{([A-Za-z]{2,}\d*)\}/g, (_, n) => prettyName(n))
+    .replace(/([∀∃])([a-z]{2,})/g, (_, q, n) => q + prettyName(n))
+    .replace(/^ の両側に/, '演算の記号の両側に')
+    .replace(/\\to /g, '→ ').replace(/ ?\\quad ?/g, ' ')
     .replace(/@([a-z]+)/g, '$1')
     .replace(/ {2,}/g, ' ')
 }
@@ -272,6 +276,7 @@ export function rowTrouble(error: string, latex: string, names: string[] = []): 
   if (index) return { text: `番号の付いた ${screenText(index)} が決まっていません。数列なら ${screenText(index)}_n = … の行、ベクトル・行列なら ${screenText(index)} = … の行を足してください`, quiet: false }
   const jacobi = /jacobi(SN|CN|DN) の引数は 2 個です/.exec(error)?.[1]?.toLowerCase()
   if (jacobi) return { text: `${jacobi} はヤコビの楕円関数で、${jacobi}(x, 0.5) のように引数が 2 個要ります${jacobi === 'sn' ? '。正弦なら sin と書いてください' : jacobi === 'cn' ? '。余弦なら cos と書いてください' : ''}`, quiet: false }
+  if (/^変数 'one_/.test(error)) return { text: '指示関数には、\\mathbf{1}_A(x) のように引数を書いてください', quiet: false }
   const op = /^@(\w+) はまだ使えません$/.exec(error)?.[1]
   if (op) return { text: `${op}(…) の、この書き方は読めません。括弧の中の書き方か、使う所を見直してください`, quiet: false }
   return { text: screenText(error), quiet: false }

@@ -82,6 +82,8 @@ check('くっついた命令', rowTrouble(String.raw`\sinx はまだ使えませ
 check('命令', screenText('@lim(x) の中身（3文字目）'), 'lim(x) の中身')
 check('矢印の付いた名前', screenText('{vec_A} は 3 成分です'), 'A\u20d7 は 3 成分です')
 check('集合の括弧', screenText('⦃x∣x<1⦄ は空です'), '{x | x<1} は空です')
+check('∀ の後ろの名前', screenText('∀varepsilon の後に'), '∀ε の後に')
+check('sin の後ろが括弧', rowTrouble('ここに値が必要です（9文字目）', String.raw`\left(1+\cos \right)`).text.startsWith('cos の中身'), true)
 check('番号', screenText('a_(n) の行'), 'a_n の行')
 check('花文字', screenText('集合 cal_T は'), '集合 𝒯 は')
 

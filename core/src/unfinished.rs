@@ -64,18 +64,19 @@ fn applied(rest: &str) -> bool {
     rest.trim_start().starts_with(|c: char| matches!(c, '(' | '_' | '[' | '{' | '⦃' | '⟦') || c.is_alphanumeric())
 }
 
-/// 行の頭の `{名前}(a, b) = …`・`{名前}(a) ⇔ …`: その名前を決める行
-fn defines(source: &str, name: &str) -> bool {
+/// 行の頭の `{名前}(a, b) = …`・`{名前}(a) ⇔ …`: その名前を決める行。引数が、一覧 `src` で決めた行列・集合 A なら、値の等式
+fn defines(src: &str, source: &str, name: &str) -> bool {
     let Some(rest) = source.trim_start().strip_prefix(&format!("{{{name}}}")) else { return false };
     let rest = rest.trim_start();
     let Some(inner) = rest.strip_prefix('(') else { return rest.starts_with(['=', ':', '⇔']) };
     let Some(end) = inner.find(')') else { return false };
     let letters = inner[..end].split(',').all(|a| { let a = a.trim(); a.starts_with(char::is_alphabetic) && (a.chars().count() == 1 || a.contains('_')) || a.starts_with('{') });
-    letters && inner[end + 1..].trim_start().starts_with(['=', ':', '⇔'])
+    let given = |a: &str| a.starts_with(|c: char| c.is_ascii_uppercase()) && src.lines().any(|l| l.trim_start().strip_prefix(a).is_some_and(|r| r.trim_start().starts_with('=')));
+    letters && !inner[..end].split(',').any(|a| given(a.trim())) && inner[end + 1..].trim_start().starts_with(['=', ':', '⇔'])
 }
 
 /// 決めた行の無い、組み込みの名前の打ち間違い
-fn misspelt(source: &str, params: &Params) -> Option<(String, &'static str)> {
+fn misspelt(src: &str, source: &str, params: &Params) -> Option<(String, &'static str)> {
     let mut at = 0;
     while let Some(k) = source[at..].find('{') {
         let from = at + k + 1;
@@ -91,7 +92,7 @@ fn misspelt(source: &str, params: &Params) -> Option<(String, &'static str)> {
             continue;
         }
         let own = params.contains_key(name) || crate::expand::is_defined(name) || crate::expand::names().iter().any(|n| n == name) || crate::expand::seq_def(name).is_some()
-            || crate::expand::relation_names().iter().any(|n| n == name) || crate::views::families::is_family(name) || defines(source, name);
+            || crate::expand::relation_names().iter().any(|n| n == name) || crate::views::families::is_family(name) || defines(src, source, name);
         if !own {
             return Some((name.to_string(), t));
         }
@@ -127,11 +128,15 @@ fn brackets(source: &str) -> Option<String> {
 /// 読む前に断る行なら、そのわけ
 pub(crate) fn refused(source: &str, params: &Params) -> Option<String> {
     let s = source.trim_end();
-    cut_off(s).or_else(|| brackets(s)).or_else(|| misspelt(s, params).map(|(name, near)| unknown(&name, near)))
+    cut_off(s).or_else(|| brackets(s)).or_else(|| misspelt("", s, params).map(|(name, near)| unknown(&name, near)))
 }
 
 /// 等号・不等号・∈ の後ろがまだ無い行
 fn cut_off(s: &str) -> Option<String> {
+    // 空の分子・分母（画面の空の枠）。定義の行は、使うまで中身を読まないので、ここで
+    if s.contains("(()/(") || s.contains(")/())") {
+        return Some("ここに値が必要です（分子か分母が空です）".into());
+    }
     (s.chars().nth(1).is_some() && s.ends_with(['=', '∈', '∉', '≤', '≥', '≠'])).then(|| "式が途中で終わっています".into())
 }
 
@@ -147,7 +152,7 @@ pub(crate) fn refused_among(src: &str, row: &str, params: &Params) -> Option<Str
         return Some(why);
     }
     // 決めた名前は、まだ入れていない行の文から見る
-    let (name, near) = misspelt(s, params)?;
+    let (name, near) = misspelt(src, s, params)?;
     let head = format!("{{{name}}}");
     (!src.lines().any(|l| l.trim_start().starts_with(&head) && l.trim() != s.trim())).then(|| unknown(&name, near))
 }
@@ -156,11 +161,12 @@ pub(crate) fn refused_among(src: &str, row: &str, params: &Params) -> Option<Str
 fn bare_function(src: &str, row: &str) -> Option<String> {
     let tight = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
     let row = tight(row);
-    src.lines().find_map(|l| {
-        let l = tight(l);
+    src.lines().map(tight).filter(|l| *l != row).find_map(|l| {
         let (name, rest) = l.split_once('(')?;
-        let defined = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '{' | '}' | '_')) && rest.split_once(')').is_some_and(|(_, r)| r.starts_with('='));
-        let cut = row.strip_suffix(name)?.ends_with(['+', '-', '−', '·']);
+        let defined = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '{' | '}' | '_')) && rest.split_once('=').is_some_and(|(args, _)| args.ends_with(')'));
+        // n(γ,0)=-n の符号は、項をつなぐ記号でない
+        let before = row.strip_suffix(name)?;
+        let cut = before.ends_with(['+', '-', '−', '·']) && !before[..before.len() - before.chars().next_back()?.len_utf8()].ends_with(['=', '(', ',']);
         (defined && cut && row.contains(&format!("{name}("))).then(|| {
             let n = screen_name(name.trim_matches(['{', '}']));
             format!("{n} は関数です。{n}(x) のように引数を書いてください")

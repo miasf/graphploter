@@ -1008,6 +1008,10 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if free.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z")) && !free.is_empty() {
         return None;
     }
+    // y=Γ((ν+1)/2)… の ν の行を忘れた図・Y=3+2 sn(…) の定義: 片側が、もう片側に無い文字 1 つだけなら、その文字を決める行
+    if [(&l, &r), (&r, &l)].iter().any(|(a, b)| matches!(a, Expr::Var(n) if !letters(b).contains(n))) {
+        return None;
+    }
     // 片側が数だけの ζ(s)=0 は、解を求める方程式
     if !free.is_empty() && [&l, &r].iter().any(|e| letters(e).iter().all(|n| bound(e, n))) && !t.contains("@int(") && !t.contains("@sum(") {
         return None;

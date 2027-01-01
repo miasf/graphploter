@@ -347,10 +347,6 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let given = |l: &&String| l.trim() != t && l.contains("jacobi") && right(l).is_some();
     let named: Vec<(&str, &str)> = sheet.lines.iter().filter(given).filter_map(|l| right(l)).collect();
     let uses_name = named.iter().any(|(n, _)| crate::generic::uses(t, n));
-    // y=sn(x) は公式でなくグラフ（母数の書き忘れか、sin の打ち間違い）。どの y でもの等式と読んで「偽」と言わない
-    if t.split_once('=').is_some_and(|(l, r)| [l, r].iter().any(|s| matches!(s.trim(), "x" | "y" | "z"))) {
-        return Ok(None);
-    }
     if !t.contains('=') || !t.contains("jacobi") && !complete(t) && !uses_name {
         return Ok(None);
     }

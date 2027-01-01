@@ -65,6 +65,15 @@ fn own_names_are_read_even_when_close() {
     answered("$maxx=3 ; {maxx}(2+1)=9", "成り立つ");
 }
 
+/// スライダーの行を忘れたグラフに、特殊関数の値の反例を言わない
+#[test]
+fn a_graph_without_its_slider_is_not_false() {
+    let e = read("y=Gamma(({nu}+x^2+1)/2)");
+    assert!(e.as_ref().ok().is_none_or(|k| !k.contains("偽")), "{e:?}");
+    answered("gamma(a+1)=a gamma(a)", "成り立つ");
+    answered("gamma(a+1)=2a gamma(a)", "成り立たない");
+}
+
 /// 組み込みの名前の 1 字違いを探す順: 終わりの字の重なり・入れ替え・ほかの 1 字
 #[test]
 fn nearest_names() {
@@ -115,6 +124,9 @@ fn rows_still_being_written_have_no_answer() {
     for line in ["u_t=", "y=", "z=", "f(x)=", "x^2+y^2=", "x∈", "x+y≤", "$a=1 ; x^2≥"] {
         refused(line, &["式が途中で終わっています"]);
     }
+    refused("D(f)(x)=(()/(h))", &["値が必要です"]);
+    refused("f(x)=((x+1)/())", &["値が必要です"]);
+    answered("f(x)=((x+1)/(2))", "定義");
     answered("y=x", "y = f(x");
     answered("x^2+y^2=4", "陰関数");
     refused("f(x =x^2", &["閉じ括弧 ')' が必要です"]);
@@ -137,6 +149,9 @@ fn half_open_intervals_are_balanced() {
 fn a_function_without_its_argument() {
     answered("tau (a)=2a ; @forall(u) @forall(v) tau (u+v)=tau (u)+tau (v)", "成り立つ");
     refused("tau (a)=2a ; @forall(u) @forall(v) tau (u+v)=tau (u)+tau ", &["τ"]);
+    // 引数が和の形の定義 τ(a+b√2)=… でも
+    refused("tau (a+b sqrt(2))=a+2b sqrt(2) ; @forall(u) @forall(v) tau (u+v)= tau (u)+ tau", &["τ は関数です"]);
+    answered("{gamma} (t)=e^(it) ; n( {gamma} ,0)=-n", "");
     answered("g(a)=3a ; @forall(u) @forall(v) g(u+v)=g(u)+g(v)+1", "成り立たない");
 }
 
