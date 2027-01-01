@@ -144,7 +144,7 @@ async function pageAct([kind, k, value]) {
   switch (kind) {
     case 'clear':
       check.stop()
-      check.clear()
+      check.blank()
       await wait(20)
       break
     case 'type':

@@ -4102,10 +4102,14 @@
     }
   }
 
-  /** いま定義されているパラメータ（同じ名前が複数あれば上の行を優先） */
-  function currentParams(): Record<string, ParamValue> {
+  /**
+   * いま定義されているパラメータ（同じ名前が複数あれば上の行を優先）。except の行が決めた値は入れない: 値の行 L₂₁ = 2 の頼みに自分の値を
+   * 渡すと、ほかの行（A = LU）が戻って主張に変わるはずの行が、いつまでもスライダーのままになる
+   */
+  function currentParams(except?: PlotItem): Record<string, ParamValue> {
     const out: Record<string, ParamValue> = {}
     for (const it of items) {
+      if (it === except) continue
       // 上の行が決めた名前の 2 行目は、等式として読む行（計算し直す前の値を、上の行の値の代わりに渡さない）
       // 積の行で元と分かった p = a + be（前に数と読んだ値が残っている）も渡さない
       if (it.param && !it.error && !(it.param.name in out) && !repeatedParams.has(it.id) && !productRows.has(it.id)) {
@@ -4116,10 +4120,10 @@
   }
 
   /** 式で書いたままのスライダーの行（`a=\frac{\pi}{3}`。動かすと行は小数に書き直される）。厳密値の道は、小数の値でなくこの式を使う（文書 33 の TI6） */
-  function writtenSliders(): string {
+  function writtenSliders(except?: PlotItem): string {
     const out: string[] = []
     for (const it of items) {
-      if (!it.param || it.error || /=\s*-?[\d.]+\s*$/.test(it.latex)) continue
+      if (it === except || !it.param || it.error || /=\s*-?[\d.]+\s*$/.test(it.latex)) continue
       const text = engineTextOf(it.latex, it.view)
       if (text && !text.includes('\n')) out.push(text)
     }
@@ -4427,6 +4431,10 @@
   function pendingParamName(it: PlotItem): string | undefined {
     return dependentParams.get(it.id) ?? (looksLikeParam(it.latex) ? latexParamName(it.latex) : undefined)
   }
+  /** スライダーの形だが、計算の結果は値でなく主張だった行 λ = 0 → その式。この行を待っても、値は来ない */
+  const claimedRows = new Map<number, string>()
+  /** まだ計算していなくて、計算すると name の値が決まりそうな行か */
+  const awaitsParam = (it: PlotItem, name: string) => !it.param && !it.error && claimedRows.get(it.id) !== it.latex && pendingParamName(it) === name
 
   /**
    * 値の名前を、上の行がもう決めている行 I = 1/6（上に I = ∫…。文書 42 の ST10）: 2 つ目の定義でなく、等式として判定する。
@@ -5005,7 +5013,7 @@
 
   /** 図の依頼に渡す値の組。返事を待っている行を使う図には、その行の値を出したときの元の値を渡す */
   function requestParams(item: PlotItem): Params {
-    const now = currentParams()
+    const now = currentParams(item)
     // そろう組が無い間（重い行が 2 つ並んで、別々に進んでいる）は、直前のそろった組のまま。両方の返事が追いつけば今の値になる
     const out = consistentParams(now, item.usedParams, lateBasis(now)) ?? sentParams.get(item.id) ?? now
     sentParams.set(item.id, out)
@@ -6069,7 +6077,7 @@
     }
     if (region && !ctx) req.region = regionFixed && ndLens && !flat ? screenText(region, ndLens) : region
     // 式で書いたスライダー（文書 33 の TI6）: 文の真偽・所属は、小数の値でなく式から決める
-    const written = writtenSliders()
+    const written = writtenSliders(item)
     if (written) req.written = written
     // 縦の倍率（文書 25 の FV23a）: 矢じり・画像の画素の形だけに効く
     const up = flat && !ctx ? (viewer?.aspectNow() ?? 1) : 1
@@ -6267,7 +6275,7 @@
       // まだ計算の終わっていないパラメータの行（サンプルを足した直後・開き直した直後）の名前が使えないだけなら、誤りを出さずに待つ
       // （その行の計算が終わると paramsChanged で計算し直す。待たないと、一瞬だけ「変数 'c' はここでは使えません」が赤く出る）
       const missing = /変数 '(\w+)' はここでは使えません/.exec(res.error)?.[1]
-      if (missing && items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === missing)) {
+      if (missing && items.some((it) => it !== item && awaitsParam(it, missing))) {
         awaitingParam.add(item.id)
         return
       }
@@ -6304,6 +6312,12 @@
       if (ctx && res.error.startsWith('2D 表示では')) item.kind2d = { latex: inputLatex, kind: '' }
       // 「規則が 1 つに決まりません」の読み方の候補（ボタンの文, 明示の書き方）の組（文書 19 の D6）
       item.ellipsisCandidates = res.candidates?.flatMap((_, k, a) => (k % 2 === 0 ? [[a[k], a[k + 1]] as [string, string]] : []))
+      // 誤りの行が前に使っていた定義は、数えない（開き直した時と同じ）。定義が変われば、誤りの行はいつも計算し直す
+      if (item.usedDefs !== undefined) {
+        item.usedDefs = undefined
+        fractalDefsChanged()
+        relationUsesChanged()
+      }
       // 決めていない名前の全部（BF23）。行は、誤りの文の最初の名前と合うときだけ使う（古い一覧を出さない）
       item.missing = res.missing
       item.scene = undefined
@@ -6408,6 +6422,7 @@
     } else upgradeMissed.add(item.id)
     upgrading.delete(item.id)
 
+    claimedRows.delete(item.id)
     if (res.param) {
       // パラメータの定義（a = 1 など）: グラフは描かず、値を覚えてスライダーを出す
       target.removePlot(item.id)
@@ -6428,7 +6443,7 @@
       for (const it of items.slice(k + 1)) if (it.param?.name === name) schedule(it, 0)
       const prev = item.param
       // 頼んだ後に元の値が動いた: もうそろえてある行は、古い値に戻さない（新しい値の返事が後から来る）
-      const behind = outdated(req.params, currentParams(), res.usedParams)
+      const behind = outdated(req.params, currentParams(item), res.usedParams)
       const late = derivedLate.has(name)
       if (prev?.name === name && behind && !late && derivedBasis.has(name)) {
         res.param.re = prev.re
@@ -6461,6 +6476,11 @@
     }
 
     dropParam(item)
+    // 値になると思って待っていた行に、もう待たないことを知らせる
+    if (pendingParamName(item) !== undefined) {
+      claimedRows.set(item.id, item.latex)
+      for (const id of [...awaitingParam]) retryAwaiting(id)
+    }
     // 範囲で重ねた立体は、内側の境界面（穴など）が外から見えないので、最初は半透明にする
     // 媒介変数が4つ以上の図形も、面が何枚も重なるので同じようにする
     // 不等式の領域の霧は、中身を薄く塗るので不透明のまま
@@ -7475,7 +7495,7 @@
     // 座標系の座標の名前（極座標の r < 2・0 \le \theta \le \pi）は、領域の式なので今までどおり描く
     if (coordOf(item) || mapOf(item) || autoCoordOf(item)) return null
     // まだ計算の終わっていないスライダーの行（サンプル・開き直した直後）を待つ
-    if (missing.some((r) => items.some((it) => it !== item && !it.param && !it.error && pendingParamName(it) === r.name))) return 'wait'
+    if (missing.some((r) => items.some((it) => it !== item && awaitsParam(it, r.name)))) return 'wait'
     // 決めていない名前 1 つの c \in [0, 1] は、「1 つ選ぶ」行（文書 28 の D2。式の下のボタンで、スライダーにもできる）
     const text = /\\in(?![A-Za-z])/.test(item.latex) ? engineTextOf(item.latex, item.view) : null
     if (text?.includes('∈') && viewDefinitionName(text) !== null) return null
@@ -11951,6 +11971,10 @@
         for (const it of [...items]) removeItem(it)
         openSaved(saved)
         startUndo()
+      },
+      /** 何も書いていない初めのグラフに戻す（見方・座標系・設定も） */
+      blank() {
+        if (blankState) this.open(JSON.parse(JSON.stringify(blankState)))
       },
       settleUndo: () => flushUndo(),
       /** 行ごとの答え（計算の結果として画面に出すもの） */
