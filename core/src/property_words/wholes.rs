@@ -497,7 +497,8 @@ fn rings(sheet: &mut Sheet, s: &Said) -> Text {
 
 /// 文の中の、点 $A$・$B$ からできたベクトル $\overrightarrow{AB}$ を $B-A$ に（$\overrightarrow{AB}$ を自分で決めていれば、そちら）
 pub(super) fn joined(sheet: &Sheet, line: &str) -> Option<String> {
-    if !line.contains("{vec_") || !line.contains(['=', '<', '>', '≠', '∥', '⟂']) {
+    // 平行・垂直の文は、formulas.rs が読む
+    if !line.contains("{vec_") || !line.contains(['=', '<', '>', '≠']) || line.contains(['∥', '⟂']) {
         return None;
     }
     let (mut out, mut rest, mut changed) = (String::new(), line, false);
