@@ -223,7 +223,8 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     while let Some(rest) = body.strip_prefix("@forall") {
         let close = matching(rest)?;
         ranged |= rest[..close].contains('∈') && !rest[..close].ends_with("∈ℝ");
-        body = rest[close + 1..].trim_start();
+        // 対応しない括弧 (…⦄ では、次の文字の境目とは限らない
+        body = rest.get(close + 1..)?.trim_start();
     }
     let body = bare(body);
     let arrow = split(body, |c| c == '⇒');

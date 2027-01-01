@@ -49,7 +49,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         let from = k + "{count}".len();
         let open = from + whole[from..].find('(')?;
         let end = open + matching(&whole[open..])?;
-        whole = format!("{} ({}){}", &whole[..from], whole[from..=end].trim(), &whole[end + 1..]);
+        whole = format!("{} ({}){}", &whole[..from], whole.get(from..=end)?.trim(), whole.get(end + 1..)?);
     }
     let t = whole.as_str();
     let (mut out, mut names, mut rest, mut built) = (String::new(), Vec::new(), t, false);
@@ -60,7 +60,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         built |= inside.contains('×') || inside.contains("{cal_P}") || powers && inside.contains('^');
         out += &rest[..at];
         out += &size(inside, &mut names)?;
-        rest = &body[end + 1..];
+        rest = body.get(end + 1..)?;
     }
     out += rest;
     if !built || names.is_empty() || names.iter().any(|n| sheet.params.contains_key(n) || crate::expand::is_defined(n) || crate::views::set_of_sets::name_of(n).is_none() || sheet.others.iter().any(|l| l.trim_start().starts_with(n.as_str()) && l.contains('='))) {
