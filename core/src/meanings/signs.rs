@@ -79,7 +79,7 @@ pub(super) fn overlines(p: &mut Page) {
     let bars: Vec<(usize, usize)> = (0..s.len_tokens()).filter(|&k| s.tok(k) == Some(&Tok::Func(Func::Conj)) && s.tok(k + 1) == Some(&Tok::LParen)).filter_map(|k| Some((k, s.close(k + 1)?))).collect();
     // 「X は位相空間」の下の、集合の文字の上線は閉包
     let sets = |t: &Tok| matches!(t, Tok::Sym('∪' | '∩' | '∖' | '∅' | '⊆' | '⊂' | '⊇' | '⊃'));
-    if !bars.is_empty() && p.above().iter().any(|l| l.contains("位相空間") || l.contains("距離空間")) && s.names().iter().all(|n| capital(n)) && (0..s.len_tokens()).any(|k| s.tok(k).is_some_and(sets)) {
+    if !bars.is_empty() && p.others().any(|l| l.contains("位相空間") || l.contains("距離空間")) && s.names().iter().all(|n| capital(n)) && (0..s.len_tokens()).any(|k| s.tok(k).is_some_and(sets)) {
         let now = replaced(&s, &bars.iter().map(|(a, _)| (*a, a + 1, "{cl}".to_string())).collect::<Vec<_>>());
         p.put(now);
         return;

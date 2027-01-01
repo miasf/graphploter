@@ -143,6 +143,22 @@ fn settled_rows_stay_quiet() {
     }
 }
 
+/// 画面は、関数の等式の行では、自分の行を先に・条件の行を後に渡す。並びが逆でも、宣言の行を使う
+#[test]
+fn declarations_count_in_any_order() {
+    for (row, declared) in [("T(2u+v)=2T(u)+T(v)", "T:V→W は線型写像"), ("phi (ab)= phi (a) phi (b)", "{phi}:G→H は準同型"), ("d(x,z)<=d(x,y)+d(y,z)", "d は距離")] {
+        for rows in [[row, declared], [declared, row]] {
+            let k = rows.iter().position(|r| *r == row).unwrap();
+            let rows = rows.map(String::from);
+            let got = std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
+                let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+                Sheet::new(&rows).set("line", true).read(k).map_or_else(|e| format!("誤り: {e}"), |l| l.kind)
+            }).unwrap().join().unwrap();
+            assert!(got.starts_with("成り立つ（真）"), "{row}: {got}");
+        }
+    }
+}
+
 /// 列ベクトルと決めた名前は、スライダー（値 0 の二項係数）にならない
 #[test]
 fn a_named_column_is_not_a_slider() {

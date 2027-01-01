@@ -55,6 +55,10 @@ Claude Code のクラウドの実行環境（人の見ていない予定の実�
   （行の答えは同じ。1 行の時間は 2〜3 倍）。速さと全体のテストは、最適化を付けた版で見る。流している実行ファイルは上書きできないので、写しを流す
 - 2027-01-01（kc23）: core の結合テストの全部は、CI と同じ分け方で 1 回で流せる: `core/` で `CARGO_PROFILE_FASTTEST_LTO=off bash ../.github/test-part.sh 2 2`
   （組み立て 17 分・流す 13 分。8,511 個）。終わったら `core/tests/zz_group_*.rs` を消す。本体の中のテストは `1 2`
+- 2027-01-02（kc37）: 途中の確かめ用に、最適化なし（`CARGO_PROFILE_FASTTEST_OPT_LEVEL=0`・LTO off・64 単位）の組み立てを `CARGO_TARGET_DIR=target/dbg` に分けて持つと、
+  `core/src` を直した後の `--example row_table` が 2 分〜2 分半（最適化ありの組み立てとテストの結果を消さない）。答えの表の全部（2 万 9 千行）は 4 並べで 13 分、最適化ありなら 5 分
+- 2027-01-02（kc37）: `view_steps::other_ways_to_write_it` は終わらない（`G_1(t)=t`・`G_(k)(s)=G_(k-1)(s)+k` の下の `y=G_4(x)`。`textbook/subscripted_maps.rs` の `opened` が、自分を使う定義を開き続ける。
+  既定の枝 d0014c241 でも同じ）。全体のテストは、その処理だけを止めると終わりまで進む
 
 ## 共通の決まり（実装の担当はここを読む。2026-12-23）
 

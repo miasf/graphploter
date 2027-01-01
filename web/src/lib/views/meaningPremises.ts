@@ -28,7 +28,7 @@ const mark = perText((source): Mark | null => {
   if (constant !== null) return { uses: (r) => has(r, constant[1] === '{Gamma}' ? 'gamma' : constant[1]) }
   // 印の付いた名前
   const marked = /^([A-Za-z]'|[A-Za-z]\^\(∗\)|conj\([A-Z]\))=(.+)$/.exec(s)
-  if (marked !== null && !/[=<>'∂]|@|∗|conj/.test(marked[2]) && (/^[-\d.()/*,^sqrt]+$/.test(marked[2]) || /[⦃∖]/.test(marked[2]))) return { uses: (r) => tight(r).includes(marked[1]) }
+  if (marked !== null && !/[=<>'∂]|@|∗|conj/.test(marked[2]) && (/^[-\d.()/*,^sqrt]+$/.test(marked[2]) || /[⦃∖]/.test(marked[2]) || /^⟦[^⟦]*⟧$/.test(marked[2]))) return { uses: (r) => tight(r).includes(marked[1]) }
   // 合成の累乗
   const power = /^([a-zA-Z])\^\((?:2|n|n\+1)\)(?:\(x\))?=(.+)$/.exec(s)
   if (power !== null && (power[2].includes('∘') || power[2].includes(`${power[1]}(${power[1]}`))) return { uses: (r) => tight(r).includes(`${power[1]}^(`) }

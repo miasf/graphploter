@@ -249,6 +249,11 @@ pub(super) fn sets(p: &mut Page) {
         // 転置と違う行列 A'=⟦0,1;1,0⟧ を、上の行で決めてある
         let matrix = m == '′' && p.above().iter().filter_map(|l| head(l)).any(|h| h.0 == v && h.1 == m && h.2 == right) && base.as_deref().is_some_and(|b| apart_from_transpose(b, &right));
         if !(rest || apart || matrix) {
+            // 転置と違う行列を書いた行そのもの: 転置についての等式と読み、下の行では別の行列
+            let own = m == '′' && head(&p.row).is_some_and(|h| h.0 == v && h.1 == m && h.2 == right) && base.as_deref().is_some_and(|b| apart_from_transpose(b, &right));
+            if own && !p.above().iter().filter_map(|l| head(l)).any(|h| h.0 == v && h.1 == m) {
+                p.note(format!("この行の {v}′ は {v} の転置と読みました。下の行では、{v}′ をこの行の行列と読みます"));
+            }
             continue;
         }
         done.push((v.clone(), m));

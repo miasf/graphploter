@@ -59,7 +59,7 @@ fn points(e: &Expr, d: &str, out: &mut Vec<String>) {
 
 pub(super) fn read(p: &mut Page) {
     let word = |l: &String| l.split_once('は').filter(|(_, w)| ["距離", "距離関数", "計量"].contains(&w.trim().trim_end_matches('。'))).and_then(|(n, _)| super::name(n));
-    let Some(d) = p.above().iter().find_map(word) else { return };
+    let Some(d) = p.others().find_map(word) else { return };
     if p.others().any(|l| l.split_once('=').is_some_and(|(h, _)| super::tight(h).starts_with(&format!("{d}(")))) || p.params.contains_key(&d) {
         return;
     }

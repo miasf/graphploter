@@ -84,7 +84,7 @@ fn declared(l: &str) -> Option<(String, String, String, String)> {
 
 /// 準同型の下の主張
 pub(super) fn homomorphisms(p: &mut Page) {
-    let Some((f, _, h, word)) = p.above().iter().find_map(|l| declared(l)).filter(|d| {
+    let Some((f, _, h, word)) = p.others().find_map(|l| declared(l)).filter(|d| {
         ["準同型", "群準同型", "準同型写像", "群の準同型", "群準同型写像", "単射な準同型", "単射準同型", "同型", "同型写像", "群同型"].contains(&d.3.as_str())
     }) else { return };
     let Some(g) = name(&h) else { return };
@@ -195,7 +195,8 @@ pub(super) fn vector(p: &Page, v: &str) -> bool {
 
 /// 線型写像の宣言の、写像の名前
 pub(super) fn linear(p: &Page) -> Option<String> {
-    p.above().iter().find_map(|l| {
+    // 画面は、関数の等式の行では、自分の行を先に・条件の行を後に渡すので、並びは見ない
+    p.others().find_map(|l| {
         let word = |w: &str| ["線型写像", "線形写像", "線型変換", "線形変換", "線型", "線形"].contains(&w);
         if let Some((f, _, _, w)) = declared(l) {
             return word(&w).then_some(f);

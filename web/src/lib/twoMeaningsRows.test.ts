@@ -51,6 +51,8 @@ for (const [text, want] of [
   ['X,Y は独立 ; E[XY]=E[X]E[Y]', [0]],
   ['{phi}:G→H は準同型 ; phi (ab)= phi (a) phi (b)', [0]],
   ['d は距離 ; d(x,z)<=d(x,y)+d(y,z)', [0]],
+  ["A'= ⟦0,1;1,0⟧ ; AA'= ⟦2,1;4,3⟧", [0]],
+  ['T:V→W は線型写像 ; T(u+v)=T(u)+T(v)', [0]],
   ['e+1=3 ; e=2', []],
 ] as [string, number[]][]) {
   const lines = text.split(' ; ')
