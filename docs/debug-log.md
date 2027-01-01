@@ -19,7 +19,7 @@
 
 ## 2027-01-01 位相幾何・楕円関数・変分・数体の、教科書の書き方の行（担当 kc14）
 
-教科書の書き方の真と偽の対 745 行（`core/tests/data/fields_curves_topology.txt`。答えは手計算か公式の別の導き方）。初めに流した 352 行のうち、前に正しく答えたのは 126 行だった。今の表は全部期待どおり。
+教科書の書き方の真と偽の対 746 行（`core/tests/data/fields_curves_topology.txt`。答えは手計算か公式の別の導き方）。初めに流した 352 行のうち、前に正しく答えたのは 126 行だった。今の表は全部期待どおり。
 
 - **間違っていた真偽**（直した）
   - $\operatorname{sn}(u+v)$・$\operatorname{cn}(u+v)$・$\operatorname{dn}(u+v)$ の加法公式、$\operatorname{sn}(2u)$、$\operatorname{sn}(u+2K)=-\operatorname{sn}u$ などの半周期の式、$\frac d{du}\operatorname{dn}(u,k)$ が偽: 画面の変換で

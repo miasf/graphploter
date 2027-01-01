@@ -24,8 +24,8 @@ use crate::parser::{BinOp, Constant, Expr};
 use crate::views::set_of_sets::{matching, split};
 use num_complex::Complex64 as C;
 
-/// 仕事の量の上限（1 秒ほど）
-const WORK: u64 = 1_500_000;
+/// 仕事の量の上限（1 秒弱）
+const WORK: u64 = 1_300_000;
 
 /// 読まないか、断る理由
 pub(super) enum No {
