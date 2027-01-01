@@ -10,7 +10,7 @@
 //!   式の形では書けないので、1 つの命令 [`SweepMin`] にして点ごとに計算する）
 
 use crate::diff::{diff, div, neg};
-use crate::eval::{Params, Program};
+use crate::eval::{Params, Program, ProgramSet};
 use crate::functions::Func;
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
@@ -440,6 +440,8 @@ pub struct SweepMin {
     curv: Option<Program>,
     /// 最小でなく、F ≤ 0 になるいちばん大きい a を求める（[`LAST`]）
     last: bool,
+    /// `last` のとき: a によらない重い部分と残り（[`Program::split_early`]）・等分点ごとの F を 1 つにまとめたもの
+    early: Option<(ProgramSet, Program, ProgramSet)>,
 }
 
 /// 区間演算で a の区間を分ける細かさ（等分の数 n がこれより小さいとき。下限を確かめるときだけ）
@@ -464,12 +466,14 @@ impl SweepMin {
             crate::diff::diff_n(body, var, 2).ok().and_then(|d| Program::compile_with(&d, &vars, params).ok())
         };
         let dips = exact || curv.is_some();
-        Ok(SweepMin { body: generic, slices, lo, hi, n, exact, dips, curv, last: false })
+        Ok(SweepMin { body: generic, slices, lo, hi, n, exact, dips, curv, last: false, early: None })
     }
 
     /// F ≤ 0 になるいちばん大きい a を求める命令にする
     pub(crate) fn with_last(self, last: bool) -> SweepMin {
-        SweepMin { last, ..self }
+        // a によらない根・べき（a の範囲を決める式など）を、a を動かすたびに計算し直さない
+        let early = if last { self.body.split_early(self.body.vars().len() - 1).map(|(first, rest)| (first, rest, ProgramSet::new(&self.slices))) } else { None };
+        SweepMin { last, early, ..self }
     }
 
     /// 等分点で F ≤ 0 のいちばん大きい所を見つけ、次の等分点（F > 0）との間を二分法で詰める
@@ -477,11 +481,24 @@ impl SweepMin {
         let len = dst.len();
         let mut cur = vec![0.0; len];
         let mut found: Vec<Option<usize>> = vec![None; len];
-        for (k, slice) in self.slices.iter().enumerate() {
-            slice.eval_batch_real(cols, &mut cur);
-            for p in 0..len {
-                if cur[p] <= 0.0 {
-                    found[p] = Some(k);
+        let blank: Vec<f64> = Vec::new();
+        let known = self.early.as_ref().and_then(|(first, rest, slices)| {
+            let with: Vec<&[f64]> = cols.iter().copied().chain([blank.as_slice()]).collect();
+            Some((crate::eval::early::columns(first, &with, len)?, rest, slices))
+        });
+        if let Some((_, _, slices)) = &known {
+            let mut values = Vec::new();
+            slices.eval_points(cols, len, &mut values);
+            for (found, values) in found.iter_mut().zip(values.chunks_exact(slices.len())) {
+                *found = values.iter().rposition(|v| *v <= 0.0);
+            }
+        } else {
+            for (k, slice) in self.slices.iter().enumerate() {
+                slice.eval_batch_real(cols, &mut cur);
+                for p in 0..len {
+                    if cur[p] <= 0.0 {
+                        found[p] = Some(k);
+                    }
                 }
             }
         }
@@ -491,7 +508,13 @@ impl SweepMin {
             let mid: Vec<f64> = good.iter().zip(&bad).map(|(a, b)| 0.5 * (a + b)).collect();
             let mut inputs = cols.to_vec();
             inputs.push(&mid);
-            self.body.eval_batch_real(&inputs, &mut cur);
+            match &known {
+                Some((first, rest, _)) => {
+                    inputs.extend(first.iter().map(Vec::as_slice));
+                    rest.eval_batch_real(&inputs, &mut cur);
+                }
+                None => self.body.eval_batch_real(&inputs, &mut cur),
+            }
             for p in 0..len {
                 if cur[p] <= 0.0 {
                     good[p] = mid[p];

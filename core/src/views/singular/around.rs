@@ -632,6 +632,27 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
     (Some(text), s)
 }
 
+/// 最後に作ったもの 1 つと、その鍵
+type Last<T> = std::thread::LocalKey<std::cell::RefCell<Option<(String, std::rc::Rc<T>)>>>;
+
+thread_local! {
+    /// 球面の半径と、境界の曲線
+    static EDGES: std::cell::RefCell<Option<(String, std::rc::Rc<(f64, Option<Vec<Loop>>)>)>> = const { std::cell::RefCell::new(None) };
+    /// ミルナーファイバーの面と、形が決まったか
+    static PAGES: std::cell::RefCell<Option<(String, std::rc::Rc<Option<(page::Page, bool)>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `make` の答え。前のコマと鍵が同じなら、前の答え。時間切れの答えは次へ持ち越さない
+fn kept<T>(last: &'static Last<T>, key: &str, stop: &dyn Fn() -> bool, make: impl FnOnce() -> T) -> std::rc::Rc<T> {
+    if let Some(known) = last.with(|l| l.borrow().as_ref().filter(|l| l.0 == key).map(|l| l.1.clone())) {
+        return known;
+    }
+    let new = std::rc::Rc::new(make());
+    let held = (!stop()).then(|| (key.to_string(), new.clone()));
+    last.with(|l| *l.borrow_mut() = held);
+    new
+}
+
 /// ミルナーファイバー
 pub(super) fn pages(row: &Row, t: &Target, theta: f64, r: Option<f64>) -> Scene {
     let mut s = Scene::new("ミルナーファイバー（球面上の arg f = θ の立体射影）");
@@ -640,39 +661,49 @@ pub(super) fn pages(row: &Row, t: &Target, theta: f64, r: Option<f64>) -> Scene 
     let stop = || job.out_of_time();
     let all = Numbers::of(t);
     let branches = all.opened.as_ref().map(|o| o.branches);
-    let r = r.unwrap_or_else(|| small(t, &f, branches, &stop));
+    // 半径と境界の曲線は θ によらず、面は見る向き（回転・断面）によらない。動かしている間、変わらない方は前のコマのものを使う
+    let terms: Vec<_> = t.terms.iter().map(|(k, c)| (*k, c.re.to_bits(), c.im.to_bits())).collect();
+    let edge_key = crate::timing::digest(&[&"milnor edge", &terms, &r.map(f64::to_bits), &branches]);
+    let edge = kept(&EDGES, &edge_key, &stop, || {
+        let r = r.unwrap_or_else(|| small(t, &f, branches, &stop));
+        (r, links::link(&f, r, &stop))
+    });
+    let r = edge.0;
     let lost = |s: &mut Scene, why: &str| {
         s.note(format!("面: {why}"));
         s.note("面の形: 決められません");
         s.note("境界: 決められません");
         s.note("立体射影: していません");
     };
-    let Some(loops) = links::link(&f, r, &stop) else {
+    let Some(loops) = &edge.1 else {
         lost(&mut s, "球面が曲線に接しているか、特異点を通っているので、作れません（半径を変えてください）");
         return s;
     };
     let mu = all.milnor();
-    let mut made = None;
-    for n in if row.coarse { vec![16] } else { vec![20, 32, 44] } {
-        let Some(p) = page::page(&f, r, theta, n, &stop) else { break };
-        let good = p.parts == 1 && p.rims.len() == loops.len() && mu.is_none_or(|m| p.euler == 1 - m as i64);
-        made = Some((p, good));
-        if good {
-            break;
+    let made = kept(&PAGES, &crate::timing::digest(&[&"milnor page", &edge_key, &theta.to_bits(), &row.coarse, &mu]), &stop, || {
+        let mut made = None;
+        for n in if row.coarse { vec![16] } else { vec![20, 32, 44] } {
+            let Some(p) = page::page(&f, r, theta, n, &stop) else { break };
+            let good = p.parts == 1 && p.rims.len() == loops.len() && mu.is_none_or(|m| p.euler == 1 - m as i64);
+            made = Some((p, good));
+            if good {
+                break;
+            }
         }
-    }
-    let Some((p, good)) = made else {
+        made
+    });
+    let Some((p, good)) = made.as_ref().as_ref().map(|(p, good)| (p, *good)) else {
         lost(&mut s, "時間切れで、作れませんでした");
         return s;
     };
-    let n = links::pole(&loops, r);
+    let n = links::pole(loops, r);
     let lens = Lens::new(row);
     let at: Vec<P3> = p.points.iter().map(|q| lens.stereo(*q, n, r)).collect();
     let cut = 4.0 * row.view.iter().filter(|v| v.is_finite()).fold(r, |m, v| m.max(v.abs()));
     let near: Vec<bool> = p.points.iter().map(|q| flat(*q, n, r).iter().all(|v| v.abs() < cut)).collect();
     let faces: Vec<P3> = p.triangles.iter().filter(|t| t.iter().all(|v| near[*v as usize])).flat_map(|t| t.map(|v| at[v as usize])).collect();
     s.fill(Layer::new(Role::Main, &faces).named("ミルナーファイバー arg f = θ"));
-    rims(&mut s, &lens, &loops, n, r);
+    rims(&mut s, &lens, loops, n, r);
     let turn = theta / std::f64::consts::PI;
     s.note(format!("面: 半径 {} の球面上の arg f = θ（今の θ = {} = {}π）", decimal(r), decimal(theta), decimal((turn * 1e6).round() / 1e6)));
     let holes = 2 - p.euler - p.rims.len() as i64;

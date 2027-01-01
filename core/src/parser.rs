@@ -1281,6 +1281,28 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     Ok(out)
 }
 
+/// 文の字の並びと、終わりの印を除いた字句（[`crate::generic::Scan`] の中身）。読めない文・字句の位置が文と合わない読み替え（集合の集合の個数）は None。
+/// 定義の表・束縛している名前で変わらない文なら、前の答えをそのまま使い回す
+pub(crate) fn spread(text: &str) -> Option<lexed::Spread> {
+    if let Some(known) = lexed::spread(text) {
+        return Some(known);
+    }
+    let mut toks = tokenize(text).ok()?;
+    if matches!(toks.last(), Some(Token { tok: Tok::Eof, .. })) {
+        toks.pop();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    if !toks.iter().all(|t| t.pos < chars.len()) {
+        return None;
+    }
+    let out = (std::rc::Rc::new(chars), std::rc::Rc::new(toks));
+    // 束縛した名前になりうる i・e（[`crate::bound::letters`]）の無い文だけ
+    if !out.1.iter().any(|t| matches!(t.tok, Tok::Const(Constant::I | Constant::E))) {
+        lexed::keep_spread(text, &out);
+    }
+    Some(out)
+}
+
 /// [`tokenize`] の、文だけで決まるところ（定義の表・スライダー・束縛している名前によらない。[`lexed`] が覚える）
 fn read_tokens(src: &str) -> Result<Vec<Token>, ParseError> {
     let chars: Vec<char> = src.chars().collect();

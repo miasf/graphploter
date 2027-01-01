@@ -58,7 +58,7 @@ pub(super) fn attach(row: &Row) -> Result<Shaped, String> {
     let Some(op) = operation(row) else { return Ok(Shaped::No) };
     let name = op.name.as_deref().map_or("T".to_string(), pretty_name);
     let mut s = Scene::new("");
-    let mut exact = Exact { truth: Truth::new(row.params), body: &op.body };
+    let mut exact = Exact { truth: Truth::new(row.params), body: &op.body, known: Default::default() };
     let corners: Vec<([u32; 2], Option<Rat>)> = [[0, 0], [1, 0], [0, 1], [1, 1]].map(|c| (c, exact.at(&whole(c[0]), &whole(c[1])))).to_vec();
     let rough = rounded(row, &op.body)?;
     let heights: Vec<f64> = corners.iter().map(|(c, _)| rough(f64::from(c[0]), f64::from(c[1]))).collect();
@@ -93,11 +93,19 @@ fn whole(v: u32) -> Rat {
 struct Exact<'a> {
     truth: Truth<'a>,
     body: &'a Expr,
+    /// 計算した値。結合の条件は (x, y, z) の全部の組で T(T(x,y),z) と T(x,T(y,z)) を比べるので、同じ (x, y) が何度も出る
+    known: std::collections::HashMap<(Rat, Rat), Option<Rat>>,
 }
 
 impl Exact<'_> {
     fn at(&mut self, a: &Rat, b: &Rat) -> Option<Rat> {
-        self.truth.value_at(&[("x".into(), a.clone()), ("y".into(), b.clone())], self.body)
+        let key = (a.clone(), b.clone());
+        if let Some(v) = self.known.get(&key) {
+            return v.clone();
+        }
+        let v = self.truth.value_at(&[("x".into(), a.clone()), ("y".into(), b.clone())], self.body);
+        self.known.insert(key, v.clone());
+        v
     }
 }
 

@@ -28,6 +28,7 @@ use std::sync::Arc;
 mod f32sim;
 mod glsl;
 mod glsl_complex;
+pub(crate) mod early;
 mod lanes;
 mod mixed;
 mod pieces;
@@ -1332,6 +1333,12 @@ impl Code {
                             return false;
                         }
                     }
+                    // 底が定数の累乗（e^x・2^x）: 指数が同じ点は 1 回だけ計算する（三角関数と同じ。格子では同じ指数が並ぶ）
+                    _ if matches!(self.ops[*a], Op::Const(c) if c.re >= 0.0) => {
+                        let Op::Const(c) = self.ops[*a] else { unreachable!() };
+                        let x = c.re;
+                        map1_memo!(*b, |y: f64| if y.fract() == 0.0 { real_integer_pow(x, y) } else { x.powf(y) });
+                    }
                     _ => {
                         let (a, b) = (arg(*a), arg(*b));
                         let mut ok = true;
@@ -1350,8 +1357,8 @@ impl Code {
                     }
                 },
                 Op::Call1(f, a) => match f {
-                    Func::Sin => map1_memo!(*a, f64::sin),
-                    Func::Cos => map1_memo!(*a, f64::cos),
+                    Func::Sin => map1_memo!(*a, crate::large_angles::sin),
+                    Func::Cos => map1_memo!(*a, crate::large_angles::cos),
                     Func::Tan => map1_memo!(*a, f64::tan),
                     Func::Sec => map1_memo!(*a, |x: f64| 1.0 / x.cos()),
                     Func::Csc => map1_memo!(*a, |x: f64| 1.0 / x.sin()),
@@ -1698,6 +1705,13 @@ impl Program {
     /// この式で使われたパラメータの名前
     pub fn used_params(&self) -> &[String] {
         &self.used_params
+    }
+
+    /// 命令列の中身の全部の文（同じ値になる式かを見分ける鍵。[`crate::mesh`]）。中身を書けない命令・特殊関数の代理のある式は None
+    pub(crate) fn whole_text(&self) -> Option<String> {
+        let c = &self.code;
+        let plain = c.proxies.is_empty() && !c.ops.iter().any(|op| matches!(op, Op::Limit(..) | Op::Sweep(..) | Op::Root(..)));
+        plain.then(|| format!("{:?}{:?}{}{}{}", c.ops, c.outs, c.strict, c.try_real, self.vars.len()))
     }
 
     /// 命令列を外から読む形（文書 3 の K2: 規則を多項式に展開する [`crate::perturb`]）。

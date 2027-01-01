@@ -104,6 +104,10 @@ async function part(browser, from, to, requests, note) {
           if (Date.now() - logged < 15_000) return
           logged = Date.now()
           console.log(`${((Date.now() - t0) / 1000).toFixed(0)} 秒 [${q[0]}〜]: ${line}`)
+        }).catch((e) => {
+          // ページが落ちた・読み直された組は、知らせて次の組へ
+          console.log(`${q[0]}〜${q[1]} の組が途中で終わった: ${e.message.slice(0, 120)}`)
+          return { results: [], errors: [], stopped: `${q[0]}〜${q[1]}` }
         })
         all.push({ at: q[0], ...r })
       }

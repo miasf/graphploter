@@ -18,6 +18,21 @@ use num_complex::Complex64 as C;
 const WARM: i64 = 64;
 /// 進めた値がもとの道と合うかを見る項の数
 const CHECK: i64 = 6;
+/// [`Expander::fill_ahead`] で、もとの道とビットまで比べる項の数
+const SURE: i64 = 192;
+
+/// 進める用意のできた、連立の数列
+struct Ready {
+    /// 数列の名前（初めが求める数列）
+    names: Vec<String>,
+    /// 規則の文（途中から続けるときの鍵）
+    texts: Vec<String>,
+    tracks: Vec<Track>,
+    order: Vec<usize>,
+    span: i64,
+    complex: bool,
+    run: Run,
+}
 
 /// 数列 1 つの、番号 m の項を決める式
 struct Track {
@@ -141,12 +156,43 @@ impl Expander<'_> {
         Some(self.resolve_term_along(root.clone()))
     }
 
+    /// 数列 `name` の `last` 番までの項を、順に進めて覚える（軌道の図のように、全部の項が要る所）。もとの道（[`Expander::resolve_term`]）は、
+    /// 1 項ごとに規則の式を展開して命令の列を作る。カオスの写像では、丸めが 1 桁でも違うと先の項が別の数になるので、
+    /// 続きの [`SURE`] 項がもとの道とビットまで同じときだけ使う。この道で読めない規則・複素数の項なら、何もしない
+    pub(super) fn fill_ahead(&mut self, name: &str, last: i64) {
+        if self.memo.contains_key(&(name.to_string(), last)) {
+            return;
+        }
+        let Some(mut r) = self.ready(&(name.to_string(), last), SURE, true).filter(|r| !r.complex) else { return };
+        r.run.moved.clear();
+        let mut work = Work::default();
+        while r.run.at < last {
+            step(&r.tracks, &r.order, r.span, false, &mut r.run, &mut work);
+            let m = r.run.at;
+            let new: Vec<f64> = r.run.near.iter().map(|n| n[(m % r.span) as usize].re).collect();
+            // 発散した先・値の無い項は、もとの道に言わせる
+            if new.iter().any(|v| !v.is_finite()) {
+                return;
+            }
+            for (name, v) in r.names.iter().zip(new) {
+                self.term_depth.insert((name.clone(), m), 0);
+                self.memo.insert((name.clone(), m), Expr::Num(v));
+            }
+        }
+    }
+
     /// 数列 `root` の遠い項。この道で読めなければ None（もとの道へ）
     pub(super) fn marched(&mut self, root: &TermKey) -> Option<Result<Expr, String>> {
+        let ready = self.ready(root, CHECK, false)?;
+        self.run_to(root, ready)
+    }
+
+    /// 進める用意: 規則の命令の列と、初めの項。続きの `check` 項が、もとの道の値と合わなければ（`exact` なら、ビットまで同じでなければ）None
+    fn ready(&mut self, root: &TermKey, check: i64, exact: bool) -> Option<Ready> {
         let first = self.defs.first_known_term(&root.0, self.params).unwrap_or(0).max(0);
         // ここから先を進める
         let base = first + WARM;
-        if root.1 <= base + CHECK || self.term_evaluation.is_some() {
+        if root.1 <= base + check || self.term_evaluation.is_some() {
             return None;
         }
         // 規則の右辺から順にたどれる数列を集める
@@ -217,7 +263,7 @@ impl Expander<'_> {
         }
         // 初めの項（もとの道で）。前の WARM/2 項と、進めた値を確かめる項
         let from = base - span.max(WARM / 2) + 1;
-        let known: Vec<Vec<C>> = names.iter().map(|name| (from..=base + CHECK).map(|m| self.known_number(name, m)).collect()).collect::<Option<_>>()?;
+        let known: Vec<Vec<C>> = names.iter().map(|name| (from..=base + check).map(|m| self.known_number(name, m)).collect()).collect::<Option<_>>()?;
         let mut near = vec![vec![C::default(); span as usize]; names.len()];
         for (near, known) in near.iter_mut().zip(&known) {
             for m in base - span + 1..=base {
@@ -259,17 +305,24 @@ impl Expander<'_> {
         let mut run = Run { at: base, near, moved };
         let mut work = Work::default();
         // 続きの項が、もとの道と合うか
-        for m in base + 1..=base + CHECK {
+        for m in base + 1..=base + check {
             step(&tracks, &order, span, complex, &mut run, &mut work);
             for (near, known) in run.near.iter().zip(&known) {
                 let (a, b) = (near[(m % span) as usize], known[(m - from) as usize]);
                 let same = |a: f64, b: f64| a == b || a.is_nan() && b.is_nan() || (a - b).abs() <= 1e-12 * a.abs().max(b.abs());
-                if !same(a.re, b.re) || !same(a.im, b.im) {
+                if !same(a.re, b.re) || !same(a.im, b.im) || exact && (a.re.to_bits(), a.im.to_bits()) != (b.re.to_bits(), b.im.to_bits()) {
                     return None;
                 }
             }
         }
         let texts: Vec<String> = plans.iter().map(|p| format!("{:?}{:?}", p.1, p.2)).collect();
+        Some(Ready { names, texts, tracks, order, span, complex, run })
+    }
+
+    /// 用意した所から `root` の番号まで進める
+    fn run_to(&mut self, root: &TermKey, ready: Ready) -> Option<Result<Expr, String>> {
+        let Ready { texts, tracks, order, span, complex, mut run, .. } = ready;
+        let mut work = Work::default();
         let key = format!("漸化式 {} {}", root.0, timing::digest(&[&texts, &root.1, &run.near, &self.params]));
         let shown = |at: i64| format!("{}_{{{}}} まで", screen_name(&root.0), timing::count_text(at as f64));
         let paused = match timing::resume::<Run>(&key) {

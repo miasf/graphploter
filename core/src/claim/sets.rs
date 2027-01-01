@@ -250,9 +250,12 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
         return false;
     }
     let names = crate::expand::names();
+    // 辺ごとに 1 回だけ読む
+    let parsed: Vec<(&str, Option<SetE>)> = sides.iter().map(|t| (t.trim(), parse_set(t.trim(), &names).ok())).collect();
+    let read = |t: &str| parsed.iter().find(|p| p.0 == t.trim()).and_then(|p| p.1.as_ref());
     // 頭の関係の閉包 R⁺ = … も、定義ではない
     // 計算で決まる集合 supp f = [-1, 1] も
-    let made = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::views::setmath::is_made(&n));
+    let made = |t: &str| matches!(read(t), Some(SetE::Named(n)) if crate::views::setmath::is_made(n));
     let from = usize::from(!differs && crate::relation::closure::base(&sides[0]).is_none() && !made(&sides[0]));
     signs |= made(&sides[0]);
     // 集合の計算で決めた定義の行 `K=⟪…⟫`（文書 26 の SN18）は、主張ではなく K の図
@@ -263,30 +266,30 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
     }
     // `A = B` は、どちらも（ほかの行で）集合と決めてあれば等しさの主張。A が決まっていなければ今までのまま
     // 番号・点ごとの集合の 1 つどうし F_1 = F_2 も（文書 26 の SN16）
-    let all_named = sides.iter().all(|t| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::is_set_name(&n)) || crate::views::families::alone(t).is_some());
+    let all_named = sides.iter().all(|t| matches!(read(t), Some(SetE::Named(n)) if crate::expand::is_set_name(n)) || crate::views::families::alone(t).is_some());
     // ほかの行で ℂ でない集合と決めた名前の A = ℂ・ℂ = A は、主張（文書 34 の NS4）
     let is_plane = |t: &str| t.trim() == "ℂ";
-    let other = |t: &str| matches!(parse_set(t.trim(), &names), Ok(SetE::Named(n)) if crate::expand::set_def_written(&n).is_some_and(|d| d != SetE::Numbers('ℂ')));
+    let other = |t: &str| matches!(read(t), Some(SetE::Named(n)) if crate::expand::set_def_written(n).is_some_and(|d| d != SetE::Numbers('ℂ')));
     if sides.iter().any(|t| is_plane(t)) && sides.iter().all(|t| is_plane(t) || other(t)) {
         return true;
     }
     // 閉包・内部の等しさ conj(A) = A（文書 26 の SN22）
-    let topological = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
-        Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
-        Ok(s) => crate::views::topology::on_line(&s) || (crate::logic::set_has_topology(&s, &crate::expand::set_def) && matches!(crate::logic::arity(&s, &crate::expand::set_def), Ok(2 | 3))),
-        Err(_) => false,
+    let topological = sides.iter().enumerate().all(|(k, t)| match read(t) {
+        Some(SetE::Named(n)) => k >= from && crate::expand::is_set_name(n),
+        Some(s) => crate::views::topology::on_line(s) || (crate::logic::set_has_topology(s, &crate::expand::set_def) && matches!(crate::logic::arity(s, &crate::expand::set_def), Ok(2 | 3))),
+        None => false,
     });
     // 3 つ組と読める並び（保存した行のベクトル）か
     let vector = |p: &SetE| matches!(p, SetE::Named(n) if crate::expand::brace_list(n) && crate::relation::enumerate(p, params).is_none_or(|l| l.len() == 3));
     // 集合の名前だけの直積 A×A = B×A も（数の掛け算 a×b は、名前が集合でないので入らない）
     signs |= sides.iter().any(|t| {
-        t.contains('×') && matches!(parse_set(t.trim(), &names), Ok(SetE::Product(v)) if v.iter().all(|s| matches!(s, SetE::Named(n) if crate::expand::is_set_name(n)) && !vector(s)))
+        t.contains('×') && matches!(read(t), Some(SetE::Product(v)) if v.iter().all(|s| matches!(s, SetE::Named(n) if crate::expand::is_set_name(n)) && !vector(s)))
     });
     // 決めてある集合の直積どうし A × B ≠ B × A。3 つ組と読める並び（保存した行のベクトル）の × は外積
-    let products = sides.iter().enumerate().all(|(k, t)| match parse_set(t.trim(), &names) {
-        Ok(SetE::Product(v)) => v.iter().all(|p| !matches!(p, SetE::Named(n) if !crate::expand::is_set_name(n)) && !vector(p)),
+    let products = sides.iter().enumerate().all(|(k, t)| match read(t) {
+        Some(SetE::Product(v)) => v.iter().all(|p| !matches!(p, SetE::Named(n) if !crate::expand::is_set_name(n)) && !vector(p)),
         // C = A × B は定義
-        Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
+        Some(SetE::Named(n)) => k >= from && crate::expand::is_set_name(n),
         _ => false,
     });
     if all_named || topological || products || !signs {
@@ -309,16 +312,16 @@ fn equality_row(chars: &[char], params: &Params) -> bool {
             _ => {}
         }
     }
-    sides.iter().enumerate().all(|(k, text)| match parse_set(text.trim(), &names) {
-        Ok(SetE::Named(n)) => k >= from && crate::expand::is_set_name(&n),
+    sides.iter().enumerate().all(|(k, text)| match read(text) {
+        Some(SetE::Named(n)) => k >= from && crate::expand::is_set_name(n),
         // ℕ = {0, 1, 2, …} は、記号の決め直し（今までの定義の行）。ほかの行で決めた集合との ℤ = A は主張（文書 34 の NS3）
-        Ok(SetE::Numbers(_)) => k >= from || sides[1..].iter().all(|t| parse_set(t.trim(), &names).is_ok_and(|s| of_names(&s))),
-        Ok(s) => {
+        Some(SetE::Numbers(_)) => k >= from || sides[1..].iter().all(|t| read(t).is_some_and(of_names)),
+        Some(s) => {
             let mut at = Vec::new();
-            ends(&s, &mut at);
+            ends(s, &mut at);
             at.into_iter().all(known)
         }
-        Err(_) => false,
+        None => false,
     })
 }
 

@@ -208,13 +208,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             continue;
         }
         let own = row.clone();
+        // 一覧の写しは、行が変わるまで次の段でも使う
+        let mut held = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
         // 番号で書いた偏微分は、引数の名前で
-        if let Some(whole) = super::numbered::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
+        if let Some(whole) = super::numbered::read(&row, &held, &mut Vec::new())? {
             rows[k] = whole.clone();
             row = whole;
+            held = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
         }
         // 略した引数を補ってから、ほかの段へ
-        if let Some(whole) = super::bare::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
+        if let Some(whole) = super::bare::read(&row, &held, &mut Vec::new())? {
             rows[k] = whole.clone();
             row = whole;
         }
@@ -227,11 +230,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             }
         };
         swap(&mut lines, &row);
+        let mut held: Option<Sheet> = None;
         for step in FIRST {
-            let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+            let sheet = held.take().unwrap_or_else(|| Sheet::new(params, &lines, std::slice::from_ref(&rows[k])));
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
-            let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
+            let Some(new) = step(&row, &sheet, &mut notes)? else {
+                held = Some(sheet);
+                continue;
+            };
             trace(1000, &row, &new);
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));

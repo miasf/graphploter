@@ -207,8 +207,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<(S
     // 計量の行がある一覧の ∂_iw_j・g_{ij}V^iV^j は、接続と曲率の側（derivatives/covariant）が読む
     let curved = whole.iter().any(|l| metric(l));
     let last = lines.len();
+    let known = strain::Fields::default();
     for (k, l) in lines.iter_mut().chain(own.iter_mut()).enumerate().filter(|_| !curved) {
-        if let Some(c) = strain::change(l, &whole, params) {
+        if let Some(c) = strain::change(l, &whole, params, &known) {
             *l = c.text;
             hit = true;
             told.notes.extend(c.note.filter(|n| k >= last && !told.notes.contains(n)));

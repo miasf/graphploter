@@ -5,6 +5,7 @@ use crate::eval::{as_real, Program, ProgramSet};
 use num_complex::Complex64 as C;
 
 // 見かけの境界（`crate::apparent`）が接平面の QEF（`crease::qef`）を使う
+mod again;
 pub(crate) mod crease;
 mod pieces;
 mod scan;
@@ -9964,6 +9965,10 @@ pub fn implicit_curve_2d(prog: &Program, dom: Domain, n: usize) -> Mesh {
 /// [`implicit_curve_2d`] の曲線を、ふつうの曲線と、添えの線・点（段差の飛ぶ線の上だけの解と、長さの無い点）に分けたもの。
 /// 添えの部分は、GPU で画素ごとに描くときも（画素の中で面積が 0 なので塗れない）メッシュで重ねて描く（#175）
 pub fn implicit_curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f32>) {
+    again::curve(prog, dom, n, || curve_2d_parts(prog, dom, n))
+}
+
+fn curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f32>) {
     let (mut curve, mut extra) = implicit_curve_2d_raw(prog, dom, n);
     let mut dots = take_dots(&mut curve.positions);
     drop_dots_on_curve(&mut dots, &curve.positions, dom, n);

@@ -177,6 +177,9 @@ mod clip_volume;
 pub mod residue;
 pub mod eliminate;
 pub mod pick;
+mod plain_numbers;
+mod large_angles;
+mod layer_scan;
 pub mod multilimit;
 /// 量が近づく極限（文書 28 の 2.4）
 pub mod netlimit;
@@ -1889,6 +1892,13 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
         .enumerate()
         .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
         .collect();
+    // 0・2π のような数だけの端は、定義を読まずに決まる（描く行ごとに何度も呼ばれる）
+    if let Some(v) = DEFINITIONS.with(|d| plain_numbers::value(source, &d.borrow())) {
+        DEFINITIONS.with(|d| d.borrow_mut().clear());
+        LAST_USED.with(|u| u.borrow_mut().clear());
+        LAST_USED_DEFS.with(|u| u.borrow_mut().clear());
+        return Ok(v);
+    }
     let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
     let (v, mut used) = equation::eval_constant_with(&source, &consts).map_err(|e| JsError::new(&e))?;
     for p in expand::used_params() {
@@ -7743,30 +7753,13 @@ fn filled_layers(source: &str, params: &eval::Params, space: &equation::Space, k
         (0..N * N * N).map(|q| grid(q / N % N, 1)).collect(),
         (0..N * N * N).map(|q| grid(q / N / N, 2)).collect(),
     ];
-    let mut out = vec![0.0; N * N * N];
-    let mut values = |w: f64| -> Option<Vec<f64>> {
-        let mut sp = space.clone();
-        sp.slice[k] = w;
-        let equation::Plot::Implicit { prog, .. } = equation::compile_with(source, params, &sp).ok()? else { return None };
-        prog.eval_batch_real(&[&cols[0], &cols[1], &cols[2]], &mut out);
-        Some(out.clone())
-    };
+    let mut layers = layer_scan::Layers::new(source, params, space, k);
+    let mut values = |w: f64| layers.values(w, cols.each_ref().map(Vec::as_slice));
     // 符号を変えても同じか（範囲も 0 をはさんで左右同じとき）
     let even = a == -b && [0.31, 0.77].iter().all(|t| values(t * b).zip(values(-t * b)).is_some_and(|(p, q)| p.iter().zip(&q).all(|(p, q)| (p - q).abs() <= 1e-9 * (1.0 + p.abs()) || p.is_nan() && q.is_nan())));
     let mut there = |w: f64| values(w).map(|v| v.iter().any(|v| *v <= 0.0) && v.iter().any(|v| *v >= 0.0));
     let at = |i: usize| a + (b - a) * i as f64 / STEPS as f64;
-    let (mut lo, mut hi) = (None, None);
-    for i in 0..=STEPS {
-        match there(at(i)) {
-            Some(true) => {
-                lo = lo.or(Some(i));
-                hi = Some(i);
-            }
-            Some(false) => {}
-            None => return ((a, b), false, false),
-        }
-    }
-    let (Some(lo), Some(hi)) = (lo, hi) else { return ((a, b), false, false) };
+    let Some(Some((lo, hi))) = layer_scan::span(STEPS, |i| there(at(i))) else { return ((a, b), false, false) };
     if even {
         return ((0.0, at((hi + 1).min(STEPS))), true, true);
     }
@@ -10928,15 +10921,17 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let (re, im) = (prog.part(functions::Func::Re), prog.part(functions::Func::Im));
             b.curve = true;
             // Re F と Im F が同じ曲線になる式（#122 の 2D）: その曲線が解
-            for (first, second) in [(&re, &im), (&im, &re)] {
-                let line = mesh::implicit_curve_2d(first, dom, res2);
+            // Re F = 0 の曲線は、交点を探すときにも使う
+            let real_line = mesh::implicit_curve_2d(&re, dom, res2);
+            for (line, first, second) in [(Some(&real_line), &re, &im), (None, &im, &re)] {
+                let line = line.cloned().unwrap_or_else(|| mesh::implicit_curve_2d(first, dom, res2));
                 if !line.positions.is_empty() && system::vanishes_on(first, second, &line, dom) {
                     b.kind = "複素数の陰関数（Re F と Im F が同じ曲線になるので、F = 0 の曲線。数値で判定）".into();
                     b.inner = line;
                     return Ok(b);
                 }
             }
-            let pts = system::flat_points(&re, &im, dom, res2);
+            let pts = system::flat_points_on(&real_line, &re, &im, dom, res2);
             b.kind = format!("複素数の陰関数（Re F = Im F = 0 の点、{} 個）", pts.len());
             b.inner = system::points_mesh(&pts);
         }

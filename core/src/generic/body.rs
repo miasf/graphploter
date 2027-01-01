@@ -11,8 +11,8 @@ use crate::parser::{OpKind, Tok, Token};
 
 /// 字句に分けた文
 pub(crate) struct Scan {
-    chars: Vec<char>,
-    toks: Vec<Token>,
+    chars: std::rc::Rc<Vec<char>>,
+    toks: std::rc::Rc<Vec<Token>>,
     /// 番号が付いていても、点の成分でなく 1 つの文字と読む名前（定義の仮の引数。[`Scan::with_letters`]）
     own: Vec<String>,
 }
@@ -125,13 +125,8 @@ impl Scan {
     }
 
     pub(crate) fn new(text: &str) -> Option<Scan> {
-        let mut toks = crate::parser::tokenize(text).ok()?;
-        if matches!(toks.last(), Some(Token { tok: Tok::Eof, .. })) {
-            toks.pop();
-        }
-        let chars: Vec<char> = text.chars().collect();
-        // 位置が文と合わない読み替え（集合の集合の個数）は、書き換えない
-        toks.iter().all(|t| t.pos < chars.len()).then_some(Scan { chars, toks, own: Vec::new() })
+        let (chars, toks) = crate::parser::spread(text)?;
+        Some(Scan { chars, toks, own: Vec::new() })
     }
 
     pub(crate) fn tok(&self, k: usize) -> Option<&Tok> {
@@ -215,7 +210,7 @@ impl Scan {
     /// 出てくる変数の名前（重なりは 1 つ）
     pub(crate) fn names(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for t in &self.toks {
+        for t in self.toks.iter() {
             if let Tok::Var(v) = &t.tok {
                 if !out.contains(v) {
                     out.push(v.clone());

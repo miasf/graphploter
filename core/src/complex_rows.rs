@@ -48,6 +48,7 @@ mod deform;
 mod elliptic;
 mod flow;
 mod jacobian;
+mod known_terms;
 mod laurent;
 mod function_limits;
 mod limit_words;
@@ -231,7 +232,7 @@ impl Page<'_> {
 
     /// 式の文 `text` の値の式。`letters` の文字は、値を決めずに残す
     pub(crate) fn term(&self, text: &str, letters: &[(&str, Term, Props)]) -> Result<Term, String> {
-        self.with(text, |t| settled(t, letters, self.params))
+        known_terms::term(self, text, letters, || self.with(text, |t| settled(t, letters, self.params)))
     }
 
     /// 決めていない文字か（1 文字か、番号つきの文字）

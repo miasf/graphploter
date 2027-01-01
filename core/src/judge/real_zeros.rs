@@ -220,6 +220,12 @@ fn whole_constants(e: &Expr) -> Expr {
         if !matches!(x, Expr::Bin(..)) {
             return None;
         }
+        // 文字の入った部分は数にならない（長い導関数では、部分ごとに式を組み立て直すのが判定の時間のほとんどだった）
+        let mut vars = Vec::new();
+        x.collect_vars(&mut vars);
+        if !vars.is_empty() {
+            return None;
+        }
         let q = super::rational(x)?;
         let v = q.to_f64().value();
         let whole = v.abs() < 1e9 && v.fract() == 0.0 && crate::exact::num::Rat::from(v as i32) == q;
