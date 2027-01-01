@@ -46,6 +46,7 @@
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
   import { isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
+  import { laterRelation } from './lib/views/setPremises'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
@@ -4558,7 +4559,7 @@
     for (const [k, it] of items.entries()) {
       // 性質の行（文書 35 の DT3）は、自分の行も入れる（まとめを出すのは最後の性質の行なので、並びの中の場所が要る）
       // 値の表の行 f(1) = 0（文書 42 の ST1）は、ほかの性質の行と違って自分を入れない（自分と同じ値がもう書いてあるかを見るため）
-      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self && !again) || (!defNameOf(it) && (isAux(it) || !companion(texts[k])))) continue
+      if ((it === except && (!axiomRows.has(it.id) || valueTables.has(it.id)) && !self && !again) || (!defNameOf(it) && (isAux(it) || !companion(texts[k]))) || laterRelation(texts, k, items.indexOf(except))) continue
       // 同じ名前の 2 つ目の行（f の定義の下の f(x, y) = 4）は定義でなく方程式。渡すと、上の行がこの行の右辺で描かれてしまう
       if (shadowedDefs[it.id]) continue
       // 1 つの図に合わせた行 ζ = 3e^{it} は、宣言の行 (ζ,η)∈ℂ² の文字を決めた定義ではない

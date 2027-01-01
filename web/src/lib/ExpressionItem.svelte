@@ -903,7 +903,7 @@
    */
   const missingAll = $derived(awaited?.missing ?? missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
   /** 下の行の条件として使われている行の、この行だけでは計算できないという誤りは、誤りにしない（α+β=3・A⊂B・A は閉集合・m\ddot x=-kx・E=\frac12m\dot x^2+…） */
-  const waiting = $derived(premise && (missingAll.length > 0 || /'|\\(?:d?dot|prime|partial|nabla)(?![a-z])|\\frac\{d/.test(item.latex) || /定義がありません|(?:変数|関係) .+(?:使えません|定義されていません)/.test(item.error ?? '')))
+  const waiting = $derived(premise && (missingAll.length > 0 || !!item.error))
   const missingButtons = $derived(addButtons(missingAll, item.latex))
   /** 知らない名前の誤りに添える、近い組み込みの関数の名前（\operatorname{Sin} → sin。文書 21 の D3） */
   const nearHint = $derived(nearName(item.error))

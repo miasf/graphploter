@@ -61,7 +61,7 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     let text = opened(&own, sheet)?;
     let names = crate::generic::Scan::new(&text)?.names();
-    let fits = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n);
+    let fits = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && !sheet.lines.iter().any(|l| l.trim() != row && crate::views::unnamed_sets::settles(l, n));
     if names.is_empty() || names.len() > 6 || !names.iter().all(fits) {
         return None;
     }

@@ -210,6 +210,10 @@ pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params,
         },
         Err(_) => None,
     };
+    // 順序数の 1+ω ≠ ω+1 は、否定する前の文だけを読むと、数の文字 ω の等式になる
+    if now.is_some() && source.contains("{omega}") && crate::views::unbounded::owns(source, params, &crate::expand::current_defs().views.lines()) {
+        return read;
+    }
     let Some(given) = GIVEN.with(|g| g.borrow_mut().take().filter(|g| g.read == source)) else { return read };
     INSIDE.with(|i| i.set(true));
     let shape = plan(&given.row);

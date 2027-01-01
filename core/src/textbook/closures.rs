@@ -253,10 +253,26 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 全部の行で呼ばれるので、記号を見て先に帰る。S = … の定義の行も読まない
-    if !["@cl", "conj(", "@interior", "∂", "^(°)"].iter().any(|w| row.contains(w)) || !row.contains(['=', '⊂', '⊆', '≠']) || row.contains("@forall") || row.contains("@exists") {
+    if !["@cl", "conj(", "@interior", "∂", "^(°)"].iter().any(|w| row.contains(w)) || !row.contains(['=', '⊂', '⊆', '≠']) {
+        return None;
+    }
+    // 積分の範囲 ∂Ω（向きのある縁）・∀ の中は、ほかの段のまま
+    if row.replace("@cl", "").replace("@interior", "").contains('@') {
+        return None;
+    }
+    // 主張だけ（∂{y≥x²} だけの行は図、λ(cl S) は測度）
+    if outside(row, |c| "=≠⊂⊆⊃⊇".contains(c)).is_empty() {
+        return None;
+    }
+    // ∂D = 0 は、向きのある縁の和の文
+    if outside(row, |c| "=≠".contains(c)).iter().any(|(k, c)| row[k + c.len_utf8()..].trim() == "0" || row[..*k].trim() == "0") {
         return None;
     }
     let marks = marked(row);
+    let called = |k: usize| row[..k].trim_end().strip_suffix('(').is_some_and(|b| b.trim_end().ends_with(|c: char| c.is_alphanumeric() || c == '}'));
+    if marks.iter().any(|m| called(m.0)) {
+        return None;
+    }
     let (from, to, mark, set) = marks.first()?;
     if row.split_once('=').is_some_and(|(l, _)| name_of(l).is_some()) {
         return None;
