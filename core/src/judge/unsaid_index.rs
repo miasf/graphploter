@@ -160,6 +160,13 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     if !related(&whole) {
         return None;
     }
+    // 漸化式の行そのもの（$a_{n+2}-5a_{n+1}+6a_n=0$ の形も）: 漸化式で決まる列なのに、ほかに書いた行が無い
+    let defs = crate::expand::current_defs();
+    let only_here = |v: &str| !defs.views.lines().iter().any(|l| l.trim() != source.trim() && l.contains('=') && l.contains(&format!("{v}_(")));
+    let defining = |k: usize| matches!(whole.tok(k), Some(Tok::Var(v)) if whole.tok(k + 1) == Some(&Tok::Sub) && crate::expand::seq_def(v).is_some_and(|d| d.single_step().is_some()) && only_here(v));
+    if (0..whole.len_tokens()).any(defining) {
+        return None;
+    }
     let all = free(source, params)?;
     // (1+x)^α=Σ… (|x|<1) は、ほかの文字もあるので図にならない
     let series = source.contains("@sum(") && source.contains('∞') && all.iter().any(|n| !matches!(n.as_str(), "x" | "y" | "z"));

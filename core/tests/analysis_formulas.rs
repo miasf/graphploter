@@ -163,3 +163,13 @@ fn a_recurrence_is_not_a_claim() {
         Err(e) => assert!(e.contains("初項の丸め"), "{e}"),
     }
 }
+
+/// 初項の無い漸化式の行と、その下の等式で、項を深くさかのぼって止まらない（スタックの小さいスレッドで）
+#[test]
+fn recurrences_without_first_terms_do_not_overflow() {
+    let rows = ["a_(n+2)-5a_(n+1)+6a_(n)=0", "a_(n+2)=5a_(n+1)-6a_(n) ; a_(n+1)a_(n-1)-a_(n)^(2)=6^(n)", "2a_(n+1)=a_(n)+a_(n+2) ; a_(n+3)-a_(n+2)=a_(n+1)-a_(n)"];
+    for text in rows {
+        let k = std::thread::Builder::new().stack_size(2 << 20).spawn(move || kind(text)).expect("スレッド").join().expect("止まらない");
+        assert_ne!(said(&k), 'F', "{text}: {k}");
+    }
+}
