@@ -721,6 +721,7 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let rotated = crate::textbook::rotations::open(src, rows, params);
     let src = rotated.as_deref().unwrap_or(src);
     crate::textbook::subscripted_maps::open(src, rows, params);
+    crate::textbook::parallel_vectors::open(src, rows, params);
     let matrices = crate::textbook::matrix_notations::open(src, rows, params);
     let src = matrices.as_deref().unwrap_or(src);
     crate::textbook::pseudo_inverses::open(src, rows, params);

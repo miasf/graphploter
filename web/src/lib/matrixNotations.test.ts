@@ -30,6 +30,8 @@ for (const [rows, want] of [
   [[R`AB=5`, R`A(1,2),B(4,6)`], '1'],
   [[R`A(1,2),B(4,6)`, R`x^2+y^2=1`], ''],
   [[R`A(x,y)=x+y`, R`A(1,2)`, R`AB=5`], ''],
+  [[R`A(1,2),B(4,6)`, R`\vec a=\overrightarrow{AB}`, R`|\vec a|=5`], '0,1'],
+  [[R`A=(1,2),\ B=(4,6)`, R`AB=5`], '0'],
   // 平行の条件
   [[R`\vec a\parallel\vec b`, R`\exists k\ \vec b=k\vec a`], '0'],
   [[R`\vec a\parallel\vec b`, R`\exists k\ \vec d=k\vec c`], ''],
@@ -49,7 +51,7 @@ for (const [latex, want] of [
 
 same(String(pointNames('A(1,2), B(4,6)')), 'A,B', '点の名前')
 same(String(pointNames('P((1+2)/2,0,-1)')), 'P', '点の名前')
-for (const t of ['A(1)', 'P(A,B)', 'A(1,2)=3', 'f(1,2)', 'A(1,2),', 'A(1,2)B(3,4)', 'A(1,2),A(3,4)']) same(String(pointNames(t)), 'null', t)
+for (const t of ['A(1)', 'P(A,B)', 'A(1,2)=3', 'A=(1,2)', 'f(1,2)', 'A(1,2),', 'A(1,2)B(3,4)', 'A(1,2),A(3,4)']) same(String(pointNames(t)), 'null', t)
 
 if (failed > 0) process.exit(1)
 console.log('matrixNotations: ok')

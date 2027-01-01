@@ -22,6 +22,8 @@ export function transposes(rows: readonly string[]): boolean {
   return rows.some((r) => {
     const s = r.replace(/\s+/g, '')
     return (
+      // 「A は対称行列」
+      /^[A-Z].*は.*行列/.test(s) ||
       /@(?:det|tr|rank)|\^\(-1\)|[≽≻]|\)'\)'|'\)'/.test(s) ||
       /([A-EI-TX-Z])'\1|([A-EI-TX-Z])\2'/.test(s) ||
       (s.includes("'") && s.split(/[=⇒⇔+-]/).some((t) => t === 'E' || t === 'I')) ||

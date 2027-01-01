@@ -68,6 +68,40 @@ fn raised(s: &Scan, close: usize) -> Option<(String, usize)> {
     (inner.trim() == "-1" || !letters.is_empty() && letters.iter().all(|n| matches!(n.as_str(), "n" | "m" | "k" | "l" | "N"))).then_some((inner, end))
 }
 
+/// 番号と角の $\forall n\in\mathbb N$・$\forall\theta$ の頭を外した文。R(…) の等式のときだけ（外しても「どの値でも」の文）
+fn headless(text: &str) -> &str {
+    let mut t = text;
+    while let Some(rest) = t.strip_prefix("@forall(") {
+        let Some((head, after)) = rest.split_once(')') else { return text };
+        let (n, range) = head.split_once('∈').unwrap_or((head, ""));
+        let n = n.trim().trim_matches(['{', '}']);
+        if !(matches!(n, "n" | "m" | "k") && matches!(range, "ℕ" | "ℤ")) {
+            return text;
+        }
+        t = after.trim_start();
+    }
+    if t.starts_with("R(") { t } else { text }
+}
+
+/// 回転したベクトルの文を、$R^\top R=E$ の下の行列の文として示す
+fn turned_vector(own: &str, r: &Rule, s: &Scan, params: &Params) -> Option<String> {
+    let all = calls(s, &r.name);
+    let (_, _, first) = all.first()?;
+    if all.iter().any(|(_, _, a)| tight(a) != tight(first)) || !own.contains("@norm(") && !own.contains("abs(") && !own.contains('*') {
+        return None;
+    }
+    let mut now = String::new();
+    let mut from = 0;
+    for (k, c, _) in &all {
+        now += &s.chars(from, s.start(*k));
+        now += &r.name;
+        from = s.end(*c);
+    }
+    now += &s.chars(from, s.len());
+    let lines = [format!("({0}^(T){0}=E)", r.name), now.clone()];
+    super::matrix_rules::proved(&now, &lines, params).then(|| crate::derivatives::answer(crate::derivatives::Answer { kind: "成り立つ（真）。どのベクトルとどの角でも（回転の行列は RᵀR = E を満たすことから、積の順を保った計算で確かめました）".into(), latex: String::new() }))
+}
+
 /// 成分を書いた行列 ⟦…⟧ を除いた文
 fn unwritten(text: &str) -> String {
     let mut depth = 0;
@@ -179,7 +213,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     }
     let mut added = None;
     for row in rows.iter_mut() {
-        let own = row.trim().to_string();
+        let own = headless(row.trim()).to_string();
         if !own.contains('=') || !own.contains('(') || crate::derivatives::answered(&own).is_some() || rule(&own).is_some() {
             continue;
         }
@@ -198,6 +232,13 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
                 added = Some(format!("{}\nR(theta)={TURN}", added.as_deref().unwrap_or(src)));
                 rules.push(Rule { name: "R".into(), argument: "theta".into(), matrix: TURN.into(), rotation: true });
             }
+        }
+        // |R(θ)x|=|x|: 角が 1 つなら、直交行列の文
+        if let Some(answer) = rules.iter().find(|r| r.rotation).filter(|_| own.contains("{vec_")).and_then(|r| turned_vector(&own, r, &s, params)) {
+            *row = answer;
+            told_with(row, notes, Vec::new());
+            added = None;
+            continue;
         }
         let mut text = if rules.is_empty() { own.clone() } else { apart(&own) };
         // R(π/2)=⟦0,-1;1,0⟧ は、R を決める行でなく、値の等式
@@ -220,7 +261,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         if let Some(now) = rules.iter().any(|r| r.rotation).then(|| scalars(&text)).flatten() {
             text = now;
         }
-        if text != own {
+        if text != row.trim() && (text != own || !rules.is_empty()) {
             *row = text;
         }
         if !notes.is_empty() {

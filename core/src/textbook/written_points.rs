@@ -22,6 +22,11 @@ struct Point {
 /// 点の並びの行。ほかの形が混じっていれば None
 fn points(line: &str) -> Option<Vec<Point>> {
     let t = line.trim();
+    // 2 つ以上なら A=(1,2), B=(4,6) とも書く（1 つだけの A=(1,2) は、今までの点を決める行）
+    let spelled: String = t.chars().filter(|c| !c.is_whitespace()).collect();
+    let listed = spelled.contains("),") && spelled.matches("=(").count() == spelled.matches('=').count() && spelled.contains("=(");
+    let plain = if listed { spelled.replace("=(", "(") } else { t.to_string() };
+    let t = plain.as_str();
     if !t.starts_with(|c: char| c.is_ascii_uppercase()) || t.contains(['=', '<', '>', '≤', '≥', '∈', '∼', ';', '⦃', '⟦', '@', '|', '⇒', '⇔', '→']) {
         return None;
     }
@@ -179,6 +184,18 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let Some((n, r)) = l.split_once('=') else { continue };
         if let Some(p) = points(&format!("{}{}", n.trim(), r.trim())).filter(|p| p.len() == 1 && n.trim().len() == 1) {
             all.extend(p);
+        }
+    }
+    // 下の行の {vec_a}={vec_AB} は、成分の組に
+    for l in lines.iter_mut().filter(|l| l.contains("{vec_") && l.contains('=')) {
+        let Some((n, r)) = l.split_once('=') else { continue };
+        let inner = n.trim().strip_prefix("{vec_").and_then(|n| n.strip_suffix('}')).filter(|n| n.len() == 1);
+        let pair: Option<Vec<char>> = r.trim().strip_prefix("{vec_").and_then(|r| r.strip_suffix('}')).filter(|r| r.len() == 2).map(|r| r.chars().collect());
+        let (Some(_), Some(pair)) = (inner, pair) else { continue };
+        let of = |c: char| all.iter().find(|p| p.name == c).map(|p| p.at.clone()).or_else(|| (c == 'O' && !all.is_empty()).then(|| vec!["0".into(); all[0].at.len()]));
+        if let (Some(a), Some(b)) = (of(pair[0]), of(pair[1])) {
+            *l = format!("{}=({})", n.trim(), a.iter().zip(&b).map(|(a, b)| format!("({b})-({a})")).collect::<Vec<_>>().join(","));
+            changed = true;
         }
     }
     let known = |v: &str| params.contains_key(v) || matches!(v, "pi" | "e") || src.lines().any(|l| left_name(l).as_deref() == Some(v));

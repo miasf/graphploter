@@ -360,7 +360,21 @@ fn screen(t: &str) -> String {
 
 fn read(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<String>)> {
     let end = lines.iter().position(|l| l.trim() == own).unwrap_or(lines.len());
-    let others: Vec<&str> = lines[..end].iter().map(|l| l.trim()).collect();
+    // 「A は正則」などの言葉は等式の条件に、行列の宣言は大きさだけに
+    let mut sizes: Vec<String> = Vec::new();
+    let mut spelled: Vec<String> = Vec::new();
+    for l in lines[..end].iter().map(|l| l.trim()) {
+        match matrix_rules::premises::said(l).filter(|s| s.definite.is_empty()) {
+            Some(s) => {
+                sizes.extend(s.sizes);
+                spelled.extend(s.rows);
+            }
+            // X∈ℝ^(m×n) は、どの大きさでも
+            None if l.contains("∈ℝ^(") && !l.contains(['=', '⇒']) => {}
+            None => spelled.push(l.to_string()),
+        }
+    }
+    let others: Vec<&str> = spelled.iter().map(String::as_str).collect();
     if !own.contains('=') && !own.contains('≠') || !(own.contains(MARK) || others.iter().any(|l| l.contains(MARK))) {
         return None;
     }
@@ -430,6 +444,10 @@ fn read(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<Str
                 Value::Matrix(m) => Some(format!("{l} = {}", shown(m))),
                 Value::Number(_) => None,
             }));
+            // 2 次でない大きさを宣言していれば、この反例は使えない
+            if sizes.iter().any(|s| s != "2") {
+                return None;
+            }
             return Some((format!("成り立たない（偽）。反例（2 次の行列）: {}", list.join("、")), notes));
         }
         Ok(None) => {}

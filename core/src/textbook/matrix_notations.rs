@@ -134,7 +134,7 @@ fn opened(line: &str, own: &str, lines: &[String], params: &Params, product: Opt
             return None;
         }
         // x,[A,B] は並び（外側の [ の中のカンマなら、入れ子の交換子）
-        if before.ends_with(',') && text[..start].matches('[').count() <= text[..start].matches(']').count() {
+        if before.ends_with(',') && !line.contains('=') && text[..start].matches('[').count() <= text[..start].matches(']').count() {
             return None;
         }
         // [G,G] は群の交換子群のことがある
@@ -272,7 +272,10 @@ fn primes(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<S
         sign |= transposes(l);
         out.push(t);
     }
+    // 「A は対称行列」の下の A'=A
+    sign |= others().any(|l| l.contains('は') && matrix_rules::premises::said(l).is_some() && mine.iter().any(|n| l.contains(n.as_str())));
     sign |= others().any(|l| l.contains('∈') && (l.contains("M_") || l.contains("ℝ^(")) && mine.iter().any(|n| crate::generic::uses(l, n)));
+    let worded = others().any(|l| l.contains('は') && matrix_rules::premises::said(l).is_some());
     let used = own.contains('\'') || out.len() == lines.len() && out.iter().zip(lines).any(|(a, b)| a != b);
     if !sign || !used {
         return None;
@@ -284,8 +287,8 @@ fn primes(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<S
     // 値を書いた行列の A' は、今までの道が読む。A'=P⁻¹AP・A'=B と決めた A' は、別の行列
     for n in &names {
         // C=A'B の下の C'=B'A は、決める行でなく主張
-        let told = others().any(|l| crossed(l, own));
-        let apart = lines.iter().map(|l| l.trim()).filter(|l| !told || *l != own).chain((!told).then_some(own)).any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == format!("{n}'") && !matches!(b.trim().trim_start_matches('-').trim(), x if x == n)));
+        let told = others().any(|l| crossed(l, own) || left_name(l).as_ref() == Some(n) && own.trim_start().starts_with(&format!("{n}'")));
+        let apart = lines.iter().map(|l| l.trim()).filter(|l| !told || *l != own).chain((!told).then_some(own)).any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == format!("{n}'") && !matches!(b.trim().trim_start_matches('-').trim(), x if x == n) && !worded));
         if apart || taken(n, own, lines, params) {
             return None;
         }
@@ -294,6 +297,35 @@ fn primes(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<S
         return None;
     }
     Some((now, out))
+}
+
+/// 上の行をそろえる: 1 行に並べた条件 `[A,B]=O, [A,C]=O` は 1 つずつに。行 $C=[A,B]$（画面からは区間の集合として届く）は、この行が C を行列として使えば
+/// 交換子に
+fn named(own: &str, lines: &[String], params: &Params) -> Vec<String> {
+    let used = ["@det", "@tr", "@rank", "⟦", "^(T)"].iter().any(|w| own.contains(w)) || own.split(['=', '+', '-']).any(|t| {
+        let t = t.trim();
+        matches!(t, "O" | "E") || t.len() == 2 && t.bytes().all(|b| b.is_ascii_uppercase())
+    });
+    lines.iter().flat_map(|l| {
+        if l == own || !l.contains('[') {
+            return vec![l.clone()];
+        }
+        if let (true, Some((n, set))) = (used, l.split_once('=')) {
+            let inner = set.trim().strip_prefix("⦃x∣x∈(").and_then(|t| t.strip_suffix(")⦄"));
+            if let Some(now) = inner.filter(|_| letter(n.trim()) && crate::generic::uses(own, n.trim())).and_then(|t| opened(&format!("{t}=O"), own, lines, params, None)) {
+                return vec![format!("{}={}", n.trim(), now.trim_end_matches("=O"))];
+            }
+        }
+        let parts = split(l, |c| c == ',');
+        // 宣言の後ろに並べた条件 A,B∈M_n(ℝ), [A,B]=O も
+        let from = parts.iter().position(|p| p.contains('=') && !p.contains('∈')).unwrap_or(parts.len());
+        if parts.len() > 1 && parts[from..].iter().all(|p| p.contains('=')) && (from == 0 || from < parts.len() && parts[from - 1].contains('∈')) {
+            let head = parts[..from].join(",");
+            (from > 0).then_some(head).into_iter().chain(parts[from..].iter().map(|p| p.trim().to_string())).collect()
+        } else {
+            vec![l.clone()]
+        }
+    }).collect()
 }
 
 /// $X^\top X\succeq O$・$XX^\top\succeq O$: どの大きさでも半正定値
@@ -318,7 +350,7 @@ fn gram(now: &str, own: &str, lines: &[String], params: &Params) -> Option<Strin
 
 /// 行の記号を書き直す。一覧の行が変わったときだけ、その文を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
-    let marked = |l: &str| l.contains(['\'', '≽']) || l.contains('[') && l.contains(',');
+    let marked = |l: &str| l.contains(['\'', '≽', '∈']) || l.contains('[') && l.contains(',');
     if crate::implicit_maps::fragment() || !src.lines().chain(rows.iter().map(String::as_str)).any(marked) {
         return None;
     }
@@ -330,7 +362,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
         let all: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
         let mut notes: Vec<String> = Vec::new();
-        let (mut now, mut lines) = (own.clone(), all.clone());
+        let (mut now, mut lines) = (own.clone(), named(&own, &all, params));
+        if all.iter().zip(&lines).any(|(a, b)| a.contains("⦃x∣x∈([") && a != b) || all.len() == lines.len() && all.iter().zip(&lines).any(|(a, b)| a != b) {
+            notes.push("[A, B] は交換子 AB − BA と読みました".into());
+        }
+        let all = lines.clone();
         if let Some((t, l)) = primes(&own, &all, params) {
             notes.push("行列の A′ は、転置 Aᵀ と読みました".into());
             (now, lines) = (t, l);
@@ -361,12 +397,29 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             let read = |t: &str| if t.contains('[') { opened(t, &own, &lines, params, product.as_ref()) } else { Some(t.to_string()) };
             let given: Option<Vec<String>> = lines.iter().enumerate().map(|(k, l)| if k < end && near(l) { commuting(l).or_else(|| read(l)) } else { Some(l.clone()) }).collect();
             if let (false, Some(t), Some(given)) = (valued, read(&now), given) {
-                notes.push(match &product {
+                let note = match &product {
                     Some(p) if !p.usual() => format!("[{0}, {1}] は、上の行の式で計算しました", p.left, p.right),
                     _ => "[A, B] は交換子 AB − BA と読みました".into(),
-                });
+                };
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
                 now = t;
                 lines = given.into_iter().filter(|l| Product::read(l).is_none()).collect();
+            }
+        }
+        // 宣言した行列 Q∈O(n) と、宣言していない行列 B の文
+        if notes.is_empty() && ["@det", "@tr", "@rank", "^(T)"].iter().any(|w| now.contains(w)) && !now.contains(['∀', '⟦', '⦃', '∈']) {
+            let belongs = |n: &String| lines.iter().any(|l| *l != own && l.contains('∈') && crate::generic::uses(l, n));
+            let free: Vec<String> = names(&now).into_iter().filter(|n| letter(n) && !matches!(n.as_str(), "T" | "E" | "I" | "O")).collect();
+            if free.iter().any(belongs) && free.iter().any(|n| !belongs(n) && !lines.iter().any(|l| *l != own && crate::generic::uses(l, n))) {
+                let sheet = Sheet::new(params, &lines, std::slice::from_ref(&now));
+                let mut more = Vec::new();
+                if let Some(answer) = matrix_rules::sure(&now, &sheet, &mut more) {
+                    told_with(&answer, more, Vec::new());
+                    *row = answer;
+                    continue;
+                }
             }
         }
         if let Some(kind) = gram(&now, &own, &lines, params) {

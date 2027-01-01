@@ -11,7 +11,9 @@ import { perText } from '../perText.ts'
 
 /** 点の並びの行なら、点の名前（2 つか 3 つの成分。成分に大文字は無い） */
 export const pointNames = perText((source): readonly string[] | null => {
-  const s = source.replace(/\s+/g, '')
+  const spelled = source.replace(/\s+/g, '')
+  // 2 つ以上なら A=(1,2),B=(4,6) とも
+  const s = spelled.includes('),') && /^(?:[^=]|=\()*$/.test(spelled) ? spelled.replace(/=\(/g, '(') : spelled
   if (!/^[A-Z]\(/.test(s) || !/^[A-Za-z0-9(){}+\-*/^.,_]+$/.test(s)) return null
   const names: string[] = []
   for (let k = 0; k < s.length; ) {
@@ -37,8 +39,14 @@ export const isPointRow = (source: string | null) => source !== null && !source.
 /** 行 `at` に渡す、点の行の番号 */
 export function pointRowsFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[A-Z]/.test(own) || isPointRow(own)) return []
-  const free = (n: string) => !values.has(n) && !rows.some((r) => r !== null && new RegExp(String.raw`^\s*${n}\s*(?:=|:|\([^()]*\)\s*=)`).test(r))
+  if (own === null || own.includes('\n') || isPointRow(own)) return []
+  // {vec_a}={vec_AB} と決めた {vec_a} を使う行も
+  const by = rows.flatMap((r) => {
+    const m = r === null ? null : /^\s*(\{vec_[a-z]\}|[a-z])\s*=(.+)$/.exec(r)
+    return m !== null && own.includes(m[1]) ? [m[2]] : []
+  })
+  if (![own, ...by].some((t) => /[A-Z]/.test(t))) return []
+  const free = (n: string) => !values.has(n) && !rows.some((r) => r !== null && pointNames(r) === null && new RegExp(String.raw`^\s*${n}\s*(?:=|:|\([^()]*\)\s*=)`).test(r))
   return rows.flatMap((r, k) => (k !== at && r !== null && !r.includes('\n') && (pointNames(r)?.every(free) ?? false) ? [k] : []))
 }
 

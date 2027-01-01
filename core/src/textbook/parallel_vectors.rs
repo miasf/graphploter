@@ -14,7 +14,7 @@
 //!
 //! 平行は、$\vec0$ でないベクトルどうしの関係と読む（$\vec a=\vec0$ のある文は読まない）
 
-use super::chance::poly::{read as fraction, Frac};
+use super::chance::poly::{read as fraction, Frac, Poly};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::views::set_of_sets::{bare, matching, outside, split};
@@ -256,6 +256,100 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     Ok(told(own, sheet, notes).or_else(|| chained(own, sheet, notes)))
+}
+
+/// 成分が文字の組のベクトルの文（[`lettered`]）を、答えに替える。$a_1$ を「ベクトル a の成分」と書き直す段より先に呼ぶ
+pub(crate) fn open(src: &str, rows: &mut [String], params: &crate::eval::Params) {
+    if crate::implicit_maps::fragment() || !rows.iter().any(|r| r.contains("{vec_") && r.contains(['∥', '⟂', '*']) && r.contains(['⇔', '⇒'])) {
+        return;
+    }
+    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    for row in rows.iter_mut() {
+        let own = row.trim().to_string();
+        let sheet = Sheet::new(params, &lines, std::slice::from_ref(&own));
+        let mut notes = Vec::new();
+        if let Some(answer) = lettered(&own, &sheet, &mut notes) {
+            crate::derivatives::told_with(&answer, notes, Vec::new());
+            *row = answer;
+        }
+    }
+}
+
+/// 成分が文字の $\vec a=(a_1,a_2),\ \vec b=(b_1,b_2)$ の下の $\vec a\parallel\vec b\Leftrightarrow a_1b_2-a_2b_1=0$（垂直は内積 0）。
+/// 両側の式が 0 でない定数倍なら真。違えば、片方だけが 0 になる整数の成分を探す
+fn lettered(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let (l, r) = own.split_once('⇔').or_else(|| own.split_once('⇒'))?;
+    let both = own.contains('⇔');
+    let parts = |n: &str| -> Option<Vec<String>> {
+        let line = sheet.lines.iter().find(|l| l.split_once('=').is_some_and(|(x, _)| x.trim() == n))?;
+        let t = line.split_once('=')?.1.trim();
+        (t.starts_with('(') && matching(t) == Some(t.len() - 1)).then(|| split(&t[1..t.len() - 1], |c| c == ',').iter().map(|c| c.trim().to_string()).collect())
+    };
+    // 番号の付いた文字 a_1 は、使っていない 1 文字に
+    let whole = format!("{own} {}", sheet.lines.join(" "));
+    let pool: Vec<char> = ('a'..='z').filter(|c| !matches!(c, 'e' | 'i') && !whole.contains(*c)).collect();
+    let mut numbered: Vec<String> = Vec::new();
+    let b: Vec<char> = whole.chars().collect();
+    for w in b.windows(3).filter(|w| w[0].is_ascii_lowercase() && w[1] == '_' && w[2].is_ascii_digit()) {
+        let n: String = w.iter().collect();
+        if !numbered.contains(&n) {
+            numbered.push(n);
+        }
+    }
+    if numbered.len() > pool.len() {
+        return None;
+    }
+    let plain = |t: &str| numbered.iter().zip(&pool).fold(t.to_string(), |t, (n, c)| t.replace(n.as_str(), &format!(" {c} ")));
+    let poly = |t: &str| -> Option<Poly> {
+        let t = plain(t);
+        let t = t.as_str();
+        let f = fraction(&crate::parser::parse(t).ok()?, &|n| Some(Frac::of(Poly::var(n))))?;
+        f.1.letters().is_empty().then_some(f.0)
+    };
+    // 0 と比べる式
+    let side = |t: &str| -> Option<Poly> {
+        let t = bare(t);
+        // 垂直は、画面から a*b=0 で届く
+        let dot = t.strip_suffix("=0").map(str::trim).filter(|t| t.matches("{vec_").count() == 2 && t.contains('*')).map(|t| t.replace('*', "⟂"));
+        let t = dot.as_deref().unwrap_or(t);
+        for sign in ['∥', '⟂'] {
+            if let Some((a, b)) = t.split_once(sign) {
+                let (a, b) = (parts(&tight(a))?, parts(&tight(b))?);
+                let text = match (sign, a.len(), b.len()) {
+                    ('∥', 2, 2) => format!("({})*({})-({})*({})", a[0], b[1], a[1], b[0]),
+                    ('⟂', n, m) if n == m => a.iter().zip(&b).map(|(x, y)| format!("({x})*({y})")).collect::<Vec<_>>().join("+"),
+                    _ => return None,
+                };
+                return poly(&text);
+            }
+        }
+        let (a, b) = t.split_once('=').filter(|(a, b)| !a.contains("{vec_") && !b.contains("{vec_"))?;
+        poly(&format!("({a})-({b})"))
+    };
+    let (p, q) = (side(l)?, side(r)?);
+    let mut letters = p.letters();
+    letters.extend(q.letters());
+    letters.sort();
+    letters.dedup();
+    if letters.is_empty() || letters.len() > 6 || letters.iter().any(|n| sheet.params.contains_key(n)) || p.0.is_empty() || q.0.is_empty() {
+        return None;
+    }
+    let (c, d) = (p.0.values().next()?.clone(), q.0.values().next()?.clone());
+    notes.push("上の行の成分で計算しました（平行は a₁b₂ − a₂b₁ = 0、垂直は内積 0）".into());
+    let kind = if p.scale(&(d / c)).sub(&q).0.is_empty() {
+        "成り立つ（真）。成分の文字がどの値でも（両側の式は、0 でない数の倍です）".to_string()
+    } else {
+        // 1 つのベクトルも 0 にならないように、0 でない成分から
+        const TRIED: [i64; 5] = [1, 2, -1, 3, -2];
+        let at = (0..TRIED.len().pow(letters.len() as u32)).find_map(|k| {
+            let at = |n: &str| letters.iter().position(|m| m == n).map(|j| TRIED[k / TRIED.len().pow(j as u32) % TRIED.len()]);
+            let zero = |p: &Poly| p.eval(&|n| at(n).map(crate::exact::num::Rat::from)).map(|v| v == crate::exact::num::Rat::ZERO);
+            let (x, y) = (zero(&p)?, zero(&q)?);
+            (x && !y || both && y && !x).then(|| letters.iter().map(|n| format!("{} = {}", numbered.iter().zip(&pool).find(|(_, c)| c.to_string() == *n).map_or_else(|| crate::views::choice::greek(n).to_string(), |(m, _)| m.clone()), at(n).unwrap_or(0))).collect::<Vec<_>>().join("、"))
+        })?;
+        format!("成り立たない（偽）。反例: {at}")
+    };
+    Some(answer(Answer { kind, latex: String::new() }))
 }
 
 /// 3 つ以上のベクトルの、平行・垂直だけの文: $\vec a\parallel\vec b,\ \vec b\parallel\vec c$ の下の $\vec a\parallel\vec c$。
