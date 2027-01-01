@@ -319,17 +319,30 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let names: Vec<String> = sheet.functions().keys().cloned().collect();
     let side = |x: &str| inlined(&crate::parser::parse_with(x, &names).ok()?, sheet, None);
     // $\kappa(A)=\|A\|\|A^{-1}\|$ の行は定義
-    if crate::parser::definition_head(t).is_some() && sheet.functions().iter().any(|(n, _)| crate::parser::definition_head(t).is_some_and(|d| d.0 == *n)) {
+    if crate::parser::definition_head(t).is_some_and(|(n, args)| sheet.functions().get(&n).is_some_and(|f| f.0 == args)) {
         return None;
     }
-    let (l, r) = (side(t[..at].trim())?, side(t[end..].trim())?);
+    let (mut l, mut r) = (side(t[..at].trim())?, side(t[end..].trim())?);
+    // $Ax=b$ の行の b は Ax
+    let mut read = Vec::new();
+    for row in sheet.others.iter().map(|l| l.trim()).filter(|l| *l != t && crate::parser::definition_head(l).is_none()) {
+        let Some((a, b)) = row.split_once('=').filter(|(_, b)| !b.contains(['=', '⟦', '@', '⦃'])) else { continue };
+        let (Ok(a), Ok(b)) = (crate::parser::parse(a), crate::parser::parse(b)) else { continue };
+        let (n, by) = match (&a, &b) {
+            (e, Expr::Var(n)) | (Expr::Var(n), e) if kind(n) == Some(Kind::Vector) && !e.uses_var(n) && kind_of(e) == Some(Kind::Vector) => (n.clone(), e.clone()),
+            _ => continue,
+        };
+        let put = |e: &Expr| e.substitute(&|v| (v == n).then(|| by.clone()));
+        (l, r) = (put(&l), put(&r));
+        read.push(row.to_string());
+    }
     let mut free = Vec::new();
     l.collect_vars(&mut free);
     r.collect_vars(&mut free);
     free.retain(|n| n != "T");
     // 行列の文字が 1 つはあり、どれも決めていない
-    let settled = |n: &String| n != "I" && (sheet.params.contains_key(n) || crate::derivatives::taken(sheet, n) || sheet.others.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| h.split(',').any(|m| m.trim() == n))));
-    if !free.iter().any(|n| kind(n) == Some(Kind::Matrix) && n != "I") || free.len() > 5 || free.iter().any(|n| settled(n) || kind(n).is_none()) {
+    let settled = |n: &String| n != "I" && (sheet.params.contains_key(n) || sheet.others.iter().any(|l| l.trim() != t && !read.iter().any(|r| r == l.trim()) && crate::derivatives::decides(l, n)) || sheet.others.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| h.split(',').any(|m| m.trim() == n))));
+    if !free.iter().any(|n| kind(n) == Some(Kind::Matrix)) || free.len() > 5 || free.iter().any(|n| settled(n) || kind(n).is_none()) {
         return None;
     }
     (kind_of(&l)? == Kind::Number && kind_of(&r)? == Kind::Number).then_some(())?;
@@ -358,7 +371,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let done = |kind: String| Some(answer(Answer { kind, latex: String::new() }));
     // $\|A\|<1$・$\|A\|=1$ は条件なので、偽と言わない
     let bare = |e: &Expr| { let mut v = Vec::new(); e.collect_vars(&mut v); v.is_empty() };
-    let condition = bare(&l) || bare(&r);
+    // $Ax=b$ のように、同じ文字の条件の行があるときも（読んでいないので、反例は条件を満たすとは限らない）
+    let about = |l: &str| !outside(l, |c| "=<>≤≥≠".contains(c)).is_empty() && crate::parser::definition_head(l).is_none() && crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|n| free.contains(n)));
+    let condition = bare(&l) || bare(&r) || sheet.others.iter().map(|l| l.trim()).any(|l| l != t && !read.iter().any(|r| r == l) && about(l));
     for at in &tests {
         let read = |e: &Expr| match value(e, &|n| at.get(n).copied()) {
             Some(Value::Number(v)) if v.is_finite() => Some(v),

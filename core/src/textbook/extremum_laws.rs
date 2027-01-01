@@ -4,7 +4,7 @@
 //! 決めていない関数は、最小・最大を取るどの関数でも。中身が $af+b$（a は数）か、$f$ の増加関数（$\log$・$\exp$・$\sqrt{\ }$）のときだけ、
 //! $f$ の最小・最大にそろえて比べる
 
-use super::open_letters::{compared, inlined, Verdict};
+use super::open_letters::{compared, guarded, inlined, Verdict};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::{rat_of_literal, Rat};
@@ -82,7 +82,7 @@ fn affine(e: &Expr, v: &str, place: bool) -> Option<(String, Rat, Rat, bool)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|_| false))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use super::open_letters::inlined;
+use super::open_letters::{guarded, inlined};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::{as_int, rat_of_literal, Rat};
@@ -266,7 +266,7 @@ fn error_term(r: &str) -> Option<(char, String, String)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|_| false))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

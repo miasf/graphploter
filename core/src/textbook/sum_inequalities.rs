@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::open_letters::guarded;
 use super::samples::apart;
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
@@ -440,7 +441,8 @@ fn written(d: &Data) -> String {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    // 番号の付いた文字の行は、`told` が読む（読めない行があれば偽と言わない）
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|l| l.contains("_(")))
 }
 
 /// 平均 $\bar x$ を和に

@@ -703,6 +703,7 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // 使わない番号付きの定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す）
     let needed = crate::needed_rows::kept(src, rows);
     let src = needed.as_deref().unwrap_or(src);
+    crate::derivatives::gradients(src, rows, params)?;
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);
     let src = angled.as_deref().unwrap_or(src);

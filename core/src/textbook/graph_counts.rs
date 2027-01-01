@@ -114,7 +114,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if t.starts_with("@forall") || t.starts_with("@exists") || t.contains('⟦') {
         return Ok(None);
     }
-    Ok(drawn(t, sheet, notes).or_else(|| any(t, sheet, notes)).or_else(|| plane(t, sheet, notes)))
+    Ok(drawn(t, sheet, notes).or_else(|| any(t, sheet, notes)).or_else(|| simple(t, sheet, notes)).or_else(|| plane(t, sheet, notes)))
 }
 
 /// 書いたグラフの次数を数に
@@ -237,6 +237,32 @@ fn any(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         format!("成り立たない（偽）。反例: 頂点 {v} 個・辺 {e} 本の{}では、左辺 {}・右辺 {}", if e == 3 { "三角形" } else { "道" }, at(&l), at(&r))
     };
     Some(answer(Answer { kind, latex: String::new() }))
+}
+
+/// 単純なグラフの辺の数の上限 $\lvert E\rvert\le\binom{\lvert V\rvert}2$。平面に描けるなどの条件が隠れていることがあるので、真のときだけ
+fn simple(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let s = tight(t);
+    if !s.contains("abs(E)") || !s.contains("abs(V)") || ["V", "E"].iter().any(|n| settled(sheet, t, n)) || sheet.others.iter().any(|l| l.trim() != t && (l.contains('V') || l.contains('E'))) {
+        return None;
+    }
+    let mut now = s.replace("abs(E)", "{hat_q}").replace("abs(V)", "{hat_p}");
+    for (a, b) in [("nCr({hat_p},2)", "(({hat_p}*({hat_p}-1))/2)"), ("≤", "<="), ("≥", ">=")] {
+        now = now.replace(a, b);
+    }
+    let (l, r) = now.split_once("<=").or_else(|| now.split_once(">=").map(|(a, b)| (b, a)))?;
+    let side = |x: &str| poly::read(&crate::parser::parse(x).ok()?, &|n| matches!(n, "hat_q" | "hat_p").then(|| Frac::of(Poly::var(n))));
+    let gap = side(r)?.sub(&side(l)?)?;
+    let d = gap.1.eval(&|_| None).filter(|d| *d > 0.into())?;
+    (gap.0 .0.keys().all(|k| k.get("hat_q").copied().unwrap_or(0) <= 1)).then_some(())?;
+    let _ = d;
+    // 辺の数について 1 次なので、両端 0 と V(V−1)/2 で。頂点の数は 1+s と置いて、係数が全部 0 以上
+    let v = Poly::var("s").add(&Poly::num(1.into()));
+    let most = v.mul(&Poly::var("s"))?.scale(&(crate::exact::num::Rat::ONE / crate::exact::num::Rat::from(2)));
+    let held = [Poly::num(0.into()), most].iter().all(|q| gap.0.put(&|n| Some(if n == "hat_q" { q.clone() } else { v.clone() })).is_some_and(|p| p.0.values().all(|c| *c >= 0.into())));
+    held.then(|| {
+        notes.push("V・E は、どの単純なグラフ（同じ 2 点を結ぶ辺は 1 本まで、自分に戻る辺は無い）の頂点と辺の集合でもと読みました".into());
+        answer(Answer { kind: "成り立つ（真）。辺は頂点の 2 つ組なので、辺の数は頂点の数 V の V(V−1)/2 以下です".into(), latex: String::new() })
+    })
 }
 
 /// 頂点・辺・面の数の 1 次式

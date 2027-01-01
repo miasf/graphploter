@@ -2,7 +2,7 @@
 //!
 //! $f(x)=px^3+qx^2+rx+s$ の下の $\int_{-1}^1f(x)\,dx=f(-\frac1{\sqrt3})+f(\frac1{\sqrt3})$、$k_1=\lambda y,\ k_2=\dots$ の下の
 //! $y+\frac h6(k_1+2k_2+2k_3+k_4)=\dots$、$y_0,y_1,y_2$ の補間多項式 $L(x)=\dots$ の下の $L(x_1)=y_1$。
-//! 値の無い文字のある定義は、そのままでは「変数 'p' はここでは使えません」になる。右辺を入れた文をいつもの判定に聞き、真か偽と決まったときだけ答える。
+//! 値の無い文字のある定義は、そのままでは「変数 'p' はここでは使えません」になる。右辺を式に入れて両辺を比べ、真か偽と決まったときだけ答える。
 //!
 //! 定義の文字だけの等式 $f(1)=3$ は、文字を決める条件なので、真のときだけ答える
 
@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use super::{depends, Read, Sheet};
 use crate::derivatives::{answer, Answer};
-use crate::generic::{written, Scan};
+use crate::generic::Scan;
 use crate::parser::{Expr, Tok};
 use crate::views::set_of_sets::{name_of, outside};
 
@@ -19,6 +19,44 @@ pub(super) enum Verdict {
     True,
     /// 反例
     False(String),
+}
+
+/// 読んでいない条件の行が残るときに、反例の「偽」を出さない（反例が、その条件を満たすとは限らない）。
+/// `known` は、その段が条件として使った行か。関数・量を決める行と、$x\in\mathbb R$ だけの宣言は条件ではない
+pub(super) fn guarded(out: Option<String>, t: &str, sheet: &Sheet, known: &dyn Fn(&str) -> bool) -> Option<String> {
+    let text = out?;
+    if !crate::derivatives::answered(&text).is_some_and(|a| a.kind.contains("（偽）")) {
+        return Some(text);
+    }
+    // 向き `@toward(h,0)` の後ろの式の名前。読めなければ、どの条件も関わるとみる
+    let body = t.strip_prefix("@toward").and_then(|r| Some(r[crate::views::set_of_sets::matching(r)? + 1..].trim())).unwrap_or(t);
+    let names = Scan::new(body).map(|s| s.names());
+    let plain = |a: &str| {
+        let a = a.trim();
+        name_of(a).is_some() && (a.starts_with('{') || a.trim_start_matches(|c: char| c.is_alphabetic()).len() + 1 >= a.len())
+    };
+    let condition = |l: &str| {
+        if l == t || outside(l, |c| "=<>≤≥≠∈⟂∣".contains(c)).is_empty() || l.starts_with("@arrow") {
+            return false;
+        }
+        if l.split_once('∈').is_some_and(|(_, r)| matches!(r.trim(), "ℝ" | "ℕ" | "ℤ" | "ℂ")) {
+            return false;
+        }
+        if let Some((a, b)) = l.split_once('=') {
+            // $f(x)=\dots$・$c=a+b$ は定義。$X=Y$ は条件
+            // $f'(x)=0$ は条件
+            let function = !a.contains(['\'', 'ʹ']) && crate::parser::definition_head(&format!("{a}=0")).is_some_and(|(n, args)| !args.is_empty() && crate::parser::definition_head(l).is_some_and(|d| d.0 == n));
+            // $AB=0$ は名前 1 つの定義ではない
+            if function || plain(a) && !plain(b) {
+                return false;
+            }
+        }
+        names.as_ref().is_none_or(|names| Scan::new(l).is_none_or(|s| s.names().iter().any(|n| names.contains(n))))
+    };
+    if !sheet.others.iter().map(|l| l.trim()).any(|l| condition(l) && !known(l)) {
+        return Some(text);
+    }
+    Some(answer(Answer { kind: "真か偽か、この方法では決められません（ほかの行の条件を、この式の判定に使えないため）".into(), latex: String::new() }))
 }
 
 /// 一覧の関数の呼び出し $f(u)$・$f'(u)$ に、右辺を入れた式（`but` の名前はそのまま）
@@ -82,7 +120,8 @@ pub(super) fn compared(a: &Expr, b: &Expr, sheet: &Sheet) -> Option<Verdict> {
     let mut broken: Vec<String> = Vec::new();
     for at in &SAMPLES {
         let (Some(p), Some(q)) = (value(a, at), value(b, at)) else { continue };
-        if (p - q).norm() > 1e-6 * (1.0 + p.norm() + q.norm()) {
+        // 数値の積分を通った値は、誤差が大きい
+        if (p - q).norm() > 1e-4 * (1.0 + p.norm() + q.norm()) {
             let with: Vec<String> = free.iter().zip(at).map(|(n, v)| format!("{} = {v}", crate::expand::screen_name(n))).collect();
             broken.push(format!("{} のとき、左辺 {}・右辺 {}", with.join("、"), crate::discrete::complex_letters::complex_text(p), crate::discrete::complex_letters::complex_text(q)));
         }
@@ -90,99 +129,33 @@ pub(super) fn compared(a: &Expr, b: &Expr, sheet: &Sheet) -> Option<Verdict> {
     if broken.len() >= 2 {
         return Some(Verdict::False(broken.swap_remove(0)));
     }
-    (broken.is_empty() && crate::discrete::letters::proved(a, b, &free, &[], sheet.params)).then_some(Verdict::True)
+    let held = || crate::discrete::letters::proved(a, b, &free, &[], sheet.params) || crate::discrete::letters::proved_by_primitives(a, b, &free, &[], sheet.params);
+    (broken.is_empty() && held()).then_some(Verdict::True)
 }
 
-/// 右辺を、括弧つきの文のまま入れる。使った名前も返す
-struct Filler<'a> {
-    sheet: &'a Sheet<'a>,
-    /// 量の名前と右辺
-    values: Vec<(String, String)>,
-    used: BTreeSet<String>,
-    deep: usize,
-}
-
-impl Filler<'_> {
-    fn fill(&mut self, text: &str) -> Option<String> {
-        self.deep += 1;
-        (self.deep < 40).then_some(())?;
-        let s = Scan::new(text)?;
-        let (mut out, mut k, mut last) = (String::new(), 0, 0);
-        while k < s.len_tokens() {
-            let Some(Tok::Var(v)) = s.tok(k) else {
-                k += 1;
-                continue;
-            };
-            let v = v.clone();
-            let piece = if let (Some((args, body)), Some(Tok::LParen)) = (self.sheet.functions().get(&v).cloned(), s.tok(s.after_primes(k))) {
-                let open = s.after_primes(k);
-                let close = s.close(open)?;
-                let given: Vec<String> = s.arguments(open, close).iter().map(|a| self.fill(a)).collect::<Option<_>>()?;
-                (given.len() == args.len()).then_some(())?;
-                self.used.insert(v.clone());
-                let body = self.fill(&body)?;
-                let primes = open - k - 1;
-                let body = match (primes, args.as_slice()) {
-                    (0, _) => put(&body, &args, &given)?,
-                    // 微分してから代入
-                    (n, [x]) => {
-                        let x = written(x);
-                        let d = (0..n).fold(format!("({body})"), |t, _| format!("(@diff({x}) {t})"));
-                        format!("@at({d},{x},{})", given[0])
-                    }
-                    _ => return None,
-                };
-                Some((format!("({body})"), close + 1))
-            } else if let Some((_, by)) = self.values.iter().find(|x| x.0 == v).cloned() {
-                self.used.insert(v.clone());
-                Some((format!("({})", self.fill(&by)?), k + 1))
-            } else {
-                None
-            };
-            match piece {
-                Some((t, next)) => {
-                    out += &s.chars(last, s.start(k));
-                    out.push(' ');
-                    out += &t;
-                    out.push(' ');
-                    last = s.end(next - 1);
-                    k = next;
-                }
-                None => k += 1,
-            }
-        }
-        out += &s.chars(last, s.len());
-        self.deep -= 1;
-        Some(out)
-    }
-}
-
-/// 文の中の文字 `args` を、括弧つきの `given` に
-fn put(body: &str, args: &[String], given: &[String]) -> Option<String> {
-    let s = Scan::new(body)?;
-    // 束縛する文字と、入れる式の文字がぶつかるもの・引数を束縛するものは読まない
-    if (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o != "logbase" && o != "norm")) && args.iter().zip(given).any(|(a, g)| written(a) != g.trim()) {
-        return None;
-    }
-    let (mut out, mut last) = (String::new(), 0);
-    for k in 0..s.len_tokens() {
-        let Some(Tok::Var(v)) = s.tok(k) else { continue };
-        if let Some(j) = args.iter().position(|a| a == v) {
-            out += &s.chars(last, s.start(k));
-            out += &format!(" ({}) ", given[j]);
-            last = s.end(k);
-        }
-    }
-    Some(out + &s.chars(last, s.len()))
+/// 名前を付けた量 $k_1=\lambda y$ に右辺を入れた式。使った名前を `used` に足す
+fn settled_values(e: &Expr, values: &[(String, Expr)], used: &std::cell::RefCell<BTreeSet<String>>, deep: usize) -> Option<Expr> {
+    (deep < 12).then_some(())?;
+    let bad = std::cell::Cell::new(false);
+    let out = e.substitute(&|n| {
+        let (_, by) = values.iter().find(|v| v.0 == n)?;
+        used.borrow_mut().insert(n.to_string());
+        settled_values(by, values, used, deep + 1).or_else(|| {
+            bad.set(true);
+            None
+        })
+    });
+    (!bad.get()).then_some(out)
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    let named = |l: &str| l.split_once('=').is_some_and(|(a, _)| name_of(a).is_some());
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &named))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let relations = outside(t, |c| "=<>≤≥".contains(c));
-    if relations.is_empty() || t.contains(['⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '∧', '∨']) && !t.starts_with("@int") || t.starts_with(['@']) && !t.starts_with("@int") {
+    if t.contains('∘') || relations.is_empty() || t.contains(['⦃', '⟦', ';', '∈', '⇒', '⇔', '…', '∧', '∨']) && !t.starts_with("@int") || t.starts_with(['@']) && !t.starts_with("@int") {
         return None;
     }
     let own = Scan::new(t)?;
@@ -218,7 +191,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             (None, Some((_, b))) => (Vec::new(), b.clone()),
             _ => continue,
         };
-        // 写像の宣言・分布・番号の付いた定義のある名前は読まない
+        // 四則と初等関数の式だけ: 命令・プライム・組・終わりの無い並び・番号の式のある定義は読まない
+        if body.replace("@logbase(", "").contains(['@', '\'', 'ʹ', '…', ',', '⟦', '⦃', '[', ';', '∘']) || body.contains("_(") {
+            return None;
+        }
         let s = Scan::new(&body)?;
         for n in s.names().into_iter().filter(|n| !args.contains(n) && !settled(n)) {
             if !functions.contains_key(&n) && !values.iter().any(|v| v.0 == n) {
@@ -227,20 +203,17 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             todo.push(n);
         }
     }
-    let plain = |n: &String| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_lowercase()) || n.len() == 2 && n.as_bytes()[0].is_ascii_lowercase() && n.as_bytes()[1].is_ascii_digit() || crate::views::choice::greek(n) != *n;
+    let plain = |n: &String| {
+        // 番号を外した名前が、1 字かギリシャ文字
+        let head = n.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_');
+        head.len() == 1 && head.bytes().all(|b| b.is_ascii_lowercase()) || head.len() > 1 && crate::views::choice::greek(head) != head
+    };
     if open.is_empty() || open.len() > 8 || !open.iter().all(plain) || others.iter().any(|l| l.starts_with("@arrow") || l.contains('∼')) {
         return None;
     }
-    let mut filler = Filler { sheet, values, used: BTreeSet::new(), deep: 0 };
-    let full = filler.fill(t)?;
-    let used: Vec<String> = filler.used.into_iter().collect();
     // 今までの道で読める行は、そのまま
-    let look = |text: &str, lines: bool| -> Option<Result<String, String>> {
-        let run = || crate::views::look(text, sheet.params, &crate::equation::Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "line=true").map(|l| l.kind);
-        let empty = Sheet::new(sheet.params, &[], &[]);
-        Some(crate::derivatives::with_definitions(if lines { sheet } else { &empty }, run))
-    };
-    if look(t, true)?.is_ok() {
+    let read = crate::derivatives::with_definitions(sheet, || crate::views::look(t, sheet.params, &crate::equation::Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "line=true").is_ok());
+    if read {
         return None;
     }
     // 定義の文字だけの等式は、文字を決める条件
@@ -248,23 +221,20 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let calls = { let parts: Vec<&str> = crate::views::set_of_sets::split(t, |c| c == '='); parts.len() == 2 && parts.iter().all(|p| Scan::new(p).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(v)) if functions.contains_key(v)) && s.tok(1) == Some(&Tok::LParen) && s.close(1) == Some(s.len_tokens() - 1))) };
     let free = !calls && words.iter().any(|w| !matches!(w.as_str(), "e" | "i" | "pi") && !sheet.params.contains_key(w) && !functions.contains_key(w)) || t.contains('@');
     let note = || format!("値を決めていない {} は、どの値でもと読みました", open.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"));
+    // 右辺は、文でなく式のまま入れる（$\cos\omega t$ の t に 0 を文で入れると $\cos\omega\cdot0$ になる）
+    let [(at, '=')] = relations.as_slice() else { return None };
+    let names: Vec<String> = functions.keys().cloned().collect();
+    let parse = |x: &str| crate::parser::parse_with(x, &names).ok();
+    let kept: Vec<(String, Expr)> = values.iter().filter_map(|(n, b)| Some((n.clone(), inlined(&parse(b)?, sheet, None)?))).collect();
+    let used = std::cell::RefCell::new(words.iter().filter(|w| functions.contains_key(*w)).cloned().collect::<BTreeSet<String>>());
+    let side = |x: &str| settled_values(&inlined(&parse(x)?, sheet, None)?, &kept, &used, 0);
+    let (l, r) = (side(t[..*at].trim())?, side(t[at + 1..].trim())?);
+    let used: Vec<String> = used.into_inner().into_iter().collect();
     let done = |kind: String| {
         let out = answer(Answer { kind, latex: String::new() });
         depends(&out, used.clone());
         Some(out)
     };
-    if let Some(Ok(kind)) = look(&full, false) {
-        let truth = kind.starts_with("成り立つ（真）");
-        if truth || kind.starts_with("成り立たない（偽）") && free {
-            notes.push(note());
-            return done(kind);
-        }
-    }
-    // 座標の文字もまざる等式 $L(x_1)=y_1$・$y+\frac h6(\dots)=(\dots)y$
-    let [(at, '=')] = relations.as_slice() else { return None };
-    let cut = { let full_cuts = outside(&full, |c| c == '='); let [(k, _)] = full_cuts.as_slice() else { return None }; *k };
-    let _ = at;
-    let (l, r) = (crate::parser::parse(&full[..cut]).ok()?, crate::parser::parse(&full[cut + 1..]).ok()?);
     let (mut a, mut b) = (Vec::new(), Vec::new());
     l.collect_vars(&mut a);
     r.collect_vars(&mut b);

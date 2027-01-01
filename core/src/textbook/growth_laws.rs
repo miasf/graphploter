@@ -8,6 +8,7 @@
 //!
 //! 決めていない関数は、大きい $n$ で正の関数とする
 
+use super::open_letters::guarded;
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::parser::{BinOp, Expr};
@@ -51,7 +52,8 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !["O(", "O (", "o(", "o (", "{Omega}", "{Theta}"].iter().any(|w| t.contains(w)) || t.contains(['⦃', '⟦', '∀', '∃', '[']) || ["O", "o", "Omega", "Theta"].iter().any(|n| crate::derivatives::taken(sheet, n)) {
         return Ok(None);
     }
-    Ok(laws(t, sheet, notes).or_else(|| single(t, sheet, notes)))
+    let fact = |l: &str| toward(l).and_then(|(_, b)| claim(b)).is_some() || l.starts_with("@lim(");
+    Ok(guarded(laws(t, sheet, notes), t, sheet, &fact).or_else(|| single(t, sheet, notes)))
 }
 
 /// 中身の決まった式 1 つの主張
@@ -74,7 +76,11 @@ fn single(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         changed = true;
     }
     let scan = crate::generic::Scan::new(body)?;
-    let only_n = scan.names().iter().all(|n| n == "n" || matches!(n.as_str(), "O" | "o" | "Omega" | "Theta") || changed || sheet.params.contains_key(n));
+    // ほかの行で決めた関数 f(n)=3n^2+5n
+    // 自分を使う関数（漸化式）は、`recurrence_claims.rs` が読む
+    let itself = |l: &str, n: &str| l.split_once('=').and_then(|(_, r)| crate::generic::Scan::new(r)).is_some_and(|s| s.names().iter().any(|m| m == n));
+    let defined = |n: &str| sheet.others.iter().any(|l| l.trim() != t && crate::derivatives::decides(l, n) && !itself(l, n));
+    let only_n = scan.names().iter().all(|n| n == "n" || defined(n) || matches!(n.as_str(), "O" | "o" | "Omega" | "Theta") || changed || sheet.params.contains_key(n));
     if mark == Mark::Omega {
         // $\Omega$ は体積・標本空間の名前でもあるので、番号 n の式か、向きのある行だけ
         (only_n || !to.is_empty()).then_some(())?;
@@ -97,6 +103,12 @@ fn summed(left: &str, sheet: &Sheet) -> Option<(String, String)> {
     let Expr::Binder { op, var, args, body } = &e else { return None };
     let ([Expr::Num(lo), Expr::Var(n)], "sum") = (args.as_slice(), op.as_str()) else { return None };
     (n == "n" && *lo >= 0.0 && !sheet.params.contains_key(n) && !body.uses_var(n)).then_some(())?;
+    // 等比の和 $\sum r^k$（r > 1）は、最後の項の大きさ
+    if let Expr::Bin(BinOp::Pow, base, k) = &**body {
+        if let (Expr::Num(b), true) = (&**base, **k == Expr::Var(var.clone())) {
+            return (*b > 1.0).then(|| (format!("({b})^(n)"), format!("{b}^n")));
+        }
+    }
     let (c, p, q) = super::recurrence_claims::leading(body, var)?;
     (c > 0.0 && q >= 0).then_some(())?;
     let p = p.to_f64().value();
@@ -240,6 +252,12 @@ fn laws(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let fact = |t: &str, names: &mut Vec<String>| -> Option<Fact> {
         let (_, body) = toward(t.trim())?;
         let body = crate::views::set_of_sets::bare(body);
+        // $\lim_{n\to\infty}\frac{f(n)}{g(n)}=0$ は $f=o(g)$
+        if let Some(rest) = body.strip_prefix("@lim(n,∞)") {
+            let ratio = crate::views::set_of_sets::bare(rest.trim().strip_suffix("=0")?);
+            let Expr::Bin(BinOp::Div, a, b) = crate::parser::parse_with(ratio, &usual).ok()? else { return None };
+            return Some((Size::read(&a, names)?, Mark::Small, Size::read(&b, names)?));
+        }
         let (l, m, r) = claim(body)?;
         let side = |x: &str, names: &mut Vec<String>| Size::read(&crate::parser::parse_with(x, &usual).ok()?, names);
         let out = (side(l, names)?, m, side(r, names)?);

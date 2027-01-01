@@ -72,11 +72,15 @@ fn says_so_when_it_cannot_decide() {
         ("@sum(i,1,n) p_(i) log ((p_(i))/(q_(i)))>=0", "条件 "),
         // 初めの項の無い漸化式
         ("T(n)=2T(((n)/(2)))+n ; T(n)=n @logbase(2) n", "誤り"),
+        // 上の行の条件を、反例が満たすとは限らない
+        ("f'(x)=0 ; @toward(h,0)f(x+h)=f(x)+O(h^(2))", "決められません"),
+        ("AB=0 ; A⊕B=A+B", "決められません"),
+        ("n>=2 ; ceil( @logbase(2) n)= floor( @logbase(2) n)", "決められません"),
         // 条件だけの行
         ("V-E+F=2", "条件"),
         ("f(n)=O(g(n))", "条件"),
     ] {
         let got = kind(rows);
-        assert!(got.contains(want) && !got.contains('真') && !got.contains('偽'), "{rows}\n    {got}");
+        assert!(got.contains(want) && !got.contains("（真）") && !got.contains("（偽）"), "{rows}\n    {got}");
     }
 }

@@ -178,6 +178,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // 対称の条件 $A^{\mathsf T}=A$
     let tight = |l: &str| l.chars().filter(|c| !c.is_whitespace()).collect::<String>();
     let even: Vec<&String> = free.iter().filter(|n| sheet.others.iter().any(|l| { let l = tight(l); l == format!("{n}^(T)={n}") || l == format!("{n}={n}^(T)") })).collect();
+    let unread = sheet.others.iter().map(|l| l.trim()).filter(|l| *l != t && crate::parser::definition_head(l).is_none()).any(|l| {
+        let known = { let l = tight(l); even.iter().any(|n| l == format!("{n}^(T)={n}") || l == format!("{n}={n}^(T)")) };
+        !known && !outside(l, |c| "=<>≤≥≠".contains(c)).is_empty() && crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|n| free.contains(n)))
+    });
     let sizes = [2usize, 3];
     let moving: Vec<&String> = free.iter().filter(|n| kind(n) != Some(Kind::Number)).collect();
     let (mut tried, mut bad) = (0, None::<Vec<(usize, usize)>>);
@@ -219,7 +223,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             bad = bad.or(Some(shapes));
         }
     }
-    (tried > 0).then_some(())?;
+    (tried > 0 && !(unread && bad.is_some())).then_some(())?;
     let list = moving.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・");
     notes.push(format!("{list} は、大きさの合うどの行列・ベクトルでもと読みました{}", if even.is_empty() { String::new() } else { format!("（上の行から、{} は対称行列）", even.iter().map(|n| n.as_str()).collect::<Vec<_>>().join("・")) }));
     let kind = match bad {

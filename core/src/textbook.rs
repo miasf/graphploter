@@ -67,6 +67,7 @@
 //! | [`symmetric_terms`] | 条件 $a_{ij}=a_{ji}$ の行の下の、成分の和の等式 |
 //! | [`quadratic_gradients`] | 決めていない行列の 2 次式の勾配 $\nabla_x\|Ax-b\|^2=2A^{\mathsf T}(Ax-b)$ |
 //! | [`log_conditions`] | 条件の中の対数 $n\ge\log_2\frac{b-a}\varepsilon$ は累乗の条件・$\exists C\,\exists n_0\,\forall n\ge n_0\ f\le Cg$ は $f=O(g)$ |
+//! | [`ranged_letters`] | 範囲を後ろか上の行に書いた文字の不等式 $f(\lambda x+(1-\lambda)y)\le\dots\ (0\le\lambda\le1)$ |
 //! | [`claim_lists`] | 所属と包含をコンマで並べた $2\in A,\ 4\notin A$（「かつ」の文） |
 //! | [`index_bounds`] | 番号を動く上限・下限の等式 $\sup_{n\in\mathbb N}a_n=1$・$\sup_na_n=1$（集合の形に） |
 //! | [`contracted`] | 範囲を省いた縮約 $\max_kP_kQ_{kj}$・$\bigvee_k(R_{ik}\land S_{kj})$ と、番号 $j$ の残った行 |
@@ -166,6 +167,7 @@ mod listed;
 mod inclusions;
 pub(crate) mod information;
 pub(crate) mod open_letters;
+pub(crate) mod ranged_letters;
 pub(crate) mod log_conditions;
 pub(crate) mod quadratic_gradients;
 pub(crate) mod symmetric_terms;

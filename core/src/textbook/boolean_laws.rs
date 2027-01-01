@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use super::open_letters::guarded;
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::functions::Func;
@@ -64,7 +65,7 @@ fn side(x: &str, inner: &mut Vec<Vec<Expr>>) -> Option<Vec<Expr>> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet))
+    Ok(guarded(told(line.trim(), sheet), line.trim(), sheet, &|_| false))
 }
 
 fn told(t: &str, sheet: &Sheet) -> Option<String> {
