@@ -10,7 +10,7 @@
 //! 名前は、決めた行があれば（関数・集合・文・スライダー）見ない。組み込みの名前の 1 字違いで、後ろに引数のあるものだけ
 
 use crate::eval::Params;
-use crate::expand::{screen_name, Def};
+use crate::expand::screen_name;
 
 /// 打ち間違いの相手にする、組み込みの名前（前のものほど先に勧める）
 const TARGETS: &[&str] = &[
@@ -18,16 +18,16 @@ const TARGETS: &[&str] = &[
     "round", "sec", "csc", "cot", "sech", "csch", "coth", "asin", "acos", "atan", "arsinh", "arcosh", "artanh", "arcsinh", "arccosh", "arctanh", "sinc", "cbrt", "erf", "erfc", "erfi", "gamma", "beta", "zeta", "binomial", "conj", "arg",
     "besselJ", "besselY", "besselI", "besselK", "airyAi", "airyBi", "legendreP", "hermiteH", "laguerreL", "chebyshevT", "chebyshevU", "ellipticK", "ellipticE", "lambertW", "polylog", "digamma", "isprime", "totient", "stirling", "primepi", "cantor", "dirac", "heaviside",
     "table", "orbit", "escape", "newton", "converge", "cobweb", "bifurcation", "orbitpoints", "recurrence", "ifs", "lsystem", "menger", "mandelbulb", "partition", "minterms", "maxterms", "hasse", "walsh", "bezier", "spline", "fourier", "taylor", "epicycles",
-    "gramschmidt", "eigenvalues", "minpoly", "jordan", "gershgorin", "svd", "lowrank", "network", "schmidt", "powersum", "descent", "fit", "interp", "quantile", "median", "mean", "entropy", "viterbi", "voronoi", "delaunay", "hull", "width", "diam", "conv", "dist",
+    "gramschmidt", "eig", "bdd", "eigenvalues", "minpoly", "jordan", "gershgorin", "svd", "lowrank", "network", "schmidt", "powersum", "descent", "fit", "interp", "quantile", "median", "mean", "entropy", "viterbi", "voronoi", "delaunay", "hull", "width", "diam", "conv", "dist",
     "surface", "tube", "tiling", "hangle", "hline", "apollonius", "orthocenter", "centroid", "circumcenter", "incenter", "envelope", "locus", "geodesic", "weierstrass", "amoeba", "places", "detour", "cells", "crit", "diag", "invertible", "nullity", "trace", "area",
 ];
 
 /// 相手の名前に近いが、計算エンジンか画面の変換が別の意味で使う名前（`tests/unfinished.rs` が、`src/` の中の名前が漏れていないかを見る）
 const KNOWN: &[&str] = &[
     "abc", "adj", "aff", "alt", "and", "anf", "angle", "arc", "args", "arr", "atom", "atoms", "aut", "bad", "bdd", "big", "both", "bound", "cell", "chi", "closed", "col", "cols", "comp", "cond", "conds", "cosec", "cost", "cov", "cube", "curl", "cut", "cuts", "def", "deg", "den", "dense", "dep", "der",
-    "dft", "dir", "dims", "disc", "div", "divided", "dom", "dot", "dual", "eid", "eig", "end", "ends", "eng", "eps", "eta", "even", "expr", "ext", "fft", "form", "fov", "frame", "free", "full", "fsm", "gen", "gens", "geo", "got", "group", "hint", "hit", "hom", "home", "how", "hypo", "idft", "iint", "ind", "inf", "int",
+    "dft", "dir", "dims", "disc", "div", "divided", "dom", "dot", "dual", "eid", "eig", "end", "ends", "eng", "eps", "eta", "even", "expr", "ext", "fft", "form", "found", "fov", "frame", "free", "full", "fsm", "gen", "gens", "geo", "got", "group", "hint", "hit", "hom", "home", "how", "hypo", "idft", "iint", "ind", "inf", "int",
     "inv", "ket", "key", "kind", "lag", "lan", "len", "lim", "line", "list", "lod", "logs", "long", "low", "main", "maj", "map", "mesh", "mle", "mode", "mon", "ndim", "neg", "next", "not", "null", "odd", "one", "ones", "ord", "osc", "out", "outs", "part", "parts", "pauli", "phi", "pin", "pinv", "place", "plus", "polar", "polygon",
-    "pos", "prime", "proj", "psi", "rad", "ran", "range", "raw", "relation", "relations", "res", "rev", "rho", "rim", "ring", "root", "rot", "run", "secs", "sep", "set", "sets", "sgn", "sig", "sing", "size", "src", "std", "sub", "such", "sum", "sup", "supp", "surd", "sure", "sym", "tag", "tap", "tau", "text", "tor", "unif", "unit",
+    "pos", "prime", "proj", "psi", "rad", "ran", "range", "raw", "relation", "relations", "res", "rev", "rho", "rim", "ring", "root", "rot", "rounds", "run", "secs", "sep", "set", "sets", "sgn", "sig", "sing", "size", "src", "std", "sub", "such", "sum", "sup", "supp", "surd", "sure", "sym", "tag", "tap", "tau", "text", "tor", "unif", "unit",
     "val", "var", "vec", "vol", "walks", "widths", "wind", "with", "word", "yes",
 ];
 
@@ -61,7 +61,7 @@ pub fn nearest(name: &str) -> Option<&'static str> {
 
 /// `{名前}` の次の字から、引数があるか（括弧・番号・文字・行列）
 fn applied(rest: &str) -> bool {
-    rest.trim_start().starts_with(|c: char| matches!(c, '(' | '_' | '[' | '{' | '⦃') || c.is_alphanumeric())
+    rest.trim_start().starts_with(|c: char| matches!(c, '(' | '_' | '[' | '{' | '⦃' | '⟦') || c.is_alphanumeric())
 }
 
 /// 行の頭の `{名前}(a, b) = …`・`{名前}(a) ⇔ …`: その名前を決める行
@@ -86,6 +86,10 @@ fn misspelt(source: &str, params: &Params) -> Option<(String, &'static str)> {
             continue;
         }
         let Some(t) = nearest(name) else { continue };
+        // cs(u, m) は、ヤコビの楕円関数 cn/sn
+        if name == "cs" && (source[from..].split(')').next().is_some_and(|a| a.contains(',')) || source.contains("jacobi")) {
+            continue;
+        }
         let own = params.contains_key(name) || crate::expand::is_defined(name) || crate::expand::names().iter().any(|n| n == name) || crate::expand::seq_def(name).is_some()
             || crate::expand::relation_names().iter().any(|n| n == name) || crate::views::families::is_family(name) || defines(source, name);
         if !own {
@@ -123,27 +127,43 @@ fn brackets(source: &str) -> Option<String> {
 /// 読む前に断る行なら、そのわけ
 pub(crate) fn refused(source: &str, params: &Params) -> Option<String> {
     let s = source.trim_end();
-    if s.chars().nth(1).is_some() && s.ends_with(['=', '∈', '∉', '≤', '≥', '≠']) {
-        return Some("式が途中で終わっています".into());
-    }
-    if let Some(why) = brackets(s) {
-        return Some(why);
-    }
-    let (name, near) = misspelt(s, params)?;
-    // 頭の文は、画面がボタン（定義の行を足す）に使う
-    Some(format!("変数 '{name}' はここでは使えません（{near} の書き間違いなら直してください。自分で決める名前なら、{name}(x) = … の行を足してください）"))
+    cut_off(s).or_else(|| brackets(s)).or_else(|| misspelt(s, params).map(|(name, near)| unknown(&name, near)))
 }
 
-/// 反例に「τ = 0」と書いた答えの τ が、決めた関数なら、引数が無いという誤り
-pub(crate) fn bare_function(source: &str, kind: &str) -> Option<String> {
-    let given = kind.strip_prefix("成り立たない（偽）")?.split_once("反例: ")?.1;
-    let defs = crate::expand::current_defs();
-    given.split(['、', ',']).filter_map(|p| p.split_once(" = ")).find_map(|(n, v)| {
-        let n = n.trim();
-        let number = v.trim_start().starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '−'));
-        let name = crate::expand::names().into_iter().find(|k| screen_name(k) == n && matches!(defs.get(k), Some(Def::Function { .. })))?;
-        let own = crate::views::written(&name);
-        let own = own.trim();
-        (number && source.contains(&format!("{own}("))).then(|| format!("{n} は関数です。{n}(x) のように引数を書いてください"))
+/// 等号・不等号・∈ の後ろがまだ無い行
+fn cut_off(s: &str) -> Option<String> {
+    (s.chars().nth(1).is_some() && s.ends_with(['=', '∈', '∉', '≤', '≥', '≠'])).then(|| "式が途中で終わっています".into())
+}
+
+/// 頭の文は、画面がボタン（定義の行を足す）に使う
+fn unknown(name: &str, near: &str) -> String {
+    format!("変数 '{name}' はここでは使えません（{near} の書き間違いなら直してください。自分で決める名前なら、{name}(x) = … の行を足してください）")
+}
+
+/// ほかの行 `src` もある一覧で、読む前に断る行なら、そのわけ
+pub(crate) fn refused_among(src: &str, row: &str, params: &Params) -> Option<String> {
+    let s = row.trim_end();
+    if let Some(why) = cut_off(s).or_else(|| brackets(s)).or_else(|| bare_function(src, s)) {
+        return Some(why);
+    }
+    // 決めた名前は、まだ入れていない行の文から見る
+    let (name, near) = misspelt(s, params)?;
+    let head = format!("{{{name}}}");
+    (!src.lines().any(|l| l.trim_start().starts_with(&head) && l.trim() != s.trim())).then(|| unknown(&name, near))
+}
+
+/// 引数 1 つの関数 τ を決めた行があり、行の中で τ(…) と使っているのに、終わりが「+ τ」で切れている行
+fn bare_function(src: &str, row: &str) -> Option<String> {
+    let tight = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let row = tight(row);
+    src.lines().find_map(|l| {
+        let l = tight(l);
+        let (name, rest) = l.split_once('(')?;
+        let defined = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '{' | '}' | '_')) && rest.split_once(')').is_some_and(|(_, r)| r.starts_with('='));
+        let cut = row.strip_suffix(name)?.ends_with(['+', '-', '−', '·']);
+        (defined && cut && row.contains(&format!("{name}("))).then(|| {
+            let n = screen_name(name.trim_matches(['{', '}']));
+            format!("{n} は関数です。{n}(x) のように引数を書いてください")
+        })
     })
 }

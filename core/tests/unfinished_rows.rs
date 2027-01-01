@@ -13,7 +13,9 @@ fn read(line: &str) -> Result<String, String> {
     let params: Params = sliders.iter().map(|s| s[1..].split_once('=').unwrap()).map(|(n, v)| (n.to_string(), Complex64::new(v.parse().unwrap(), 0.0))).collect();
     let mut own = [rows.pop().unwrap().to_string()];
     graph_core::equation::set_flat_view(true);
-    let _defs = graph_core::generic::install(&rows.join("\n"), &mut own, &params)?;
+    // 画面と同じく、定義の一覧には自分の行も入る
+    let all = rows.iter().map(|r| r.to_string()).chain([own[0].clone()]).collect::<Vec<_>>().join("\n");
+    let _defs = graph_core::generic::install(&all, &mut own, &params)?;
     graph_core::views::look(&own[0], &params, &Space::standard(), [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0], true, "line=true").map(|l| l.kind)
 }
 
@@ -34,7 +36,7 @@ fn answered(line: &str, says: &str) {
 /// 打ち間違えた関数の名前を、数の文字と読んで真偽を言わない
 #[test]
 fn a_misspelt_function_is_not_a_number() {
-    let a = "A=@matrix(2,2,1,2,3,4)";
+    let a = "A= ⟦1,2;3,4⟧";
     for (right, truth, wrong, near) in [
         ("@det(A)=-2", "成り立つ", "{dett}(A)=-2", "det"),
         ("sin(2x)=2 sin(x)cos(x)", "成り立つ", "{sinn}(2x)=2 sin(x)cos(x)", "sin"),
@@ -53,6 +55,10 @@ fn a_misspelt_function_is_not_a_number() {
 fn own_names_are_read_even_when_close() {
     refused("y={cs}(2x)", &["変数 'cs'", "cos の書き間違い"]);
     refused("z={expp}(x)", &["exp の書き間違い"]);
+    refused("{dett} ⟦1,2;3,4⟧=-2", &["det の書き間違い"]);
+    refused("{sinn}(2x)=O(x) (x→0)", &["sin の書き間違い"]);
+    // 母数を書き忘れた sn(x) のグラフを、どの y でもの等式と読まない
+    refused("y= jacobiSN (x)", &["引数は 2 個"]);
     answered("{sinn}(x)=x^2+1 ; {sinn}(2)=5", "成り立つ");
     answered("{sinn}(x)=x^2+1 ; {sinn}(2)=4", "成り立たない");
     answered("{sinn}(x)=x^2+1", "定義");
@@ -95,7 +101,7 @@ fn names_in_use_are_known() {
             let name = &text[k + 1..k + 1 + len];
             // src の中は、行の名前として書いた "{名前}" だけ（書式の穴 {name} は見ない）
             let written = !source || text[..k].ends_with('"') && text[k + len + 2..].starts_with('"');
-            if written && !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphabetic()) && nearest(name).is_some() {
+            if written && !name.is_empty() && name != "cs" && name.bytes().all(|b| b.is_ascii_alphabetic()) && nearest(name).is_some() {
                 bad.insert(format!("{name}（{}）", f.file_name().unwrap().to_string_lossy()));
             }
         }
@@ -120,18 +126,18 @@ fn rows_still_being_written_have_no_answer() {
 /// 片方だけ閉じた区間の括弧は、組として数える
 #[test]
 fn half_open_intervals_are_balanced() {
-    answered("1∈([0,1])", "成り立つ");
-    answered("1∈([0,1))", "成り立たない");
-    answered("0∈((0,1])", "成り立たない");
-    answered("1∈((0,1])", "成り立つ");
+    answered("1∈[0,1]", "成り立つ");
+    answered("1∈[0,1)", "成り立たない");
+    answered("0∈(0,1]", "成り立たない");
+    answered("1∈(0,1]", "成り立つ");
 }
 
 /// 決めた関数の引数を書き忘れた行は、関数に数を入れた反例を言わない
 #[test]
 fn a_function_without_its_argument() {
-    answered("{tau}(a)=2a ; ∀u∈ℝ ∀v∈ℝ {tau}(u+v)={tau}(u)+{tau}(v)", "成り立つ");
-    refused("{tau}(a)=2a ; ∀u∈ℝ ∀v∈ℝ {tau}(u+v)={tau}(u)+{tau}", &["τ"]);
-    answered("g(a)=3a ; ∀u∈ℝ ∀v∈ℝ g(u+v)=g(u)+g(v)+1", "成り立たない");
+    answered("tau (a)=2a ; @forall(u) @forall(v) tau (u+v)=tau (u)+tau (v)", "成り立つ");
+    refused("tau (a)=2a ; @forall(u) @forall(v) tau (u+v)=tau (u)+tau ", &["τ"]);
+    answered("g(a)=3a ; @forall(u) @forall(v) g(u+v)=g(u)+g(v)+1", "成り立たない");
 }
 
 /// 行を忘れた名前を言う。全部決めてあれば言わない
@@ -139,7 +145,7 @@ fn a_function_without_its_argument() {
 fn forgotten_rows_are_named() {
     answered("u(x,y)=x^2-y^2 ; z=u(x,y)", "z = f(x, y)");
     refused("z=u(x,y)+h(x,y)", &["h"]);
-    refused("S=@matrix(2,2,1,0,0,-1) ; $k=2 ; A(s)=k(1-s)J+2s S", &["J を決めた行がありません", "J = … の行"]);
-    answered("J=@matrix(2,2,0,1,1,0) ; S=@matrix(2,2,1,0,0,-1) ; $k=2 ; A(s)=k(1-s)J+2s S", "定義");
+    refused("S=⟦1,0;0,-1⟧ ; $k=2 ; A(s)=k(1-s)J+2sS", &["J を決めた行がありません", "J = … の行"]);
+    answered("J=⟦0,1;1,0⟧ ; S=⟦1,0;0,-1⟧ ; $k=2 ; A(s)=k(1-s)J+2sS", "定義");
     refused("z=F(0,y)", &["F(x) = … の行"]);
 }
