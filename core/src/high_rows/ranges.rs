@@ -384,8 +384,8 @@ fn conditioned(source: &str, letters: &[String], params: &Params, again: &dyn Fn
     let lines = crate::expand::current_defs();
     let lines = lines.views.lines();
     let end = lines.iter().position(|l| l.trim() == source.trim()).unwrap_or(lines.len());
-    lines[..end].iter().map(|l| l.trim()).filter(|l| l.contains('=') && !l.contains(['⦃', '⟦', '⇒', '⇔', '@', '\'']) && crate::generic::left_name(l).is_none() && spans(l, params).is_none()).any(|l| {
-        let Some(own) = free(l, params).filter(|v| v.iter().any(|n| letters.contains(n))) else { return false };
+    lines[..end].iter().map(|l| crate::unchecked::product(l.trim())).filter(|l| l.contains('=') && !l.contains(['⦃', '⟦', '⇒', '⇔', '@', '\'']) && crate::generic::left_name(l).is_none() && spans(l, params).is_none()).any(|l| {
+        let Some(own) = free(&l, params).filter(|v| v.iter().any(|n| letters.contains(n))) else { return false };
         let heads: String = own.iter().map(|v| format!("@forall({}∈ℝ) ", crate::views::written(v))).collect();
         !crate::expand::isolated(|| again(&format!("{heads}{l}")).ok().and_then(|_| crate::expand::kind_label())).is_some_and(|k| k.starts_with("成り立つ（真）"))
     })

@@ -113,8 +113,10 @@ fn main() {
                 })
                 .collect();
             let want = e.truth.map_or("―", |t| if t { "真" } else { "偽" });
+            // 段に渡した文が、もとの行と違うときは、もとの行も
+            let place = if *text == e.row { e.place.clone() } else { format!("{} ← {}", e.place, e.row) };
             let before = e.sliders.iter().map(|(n, v)| format!("${n}={v}")).chain(e.before.iter().cloned()).chain([text.to_string()]).collect::<Vec<_>>().join(" ; ");
-            writeln!(file, "{}\t{}\t{want}\t{before}\t{}\t{}", found.unwrap_or("重なり"), e.place, last.replace(['\t', '\n'], " "), told.join("\t")).expect("書く");
+            writeln!(file, "{}\t{}\t{want}\t{before}\t{}\t{}", found.unwrap_or("重なり"), place, last.replace(['\t', '\n'], " "), told.join("\t")).expect("書く");
         }
     }
     println!("{} 行・{} 秒・止まった {stopped}・10 秒を超えた {slow}", rows.len(), t.elapsed().as_secs());

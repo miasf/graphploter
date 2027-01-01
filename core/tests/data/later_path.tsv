@@ -1,0 +1,93 @@
+# 段を使わない道が、逆の答えを言っていた形の行（core/tests/later_path.rs）。答え <TAB> 行（` ; ` 区切り。終わりの行を読む）。答えは手計算
+# 正しい主張と、少しだけ違う主張の対。名前・式・変数は、見つかった行とは変えてある
+# 上の行の等式を条件にする
+真	p+q+s=0 ; p^(3)+q^(3)+s^(3)=3pqs
+偽	p+q+s=0 ; p^(3)+q^(3)+s^(3)=6pqs
+真	p+q+s=0 ; (p+q)(q+s)(s+p)=-pqs
+偽	p+q+s=0 ; (p+q)(q+s)(s+p)=pqs
+真	c>0 ; d>0 ; cd=4 ; c+d>=4
+偽	c>0 ; d>0 ; cd=4 ; c+d>=5
+真	u+v=1 ; u^(2)-v^(2)=u-v
+偽	u+v=1 ; u^(2)-v^(2)=u+v
+# 角の和
+真	P+Q+R= pi ; sin(P+Q)= sin R
+偽	P+Q+R= pi ; cos(P+Q)= cos R
+# 行列の条件
+真	CD=-DC ; (C+D)^(2)=C^(2)+D^(2)
+偽	CD=-DC ; (C+D)^(2)=C^(2)+2CD+D^(2)
+真	A^( 2)=5A ; A^(3)=25A
+偽	A^( 2)=5A ; A^(3)=15A
+# ベクトルの条件
+真	{vec_u} ⟂ {vec_v} ; abs( {vec_u} + {vec_v} )^(2)= abs( {vec_u} )^(2)+ abs( {vec_v} )^(2)
+偽	{vec_u} ⟂ {vec_v} ; abs( {vec_u} + {vec_v} )= abs( {vec_u} )+ abs( {vec_v} )
+真	{vec_p} * {vec_q} =0 ; abs( {vec_p} +2 {vec_q} )= abs( {vec_p} -2 {vec_q} )
+偽	{vec_p} * {vec_q} =0 ; abs( {vec_p} +2 {vec_q} )= abs( {vec_p} )
+# 群の元
+真	g,h∈G ; (gh)^(-1)=h^(-1)g^(-1)
+偽	g,h∈G ; (gh)^(-1)=g^(-1)h^(-1)
+真	a,b∈G ; ab=ba ; (ab)^(3)=a^(3)b^(3)
+偽	a,b∈G ; (ab)^(3)=a^(3)b^(3)
+真	b∈G ; {ord} (b)=10 ; {ord} (b^(4))=5
+偽	b∈G ; {ord} (b)=10 ; {ord} (b^(4))=10
+# 素数・互いに素
+真	q∈ {vec_P} ; q∣b^(3)⇒q∣b
+偽	q∈ {vec_P} ; q∣b⇒q^(2)∣b
+真	gcd (m,n)=1 ; lcm (m,n)=mn
+偽	gcd (m,n)=2 ; lcm (m,n)=mn
+真	q∈ {vec_P} ; mod((b^(q))-(b),q)=0
+偽	q∈ {vec_P} ; mod((b^(q))-(1),q)=0
+# 整数の文字
+真	m∈ℤ ; 24∣m(m+1)(m+2)(m+3)
+偽	m∈ℤ ; 48∣m(m+1)(m+2)(m+3)
+真	mod((5x)-(1),7)=0⇔mod((x)-(3),7)=0
+偽	mod((5x)-(1),7)=0⇔mod((x)-(2),7)=0
+# 決めていない関数の積分
+真	g(-x)=g(x) ; @int(x,-3,3)(g(x)) =2 @int(x,0,3)(g(x))
+偽	g(-x)=g(x) ; @int(x,-3,3)(g(x)) =0
+真	g(-x)=-g(x) ; @int(x,-3,3)(g(x)) =0
+偽	g(-x)=-g(x) ; @int(x,-3,3)(g(x)) =2 @int(x,0,3)(g(x))
+真	g(4-x)=g(x) ; @int(x,0,4)(g(x)) =2 @int(x,0,2)(g(x))
+偽	g(4-x)=g(x) ; @int(x,0,4)(g(x)) =4 @int(x,0,2)(g(x))
+真	@int(x,0,pi)(g( sin x) cos x) =0
+偽	@int(x,0,pi)(g( cos x) sin x) =0
+# 乱数の標準偏差
+真	sigma (-3X)=3 sigma (X)
+偽	sigma (-3X)=-3 sigma (X)
+# ノルム
+真	@norm(BC) <= @norm(B) @norm(C)
+偽	@norm(BC) = @norm(B) @norm(C)
+# 論理の上線
+真	conj(P*Q) = conj(P) + conj(Q)
+偽	conj(P*Q) = conj(P+Q)
+真	P+ conj(P) Q=P+Q
+偽	P+ conj(P) Q=P*Q
+# グラフの次数
+真	V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄,⦃2,4⦄⦄) ; @deg (2)=3
+偽	V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄,⦃2,4⦄⦄) ; @deg (2)=2
+真	V=(⦃a,b,c,d⦄) ; E=(⦃⦃a,b⦄,⦃b,c⦄,⦃b,d⦄⦄) ; @sumset(v; v∈V) @deg (v)=6
+偽	V=(⦃a,b,c,d⦄) ; E=(⦃⦃a,b⦄,⦃b,c⦄,⦃b,d⦄⦄) ; @sumset(v; v∈V) @deg (v)=3
+# 微分する文字と名前の関係
+真	x'=-4y ; y'=x ; @diff( t) (x^(2)+4y^(2))=0
+偽	x'=-4y ; y'=x ; @diff( t) (x^(2)+y^(2))=0
+真	w(r, theta )=r^(k) sin k theta ; @diff(r) w =kr^(k-1) sin k theta
+偽	w(r, theta )=r^(k) sin k theta ; @diff(r) w =0
+# 階数が文字の導関数
+真	f(z)=z^(4)+z^(6) ; m= {ord}_0f ; f^((m))(0)≠0
+偽	f(z)=z^(4)+z^(6) ; m= {ord}_0f ; f^((m-1))(0)≠0
+真	f(z)=z^(4)+z^(6) ; m= {ord}_0f ; f^((m))(0)=24
+偽	f(z)=z^(4)+z^(6) ; m= {ord}_0f ; f^((m))(0)=6
+真	g(x)=x^(3) ; k=2 ; g^((k))(1)=6
+偽	g(x)=x^(3) ; k=2 ; g^((k+1))(1)=0
+真	k=2 ; @diff(x,k) (x^(5))=20x^(3)
+偽	k=2 ; @diff(x,k) (x^(5))=5x^(4)
+真	g(x)=x^(3)+1 ; k=1 ; g^((k-1))(2)=9
+偽	g(x)=x^(3)+1 ; k=1 ; g^((k-1))(2)=12
+# 割り算の余りと商
+真	n=qd+r ; 0<=r<d ; mod(n,d)=r
+偽	n=qd+r ; 0<=r<d ; mod(n,d)=q
+真	a=bq+r ; 0<=r<b ; floor(((a)/(b)))=q
+偽	a=bq+r ; 0<=r<b ; floor(((a)/(b)))=r
+真	a=bq+r ; 0<=r ; r<b ; mod(a,b)=r
+偽	a=bq+r ; 0<=r ; r<b ; mod(a,b)=b-r
+真	n=dk+s ; d>s>=0 ; d floor(((n)/(d)))+mod(n,d)=n
+偽	n=dk+s ; d>s>=0 ; floor(((n)/(d)))+mod(n,d)=n
