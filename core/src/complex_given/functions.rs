@@ -162,6 +162,13 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
             given.push(g);
         }
     }
+    // 積分の外の分母 a − b は 0 でない
+    let mut below = Vec::new();
+    [&l, &r].iter().for_each(|e| super::quantified::denominators(e, &mut below));
+    given.extend(below.into_iter().filter(|b| free.iter().any(|n| matches!(n.as_str(), "a" | "b" | "c" | "w" | "z") && b.uses_var(n))).map(|b| match b {
+        Expr::Bin(BinOp::Sub, a, b) => Formula::Ne(*a, *b),
+        b => Formula::Ne(b, Expr::Num(0.0)),
+    }));
     let claim = Formula::Chain(Chain { exprs: vec![l, r], rels: vec![Rel::Eq], pos: vec![0; 2] });
     let core = match given.len() {
         0 => claim,
@@ -169,8 +176,12 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
         _ => Formula::Implies(Box::new(Formula::And(given.clone())), Box::new(claim)),
     };
     let all = ranges.into_iter().rev().fold(core, |g, (n, s)| Formula::Quant { exists: false, var: n, range: Some(Box::new(s)), body: Box::new(g) });
-    let (truth, at) = crate::expand::isolated(|| crate::complex_rows::analytic::formula(&all, sheet.params))?;
-    let inside = if given.is_empty() { "" } else { "。分母が 0 になる点は、積分路の内側と読みました" };
+    let found = crate::expand::isolated(|| crate::complex_rows::analytic::formula(&all, sheet.params));
+    let Some((truth, at)) = found else {
+        // ほかの段は f を数の文字と読むので、渡さない
+        return Some(answer(Answer { kind: format!("真か偽か、この方法では決められません（{f} は決めていない正則関数。積分・留数を、文字を残した式に直せませんでした）"), latex: String::new() }));
+    };
+    let inside = if inner.is_empty() { "" } else { "。分母が 0 になる点は、積分路の内側と読みました" };
     Some(answer(Answer {
         kind: if truth {
             format!("成り立つ（真）。積分路とその内側で正則な、どの関数 {f} でも（両辺は {f} について 1 次なので、{f}(z) = e^{{λz}} をどの λ でも比べれば足ります{inside}）")

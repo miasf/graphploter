@@ -69,7 +69,13 @@ fn paired(line: &str) -> Option<(String, String)> {
     let t = tight(line);
     let head = ["の調和共役", "の共役調和関数", "の調和共役関数"].iter().find_map(|w| t.strip_suffix(w))?;
     let (v, u) = head.split_once('は').or_else(|| head.split_once('が'))?;
-    Some((crate::views::set_of_sets::name_of(u)?, crate::views::set_of_sets::name_of(v)?))
+    // 「v は x³−3xy² の調和共役」の、式のままの u
+    let u = match crate::views::set_of_sets::name_of(u) {
+        Some(n) => crate::views::written(&n),
+        None if names(u).iter().all(|n| matches!(n.as_str(), "x" | "y")) && !u.contains('=') && !u.is_empty() => format!("({u})"),
+        None => return None,
+    };
+    Some((u, crate::views::set_of_sets::name_of(v)?))
 }
 
 /// 正則と言われた式
@@ -98,7 +104,7 @@ fn claims(page: &Page) -> Vec<Claim> {
     }
     for (k, l) in page.lines.iter().enumerate() {
         if let Some((u, v)) = paired(l) {
-            out.push(Claim { lines: vec![k], text: format!("{}+i*({})", crate::views::written(&u), crate::views::written(&v)), plane: true });
+            out.push(Claim { lines: vec![k], text: format!("{u}+i*({})", crate::views::written(&v)), plane: true });
             continue;
         }
         let Some(x) = said_of(l) else { continue };

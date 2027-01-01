@@ -16,6 +16,8 @@ struct Size {
     top: f64,
     edge: bool,
     open: bool,
+    /// 円の外 $\lvert z\rvert>\rho$・$\ge\rho$ か（`top` は下の端）
+    far: bool,
 }
 
 struct Sizes(BTreeMap<String, Size>);
@@ -29,11 +31,13 @@ struct Range {
     lo: f64,
     hi: f64,
     open: bool,
+    /// 下の端の値を取らないとき
+    above: bool,
 }
 
 impl Range {
     fn point(v: f64) -> Range {
-        Range { lo: v, hi: v, open: false }
+        Range { lo: v, hi: v, open: false, above: false }
     }
 }
 
@@ -47,7 +51,9 @@ impl Sizes {
                     Sign::Gt => Sign::Lt,
                     Sign::Ge => Sign::Le,
                     Sign::Eq => Sign::Eq,
-                    _ => Sign::Ne,
+                    Sign::Lt => Sign::Gt,
+                    Sign::Le => Sign::Ge,
+                    Sign::Ne => Sign::Ne,
                 };
                 for (l, r, sign) in [(&a.l, &a.r, a.sign), (&a.r, &a.l, turned)] {
                     let Expr::Call(Func::Abs, u) = l else { continue };
@@ -64,7 +70,9 @@ impl Sizes {
                         _ => continue,
                     };
                     if matches!(sign, Sign::Eq | Sign::Lt | Sign::Le) {
-                        out.entry(n.clone()).or_insert(Size { top, edge: sign == Sign::Eq, open: sign == Sign::Lt });
+                        out.entry(n.clone()).or_insert(Size { top, edge: sign == Sign::Eq, open: sign == Sign::Lt, far: false });
+                    } else if matches!(sign, Sign::Gt | Sign::Ge) && !out.contains_key(n) {
+                        out.insert(n.clone(), Size { top, edge: false, open: sign == Sign::Gt, far: true });
                     }
                 }
             }
@@ -126,6 +134,9 @@ impl Sizes {
     /// $\lvert u\rvert$ の範囲
     fn size(&self, u: &Expr) -> Option<Range> {
         if let Some(all) = self.terms(u, false) {
+            if all.keys().flat_map(|k| k.keys()).any(|n| self.0.get(n.trim_end_matches('~')).is_some_and(|s| s.far)) {
+                return self.outside(&all);
+            }
             let (mut sum, mut top, mut open) = (0.0, 0.0f64, false);
             for (key, c) in &all {
                 let of = |n: &String| self.0.get(n.trim_end_matches('~'));
@@ -139,36 +150,61 @@ impl Sizes {
                     top = top.max(v);
                 }
             }
-            return Some(Range { lo: (2.0 * top - sum).max(0.0), hi: sum, open });
+            return Some(Range { lo: (2.0 * top - sum).max(0.0), hi: sum, open, above: false });
         }
         match u {
             Expr::Neg(a) => self.size(a),
             Expr::Call(Func::Conj | Func::Abs, a) => self.size(&a[0]),
             Expr::Bin(BinOp::Mul, a, b) => {
                 let (a, b) = (self.size(a)?, self.size(b)?);
-                Some(Range { lo: a.lo * b.lo, hi: a.hi * b.hi, open: false })
+                Some(Range { lo: a.lo * b.lo, hi: a.hi * b.hi, open: false, above: false })
             }
             Expr::Bin(BinOp::Div, a, b) => {
                 let (a, b) = (self.size(a)?, self.size(b)?);
-                (b.lo > 0.0).then(|| Range { lo: a.lo / b.hi, hi: a.hi / b.lo, open: false })
+                (b.lo > 0.0).then(|| Range { lo: a.lo / b.hi, hi: a.hi / b.lo, open: b.above && a.hi > 0.0, above: false })
             }
             Expr::Bin(BinOp::Add | BinOp::Sub, a, b) => {
                 let (a, b) = (self.size(a)?, self.size(b)?);
-                Some(Range { lo: (a.lo - b.hi).max(b.lo - a.hi).max(0.0), hi: a.hi + b.hi, open: false })
+                Some(Range { lo: (a.lo - b.hi).max(b.lo - a.hi).max(0.0), hi: a.hi + b.hi, open: false, above: false })
             }
             // |e^u| = e^{Re u}
             Expr::Bin(BinOp::Pow, e, k) if matches!(**e, Expr::Const(Constant::E)) => {
                 let k = self.size(k)?;
-                Some(Range { lo: (-k.hi).exp(), hi: k.hi.exp(), open: false })
+                Some(Range { lo: (-k.hi).exp(), hi: k.hi.exp(), open: false, above: false })
             }
             _ => None,
         }
     }
 
+    /// 円の外の多項式（文字 1 つ）: $\lvert z\rvert^{-n}\lvert p(z)\rvert\ge\lvert c_n\rvert-\sum_{k<n}\lvert c_k\rvert\lvert z\rvert^{k-n}$ は、$\lvert z\rvert$ とともに増える
+    fn outside(&self, all: &Terms) -> Option<Range> {
+        let mut parts: Vec<(u32, f64)> = Vec::new();
+        let mut name: Option<&str> = None;
+        for (key, c) in all {
+            let mut degree = 0;
+            for (n, k) in key {
+                let n = n.trim_end_matches('~');
+                if name.is_some_and(|m| m != n) {
+                    return None;
+                }
+                name = Some(n);
+                degree += k;
+            }
+            parts.push((degree, if c.im == 0.0 { c.re.abs() } else if c.re == 0.0 { c.im.abs() } else { c.norm() }));
+        }
+        let s = self.0.get(name?)?;
+        let n = parts.iter().map(|p| p.0).max()?;
+        let lead: Vec<&(u32, f64)> = parts.iter().filter(|p| p.0 == n).collect();
+        let [(_, c)] = lead.as_slice() else { return None };
+        let rest: f64 = parts.iter().filter(|p| p.0 < n).map(|(k, c)| c * s.top.powi(*k as i32)).sum();
+        let lo = c * s.top.powi(n as i32) - rest;
+        Some(Range { lo: lo.max(0.0), hi: f64::INFINITY, open: false, above: s.open && lo >= 0.0 })
+    }
+
     /// 実数の式の範囲
     fn range(&self, e: &Expr) -> Option<Range> {
         let go = |e: &Expr| self.range(e);
-        let closed = |lo: f64, hi: f64| Range { lo, hi, open: false };
+        let closed = |lo: f64, hi: f64| Range { lo, hi, open: false, above: false };
         Some(match e {
             Expr::Num(v) => Range::point(*v),
             Expr::Const(Constant::Pi) => Range::point(std::f64::consts::PI),
@@ -180,11 +216,11 @@ impl Sizes {
             Expr::Call(Func::Abs, a) => self.size(&a[0])?,
             Expr::Call(Func::Re | Func::Im, a) => {
                 let a = self.size(&a[0])?;
-                Range { lo: -a.hi, ..a }
+                Range { lo: -a.hi, above: false, ..a }
             }
             Expr::Bin(BinOp::Add, a, b) => {
                 let (a, b) = (go(a)?, go(b)?);
-                Range { lo: a.lo + b.lo, hi: a.hi + b.hi, open: a.open || b.open }
+                Range { lo: a.lo + b.lo, hi: a.hi + b.hi, open: a.open || b.open, above: a.above || b.above }
             }
             Expr::Bin(BinOp::Sub, a, b) => {
                 let (a, b) = (go(a)?, go(b)?);
@@ -207,7 +243,7 @@ impl Sizes {
                 if a.lo < 0.0 || k < 1.0 || k.fract() != 0.0 || k > 60.0 {
                     return None;
                 }
-                Range { lo: a.lo.powi(k as i32), hi: a.hi.powi(k as i32), open: a.open }
+                Range { lo: a.lo.powi(k as i32), hi: a.hi.powi(k as i32), open: a.open, above: a.above }
             }
             _ => return None,
         })
@@ -226,10 +262,11 @@ pub(super) fn proved(ask: &Ask) -> Option<String> {
             _ => (&a.r, &a.l),
         };
         let strict = matches!(a.sign, Sign::Lt | Sign::Gt);
-        let (up, low) = (sizes.range(small)?, sizes.range(large)?.lo);
+        let (up, large) = (sizes.range(small)?, sizes.range(large)?);
+        let low = large.lo;
         let margin = 1e-9 * (1.0 + up.hi.abs() + low.abs());
         // 端の等しい不等式は、整数どうしのときだけ
-        let touching = up.hi == low && low.fract() == 0.0 && low.abs() < 1e15 && (!strict || up.open);
+        let touching = up.hi == low && low.fract() == 0.0 && low.abs() < 1e15 && (!strict || up.open || large.above);
         if !(up.hi < low - margin || touching) {
             return None;
         }

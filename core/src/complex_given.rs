@@ -14,6 +14,7 @@
 //! | [`ring`] | $z$ と $\bar z$ を別の文字と見た多項式にし、条件と結論の否定が同時に成り立たないことをグレブナー基底で示す |
 //! | [`shapes`] | $\lvert z\rvert=r$ を $z=re^{i\theta}$ と置く・上の行の決め方を入れて、実数の文字の恒等式にする |
 //! | [`bounds`] | 円・円板の上の、三角不等式の上下からの評価 |
+//! | [`slack`] | 大きい側 − 小さい側が、条件で正になる式の積になる不等式 |
 //! | [`angles`] | $\operatorname{Arg}$・$\operatorname{Log}$ と主値の累乗: 角の和が $(-\pi,\pi]$ に入るか |
 //! | [`points`] | 条件を満たす点を入れて、反例を探す |
 //! | [`functions`] | 決めていない正則関数 $f$ の入った、$f$ について 1 次の公式（$f=e^{\lambda z}$ を入れて比べる） |
@@ -33,12 +34,14 @@ mod angles;
 mod bounds;
 pub(crate) mod bare_partials;
 pub(crate) mod functions;
+pub(crate) mod cross_ratio;
 mod gamma;
 pub(crate) mod operators;
 mod points;
 mod quantified;
 mod ring;
 mod shapes;
+mod slack;
 
 /// 条件・結論の 1 つ
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -161,8 +164,11 @@ pub(crate) fn settled(source: &str, params: &Params, read: Result<Plot, String>,
         }
     }
     // $1+\omega+\cdots+\omega^{n-1}$ は、等比の和
-    let summed = dotted(source);
+    let summed = dotted(source).or_else(|| barred(source));
     let source = summed.as_deref().unwrap_or(source);
+    if let Some(done) = logical(source, params, &read, judge) {
+        return done.unwrap_or(read);
+    }
     if !wanted(source) {
         return read;
     }
@@ -224,6 +230,66 @@ fn dotted(source: &str) -> Option<String> {
     let after = tail.strip_prefix(&format!("{u}^("))?;
     let (end, rest_of) = after.split_once(')')?;
     (letter && rest == head && !end.contains('(') && rest_of.starts_with('=')).then(|| format!("@sum(k,0,{end}) {}^(k) {rest_of}", if u.len() == 1 { u.clone() } else { format!(" {u}") }))
+}
+
+/// 画面が 1 つの名前 `{bar_z2}` にした $\bar z_2$（平均の記号と同じ書き方）を、共役 `conj(z_2)` に
+fn barred(text: &str) -> Option<String> {
+    let mut out = text.to_string();
+    while let Some(at) = ["{bar_z", "{bar_w"].iter().find_map(|h| out.find(h)) {
+        let end = at + out[at..].find('}')?;
+        let name = out[at + "{bar_".len()..end].to_string();
+        if !name[1..].chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        out.replace_range(at..=end, &format!(" conj({})", crate::generic::body::written(&name)));
+    }
+    (out != text).then_some(out)
+}
+
+/// 論理の記号のある、複素数の文字だけの文 $zw=0\Rightarrow z=0\lor w=0$・$\lvert z\rvert=1\Leftrightarrow z\bar z=1$: どの複素数でもの文として。
+/// 図のある行は、図のまま注に書く。この形でなければ None、決まらなければ `Some(None)`
+type Done = Result<Plot, String>;
+fn logical(source: &str, params: &Params, read: &Done, judge: &dyn Fn(&str) -> Done) -> Option<Option<Done>> {
+    if !source.contains(['∨', '⇔']) || source.contains(['@', '⦃', '⟦', '∈', '…', '∣', '∪', '∩', ';', ',']) {
+        return None;
+    }
+    let f = formula(source)?;
+    let mut names = Vec::new();
+    f.collect_vars(&mut names);
+    names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
+    names.sort();
+    names.dedup();
+    let plane = |n: &String| n.starts_with(['z', 'w']) && n[1..].chars().all(|c| c.is_ascii_digit());
+    if names.is_empty() || names.len() > 2 || !names.iter().all(plane) {
+        return None;
+    }
+    let kind = crate::expand::kind_label().unwrap_or_default();
+    let figure = read.as_ref().is_ok_and(|p| (kind.clone() + &p.kind_label()).contains("領域")) && !crate::expand::notes().iter().any(|n| n.contains("成り立つ"));
+    let complex = ["conj(", "abs(", "Re ", "Re(", "Im ", "Im(", "i"].iter().any(|w| source.contains(w));
+    if !(read.is_err() || figure && complex) {
+        return None;
+    }
+    let heads: String = names.iter().map(|n| format!("@forall({}∈ℂ) ", crate::generic::body::written(n))).collect();
+    let text = format!("{heads}({source})");
+    let mut kind = String::new();
+    let plot = crate::expand::isolated(|| {
+        let plot = judge(&text);
+        kind = crate::expand::kind_label().unwrap_or_default();
+        plot
+    });
+    let list = names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
+    if plot.is_err() || !kind.starts_with("成り立") {
+        return Some(None);
+    }
+    if figure {
+        crate::expand::add_note(&if kind.starts_with("成り立つ") { format!("どの複素数 {list} でも成り立つ（真）") } else { format!("いつでも成り立つ文ではない（偽）{}", kind.trim_start_matches("成り立たない（偽）")) });
+        return Some(None);
+    }
+    crate::expand::clear_kind();
+    crate::expand::clear_notes();
+    crate::expand::set_kind(kind);
+    crate::expand::add_note(&format!("{list} は、どの複素数でもと読みました"));
+    Some(Some(plot))
 }
 
 fn formula(text: &str) -> Option<Formula> {
@@ -313,7 +379,7 @@ fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Ve
     let angles = inside(all, &call(&[Func::Sin, Func::Cos, Func::Tan]), params);
     // 大小を書いた文字は実数（|a|<1 の a は複素数でもよい）
     let ordered: Vec<String> = all.iter().filter(|a| !matches!(a.sign, Sign::Eq | Sign::Ne)).flat_map(|a| [&a.l, &a.r]).filter_map(|e| if let Expr::Var(n) = e { Some(n.clone()) } else { None }).collect();
-    let positive = |n: &str| all.iter().any(|a| matches!((&a.l, a.sign, &a.r), (Expr::Var(m), Sign::Gt, Expr::Num(v)) | (Expr::Num(v), Sign::Lt, Expr::Var(m)) if m == n && *v >= 0.0));
+    let positive = |n: &str| all.iter().any(|a| matches!((&a.l, a.sign, &a.r), (Expr::Var(m), Sign::Gt, Expr::Num(v)) | (Expr::Num(v), Sign::Lt, Expr::Var(m)) if m == n && *v >= 0.0) || matches!((&a.l, a.sign, &a.r), (Expr::Call(Func::Abs, _), Sign::Eq, Expr::Var(m)) | (Expr::Var(m), Sign::Eq, Expr::Call(Func::Abs, _)) if m == n));
     let plane = |n: &str| {
         let base = n.trim_end_matches(|c: char| c.is_ascii_digit());
         matches!(base, "z" | "w" | "zeta" | "omega" | "xi")
@@ -324,10 +390,10 @@ fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Ve
         .map(|n| {
             let has = |v: &[String]| v.contains(n);
             let kind = match n.as_str() {
+                n if positive(n) && !plane(n) => Kind::Positive,
                 "n" | "m" | "k" | "j" | "l" | "N" => Kind::Whole,
                 "r" | "R" | "rho" | "varrho" => Kind::Positive,
                 "x" | "y" | "t" | "s" | "theta" | "phi" | "varphi" | "psi" | "tau" | "epsilon" | "varepsilon" | "delta" => Kind::Real,
-                _ if positive(n) => Kind::Positive,
                 n if has(&ordered) || has(real) && !plane(n) => Kind::Real,
                 n if plane(n) => Kind::Complex,
                 _ if has(&wrapped) => Kind::Complex,
@@ -386,8 +452,9 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     let lines = sheet.views.lines();
     let modulo = angles::modulo(source);
     let before = if modulo.is_some() { Before::Open } else { before };
-    let end = lines.iter().position(|l| l.trim() == source.trim() || l.contains('…') && dotted(l.trim()).is_some_and(|d| d == source)).unwrap_or(lines.len());
-    let above: Vec<(String, Vec<Atom>)> = lines[..end].iter().filter_map(|l| Some((l.trim().to_string(), row(l.trim())?.iter().map(|a| a.map(&crate::judge::induction::opened)).collect::<Vec<Atom>>()))).collect();
+    let end = lines.iter().position(|l| l.trim() == source.trim() || l.contains('…') && dotted(l.trim()).is_some_and(|d| d == source) || l.contains("{bar_") && barred(l.trim()).is_some_and(|d| d == source)).unwrap_or(lines.len());
+    let lines: Vec<String> = lines[..end].iter().map(|l| barred(l).unwrap_or_else(|| l.to_string())).collect();
+    let above: Vec<(String, Vec<Atom>)> = lines.iter().filter_map(|l| Some((l.trim().to_string(), row(l.trim())?.iter().map(|a| a.map(&crate::judge::induction::opened)).collect::<Vec<Atom>>()))).collect();
     let text = modulo.as_deref().unwrap_or(source);
     let text_of = text;
     let parts = crate::views::set_of_sets::split(text, |c| c == '⇒');
@@ -400,7 +467,8 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     let unfold = |v: Vec<Atom>| -> Vec<Atom> { v.iter().map(|a| a.map(&crate::judge::induction::opened)).collect() };
     let claim = unfold(row(crate::views::set_of_sets::bare(claim_text))?);
     // この行が名前を決める行なら、読まない
-    if own_given.is_empty() && definition(&claim).is_some_and(|(n, _)| !above.iter().any(|(_, a)| definition(a).is_some_and(|(m, _)| m == n))) {
+    let told = |n: &str| above.iter().any(|(_, a)| if let Some((m, _)) = definition(a) { m == n } else { before == Before::Open && letters_of(&claim, params).iter().all(|n| letters_of(a, params).contains(n)) });
+    if own_given.is_empty() && definition(&claim).is_some_and(|(n, _)| !told(n)) {
         return None;
     }
     let mut given = own_given.clone();
@@ -442,6 +510,7 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
         let own = letters_of(&claim, params);
         defs.iter().any(|d| own.contains(&d.0) && free(&d.1, params).iter().any(|n| own.contains(n)))
     };
+    let unopened = claim.clone();
     for _ in 0..4 {
         let put = |e: &Expr| e.substitute(&|n: &str| defs.iter().find(|d| d.0 == n).map(|d| d.1.clone()));
         given = given.iter().map(|a| a.map(&put)).collect();
@@ -498,6 +567,9 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
             return plain(kind, true);
         }
     }
+    if let Some(kind) = (before != Before::Figure).then(|| primitive(&defs, &unopened, params)).flatten() {
+        return plain(kind, true);
+    }
     let found = decide(&ask, modulo.is_some(), before, &|| {
         let kind = verdict(&text(claim_text)?)?;
         if kind.starts_with("成り立つ（真）") {
@@ -506,8 +578,13 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
         // 級数は、収束しない点も反例
         let why = kind.strip_prefix("成り立たない（偽）。反例: ").filter(|_| source.contains("@sum("))?;
         Some(Found::False(why.split('（').next().unwrap_or(why).trim().to_string()))
-    })?;
-    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !claims(&ask) {
+    });
+    // 今までの「偽」が条件を見ない反例なら、残さない
+    let doubt = || (before == Before::False && !ask.given.is_empty() && ask.rows > 0 && ask.letters.iter().any(|l| matches!(l.kind, Kind::Complex | Kind::Either))).then(|| ("真か偽か、この方法では決められません（上の行を満たす反例は見つかりませんでした）".to_string(), None, reached.clone()));
+    let Some(found) = found else {
+        return doubt();
+    };
+    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !(before == Before::False && ask.rows > 0) && !claims(&ask) {
         return None;
     }
     if before == Before::Figure && ask.given.is_empty() && !mixed && !matches!(found, Found::True(_) | Found::Broken(_)) {
@@ -562,6 +639,29 @@ fn has_number_side(a: &Atom, params: &Params) -> bool {
     free(&a.l, params).is_empty() || free(&a.r, params).is_empty()
 }
 
+/// $\omega=e^{2\pi i/n}$ の行の下の等式を、$\omega^n=1,\ \omega\ne1$（n は 2 以上）だけから示す
+fn primitive(defs: &[(String, Expr)], claim: &[Atom], params: &Params) -> Option<String> {
+    let [(name, r)] = defs else { return None };
+    if free(r, params) != ["n"] {
+        return None;
+    }
+    // n = 5・7・8 での値が e^{2πi/n}
+    let root = [5.0, 7.0, 8.0].iter().all(|k| {
+        let e = r.substitute(&|n: &str| (n == "n").then_some(Expr::Num(*k)));
+        crate::discrete::complex_letters::value(&e, params).is_some_and(|(v, _)| (v - num_complex::Complex64::from_polar(1.0, std::f64::consts::TAU / k)).norm() < 1e-12)
+    });
+    let n = || Expr::Var("n".into());
+    let w = || Expr::Var(name.clone());
+    if !root {
+        return None;
+    }
+    let given = vec![Atom { l: Expr::Bin(BinOp::Pow, Box::new(w()), Box::new(n())), sign: Sign::Eq, r: Expr::Num(1.0) }, Atom { l: w(), sign: Sign::Ne, r: Expr::Num(1.0) }];
+    let claim: Vec<Atom> = claim.iter().map(|a| a.map(&|e| geometric(e, &given, params))).collect();
+    let letters = vec![Letter { name: "n".into(), kind: Kind::Whole }, Letter { name: name.clone(), kind: Kind::Complex }];
+    let ask = Ask { given, claim, letters, params, rows: 1, implied: false };
+    ring::proved(&ask).map(|_| format!("成り立つ（真）。2 以上のどの整数 n でも（{0}ⁿ = 1 と {0} ≠ 1 から）", crate::expand::screen_name(name)))
+}
+
 /// 有限の等比の和 $\sum_{k=a}^bcu^k$ を、$u\ne1$ の条件の下の式に
 fn geometric(e: &Expr, given: &[Atom], params: &Params) -> Expr {
     let apart = |u: &Expr| {
@@ -593,7 +693,7 @@ fn decide(ask: &Ask, modulo: bool, before: Before, judge: &dyn Fn() -> Option<Fo
     if modulo {
         return angles::congruent(ask);
     }
-    let closed = Ask {
+    let mut closed = Ask {
         given: ask.given.clone(),
         claim: ask.claim.iter().map(|a| a.map(&|e| geometric(e, &ask.given, ask.params))).collect(),
         letters: ask.letters.clone(),
@@ -609,7 +709,12 @@ fn decide(ask: &Ask, modulo: bool, before: Before, judge: &dyn Fn() -> Option<Fo
         return judge();
     }
     // 先に反例を探す。反例があれば、確かめは要らない
-    let seen = points::search(&closed);
+    let mut seen = points::search(&closed);
+    // $\lvert a\rvert=\lvert b\rvert=\lvert c\rvert=1,\ a+b+c=0$ は、実数では満たせない。複素数の文
+    if seen.is_none() && closed.letters.iter().any(|l| l.kind == Kind::Either) {
+        closed.letters.iter_mut().filter(|l| l.kind == Kind::Either).for_each(|l| l.kind = Kind::Complex);
+        seen = points::search(&closed);
+    }
     if let Some(points::Seen { broken: Some(no), kept }) = &seen {
         let values = closed.claim.iter().any(|a| (a.sign == Sign::Eq || before == Before::Figure) && has_number_side(a, ask.params));
         if ask.letters.is_empty() {
@@ -624,7 +729,7 @@ fn decide(ask: &Ask, modulo: bool, before: Before, judge: &dyn Fn() -> Option<Fo
         }
         return Some(if kept.is_none() && ring::never(&closed) == Some(true) { Found::Never } else { Found::False(no.clone()) });
     }
-    let sure = angles::proved(&closed).or_else(|| ring::proved(&closed)).or_else(|| shapes::proved(&closed)).or_else(|| bounds::proved(&closed)).map(Found::True).or_else(judge)?;
+    let sure = angles::proved(&closed).or_else(|| ring::proved(&closed)).or_else(|| shapes::proved(&closed)).or_else(|| bounds::proved(&closed)).or_else(|| slack::proved(&closed)).map(Found::True).or_else(judge)?;
     // 条件を満たす点が見つからなければ、真とは言わない
     if seen.is_none() && !ask.given.is_empty() {
         return (ring::empty(&closed) == Some(true)).then_some(Found::Empty);

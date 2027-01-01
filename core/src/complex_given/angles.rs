@@ -224,7 +224,11 @@ impl Page<'_> {
     /// 主値 $\operatorname{Arg}u$・$\operatorname{Log}u$
     fn taken(&self, u: &Expr) -> Option<Turn> {
         let t = self.formal(plain(u))?;
-        (self.loose || self.principal(&t)).then_some(t)
+        if self.loose {
+            return Some(t);
+        }
+        // 2π の倍数を足して、主値の範囲に入るもの
+        [0, 2, -2, 4, -4].into_iter().map(|k| Turn { pi: t.pi.clone() + Rat::from(k), ..t.clone() }).find(|t| self.principal(t))
     }
 
     /// 角の式（$\operatorname{Arg}$ の 1 次式）
@@ -292,6 +296,16 @@ impl Page<'_> {
     }
 }
 
+/// 条件の下の $\operatorname{Log}u$ を、$\operatorname{Log}z,\operatorname{Log}w$ の 1 次式に（偏角の和が主値の範囲に入るとき）
+fn logarithm(u: &Expr, ask: &Ask) -> Option<Poly> {
+    let t = Page { ask, loose: false }.taken(u)?;
+    if t.args != t.sizes {
+        return None;
+    }
+    let turn = Poly::var("#i").mul(&Poly::var("#pi"))?.scale(&t.pi);
+    Some(t.args.iter().fold(turn, |p, (n, c)| p.add(&Poly::var(&format!("#L{n}")).scale(c))))
+}
+
 /// 複素数の累乗の式 $e^E$ の $E$。$\operatorname{Log}z$ は文字 `#Lz`
 fn exponent(e: &Expr, ask: &Ask) -> Option<Poly> {
     let value = |e: &Expr| -> Option<Poly> {
@@ -316,8 +330,9 @@ fn exponent(e: &Expr, ask: &Ask) -> Option<Poly> {
         Expr::Bin(BinOp::Pow, a, k) => match &**a {
             Expr::Const(Constant::E) => value(k)?,
             Expr::Var(n) if matches!(ask.kind(n), Some(Kind::Complex | Kind::Either)) => Poly::var(&format!("#L{n}")).mul(&value(k)?)?,
-            _ => return None,
+            u => logarithm(u, ask)?.mul(&value(k)?)?,
         },
+        Expr::Call(Func::Sqrt, u) => logarithm(&u[0], ask)?.scale(&rat(1, 2)),
         Expr::Call(Func::Exp, a) => value(&a[0])?,
         Expr::Var(n) if ask.kind(n) == Some(Kind::Complex) => Poly::var(&format!("#L{n}")),
         _ => return None,
@@ -338,7 +353,7 @@ pub(super) fn proved(ask: &Ask) -> Option<String> {
         let free_power = |e: &Expr| {
             let hit = std::cell::Cell::new(false);
             let _ = e.rewrite(&|x| {
-                hit.set(hit.get() || matches!(x, Expr::Bin(BinOp::Pow, b, k) if matches!(**b, Expr::Var(_)) && !matches!(**k, Expr::Num(_))));
+                hit.set(hit.get() || matches!(x, Expr::Bin(BinOp::Pow, b, k) if !matches!(**b, Expr::Const(_) | Expr::Num(_)) && !matches!(**k, Expr::Num(_))) || matches!(x, Expr::Call(Func::Sqrt, u) if !matches!(u[0], Expr::Num(_))));
                 None
             });
             hit.get()

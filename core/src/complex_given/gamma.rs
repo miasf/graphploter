@@ -490,7 +490,7 @@ pub(super) fn row(source: &str, params: &Params, judge: &dyn Fn(&str) -> Option<
         return if kind.starts_with("成り立つ（真）") { Some((true, format!("{kind}。γ はオイラーの定数"))) } else { kind.starts_with("成り立たない（偽）").then(|| (false, format!("{kind}。γ はオイラーの定数"))) };
     }
     let [z] = a.as_slice() else { return None };
-    if b != a || !matches!(z.as_str(), "z" | "s" | "w" | "x" | "a" | "t") || !meromorphic(l, z) || !meromorphic(r, z) {
+    if b != a && (endless || !b.is_empty()) || !matches!(z.as_str(), "z" | "s" | "w" | "x" | "a" | "t") || !meromorphic(l, z) || !meromorphic(r, z) {
         return None;
     }
     let name = crate::expand::screen_name(z);

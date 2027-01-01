@@ -202,6 +202,7 @@ T	@int(x,-∞,∞)(((cos x)/(x^(2)+1))) =((pi)/(e))
 F	@int(x,-∞,∞)(((cos ax)/(x^(2)+b^(2)))) = pi e^(-ab)
 F	@int(theta,0,2 pi)(((1)/(a+b cos theta))) =((pi)/(sqrt(a^(2)-b^(2))))
 T	@int(x,0,∞)(((sin x)/(x))) =((pi)/(2))
+F	@int(theta,0,2 pi)(((1)/(1-2a cos theta +a^(2)))) =((2 pi)/(1-a^(2)))
 T	@int(x,0,∞)(cos x^(2)) =((1)/(2)) sqrt(((pi)/(2)))
 T	((1)/(1-z))= @sum(n,0,∞) z^(n)
 T	abs(z)<1 ; ((1)/(1-z))= @sum(n,0,∞) z^(n)
@@ -453,11 +454,13 @@ T	f(z)=z^(2) ; f( conj(z) )= conj(f(z))
 F	f(z)=iz ; f( conj(z) )= conj(f(z))
 T	f(z)=((az+b)/(cz+d)) ; f(z)-f(w)=(((ad-bc)(z-w))/((cz+d)(cw+d)))
 F	f(z)=((az+b)/(cz+d)) ; f(z)-f(w)=(((ad+bc)(z-w))/((cz+d)(cw+d)))
+T	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (0,1;2,3)=((4)/(3))
 T	{lambda} =(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; 1- {lambda} =(((z_1-z_2)(z_3-z_4))/((z_1-z_4)(z_3-z_2)))
 T	f(z)=u(x,y)+iv(x,y) ; u(x,y)=x^(2)-y^(2) ; v(x,y)=2xy ; f'(z)=u_(x)+iv_(x)
 T	u(x,y)=x^(3)-3xy^(2) ; u_(xx)+u_(yy)=0
 T	u(x,y)=x^(3)-3xy^(2) ; @lap u=0
 F	u(x,y)=x^(3)+3xy^(2) ; @lap u=0
+T	v(x,y)=3x^(2)y-y^(3) ; v は x^(3)-3xy^(2) の調和共役
 T	@diff(z) abs(z)^(2)= conj(z)
 T	@diff({bar_z}) e^(z)=0
 F	@diff({bar_z}) e^(conj(z))=0
@@ -513,3 +516,246 @@ T	gamma (n+1)=n!
 T	gamma (z)=((gamma (z+1))/(z))
 T	((gamma '(1))/(gamma (1)))=- {gamma}
 T	@prod(n,2,∞) (1-((1)/(n^(2))))=((1)/(2))
+?	abs(z)=1 ; Re z=1
+?	abs(z)=1 ; abs(z-1)=1
+?	abs(z-1)= abs(z+1) ; abs(z)=2
+T	z^(2)=-1 ; z^(4)=1
+F	z^(2)=-1 ; abs(z)=2
+T	z^(2)=-1 ; conj(z) =-z
+T	z^(2)=1 ; z= conj(z)
+F	abs(z)= abs(w) ; z=w
+F	abs(z)= abs(w) ; z^(2)=w^(2)
+F	z^(2)=w^(2) ; z=w
+T	z^(2)=w^(2) ; abs(z)= abs(w)
+T	z^(3)=w^(3) ; abs(z)= abs(w)
+T	zw=0 ; abs(z) abs(w)=0
+T	z+w=0 ; abs(z)= abs(w)
+T	z=iw ; abs(z)= abs(w)
+T	z=iw ; z^(2)+w^(2)=0
+F	z=iw ; z^(2)=w^(2)
+T	conj(z) =iz ; z^(4)=- abs(z)^(4)
+T	z conj(w) =1 ; abs(z) abs(w)=1
+T	abs(z)^(2)=z^(2) ; Im z=0
+F	abs(z)^(2)=z^(2) ; z= abs(z)
+T	Re z= Im z ; z^(2)=i abs(z)^(2)
+F	Re z= Im z ; z^(2)= abs(z)^(2)
+T	Re z=1 ; abs(z)>=1
+T	abs(z)<=1 ; abs(w)<=1 ; abs(z+w)<=2
+T	abs(z)<1 ; abs(w)<1 ; abs(z-w)<2
+F	abs(z)<1 ; abs(w)<1 ; abs(z-w)<1
+F	abs(z)<=1 ; abs(w)<=1 ; abs(zw)<1
+T	abs(z)<1 ; abs(a)<1 ; abs(((z-a)/(1- conj(a) z)))<1
+F	abs(z)<1 ; abs(a)<1 ; abs(((z-a)/(1- conj(a) z)))>1
+T	abs(a)<1 ; abs(z)=1 ; abs(((z-a)/(1- conj(a) z)))=1
+T	abs(z)>1 ; abs(((1)/(z)))<1
+T	abs(z)>2 ; abs(z^(2)-1)>3
+T	abs(z)=R ; abs(z^(2))=R^( 2)
+F	abs(z)=R ; abs(z^(2))=2R
+T	abs(z)=r ; abs(w)=s ; abs(zw)=rs
+T	abs(z)=r ; z+((r^(2))/(z))=2 Re z
+T	{Arg} z=((pi)/(4)) ; Re z= Im z
+F	{Arg} z=((pi)/(4)) ; Re z=- Im z
+T	{Arg} z=((pi)/(2)) ; Re z=0
+T	{Arg} z=((pi)/(3)) ; {Arg} z^(2)=((2 pi)/(3))
+T	{Arg} z=((2 pi)/(3)) ; {Arg} z^(2)=-((2 pi)/(3))
+T	Im z>0 ; Im (-((1)/(z)))>0
+T	Im z>0 ; Im (z+1)>0
+T	Im z>0 ; abs(e^(iz))<1
+T	Re z>0 ; abs(e^(-z))<1
+T	Re z>0 ; Re ((1)/(z))>0
+T	Re z>0 ; abs(((z-1)/(z+1)))<1
+F	a+bi=c+di ; a=d
+F	z_1+z_2=0 ; z_1=z_2
+T	z_1+z_2=0 ; z_1^(2)=z_2^(2)
+T	z_1= {bar_z2} ; abs(z_1)= abs(z_2)
+T	z_1= {bar_z2} ; z_1z_2= abs(z_1)^(2)
+T	{alpha} =((1+ sqrt(3)i)/(2)) ; {alpha} ^(3)=-1
+F	{alpha} =((1+ sqrt(3)i)/(2)) ; {alpha} ^(3)=1
+T	{alpha} =((1+ sqrt(3)i)/(2)) ; abs( {alpha} )=1
+T	{alpha} =1+i ; {alpha} ^(2)=2i
+F	{alpha} =1+i ; {alpha} ^(2)=2
+T	{alpha} =1+i ; conj({alpha}) =1-i
+T	{alpha} =1+i ; {beta} =1-i ; {alpha} {beta} =2
+T	{alpha} + {beta} =2 ; {alpha} {beta} =2 ; {alpha} ^(2)+ {beta} ^(2)=0
+T	{alpha} =2+3i ; {alpha} conj({alpha}) =13
+F	{alpha} =2+3i ; {alpha} conj({alpha}) =5
+T	z=2+i ; z^(2)-4z+5=0
+T	z=2+i ; abs(z)= sqrt(5)
+F	z=2+i ; abs(z)=5
+T	z=2+i ; Re z=2
+T	c=a+bi ; conj(c) =a-bi
+T	c=a+bi ; abs(c)= sqrt(a^(2)+b^(2))
+F	c=a+bi ; abs(c)=a+b
+T	f(z)=z^(2)+1 ; f(i)=0
+T	f(z)=z^(2)+1 ; f( conj(z) )= conj(f(z))
+T	f(z)=((1)/(z)) ; f(f(z))=z
+F	f(z)=((z+1)/(z-1)) ; f(f(z))=((1)/(z))
+T	f(z)=((z+1)/(z-1)) ; f(f(z))=z
+T	f(z)=((1+z)/(1-z)) ; g(z)=((z-1)/(z+1)) ; f(g(z))=z
+T	f(z)=e^(z) ; f(z+w)=f(z)f(w)
+F	f(z)=e^(z) ; f(z+w)=f(z)+f(w)
+T	f(z)=z^(2) ; abs(z)=1 ; abs(f(z))=1
+T	f(z)=z^(2) ; Re f(z)=( Re z)^(2)-( Im z)^(2)
+F	f(z)=z^(2) ; Re f(z)=( Re z)^(2)
+T	conj(sin z) = sin conj(z)
+T	sin (z+w)= sin z cos w+ cos z sin w
+F	sin (z+w)= sin z cos w- cos z sin w
+T	e^(i pi)+1=0
+T	e^(i pi n)=(-1)^(n)
+T	e^(2 pi in)=1
+T	abs(e^(i theta)-1)^(2)=2-2 cos theta
+T	@sum(k,0,n-1) z^(k)=((z^(n)-1)/(z-1))
+T	z≠1 ; @sum(k,0,n-1) z^(k)=((1-z^(n))/(1-z))
+F	z≠1 ; @sum(k,0,n-1) z^(k)=((1-z^(n+1))/(1-z))
+T	z≠1 ; 1+z+z^(2)+…+z^(n-1)=((z^(n)-1)/(z-1))
+F	z^(2)=1⇒z=1
+T	zw=0⇒z=0∨w=0
+F	zw=1⇒z=1
+T	f(z)=z^(3) ; f'(z)=3z^(2)
+T	f(z)=z conj(z) ; @diff(z) f = conj(z)
+F	f(z)=z conj(z) ; @diff(z) f =z
+T	u(x,y)=e^(x) cos y ; u_(xx)+u_(yy)=0
+T	u(x,y)=((x)/(x^(2)+y^(2))) ; @lap u=0
+F	u(x,y)=((x)/(x^(2)+y^(2))) ; @lap u=1
+T	u(x,y)=((x)/(x^(2)+y^(2))) ; v(x,y)=-((y)/(x^(2)+y^(2))) ; u_(x)=v_(y)
+T	u(x,y)=((x)/(x^(2)+y^(2))) ; v(x,y)=-((y)/(x^(2)+y^(2))) ; u_(y)=-v_(x)
+F	u(x,y)=((x)/(x^(2)+y^(2))) ; v(x,y)=((y)/(x^(2)+y^(2))) ; u_(x)=v_(y), u_(y)=-v_(x)
+T	u(r, theta )= ln r ; v(r, theta )= theta ; r @diff(r) u = @diff(theta) v
+T	u(r, theta )=(r+((1)/(r))) cos theta ; v(r, theta )=(r-((1)/(r))) sin theta ; u_(r)=((1)/(r)) {v_theta}
+F	u(r, theta )=(r+((1)/(r))) cos theta ; v(r, theta )=(r+((1)/(r))) sin theta ; u_(r)=((1)/(r)) {v_theta}
+T	u(r, theta )=r^(n) cos n theta ; @diff(r,2) u +((1)/(r)) @diff(r) u +((1)/(r^(2))) @diff(theta,2) u =0
+F	u(r, theta )=r^(n) cos n theta ; @diff(r,2) u +((1)/(r)) @diff(r) u =0
+T	@diff(z) @diff({bar_z}) abs(z)^(4)=4 abs(z)^(2)
+T	@intset((z),abs(z)=3; {d_z})(((z)/((z-1)(z-2)))) =2 pi i
+T	@intset((z),abs(z)=((3)/(2)); {d_z})(((z)/((z-1)(z-2)))) =-2 pi i
+F	@intset((z),abs(z)=((3)/(2)); {d_z})(((z)/((z-1)(z-2)))) =2 pi i
+T	@intset((z),abs(z-i)=1; {d_z})(((1)/(z^(2)+1))) = pi
+T	@intset((z),abs(z)=1; {d_z})(((sin z)/(z^(2)))) =2 pi i
+T	@intset((z),abs(z)=1; {d_z})(ze^(1/z)) = pi i
+T	@intset((z),abs(z)=1; {d_z})(Re z) = pi i
+F	@intset((z),abs(z)=1; {d_z})(Re z) =0
+T	@intset((z),abs(z)=1; {d_z})(abs(z)) =0
+T	@intset((z),abs(z)=r; {d_z})(conj(z)) =2 pi ir^(2)
+T	@intset((z),abs(z-a)=r; {d_z})(conj(z)) =2 pi ir^(2)
+T	@intset((z),abs(z-a)=r; {d_z})(((1)/((z-a)^(n+2)))) =0
+T	@intset((z),abs(z)=1; {d_z})(((z^(n))/(z-2))) =0
+T	abs(a)<1 ; @intset((z),abs(z)=1; {d_z})(((z^(n))/(z-a))) =2 pi ia^(n)
+F	abs(a)<1 ; @intset((z),abs(z)=1; {d_z})(((z^(n))/(z-a))) =2 pi i
+T	abs(a)<1 ; @intset((z),abs(z)=1; {absd_z})(((1)/(abs(z-a)^(2)))) =((2 pi)/(1- abs(a)^(2)))
+F	abs(a)<1 ; @intset((z),abs(z)=1; {absd_z})(((1)/(abs(z-a)^(2)))) =((2 pi)/(1+ abs(a)^(2)))
+T	h^((n))(b)=((n!)/(2 pi i)) @intset((w),abs(w-b)= rho; {d_w})(((h(w))/((w-b)^(n+1))))
+F	h^((n))(b)=((1)/(2 pi i)) @intset((w),abs(w-b)= rho; {d_w})(((h(w))/((w-b)^(n+1))))
+T	@intset((z),abs(z-a)=r; {d_z})(f'(z)) =0
+T	@intset((z),abs(z)=R; {d_z})(((f'(z))/(z-a))) = @intset((z),abs(z)=R; {d_z})(((f(z))/((z-a)^(2))))
+F	@intset((z),abs(z)=R; {d_z})(((f'(z))/(z-a))) = @intset((z),abs(z)=R; {d_z})(((f(z))/(z-a)))
+T	((f(a)-f(b))/(a-b))=((1)/(2 pi i)) @intset((z),abs(z)=R; {d_z})(((f(z))/((z-a)(z-b))))
+F	((f(a)+f(b))/(a-b))=((1)/(2 pi i)) @intset((z),abs(z)=R; {d_z})(((f(z))/((z-a)(z-b))))
+T	((1)/(2 pi)) @int(theta,0,2 pi)(f(a+re^(i theta))e^(-i theta)) =rf'(a)
+T	@res(z,0) ((f(z))/(z^(3)))=((f''(0))/(2))
+F	@res(z,0) ((f(z))/(z^(3)))=f''(0)
+T	@res(z,n) ((f(z))/(sin pi z))=(((-1)^(n))/(pi))f(n)
+T	@res(z,n) f(z) pi cot pi z=f(n)
+F	@res(z,n) f(z) pi cot pi z= pi f(n)
+T	@res(z,pi i) ((z)/(sinh z))=- pi i
+T	@res(z,n pi i) ((1)/(sinh z))=(-1)^(n)
+T	@res(z,0) cot z=1
+T	@res(z,0) ((1)/(z sin z))=0
+T	@res(z,m) ((pi)/(sin pi z))=(-1)^(m)
+T	@res(z,k pi) tan (z+((pi)/(2)))=-1
+F	@res(z,k pi) tan (z+((pi)/(2)))=1
+T	@res(z,2k pi i) ((z)/(e^(z)-1))=2k pi i
+F	@res(z,2k pi i) ((z)/(e^(z)-1))=1
+T	abs(z)<1 ; ((z)/((1-z)^(2)))= @sum(n,1,∞) nz^(n)
+T	abs(z)<2 ; ((1)/(2-z))= @sum(n,0,∞) ((z^(n))/(2^(n+1)))
+F	abs(z)<2 ; ((1)/(2-z))= @sum(n,0,∞) ((z^(n))/(2^(n)))
+T	abs(z)>1 ; ((1)/(z-1))= @sum(n,1,∞) z^(-n)
+T	2< abs(z)<3 ; ((1)/((z-2)(z-3)))=- @sum(n,0,∞) ((z^(n))/(3^(n+1)))- @sum(n,0,∞) ((2^(n))/(z^(n+1)))
+T	sin z= @sum(n,0,∞) (((-1)^(n)z^(2n+1))/((2n+1)!))
+T	cosh z= @sum(n,0,∞) ((z^(2n))/((2n)!))
+T	Re z>0 ; {Arg} (iz)= {Arg} z+((pi)/(2))
+T	Im z<0 ; {Arg} (iz)= {Arg} z+((pi)/(2))
+F	Im z>0 ; {Arg} (iz)= {Arg} z+((pi)/(2))
+T	Im z<0 ; {Log} (-z)= {Log} z+ pi i
+F	Im z>0 ; {Log} (-z)= {Log} z+ pi i
+T	Im z>0 ; {Log} (-z)= {Log} z- pi i
+T	Re z>0 ; {Log} ((1)/(z))=- {Log} z
+T	Re z>0 ; Re w>0 ; {Log} (zw)= {Log} z+ {Log} w
+F	Im z>0 ; Im w>0 ; {Log} (zw)= {Log} z+ {Log} w
+T	Im z>0 ; Im w>0 ; {Log} ((z)/(w))= {Log} z- {Log} w
+T	0< {Arg} z<((pi)/(3)) ; {Arg} z^(3)=3 {Arg} z
+F	0< {Arg} z<((pi)/(2)) ; {Arg} z^(3)=3 {Arg} z
+T	Re z>0 ; Re w>0 ; (zw)^(a)=z^(a)w^(a)
+T	Re z>0 ; (z^(2))^(a)=z^(2a)
+T	Re z>0 ; sqrt(z^(2))=z
+T	gamma (z) gamma (1-z) sin pi z= pi
+T	gamma (3z)=((3^(3z-((1)/(2))))/(2 pi)) gamma (z) gamma (z+((1)/(3))) gamma (z+((2)/(3)))
+T	((gamma (z+2))/(gamma (z)))=z(z+1)
+F	((gamma (z+2))/(gamma (z)))=z(z+2)
+T	gamma (((1)/(2)))= sqrt(pi)
+F	@int(x,0,∞)(((x^(s-1))/(1+x^(2)))) =((pi)/(sin ((pi s)/(2))))
+T	@prod(n,1,∞) (1+((z^(2))/(n^(2))))=((sinh pi z)/(pi z))
+T	pi coth pi z=((1)/(z))+ @sum(n,1,∞) ((2z)/(z^(2)+n^(2)))
+T	@sum(n,-∞,∞) ((1)/(n^(2)+a^(2)))=((pi)/(a)) coth pi a
+F	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (0,1;2,3)=((3)/(4))
+T	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (z_2,z_1;z_3,z_4)=((1)/((z_1,z_2;z_3,z_4)))
+T	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (z_1,z_3;z_2,z_4)=1-(z_1,z_2;z_3,z_4)
+F	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (z_1,z_3;z_2,z_4)=(z_1,z_2;z_3,z_4)
+T	T(z)=((2z+1)/(z+3)) ; (z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (T(z_1),T(z_2);T(z_3),T(z_4))=(z_1,z_2;z_3,z_4)
+F	T(z)=z^(2) ; (z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (T(z_1),T(z_2);T(z_3),T(z_4))=(z_1,z_2;z_3,z_4)
+T	[z_1,z_2,z_3,z_4]=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; [0,1,2,3]=((4)/(3))
+T	u(x,y)=x^(3)-3xy^(2) ; v(x,y)=3x^(2)y-y^(3) ; v は u の調和共役
+F	u(x,y)=x^(3)-3xy^(2) ; v(x,y)=3x^(2)y+y^(3) ; v は u の調和共役
+T	T(z)=((z-a)/(1- conj(a) z)) ; abs(a)<1 ; abs(z)=1 ; abs(T(z))=1
+T	T(z)=((z-a)/(1- conj(a) z)) ; abs(a)<1 ; abs(z)<1 ; abs(T(z))<1
+F	T(z)=((z-a)/(1- conj(a) z)) ; abs(a)<1 ; abs(z)<1 ; abs(T(z))>1
+T	T(z)=((z-a)/(1- conj(a) z)) ; S(z)=((z+a)/(1+ conj(a) z)) ; S(T(z))=z
+F	T(z)=((z-a)/(1- conj(a) z)) ; T(T(z))=z
+T	T(z)=((z-i)/(z+i)) ; Im z>0 ; abs(T(z))<1
+T	T(z)=((z-i)/(z+i)) ; Im z=0 ; abs(T(z))=1
+T	T(z)=((2z+1)/(z+1)) ; Im z>0 ; Im T(z)>0
+T	@forall(z∈ℂ) abs(z)=1⇒ conj(z) =((1)/(z))
+T	@forall(z∈ℂ) @forall(w∈ℂ) abs(z)= abs(w)=1⇒ abs(zw)=1
+T	{omega} =e^(2 pi i/3) ; (a+b+c)(a+b {omega} +c {omega} ^(2))(a+b {omega} ^(2)+c {omega} )=a^(3)+b^(3)+c^(3)-3abc
+F	{omega} =e^(2 pi i/3) ; (a+b+c)(a+b {omega} +c {omega} ^(2))(a+b {omega} ^(2)+c {omega} )=a^(3)+b^(3)+c^(3)
+T	{omega} ^(2)+ {omega} +1=0 ; (a+b)(a+b {omega} )(a+b {omega} ^(2))=a^(3)+b^(3)
+F	{omega} ^(2)+ {omega} +1=0 ; (a+b)(a+b {omega} )(a+b {omega} ^(2))=a^(3)-b^(3)
+T	{omega} ^(3)=1 ; {omega} ≠1 ; {omega} ^(100)+ {omega} ^(50)+1=0
+T	{omega} ^(3)=1 ; {omega} ≠1 ; (1+ {omega} )^(3)=-1
+F	{omega} ^(3)=1 ; {omega} ≠1 ; (1+ {omega} )^(3)=1
+T	{omega} ^(3)=1 ; {omega} ≠1 ; abs(1- {omega} )= sqrt(3)
+F	{omega} ^(3)=1 ; {omega} ≠1 ; abs(1- {omega} )=3
+T	{zeta} =e^(2 pi i/8) ; {zeta} + {zeta} ^(-1)= sqrt(2)
+T	{zeta} =e^(2 pi i/5) ; {zeta} + {zeta} ^(-1)=((sqrt(5)-1)/(2))
+T	{zeta} =e^(2 pi i/5) ; (1- {zeta} )(1- {zeta} ^(2))(1- {zeta} ^(3))(1- {zeta} ^(4))=5
+F	{zeta} =e^(2 pi i/5) ; (1- {zeta} )(1- {zeta} ^(2))(1- {zeta} ^(3))(1- {zeta} ^(4))=4
+T	z= cos ((2 pi)/(7))+i sin ((2 pi)/(7)) ; z^(7)=1
+T	z= cos ((2 pi)/(7))+i sin ((2 pi)/(7)) ; 1+z+z^(2)+z^(3)+z^(4)+z^(5)+z^(6)=0
+T	{alpha} =e^(i theta) ; {beta} =e^(i phi) ; {alpha} conj({beta}) =e^(i( theta - phi ))
+T	{alpha} =e^(i theta) ; {beta} =e^(i phi) ; abs( {alpha} - {beta} )^(2)=2-2 cos ( theta - phi )
+F	{alpha} =e^(i theta) ; {beta} =e^(i phi) ; abs( {alpha} - {beta} )^(2)=2+2 cos ( theta - phi )
+T	z=re^(i theta) ; w= rho e^(i phi) ; zw=r rho e^(i( theta + phi ))
+T	z=re^(i theta) ; w= rho e^(i phi) ; abs(zw)=r rho
+F	z=re^(i theta) ; w= rho e^(i phi) ; zw=(r+ rho )e^(i( theta + phi ))
+T	z=x+iy ; w=u+iv ; Re (zw)=xu-yv
+F	z=x+iy ; w=u+iv ; Re (zw)=xu+yv
+T	z=x+iy ; w=u+iv ; Im (z conj(w) )=yu-xv
+T	z=x+iy ; abs(z-1)^(2)=(x-1)^(2)+y^(2)
+T	z=x+iy ; Im ((1)/(z))=-((y)/(x^(2)+y^(2)))
+T	z=x+iy ; abs( cosh z)^(2)= sinh ^(2)x+ cos ^(2)y
+F	z=x+iy ; abs( cosh z)^(2)= cosh ^(2)x+ cos ^(2)y
+T	z=x+iy ; sin z= sin x cosh y+i cos x sinh y
+T	z=x+iy ; abs(e^(z^(2)))=e^(x^(2)-y^(2))
+T	z=x+iy ; abs(e^(iz))=e^(-y)
+F	z=x+iy ; abs(e^(iz))=e^(y)
+T	abs(z)=1 ; abs(z^(2)+1)=2 abs( Re z)
+T	abs(z)=1 ; abs(z-1)^(2)+ abs(z+1)^(2)=4
+T	abs(z)=1 ; ((z^(2)+1)/(z))=2 Re z
+T	abs(z)=1 ; Im (z+((1)/(z)))=0
+T	abs(z)=1 ; (((1+z)^(2))/(z))= abs(1+z)^(2)
+T	abs(z_1)= abs(z_2)=1 ; Im (((z_1+z_2)^(2))/(z_1z_2))=0
+T	abs(a)= abs(b)= abs(c)=1 ; a+b+c=0 ; a^(3)=b^(3)
+F	abs(a)= abs(b)= abs(c)=1 ; a+b+c=0 ; abs(a-b)=2
+T	abs(z-2)=2 abs(z+1) ; abs(z+2)=2
+F	abs(z-2)=2 abs(z+1) ; abs(z+2)=1
+T	z+((4)/(z))= conj(z) +((4)/(conj(z))) ; z≠ conj(z) ; abs(z)=2
+F	z+((4)/(z))= conj(z) +((4)/(conj(z))) ; z≠ conj(z) ; abs(z)=4

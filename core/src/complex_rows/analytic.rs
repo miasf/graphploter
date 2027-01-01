@@ -1368,7 +1368,19 @@ impl Page<'_> {
                         let turns = integer(&mul(vec![c1.clone(), neg(i())]))?;
                         return Some(mul(vec![e(c0.clone()), pow(sym(w), Term::int(turns))]));
                     }
-                    Some(e(wound(k, theta, w)?))
+                    // e^{λre^{iθ}−iθ}: θ の 1 次の項は w の累乗
+                    let (mut out, mut rest) = (Vec::new(), Vec::new());
+                    for s in summands(&expand(k)) {
+                        match poly_in(&s, theta).as_deref() {
+                            Some([c0, c1]) if contains(&s, theta) => {
+                                out.push(pow(sym(w), Term::int(integer(&mul(vec![c1.clone(), neg(i())]))?)));
+                                rest.push(c0.clone());
+                            }
+                            _ => rest.push(wound(&s, theta, w)?),
+                        }
+                    }
+                    out.push(e(add(rest)));
+                    Some(mul(out))
                 }
                 Term::Pow(b, k) if !contains(k, theta) => Some(pow(wound(b, theta, w)?, (**k).clone())),
                 _ => None,

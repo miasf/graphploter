@@ -19,7 +19,7 @@ fn relation(a: &Atom) -> Formula {
 }
 
 /// 積分・留数・和の外の分母
-fn denominators(e: &Expr, out: &mut Vec<Expr>) {
+pub(super) fn denominators(e: &Expr, out: &mut Vec<Expr>) {
     match e {
         Expr::Bin(op, a, b) => {
             if *op == BinOp::Div {
@@ -35,6 +35,25 @@ fn denominators(e: &Expr, out: &mut Vec<Expr>) {
         Expr::Neg(a) => denominators(a, out),
         _ => {}
     }
+}
+
+/// 円 $\lvert z-c\rvert=\rho$ の上の $\lvert dz\rvert$ は $\frac{\rho\,dz}{i(z-c)}$
+fn lengths(e: &Expr) -> Expr {
+    use crate::functions::Func;
+    e.rewrite(&|x| {
+        let Expr::Op { op, args } = x else { return None };
+        let [Expr::Var(z), Expr::Op { op: rel, args: ends }, Expr::Op { op: mode, args: rest }, body] = args.as_slice() else { return None };
+        if op != "intset" || rel != "rel:=" || mode != "mode:absd_z" {
+            return None;
+        }
+        let [Expr::Call(Func::Abs, u), r] = ends.as_slice() else { return None };
+        let line = crate::diff::mul(Expr::Const(crate::parser::Constant::I), u[0].clone());
+        let apart = matches!(&u[0], Expr::Var(n) if n == z) || matches!(&u[0], Expr::Bin(BinOp::Sub, n, c) if matches!(&**n, Expr::Var(n) if n == z) && !c.uses_var(z));
+        apart.then(|| Expr::Op {
+            op: op.clone(),
+            args: vec![args[0].clone(), args[1].clone(), Expr::Op { op: "mode:d_z".into(), args: rest.clone() }, crate::diff::div(crate::diff::mul(body.clone(), r.clone()), line)],
+        })
+    })
 }
 
 pub(super) fn decide(ask: &Ask) -> Option<Found> {
@@ -68,8 +87,8 @@ pub(super) fn decide(ask: &Ask) -> Option<Found> {
         }
     }
     let claim = match ask.claim.as_slice() {
-        [a] => relation(a),
-        all => Formula::And(all.iter().map(relation).collect()),
+        [a] => relation(&a.map(&lengths)),
+        all => Formula::And(all.iter().map(|a| relation(&a.map(&lengths))).collect()),
     };
     let run = |whole: char, from: Option<f64>| {
         let mut given = given.clone();

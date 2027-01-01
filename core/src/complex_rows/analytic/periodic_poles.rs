@@ -78,6 +78,12 @@ impl Page<'_> {
         match t {
             Term::Add(v) => add(go(v)),
             Term::Mul(v) => mul(go(v)),
+            // e^{λn+iπn} は、iπ の整数倍の項だけを分ける
+            Term::Pow(b, k) if **b == Term::Atom(Atom::E) && summands(&expand(k)).len() > 1 => {
+                let turn = |s: &Term| expand(&mul(vec![s.clone(), neg(i()), inv(Term::Atom(Atom::Pi))]));
+                let (round, rest): (Vec<Term>, Vec<Term>) = summands(&expand(k)).into_iter().partition(|s| self.steps(&turn(s)).is_some());
+                mul(round.iter().map(|s| self.parity(&e(s.clone()))).chain([e(add(rest))]).collect())
+            }
             Term::Pow(b, k) => {
                 let half = if **b == Term::Atom(Atom::E) { Some(expand(&mul(vec![(**k).clone(), neg(i()), inv(Term::Atom(Atom::Pi))]))) } else { (integer(b) == Some(-1)).then(|| expand(k)) };
                 let Some((all, rest)) = half.filter(|h| !h.is_number() || integer(h).is_none()).and_then(|h| self.steps(&h)) else {
