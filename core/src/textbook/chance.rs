@@ -14,14 +14,19 @@
 //! | $P(\bigcup A_i)\le\sum P(A_i)$ | [`unions`]: 起こる個数ごとに |
 //! | $\sum(x_i-\bar x)^2\ge0$・$V[X]=\sum(x_i-m)^2p_i$ | [`listed`]: 番号の和を平均に |
 //!
+//! | $X\sim U(0,1),\ Y=X^2$ の下の $f_Y(y)=\frac1{2\sqrt y}$ | [`changed`]: $y=g(x)$ と置いて比べる |
+//! | $E[g(Y)E[X\mid Y]]=E[g(Y)X]$ | [`functions`]: $g(Y)$ を、$Y$ で決まる確率変数に |
+//!
 //! 事象・確率変数に中身を決めた行があるときと、確率・平均の値を与えた行があるときは、今までの道（`views/random`）が答える
 
 mod bounds;
+mod changed;
 mod claims;
 mod density;
 pub(super) mod events;
 mod expected;
 mod finite;
+mod functions;
 mod laws;
 mod listed;
 mod moments;
@@ -134,6 +139,18 @@ fn sequence(line: &str) -> bool {
     let Some((head, body)) = line.split_once('=') else { return false };
     let c: Vec<char> = head.chars().filter(|c| !c.is_whitespace()).collect();
     matches!(c.as_slice(), [a, '_', '(', n, ')'] if a.is_ascii_lowercase() && n.is_ascii_lowercase()) && ["E[", "V[", "@mean(", "@var(", "@prob(", "P("].iter().any(|h| body.contains(h))
+}
+
+/// ほかの段より先に読む行（[`first`]）かもしれないか
+pub(crate) fn early(row: &str, src: &str) -> bool {
+    src.contains('∼') && ["f_(", "F_(", "@prob("].iter().any(|h| row.trim_start().starts_with(h)) || functions::maybe(row)
+}
+
+/// 式で決めた確率変数の密度と、決めていない関数の条件つき平均。分布を決める行・関数を決める行と読む段より先に
+pub(crate) fn first(t: &str, sheet: &Sheet) -> Option<String> {
+    let (kind, used) = changed::read(t, sheet).or_else(|| functions::read(t, sheet))?;
+    crate::derivatives::remember(used);
+    Some(answer(Answer { kind, latex: String::new() }))
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {

@@ -1,0 +1,188 @@
+X∼U(0,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(y)))
+X∼U(0,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(sqrt(y)))
+X∼U(0,1) ; Y=X^( 3) ; f_(Y)(y)=((1)/(3))y^(-((2)/(3)))
+X∼U(0,1) ; Y=X^( 3) ; f_(Y)(y)=3y^(2)
+X∼U(0,1) ; Y=- ln X ; f_(Y)(y)=e^(-y)
+X∼U(0,1) ; Y=- ln X ; f_(Y)(y)=e^(y)
+X∼U(0,1) ; Y=2X+1 ; f_(Y)(y)=((1)/(2))
+X∼U(0,1) ; Y=2X+1 ; f_(Y)(y)=2
+X∼ Exp ( {lambda} ) ; Y=X^( 2) ; f_(Y)(y)=(({lambda})/(2 sqrt(y)))e^(- {lambda} sqrt(y))
+X∼ Exp ( {lambda} ) ; Y=X^( 2) ; f_(Y)(y)= {lambda} e^(- {lambda} sqrt(y))
+X∼N(0,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(sqrt(2 pi y)))e^(-((y)/(2)))
+X∼N(0,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(2 pi y)))e^(-((y)/(2)))
+X∼N(0,1) ; Y=e^(X) ; f_(Y)(y)=((1)/(y sqrt(2 pi)))e^(-((( ln y)^(2))/(2)))
+X∼N(0,1) ; Y=e^(X) ; f_(Y)(y)=((1)/(sqrt(2 pi)))e^(-((( ln y)^(2))/(2)))
+X∼U(0,1) ; Y=X^( 2) ; F_(Y)(y)= sqrt(y)
+X∼U(0,1) ; Y=X^( 2) ; F_(Y)(y)=y^(2)
+U∼U(0,1) ; V= sqrt(U) ; f_(V)(v)=2v
+U∼U(0,1) ; V= sqrt(U) ; f_(V)(v)=v
+X∼U(0,1) ; Y=X^( 2) ; @prob(@cases(1,Y<=y;0)) = sqrt(y)
+X∼U(0,2) ; Y=X^( 2) ; f_(Y)(y)=((1)/(4 sqrt(y)))
+X∼U(0,2) ; Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(y)))
+E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma)/({varepsilon}))
+E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma)/(2 {varepsilon}))
+E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma ^(2))/({varepsilon} ^(2)))
+E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma ^(2))/({varepsilon}))
+E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(k))
+E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(2k))
+@prob(@cases(1,abs(X-E[X])>=a;0)) <=((sigma (X))/(a))
+E[X]=m ; V[X]=s^(2) ; @prob(@cases(1,abs(X-m)>=a;0)) <=((s)/(a))
+y_(i)=ax_(i)+b ; a>0 ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r=1
+y_(i)=ax_(i)+b ; a<0 ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r=-1
+y_(i)=ax_(i)+b ; a<0 ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r=1
+y_(i)=ax_(i)+b ; a>0 ; ((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2))))=1
+y_(i)=ax_(i)+b ; a>0 ; ((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2))))=a
+y_(i)=ax_(i)+b ; a>0 ; s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; ((s_(xy))/(s_(x)s_(y)))=1
+y_(i)=ax_(i)+b ; a<0 ; s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; ((s_(xy))/(s_(x)s_(y)))=1
+y_(i)=-2x_(i)+b ; ((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2))))=-1
+y_(i)=ax_(i)+b ; ((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2))))=1
+E[g(Y)E[X∣Y]]=E[g(Y)X]
+E[g(X)E[X∣Y]]=E[g(X)X]
+E[h(Y)X∣Y]=h(Y)E[X∣Y]
+E[h(X)Y∣Y]=h(X)E[Y∣Y]
+E[(X-E[X∣Y])g(Y)]=0
+E[g(Y)E[X∣Y]]=E[g(Y)]E[X]
+X⟂Y ; E[g(Y)E[X∣Y]]=E[g(Y)]E[X]
+E[ phi (Z)E[W∣Z]]=E[ phi (Z)W]
+E[g(Y)E[X∣Y]]=E[g(X)Y]
+a^(2)=b^(2) ; a>0 ; b>0 ; a=b
+a^(2)=b^(2) ; a=b
+a^(2)=b^(2) ; a>0 ; b<0 ; a=b
+a^(2)=b^(2) ; a>0 ; b<0 ; a=-b
+a^(3)=b^(3) ; a=b
+a<=b ; b<=a ; a=b
+a<=b ; a=b
+a+c=b+c ; a=b
+ac=bc ; a=b
+ac=bc ; c≠0 ; a=b
+((a)/(b))=((c)/(d)) ; a=((bc)/(d))
+((a)/(b))=((c)/(d)) ; a=((bd)/(c))
+e^(a)=e^(b) ; a=b
+abs(a)= abs(b) ; a=b
+abs(a)= abs(b) ; a>0 ; b>0 ; a=b
+p+q=5 ; p=5-q
+p+q=5 ; p=5+q
+p+q=5 ; p=6-q
+m∣n ; n∣m ; m>0 ; n>0 ; m=n
+m∣n ; m>0 ; n>0 ; m=n
+a>0 ; b>0 ; a^(2)+b^(2)=c^(2) ; c>0 ; c= sqrt(a^(2)+b^(2))
+a^(2)+b^(2)=c^(2) ; c= sqrt(a^(2)+b^(2))
+1=ab ; b=((1)/(a))
+a^(2)=b^(2) ; a>0 ; b>0 ; a+b=2b
+a<b ; a=b
+a=b ; a^(2)=b^(2)
+a=b ; a^(2)=b
+u^(2)=v^(2) ; u>=0 ; v>=0 ; u=v
+u^(4)=v^(4) ; u>0 ; v>0 ; u=v
+A⊂B ; B⊂A ; A=B
+A⊂B ; A=B
+A∪B=A∩B ; A=B
+A∪C=B∪C ; A=B
+A∩B=∅ ; A∪B=C ; A=C∖B
+AB=I ; B=A^(-1)
+AB=AC ; B=C
+AB=AC ; @det A≠0 ; B=C
+AB=I ; A=B
+{vec_a} + {vec_b} =0 ; {vec_a} =- {vec_b}
+abs( {vec_a} )= abs( {vec_b} ) ; {vec_a} = {vec_b}
+A=(⦃1,2⦄) ; A⊂B ; A∩B=A
+A=(⦃1,2⦄) ; A⊂B ; A∩B=B
+A=(⦃1,2⦄) ; A⊂B ; A∪B=B
+A=(⦃1,2⦄) ; A⊂B ; A∪B=A
+A=(⦃1,2⦄) ; A⊂B ; 1∈B
+A=(⦃1,2,3⦄) ; B⊂A ; B∩⦃4⦄=∅
+A=(⦃1,2,3⦄) ; B⊂A ; B∩⦃3⦄=∅
+A=(⦃1,2⦄) ; A∩B=∅ ; 1∉B
+A=(⦃1,2⦄) ; A∩B=∅ ; A∖B=A
+A=(⦃1,2⦄) ; A∩B=∅ ; A∖B=B
+A=(⦃1,2⦄) ; A∩(A∪B)=A
+A=(⦃1,2⦄) ; A∪B=B∪A
+A=(⦃1,2⦄) ; A∩B=A
+S=(⦃1,2,3⦄) ; T⊂S ; S∩T=T
+S=(⦃1,2,3⦄) ; T⊂S ; S∩T=S
+$a=2 ; b>a ; b^(2)>4
+$a=2 ; b>a ; b^(2)>9
+$a=2 ; ab>0 ; a+b>2
+$a=2 ; a+b=c ; c-b=2
+$a=2 ; a+b=c ; c-b=3
+A= ⟦2,0;0,3⟧ ; AB=I ; BA=I
+A= ⟦2,0;0,3⟧ ; AB=I ; @det B=((1)/(6))
+A= ⟦2,0;0,3⟧ ; AB=I ; @det B=6
+A= ⟦1,1;0,1⟧ ; AB=BA ; (A+B)^(2)=A^(2)+2AB+B^(2)
+A= ⟦1,1;0,1⟧ ; (A+B)^(2)=A^(2)+2AB+B^(2)
+A= ⟦1,1;0,1⟧ ; @tr (AB)= @tr (BA)
+A= ⟦1,1;0,1⟧ ; AB=BA ; AB^(2)=B^(2)A
+A= ⟦1,1;0,1⟧ ; AB=BA ; AB=B
+{vec_a} =(1,2) ; {vec_a} * {vec_b} =0 ; abs( {vec_a} + {vec_b} )^(2)=5+ abs( {vec_b} )^(2)
+{vec_a} =(1,2) ; {vec_a} * {vec_b} =0 ; abs( {vec_a} + {vec_b} )^(2)=3+ abs( {vec_b} )^(2)
+{vec_a} =(1,2) ; {vec_a} * {vec_b} =0 ; ( {vec_a} + {vec_b} )* {vec_a} =5
+{vec_a} =(1,2) ; {vec_a} * {vec_b} =0 ; ( {vec_a} + {vec_b} )* {vec_a} =0
+{vec_a} =(3,4) ; abs( {vec_a} * {vec_b} )<=5 abs( {vec_b} )
+{vec_a} =(3,4) ; abs( {vec_a} * {vec_b} )<=4 abs( {vec_b} )
+{vec_a} =(1,2) ; {vec_b} =t {vec_a} ; abs( {vec_b} )= sqrt(5) abs(t)
+abs(z)<1 ; abs(w)<1 ; abs(zw)<1
+abs(z)<1 ; abs(w)<1 ; abs(z+w)<1
+n=qd+r ; 0<=r<d ; n%%d=r
+n=qd+r ; n%%d=r
+X∼U(0,1) ; Y=1-X ; f_(Y)(y)=1
+X∼U(0,1) ; Y=((1)/(X)) ; f_(Y)(y)=((1)/(y^(2)))
+X∼U(0,1) ; Y=((1)/(X)) ; f_(Y)(y)=((1)/(y))
+X∼N(0,1) ; Y=2X+3 ; f_(Y)(y)=((1)/(2 sqrt(2 pi)))e^(-(((y-3)^(2))/(8)))
+X∼N(0,1) ; Y=2X+3 ; f_(Y)(y)=((1)/(sqrt(2 pi)))e^(-(((y-3)^(2))/(8)))
+X∼N(0,1) ; Y= abs(X) ; f_(Y)(y)=((2)/(sqrt(2 pi)))e^(-((y^(2))/(2)))
+X∼N(0,1) ; Y= abs(X) ; f_(Y)(y)=((1)/(sqrt(2 pi)))e^(-((y^(2))/(2)))
+X∼ Exp (1) ; Y=e^(-X) ; f_(Y)(y)=1
+X∼ Exp (1) ; Y=e^(-X) ; f_(Y)(y)=y
+X∼ Exp ( {lambda} ) ; Y= sqrt(X) ; f_(Y)(y)=2 {lambda} ye^(- {lambda} y^(2))
+X∼ Exp ( {lambda} ) ; Y= sqrt(X) ; f_(Y)(y)= {lambda} ye^(- {lambda} y^(2))
+X∼U(-1,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(2 sqrt(y)))
+X∼U(-1,1) ; Y=X^( 2) ; f_(Y)(y)=((1)/(4 sqrt(y)))
+X∼ Exp ( {lambda} ) ; Y=3X ; F_(Y)(y)=1-e^(-(({lambda} y)/(3)))
+X∼ Exp ( {lambda} ) ; Y=3X ; F_(Y)(y)=1-e^(-3 {lambda} y)
+E[g(Y)h(Y)X]=E[g(Y)h(Y)E[X∣Y]]
+E[g(Y)h(Z)E[X∣Y]]=E[g(Y)h(Z)X]
+V[g(Y)X∣Y]=g(Y)^(2)V[X∣Y]
+V[g(Y)X∣Y]=g(Y)V[X∣Y]
+a^(2)-2ab+b^(2)=0 ; a=b
+((1)/(a))+((1)/(b))=1 ; a+b=ab
+sqrt(a)= sqrt(b) ; a=b
+ln a= ln b ; a=b
+2a=3b ; a=((3)/(2))b
+2a=3b ; a=((2)/(3))b
+s=vt ; v=((s)/(t))
+p<q ; q<r ; p=r
+a∣b ; a=b
+A⊂B ; B⊂C ; A=C
+A∩B=A ; A∪B=A ; A=B
+A∖B=∅ ; B∖A=∅ ; A=B
+A∩B=∅ ; A∪B=C ; A=C
+A=(⦃1,2⦄) ; A⊂B ; B⊂⦃1,2,3⦄ ; abs(B)>=2
+A=(⦃1,2⦄) ; A⊂B ; B⊂⦃1,2,3⦄ ; abs(B)=2
+A=(⦃1,2,3⦄) ; A∩B=⦃2⦄ ; 1∉B
+A=(⦃1,2,3⦄) ; A∩B=⦃2⦄ ; 1∈B
+A=(⦃1,2,3⦄) ; A∩B=⦃2⦄ ; A∖B=⦃1,3⦄
+A=(⦃1,2,3⦄) ; A∩B=⦃2⦄ ; A∖B=⦃1,2⦄
+A=(⦃1,2⦄) ; A∪B=⦃1,2,3,4⦄ ; ⦃3,4⦄⊂B
+A=(⦃1,2⦄) ; A∩B=∅ ; abs(A∪B)= abs(B)+2
+A=(⦃1,2⦄) ; A∩B=∅ ; abs(A∪B)= abs(B)+1
+A=(⦃1,2⦄) ; x∈A ; A⊂B ; x∈B
+A=⦃x∣x∈([0,1])⦄ ; A⊂B ; A∩B=A
+A=⦃x∣x∈([0,1])⦄ ; A⊂B ; A∩B=B
+$a=2 ; ab=6 ; b+1=4
+$a=2 ; ab=6 ; b+1=5
+$a=3 ; abs(b)<a ; b^(2)<9
+$a=3 ; abs(b)<a ; b^(2)<4
+$a=1 ; a+b=3 ; a^(2)+b^(2)=5
+$a=1 ; a+b=3 ; a^(2)+b^(2)=6
+A= ⟦0,1;0,0⟧ ; AB=O ; BA=O
+A= ⟦2,0;0,3⟧ ; AB=O ; BA=O
+A= ⟦1,0,0;0,2,0;0,0,3⟧ ; AB=BA ; B^(T)A=AB^(T)
+A= ⟦1,0,0;0,2,0;0,0,3⟧ ; AB=BA ; AB=3B
+A= ⟦2,0;0,3⟧ ; A+B=I ; B=I-A
+A= ⟦2,0;0,3⟧ ; A+B=I ; B=A-I
+A= ⟦2,1;1,1⟧ ; A {vec_v} =0 ; {vec_v} =0
+A= ⟦1,2;2,4⟧ ; A {vec_v} =0 ; {vec_v} =0
+{vec_a} =(1,2) ; {vec_a} * {vec_b} =3 ; {vec_b} *(2 {vec_a} )=6
+{vec_a} =(1,2) ; {vec_a} * {vec_b} =3 ; {vec_b} *(2 {vec_a} )=5
+{vec_a} =(1,0,1) ; {vec_a} * {vec_b} =0 ; abs( {vec_a} - {vec_b} )^(2)=2+ abs( {vec_b} )^(2)
+{vec_a} =(1,0,1) ; {vec_a} * {vec_b} =0 ; abs( {vec_a} - {vec_b} )^(2)=2- abs( {vec_b} )^(2)

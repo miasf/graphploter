@@ -1,0 +1,190 @@
+# 上の行を条件にした主張と、等式の行の役目（core/tests/given_rows.rs・web/src/lib/givenRowsTable.test.ts）
+# 番号・分野・行（LaTeX。「 ;; 」区切り、終わりの行を読む）・答え・理由。中 は「決められません」か「上の行だけからは決まりません」
+1	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{2\sqrt y}	真	P(Y≤y)=√y を微分
+2	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{\sqrt y}	偽	2 倍になっている
+3	変換の密度	X\sim U(0,1) ;; Y=X^3 ;; f_Y(y)=\frac13y^{-\frac23}	真	P(Y≤y)=y^(1/3)
+4	変換の密度	X\sim U(0,1) ;; Y=X^3 ;; f_Y(y)=3y^2	偽	逆関数でなく元の関数を微分した式
+5	変換の密度	X\sim U(0,1) ;; Y=-\ln X ;; f_Y(y)=e^{-y}	真	P(Y≤y)=P(X≥e^(-y))
+6	変換の密度	X\sim U(0,1) ;; Y=-\ln X ;; f_Y(y)=e^{y}	偽	符号が逆
+7	変換の密度	X\sim U(0,1) ;; Y=2X+1 ;; f_Y(y)=\frac12	真	長さ 2 の区間の一様分布
+8	変換の密度	X\sim U(0,1) ;; Y=2X+1 ;; f_Y(y)=2	偽	逆数
+9	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=X^2 ;; f_Y(y)=\frac{\lambda}{2\sqrt y}e^{-\lambda\sqrt y}	真	P(Y≤y)=1-e^(-λ√y)
+10	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=X^2 ;; f_Y(y)=\lambda e^{-\lambda\sqrt y}	偽	変数変換の因子が無い
+11	変換の密度	X\sim N(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{\sqrt{2\pi y}}e^{-\frac y2}	真	自由度 1 の χ² 分布
+12	変換の密度	X\sim N(0,1) ;; Y=X^2 ;; f_Y(y)=\frac1{2\sqrt{2\pi y}}e^{-\frac y2}	偽	±√y の 2 つ分を足していない
+13	変換の密度	X\sim N(0,1) ;; Y=e^X ;; f_Y(y)=\frac1{y\sqrt{2\pi}}e^{-\frac{(\ln y)^2}2}	真	対数正規分布
+14	変換の密度	X\sim N(0,1) ;; Y=e^X ;; f_Y(y)=\frac1{\sqrt{2\pi}}e^{-\frac{(\ln y)^2}2}	偽	1/y が無い
+15	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; F_Y(y)=\sqrt y	真	0<y<1 で P(X≤√y)
+16	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; F_Y(y)=y^2	偽	P(X≤√y)=√y
+17	変換の密度	U\sim U(0,1) ;; V=\sqrt U ;; f_V(v)=2v	真	P(V≤v)=v²
+18	変換の密度	U\sim U(0,1) ;; V=\sqrt U ;; f_V(v)=v	偽	積分が 1/2
+19	変換の密度	X\sim U(0,1) ;; Y=X^2 ;; P(Y\le y)=\sqrt y	真	0<y<1 で P(X≤√y)
+20	変換の密度	X\sim U(0,2) ;; Y=X^2 ;; f_Y(y)=\frac1{4\sqrt y}	真	P(Y≤y)=√y/2
+21	変換の密度	X\sim U(0,2) ;; Y=X^2 ;; f_Y(y)=\frac1{2\sqrt y}	偽	区間の長さが 2
+22	確率の不等式	E[X]=\mu ;; V[X]=\sigma^2 ;; P(|X-\mu|\ge\varepsilon)\le\frac{\sigma}{\varepsilon}	真	E|X-μ|≤σ とマルコフ
+23	確率の不等式	E[X]=\mu ;; V[X]=\sigma^2 ;; P(|X-\mu|\ge\varepsilon)\le\frac{\sigma}{2\varepsilon}	偽	X=μ±σ、ε=σ で 1≤1/2
+24	確率の不等式	E[X]=\mu ;; V[X]=\sigma^2 ;; P(|X-\mu|\ge\varepsilon)\le\frac{\sigma^2}{\varepsilon^2}	真	チェビシェフ
+25	確率の不等式	E[X]=\mu ;; V[X]=\sigma^2 ;; P(|X-\mu|\ge\varepsilon)\le\frac{\sigma^2}{\varepsilon}	偽	X=μ±1/2、ε=1/2 で 1≤1/2
+26	確率の不等式	E[X]=\mu ;; V[X]=\sigma^2 ;; P(|X-\mu|\ge k\sigma)\le\frac1k	真	k≥1 は 1/k²≤1/k、k<1 は右辺が 1 より大きい
+27	確率の不等式	E[X]=\mu ;; V[X]=\sigma^2 ;; P(|X-\mu|\ge k\sigma)\le\frac1{2k}	偽	X=μ±σ、k=1
+28	確率の不等式	P(|X-E[X]|\ge a)\le\frac{\sigma(X)}a	真	22 と同じ
+29	確率の不等式	E[X]=m ;; V[X]=s^2 ;; P(|X-m|\ge a)\le\frac sa	真	22 の文字を変えた形（s は標準偏差）
+30	相関係数	y_i=ax_i+b ;; a>0 ;; r=\frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}} ;; r=1	真	a/|a|=1
+31	相関係数	y_i=ax_i+b ;; a<0 ;; r=\frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}} ;; r=-1	真	a/|a|=-1
+32	相関係数	y_i=ax_i+b ;; a<0 ;; r=\frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}} ;; r=1	偽	a/|a|=-1
+33	相関係数	y_i=ax_i+b ;; a>0 ;; \frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}}=1	真	名前を付けない形
+34	相関係数	y_i=ax_i+b ;; a>0 ;; \frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}}=a	偽	傾きではない
+35	相関係数	y_i=ax_i+b ;; a>0 ;; s_x^2=\frac1n\sum_{i=1}^n(x_i-\bar x)^2 ;; s_y^2=\frac1n\sum_{i=1}^n(y_i-\bar y)^2 ;; s_{xy}=\frac1n\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y) ;; \frac{s_{xy}}{s_xs_y}=1	真	s_y=a s_x、s_xy=a s_x²
+36	相関係数	y_i=ax_i+b ;; a<0 ;; s_x^2=\frac1n\sum_{i=1}^n(x_i-\bar x)^2 ;; s_y^2=\frac1n\sum_{i=1}^n(y_i-\bar y)^2 ;; s_{xy}=\frac1n\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y) ;; \frac{s_{xy}}{s_xs_y}=1	偽	s_y=-a s_x
+37	相関係数	y_i=-2x_i+b ;; \frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}}=-1	真	傾きが負の数
+38	相関係数	y_i=ax_i+b ;; \frac{\sum_{i=1}^n(x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum_{i=1}^n(x_i-\bar x)^2}\sqrt{\sum_{i=1}^n(y_i-\bar y)^2}}=1	偽	a<0 のとき -1
+39	条件つき平均	E[g(Y)E[X\mid Y]]=E[g(Y)X]	真	条件つき平均の定義の性質
+40	条件つき平均	E[g(X)E[X\mid Y]]=E[g(X)X]	偽	Y が定数なら E[g(X)]E[X]
+41	条件つき平均	E[h(Y)X\mid Y]=h(Y)E[X\mid Y]	真	Y の関数は外に出せる
+42	条件つき平均	E[h(X)Y\mid Y]=h(X)E[Y\mid Y]	偽	h(X) は Y の関数でない
+43	条件つき平均	E[(X-E[X\mid Y])g(Y)]=0	真	39 を移項
+44	条件つき平均	E[g(Y)E[X\mid Y]]=E[g(Y)]E[X]	偽	X=Y、g(y)=y なら E[X²] と E[X]²
+45	条件つき平均	X\perp Y ;; E[g(Y)E[X\mid Y]]=E[g(Y)]E[X]	真	独立なら E[X|Y]=E[X]
+46	条件つき平均	E[\varphi(Z)E[W\mid Z]]=E[\varphi(Z)W]	真	39 の文字を変えた形
+47	条件つき平均	E[g(Y)E[X\mid Y]]=E[g(X)Y]	偽	左は E[g(Y)X]
+48	等式の行	a^2=b^2 ;; a>0 ;; b>0 ;; a=b	真	(a-b)(a+b)=0、a+b>0
+49	等式の行	a^2=b^2 ;; a=b	中	a=-b もある
+50	等式の行	a^2=b^2 ;; a>0 ;; b<0 ;; a=b	偽	符号が違う
+51	等式の行	a^2=b^2 ;; a>0 ;; b<0 ;; a=-b	真	(a-b)(a+b)=0、a-b>0
+52	等式の行	a^3=b^3 ;; a=b	真	実数の 3 乗は単調
+53	等式の行	a\le b ;; b\le a ;; a=b	真	順序の反対称律
+54	等式の行	a\le b ;; a=b	中	a<b もある
+55	等式の行	a+c=b+c ;; a=b	真	両辺から c を引く
+56	等式の行	ac=bc ;; a=b	中	c=0 もある
+57	等式の行	ac=bc ;; c\ne0 ;; a=b	真	c で割る
+58	等式の行	\frac ab=\frac cd ;; a=\frac{bc}d	真	両辺に b を掛ける
+59	等式の行	\frac ab=\frac cd ;; a=\frac{bd}c	中	b=d なら成り立ち得る
+60	等式の行	e^a=e^b ;; a=b	真	指数関数は単調
+61	等式の行	|a|=|b| ;; a=b	中	a=-b もある
+62	等式の行	|a|=|b| ;; a>0 ;; b>0 ;; a=b	真	絶対値が外れる
+63	等式の行	p+q=5 ;; p=5-q	真	移項
+64	等式の行	p+q=5 ;; p=5+q	中	q=0 なら成り立つ
+65	等式の行	p+q=5 ;; p=6-q	偽	和が 6 になる
+66	等式の行	m\mid n ;; n\mid m ;; m>0 ;; n>0 ;; m=n	真	互いに割り切る正の整数
+67	等式の行	m\mid n ;; m>0 ;; n>0 ;; m=n	中	1∣2
+68	等式の行	a>0 ;; b>0 ;; a^2+b^2=c^2 ;; c>0 ;; c=\sqrt{a^2+b^2}	真	正の平方根
+69	等式の行	a^2+b^2=c^2 ;; c=\sqrt{a^2+b^2}	中	c<0 もある
+70	等式の行	1=ab ;; b=\frac1a	真	a≠0 が条件から出る
+71	等式の行	a^2=b^2 ;; a>0 ;; b>0 ;; a+b=2b	真	a=b
+72	等式の行	a<b ;; a=b	偽	条件と両立しない
+73	等式の行	a=b ;; a^2=b^2	真	両辺を 2 乗
+74	等式の行	a=b ;; a^2=b	偽	a=b=2
+75	等式の行	u^2=v^2 ;; u\ge0 ;; v\ge0 ;; u=v	真	48 の文字と等号を変えた形
+76	等式の行	u^4=v^4 ;; u>0 ;; v>0 ;; u=v	真	4 乗も正の数では単調
+77	集合の等式の行	A\subset B ;; B\subset A ;; A=B	真	互いに含む
+78	集合の等式の行	A\subset B ;; A=B	中	A=∅、B={1}
+79	集合の等式の行	A\cup B=A\cap B ;; A=B	真	A⊂A∪B=A∩B⊂B
+80	集合の等式の行	A\cup C=B\cup C ;; A=B	中	C が全体なら何でも
+81	集合の等式の行	A\cap B=\emptyset ;; A\cup B=C ;; A=C\setminus B	真	重ならない和
+82	行列の等式の行	AB=I ;; B=A^{-1}	真	正方行列の逆行列
+83	行列の等式の行	AB=AC ;; B=C	偽	A=O なら何でも（行列の等式は、反例があれば偽）
+84	行列の等式の行	AB=AC ;; \det A\ne0 ;; B=C	真	A^{-1} を掛ける
+85	行列の等式の行	AB=I ;; A=B	偽	逆行列は元の行列と違ってよい
+86	ベクトルの等式の行	\vec a+\vec b=\vec 0 ;; \vec a=-\vec b	真	移項
+87	ベクトルの等式の行	|\vec a|=|\vec b| ;; \vec a=\vec b	偽	向きは違ってよい
+88	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; A\cap B=A	真	含まれる側との共通部分
+89	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; A\cap B=B	偽	B={1,2,3}
+90	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; A\cup B=B	真	含む側との和
+91	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; A\cup B=A	偽	B={1,2,3}
+92	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; 1\in B	真	1∈A⊂B
+93	片方だけ決めた集合	A=\{1,2,3\} ;; B\subset A ;; B\cap\{4\}=\emptyset	真	4 は A に無い
+94	片方だけ決めた集合	A=\{1,2,3\} ;; B\subset A ;; B\cap\{3\}=\emptyset	中	B={3}（条件とも読める短い式）
+95	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; 1\notin B	真	1∈A
+96	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; A\setminus B=A	真	重ならない
+97	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; A\setminus B=B	偽	B=∅
+98	片方だけ決めた集合	A=\{1,2\} ;; A\cap(A\cup B)=A	真	吸収律
+99	片方だけ決めた集合	A=\{1,2\} ;; A\cup B=B\cup A	真	交換律
+100	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=A	中	B による（条件が無い。B を決める条件とも読める）
+101	片方だけ決めた集合	S=\{1,2,3\} ;; T\subset S ;; S\cap T=T	真	含まれる側
+102	片方だけ決めた集合	S=\{1,2,3\} ;; T\subset S ;; S\cap T=S	偽	T=∅
+103	片方だけ決めた数	a=2 ;; b>a ;; b^2>4	真	b>2
+104	片方だけ決めた数	a=2 ;; b>a ;; b^2>9	偽	b=2.5
+105	片方だけ決めた数	a=2 ;; ab>0 ;; a+b>2	真	2b>0
+106	片方だけ決めた数	a=2 ;; a+b=c ;; c-b=2	真	代入
+107	片方だけ決めた数	a=2 ;; a+b=c ;; c-b=3	偽	代入すると 2
+108	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; AB=I ;; BA=I	真	逆行列は両側
+109	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; AB=I ;; \det B=\frac16	真	det A=6
+110	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; AB=I ;; \det B=6	偽	1/6
+111	片方だけ決めた行列	A=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; AB=BA ;; (A+B)^2=A^2+2AB+B^2	真	交換できる
+112	片方だけ決めた行列	A=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; (A+B)^2=A^2+2AB+B^2	偽	交換できない B がある
+113	片方だけ決めた行列	A=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; \operatorname{tr}(AB)=\operatorname{tr}(BA)	真	どの正方行列でも
+114	片方だけ決めた行列	A=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; AB=BA ;; AB^2=B^2A	真	交換できる
+115	片方だけ決めた行列	A=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; AB=BA ;; AB=B	偽	B=I
+116	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=0 ;; |\vec a+\vec b|^2=5+|\vec b|^2	真	|a|²=5
+117	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=0 ;; |\vec a+\vec b|^2=3+|\vec b|^2	偽	|a|²=5
+118	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=0 ;; (\vec a+\vec b)\cdot\vec a=5	真	展開
+119	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=0 ;; (\vec a+\vec b)\cdot\vec a=0	偽	5
+120	片方だけ決めたベクトル	\vec a=(3,4) ;; |\vec a\cdot\vec b|\le5|\vec b|	真	コーシー・シュワルツ
+121	片方だけ決めたベクトル	\vec a=(3,4) ;; |\vec a\cdot\vec b|\le4|\vec b|	偽	b=a で 25 と 20
+122	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec b=t\vec a ;; |\vec b|=\sqrt5|t|	真	長さは |t| 倍
+123	条件の行	|z|<1 ;; |w|<1 ;; |zw|<1	真	絶対値の積
+124	条件の行	|z|<1 ;; |w|<1 ;; |z+w|<1	偽	z=w=0.9
+125	条件の行	n=qd+r ;; 0\le r<d ;; n\bmod d=r	真	除法の定理
+126	条件の行	n=qd+r ;; n\bmod d=r	中	r が d 以上だと成り立たない（条件とも読める式）
+127	変換の密度	X\sim U(0,1) ;; Y=1-X ;; f_Y(y)=1	真	対称
+128	変換の密度	X\sim U(0,1) ;; Y=\frac1X ;; f_Y(y)=\frac1{y^2}	真	P(Y≤y)=1-1/y
+129	変換の密度	X\sim U(0,1) ;; Y=\frac1X ;; f_Y(y)=\frac1y	偽	積分が発散
+130	変換の密度	X\sim N(0,1) ;; Y=2X+3 ;; f_Y(y)=\frac1{2\sqrt{2\pi}}e^{-\frac{(y-3)^2}8}	真	N(3,4)
+131	変換の密度	X\sim N(0,1) ;; Y=2X+3 ;; f_Y(y)=\frac1{\sqrt{2\pi}}e^{-\frac{(y-3)^2}8}	偽	1/2 が無い
+132	変換の密度	X\sim N(0,1) ;; Y=|X| ;; f_Y(y)=\frac2{\sqrt{2\pi}}e^{-\frac{y^2}2}	真	±y の 2 つ分
+133	変換の密度	X\sim N(0,1) ;; Y=|X| ;; f_Y(y)=\frac1{\sqrt{2\pi}}e^{-\frac{y^2}2}	偽	半分
+134	変換の密度	X\sim\mathrm{Exp}(1) ;; Y=e^{-X} ;; f_Y(y)=1	真	一様分布になる
+135	変換の密度	X\sim\mathrm{Exp}(1) ;; Y=e^{-X} ;; f_Y(y)=y	偽	一様分布になる
+136	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=\sqrt X ;; f_Y(y)=2\lambda ye^{-\lambda y^2}	真	レイリー分布
+137	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=\sqrt X ;; f_Y(y)=\lambda ye^{-\lambda y^2}	偽	半分
+138	変換の密度	X\sim U(-1,1) ;; Y=X^2 ;; f_Y(y)=\frac1{2\sqrt y}	真	±√y の 2 つ分
+139	変換の密度	X\sim U(-1,1) ;; Y=X^2 ;; f_Y(y)=\frac1{4\sqrt y}	偽	1 つ分しか数えていない
+140	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=3X ;; F_Y(y)=1-e^{-\frac{\lambda y}3}	真	P(X≤y/3)
+141	変換の密度	X\sim\mathrm{Exp}(\lambda) ;; Y=3X ;; F_Y(y)=1-e^{-3\lambda y}	偽	逆
+142	条件つき平均	E[g(Y)h(Y)X]=E[g(Y)h(Y)E[X\mid Y]]	真	g(y)h(y) も Y の関数
+143	条件つき平均	E[g(Y)h(Z)E[X\mid Y]]=E[g(Y)h(Z)X]	偽	h(Z) は Y の関数でない
+144	条件つき平均	V[g(Y)X\mid Y]=g(Y)^2V[X\mid Y]	真	Y の関数は 2 乗で外に
+145	条件つき平均	V[g(Y)X\mid Y]=g(Y)V[X\mid Y]	偽	g(y)=2 で 4 倍と 2 倍
+146	等式の行	a^2-2ab+b^2=0 ;; a=b	真	(a-b)²=0
+147	等式の行	\frac1a+\frac1b=1 ;; a+b=ab	真	ab を掛ける
+148	等式の行	\sqrt a=\sqrt b ;; a=b	真	両辺を 2 乗
+149	等式の行	\ln a=\ln b ;; a=b	真	対数は単調
+150	等式の行	2a=3b ;; a=\frac32b	真	2 で割る
+151	等式の行	2a=3b ;; a=\frac23b	中	a=b=0 なら成り立つ
+152	等式の行	s=vt ;; v=\frac st	真	t で割る
+153	等式の行	p<q ;; q<r ;; p=r	偽	p<r
+154	等式の行	a\mid b ;; a=b	中	a=1、b=2
+155	集合の等式の行	A\subset B ;; B\subset C ;; A=C	中	A=B=C なら成り立つ
+156	集合の等式の行	A\cap B=A ;; A\cup B=A ;; A=B	真	A⊂B かつ B⊂A
+157	集合の等式の行	A\setminus B=\emptyset ;; B\setminus A=\emptyset ;; A=B	真	互いに含む
+158	集合の等式の行	A\cap B=\emptyset ;; A\cup B=C ;; A=C	中	B=∅ のときだけ
+159	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; B\subset\{1,2,3\} ;; |B|\ge2	真	1 と 2 を含む
+160	片方だけ決めた集合	A=\{1,2\} ;; A\subset B ;; B\subset\{1,2,3\} ;; |B|=2	偽	B={1,2,3}
+161	片方だけ決めた集合	A=\{1,2,3\} ;; A\cap B=\{2\} ;; 1\notin B	真	1∈A で 1∉A∩B
+162	片方だけ決めた集合	A=\{1,2,3\} ;; A\cap B=\{2\} ;; 1\in B	偽	1∈A∩B になってしまう
+163	片方だけ決めた集合	A=\{1,2,3\} ;; A\cap B=\{2\} ;; A\setminus B=\{1,3\}	真	残り
+164	片方だけ決めた集合	A=\{1,2,3\} ;; A\cap B=\{2\} ;; A\setminus B=\{1,2\}	偽	2∈B
+165	片方だけ決めた集合	A=\{1,2\} ;; A\cup B=\{1,2,3,4\} ;; \{3,4\}\subset B	真	3, 4 は A に無い
+166	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; |A\cup B|=|B|+2	真	重ならない和の個数
+167	片方だけ決めた集合	A=\{1,2\} ;; A\cap B=\emptyset ;; |A\cup B|=|B|+1	偽	2 増える
+168	片方だけ決めた集合	A=\{1,2\} ;; x\in A ;; A\subset B ;; x\in B	真	部分集合の定義
+169	片方だけ決めた集合	A=[0,1] ;; A\subset B ;; A\cap B=A	真	どの集合でも
+170	片方だけ決めた集合	A=[0,1] ;; A\subset B ;; A\cap B=B	中	区間の中身までは使っていない（B=[0,2] で偽）
+171	片方だけ決めた数	a=2 ;; ab=6 ;; b+1=4	真	b=3
+172	片方だけ決めた数	a=2 ;; ab=6 ;; b+1=5	偽	b=3
+173	片方だけ決めた数	a=3 ;; |b|<a ;; b^2<9	真	|b|<3
+174	片方だけ決めた数	a=3 ;; |b|<a ;; b^2<4	偽	b=2.5
+175	片方だけ決めた数	a=1 ;; a+b=3 ;; a^2+b^2=5	真	b=2
+176	片方だけ決めた数	a=1 ;; a+b=3 ;; a^2+b^2=6	偽	b=2 で 5
+177	片方だけ決めた行列	A=\begin{pmatrix}0&1\\0&0\end{pmatrix} ;; AB=O ;; BA=O	偽	B の 1 行目が残る
+178	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; AB=O ;; BA=O	真	A が正則なので B=O
+179	片方だけ決めた行列	A=\begin{pmatrix}1&0&0\\0&2&0\\0&0&3\end{pmatrix} ;; AB=BA ;; B^TA=AB^T	真	B は対角行列
+180	片方だけ決めた行列	A=\begin{pmatrix}1&0&0\\0&2&0\\0&0&3\end{pmatrix} ;; AB=BA ;; AB=3B	偽	B=E
+181	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; A+B=I ;; B=I-A	真	移項
+182	片方だけ決めた行列	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; A+B=I ;; B=A-I	偽	符号が逆
+183	片方だけ決めた行列	A=\begin{pmatrix}2&1\\1&1\end{pmatrix} ;; A\vec v=\vec 0 ;; \vec v=\vec 0	真	det A=1
+184	片方だけ決めた行列	A=\begin{pmatrix}1&2\\2&4\end{pmatrix} ;; A\vec v=\vec 0 ;; \vec v=\vec 0	偽	v=(2,-1)
+185	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=3 ;; \vec b\cdot(2\vec a)=6	真	2 倍
+186	片方だけ決めたベクトル	\vec a=(1,2) ;; \vec a\cdot\vec b=3 ;; \vec b\cdot(2\vec a)=5	偽	6
+187	片方だけ決めたベクトル	\vec a=(1,0,1) ;; \vec a\cdot\vec b=0 ;; |\vec a-\vec b|^2=2+|\vec b|^2	真	|a|²=2
+188	片方だけ決めたベクトル	\vec a=(1,0,1) ;; \vec a\cdot\vec b=0 ;; |\vec a-\vec b|^2=2-|\vec b|^2	偽	符号が逆

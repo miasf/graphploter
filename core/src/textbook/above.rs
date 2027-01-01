@@ -6,7 +6,7 @@
 //! - 行列の文字の行は、先に [`super::matrix_rules`] が読む
 //! - 四則だけの等式・三角関数は、先に [`super::given_equations`]・[`super::angle_equations`] が読む
 //!
-//! 片側が数だけの等式 $a\equiv2\pmod3$ と、名前を決める形の $r=\theta$・$c=a+b$ は、次の行の条件や定義のつもりかもしれないので、真のときだけ答える。$a>0$ のような 1 文字の範囲は読まない
+//! 片側が数だけの等式 $a\equiv2\pmod3$ と、名前を決める形の $r=\theta$・$c=a+b$ は、次の行の条件や定義のつもりかもしれないので、反例があるだけでは偽と言わない（[`super::roles`]）。$a>0$ のような 1 文字の範囲は読まない
 
 use super::given_equations::applied;
 use super::{Read, Sheet};
@@ -186,6 +186,10 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
     if found.as_ref().is_some_and(|f| !f.0 && valueless(t, &f.1, sheet)) {
         return None;
     }
+    // 名前を決める行・片側が数だけの行は、上の行だけから出るか・決して成り立たないか（roles.rs）
+    if let Some((false, kind, _)) = found.as_ref().filter(|_| open) {
+        return super::roles::role(t, (&given.join("∧"), given.len()), &letters, kind, names_a_letter(t) || given.iter().any(|g| g.contains(['<', '>', '≤', '≥'])), &|text| judged(&text.replace("@norm(", "abs(")).map(|f| (f.0, f.1)));
+    }
     match found {
         Some((truth, kind, note)) if truth || !open => {
             notes.push(format!("{count}。{note}"));
@@ -198,6 +202,15 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
             answer(Answer { kind: "真か偽か、この方法では決められません".into(), latex: String::new() })
         }),
     }
+}
+
+/// 名前を決める行 $a=b$ の、真でない答えだけ
+pub(super) fn undecided(t: &str, sheet: &Sheet) -> Option<String> {
+    if !names_a_letter(t) {
+        return None;
+    }
+    let lines: Vec<String> = sheet.lines.iter().map(|l| l.trim().to_string()).collect();
+    told(t, t, &lines, sheet, &mut Vec::new()).filter(|out| crate::derivatives::answered(out).is_some_and(|a| !a.kind.contains("（真）")))
 }
 
 /// 答えの文の反例 `a = 0、b = 1` を入れると、主張 `t` のどれかの辺に値が無いか

@@ -18,7 +18,9 @@ for (const [rows, want, values] of [
   [[R`a+\frac1a=3`, R`a^3+\frac1{a^3}=18`], '0'],
   [[R`\omega^3=1`, R`\omega\ne1`, R`\omega^2+\omega+1=0`], '0,1'],
   [[R`a+b=3`, R`c^2=4`], ''],
-  [[R`a+b=3`, R`a^2+b^2=5`], '', ['a']],
+  // 片方だけ値を決めた文字（views/halfKnown.ts）。どちらも決めてあれば、値の計算
+  [[R`a+b=3`, R`a^2+b^2=5`], '0', ['a']],
+  [[R`a+b=3`, R`a^2+b^2=5`], '', ['a', 'b']],
   [[R`x+y=3`, R`x^2+y^2=5`], ''],
   // 三角形の角と、三角関数の値
   [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '0'],
@@ -43,7 +45,8 @@ for (const [rows, want, values] of [
   [[R`A+B=C`, R`(A+B)^2=C^2`], '0'],
   [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], '0,1'],
   [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], '0'],
-  [[R`a>b`, R`a+1>b+1`], '', ['a']],
+  [[R`a>b`, R`a+1>b+1`], '0', ['a']],
+  [[R`a>b`, R`a+1>b+1`], '', ['a', 'b']],
   [[R`x>y`, R`x+1>y+1`], ''],
   // 複素数の条件と、文字の決め方（complexPremises.ts）
   [[R`|z|=1`, R`\bar z=\frac1z`], '0'],
@@ -91,7 +94,7 @@ for (const [rows, want, values] of [
   [[R`\sim\text{ は同値関係}`, R`a\sim b`, R`b\sim a`], '0,1'],
   [[R`C=A\cup B`, R`A\cap B=A`], ''],
   [[R`(A\cup B)^c=A^c\cup B^c`, R`(A\cap B)^c=A^c\cap B^c`], ''],
-  [[R`A\subset B`, R`A=\{1,2\}`, R`A\cap B=A`], ''],
+  [[R`A\subset B`, R`A=\{1,2\}`, R`A\cap B=A`], '0'],
   // 確率変数の符号・平均などの名前（views/chanceRows.ts）
   [[R`X\ge0`, R`P(X\ge a)\le\frac{E[X]}a`], '0'],
   [[R`E[X]=\mu`, R`V[X]=\sigma^2`, R`P(|X-\mu|\ge k\sigma)\le\frac1{k^2}`], '0,1'],

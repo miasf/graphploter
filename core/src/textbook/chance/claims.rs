@@ -255,6 +255,7 @@ impl Case<'_> {
             match prover.tail(&event, &r) {
                 Some(2) => return Some(Proof::Bound("2 乗の平均で抑えるチェビシェフの不等式")),
                 Some(1) => return Some(Proof::Bound("マルコフの不等式")),
+                Some(super::bounds::ROOTED) => return Some(Proof::Bound("確率が 1 以下であることと、2 乗の平均で抑えるチェビシェフの不等式")),
                 Some(_) => return Some(Proof::Bound("累乗の平均で抑えるマルコフの不等式")),
                 None => {}
             }

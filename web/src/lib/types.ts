@@ -1009,6 +1009,8 @@ export interface PlotItem extends PlotStyle {
    * 2D 表示では極座標、3D では円柱座標（r, θ, z）か球座標（r または ρ, θ, φ）
    */
   autoCoord?: AutoCoordKind
+  /** 最後の結果が、図の無い答え（真偽・条件）か。座標系の案内を出さない（views/premiseWords.ts。保存しない） */
+  figureless?: boolean
   /** 自動の座標系の角度のうち、行に両端を書いたもの（範囲の欄を出さない。式から毎回決める。保存しない） */
   writtenAngles?: string[]
   /** 自動の座標系の角度の範囲（θ・φ。書き換えたものだけ。無い角度は式から決めた初期値） */

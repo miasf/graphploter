@@ -152,7 +152,7 @@ pub(crate) fn premise(line: &str) -> bool {
 }
 
 /// 条件のつもりかもしれない、短い関係か（$A\subset B$・$A\cap B=\emptyset$・$B=C$・$x\in A$）
-pub(super) fn short(line: &str) -> bool {
+pub(crate) fn short(line: &str) -> bool {
     match sides(line) {
         Some((l, '=' | '≠', r)) => single(l) && single(r) || r == "∅",
         Some((l, '∈' | '∉', r)) => l.len() == 1 && single(r),

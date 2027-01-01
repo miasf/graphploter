@@ -175,6 +175,7 @@
   import SpherePane from './lib/views/SpherePane.svelte'
   import { NORMALS, slideValue, sphereBox, sphereRow } from './lib/views/sphere'
   import { STATEMENT_KIND } from './lib/views/evidenceRow'
+  import { figurelessKind } from './lib/views/premiseWords'
   import TripleSlices from './lib/views/TripleSlices.svelte'
   import SightCard from './lib/views/SightCard.svelte'
   import SightMasks from './lib/views/SightMasks.svelte'
@@ -6430,6 +6431,7 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    if (!res.mesh.transformOnly) item.figureless = res.mesh.indices.length === 0 && res.mesh.positions.length === 0 && figurelessKind(res.kind)
     item.kindSlice = [...req.space.slice]
     // 2D としての種類（本体が 3D 表示のとき、小窓に出せるかを決める。文書 25 の FV14a）
     if (req.flat && (item.kind2d?.kind !== res.kind || item.kind2d.latex !== inputLatex)) item.kind2d = { latex: inputLatex, kind: res.kind }

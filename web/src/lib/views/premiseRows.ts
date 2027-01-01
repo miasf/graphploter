@@ -9,6 +9,7 @@
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 // | @int(x,0,2pi) (sin(nx)^(2))=pi・max(a,b)=a | n∈ℕ・a>b（文字の範囲だけの行。views/letterRanges.ts と core/src/textbook/letter_conditions.rs） |
 // | S_(ij)A_(ij)=0・dF=0 | S_(ij)=S_(ji)・F=dA（core/src/any_tensor.rs。tensorPremises.ts） |
+// | A∩B=A・b^(2)>4 | A={1,2} の下の A⊂B・スライダー a の下の b>a（halfKnown.ts） |
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
@@ -25,6 +26,7 @@ import { isStatementPremise, statementRowsFor } from './statementRows.ts'
 import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
 import { conditionRowsFor as schoolRowsFor, mayCondition } from './conditionRows.ts'
 import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
+import { halfPremisesFor, isHalfPremise } from './halfKnown.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -112,6 +114,7 @@ const FIELDS: readonly Field[] = [
   { is: (source) => source !== null && mayCondition(source), rowsFor: schoolRowsFor },
   { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
   { is: isLawPremise, rowsFor: lawPremisesFor },
+  { is: isHalfPremise, rowsFor: halfPremisesFor },
 ]
 
 /** ほかの行の前提になりうる行か */

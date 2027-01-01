@@ -281,6 +281,8 @@ pub(crate) mod related_things;
 mod polynomial_gcd;
 pub(crate) mod resultants;
 pub(crate) mod given_equations;
+mod given_rows;
+pub(crate) mod roles;
 // 体・楕円関数・位相の、文字のままの公式（入口は early_laws.rs）
 pub(crate) mod early_laws;
 mod field_letters;
