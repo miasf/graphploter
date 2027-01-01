@@ -103,3 +103,14 @@
 偽	⦃x∣(x∈ℝ)∧(2^(x/10)=x+1)⦄=⦃0⦄
 真	@exists(x∈ℚ) x^(2)=5625
 偽	@forall(n∈ℕ) n^(2)+n+41≠1681
+真	ℝ∖⦃pi n∣n∈ℤ⦄⊆ℝ∖⦃2pi n∣n∈ℤ⦄
+偽	ℝ∖⦃2pi n∣n∈ℤ⦄⊆ℝ∖⦃pi n∣n∈ℤ⦄
+真	⦃x∣sin(x)>0⦄=@bigcup(n; n∈ℤ) (2pi n,2pi n+pi)
+偽	⦃x∣sin(x)>=0⦄=@bigcup(n; n∈ℤ) (2pi n,2pi n+pi)
+真	@bigcup(n; n∈ℤ) ( pi n, pi (n+1))=ℝ∖⦃pi n∣n∈ℤ⦄
+偽	@bigcup(n; n∈ℤ) ( pi n, pi (n+1))=ℝ∖(⦃pi n∣n∈ℤ⦄∪⦃500⦄)
+真	⦃x∣tan(x)>0⦄=@bigcup(n; n∈ℤ) ( pi n, pi n+((pi)/(2)))
+偽	⦃x∣tan(x)>0⦄=@bigcup(n; n∈ℤ) ( pi n, pi n+((pi)/(3)))
+真	⦃x∣cos(3x)>0⦄⊆⦃x∣cos(3x)≠0⦄
+真	⦃x∣sin(2x)≠0⦄⊆⦃x∣sin(x)≠0⦄
+偽	⦃x∣sin(x)≠0⦄⊆⦃x∣sin(2x)≠0⦄

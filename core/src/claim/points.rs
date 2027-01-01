@@ -278,11 +278,17 @@ impl Members {
         let moved = |d: f64| -> Vec<Vec<f64>> {
             (0..p.len()).flat_map(|k| [d, -d].map(|s| p.iter().enumerate().map(|(j, &v)| if j == k { v + s } else { v }).collect())).collect()
         };
+        // 左の < と ≠ が、点の座標の丸めだけで成り立って見える所（$\sin x>0$ の $x=285\pi$、$x\ne\pi n$ の $x=-300\pi$）は、左の境目の上の点
+        let firm = |a: &Atom, l: f64, r: f64| {
+            !matches!(a.op, Op::Lt | Op::Ne)
+                || !p.iter().any(|&v| crate::belongs::is_rounded(v))
+                || (l - r).abs() > 8.0 * (0..p.len()).flat_map(|k| [1.0, -1.0].map(|s| p.iter().enumerate().map(|(j, &v)| if j == k { v + s * 4e-16 * v.abs() } else { v }).collect::<Vec<f64>>())).map(|q| (at(a, &q).0 - at(a, &q).1 - (l - r)).abs()).fold(0.0f64, f64::max)
+        };
         // かたまりのうち、場所がいちばんよく決まるもの
         let mut best = f64::INFINITY;
         for clause in &self.clauses {
             let sides: Vec<(f64, f64)> = clause.iter().map(|&k| at(&self.atoms[k], p)).collect();
-            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| self.atoms[k].holds(l, r)) {
+            if !clause.iter().zip(&sides).all(|(&k, &(l, r))| self.atoms[k].holds(l, r) && firm(&self.atoms[k], l, r)) {
                 continue;
             }
             let mut slack = 0.0f64;

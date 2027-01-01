@@ -217,7 +217,8 @@ function compareViews(file, answers) {
     const v = verdict(a)
     if (v === want) right++
     else if ((v === '真' || v === '偽') && TOLD.test(a.kind)) told++
-    else if (v === '真' || v === '偽' || a.end !== '答えた') out.push(`- 〔${way}〕${at}［答え ${want}］ ${text}\n  - ${a.end}: ${a.kind}`)
+    // 格子に点が無いときの「確かめられません」は、断りのうち
+    else if (v === '真' || v === '偽' || (a.end !== '答えた' && !/確かめられません/.test(a.kind))) out.push(`- 〔${way}〕${at}［答え ${want}］ ${text}\n  - ${a.end}: ${a.kind}`)
   }
   return [`正しい真偽 ${right}・「表示範囲では」と断った逆の真偽 ${told}・断らない逆の真偽か誤り ${out.length}`, ...out].join('\n')
 }

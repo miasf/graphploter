@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 /// 名前を書かずに使う機能のある名前の、頭の 1 文字（計量 $g$・確率 $P$・頂点と辺 $V,E$・微分 $d$・単位行列 $I$・群 $G$・体 $K$・枠 $W$・母数 $k,m$・
 /// 曲率を測る面と曲線 $X,S,c$ など）と、座標・媒介変数
-const IMPLIED: &str = "gPVEdeiIOCDJGKWSXHLNFTRBnkmfchtruvwxz";
+const IMPLIED: &str = "gPVEdeiIOCDJGKWSXHNFTnkmftruvwxz";
 /// 引数のある行（1 変数の数の関数）で、同じく残す名前
 const IMPLIED_FUNCTIONS: &str = "fxyzrPpEVFHT";
 /// `x(t)=…` を、括弧の無い `x` でも使う名前（位置）
@@ -48,6 +48,8 @@ struct Fact {
     bound: BTreeSet<String>,
     /// 空か、括弧の閉じていない行
     broken: bool,
+    /// 何も決めない行か（値だけの式 `B(2,3)`・`d/dx …=…`）。一覧に描く行と同じ行があっても、描く行の条件ではない
+    plain: bool,
 }
 
 /// 覚えておく行の数。超えたら忘れて、また読む（答えは変わらない）
@@ -229,7 +231,9 @@ fn read(line: &str, own: bool) -> Fact {
     if let Some((_, args, _)) = &named {
         spans.extend(args.iter().map(|a| (a.clone(), 0, t.len())));
     }
-    let mut out = Fact::default();
+    let states = |x: &Tok| matches!(x, Tok::Rel(_) | Tok::Comma | Tok::Semi | Tok::Ellipsis | Tok::Sym('∈' | '∉' | '≠' | '⇔' | '⇒' | '⇐' | '∧' | '∨' | '∣')) || !matches!(x, Tok::Sym(_)) && crate::parser::is_convergence(x);
+    let value = until(&t, 0, states) == t.len() && !line.contains(['∼', '∽', '≈', '→', '↦', ':', '⟂', '⊨', 'は', 'が', 'の']);
+    let mut out = Fact { plain: value || t.first() == Some(&&Tok::Op("diff".into())), ..Fact::default() };
     for (k, x) in t.iter().enumerate() {
         match x {
             Tok::Var(v) => {
@@ -296,7 +300,7 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
     let mine = |l: &str| !l.trim().is_empty() && rows.iter().any(|r| r.trim() == l.trim());
     // 描く行と同じ行は、描く行として数えてある
     let lines: Vec<(&str, bool, Rc<Fact>)> = src.lines().map(|l| (l, mine(l), fact(l.trim(), false))).collect();
-    let mut keep: Vec<bool> = lines.iter().map(|(_, mine, f)| *mine || !f.broken).collect();
+    let mut keep: Vec<bool> = lines.iter().map(|(_, mine, f)| if *mine { !f.plain } else { !f.broken }).collect();
     loop {
         let drop = lines.iter().enumerate().find(|(k, (_, mine, f))| {
             let Some((name, called)) = f.head.as_ref().filter(|_| keep[*k] && !mine) else { return false };
@@ -312,7 +316,7 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
                 bound |= o.bound.contains(name);
             }
             // A=(行列) と A=LU のように、2 行で決めている名前は残す
-            let alone = || lines.iter().filter(|(.., o)| o.head.as_ref().is_some_and(|h| h.0 == *name)).count() == 1;
+            let alone = || lines.iter().filter(|(.., o)| o.head.as_ref().is_some_and(|h| h.0 == *name)).all(|(.., o)| o.closed);
             bound && !called || !bound && f.closed && !implied(name, *called) && alone()
         });
         let Some((k, _)) = drop else { break };
