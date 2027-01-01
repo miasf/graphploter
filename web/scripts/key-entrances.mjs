@@ -4,7 +4,7 @@
 //   node --experimental-strip-types --no-warnings scripts/key-entrances.mjs --check   入れ口の無い記法だけを出す（あれば終了コード 1）
 //
 // 記法は、答えの表 core/tests/data/*.tsv の行と README の式から集める: LaTeX の命令・\operatorname などの名前・\text の言葉。
-// 入れ口は、キーと長押しの候補の入れる式に、その命令・名前・言葉が入っているもの（初めの 1 つと、その数）。
+// 入れ口は、キーと長押しの候補の入れる式に、その命令・名前・言葉が入っているもの（いちばん短い式のキーと、ほかの数）。
 // 入れ口の無いものは、別の書き方のキーがある（ALIASES）か、行で自分で付ける名前（:⇔ などで決めた名前）かを書く
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import * as C from '../src/lib/calcKeys.ts'
@@ -79,7 +79,7 @@ const add = (latex, where) => {
     if (/^\\[A-Za-z]{2,}$/.test(m)) found.add(`名前 ${m.slice(1)}`)
     else if (/^名前 [A-Za-z]{2,}$/.test(m)) found.add(`\\${m.slice(3)}`)
   }
-  for (const m of found) entrances.set(m, [...(entrances.get(m) ?? []), where])
+  for (const m of found) entrances.set(m, [...(entrances.get(m) ?? []), { ...where, size: (latex ?? '').length + (where.page ? 0 : 1e6) }])
 }
 const shown = (k) => (typeof k === 'string' ? k : (k.label ?? k.latex ?? k.insert)).replace(/<[^>]*>/g, '')
 for (const [tab, page, rows] of keys) {
@@ -91,6 +91,9 @@ for (const [tab, page, rows] of keys) {
 }
 // 「123」「xyz」のタブは mathSetup.ts の中にあり、MathLive が無いと読めないので、書いてある命令だけを見る
 add(text('web/src/lib/mathSetup.ts').replaceAll('\\\\', '\\'), { tab: '123・xyz', page: '', key: '', hold: 0 })
+
+// いちばん短い式を入れるキー（その記法だけのキー）を先に
+for (const list of entrances.values()) list.sort((a, b) => a.size - b.size)
 
 /** 記法 → 使っている式の数と、いちばん短い例 */
 const used = new Map()
