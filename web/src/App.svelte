@@ -152,7 +152,7 @@
   import { cliffordNames, cliffordRules, UNITS_RULE } from './lib/cliffordRows'
   import { productNames, productRules } from './lib/productRows'
   import { DUAL_RULE, dualNames, exteriorContext, exteriorNames, usesDual } from './lib/exteriorRows'
-  import { lawNames } from './lib/lawRows'
+  import { givesMoment, lawNames } from './lib/lawRows'
   import { dependentParamNames, letterValueName, mayDefineName, valueDefinitionNames } from './lib/valueDefs'
   import { savedMultiplicity } from './lib/multiplicityText'
   import { savedRelation, usesAsRelation } from './lib/relationText'
@@ -4477,7 +4477,7 @@
       if (it.def) answeredHeads.set(it.id, { latex: it.latex, name: it.def })
       definedHeads.set(it.id, name)
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
-      const key = tables.has(it.id) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
+      const key = tables.has(it.id) || givesMoment(src) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
       const first = seen.get(key)
       if (first === undefined) seen.set(key, k)
       else out[it.id] = { name, row: first }

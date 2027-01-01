@@ -3,12 +3,14 @@
 // | 行 | 渡す行 |
 // |---|---|
 // | P(A∪B)=P(A)+P(B)・V[X+Y]=V[X]+V[Y] | A∩B=∅・A⊂B・X⟂Y |
+// | P(abs(X-mu)>=k sigma)<=1/k^2・rho(X,Y)=0 | 上の行の、同じ確率変数の符号と平均などの名前 X>=0・E[X]=mu・V[X]=sigma^2・{Cov}(X,Y)=0（chanceRows.ts） |
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
+import { chanceClaim, isChancePremise, chanceRowsFor } from './chanceRows.ts'
 import { isSetPremise, setPremisesFor } from './setPremises.ts'
 import { isConditionRow, conditionRowsFor } from './matrixPremises.ts'
 import { isRangePremise, rangeRowsFor } from './rangeRows.ts'
@@ -87,6 +89,7 @@ export const isOpenClaim = (rows: (string | null)[], at: number, values: Readonl
 /** 分野ごとの前提の行（ほかのファイル）: なりうる行か・行 `at` に渡す行の番号 */
 type Field = Readonly<{ is: (source: string) => boolean; rowsFor: (rows: (string | null)[], at: number, values: ReadonlySet<string>) => number[] }>
 const FIELDS: readonly Field[] = [
+  { is: isChancePremise, rowsFor: chanceRowsFor },
   { is: isSetPremise, rowsFor: setPremisesFor },
   { is: isMotionRow, rowsFor: motionRowsFor },
   { is: isGivenRow, rowsFor: givenRowsFor },
@@ -113,7 +116,7 @@ function formulaRowsFor(rows: (string | null)[], at: number, values: ReadonlySet
   if (own === null || own.includes('\n') || !/[=<>≤≥≠∣⟂]/.test(own)) return []
   let text = tight(own)
   const out: number[] = []
-  if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
+  if (chance(text) || chanceClaim(own)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
   // 上の行の等式のうち、文字でつながるもの
   const letters = new Set(equated(own) ?? [])
   if (letters.size > 0 && ![...letters].some((n) => values.has(n))) {

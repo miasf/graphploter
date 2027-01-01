@@ -7,13 +7,31 @@
 //! | $X\sim\mathrm{Exp}(\lambda)$ の下の $P(X>t)=e^{-\lambda t}$（母数が文字） | [`density`]: 分布の式を入れた ∀ の文に |
 //! | $X\sim B(n,p)$ の下の $E[X]=np$・$V[X]=np(1-p)$（母数が文字） | [`moments`]: 分布の積率の式（[`laws`]） |
 //!
+//! | $\rho(X,Y)=\frac{\operatorname{Cov}(X,Y)}{\sigma(X)\sigma(Y)}$・$E[E[X\mid Y]]=E[X]$・$P(\lvert X\rvert\ge a)\le\frac{E[\lvert X\rvert]}a$ | [`claims`]: 両辺を文字のままそろえる・不等式の定理・有限個の場合の反例 |
+//! | $X+Y\sim\mathrm{Po}(\lambda+\mu)$・$X_{(k)}\sim\mathrm{Beta}(k,n-k+1)$ | [`named`]: 分布の族の性質 |
+//! | $E[e^{tX}]=\dots$・$P(\max X_i\le x)=x^n$・$\forall t\in\mathbb R\ P(X>t)=e^{-\lambda t}$ | [`transforms`]: 分布の式を入れた ∀ の文と、数での反例 |
+//! | $\bar X_n\xrightarrow{P}\mu$ | [`tendency`]: 平均と分散の極限 |
+//! | $P(\bigcup A_i)\le\sum P(A_i)$ | [`unions`]: 起こる個数ごとに |
+//! | $\sum(x_i-\bar x)^2\ge0$・$V[X]=\sum(x_i-m)^2p_i$ | [`listed`]: 番号の和を平均に |
+//!
 //! 事象・確率変数に中身を決めた行があるときと、確率・平均の値を与えた行があるときは、今までの道（`views/random`）が答える
 
+mod bounds;
+mod claims;
 mod density;
 pub(super) mod events;
+mod expected;
+mod finite;
 mod laws;
+mod listed;
 mod moments;
+mod named;
+mod spelling;
 pub(crate) mod poly;
+mod tendency;
+mod transforms;
+mod tree;
+mod unions;
 
 use super::{depends, Read, Sheet};
 use crate::derivatives::{answer, Answer};
@@ -111,12 +129,48 @@ fn shown(r: &Rat) -> String {
     r.to_string()
 }
 
+/// 番号 1 文字の付いた小文字 `a_(n)=` で始まる、確率・平均の数列を決める行か
+fn sequence(line: &str) -> bool {
+    let Some((head, body)) = line.split_once('=') else { return false };
+    let c: Vec<char> = head.chars().filter(|c| !c.is_whitespace()).collect();
+    matches!(c.as_slice(), [a, '_', '(', n, ')'] if a.is_ascii_lowercase() && n.is_ascii_lowercase()) && ["E[", "V[", "@mean(", "@var(", "@prob(", "P("].iter().any(|h| body.contains(h))
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
-    if let Some((new, note, name)) = density::read(t, sheet) {
+    if let Some((own, lines)) = spelling::plain(t, sheet) {
+        let wide = Sheet::new(sheet.params, &lines, &[own.clone()]);
+        return read(&own, &wide, notes);
+    }
+    // 数列の定義 $a_n=E[G\mid G>n]-n$
+    if sequence(t) {
+        return Ok(None);
+    }
+    // 正規分布の確率は、標準化して erf の形をそろえる道が先
+    let normal = t.contains("@prob(") && sheet.others.iter().filter_map(|l| l.split_once('∼')).filter_map(|(_, r)| crate::views::random_law(r)).any(|l| l.0 == "N");
+    if let Some((new, note, name)) = density::read(t, sheet).filter(|_| !normal) {
         notes.push(note);
         depends(&new, vec![name]);
         return Ok(Some(new));
+    }
+    if t.contains('∼') || t.contains("@converges(") || t.contains("@lim(") {
+        return Ok(named::read(t, t, sheet).or_else(|| tendency::read(t, sheet)).map(told_as));
+    }
+    if let Some((out, used)) = transforms::read(t, t, sheet) {
+        return Ok(Some(match out {
+            transforms::Out::Told(kind) => told_as((kind, used)),
+            transforms::Out::Statement(new, note) => {
+                notes.push(note);
+                depends(&new, used);
+                new
+            }
+        }));
+    }
+    if let Some(told) = listed::weighted(t, sheet).or_else(|| unions::read(t, t, sheet)) {
+        return Ok(Some(told_as(told)));
+    }
+    if t.starts_with("@forall(") || t.contains("@prob(@cases(") && !t.contains(['∃', '⦃', '⟦']) {
+        return Ok(claims::read(t, t, sheet).map(told_as));
     }
     if t.starts_with("@derived") || t.contains(['∀', '∃', '⦃', '⟦', ';']) || t.contains("@forall") || t.contains("@exists") {
         return Ok(None);
@@ -149,7 +203,16 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
             return Ok(Some(answer(Answer { kind, latex: String::new() })));
         }
     }
-    let one = |p: &str| events::read(p, t, sheet).or_else(|| moments::read(p, t, sheet));
+    // 番号の文字の付いた事象 $A_k$ は、1 つの事象
+    if let Some(new) = events::lettered(t) {
+        if let Some((kind, used)) = events::read(&new.0, t, sheet) {
+            return Ok(Some(told_as((kind.replace(&new.1, &new.2), used))));
+        }
+    }
+    let one = |p: &str| match events::read(p, t, sheet).or_else(|| moments::read(p, t, sheet)) {
+        Some(k) if k.0 != UNSURE => Some(k),
+        k => claims::read(p, t, sheet).or(k),
+    };
     // 並べた公式 $E[X]=np,\ V[X]=np(1-p)$ は「かつ」。数だけの分布の値を並べた行は、文にして値の道へ
     let parts = crate::views::set_of_sets::split(t, |c| c == ',' || c == '∧');
     if parts.len() > 1 && parts.iter().all(|p| relation(p).is_some() && moments::told(p)) {
@@ -175,9 +238,37 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         },
         None => one(t),
     };
-    Ok(told.map(|(kind, used)| {
-        let out = answer(Answer { kind, latex: String::new() });
-        depends(&out, used);
-        out
-    }))
+    Ok(told.map(told_as))
+}
+
+/// 平均・分散の値だけを数で与えた行（$E[X]=0$・$\operatorname{Cov}(X,Y)=0$）の下で、値の決まらない行 `line` の主張の答え
+/// （`both` でなければ、真のときだけ）
+pub(crate) fn under_values(line: &str, lines: &[String], params: &crate::eval::Params, both: bool) -> Option<String> {
+    let sheet = Sheet::new(params, lines, &[line.to_string()]);
+    claims::read(line.trim(), line.trim(), &sheet).filter(|k| k.0 != UNSURE && (both || k.0.starts_with("成り立つ（真）"))).map(told_as)
+}
+
+/// 一覧の条件の下で、どの事象でも成り立つ式なら、その答え
+pub(crate) fn always_true(line: &str, lines: &[&str], params: &crate::eval::Params) -> Option<String> {
+    let t = line.trim();
+    let lines: Vec<String> = lines.iter().filter(|l| l.trim() != t).map(|l| l.to_string()).collect();
+    let sheet = Sheet::new(params, &lines, &[t.to_string()]);
+    events::read(t, t, &sheet).filter(|k| k.0.starts_with("成り立つ（真）")).map(told_as)
+}
+
+/// 値を決めていないデータの、不等式・根号のある式（[`crate::textbook::samples`] の後に読む）
+pub(crate) fn data(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    let t = line.trim();
+    let about = |l: &str| ["@sum(", "@sumset(", "conj(", "{bar_"].iter().any(|w| l.contains(w));
+    if !about(t) && !sheet.others.iter().any(|l| about(l)) {
+        return Ok(None);
+    }
+    Ok(listed::data(t, sheet).map(told_as))
+}
+
+/// 答えの文
+fn told_as((kind, used): (String, Vec<String>)) -> String {
+    let out = answer(Answer { kind, latex: String::new() });
+    depends(&out, used);
+    out
 }

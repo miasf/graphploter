@@ -1,0 +1,737 @@
+# 確率・統計の、教科書の書き方のままの主張（core/tests/chance_claims.rs）。真|偽 と、行の並び（ ; 区切り。終わりの行を読む）
+# 画面の LaTeX から変換した文（web/src/lib/views/lineMark.ts の rowText）
+# 平均・分散・共分散・相関・データ・条件つき平均・事象
+真|rho (X,Y)=(({Cov} (X,Y))/(sqrt(V[X]V[Y])))
+真|rho (X,Y)=(({Cov} (X,Y))/(sigma (X) sigma (Y)))
+偽|rho (X,Y)=(({Cov} (X,Y))/(V[X]V[Y]))
+真|rho (X,Y)= rho (Y,X)
+真|rho (X,X)=1
+偽|rho (X,Y)= {Cov} (X,Y)
+真|-1<= rho (X,Y)<=1
+真|abs( rho (X,Y))<=1
+偽|abs( rho (X,Y))<1
+偽|0<= rho (X,Y)<=1
+真|X⟂Y ; rho (X,Y)=0
+偽|X⟂Y ; rho (X,Y)=1
+真|sigma (X)^(2)=V[X]
+真|sigma (X)= sqrt(V[X])
+偽|sigma (X)=V[X]
+真|sigma (X)>=0
+真|sigma (aX)= abs(a) sigma (X)
+偽|sigma (aX)=a sigma (X)
+真|sigma (aX+b)= abs(a) sigma (X)
+偽|sigma (aX+b)= abs(a) sigma (X)+b
+真|V[1]=0
+偽|V[1]=1
+真|V[c]=0
+真|E[1]=1
+真|E[c]=c
+偽|E[c]=0
+真|{Cov} (X,X)=V[X]
+真|{Cov} (X,Y)= {Cov} (Y,X)
+真|{Cov} (aX,bY)=ab {Cov} (X,Y)
+偽|{Cov} (aX,bY)=(a+b) {Cov} (X,Y)
+真|{Cov} (X+Y,Z)= {Cov} (X,Z)+ {Cov} (Y,Z)
+真|{Cov} (X+a,Y+b)= {Cov} (X,Y)
+真|{Cov} (X,c)=0
+真|V[aX+bY]=a^(2)V[X]+2ab {Cov} (X,Y)+b^(2)V[Y]
+偽|V[aX+bY]=a^(2)V[X]+b^(2)V[Y]
+真|X⟂Y ; V[aX+bY]=a^(2)V[X]+b^(2)V[Y]
+真|X⟂Y ; V[X-Y]=V[X]+V[Y]
+偽|X⟂Y ; V[X-Y]=V[X]-V[Y]
+真|E[ @sum(i,1,n) X_(i)]=@sum(i,1,n) E[X_(i)]
+偽|E[ @prod(i,1,n) X_(i)]=@prod(i,1,n) E[X_(i)]
+偽|V[ @sum(i,1,n) X_(i)]=@sum(i,1,n) V[X_(i)]
+真|V[ @sum(i,1,n) X_(i)]=@sum(i,1,n) @sum(j,1,n) {Cov} (X_(i),X_(j))
+真|E[X]=@sum(i,1,n) x_(i)p_(i) ; @sum(i,1,n) p_(i)=1 ; E[aX+b]=aE[X]+b
+真|@sum(i,1,n) (x_(i)- conj(x) )^(2)>=0
+偽|@sum(i,1,n) (x_(i)- conj(x) )^(2)>0
+偽|@sum(i,1,n) (x_(i)- conj(x) )^(2)<=0
+真|@sum(i,1,n) (x_(i)- conj(x) )^(2)<= @sum(i,1,n) (x_(i)-a)^(2)
+真|@sum(i,1,n) (x_(i)- conj(x) )^(2)<= @sum(i,1,n) x_(i)^(2)
+真|s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; s_(xy)^(2)<=s_(x)^(2)s_(y)^(2)
+真|s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; r=((s_(xy))/(s_(x)s_(y))) ; abs(r)<=1
+真|s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; r=((s_(xy))/(s_(x)s_(y))) ; -1<=r<=1
+偽|s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; r=((s_(xy))/(s_(x)s_(y))) ; r>=0
+真|r=((s_(xy))/(s_(x)s_(y))) ; s_(x)= sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)) ; s_(y)= sqrt(((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2)) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2)) sqrt(@sum(i,1,n) (y_(i)- conj(y) )^(2))))
+真|( @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))^(2)<= @sum(i,1,n) (x_(i)- conj(x) )^(2) @sum(i,1,n) (y_(i)- conj(y) )^(2)
+真|u^(2)=((1)/(n-1)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; u^(2)=((n)/(n-1))s^(2)
+偽|u^(2)=((1)/(n-1)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; u^(2)=((n-1)/(n))s^(2)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; E[ conj(X) ]=mu
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; V[ conj(X) ]=((sigma ^(2))/(n))
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; V[ conj(X) ]=sigma ^(2)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; E[((1)/(n-1)) @sum(i,1,n) (X_(i)- conj(X) )^(2)]=sigma ^(2)
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; E[((1)/(n)) @sum(i,1,n) (X_(i)- conj(X) )^(2)]=sigma ^(2)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; E[((1)/(n)) @sum(i,1,n) (X_(i)- conj(X) )^(2)]=((n-1)/(n)) sigma ^(2)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; conj(X) ∼N( mu ,((sigma ^(2))/(n)))
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; conj(X) ∼N( mu , sigma ^(2))
+真|a=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(@sum(i,1,n) (x_(i)- conj(x) )^(2))) ; b= conj(y) -a conj(x) ; @sum(i,1,n) (y_(i)-ax_(i)-b)=0
+真|a=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(@sum(i,1,n) (x_(i)- conj(x) )^(2))) ; b= conj(y) -a conj(x) ; @sum(i,1,n) x_(i)(y_(i)-ax_(i)-b)=0
+偽|a=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(@sum(i,1,n) (x_(i)- conj(x) )^(2))) ; b= conj(y) -a conj(x) ; @sum(i,1,n) y_(i)(y_(i)-ax_(i)-b)=0
+真|a=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(@sum(i,1,n) (x_(i)- conj(x) )^(2))) ; a=((n @sum(i,1,n) x_(i)y_(i)- @sum(i,1,n) x_(i) @sum(i,1,n) y_(i))/(n @sum(i,1,n) x_(i)^(2)-( @sum(i,1,n) x_(i))^(2)))
+偽|a=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(@sum(i,1,n) (x_(i)- conj(x) )^(2))) ; a=((@sum(i,1,n) x_(i)y_(i)- @sum(i,1,n) x_(i) @sum(i,1,n) y_(i))/(n @sum(i,1,n) x_(i)^(2)-( @sum(i,1,n) x_(i))^(2)))
+真|a=((s_(xy))/(s_(x)^(2))) ; b= conj(y) -a conj(x) ; conj(y) =a conj(x) +b
+真|E[E[X∣Y]]=E[X]
+偽|E[E[X∣Y]]=E[Y]
+真|X⟂Y ; E[X∣Y]=E[X]
+偽|X⟂Y ; E[X∣Y]=E[Y]
+偽|E[X∣Y]=E[X]
+真|E[X∣X]=X
+真|E[aX+b∣Y]=aE[X∣Y]+b
+真|E[X+Z∣Y]=E[X∣Y]+E[Z∣Y]
+真|E[XY∣Y]=YE[X∣Y]
+偽|E[XY∣Y]=XE[X∣Y]
+真|V[X]=E[V[X∣Y]]+V[E[X∣Y]]
+偽|V[X]=E[V[X∣Y]]
+偽|V[X]=E[V[X∣Y]]-V[E[X∣Y]]
+真|V[X∣Y]=E[X^(2)∣Y]-E[X∣Y]^(2)
+真|E[XY]=E[YE[X∣Y]]
+真|{Cov} (X,Y)= {Cov} (E[X∣Y],Y)
+真|V[E[X∣Y]]<=V[X]
+偽|P( @bigcap(i; 1<=i<=n) A_(i))= @prod(i,1,n) P(A_(i))
+偽|P( @bigcup(i; 1<=i<=n) A_(i))= @sum(i,1,n) P(A_(i))
+真|P( @bigcup(i; 1<=i<=n) A_(i))<= @sum(i,1,n) P(A_(i))
+真|P( @bigcup(i; 1<=i<=n) A_(i))=1-P( @bigcap(i; 1<=i<=n) A_(i)^(c))
+真|P(A_(k)∣B)=((P(B∣A_(k))P(A_(k)))/(P(B)))
+真|{Omega} =A_1∪A_2∪A_3 ; A_1∩A_2=∅ ; A_2∩A_3=∅ ; A_1∩A_3=∅ ; P(B)=P(B∣A_1)P(A_1)+P(B∣A_2)P(A_2)+P(B∣A_3)P(A_3)
+偽|P(B)=P(B∣A_1)P(A_1)+P(B∣A_2)P(A_2)
+真|P(A∣B)=((P(B∣A)P(A))/(P(B∣A)P(A)+P(B∣A^(c))P(A^(c))))
+偽|P(A∣B)=((P(B∣A)P(A))/(P(B∣A)P(A)+P(B∣A^(c))P(A)))
+真|P(A∩B∩C)=P(A)P(B∣A)P(C∣A∩B)
+偽|P(A∩B∩C)=P(A)P(B∣A)P(C∣B)
+真|A⟂B ; P(A∣B)=P(A)
+偽|A⟂B ; P(A∣B)=P(B)
+真|A⟂B ; P(A∩B)=P(A)P(B)
+真|A⟂B ; P(A^(c)∩B^(c))=P(A^(c))P(B^(c))
+真|A⟂B ; P(A∪B)=P(A)+P(B)-P(A)P(B)
+真|P(A∩B)=P(A)P(B) ; P(A∩B^(c))=P(A)P(B^(c))
+偽|P(A∩B)=P(A)P(B) ; P(A∩B^(c))=P(A)P(B)
+真|A⊂B ; P(A∣B)=((P(A))/(P(B)))
+真|A⊂B ; P(B∖A)=P(B)-P(A)
+# 分布・母関数・和の分布・順序統計量・不等式・極限定理
+真|X∼ Exp ( {lambda} ) ; @forall(t∈[0,∞)) @prob(@cases(1,X>t;0)) =e^(- {lambda} t)
+偽|X∼ Exp ( {lambda} ) ; @forall(t) @prob(@cases(1,X>t;0)) =e^(- {lambda} t)
+偽|X∼ Exp ( {lambda} ) ; @forall(t) @prob(@cases(1,X<=t;0)) =1-e^(- {lambda} t)
+偽|X∼ Exp (2) ; @forall(t) @prob(@cases(1,X>t;0)) =e^(-2t)
+真|X∼ Exp (2) ; @forall(t∈(0,∞)) @prob(@cases(1,X>t;0)) =e^(-2t)
+偽|X∼ Exp ( {lambda} ) ; @forall(x) f_(X)(x)= {lambda} e^(- {lambda} x)
+偽|X∼U(a,b) ; @forall(x) f_(X)(x)=((1)/(b-a))
+偽|X∼U(a,b) ; @forall(x) @prob(@cases(1,X<=x;0)) =((x-a)/(b-a))
+真|X∼U(a,b) ; @forall(x,a,b) @prob(@cases(1,X<=x;0)) =((x-a)/(b-a))
+真|X∼ Po ( {lambda} ) ; @prob(@cases(1,X=k+1;0)) =(({lambda})/(k+1)) @prob(@cases(1,X=k;0))
+偽|X∼ Po ( {lambda} ) ; @prob(@cases(1,X=k+1;0)) =(({lambda})/(k)) @prob(@cases(1,X=k;0))
+真|X∼ Exp ( {lambda} ) ; E[e^(tX)]=(({lambda})/({lambda} -t))
+偽|X∼ Exp ( {lambda} ) ; E[e^(tX)]=(({lambda})/({lambda} +t))
+真|X∼N( mu , sigma ^(2)) ; E[e^(tX)]=e^(mu t+((sigma ^(2)t^(2))/(2)))
+偽|X∼N( mu , sigma ^(2)) ; E[e^(tX)]=e^(mu t+ sigma ^(2)t^(2))
+真|X∼N(0,1) ; E[e^(tX)]=e^(((t^(2))/(2)))
+真|X∼ Po ( {lambda} ) ; E[e^(tX)]=e^({lambda} (e^(t)-1))
+偽|X∼ Po ( {lambda} ) ; E[e^(tX)]=e^({lambda} e^(t))
+真|X∼B(n,p) ; E[e^(tX)]=(1-p+pe^(t))^(n)
+偽|X∼B(n,p) ; E[e^(tX)]=(1-p+pe^(t))
+真|X∼ Ge (p) ; E[s^(X)]=((ps)/(1-(1-p)s))
+真|X∼ Po ( {lambda} ) ; E[s^(X)]=e^({lambda} (s-1))
+偽|X∼ Po ( {lambda} ) ; E[s^(X)]=e^({lambda} s)
+真|X∼U(a,b) ; E[e^(tX)]=((e^(tb)-e^(ta))/(t(b-a)))
+真|X∼N( mu , sigma ^(2)) ; M_(X)(t)=E[e^(tX)] ; M_(X)(t)= exp ( mu t+((sigma ^(2)t^(2))/(2)))
+真|X∼N( mu , sigma ^(2)) ; E[e^(itX)]=e^(i mu t-((sigma ^(2)t^(2))/(2)))
+真|X∼ Po ( {lambda} ) ; Y∼ Po ( mu ) ; X+Y∼ Po ( {lambda} + mu )
+偽|X∼ Po ( {lambda} ) ; Y∼ Po ( mu ) ; X+Y∼ Po ( {lambda} mu )
+真|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; X+Y∼N( {mu}_1+ {mu}_2, {sigma}_1^(2)+ {sigma}_2^(2))
+偽|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; X+Y∼N( {mu}_1+ {mu}_2,( {sigma}_1+ {sigma}_2)^(2))
+真|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; X-Y∼N( {mu}_1- {mu}_2, {sigma}_1^(2)+ {sigma}_2^(2))
+真|X∼B(m,p) ; Y∼B(n,p) ; X+Y∼B(m+n,p)
+偽|X∼B(m,p) ; Y∼B(n,p) ; X+Y∼B(m+n,2p)
+偽|X∼B(n,p) ; Y∼B(n,q) ; X+Y∼B(n,p+q)
+真|X∼N( mu , sigma ^(2)) ; aX+b∼N(a mu +b,a^(2) sigma ^(2))
+偽|X∼N( mu , sigma ^(2)) ; aX+b∼N(a mu +b,a sigma ^(2))
+真|X∼N( mu , sigma ^(2)) ; Z=((X- mu)/(sigma)) ; Z∼N(0,1)
+偽|X∼N( mu , sigma ^(2)) ; Z=((X- mu)/(sigma ^(2))) ; Z∼N(0,1)
+真|X∼N( mu , sigma ^(2)) ; ((X- mu)/(sigma))∼N(0,1)
+真|X∼N( mu , sigma ^(2)) ; Z=((X- mu)/(sigma)) ; E[Z]=0
+真|X∼N( mu , sigma ^(2)) ; Z=((X- mu)/(sigma)) ; V[Z]=1
+真|E[((X-E[X])/(sigma (X)))]=0
+真|V[((X-E[X])/(sigma (X)))]=1
+偽|V[((X-E[X])/(V[X]))]=1
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,abs(X- mu )<= sigma;0)) = @prob(@cases(1,abs(X- mu )<= sigma;0))
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,mu - sigma <=X<= mu + sigma;0)) = erf (((1)/(sqrt(2))))
+偽|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,mu - sigma <=X<= mu + sigma;0)) =((1)/(2))
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,X>= mu +a;0)) = @prob(@cases(1,X<= mu -a;0))
+偽|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,X>= mu +a;0)) = @prob(@cases(1,X>= mu -a;0))
+真|Z∼N(0,1) ; Z^(2)∼ {chi} ^(2)(1)
+偽|Z∼N(0,1) ; Z^(2)∼ {chi} ^(2)(2)
+真|Z_1,Z_2∼N(0,1) ; Z_1^(2)+Z_2^(2)∼ {chi} ^(2)(2)
+真|Z_1,…,Z_(n)∼N(0,1) ; @sum(i,1,n) Z_(i)^(2)∼ {chi} ^(2)(n)
+偽|Z_1,…,Z_(n)∼N(0,1) ; @sum(i,1,n) Z_(i)^(2)∼ {chi} ^(2)(n-1)
+真|X∼ {chi} ^(2)(n) ; E[X]=n
+真|X∼ {chi} ^(2)(n) ; V[X]=2n
+偽|X∼ {chi} ^(2)(n) ; V[X]=n
+真|X∼ {chi} ^(2)(m) ; Y∼ {chi} ^(2)(n) ; X+Y∼ {chi} ^(2)(m+n)
+真|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; min (X,Y)∼ Exp ( {lambda} + mu )
+偽|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; max (X,Y)∼ Exp ( {lambda} + mu )
+真|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; @prob(@cases(1,X<Y;0)) =(({lambda})/({lambda} + mu))
+偽|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; @prob(@cases(1,X<Y;0)) =((mu)/({lambda} + mu))
+真|X∼ Exp ( {lambda} ) ; Y∼ Exp ( {lambda} ) ; X+Y∼ gamma (2,((1)/({lambda})))
+真|X∼U(0,1) ; -((1)/({lambda})) ln X∼ Exp ( {lambda} )
+偽|X∼U(0,1) ; - {lambda} ln X∼ Exp ( {lambda} )
+真|X∼U(0,1) ; a+(b-a)X∼U(a,b)
+真|X∼U(0,1) ; 1-X∼U(0,1)
+真|X∼ Exp ( {lambda} ) ; cX∼ Exp ((({lambda})/(c)))
+真|X_1,…,X_(n)∼U(0,1) ; @prob(@cases(1,@max(i∈ℤ∩[1,n]) X_(i)<=x;0)) =x^(n)
+偽|X_1,…,X_(n)∼U(0,1) ; @prob(@cases(1,@max(i∈ℤ∩[1,n]) X_(i)<=x;0)) =nx
+真|X_1,…,X_(n)∼U(0,1) ; E[X_((k))]=((k)/(n+1))
+偽|X_1,…,X_(n)∼U(0,1) ; E[X_((k))]=((k)/(n))
+真|X_1,…,X_(n)∼U(0,1) ; E[ @max(i∈ℤ∩[1,n]) X_(i)]=((n)/(n+1))
+真|X_1,…,X_(n)∼U(0,1) ; E[ @min(i∈ℤ∩[1,n]) X_(i)]=((1)/(n+1))
+真|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @min(i∈ℤ∩[1,n]) X_(i)∼ Exp (n {lambda} )
+真|X_1,…,X_(n)∼U(0,1) ; X_((k))∼ Beta (k,n-k+1)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; @sum(i,1,n) X_(i)∼N(n mu ,n sigma ^(2))
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; @sum(i,1,n) X_(i)∼N(n mu ,n^(2) sigma ^(2))
+真|X_1,…,X_(n)∼ Ber (p) ; @sum(i,1,n) X_(i)∼B(n,p)
+真|X_1,…,X_(n)∼ Ber (p) ; E[ @sum(i,1,n) X_(i)]=np
+真|X_1,…,X_(n)∼ Ber (p) ; V[ @sum(i,1,n) X_(i)]=np(1-p)
+真|X_1,…,X_(n)∼ Po ( {lambda} ) ; @sum(i,1,n) X_(i)∼ Po (n {lambda} )
+真|X∼ Po ( {lambda} ) ; E[X(X-1)]={lambda} ^(2)
+真|X∼B(n,p) ; E[X(X-1)]=n(n-1)p^(2)
+真|X∼ Gamma (k, theta ) ; E[X]=k theta
+真|X∼ Beta (a,b) ; E[X]=((a)/(a+b))
+真|X∼ Beta (a,b) ; V[X]=((ab)/((a+b)^(2)(a+b+1)))
+真|X∼ Po ( {lambda} ) ; @sum(k,0,∞) @prob(@cases(1,X=k;0)) =1
+偽|X∼ Po ( {lambda} ) ; @sum(k,1,∞) @prob(@cases(1,X=k;0)) =1
+真|X∼B(n,p) ; @sum(k,0,n) @prob(@cases(1,X=k;0)) =1
+真|X∼ Po ( {lambda} ) ; @prob(@cases(1,X>=1;0)) =1-e^(- {lambda})
+偽|X∼ Po ( {lambda} ) ; @prob(@cases(1,X>=1;0)) =e^(- {lambda})
+真|X∼ Ge (p) ; @prob(@cases(1,X>=k;0)) =(1-p)^(k-1)
+真|X∼B(n,p) ; n-X∼B(n,1-p)
+偽|X∼B(n,p) ; n-X∼B(n,p)
+真|a>0 ; @prob(@cases(1,abs(X)>=a;0)) <=((E[ abs(X)])/(a))
+真|@prob(@cases(1,abs(X)>=a;0)) <=((E[ abs(X)])/(a))
+偽|@prob(@cases(1,abs(X)>=a;0)) <=((E[X])/(a))
+真|X>=0 ; @prob(@cases(1,X>=a;0)) <=((E[X])/(a))
+偽|@prob(@cases(1,X>=a;0)) <=((E[X])/(a))
+偽|X>=0 ; @prob(@cases(1,X>=a;0)) >=((E[X])/(a))
+真|@prob(@cases(1,abs(X-E[X])>=a;0)) <=((V[X])/(a^(2)))
+偽|@prob(@cases(1,abs(X-E[X])>=a;0)) <=((V[X])/(a))
+真|@prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(k^(2)))
+真|E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(k^(2)))
+偽|E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(k^(3)))
+真|E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )<k sigma;0)) >=1-((1)/(k^(2)))
+真|@prob(@cases(1,abs(X-E[X])>= {varepsilon};0)) <=((V[X])/({varepsilon} ^(2)))
+真|E[X]^(2)<=E[X^(2)]
+真|e^(E[X])<=E[e^(X)]
+偽|e^(E[X])>=E[e^(X)]
+真|abs(E[X])<=E[ abs(X)]
+偽|abs(E[X])>=E[ abs(X)]
+真|E[ ln X]<= ln E[X]
+偽|E[ ln X]>= ln E[X]
+真|E[ sqrt(X)]<= sqrt(E[X])
+真|E[X^(4)]>=E[X]^(4)
+真|abs(E[XY])<= sqrt(E[X^(2)]E[Y^(2)])
+真|E[ abs(XY)]<= sqrt(E[X^(2)]) sqrt(E[Y^(2)])
+偽|abs(E[XY])<=E[X^(2)]E[Y^(2)]
+真|abs( {Cov} (X,Y))<= sigma (X) sigma (Y)
+真|E[ abs(X+Y)]<=E[ abs(X)]+E[ abs(Y)]
+真|sigma (X+Y)<= sigma (X)+ sigma (Y)
+偽|sigma (X+Y)= sigma (X)+ sigma (Y)
+真|X_1,X_2,…∼N( mu , sigma ^(2)) ; {bar_X_n} =((1)/(n)) @sum(i,1,n) X_(i) ; @converges(P,({bar_X_n}),(mu))
+真|X_(k)∼N( mu , sigma ^(2)) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)),(mu))
+偽|X_(k)∼N( mu , sigma ^(2)) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)),(0))
+真|X_(k)∼ Exp ( {lambda} ) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)),(((1)/({lambda}))))
+偽|X_(k)∼ Exp ( {lambda} ) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)),({lambda}))
+真|X_(k)∼ Ber (p) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)),(p))
+真|X_(k)∼ Ber (p) ; @converges(d,(((@sum(k,1,n) X_(k)-np)/(sqrt(np(1-p))))),(N(0,1)))
+真|X_(k)∼ Exp (1) ; @converges(d,(sqrt(n)(((1)/(n)) @sum(k,1,n) X_(k)-1)),(N(0,1)))
+真|X_(k)∼ Exp ( {lambda} ) ; @converges(d,(sqrt(n)(((1)/(n)) @sum(k,1,n) X_(k)-((1)/({lambda})))),(N(0,((1)/({lambda} ^(2))))))
+偽|X_(k)∼ Exp ( {lambda} ) ; @converges(d,(sqrt(n)(((1)/(n)) @sum(k,1,n) X_(k)-((1)/({lambda})))),(N(0,((1)/({lambda})))))
+真|X_(k)∼ Ber (p) ; @forall({varepsilon}∈(0,∞)) @lim(n,∞) @prob(@cases(1,abs(((1)/(n)) @sum(k,1,n) X_(k)-p)>= {varepsilon};0)) =0
+真|X_(k)∼ Ber (p) ; @forall({varepsilon}∈(0,∞)) @lim(n,∞) @prob(@cases(1,abs(((1)/(n)) @sum(k,1,n) X_(k)-p)< {varepsilon};0)) =1
+偽|X_(k)∼ Ber (p) ; @forall({varepsilon}∈(0,∞)) @lim(n,∞) @prob(@cases(1,abs(((1)/(n)) @sum(k,1,n) X_(k)-p)>= {varepsilon};0)) =1
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; ((conj(X) - mu)/(sigma / sqrt(n)))∼N(0,1)
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; ((conj(X) - mu)/(sigma))∼N(0,1)
+# 名前と係数を変えた形・条件の行
+真|sigma (3Y)=3 sigma (Y)
+偽|sigma (-2Y)=-2 sigma (Y)
+真|sigma (-2Y)=2 sigma (Y)
+真|rho (aX+b,Y)= rho (X,Y) ; 1=1
+真|a>0 ; rho (aX+b,Y)= rho (X,Y)
+偽|rho (aX+b,Y)= rho (X,Y)
+偽|a>0 ; rho (aX+b,Y)=a rho (X,Y)
+真|rho (-X,Y)=- rho (X,Y)
+真|{Corr} (U,W)^(2)<=1
+真|rho (X,Y)^(2)=(({Cov} (X,Y)^(2))/(V[X]V[Y]))
+偽|X⟂Y ; Y⟂Z ; X⟂Z ; E[XYZ]=E[X]E[Y]E[Z]
+偽|X⟂Y ; E[X^(2)Y]=E[X]^(2)E[Y]
+真|X⟂Y ; E[X^(2)Y]=E[X^(2)]E[Y]
+真|X⟂Y ; E[e^(t(X+Y))]=E[e^(tX)]E[e^(tY)]
+偽|E[e^(t(X+Y))]=E[e^(tX)]E[e^(tY)]
+真|X⟂Y ; V[XY]=E[X^(2)]E[Y^(2)]-E[X]^(2)E[Y]^(2)
+偽|X⟂Y ; V[XY]=V[X]V[Y]
+真|E[XY]=E[X]E[Y] ; V[X+Y]=V[X]+V[Y]
+偽|E[XY]=E[X]E[Y] ; V[X-Y]=V[X]-V[Y]
+真|{Cov} (X,Y)=0 ; V[X-Y]=V[X]+V[Y]
+真|{Cov} (X,Y)=0 ; E[XY]=E[X]E[Y]
+偽|{Cov} (X,Y)=0 ; E[X^(2)Y^(2)]=E[X^(2)]E[Y^(2)]
+真|E[X]=0 ; V[X]=E[X^(2)]
+偽|V[X]=E[X^(2)]
+真|E[X]=0 ; E[Y]=0 ; {Cov} (X,Y)=E[XY]
+真|E[X]=mu ; E[(X- mu )^(2)]=V[X]
+真|E[X]=mu ; E[(X-a)^(2)]=V[X]+( mu -a)^(2)
+真|E[(X-a)^(2)]>=V[X]
+偽|E[(X-a)^(2)]<=V[X]
+真|V[X]<=E[X^(2)]
+真|E[(X-E[X∣Y])^(2)]<=V[X]
+真|E[(X-E[X∣Y])E[X∣Y]]=0
+真|E[(X-E[X∣Y])Y]=0
+偽|E[(X-E[X∣Y])X]=0
+真|E[E[X∣Y,Z]∣Y]=E[X∣Y]
+偽|E[E[X∣Y]∣Z]=E[X∣Z]
+真|E[X∣Y]E[Y]=E[X∣Y]E[Y]
+偽|V[E[X∣Y]]=V[X]
+真|{Cov} (X,Y)=E[ {Cov} (X,Y∣Z)]+ {Cov} (E[X∣Z],E[Y∣Z])
+偽|{Cov} (X,Y)=E[ {Cov} (X,Y∣Z)]
+真|@prob(@cases(1,X<=x;0)) =1- @prob(@cases(1,X>x;0))
+偽|@prob(@cases(1,X<=x;0)) =1- @prob(@cases(1,X>=x;0))
+真|@prob(@cases(1,X>=a;0)) + @prob(@cases(1,X<a;0)) =1
+真|a<b ; @prob(@cases(1,a<X<=b;0)) = @prob(@cases(1,X<=b;0)) - @prob(@cases(1,X<=a;0))
+真|0<= @prob(@cases(1,X<=a;0)) <=1
+真|X>=0 ; E[X]>=0
+偽|E[X]>=0
+真|X>=0 ; @prob(@cases(1,X>=t;0)) <=((E[X])/(t))
+真|X>=0 ; E[X]>=a @prob(@cases(1,X>=a;0))
+偽|X>=0 ; E[X]<=a @prob(@cases(1,X>=a;0))
+真|@forall(a∈(0,∞)) @prob(@cases(1,abs(X)>=a;0)) <=((E[X^(2)])/(a^(2)))
+偽|@forall(a) @prob(@cases(1,abs(X)>=a;0)) <=((E[ abs(X)])/(a))
+真|E[X]=mu ; V[X]=sigma ^(2) ; @prob(@cases(1,abs(X- mu )>= {varepsilon};0)) <=((sigma ^(2))/({varepsilon} ^(2)))
+真|@prob(@cases(1,abs(X- mu )>=2 sigma;0)) <=((1)/(4))
+偽|@prob(@cases(1,abs(X- mu )>=2 sigma;0)) <=((1)/(5))
+真|E[X]=m ; @prob(@cases(1,abs(X-m)>=3 sigma (X);0)) <=((1)/(9))
+真|X>0 ; E[((1)/(X))]>=((1)/(E[X]))
+真|X>0 ; E[X ln X]>=E[X] ln E[X]
+偽|X>0 ; E[X ln X]<=E[X] ln E[X]
+真|X>0 ; E[X^(3)]>=E[X]^(3)
+偽|E[X^(3)]>=E[X]^(3)
+真|E[ abs(X)]^(2)<=E[X^(2)]
+真|E[ abs(X)]<= sqrt(E[X^(2)])
+真|sqrt(E[(X+Y)^(2)])<= sqrt(E[X^(2)])+ sqrt(E[Y^(2)])
+真|V[X+Y]<=2V[X]+2V[Y]
+偽|V[X+Y]<=V[X]+V[Y]
+真|V[X+Y]+V[X-Y]=2V[X]+2V[Y]
+真|E[ min (X,Y)]<= min (E[X],E[Y])
+真|E[ max (X,Y)]>= max (E[X],E[Y])
+真|E[ max (X,Y)]+E[ min (X,Y)]=E[X]+E[Y]
+真|max (E[X],E[Y])<=E[ max (X,Y)]
+真|@sum(k,1,m) (y_(k)- conj(y) )^(2)>=0
+偽|@sum(i,1,n) (x_(i)- conj(x) )^(2)>= @sum(i,1,n) (x_(i)-a)^(2)
+真|s= sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)) ; s>=0
+真|s= sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)) ; s^(2)= conj(x^(2)) - conj(x) ^(2)
+偽|s= sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)) ; s^(2)= conj(x^(2)) + conj(x) ^(2)
+真|s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; s_(xy)= conj(xy) - conj(x) conj(y)
+真|V[X]=@sum(i,1,n) x_(i)^(2)p_(i)-( @sum(i,1,n) x_(i)p_(i))^(2)
+偽|V[X]=@sum(i,1,n) x_(i)^(2)p_(i)- @sum(i,1,n) x_(i)p_(i)
+真|E[X^(2)]=@sum(i,1,n) x_(i)^(2)p_(i)
+偽|E[X]=@sum(i,1,n) x_(i)^(2)p_(i)
+真|E[X]=@sum(i,1,n) x_(i) @prob(@cases(1,X=x_(i);0))
+真|E[aX+b]=@sum(i,1,n) (ax_(i)+b)p_(i)
+真|m=E[X] ; V[X]=@sum(i,1,n) (x_(i)-m)^(2)p_(i)
+真|P( @bigcap(i; 1<=i<=n) A_(i))>= @sum(i,1,n) P(A_(i))-(n-1)
+偽|P( @bigcap(i; 1<=i<=n) A_(i))>= @sum(i,1,n) P(A_(i))
+真|P( @bigcap(i; 1<=i<=n) A_(i))<=P( @bigcup(i; 1<=i<=n) A_(i))
+真|P(( @bigcup(i; 1<=i<=n) A_(i))^(c))=P( @bigcap(i; 1<=i<=n) A_(i)^(c))
+偽|P( @bigcup(k; 1<=k<=m) B_(k))=1-P( @bigcap(k; 1<=k<=m) B_(k))
+真|A⟂B ; P(B∣A)=P(B)
+真|A⟂B ; P(A^(c)∩B)=P(A^(c))P(B)
+偽|A∩B=∅ ; P(A∩B)=P(A)P(B)
+真|{Omega} =A∪B ; A∩B=∅ ; P(C)=P(C∩A)+P(C∩B)
+偽|A∩B=∅ ; P(C)=P(C∩A)+P(C∩B)
+真|{Omega} =H_1∪H_2 ; H_1∩H_2=∅ ; P(H_1∣A)=((P(A∣H_1)P(H_1))/(P(A∣H_1)P(H_1)+P(A∣H_2)P(H_2)))
+真|E[((1)/(n)) @sum(i,1,n) X_(i)]=((1)/(n)) @sum(i,1,n) E[X_(i)]
+偽|E[ @sum(i,1,n) X_(i)]=nE[X_1]
+真|{Cov} ( @sum(i,1,n) X_(i),Y)= @sum(i,1,n) {Cov} (X_(i),Y)
+真|E[( @sum(i,1,n) X_(i))^(2)]=@sum(i,1,n) @sum(j,1,n) E[X_(i)X_(j)]
+偽|E[( @sum(i,1,n) X_(i))^(2)]=@sum(i,1,n) E[X_(i)^(2)]
+# 分布の 2 組目
+真|T∼ Exp ( theta ) ; @prob(@cases(1,T>s;0)) =e^(- theta s)
+偽|T∼ Exp ( theta ) ; @prob(@cases(1,T>=s;0)) =e^(theta s)
+真|X∼ Exp ( {lambda} ) ; @prob(@cases(1,a<X<b;0)) =e^(- {lambda} a)-e^(- {lambda} b)
+偽|X∼ Exp ( {lambda} ) ; @prob(@cases(1,a<X<b;0)) =e^(- {lambda} b)-e^(- {lambda} a)
+真|X∼U(0, theta ) ; @prob(@cases(1,X<=x;0)) =((x)/(theta))
+真|X∼U(0, theta ) ; E[X]=((theta)/(2))
+偽|X∼U(0, theta ) ; V[X]=((theta ^(2))/(6))
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,X> mu;0)) =((1)/(2))
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,abs(X- mu )<=2 sigma;0)) = erf ( sqrt(2))
+偽|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,abs(X- mu )<=2 sigma;0)) = erf (2)
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,X<=x;0)) =((1)/(2))(1+ erf (((x- mu)/(sigma sqrt(2)))))
+偽|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,X<=x;0)) =((1)/(2))(1+ erf (((x- mu)/(sigma))))
+真|X∼ Exp ( {lambda} ) ; E[e^(-sX)]=(({lambda})/({lambda} +s))
+真|X∼ Exp ( {lambda} ) ; E[X^(2)]=((2)/({lambda} ^(2)))
+偽|X∼ Exp ( {lambda} ) ; E[X^(2)]=((1)/({lambda} ^(2)))
+真|X∼ Exp ( {lambda} ) ; E[X^(n)]=((n!)/({lambda} ^(n)))
+真|X∼ Gamma (k, theta ) ; E[e^(tX)]=(1- theta t)^(-k)
+真|X∼ {chi} ^(2)(n) ; E[e^(tX)]=(1-2t)^(-((n)/(2)))
+偽|X∼ {chi} ^(2)(n) ; E[e^(tX)]=(1-t)^(-((n)/(2)))
+真|X∼ Ber (p) ; E[e^(tX)]=1-p+pe^(t)
+真|X∼ Ber (p) ; V[X]=p(1-p)
+偽|X∼ Ber (p) ; V[X]=p
+真|X∼ Ge (p) ; E[e^(tX)]=((pe^(t))/(1-(1-p)e^(t)))
+偽|X∼ Ge (p) ; @sum(k,1,∞) @prob(@cases(1,X=k;0)) =p
+真|X∼ Ge (p) ; @sum(k,1,∞) @prob(@cases(1,X=k;0)) =1
+真|X∼B(n,p) ; @prob(@cases(1,X=0;0)) =(1-p)^(n)
+真|X∼B(n,p) ; @prob(@cases(1,X>=1;0)) =1-(1-p)^(n)
+偽|X∼B(n,p) ; @prob(@cases(1,X>=1;0)) =1-p^(n)
+真|X∼B(n,p) ; E[X]=@sum(k,0,n) k @prob(@cases(1,X=k;0))
+真|X∼ Po ( {lambda} ) ; E[X]=@sum(k,0,∞) k @prob(@cases(1,X=k;0))
+偽|X∼ Po ( {lambda} ) ; @forall(k∈ℕ) @prob(@cases(1,X=k;0)) =(({lambda} ^(k))/(k!))
+真|X∼ Po ( {lambda} ) ; @forall(k∈ℕ) @prob(@cases(1,X=k;0)) =(({lambda} ^(k))/(k!))e^(- {lambda})
+真|Y∼B(m,p) ; X∼B(n,p) ; X+Y∼B(n+m,p)
+真|X∼N(0,1) ; Y∼N(0,1) ; X^(2)+Y^(2)∼ Exp (((1)/(2)))
+真|X∼N(0,1) ; mu + sigma X∼N( mu , sigma ^(2))
+偽|X∼N(0,1) ; mu + sigma X∼N( mu , sigma )
+真|X∼N( mu , sigma ^(2)) ; (((X- mu)/(sigma)))^(2)∼ {chi} ^(2)(1)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; ((1)/(sigma ^(2))) @sum(i,1,n) (X_(i)- mu )^(2)∼ {chi} ^(2)(n)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; ((1)/(sigma ^(2))) @sum(i,1,n) (X_(i)- conj(X) )^(2)∼ {chi} ^(2)(n-1)
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; ((1)/(sigma ^(2))) @sum(i,1,n) (X_(i)- conj(X) )^(2)∼ {chi} ^(2)(n)
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; ((sqrt(n)( conj(X) - mu ))/(sigma))∼N(0,1)
+真|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @sum(i,1,n) X_(i)∼ Gamma (n,((1)/({lambda})))
+偽|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @sum(i,1,n) X_(i)∼ Exp (n {lambda} )
+真|X_1,…,X_(n)∼ Exp ( {lambda} ) ; E[ @min(i∈ℤ∩[1,n]) X_(i)]=((1)/(n {lambda}))
+真|X_1,…,X_(n)∼U(0, theta ) ; E[ @max(i∈ℤ∩[1,n]) X_(i)]=((n theta)/(n+1))
+偽|X_1,…,X_(n)∼U(0, theta ) ; E[ @max(i∈ℤ∩[1,n]) X_(i)]=theta
+真|X_1,…,X_(n)∼U(0, theta ) ; E[((2)/(n)) @sum(i,1,n) X_(i)]=theta
+真|X_1,…,X_(n)∼U(0,1) ; V[X_((1))]=((n)/((n+1)^(2)(n+2)))
+真|X_1,…,X_(n)∼U(0,1) ; X_((n))∼ Beta (n,1)
+偽|X_1,…,X_(n)∼U(0,1) ; X_((k))∼ Beta (k,n-k)
+真|X_1,…,X_(n)∼U(0,1) ; @prob(@cases(1,@min(i∈ℤ∩[1,n]) X_(i)>x;0)) =(1-x)^(n)
+真|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @prob(@cases(1,@max(i∈ℤ∩[1,n]) X_(i)<=x;0)) =(1-e^(- {lambda} x))^(n)
+真|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @prob(@cases(1,@min(i∈ℤ∩[1,n]) X_(i)>x;0)) =e^(-n {lambda} x)
+偽|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @prob(@cases(1,@min(i∈ℤ∩[1,n]) X_(i)>x;0)) =e^(- {lambda} x)
+真|X_1,…,X_(n)∼ Po ( {lambda} ) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; V[ conj(X) ]=(({lambda})/(n))
+真|X_1,…,X_(n)∼ Po ( {lambda} ) ; {Cov} (X_(i), @sum(i,1,n) X_(i))= {lambda}
+真|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; E[XY]={mu}_1 {mu}_2
+偽|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; E[XY]={mu}_1+ {mu}_2
+真|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; V[X-Y]={sigma}_1^(2)+ {sigma}_2^(2)
+真|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; E[ max (X,Y)]=((1)/({lambda}))+((1)/(mu))-((1)/({lambda} + mu))
+真|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; E[ min (X,Y)]=((1)/({lambda} + mu))
+真|X∼ Exp ( {lambda} ) ; @prob(@cases(1,X>=a;0)) <=((E[X])/(a))
+真|X∼N( mu , sigma ^(2)) ; sigma (X)= sigma
+真|X∼N( mu , sigma ^(2)) ; E[(X- mu )^(4)]=3 sigma ^(4)
+偽|X∼N( mu , sigma ^(2)) ; E[(X- mu )^(4)]=sigma ^(4)
+真|X∼N( mu , sigma ^(2)) ; E[(X- mu )^(3)]=0
+真|X_(k)∼ Po ( {lambda} ) ; @converges(d,(((@sum(k,1,n) X_(k)-n {lambda})/(sqrt(n {lambda})))),(N(0,1)))
+偽|X_(k)∼ Po ( {lambda} ) ; @converges(d,(((@sum(k,1,n) X_(k)-n {lambda})/(sqrt(n) {lambda}))),(N(0,1)))
+真|X_(k)∼N( mu , sigma ^(2)) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)^(2)),(mu ^(2)+ sigma ^(2)))
+偽|X_(k)∼N( mu , sigma ^(2)) ; @converges(P,(((1)/(n)) @sum(k,1,n) X_(k)^(2)),(mu ^(2)))
+# 条件と文字の種類
+真|X∼N(0,1) ; E[X]=0
+真|X∼N(0,1) ; E[X^(2)]=1
+真|X∼N(0,1) ; E[ abs(X)]<=1
+真|X∼N(0,1) ; Y=X^( 2) ; {Cov} (X,Y)=0
+偽|X∼N(0,1) ; Y=X^( 2) ; E[XY]=1
+真|X∼N( mu , sigma ^(2)) ; Y=aX+b ; E[Y]=a mu +b
+真|X∼N( mu , sigma ^(2)) ; Y=aX+b ; V[Y]=a^(2) sigma ^(2)
+偽|X∼N( mu , sigma ^(2)) ; Y=aX+b ; V[Y]=a sigma ^(2)
+真|X∼N( mu , sigma ^(2)) ; Y=2X+3 ; Y∼N(2 mu +3,4 sigma ^(2))
+真|P(A)=((1)/(2)) ; P(B)=((1)/(3)) ; A⟂B ; P(A∩B)=((1)/(6))
+偽|P(A)=((1)/(2)) ; P(B)=((1)/(3)) ; A⟂B ; P(A∩B)=((1)/(5))
+真|P(A∩B)=P(A)P(B) ; P(A∣B)=P(A)
+真|P(A∣B)=P(A) ; P(A∩B)=P(A)P(B)
+真|P(A∣B)=P(A) ; P(B∣A)=P(B)
+真|A∩B=∅ ; P(A∣B)=0
+真|A⊂B ; P(A∩B)=P(A)
+偽|A⊂B ; P(A∩B)=P(B)
+真|A⊂B ; P(B∣A)=1
+真|A⟂B ; A⟂C ; B⟂C ; P(A∩B)=P(A)P(B)
+偽|A⟂B ; A⟂C ; B⟂C ; P(A∩B∩C)=P(A)P(B)P(C)
+真|P(A∪B∣C)=P(A∣C)+P(B∣C)-P(A∩B∣C)
+真|X⟂Y ; {Cov} (X,Y)=0
+偽|{Cov} (X,Y)=0 ; E[X∣Y]=E[X]
+真|E[X∣Y]=E[X] ; {Cov} (X,Y)=0
+真|E[X]=3 ; V[X]=4 ; E[X^(2)]=13
+偽|E[X]=3 ; V[X]=4 ; E[X^(2)]=12
+真|E[X]=3 ; E[2X+1]=7
+真|E[X]=2 ; V[X]=1 ; @prob(@cases(1,abs(X-2)>=3;0)) <=((1)/(9))
+真|V[X]=0 ; E[X^(2)]=E[X]^(2)
+真|E[X]=1 ; E[X^(2)]>=1
+偽|E[X]=1 ; E[X^(2)]>=2
+真|sigma (X)=2 ; V[X]=4
+真|rho (X,Y)=1 ; {Cov} (X,Y)= sigma (X) sigma (Y)
+真|Y=aX+b ; rho (X,Y)^(2)=1
+真|a>0 ; Y=aX+b ; rho (X,Y)=1
+真|a<0 ; Y=aX+b ; rho (X,Y)=-1
+偽|a<0 ; Y=aX+b ; rho (X,Y)=1
+真|Y=3X-1 ; {Cov} (X,Y)=3V[X]
+真|Z=((X-E[X])/(sigma (X))) ; E[Z]=0
+真|Z=((X-E[X])/(sigma (X))) ; V[Z]=1
+偽|Z=((X-E[X])/(V[X])) ; V[Z]=1
+真|Z=X+Y ; X⟂Y ; V[Z]=V[X]+V[Y]
+真|Z=X+Y ; {Cov} (X,Z)=V[X]+ {Cov} (X,Y)
+真|X∼ Ber (p) ; E[X^(2)]=p
+真|X∼ Ber (p) ; Y∼ Ber (q) ; E[XY]=pq
+偽|X∼ Ber (p) ; Y∼ Ber (q) ; X+Y∼ Ber (p+q)
+真|X∼ Po ( {lambda} ) ; E[X]=V[X]
+偽|X∼ Exp ( {lambda} ) ; E[X]=V[X]
+真|X∼ Po ( {lambda} ) ; Y∼ Po ( mu ) ; V[X-Y]={lambda} + mu
+真|X∼ Po ( {lambda} ) ; E[2^(X)]=e^({lambda})
+真|X∼ Po ( {lambda} ) ; @forall(s) E[s^(X)]=e^({lambda} (s-1))
+偽|X∼ Exp ( {lambda} ) ; @forall(t) F_(X)(t)=1-e^(- {lambda} t)
+真|X∼ Exp ( {lambda} ) ; @forall(t∈(0,∞)) F_(X)(t)=1-e^(- {lambda} t)
+偽|X∼U(0,1) ; @forall(x) @prob(@cases(1,X<=x;0)) =x
+真|X∼U(0,1) ; @forall(x,0,1) @prob(@cases(1,X<=x;0)) =x
+偽|X∼U(0, theta ) ; @forall(x) f_(X)(x)=((1)/(theta))
+真|X∼ Ge (p) ; @forall(k∈ℕ) @prob(@cases(1,X=k;0)) =p(1-p)^(k-1)
+偽|X∼ Ge (p) ; @forall(k∈ℤ∩[0,∞)) @prob(@cases(1,X>k;0)) =(1-p)^(k+1)
+真|A= ⟦1,2;3,4⟧ ; E= ⟦1,0;0,1⟧ ; AE=A
+真|sigma (12)=28
+真|abs( conj(z) )= abs(z)
+真|conj(z) ^(2)= conj(z^(2))
+真|x=[1,2,3] ; @sum(i,1,3) (x_(i)- conj(x) )^(2)=2
+真|x=[1,2,3] ; @sum(i,1,3) (x_(i)- conj(x) )^(2)>=0
+真|conj(y) =((1)/(n)) @sum(i,1,n) y_(i) ; @sum(i,1,n) (y_(i)- conj(y) )=0
+真|z_(i)=((x_(i)- conj(x))/(s)) ; s^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; @sum(i,1,n) z_(i)=0
+真|z_(i)=((x_(i)- conj(x))/(s)) ; s^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; ((1)/(n)) @sum(i,1,n) z_(i)^(2)=1
+偽|z_(i)=((x_(i)- conj(x))/(s)) ; s^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; @sum(i,1,n) z_(i)^(2)=1
+真|( @sum(i,1,n) x_(i)y_(i))^(2)<= @sum(i,1,n) x_(i)^(2) @sum(i,1,n) y_(i)^(2)
+偽|( @sum(i,1,n) x_(i)y_(i))^(2)>= @sum(i,1,n) x_(i)^(2) @sum(i,1,n) y_(i)^(2)
+真|( @sum(i,1,n) x_(i))^(2)<=n @sum(i,1,n) x_(i)^(2)
+偽|( @sum(i,1,n) x_(i))^(2)<= @sum(i,1,n) x_(i)^(2)
+真|a=((s_(xy))/(s_(x)^(2))) ; b= conj(y) -a conj(x) ; s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; @sum(i,1,n) (y_(i)-ax_(i)-b)^(2)<= @sum(i,1,n) (y_(i)- conj(y) )^(2)
+真|a=((s_(xy))/(s_(x)^(2))) ; b= conj(y) -a conj(x) ; s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; @sum(i,1,n) (y_(i)-ax_(i)-b)^(2)<= @sum(i,1,n) (y_(i)-cx_(i)-d)^(2)
+偽|a=((s_(xy))/(s_(y)^(2))) ; b= conj(y) -a conj(x) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; @sum(i,1,n) x_(i)(y_(i)-ax_(i)-b)=0
+# 分数・積分・番号の付いた量
+真|E[2]=2
+真|E[((X)/(E[X]))]=1
+偽|E[((X)/(Y))]=((E[X])/(E[Y]))
+真|X⟂Y ; E[((X)/(Y))]=E[X]E[((1)/(Y))]
+偽|X⟂Y ; E[((X)/(Y))]=((E[X])/(E[Y]))
+真|V[-X]=V[X]
+真|V[X+c]=V[X]
+偽|V[X+c]=V[X]+c
+真|V[((X+Y)/(2))]=((V[X]+V[Y]+2 {Cov} (X,Y))/(4))
+真|X⟂Y ; V[((X+Y)/(2))]=((V[X]+V[Y])/(4))
+真|{Var} (X+Y+Z)= {Var} (X)+ {Var} (Y)+ {Var} (Z)+2 {Cov} (X,Y)+2 {Cov} (Y,Z)+2 {Cov} (X,Z)
+偽|{Var} (X+Y+Z)= {Var} (X)+ {Var} (Y)+ {Var} (Z)
+真|X⟂Y ; Y⟂Z ; X⟂Z ; {Var} (X+Y+Z)= {Var} (X)+ {Var} (Y)+ {Var} (Z)
+真|E[(X-E[X])^(3)]=E[X^(3)]-3E[X]E[X^(2)]+2E[X]^(3)
+偽|E[(X-E[X])^(3)]=E[X^(3)]-3E[X]E[X^(2)]+E[X]^(3)
+真|{Cov} (X,Y)<=((V[X]+V[Y])/(2))
+真|{Cov} (X,Y)^(2)<=V[X]V[Y]
+真|{Cov} (X,Y)<= sigma (X) sigma (Y)
+偽|{Cov} (X,Y)>=0
+真|{Cov} (X,Y)>=- sigma (X) sigma (Y)
+真|2E[XY]<=E[X^(2)]+E[Y^(2)]
+偽|E[XY]<=E[X^(2)]
+真|E[X^(2)]E[Y^(2)]>=E[XY]^(2)
+真|V[X]<=E[(X-c)^(2)]
+真|@prob(@cases(1,X>a;0)) <= @prob(@cases(1,X>=a;0))
+偽|@prob(@cases(1,X>=a;0)) <= @prob(@cases(1,X>a;0))
+真|@prob(@cases(1,X>=a;0)) >=0
+真|@prob(@cases(1,X<=a;0)) + @prob(@cases(1,X>a;0)) =1
+真|@prob(@cases(1,X=a;0)) = @prob(@cases(1,X<=a;0)) - @prob(@cases(1,X<a;0))
+偽|X>=0 ; @prob(@cases(1,X>=2E[X];0)) <=((1)/(4))
+真|X>=0 ; a>0 ; a @prob(@cases(1,X>=a;0)) <=E[X]
+真|@prob(@cases(1,X^(2)>=a^(2);0)) <=((E[X^(2)])/(a^(2)))
+真|@prob(@cases(1,abs(X-E[X])<2 sigma (X);0)) >=((3)/(4))
+偽|@prob(@cases(1,abs(X-E[X])<2 sigma (X);0)) >=((4)/(5))
+真|X⟂Y ; E[X^(2)∣Y]=E[X^(2)]
+真|X⟂Y ; V[X∣Y]=V[X]
+偽|V[X∣Y]=V[X]
+真|X⟂Y ; E[X+Y∣Y]=E[X]+Y
+真|X⟂Y ; E[XY∣Y]=YE[X]
+偽|X⟂Y ; E[X+Y∣Y]=E[X]+E[Y]
+真|E[E[XY∣Y]]=E[XY]
+真|E[Y^(2)E[X∣Y]]=E[XY^(2)]
+真|V[X]=V[E[X∣Y]]+E[(X-E[X∣Y])^(2)]
+真|E[V[X∣Y]]<=V[X]
+真|E[E[X∣Y]^(2)]<=E[X^(2)]
+偽|E[E[X∣Y]^(2)]>=E[X^(2)]
+真|X∼ Po ( {lambda} ) ; @prob(@cases(1,X<=1;0)) =(1+ {lambda} )e^(- {lambda})
+偽|X∼ Po ( {lambda} ) ; @prob(@cases(1,X<=1;0)) = {lambda} e^(- {lambda})
+真|X∼ Po ( {lambda} ) ; @prob(@cases(1,X<=n;0)) = @sum(k,0,n) (({lambda} ^(k))/(k!))e^(- {lambda})
+真|X∼B(n,p) ; @prob(@cases(1,X=n;0)) =p^(n)
+真|X∼B(2,p) ; @prob(@cases(1,X=1;0)) =2p(1-p)
+偽|X∼B(2,p) ; @prob(@cases(1,X=1;0)) =p(1-p)
+真|X∼B(n,p) ; sigma (X)= sqrt(np(1-p))
+真|X∼ Po ( {lambda} ) ; sigma (X)= sqrt({lambda})
+偽|X∼ Po ( {lambda} ) ; sigma (X)= {lambda}
+真|X∼U(a,b) ; sigma (X)=((b-a)/(2 sqrt(3)))
+真|X∼U(-a,a) ; E[X]=0
+真|X∼U(-a,a) ; V[X]=((a^(2))/(3))
+真|X∼U(a,b) ; c+dX∼U(c+da,c+db)
+真|X∼ Exp ( {lambda} ) ; @int(x,0,∞)(f_(X)(x)) =1
+真|X∼ Exp ( {lambda} ) ; @int(x,-∞,∞)(f_(X)(x)) =1
+真|X∼ Exp ( {lambda} ) ; E[X]=@int(x,0,∞)(xf_(X)(x))
+偽|X∼ Exp ( {lambda} ) ; E[X]=@int(x,0,∞)(x^(2)f_(X)(x))
+真|X∼N( mu , sigma ^(2)) ; @int(x,-∞,∞)(f_(X)(x)) =1
+真|X∼N( mu , sigma ^(2)) ; E[X]=@int(x,-∞,∞)(xf_(X)(x))
+真|X∼ Exp ( {lambda} ) ; @prob(@cases(1,X>s+t;0),@cases(1,X>s;0)) = @prob(@cases(1,X>t;0))
+真|X∼ Exp ( {lambda} ) ; @prob(@cases(1,X>s+t;0)) = @prob(@cases(1,X>s;0)) @prob(@cases(1,X>t;0))
+偽|X∼ Exp ( {lambda} ) ; @prob(@cases(1,X>s+t;0)) = @prob(@cases(1,X>s;0)) + @prob(@cases(1,X>t;0))
+真|X∼ Exp ( {lambda} ) ; @prob(@cases(1,X<=x;0)) = @int(t,0,x)(f_(X)(t))
+真|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,((X- mu)/(sigma))<=z;0)) =((1)/(2))(1+ erf (((z)/(sqrt(2)))))
+真|X∼N(0,1) ; @prob(@cases(1,-a<=X<=a;0)) = erf (((a)/(sqrt(2))))
+偽|X∼N(0,1) ; @prob(@cases(1,-a<=X<=a;0)) = erf (a)
+真|X∼N(0,1) ; @prob(@cases(1,X<=-a;0)) =1- @prob(@cases(1,X<=a;0))
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; S= @sum(i,1,n) X_(i) ; E[S]=n mu
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; S= @sum(i,1,n) X_(i) ; V[S]=n sigma ^(2)
+真|X_1,…,X_(n)∼ Exp ( {lambda} ) ; conj(X) =((1)/(n)) @sum(i,1,n) X_(i) ; sigma ( conj(X) )=((1)/({lambda} sqrt(n)))
+真|X_1,X_2∼N( mu , sigma ^(2)) ; X_1+X_2∼N(2 mu ,2 sigma ^(2))
+偽|X_1,X_2∼N( mu , sigma ^(2)) ; X_1+X_2∼N(2 mu ,4 sigma ^(2))
+真|X_1,X_2∼N( mu , sigma ^(2)) ; X_1-X_2∼N(0,2 sigma ^(2))
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; conj(X) ∼N( mu ,((sigma ^(2))/(n)))
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; U^( 2)=((1)/(n-1)) @sum(i,1,n) (X_(i)- conj(X) )^(2) ; E[U^(2)]=sigma ^(2)
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; S^( 2)=((1)/(n)) @sum(i,1,n) (X_(i)- conj(X) )^(2) ; E[S^(2)]=sigma ^(2)
+真|E[X_(i)]=mu ; V[X_(i)]=sigma ^(2) ; E[((1)/(n)) @sum(i,1,n) X_(i)]=mu
+真|X_(k)∼ Ber (p) ; S_(n)= @sum(k,1,n) X_(k) ; E[S_(n)]=np
+真|X_(k)∼ Ber (p) ; S_(n)= @sum(k,1,n) X_(k) ; V[S_(n)]=np(1-p)
+真|X_(k)∼N( mu , sigma ^(2)) ; {bar_X_n} =((1)/(n)) @sum(k,1,n) X_(k) ; @converges(d,((({bar_X_n} - mu)/(sigma / sqrt(n)))),(N(0,1)))
+真|X_(k)∼ Exp ( {lambda} ) ; {bar_X_n} =((1)/(n)) @sum(k,1,n) X_(k) ; @converges(P,({bar_X_n}),(((1)/({lambda}))))
+# 書き方の違い
+真|{Cov} (X,aY+bZ)=a {Cov} (X,Y)+b {Cov} (X,Z)
+偽|{Cov} (X,aY+bZ)=a {Cov} (X,Y)+ {Cov} (X,Z)
+真|U⟂W ; E[W∣U]=E[W]
+真|{Var} (W)=E[ {Var} (W∣U)]+ {Var} (E[W∣U])
+真|@mean(@mean(X∣Y)) = @mean(X)
+真|@var(X) = @mean(X^(2)) - @mean(X) ^(2)
+真|@prob(@cases(1,abs(X)>=a;0)) <=((@mean(abs(X)))/(a))
+真|E(aX+bY)=aE(X)+bE(Y)
+偽|E(XY)=E(X)E(Y)
+真|V(aX+b)=a^(2)V(X)
+真|sigma (X)^(2)=E(X^(2))-E(X)^(2)
+真|{rho}_(X,Y)=(({Cov} (X,Y))/({sigma_X} {sigma_Y}))
+真|{Corr} (X,Y)=(({Cov} (X,Y))/(sqrt({Var} (X) {Var} (Y))))
+真|{Corr} (X,Y)=((E[(X-E[X])(Y-E[Y])])/(sigma (X) sigma (Y)))
+偽|{Corr} (X,Y)=((E[XY])/(sigma (X) sigma (Y)))
+真|-1<= {Corr} (X,Y)<=1
+真|X⟂Y⇒ {Cov} (X,Y)=0
+偽|{Cov} (X,Y)=0⇒E[X^(2)Y]=E[X^(2)]E[Y]
+真|X⟂Y⇒V[X+Y]=V[X]+V[Y]
+偽|V[X+Y]=V[X]+V[Y]⇒E[X^(2)Y^(2)]=E[X^(2)]E[Y^(2)]
+真|E[XY]=E[X]E[Y]⇒V[X+Y]=V[X]+V[Y]
+真|X>=0⇒ @prob(@cases(1,X>=a;0)) <=((E[X])/(a))
+真|@forall(k∈ℤ∩(0,∞)) @prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(k^(2)))
+偽|@forall(k∈ℤ∩(0,∞)) @prob(@cases(1,abs(X- mu )>=k sigma;0)) <=((1)/(2k^(2)))
+真|@forall({varepsilon}∈(0,∞)) @prob(@cases(1,abs(X-E[X])> {varepsilon};0)) <=((V[X])/({varepsilon} ^(2)))
+真|P(A_1∪A_2∪A_3)<=P(A_1)+P(A_2)+P(A_3)
+真|P( @bigcap(i; 1<=i<=n) A_(i))=1-P( @bigcup(i; 1<=i<=n) A_(i)^(c))
+真|P( @bigcap(i; 1<=i<=n) A_(i))>=1- @sum(i,1,n) P(A_(i)^(c))
+偽|P( @bigcap(i; 1<=i<=n) A_(i))>=1- @sum(i,1,n) P(A_(i))
+真|P( @bigcup(k; 1<=k<=n) E_(k))<=1
+真|P(A∣B)P(B)=P(B∣A)P(A)
+真|P(A∩B∣C)=P(A∣B∩C)P(B∣C)
+偽|P(A∩B∣C)=P(A∣C)P(B∣C)
+真|P(A∣B)+P( conj(A) ∣B)=1
+真|P( @cl(A∪B) )=P( conj(A) ∩ conj(B) )
+真|A⟂B ; P( conj(A) ∣B)=P( conj(A) )
+真|P(A)>0 ; P(A∩B)=P(A)P(B∣A)
+真|A⟂B ; P(A∪B)=1-P( conj(A) )P( conj(B) )
+偽|P(A∪B)=1-P( conj(A) )P( conj(B) )
+真|P(A∩B∩C)=P(A)P(B)P(C) ; A⟂B ; B⟂C ; A⟂C ; P(A∩B∩C^(c))=P(A)P(B)P(C^(c))
+真|X∼ Bin (n,p) ; E[X]=np
+真|X∼ Poisson ( {lambda} ) ; E[X^(2)]={lambda} + {lambda} ^(2)
+真|X∼ {cal_N} ( mu , sigma ^(2)) ; ((X- mu)/(sigma))∼ {cal_N} (0,1)
+真|X∼N(m,s^(2)) ; Z=((X-m)/(s)) ; Z∼N(0,1)
+真|X∼N( mu , sigma ^(2)) ; Y∼N( mu , sigma ^(2)) ; X+Y∼N(2 mu ,2 sigma ^(2))
+偽|X∼N( mu , sigma ^(2)) ; 2X∼N(2 mu ,2 sigma ^(2))
+真|X∼N( mu , sigma ^(2)) ; 2X∼N(2 mu ,4 sigma ^(2))
+真|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; aX+bY∼N(a {mu}_1+b {mu}_2,a^(2) {sigma}_1^(2)+b^(2) {sigma}_2^(2))
+偽|X∼N( {mu}_1, {sigma}_1^(2)) ; Y∼N( {mu}_2, {sigma}_2^(2)) ; aX+bY∼N(a {mu}_1+b {mu}_2,a {sigma}_1^(2)+b {sigma}_2^(2))
+真|X∼B(n,p) ; E[((X)/(n))]=p
+真|X∼B(n,p) ; V[((X)/(n))]=((p(1-p))/(n))
+真|X∼B(n,p) ; Z=((X-np)/(sqrt(np(1-p)))) ; E[Z]=0
+真|X∼B(n,p) ; Z=((X-np)/(sqrt(np(1-p)))) ; V[Z]=1
+偽|X∼B(n,p) ; Z=((X-np)/(sqrt(np(1-p)))) ; Z∼N(0,1)
+真|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; Z∼ Exp ( nu ) ; min (X,Y,Z)∼ Exp ( {lambda} + mu + nu )
+真|X∼ Exp ( {lambda} ) ; @forall(s∈(0,∞)) @forall(t∈(0,∞)) @prob(@cases(1,X>s+t;0),@cases(1,X>s;0)) = @prob(@cases(1,X>t;0))
+偽|X∼U(0,1) ; Y∼U(0,1) ; X+Y∼U(0,2)
+真|X_1,…,X_(m)∼ Po ( {lambda} ) ; @sum(j,1,m) X_(j)∼ Po (m {lambda} )
+真|Y_1,…,Y_(n)∼ Ber (p) ; {hat_p} =((1)/(n)) @sum(i,1,n) Y_(i) ; E[ {hat_p} ]=p
+真|Y_1,…,Y_(n)∼ Ber (p) ; V[((1)/(n)) @sum(i,1,n) Y_(i)]=((p(1-p))/(n))
+真|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; E[ @sum(i,1,n) (X_(i)- mu )^(2)]=n sigma ^(2)
+真|X_1,…,X_(n)∼U(0, theta ) ; E[((n+1)/(n)) @max(i∈ℤ∩[1,n]) X_(i)]=theta
+真|conj(x) =((1)/(n)) @sum(i,1,n) x_(i) ; @sum(i,1,n) (x_(i)- conj(x) )^(2)<= @sum(i,1,n) (x_(i)-c)^(2)
+真|((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)>=0
+真|sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2))>=0
+偽|((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)>=1
+真|r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2) @sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; -1<=r<=1
+真|r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2) @sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r^(2)<=1
+偽|r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2) @sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r^(2)<1
+真|y_(i)=ax_(i)+b ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2) @sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r^(2)=1
+偽|y_(i)=ax_(i)+b ; r=((@sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ))/(sqrt(@sum(i,1,n) (x_(i)- conj(x) )^(2) @sum(i,1,n) (y_(i)- conj(y) )^(2)))) ; r=1
+# i
+偽|E[X+Y]=E[X]E[Y]
+偽|E[X^(3)]=E[X]^(3)
+偽|V[XY]=V[X]V[Y]
+偽|X⟂Y ; sigma (X+Y)= sigma (X)+ sigma (Y)
+真|X⟂Y ; sigma (X+Y)= sqrt(sigma (X)^(2)+ sigma (Y)^(2))
+偽|rho (X+Y,Z)= rho (X,Z)+ rho (Y,Z)
+偽|E[ abs(X)]=abs(E[X])
+真|X>=0 ; E[ abs(X)]=abs(E[X])
+真|X>=0 ; E[ abs(X)]=E[X]
+偽|E[ sqrt(X)]=sqrt(E[X])
+偽|E[e^(X+Y)]=E[e^(X)]E[e^(Y)]
+偽|E[ max (X,Y)]=max (E[X],E[Y])
+偽|E[ min (X,Y)]>= min (E[X],E[Y])
+偽|@prob(@cases(1,X>=a;0)) = @prob(@cases(1,X>a;0))
+偽|@prob(@cases(1,X>=a;0)) =1- @prob(@cases(1,X<=a;0))
+偽|@prob(@cases(1,X+Y>=a;0)) = @prob(@cases(1,X>=a;0)) + @prob(@cases(1,Y>=a;0))
+偽|@prob(@cases(1,abs(X)>=a;0)) <=((E[X^(2)])/(2a^(2)))
+偽|@prob(@cases(1,abs(X-E[X])>=a;0)) <=((V[X])/(2a^(2)))
+偽|@prob(@cases(1,abs(X-E[X])<k sigma (X);0)) >=1-((1)/(2k^(2)))
+偽|E[X∣Y]=E[Y∣X]
+偽|E[E[X∣Y]∣X]=X
+偽|V[E[X∣Y]]=E[V[X∣Y]]
+偽|V[X∣Y]<=V[X]
+偽|E[X∣Y]^(2)=E[X^(2)∣Y]
+真|E[X∣Y]^(2)<=E[X^(2)∣Y]
+偽|{Cov} (X,Y∣Z)= {Cov} (X,Y)
+偽|X⟂Y ; {Cov} (X+Y,X-Y)=0
+真|X⟂Y ; {Cov} (X+Y,X-Y)=V[X]-V[Y]
+偽|X⟂Y ; X⟂Z ; {Cov} (X,YZ)=0
+真|X⟂Y ; X⟂Z ; {Cov} (X,Y+Z)=0
+偽|P(A∣B∩C)=P(A∣B)P(A∣C)
+偽|P(A∣B)<=P(A)
+偽|P(A∩B)>=P(A)P(B)
+真|P(A∩B)<=P(A)
+偽|P(A∩B)=P(A)+P(B)-1
+偽|A⟂B ; A⟂C ; P(A∩(B∪C))=P(A)P(B∪C)
+偽|P( @bigcup(i; 1<=i<=n) A_(i))>= @sum(i,1,n) P(A_(i))
+偽|P( @bigcup(i; 1<=i<=n) A_(i))=1- @prod(i,1,n) P(A_(i)^(c))
+偽|V[((1)/(n)) @sum(i,1,n) X_(i)]=((1)/(n)) @sum(i,1,n) V[X_(i)]
+偽|X∼ Po ( {lambda} ) ; 2X∼ Po (2 {lambda} )
+偽|X∼ Po ( {lambda} ) ; Y∼ Po ( mu ) ; X-Y∼ Po ( {lambda} - mu )
+偽|X∼ Exp ( {lambda} ) ; Y∼ Exp ( mu ) ; X+Y∼ Exp ( {lambda} + mu )
+偽|X∼ Exp ( {lambda} ) ; 2X∼ Exp (2 {lambda} )
+偽|X∼ Ge (p) ; Y∼ Ge (p) ; X+Y∼ Ge (p)
+偽|X∼N( mu , sigma ^(2)) ; X^(2)∼ {chi} ^(2)(1)
+偽|X∼N( mu , sigma ^(2)) ; (((X- mu )^(2))/(sigma))∼ {chi} ^(2)(1)
+偽|X_1,…,X_(n)∼N( mu , sigma ^(2)) ; ((1)/(sigma)) @sum(i,1,n) (X_(i)- mu )^(2)∼ {chi} ^(2)(n)
+偽|X_1,…,X_(n)∼U(0,1) ; @min(i∈ℤ∩[1,n]) X_(i)∼ Beta (n,1)
+偽|X_1,…,X_(n)∼ Exp ( {lambda} ) ; @min(i∈ℤ∩[1,n]) X_(i)∼ Exp ( {lambda} )
+偽|X∼U(a,b) ; 2X∼U(a,2b)
+偽|X∼U(0,1) ; X^(2)∼U(0,1)
+偽|X∼U(0,1) ; ln X∼ Exp (1)
+偽|X∼B(n,p) ; E[e^(tX)]=(p+(1-p)e^(t))^(n)
+偽|X∼ Ge (p) ; E[s^(X)]=((p)/(1-(1-p)s))
+偽|X∼U(a,b) ; E[e^(tX)]=((e^(tb)-e^(ta))/(b-a))
+偽|X∼ Gamma (k, theta ) ; V[X]=k theta
+偽|X∼ Beta (a,b) ; E[X]=((b)/(a+b))
+偽|X∼N( mu , sigma ^(2)) ; @prob(@cases(1,X<=x;0)) = erf (((x- mu)/(sigma sqrt(2))))
+偽|X∼ Exp ( {lambda} ) ; @prob(@cases(1,X>s+t;0),@cases(1,X>s;0)) = @prob(@cases(1,X>s+t;0))
+偽|X∼ Po ( {lambda} ) ; @forall(k∈ℕ) @prob(@cases(1,X<=k;0)) =(({lambda} ^(k))/(k!))e^(- {lambda})
+偽|X∼N(0,1) ; Y∼N(0,1) ; @prob(@cases(1,X<Y;0)) =((1)/(3))
+真|X∼N(0,1) ; Y∼N(0,1) ; @prob(@cases(1,X<Y;0)) =((1)/(2))
+真|X∼N( mu , sigma ^(2)) ; Y∼N( mu , tau ^(2)) ; @prob(@cases(1,X<Y;0)) =((1)/(2))
+偽|X∼N( mu , sigma ^(2)) ; Y∼N( nu , tau ^(2)) ; @prob(@cases(1,X<Y;0)) =((1)/(2))
+偽|X_(k)∼ Ber (p) ; @converges(P,(@sum(k,1,n) X_(k)),(p))
+偽|X_(k)∼ Exp ( {lambda} ) ; @converges(d,(sqrt(n)(((1)/(n)) @sum(k,1,n) X_(k)- {lambda} )),(N(0,1)))
+偽|X_(k)∼ Ber (p) ; @converges(d,(((@sum(k,1,n) X_(k)-np)/(sqrt(np)))),(N(0,1)))
+真|X_(k)∼ Exp ( {lambda} ) ; @converges(as,(((1)/(n)) @sum(k,1,n) X_(k)),(((1)/({lambda}))))
+真|X∼N( mu , sigma ^(2)) ; M_(X)(t)=e^(mu t+((sigma ^(2)t^(2))/(2)))
+偽|X∼N( mu , sigma ^(2)) ; M_(X)(t)=e^(mu t+ sigma ^(2)t^(2))
+真|X∼ Po ( {lambda} ) ; G_(X)(s)=e^({lambda} (s-1))
+真|X∼ Po ( {lambda} ) ; {phi_X} (t)=e^({lambda} (e^(it)-1))
+偽|s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(x)^(2)>= conj(x^(2))
+真|s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(x)^(2)<= conj(x^(2))
+偽|r=((s_(xy))/(s_(x)s_(y))) ; s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(y)^(2)=((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; r=0
+真|y_(i)=ax_(i)+b ; s_(x)^(2)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2) ; s_(xy)=((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )(y_(i)- conj(y) ) ; s_(xy)=as_(x)^(2)
+真|y_(i)=ax_(i)+b ; s_(x)= sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)) ; s_(y)= sqrt(((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2)) ; s_(y)= abs(a)s_(x)
+偽|y_(i)=ax_(i)+b ; s_(x)= sqrt(((1)/(n)) @sum(i,1,n) (x_(i)- conj(x) )^(2)) ; s_(y)= sqrt(((1)/(n)) @sum(i,1,n) (y_(i)- conj(y) )^(2)) ; s_(y)=as_(x)

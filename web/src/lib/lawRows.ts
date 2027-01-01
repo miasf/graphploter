@@ -21,6 +21,8 @@ function piVector(text: string): boolean {
 }
 /** 平均・分散だけを与えた行 E[X]=3・V[X]=4・Cov(X,Y)=1 の、初めの乱数の名前 */
 const MOMENT = /^(?:E|V|\{Var\}|\{Cov\}|\{Corr\}|rho|\{rho\}|sigma|\{vec_E\}|\{vec_V\})[[(][^=\])A-Z]*([A-Z](?:_\(?\d+\)?)?)[^=]*[\])]=[-+*/^().\d]+$/
+/** 平均・分散・共分散・相関・標準偏差の値を 1 つ与えた行か（同じ確率変数の E[X]=2 と V[X]=1 は、どちらも使う） */
+export const givesMoment = (source: string) => MOMENT.test(source.replace(/\s+/g, ''))
 /** 標本平均の定義 X̄=… */
 const BAR = /^conj\(([A-Z])\)=/
 /** 事象 1 つの名前 A・H_1 */

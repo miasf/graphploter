@@ -74,6 +74,10 @@ impl World {
             groups = free;
             groups.push(joined);
         }
+        // どの 2 つも独立でも、3 つまとめて独立とは限らない（別々に書いた分布は、まとめて独立）
+        if groups.len() > 2 && key.keys().any(|n| !self.laws.contains_key(n)) || groups.len() == 2 && key.len() > 2 && key.keys().any(|n| !self.laws.contains_key(n)) {
+            groups = vec![key.clone()];
+        }
         groups.iter().try_fold(Frac::of(Poly::num(Rat::ONE)), |out, g| {
             let one = match (g.len(), g.iter().next()) {
                 (1, Some((n, e))) if self.laws.contains_key(n) => self.laws[n].moment(*e)?,

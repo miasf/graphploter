@@ -520,6 +520,20 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<Op
         let mut own = names.clone();
         let mine: Option<Vec<Fact>> = separate(row).iter().map(|p| facts(p, &mut own, params)).collect::<Option<Vec<_>>>().map(|v| v.concat());
         let mut given = read.clone();
+        // ほかの行に確率の値が無ければ（$A\cap B=\emptyset$ は事象だけの条件）、どの事象でも成り立つ式（$A\subset B$ の下の $P(B\mid A)=1$）は、条件でなく主張
+        let valued = read.iter().filter(|r| Some(r.0) != at && about(lines[r.0])).any(|r| r.1.iter().any(|f| matches!(f, Fact::Value(..))));
+        if !valued && row.contains(['=', '<', '>', '≤', '≥']) {
+            if let Some(answer) = crate::textbook::chance::always_true(row, &lines, params) {
+                *row = answer;
+                any = true;
+                continue;
+            }
+        }
+        // 両辺とも確率の式 $P(A\cap B)=P(A)P(B)$ は、確率の値の無い一覧では、どの確率でも成り立つかの主張（textbook/chance/events.rs）
+        let formula = row.contains(['<', '>', '≤', '≥']) || row.split_once('=').is_some_and(|(a, b)| about(a) && about(b));
+        if !valued && formula {
+            continue;
+        }
         if let Some(mine) = mine.filter(|_| !elsewhere(&own)) {
             if at.is_none() {
                 given.push((usize::MAX, mine.clone()));
