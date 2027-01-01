@@ -117,17 +117,25 @@ fn curves(line: &str, sheet: &Sheet) -> Vec<Curve> {
     out
 }
 
-pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     if !line.contains(['\'']) && !line.contains("@diff(") || line.contains(|c| LOGIC.contains(c)) || line.starts_with('@') && !line.starts_with("@diff(") || line.contains("{bar_") || defining(line, sheet) {
         return Ok(None);
     }
     let all = curves(line, sheet);
-    let line = &*constants_apart(line, sheet);
+    let line = &*all.iter().fold(constants_apart(line, sheet), |t, c| crate::textbook::motions::products(&t, &c.name));
     let Some(s) = Scan::new(line) else { return Ok(None) };
     let used: Vec<&Curve> = all.iter().filter(|c| moves(&s, &c.name)).collect();
     let Some(first) = used.first() else { return Ok(None) };
     if used.iter().any(|c| c.by != first.by) || first.by.chars().count() != 1 {
+        return Ok(None);
+    }
+    // H=p²/2m+V(q) の p・q の動き方を決める行か、自分の行の v' があれば、定数とは読まない（textbook/motions.rs）
+    let moved: Vec<String> = sheet.lines.iter().map(String::as_str).chain([line]).flat_map(|l| {
+        let slope = |n: &String| [format!("@diff({}) {n}", first.by), format!("@diff({},2) {n}", first.by), format!("{n}'"), format!("{{{n}}} '")].iter().any(|w| l.contains(w.as_str()));
+        crate::textbook::motions::moving(l, &first.by).into_iter().filter(slope).collect::<Vec<_>>()
+    }).filter(|n| !all.iter().any(|c| c.name == *n)).collect();
+    if used.iter().any(|c| !matches!(c.name.as_str(), "y" | "z") && Scan::new(&c.body).is_some_and(|b| b.names().iter().any(|n| moved.contains(n)))) {
         return Ok(None);
     }
     // 右辺の中の、ほかの行の式（g(x)=… など）は、定義のまま。引数を書かない関数の式 W=fg'-f'g も
@@ -187,13 +195,24 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let bodies: Vec<String> = told.iter().map(|c| c.body.clone()).collect();
     let mut broken: Option<String> = None;
     let mut open = false;
+    let mut rooted = false;
     for part in crate::views::set_of_sets::split(&text, |c| c == '∧') {
         let part = crate::views::set_of_sets::bare(part).to_string();
         let Some((l, r)) = part.split_once('=').filter(|(_, r)| !r.contains('=')) else { return Ok(None) };
         let found = with_definitions(sheet, || {
             let (t, a) = vanish::term_with(&format!("({l})-({r})"), sheet.params, &letters).ok()?;
             let guards: Vec<_> = bodies.iter().filter_map(|b| vanish::term_with(b, sheet.params, &letters).ok().map(|t| t.0)).collect();
-            Some(vanish::decide(&t, &a, &guards, sheet.params))
+            let found = vanish::decide(&t, &a, &guards, sheet.params);
+            // 根号の中の l/g のような文字は、正の数のつもりで書く（T=2π√(l/g) の dT/dl=π/√(lg)）
+            if matches!(found, Zero::Never(..)) && text.contains("sqrt(") {
+                let positive = letters.iter().filter(|n| **n != "x" && **n != "t").fold(a.clone(), |a, n| a.with(n, crate::exact::assume::Props::POSITIVE.closed()));
+                let t = crate::exact::assume::refine(&t, &positive);
+                if matches!(vanish::decide(&t, &positive, &guards, sheet.params), Zero::Always(_)) {
+                    rooted = true;
+                    return Some(Zero::Always(false));
+                }
+            }
+            Some(found)
         });
         match found {
             Some(Zero::Always(_)) => {}
@@ -210,6 +229,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
         None if open => return Ok(None),
         None => format!("成り立つ（真）。一覧の {shown} を入れると、値が決まるどの {} でも左右が等しくなります", letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、")),
     };
+    if rooted {
+        notes.push("根号の中の文字は、正の数と読みました".into());
+    }
     super::remember(told.iter().map(|c| c.name.clone()).collect());
     Ok(Some(answer(Answer { kind, latex: String::new() })))
 }

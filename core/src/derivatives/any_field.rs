@@ -329,7 +329,7 @@ fn deep(e: &Expr) -> bool {
 }
 
 /// $(\mathbf F\cdot\nabla)\mathbf G$ を `{along}(F,G)` に
-fn carried(text: &str) -> Option<String> {
+pub(super) fn carried(text: &str) -> Option<String> {
     let s = Scan::new(text)?;
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
@@ -398,7 +398,9 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
     let free = |n: &&String| !taken(sheet, n) && !sheet.params.contains_key(*n);
     let vector = |n: &str| n.starts_with("vec_") || turning && FIELDS.contains(&n);
     let mut vectors: Vec<String> = used.iter().filter(|n| vector(n)).filter(free).cloned().collect();
-    let mut scalars: Vec<String> = used.iter().filter(|n| SCALARS.contains(&n.as_str()) || !turning && matches!(n.as_str(), "F" | "G")).filter(free).cloned().collect();
+    // ∇χ・Δη のように、∇ のすぐ後ろに書いた文字も場（定数と読むと、∇χ=0 になる）
+    let under = |n: &String| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "grad" || o == "lap") && matches!(s.tok(k + 1), Some(Tok::Var(v)) if v == n)) && !AXES.contains(&n.as_str()) && !vector(n) && !matches!(n.as_str(), "r" | "t" | "theta" | "rho" | "a" | "b" | "c" | "k");
+    let mut scalars: Vec<String> = used.iter().filter(|n| SCALARS.contains(&n.as_str()) || under(n) || !turning && matches!(n.as_str(), "F" | "G")).filter(free).cloned().collect();
     // 決めた場が 1 つでもあれば、ほかの段で
     if used.iter().any(|n| (vector(n) || SCALARS.contains(&n.as_str())) && !vectors.contains(n) && !scalars.contains(n)) || vectors.is_empty() && scalars.is_empty() {
         return None;

@@ -720,7 +720,18 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let spaces = crate::homotopy::open(src, rows, params)?;
     let src = spaces.as_deref().unwrap_or(src);
     // ベクトルの微分方程式 r''=-r/|r|^3 と、その条件・解を使う行（vector_ode.rs）
-    let moving = crate::vector_ode::open(src, rows, params)?;
+    let moving = match crate::vector_ode::open(src, rows, params) {
+        Ok(m) => m,
+        // 決めていない文字の残る保存則など（textbook/motions.rs）
+        Err(e) => {
+            let Some(read) = crate::textbook::motions::instead(src, rows, params) else { return Err(e) };
+            for (row, (t, notes)) in rows.iter_mut().zip(read) {
+                crate::derivatives::told_ahead(&t, notes);
+                *row = t;
+            }
+            Default::default()
+        }
+    };
     let src = moving.src.as_deref().unwrap_or(src);
     // 太字・矢印のベクトル a の、細字で書いた成分 a_1（vector_parts.rs）
     let parted = crate::vector_parts::open(src, rows, params);

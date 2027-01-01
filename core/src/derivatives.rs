@@ -429,6 +429,21 @@ pub(crate) fn under_conditions(own: &str, others: &[&str], params: &crate::eval:
     any_function::conditional(own, &sheet)
 }
 
+/// $(\mathbf F\cdot\nabla)\mathbf G$ を `{along}(F,G)` に（無ければ None）
+pub(crate) fn carried_text(text: &str) -> Option<String> {
+    any_field::carried(text)
+}
+
+/// 先に読んだ行の注（[`ahead`]）
+pub(crate) fn told_ahead(row: &str, notes: Vec<String>) {
+    ahead::noted(row, notes);
+}
+
+/// 決めていない関数・場の公式を読む段の答え（[`any_function`]・[`any_field`]）
+pub(crate) fn general_laws(line: &str, sheet: &Sheet) -> Option<String> {
+    [any_function::read as fn(&str, &Sheet, &mut Vec<String>) -> Read, any_field::read].into_iter().find_map(|step| step(line, sheet, &mut Vec::new()).ok().flatten())
+}
+
 pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())

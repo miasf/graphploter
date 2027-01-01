@@ -39,6 +39,10 @@ fn upright(row: &str) -> String {
 /// 読んでよい主張の行なら、その決めていない文字
 fn claim(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
     let plain = ["@norm(", "@tr ", "@tr(", "@det ", "@det(", "@rank "].iter().fold(row.to_string(), |t, w| t.replace(w, "("));
+    // u_(xx)・∂ は偏微分（textbook/motions.rs）
+    if plain.contains("_(") || plain.contains('∂') {
+        return None;
+    }
     let words = ["gcd", "lcm", "mod("].iter().any(|w| plain.contains(w));
     if plain.contains(['@', '⦃', '⟦', '[', ';', '∈', '∉', '…', '\'', 'ʹ', '⇒', '⇔', '∨', '¬', '∪', '∩', '∅', '⊂', '⊆']) || !words && (plain.contains(',') || applied(&plain)) {
         return None;

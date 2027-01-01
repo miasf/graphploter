@@ -713,7 +713,7 @@ pub(super) fn unknowns(sheet: &mut Sheet, t: &str) -> Text {
     }
     if let Some((y, f)) = graph {
         let (x, g) = (f.args[0].clone(), f.here());
-        let Some((text, at)) = put(t, &y, &x, &f, &g) else { return Ok(None) };
+        let Some((text, at)) = put(&crate::textbook::motions::products(t, &y), &y, &x, &f, &g) else { return Ok(None) };
         if logic {
             let bound = [format!("@forall({x}"), format!("@exists({x}")].iter().any(|h| text.contains(h));
             sheet.note(format!("{0} は、一覧の {0} = {1} としました", crate::expand::screen_name(&y), show(&f.body)));
