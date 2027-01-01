@@ -1218,6 +1218,11 @@ impl Claims {
         Some(c.clone())
     }
 
+    /// 微分形式の行の名前か
+    pub(crate) fn is_form(&self, name: &str) -> bool {
+        self.get(name).is_some_and(|c| c.label.contains("微分形式"))
+    }
+
     /// 変数の名前 `X`・`X1`（X の 1 番）が、引き受けた名前か
     pub(crate) fn mentions(&self, var: &str) -> bool {
         // 分割の点 x_2（文書 28。文字 x は引き受けた名前ではなく、印 `x%node`）

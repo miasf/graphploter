@@ -174,6 +174,10 @@ pub(crate) fn settled(source: &str, params: &Params, read: Result<Plot, String>,
     }
     let kind = read.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
     let notes = crate::expand::notes().join(" ");
+    // 数か四元数か決まっていない文字は、複素数とも読まない
+    if kind.contains("四元数") {
+        return read;
+    }
     let before = if read.is_err() || kind.contains("のときだけ成り立つ") || ["決められません", "値では成り立つ", "複素数では成り立つ"].iter().any(|w| kind.contains(w)) {
         Before::Open
     } else if kind.contains("（偽）") {
@@ -394,12 +398,18 @@ fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Ve
         matches!(base, "z" | "w" | "zeta" | "omega")
     };
     let logs = inside(all, &call(&[Func::Ln]), params);
+    // Re s>1 の s は、ふだん実数の名前でも複素数
+    let direct: Vec<&String> = all.iter().flat_map(|a| [&a.l, &a.r]).filter_map(|e| match e {
+        Expr::Call(Func::Re | Func::Im | Func::Arg, x) => x.first().and_then(|x| if let Expr::Var(n) = x { Some(n) } else { None }),
+        _ => None,
+    }).collect();
     let complex = names.iter().any(|n| plane(n)) || !logs.is_empty() || !wrapped.is_empty() || !inside(all, &|x| matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, .. } if op == "res"), params).is_empty();
     names
         .iter()
         .map(|n| {
             let has = |v: &[String]| v.contains(n);
             let kind = match n.as_str() {
+                n if direct.iter().any(|d| *d == n) => Kind::Complex,
                 n if positive(n) && !plane(n) => Kind::Positive,
                 "n" | "m" | "k" | "j" | "l" | "N" => Kind::Whole,
                 "r" | "R" | "rho" | "varrho" => Kind::Positive,
@@ -525,6 +535,10 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
             }
         }
     }
+    // p=2i+3j は、ベクトルか四元数の書き方
+    if said_defs.iter().any(|(_, r)| !r.contains(['^', '@']) && crate::parser::parse(r).is_ok_and(|e| crate::parser::uses_i(&e) && (e.uses_var("j") || e.uses_var("k")))) {
+        return None;
+    }
     // 図を描く行 x=1 などの座標の値は、条件の行ではない
     if before == Before::Figure && !defs.is_empty() && defs.iter().any(|d| matches!(d.0.as_str(), "x" | "y") || d.1.uses_var("x") != d.1.uses_var("y") && matches!(d.1, Expr::Num(_))) {
         return None;
@@ -544,6 +558,10 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
         return None;
     }
     let every: Vec<Atom> = given.iter().chain(&claim).cloned().collect();
+    // ω = z dx∧dy は微分形式
+    if letters_of(&every, params).iter().any(|n| sheet.views.is_form(n)) {
+        return None;
+    }
     // $w=u+iv$ の u・v は実数
     let real: Vec<String> = defs.iter().filter(|d| crate::parser::uses_i(&d.1)).flat_map(|d| free(&d.1, params)).collect();
     let letters = kinds(&letters_of(&every, params), &every, &real, params);
@@ -621,7 +639,9 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     if before == Before::Figure && ask.given.is_empty() && !mixed && !matches!(found, Found::True(_) | Found::Broken(_)) {
         return None;
     }
-    Some(said(&ask, before, found)).map(|(k, t)| (k, t, reached))
+    // ふだん実数の名前を複素数と読んだら、そう書く
+    let told = ask.letters.iter().find(|l| l.kind == Kind::Complex && matches!(l.name.as_str(), "s" | "t")).map(|l| format!("（{} は複素数と読みました）", l.name)).unwrap_or_default();
+    Some(said(&ask, before, found)).map(|(k, t)| (k + &told, t, reached))
 }
 
 /// 条件から決まるかを聞いている文か: どの文字も、条件にあるか、両辺にある（$\lvert z\rvert=r$・$\lvert w-z\rvert=1$ の r・w は、値を決める文字）
