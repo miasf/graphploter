@@ -235,6 +235,8 @@ function compare(want, got) {
   want.rows.forEach((w, k) => {
     const g = got.rows[k]
     if (!g) return
+    // 隠した行は、表示するまで計算しない（名前を調べるときだけ計算するので、誤りが分かっているかは開き方で変わる。画面には出ない）
+    if (!w.visible && !g.visible && (w.stale || g.stale)) return
     const values = gap(answer(w), answer(g))
     const lines = w.defs === g.defs ? '' : ` ［渡した行が違う: ${JSON.stringify(w.defs)} → ${JSON.stringify(g.defs)}］`
     if (values.length) say('値', `行 ${k + 1} ${w.latex}${values.join('、')}${lines}`)

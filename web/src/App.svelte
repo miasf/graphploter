@@ -2320,6 +2320,7 @@
 
   /** 保存した状態（無ければ今の状態）で画面を始める */
   function openSaved(saved: SavedState | null) {
+    leftDeep = null
     if (saved) {
       // 読み込めない保存データ（別の版のものなど）で止まると、開き直しても同じ所で止まり続ける。最初の状態に戻して続ける
       const fresh = snapshot()
@@ -3489,6 +3490,9 @@
     const step = 10 ** Math.floor(Math.log10(w / 1000))
     return `Δ = (${deepTickText(Math.round(pt[0] / step) * step, step, f.k)}, ${deepTickText(Math.round(pt[1] / step) * step, step, f.k)})`
   }
+  /** 式が消えた・隠れたために出た深い拡大と、出た直後の画面。画面を動かさないうちに式が戻ったら（元に戻す・表示する）、中心の桁ごと戻す */
+  let leftDeep: { deep: DeepSaved; at: Rect } | null = null
+  const sameRect = (a: Rect, b: Rect) => Math.max(Math.abs(a.x0 - b.x0), Math.abs(a.x1 - b.x1), Math.abs(a.y0 - b.y0), Math.abs(a.y1 - b.y1)) <= 1e-3 * Math.abs(b.y1 - b.y0)
   /** 入れる 2D かどうかが変わった（式の表示・誤り・2D の切り替え・平面）: Viewer の拡大の限度を合わせ、入れなくなったら出る */
   function deepSync() {
     const cap = deepCapable()
@@ -3499,6 +3503,7 @@
       return
     }
     if (deepFrame && !cap) {
+      const left = deepSaved()
       const v = viewer?.flatView()
       const st = v ? deepStep(deepFrame, v, false, deepMove) : null
       if (st?.rebase) {
@@ -3509,7 +3514,14 @@
       // ふつうの座標の画面として、計算する範囲を作り直して全部の式を頼み直す
       const nv = viewer?.flatView()
       if (nv) onViewRect(nv, false, false)
+      leftDeep = left && nv ? { deep: left, at: nv } : null
       return
+    }
+    if (cap && !deepFrame && leftDeep) {
+      const { deep, at } = leftDeep
+      leftDeep = null
+      const now = viewer?.flatView()
+      if (now && sameRect(now, at)) return openDeep(deep)
     }
     viewer?.setDeep(cap, deepFrame ? deepFrame.k : null)
   }
