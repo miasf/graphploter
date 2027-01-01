@@ -126,6 +126,17 @@ for (const [rows, want, values] of [
   [[R`b>0`, R`\int_0^{\infty}e^{-ax}dx=\frac1a`], ''],
   // 写像 D の行があれば、D は「どの行列でも」の文字でない
   [[R`D:V\to V,\ p\mapsto p'`, R`D^{2}=O`, R`D^{3}=O`], ''],
+  // 情報量・重み・漸近の主張・面の数・漸化式（views/statementRows.ts）
+  [[R`X\perp Y`, R`H(X,Y)=H(X)+H(Y)`], '0'],
+  [[R`X\to Y\to Z`, R`I(X;Z)\le I(X;Y)`], '0'],
+  [[R`\sum_{i=1}^np_i=1`, R`\sum_{i=1}^nq_i=1`, R`\sum_{i=1}^np_i\log\frac{p_i}{q_i}\ge0`], '0,1'],
+  [[R`\sum_{i=1}^np_i=1`, R`\sum_{i=1}^nx_i^2\ge0`], ''],
+  [[R`\sum_{i=1}^n\lambda_i=1`, R`\lambda_i\ge0`, R`\left(\sum_{i=1}^n\lambda_ix_i\right)^2\le\sum_{i=1}^n\lambda_ix_i^2`], '0,1'],
+  [[R`a_{ij}=a_{ji}`, R`\sum_{i=1}^n\sum_{j=1}^na_{ij}=0`], '0'],
+  [[R`f(n)=O(g(n))`, R`g(n)=O(h(n))`, R`f(n)=O(h(n))`], '0,1'],
+  [[R`V-E+F=2`, R`3F\le2E`, R`E\le3V-6`], '0,1'],
+  [[R`V-E+F=2`, R`3F\le2E`, R`E\le3V-6`], '', ['E']],
+  [[R`T(n)=2T\left(\frac n2\right)+n`, R`T(1)=0`, R`T(8)=24`], '0,1'],
   // 使わない行・値の決まった名前
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],
   [[R`m=\frac{a+b}2`, R`2m=a+b`], '', ['m']],

@@ -550,7 +550,7 @@ pub(crate) fn taken(sheet: &Sheet, name: &str) -> bool {
 
 /// 行 `line` が、名前 `name` を決める行か。D=…・D(f,x)=…・D(f)(x)=…・D_(n)=…・D((a,b),(c,d))=…・D(f,a):⇔…。
 /// D_+f(0)=2 や D(x|x|)=… の D は、決めた名前ではない
-fn decides(line: &str, name: &str) -> bool {
+pub(crate) fn decides(line: &str, name: &str) -> bool {
     let Some(at) = line.find(['=', '⇔']).filter(|_| line.trim_start().starts_with(name) || line.trim_start().starts_with('{')) else { return false };
     let Some(s) = Scan::new(line[..at].trim_end().trim_end_matches(':')) else { return false };
     let head = match s.tok(1) {

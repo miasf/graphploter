@@ -16,7 +16,8 @@ const PLANE = /(?<![A-Za-z{_])(?:z|w)(?:_\d)?(?![A-Za-z_(]*[}])|\{(?:omega|zeta)
 /** 複素数の記号。i は、単語の中の字を除く */
 const SIGN = /conj\(|abs\(|(?<![A-Za-z{@])(?:Re|Im)[ (]|\{(?:Arg|Log)\}/
 const WORDS = /@\w+|\{\w+\}|\b(?:conj|abs|sqrt|sinh?|cosh?|tanh?|cot|sec|csc|arctan|arcsin|arccos|ln|log|exp|pi|gamma|theta|phi|Re|Im|mod)\b/g
-const imaginary = (s: string) => /i/.test(s.replace(WORDS, ' ').replace(/[∞∣]/g, ' '))
+// Σ_(i=1)^n の i は番号
+const imaginary = (s: string) => !/@(?:sum|prod)\(\s*i\s*,/.test(s) && /i/.test(s.replace(WORDS, ' ').replace(/[∞∣]/g, ' '))
 const GREEK = 'alpha|beta|gamma|delta|lambda|theta|varphi|phi|psi|mu|nu|rho|sigma|tau|omega|zeta|xi'
 
 /** 複素数の関係の行なら、出てくる文字。そうでなければ null */

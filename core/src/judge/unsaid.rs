@@ -389,6 +389,11 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         return Some(vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℕ")), note: format!("∀ が省かれていると読みました（どの自然数 {} でも）", list(&free.iter().collect::<Vec<_>>())), both, integers: true }]);
     }
 
+    // 二項係数・階乗の等式 $\binom n2=\frac{n(n-1)}2$ の番号は自然数
+    if equal && !order && !logic && source.contains("nCr(") && free.iter().all(|n| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "r" | "p" | "q")) {
+        return Some(vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℕ")), note: format!("∀ が省かれていると読みました（どの自然数 {} でも）", list(&free.iter().collect::<Vec<_>>())), both: false, integers: false }]);
+    }
+
     // 実数の不等式と同値
     if !(order || logic) {
         return None;
@@ -408,17 +413,33 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         return Some(vec![Full { text: format!("{}({source})", heads(&points, &|_| "ℝ")), note, both: logic, integers: false }]);
     }
     let names = list(&free.iter().collect::<Vec<_>>());
-    let claim = logic || stated(&source, &free);
-    // 根号のある $\frac{a+b}2\ge\sqrt{ab}$ の文字は正の数なので、負の数の反例は言わない
-    let signed = logic || claim && !["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w));
-    let mut out = vec![Full { text: format!("{}({source})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも）"), both: signed, integers: false }];
+    // $\varepsilon$ は正の数、$\lfloor\ \rfloor$ のある文の番号の文字は整数
+    let round = calls("floor") || calls("ceil");
+    let whole = |n: &str| round && matches!(n, "k" | "l" | "m" | "n");
+    let small = |n: &str| matches!(n, "varepsilon" | "epsilon");
+    let range = |n: &str| if small(n) { "(0,∞)" } else if whole(n) { "ℤ" } else { "ℝ" };
+    let what = [("正の数", free.iter().filter(|n| small(n)).collect::<Vec<_>>()), ("整数", free.iter().filter(|n| whole(n)).collect()), ("実数", free.iter().filter(|n| !small(n) && !whole(n)).collect())].into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("どの{k} {} でも", list(&v))).collect::<Vec<_>>().join("、");
+    // 2 つ以上の文字がどれも両辺にある不等式 $e^{\frac{a+b}2}\ge\frac{e^a+e^b}2$ は、範囲を描く式でなく公式の主張
+    let shared = || {
+        let at = s.find_outside(|t| matches!(t, Tok::Rel(_)))?;
+        let after = (at + 1..s.len_tokens()).find(|k| !matches!(s.tok(*k), Some(Tok::Rel(_))))?;
+        let all = |a: usize, b: usize| free.iter().all(|n| (a..b).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n)));
+        // 1 次式どうし $a+b<2a-b$ は、範囲の条件かもしれない
+        let curved = ["^", "sqrt(", "surd(", "ln", "log", "abs(", "exp", "sin", "cos", "/"].iter().any(|w| source.contains(w));
+        Some(order && !equal && free.len() >= 2 && curved && all(0, at) && all(after, s.len_tokens()))
+    };
+    let claim = logic || stated(&source, &free) || shared().unwrap_or(false);
+    // 根号・対数のある公式の反例は、正の数の中で探す（$a=-1,\ b=0$ は $\sqrt{ab}\le\frac{a+b}2$ の反例でない）
+    let rooted = ["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w));
+    let mut out = vec![Full { text: format!("{}({source})", heads(&free, &range)), note: format!("∀ が省かれていると読みました（{what}）"), both: if rooted { logic } else { claim }, integers: false }];
     // $\frac ab=\frac cd\Rightarrow\frac{a+c}{b+d}=\frac ab$ の分母は 0 でない
     if let Some(text) = divided(&source).filter(|_| logic) {
         out.push(Full { text: format!("{}({text})", heads(&free, &|_| "ℝ")), note: format!("∀ が省かれていると読みました（どの実数 {names} でも。分母が 0 になる値は除きます）"), both: true, integers: false });
     }
     // 根号・対数のある $\frac{a+b}2\ge\sqrt{ab}$・$\ln a\le a-1$ の文字は、正の数
-    if ["sqrt(", "surd(", "ln", "log"].iter().any(|w| source.contains(w)) {
-        out.push(Full { text: format!("{}({source})", heads(&free, &|_| "(0,∞)")), note: format!("文字は正の数と読みました（どの正の数 {names} でも）"), both: claim, integers: false });
+    if rooted {
+        let positive = Full { text: format!("{}({source})", heads(&free, &|_| "(0,∞)")), note: format!("文字は正の数と読みました（どの正の数 {names} でも）"), both: claim, integers: false };
+        out.insert(if logic { out.len() } else { 0 }, positive);
     }
     Some(out)
 }

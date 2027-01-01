@@ -11,7 +11,7 @@ const ARROWS: Record<string, string> = {
   '\\leftrightarrow': '\\Leftrightarrow', '\\longleftrightarrow': '\\Leftrightarrow',
 }
 /** 命題の文字に付く記号（これがあれば、名前は命題） */
-const JOINS = new Set(['\\land', '\\wedge', '\\lor', '\\vee', '\\lnot', '\\neg', '\\oplus', '\\top', '\\bot'])
+const JOINS = new Set(['\\land', '\\wedge', '\\lor', '\\vee', '\\lnot', '\\neg', '\\oplus', '\\uparrow', '\\downarrow', '\\barwedge', '\\veebar', '\\top', '\\bot'])
 const IMPLIES = new Set(['\\Rightarrow', '\\implies', '\\Longrightarrow', '\\Leftarrow', '\\impliedby', '\\iff', '\\Leftrightarrow', '\\Longleftrightarrow', '\\supset'])
 const SPACES = new Set(['\\,', '\\;', '\\:', '\\!', '\\ ', '\\quad', '\\left', '\\right'])
 const TOKEN = /\\(?:[A-Za-z]+|[^A-Za-z])|\s+|[\s\S]/g

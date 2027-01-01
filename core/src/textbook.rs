@@ -53,6 +53,20 @@
 //! | [`restrictions`] | 写像の制限 $g=f|_A$ を、定義域が A の矢印の写像に（文書 42 の ST3） |
 //! | [`index_sets`] | 2 重の添字・補集合や像の中の ⋃・⋂ を書き並べる。空の添字（文書 42 の ST2） |
 //! | [`chance`] | どの事象・どの確率変数でも成り立つ公式 $P(A\cup B)=\dots$・$V[aX+b]=a^2V[X]$ と、母数が文字の分布の平均・分散 |
+//! | [`information`] | エントロピー・相互情報量・KL ダイバージェンスの公式 $I(X;Y)=H(X)-H(X\mid Y)$・$D(P\|Q)\ge0$ |
+//! | [`recurrence_claims`] | 漸化式で決めた $T(n)=2T(\frac n2)+n$ の値・一般項・$T(n)=\Theta(n\log n)$ と、文字の残る $y_n=(1+h\lambda)^ny_0$ |
+//! | [`open_letters`] | 値の無い文字のある定義 $f(x)=px^3+qx^2+rx+s$ を使う等式 |
+//! | [`growth_laws`] | 漸近の記号の残り: $n^2=\Omega(n\log n)$・$\sum_{k=1}^nk=\Theta(n^2)$・$f=O(g),\ g=O(h)\Rightarrow f=O(h)$ |
+//! | [`bit_lengths`] | 桁の数 $\lfloor\log_2n\rfloor+1=\lceil\log_2(n+1)\rceil$ |
+//! | [`difference_errors`] | 差分・数値積分の公式の誤差 $\frac{f(x+h)-f(x-h)}{2h}=f'(x)+O(h^2)$ |
+//! | [`sum_inequalities`] | データと重みの、イェンセンの不等式・ギブスの不等式・項ごとの微分 |
+//! | [`written_graphs`] | グラフの次数の和 $\sum_{v\in V}\deg(v)=2\lvert E\rvert$ と、頂点・辺・面の数 |
+//! | [`boolean_laws`] | ブール代数の等式 $\overline{A\cdot B}=\overline A+\overline B$ |
+//! | [`matrix_norms`] | 決めていない行列のノルムと条件数 $\|AB\|\le\|A\|\|B\|$ |
+//! | [`extremum_laws`] | $\operatorname{argmin}_xf(x)=\operatorname{argmax}_x(-f(x))$ と、文字の残る 2 次式の最小を取る点 |
+//! | [`symmetric_terms`] | 条件 $a_{ij}=a_{ji}$ の行の下の、成分の和の等式 |
+//! | [`quadratic_gradients`] | 決めていない行列の 2 次式の勾配 $\nabla_x\|Ax-b\|^2=2A^{\mathsf T}(Ax-b)$ |
+//! | [`log_conditions`] | 条件の中の対数 $n\ge\log_2\frac{b-a}\varepsilon$ は累乗の条件・$\exists C\,\exists n_0\,\forall n\ge n_0\ f\le Cg$ は $f=O(g)$ |
 //! | [`claim_lists`] | 所属と包含をコンマで並べた $2\in A,\ 4\notin A$（「かつ」の文） |
 //! | [`index_bounds`] | 番号を動く上限・下限の等式 $\sup_{n\in\mathbb N}a_n=1$・$\sup_na_n=1$（集合の形に） |
 //! | [`contracted`] | 範囲を省いた縮約 $\max_kP_kQ_{kj}$・$\bigvee_k(R_{ik}\land S_{kj})$ と、番号 $j$ の残った行 |
@@ -165,6 +179,20 @@ pub(crate) mod any_integrals;
 pub(crate) mod any_sets;
 pub(crate) mod function_norms;
 mod operator_norms;
+pub(crate) mod information;
+pub(crate) mod open_letters;
+pub(crate) mod log_conditions;
+pub(crate) mod quadratic_gradients;
+pub(crate) mod symmetric_terms;
+pub(crate) mod extremum_laws;
+pub(crate) mod matrix_norms;
+pub(crate) mod boolean_laws;
+pub(crate) mod written_graphs;
+pub(crate) mod sum_inequalities;
+pub(crate) mod bit_lengths;
+pub(crate) mod growth_laws;
+pub(crate) mod difference_errors;
+pub(crate) mod recurrence_claims;
 mod iterated;
 mod kernels;
 pub(crate) use kernels::KERNEL;

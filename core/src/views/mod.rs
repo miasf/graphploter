@@ -857,6 +857,11 @@ pub type ClaimFn = fn(line: &str, known: &Known) -> Option<Claim>;
 pub(crate) type CallFn = fn(&mut Expander, &[Expr]) -> Result<Val, String>;
 /// 引き受けた名前の、式の中での値を作る関数。`None` なら、ふつうの文字のまま
 pub(crate) type ValueFn = fn(&mut Expander, &Claim, &Use) -> Result<Option<Val>, String>;
+/// `p log p` の命令の名前
+pub(crate) fn plogp_name() -> &'static str {
+    tensor_uses::entropy::PLOGP
+}
+
 /// 数だけの頼みに答える関数（2 つ目は頼みの引数の文）
 pub type AskFn = fn(&Row, &str) -> Result<Answer, String>;
 
