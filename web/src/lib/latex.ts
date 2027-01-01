@@ -41,6 +41,7 @@ import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, congruenceModulus, plainLatex, turningGroup } from './latexDecor.ts'
+import { bareRow, canonicalSpelling } from './latexSpelling.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 import { residueSums } from './residueRange.ts'
@@ -379,7 +380,7 @@ function greekCommands(toks: Token[]): Token[] {
 }
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(turningGroup(stirlingBraces(plainLatex(src))))))))))))))))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(sizedGroupings(boldCoordinates(bracedLetters(normalizeStyles(normalizeEllipsis(lsystemStrings(quotedTexts(outwardBrackets(parityConditions(greekCommands(letterProducts(rawTokenize(congruenceModulus(bracedModulus(turningGroup(stirlingBraces(canonicalSpelling(plainLatex(src)))))))))))))))))))))
   const plain = rangeScripts(fillUnitIntegrands(normalizeLeadingDifferentials(dividedDifferentials(fractionDifferentials(limitEvalNotations(indicatorValues(onesVectors(symbolNotations(outerIntegrals(iteratedTokens(toks)))))))))))
   return pathRegions(headedArguments(plain), { span: (t, k) => integrandSpan(t, k, 1), name: regionNameOf, spaces: SPACES, split: splitTop })
 }
@@ -777,6 +778,7 @@ function boldCoordinates(toks: Token[]): Token[] {
       if (k >= toks.length) return toks
     } else if (toks[k] !== ',') break
     k += 1
+    while (SPACES.has(toks[k])) k += 1
   }
   let letter = ''
   let n = 0
@@ -12593,24 +12595,28 @@ function boundaryView(
   }
 }
 
+/** 行の全体の書き方を 1 つの形に（latexSpelling.ts）: 囲みの $…$・文の終わりの「.」・\\leqslant・全角の字など */
+const oneSpelling = (source: string) => bareRow(canonicalSpelling(plainLatex(source)))
+
 /** LaTeX を計算エンジン用の式の文字列に変換する。変換できなければ LatexError を投げる */
-export function latexToText(latex: string): string {
-  const hit = textCache.get(latex)
+export function latexToText(source: string): string {
+  const hit = textCache.get(source)
   if (hit !== undefined) {
     if (hit instanceof LatexError) throw hit
     return hit
   }
   if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
+    const latex = oneSpelling(source)
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(latex)))))))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
-    textCache.set(latex, text)
+    textCache.set(source, text)
     return text
   } catch (e) {
-    if (e instanceof LatexError) textCache.set(latex, e)
+    if (e instanceof LatexError) textCache.set(source, e)
     throw e
   }
 }
@@ -12842,21 +12848,22 @@ function forgetTexts() {
  *   保存した行の定義と見分ける）
  * - 集合どうしの等式 \{0\}=[0,0] の 1 要素の波括弧も集合（[`setEqualityRow`]。文書 26 の SN12）
  */
-export function latexToSetText(latex: string): string {
-  const known = setTextCache.get(latex)
+export function latexToSetText(source: string): string {
+  const known = setTextCache.get(source)
   if (known instanceof LatexError) throw known
   if (known !== undefined) return known
   if (setTextCache.size > KEEP_TEXTS) setTextCache.clear()
   bracesAreSets = true
   try {
+    const latex = oneSpelling(source)
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(latex)))))))
     const row = riemannSphere(planar)
     const text = singleSet(sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark)))
-    setTextCache.set(latex, text)
+    setTextCache.set(source, text)
     return text
   } catch (e) {
-    if (e instanceof LatexError) setTextCache.set(latex, e)
+    if (e instanceof LatexError) setTextCache.set(source, e)
     throw e
   } finally {
     bracesAreSets = false
