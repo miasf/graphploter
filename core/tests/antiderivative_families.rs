@@ -348,7 +348,10 @@ fn reciprocal_trigonometric_functions() {
 fn formulas_for_any_functions() {
     holds("@int(x)(F'(x)) =F(x)+C");
     fails("@int(x)(F'(x)) =2F(x)+C");
-    fails("@int(x)(f(x)) =F(x)+C");
+    // 大文字の F は f の原始関数と読む（src/second_reading.rs。注に書く）。F を決めた行・係数の違う式は、そのまま
+    holds("@int(x)(f(x)) =F(x)+C");
+    fails("@int(x)(f(x)) =2F(x)+C");
+    fails("F(x)=x^(2) ; f(x)=x ; @int(x)(f(x)) =F(x)+C");
     // 部分積分・置換積分・対数微分
     holds("@int(x)(f'(x)g(x)) =f(x)g(x)- @int(x)(f(x)g'(x))");
     fails("@int(x)(f'(x)g(x)) =f(x)g(x)+ @int(x)(f(x)g'(x))");

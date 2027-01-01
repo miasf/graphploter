@@ -868,6 +868,13 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
         crate::expand::add_note("折れ目の左右で導関数が違うので、その点では微分できません");
         return Some((Answer::Known(false, vec![at]), reached()));
     }
+    // 和・階乗のある番号の不等式（ladder.rs）
+    if ladder::first(f) {
+        if let Some((a, why)) = crate::expand::isolated(|| ladder::decide(f, params)) {
+            crate::expand::add_note(why);
+            return Some((a, reached()));
+        }
+    }
     // 同次の不等式 0 < a < b ⇒ … は、b = at の 1 変数の文で（same_degree.rs）
     if let Some(a) = crate::expand::isolated(|| same_degree::decide(f, params)) {
         crate::expand::add_note("どの辺も同次なので、b/a だけの不等式にして確かめました");

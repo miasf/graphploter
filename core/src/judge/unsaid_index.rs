@@ -167,6 +167,11 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     if all.iter().any(called) {
         return None;
     }
+    // 決まっていない列 S_n のある行は、列の案内のまま
+    let listed = |k: usize| matches!(whole.tok(k), Some(Tok::Var(v)) if whole.tok(k + 1) == Some(&Tok::Sub) && crate::expand::seq_def(v).is_none() && !crate::expand::is_defined(v));
+    if (0..whole.len_tokens()).any(listed) {
+        return None;
+    }
     let (claims, limits): (Vec<&str>, Vec<&str>) = match parts.as_slice() {
         // 後ろの条件: 文字と数だけの範囲
         [first, rest @ ..] if !rest.is_empty() && split(source, |c| c == ',').len() > 1 && !source.contains('∧') && rest.iter().all(|r| !rich(&r.replace("abs(", "("))) => (vec![*first], rest.to_vec()),
