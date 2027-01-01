@@ -53,6 +53,29 @@ pub(crate) fn timed<T>(_: &str, _: impl Fn() -> String, f: impl FnOnce() -> T) -
 thread_local! {
     /// 軽い調べ方か（囲みの不等式を絞り、整数は端だけを試す）
     static QUICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 軽い調べ方かどうかで、する計算が変わる所を通ったか（[`asking`]）
+    static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f` の答えと、その計算が、軽い調べ方かどうかで変わるものだったか
+pub(crate) fn asking<T>(f: impl FnOnce() -> T) -> (T, bool) {
+    let before = ASKED.replace(false);
+    let out = f();
+    let asked = ASKED.get();
+    ASKED.set(before || asked);
+    (out, asked)
+}
+
+/// 強めた条件と弱めた条件が同じになる文か: 決められない条件・値の定義されない所・囲んだ値が無く、動く文字はどれも実数
+pub(crate) fn even(f: &F) -> bool {
+    match f {
+        F::True | F::False => true,
+        F::Unknown => false,
+        F::Lit { dom, .. } => *dom == Cond::True,
+        F::And(v) | F::Or(v) => v.iter().all(even),
+        F::Q { kind, aux, body, .. } => *kind == Kind::Real && aux.is_empty() && even(body),
+        F::Unique { one, all, .. } => even(one) && even(all),
+    }
 }
 
 /// 軽い調べ方（`on`）か、全部の不等式を使う調べ方で計算する
@@ -64,6 +87,7 @@ pub(crate) fn quickly<T>(on: bool, f: impl FnOnce() -> T) -> T {
 }
 
 fn quick() -> bool {
+    ASKED.set(true);
     QUICK.with(|q| q.get())
 }
 

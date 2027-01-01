@@ -38,6 +38,29 @@ pub use notation::{MEASURE, NODE, PARTITION};
 /// 行にそのまま書いたリストは None（`([1,2],[1,2])` は 4 点、`(L,L)` は 2 点）
 pub type Origin = Option<std::sync::Arc<str>>;
 
+/// [`Expr::collect_vars`] の集め先。名前が多くなったら、もうある名前かを表で見る
+struct Gathered<'a> {
+    list: &'a mut Vec<String>,
+    seen: std::collections::HashSet<String>,
+}
+
+impl Gathered<'_> {
+    fn add(&mut self, v: &String) {
+        const FEW: usize = 16;
+        if self.list.len() > FEW {
+            if self.seen.is_empty() {
+                self.seen = self.list.iter().cloned().collect();
+            }
+            if !self.seen.contains(v) {
+                self.seen.insert(v.clone());
+                self.list.push(v.clone());
+            }
+        } else if !self.list.contains(v) {
+            self.list.push(v.clone());
+        }
+    }
+}
+
 /// 構文木のノード
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -94,28 +117,30 @@ impl Expr {
 
     /// 式の中で使われている変数名を集める（重複なし、出てきた順）
     pub fn collect_vars(&self, out: &mut Vec<String>) {
+        self.gather(&mut Gathered { list: out, seen: Default::default() });
+    }
+
+    fn gather(&self, out: &mut Gathered) {
         match self {
             Expr::Var(v) => {
-                if !out.contains(v) {
-                    out.push(v.clone());
-                }
+                out.add(v);
             }
             Expr::Num(_) | Expr::Const(_) | Expr::Text(_) => {}
-            Expr::Neg(a) => a.collect_vars(out),
+            Expr::Neg(a) => a.gather(out),
             Expr::Bin(_, a, b) => {
-                a.collect_vars(out);
-                b.collect_vars(out);
+                a.gather(out);
+                b.gather(out);
             }
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args, ..) => {
-                args.iter().for_each(|a| a.collect_vars(out))
+                args.iter().for_each(|a| a.gather(out))
             }
             // 入れ子の … の書き直し（文書 19 の EL3）の穴 #T と周期の番号 #j は、この節が束縛する
             Expr::Op { op, args } if op == crate::nest::OP => {
                 let mut inner = Vec::new();
                 args.iter().for_each(|a| a.collect_vars(&mut inner));
                 for v in inner {
-                    if v != crate::nest::HOLE && v != crate::nest::INDEX && !out.contains(&v) {
-                        out.push(v);
+                    if v != crate::nest::HOLE && v != crate::nest::INDEX {
+                        out.add(&v);
                     }
                 }
             }
@@ -125,11 +150,7 @@ impl Expr {
                 args[0].collect_vars(&mut inner);
                 inner.retain(|v| !at_point::bound_letters(args).any(|l| l == v));
                 args[1..].iter().skip(1).step_by(2).for_each(|p| p.collect_vars(&mut inner));
-                inner.into_iter().for_each(|v| {
-                    if !out.contains(&v) {
-                        out.push(v);
-                    }
-                });
+                inner.iter().for_each(|v| out.add(v));
             }
             // 集合の上の Σ・Π の点ごとの節（BF17）の添字の内部の名前は、この節が束縛する
             Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
@@ -137,8 +158,8 @@ impl Expr {
                 let mut inner = Vec::new();
                 args.iter().for_each(|a| a.collect_vars(&mut inner));
                 for v in inner {
-                    if !locals.contains(&v.as_str()) && !out.contains(&v) {
-                        out.push(v);
+                    if !locals.contains(&v.as_str()) {
+                        out.add(&v);
                     }
                 }
             }
@@ -146,30 +167,30 @@ impl Expr {
             Expr::Op { op, args } if (op == SUBSET_SUM || op == SUBSET_PRODUCT) && matches!(args.first(), Some(Expr::Var(_))) => {
                 let mut inner = Vec::new();
                 args[1..].iter().for_each(|a| a.collect_vars(&mut inner));
-                inner.into_iter().filter(|v| args[0] != Expr::Var(v.clone())).for_each(|v| {
-                    if !out.contains(&v) {
-                        out.push(v);
-                    }
-                });
+                inner.into_iter().filter(|v| args[0] != Expr::Var(v.clone())).for_each(|v| out.add(&v));
             }
-            Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().for_each(|a| a.collect_vars(out)),
-            Expr::Matrix { items, .. } => items.iter().for_each(|a| a.collect_vars(out)),
-            Expr::Index { index, .. } => index.collect_vars(out),
+            Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().for_each(|a| a.gather(out)),
+            Expr::Matrix { items, .. } => items.iter().for_each(|a| a.gather(out)),
+            Expr::Index { index, .. } => index.gather(out),
             // x' は x の導関数で、x そのものではないので、変数として数えない
             Expr::Prime { .. } => {}
-            Expr::Cond(f) => f.collect_vars(out),
+            Expr::Cond(f) => {
+                let mut inner = Vec::new();
+                f.collect_vars(&mut inner);
+                inner.iter().for_each(|v| out.add(v));
+            }
             Expr::Binder { op, args, body, .. } if !binds(op) => {
-                args.iter().for_each(|a| a.collect_vars(out));
-                body.collect_vars(out);
+                args.iter().for_each(|a| a.gather(out));
+                body.gather(out);
             }
             Expr::Binder { var, args, body, .. } => {
-                args.iter().for_each(|a| a.collect_vars(out));
+                args.iter().for_each(|a| a.gather(out));
                 // 束縛する変数は、中身の中では外の同じ名前を隠す（外へは出さない）
                 let mut inner = Vec::new();
                 body.collect_vars(&mut inner);
                 for v in inner {
-                    if v != *var && !out.contains(&v) {
-                        out.push(v);
+                    if v != *var {
+                        out.add(&v);
                     }
                 }
             }
@@ -6048,6 +6069,18 @@ mod tests {
         assert_eq!(vs, vec!["n".to_string(), "t".to_string()]);
         // × は今までどおり（展開の段で掛け算に戻す）。· は掛け算
         assert_eq!(parse("x·y").unwrap(), Expr::Bin(BinOp::Mul, var("x"), var("y")));
+    }
+
+    /// 名前が多くても、重なりなし・出てきた順。中で束縛した名前は出さない
+    #[test]
+    fn many_names_keep_their_order() {
+        let names: Vec<String> = (1..=60).map(|k| format!("v{}", k * 7 % 61)).collect();
+        let sum = names.iter().chain(names.iter().rev()).fold(Expr::Num(0.0), |e, n| Expr::Bin(BinOp::Add, Box::new(e), Box::new(Expr::Var(n.clone()))));
+        let whole = Expr::Bin(BinOp::Mul, Box::new(sum), Box::new(parse("@sum(k,1,9) k q").unwrap()));
+        let mut got = vec!["v5".to_string()];
+        whole.collect_vars(&mut got);
+        let want: Vec<String> = std::iter::once("v5".to_string()).chain(names.into_iter().filter(|n| n != "v5")).chain(["q".to_string()]).collect();
+        assert_eq!(got, want);
     }
 
     #[test]

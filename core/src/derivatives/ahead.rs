@@ -241,7 +241,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             super::alone::collect(&given, &Sheet::new(params, &lines, std::slice::from_ref(&given)), &[("FIRST", FIRST), ("BEFORE", BEFORE), ("CLAIMS", claims(&given)), ("STEPS", STEPS), ("LATER", LATER)]);
             continue;
         }
-        let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
+        let sheet = held.take().unwrap_or_else(|| Sheet::new(params, &lines, std::slice::from_ref(&rows[k])));
         super::alone::collect(&row, &sheet, &[("BEFORE", BEFORE), ("CLAIMS", claims(&row)), ("STEPS", STEPS), ("LATER", LATER)]);
         // 「決められません」は控えにして、後の段に続きを聞く
         let mut spare: Option<(String, Vec<String>, Vec<String>)> = None;

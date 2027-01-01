@@ -324,6 +324,8 @@ pub(crate) struct Builder {
     units: Vec<(Vec<u32>, Int)>,
     /// 長さ（`identities` なら、開ける関数）を 1 つでも読んだか
     found: bool,
+    /// 読み方（ふつう・長さ・恒等式）で木の変わるもの（開ける関数・平方和の根・べき根の値）を 1 つでも読んだか
+    special: bool,
     /// 読んだ「意味を持つ所」の外にも、値のある点があるかもしれないか（$(-2)^x$ は $x=2$ なら 4）
     partial: bool,
     /// 分数で計算した漸化式の項（計算できなければ None）と、近くの数とだけ分かっている項（下の端・上の端・変数）。[`terms`]
@@ -335,7 +337,7 @@ pub(crate) struct Builder {
 
 impl Builder {
     pub fn new(params: &Params) -> Builder {
-        Builder { scope: Vec::new(), grids: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, partial: false, terms: Default::default(), soft: Default::default(), folded: Default::default() }
+        Builder { scope: Vec::new(), grids: Vec::new(), live: Vec::new(), params: params.clone(), dom: Vec::new(), used: Vec::new(), norms: false, identities: false, units: Vec::new(), found: false, special: false, partial: false, terms: Default::default(), soft: Default::default(), folded: Default::default() }
     }
 
     /// 三角関数・指数関数を、加法定理などで開いて読む。`units` は、1 回読んだときの角の分母（[`Builder::angles`]）
@@ -363,6 +365,11 @@ impl Builder {
     }
 
     /// その読み方（長さ・恒等式）が要る式を 1 つでも読んだか
+    /// どの読み方でも同じ木になるか
+    pub fn alike(&self) -> bool {
+        !self.special
+    }
+
     pub fn found(&self) -> bool {
         self.found
     }
@@ -1666,6 +1673,7 @@ impl Builder {
         if f == Func::Piece {
             return self.pieces(args);
         }
+        self.special |= identities::opens(f) || f == Func::Sqrt && args.first().is_some_and(|a| squares(a).is_some());
         if let (true, [arg]) = (self.identities, args) {
             if let Some(v) = self.opened(f, arg)? {
                 return Ok(v);
@@ -1888,6 +1896,7 @@ impl Builder {
 
     /// 関数の値を表す変数（同じ引数なら同じ変数）
     fn aux(&mut self, fun: Fun, args: Vec<Fr>) -> R<Fr> {
+        self.special |= matches!(fun, Fun::Root(_));
         if let Some(a) = self.live.iter().find(|a| a.fun == fun && a.args == args) {
             return Ok(Fr::var(a.var));
         }

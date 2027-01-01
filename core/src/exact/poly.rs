@@ -164,11 +164,13 @@ pub fn gcd(a: &Poly, b: &Poly) -> Poly {
             }
         }
     }
-    let (mut x, mut y) = (a.clone(), b.clone());
+    // 途中の余りは、整数の互いに素な係数にそろえる（分数のままだと、1 回ごとに桁が何倍にもなる。終わりはモニックなので、答えは同じ）
+    let small = |p: Poly| if p.is_zero() { p } else { p.primitive().1 };
+    let (mut x, mut y) = (small(a.clone()), small(b.clone()));
     while !y.is_zero() {
         let r = x.divrem(&y).1;
         x = y;
-        y = r;
+        y = small(r);
     }
     x.monic()
 }
@@ -419,4 +421,24 @@ pub fn to_rational(t: &Term, x: &str) -> Option<(Poly, Poly)> {
 /// 多項式を Term に
 pub fn from_poly(p: &Poly, x: &str) -> Term {
     add(p.0.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(k, c)| mul(vec![Term::Num(c.clone()), pow(Term::Sym(x.into()), Term::int(k as i64))])).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 最大公約数は、係数の分母・大きさによらずモニックな 1 つ
+    #[test]
+    fn the_greatest_common_divisor_is_monic() {
+        let p = |c: &[i64]| Poly::new(c.iter().map(|k| ri(*k)).collect());
+        // g = x² − 3x + 5 を、互いに素な 2 つに掛ける
+        let g = p(&[5, -3, 1]);
+        let (a, b) = (p(&[1, 0, 7, 12, 3]).mul(&g), p(&[-2, 9, 0, 5]).mul(&g));
+        let small = Rat::ONE / ri(360_360);
+        assert_eq!(gcd(&a, &b), g);
+        assert_eq!(gcd(&a.scale(&small), &b.scale(&-ri(77))), g);
+        assert_eq!(gcd(&a, &Poly::zero()), a.monic());
+        assert_eq!(gcd(&Poly::zero(), &b), b.monic());
+        assert_eq!(gcd(&p(&[1, 1]), &p(&[1, 2])), Poly::constant(Rat::ONE));
+    }
 }

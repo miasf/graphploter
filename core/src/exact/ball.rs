@@ -419,7 +419,7 @@ fn real_lipschitz1(z: &Ball, f: impl Fn(&F) -> F) -> Result<Ball, Undecided> {
 /// $\sin x$・$\cos x$ の値。同じ式の中の同じ角（導関数の $\cos^2x\sin x+\dots$ など）は、直前の何個かの値から選ぶ
 /// （高い精度の三角関数は、掛け算の何百倍もかかる）
 fn turned(sine: bool, x: &F) -> F {
-    const KEPT: usize = 16;
+    const KEPT: usize = 64;
     thread_local! {
         static LAST: RefCell<Vec<(bool, usize, F, F)>> = const { RefCell::new(Vec::new()) };
     }
@@ -579,7 +579,7 @@ fn pow_general(b: &Term, e: &Term, p: usize) -> Result<Ball, Undecided> {
 /// 有理数の対数（覚えた値は、式と精度だけで決まる）
 fn ln_of_number(q: &Rat, p: usize) -> Result<Ball, Undecided> {
     /// 覚えておく数
-    const KEPT: usize = 16;
+    const KEPT: usize = 64;
     thread_local! {
         static LOGS: RefCell<Vec<(Rat, usize, Ball)>> = const { RefCell::new(Vec::new()) };
     }
@@ -867,6 +867,9 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
         _ => Err(Undecided::Domain(format!("関数 {f:?} の高い精度の値はまだ計算できません"))),
     }
 }
+
+/// [`value`] に 4060 ビットを頼んだときの、終わりの作業の精度
+pub(crate) const FINEST: usize = (4060 + 32) * 2;
 
 /// 相対の精度が `bits` ビットに届くまで、作業の精度を 2 倍にして計算する（最大 4096 ビット）
 pub fn value(t: &Term, bits: usize) -> Result<Ball, Undecided> {

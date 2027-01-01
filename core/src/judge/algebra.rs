@@ -187,6 +187,32 @@ thread_local! {
     static USED: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
     /// [`within`] 1 回の上限（[`capped`]）
     static CAP: std::cell::Cell<i64> = const { std::cell::Cell::new(i64::MAX) };
+    /// [`within`] のどれかが、仕事の量の上限を超えたか（[`watched`]）
+    static OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 計算に使った仕事の量（この判定のものと、厳密値の道のもの）
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Cost {
+    work: i64,
+    exact: u64,
+}
+
+impl Cost {
+    /// 同じ計算をもう一度する代わりに、仕事の量だけを数える（調べきれるかどうかが変わらないように）
+    pub(crate) fn again(self) {
+        note(self.work);
+        crate::exact::spend(self.exact);
+    }
+}
+
+/// `f` の答えと、使った仕事の量と、途中で上限を超えたか（超えていなければ、もっと大きい上限でも同じ答えになる）
+pub(crate) fn watched<T>(f: impl FnOnce() -> T) -> (T, Cost, bool) {
+    let before = (used(), crate::exact::spent(), OVER.replace(false));
+    let out = f();
+    let over = OVER.get();
+    OVER.set(before.2 || over);
+    (out, Cost { work: used() - before.0, exact: crate::exact::spent().saturating_sub(before.1) }, over)
 }
 
 /// 仕事の量の上限を決めて `f` を計算する。超えたら [`Stop::Big`]
@@ -195,6 +221,9 @@ pub(crate) fn within<T>(work: i64, f: impl FnOnce() -> Result<T, Stop>) -> Resul
     let before = LEFT.with(|l| l.replace(work));
     let out = f();
     let used = work - LEFT.with(|l| l.get());
+    if used > work {
+        OVER.set(true);
+    }
     LEFT.with(|l| l.set(before.saturating_sub(used)));
     out
 }
@@ -452,7 +481,7 @@ impl Cond {
             }
             let mut sum = MPoly::zero(p.n);
             for (k, c) in coefficients(p, x).into_iter().enumerate() {
-                sum = sum.add(&c.scale(&power(v, k)))?;
+                sum.plus(&c.scale(&power(v, k)))?;
             }
             Ok(atom(sum, s))
         })
@@ -520,8 +549,8 @@ impl Root {
         for (k, c) in g.iter().enumerate() {
             if !c.is_zero() {
                 let w = c.mul(&powers[d - k])?;
-                x = x.add(&a.mul(&w)?)?;
-                y = y.add(&b.mul(&w)?)?;
+                x.plus(&a.mul(&w)?)?;
+                y.plus(&b.mul(&w)?)?;
             }
             if k < d {
                 let (na, nb) = (a.mul(&self.p)?.add(&b.mul(&self.q)?.mul(&self.r)?)?, a.mul(&self.q)?.add(&b.mul(&self.p)?)?);
@@ -993,23 +1022,9 @@ pub(crate) fn product(f: &[MPoly], s: Sign) -> R<Cond> {
 
 /// 割り切れるときの商（辞書式の順の先頭の項で割っていく）
 pub(crate) fn divide(p: &MPoly, q: &MPoly) -> R<Option<MPoly>> {
-    let Some((qe, qc)) = q.t.iter().next_back() else { return Ok(None) };
-    let mut rest = p.clone();
-    let mut out = MPoly::zero(p.n);
-    while let Some((e, c)) = rest.t.iter().next_back() {
-        if e.iter().zip(qe).any(|(a, b)| a < b) {
-            return Ok(None);
-        }
-        // 上限を決めた試し（[`capped`]）では、割り算の 1 歩ずつも数える（項の多い式では、原子を作らずに長くかかる）
-        if cap() != i64::MAX {
-            charge(((rest.t.len() + out.t.len() + q.t.len()) / 8) as u64)?;
-        }
-        let mut t = MPoly::zero(p.n);
-        t.t.insert(e.iter().zip(qe).map(|(a, b)| a - b).collect(), c.clone() / qc);
-        out = out.add(&t)?;
-        rest = rest.sub(&t.mul(q)?)?;
-    }
-    Ok(Some(out))
+    // 上限を決めた試し（[`capped`]）では、割り算の 1 歩ずつも数える（項の多い式では、原子を作らずに長くかかる）
+    let capped = cap() != i64::MAX;
+    p.divided(q, &mut |terms| if capped { charge((terms / 8) as u64) } else { Ok(()) })
 }
 
 /// 1 変数の多項式に

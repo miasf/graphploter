@@ -1298,6 +1298,10 @@ pub(crate) fn sure_sign(diff: &crate::exact::term::Term) -> Option<(i32, Option<
     if let Some(s) = written_sign(&diff) {
         return Some((s, None));
     }
+    // 差がちょうど 0 の式（恒等式に点を入れたもの）は、下の並びをどこまで進んでも 0 を含む。いちばん高い精度で先に確かめ、途中の精度を省く
+    if [96, 768, crate::exact::ball::FINEST].iter().all(|&p| crate::exact::ball::eval(&diff, p).is_ok_and(|d| d.contains_zero())) {
+        return None;
+    }
     let d = [64, 512, 2048, 4060].iter().find_map(|&bits| crate::exact::ball::value(&diff, bits).ok().filter(|d| !d.contains_zero()))?;
     d.is_real().then(|| (if d.re.sign() == dashu::base::Sign::Positive { 1 } else { -1 }, Some(d.to_f64().0)))
 }

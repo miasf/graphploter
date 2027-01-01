@@ -1107,6 +1107,10 @@ fn whole_points(cond: &Formula, vars: &[String]) -> Option<Whole> {
         if near.len() > MOST || late {
             return Some(Whole::Unknown);
         }
+        // 範囲の空の箱（3y = 1 の y ∈ ℕ は 1 ≤ y ≤ 0）に点は無い。分けても空のままなので、時間切れまで終わらなかった
+        if b.iter().any(|(l, h)| l > h) {
+            continue;
+        }
         if !may(&b.iter().map(|(l, h)| Interval::new(*l, *h)).collect::<Vec<_>>()) {
             continue;
         }
