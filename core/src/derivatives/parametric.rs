@@ -63,6 +63,10 @@ fn opened(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> 
         return None;
     }
     out += &s.chars(from, s.len());
+    // 微分していない x・y の残る行 y''=-ω²y は、関数の式を入れて確かめる道で
+    if Scan::new(&out)?.names().iter().any(|n| used.contains(n)) {
+        return None;
+    }
     used.sort();
     notes.push(format!("{} は、上の行の t の式です", used.join("・")));
     Some(out)

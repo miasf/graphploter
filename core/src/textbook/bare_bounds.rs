@@ -5,6 +5,7 @@
 //! | $\sup_nn<\infty$・$\inf_n\frac1n=0$（$n$ の範囲が無く、決めた数列も無い） | $n\in\mathbb N$ |
 //! | $a_n\to\sqrt2$（$a_n$ は漸化式の行で決まる） | $\lim_{n\to\infty}a_n=\sqrt2$（不動点の道で決まる） |
 //! | $\int_a^bf(x)\,dx=\int_\alpha^\beta\dots\ (a=g(\alpha),\ b=g(\beta))$ | 後ろに決めた文字を、式に入れる |
+//! | $f_n(x)=\frac xn$ の下の $\sup_{x\in[0,1]}\lvert f_n(x)\rvert=\frac1n$ | どの番号 $n$ でも |
 //! | $\sup_na_n<\infty$ | 上に有界 $\exists M\,\forall n\ a_n\le M$ |
 //! | $1+\frac1{2^2}+\cdots+\frac1{n^2}$ | $\sum_{k=1}^n\frac1{k^2}$（前の項が、最後の項に 1・2 を入れた値と同じとき） |
 
@@ -14,7 +15,7 @@ use crate::views::set_of_sets::{matching, outside, split};
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let mut t = line.trim().to_string();
     let mut changed = false;
-    for step in [listed, whole, bounded, arrow, placed] {
+    for step in [listed, whole, bounded, arrow, placed, termwise] {
         if let Some(new) = step(&t, sheet, notes) {
             t = new;
             changed = true;
@@ -101,6 +102,23 @@ fn whole(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         notes.push("番号は自然数の全体を動くと読みました".into());
         out
     })
+}
+
+/// 関数の列の行 $f_n(x)=\frac xn$ の下の、番号を 1 つ止めた文 $\sup_{x\in[0,1]}\lvert f_n(x)\rvert=\frac1n$ は、式を入れて、どの番号でも
+fn termwise(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let ranged = ["@max(x", "@min(x", "@sup(x", "@inf(x"].iter().any(|w| t.contains(w));
+    if !ranged || ["@lim", "@forall", "@exists", "@sum", "⇒", "⇔", "@choice"].iter().any(|w| t.contains(w)) || sheet.params.contains_key("n") || outside(t, |c| "=<>≤≥".contains(c)).is_empty() {
+        return None;
+    }
+    let name = t.find("_(n)(x)").and_then(|k| t[..k].chars().next_back()).filter(char::is_ascii_lowercase)?;
+    let head = format!("{name}_(n)(x)");
+    let mut found = sheet.lines.iter().filter(|l| l.trim() != t).filter_map(|l| l.trim().strip_prefix(head.as_str())?.trim_start().strip_prefix('='));
+    let (body, None) = (found.next()?.trim(), found.next()) else { return None };
+    if body.contains([';', ',', '=', '<', '>']) || body.contains("_(") {
+        return None;
+    }
+    notes.push("どの自然数 n でもと読みました".into());
+    Some(format!("@forall(n∈ℕ) {}", t.replace(&head, &format!("({body})"))))
 }
 
 /// 漸化式の数列の `@tends((a_(n)),(c))`

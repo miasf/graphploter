@@ -97,6 +97,7 @@ mod instances;
 mod signs;
 mod unique;
 mod ladder;
+mod same_degree;
 mod unsaid_index;
 pub(crate) mod unsaid;
 mod values;
@@ -866,6 +867,11 @@ fn decided(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
     if let Some(at) = crate::expand::isolated(|| kinks::broken(f, params)) {
         crate::expand::add_note("折れ目の左右で導関数が違うので、その点では微分できません");
         return Some((Answer::Known(false, vec![at]), reached()));
+    }
+    // 同次の不等式 0 < a < b ⇒ … は、b = at の 1 変数の文で（same_degree.rs）
+    if let Some(a) = crate::expand::isolated(|| same_degree::decide(f, params)) {
+        crate::expand::add_note("どの辺も同次なので、b/a だけの不等式にして確かめました");
+        return Some((a, reached()));
     }
     // 幅が 1 の範囲の整数・代入で消える文字
     if let Some(g) = unique::simpler(f, params) {

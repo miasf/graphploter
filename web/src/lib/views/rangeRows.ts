@@ -78,12 +78,24 @@ export function rangeRowsFor(rows: (string | null)[], at: number, values: Readon
   const names = sequences(own)
   if (names.length > 0) {
     const defined = (n: string) => values.has(n) || [...values].some((v) => v.replace(/_?\d+$/, '') === n) || rows.some((r, k) => k !== at && r !== null && new RegExp(`^${n}_\\([^)]*\\)=`).test(tight(r)))
-    if (!names.some(defined)) above((r) => sequenceRow(r) && sequences(r).some((n) => names.includes(n)))
+    if (!names.some(defined)) {
+      // 0≤a_n≤b_n を渡すなら、b_n の条件の行も
+      const reach = new Set(names)
+      for (let size = 0; size < reach.size; ) {
+        size = reach.size
+        above((r) => {
+          const own = sequences(r)
+          const hit = sequenceRow(r) && own.some((n) => reach.has(n)) && !own.some(defined)
+          if (hit) own.forEach((n) => reach.add(n))
+          return hit
+        })
+      }
+    }
   }
   // dy/dx = (dy/dt)/(dx/dt) には、両方の行
   const axes = rows.slice(0, at).flatMap((r) => (r === null ? [] : (parametric(r) ?? [])))
   if (s.includes('@diff(x)y') && axes.includes('x') && axes.includes('y')) above((r) => parametric(r) !== null)
-  if (s.includes('@diff(t)')) above((r) => { const v = parametric(r); return v !== null && s.includes(`@diff(t)${v}`) })
+  above((r) => { const v = parametric(r); return v !== null && ['', ',2', ',3'].some((k) => s.includes(`@diff(t${k})${v}`)) })
   // 決めていない関数の条件。その関数を決めた行があれば、渡さない
   const called = [...new Set([...s.matchAll(/(?<![A-Za-z{@_])([fghFGH])(?=[('])/g)].map((m) => m[1]))]
   const open = called.filter((n) => !values.has(n) && !rows.some((r, k) => k !== at && r !== null && new RegExp(`^${n}\\([a-z](?:,[a-z])*\\)=`).test(tight(r))))

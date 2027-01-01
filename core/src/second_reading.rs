@@ -115,6 +115,10 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     if !open {
         return read;
     }
+    let said_false = match &read {
+        Ok(plot) => kind(plot).contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")),
+        Err(_) => false,
+    };
     INSIDE.with(|i| i.set(true));
     let (found, ..) = crate::expand::recorded(|| {
         let found = alternatives(&given.src, &given.row).into_iter().find_map(|(src, row, why)| {
@@ -125,8 +129,9 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
                 let k = kind(&plot);
                 let noted = crate::expand::noted(&|n| n.contains("でも成り立つ（真）"));
                 let sure = k.starts_with("成り立つ（真）") || k.contains("のとき成り立つ（真）") || noted;
-                // 底 10 では偽でも、自然対数なら調べた値の全部で成り立つ式を、偽とは言わない
-                let open = k.contains("値では成り立つ") && why.starts_with("log");
+                // 底 10 では偽でも、自然対数なら決められない式を、偽とは言わない
+                let drawn = k.starts_with("陰関数") && crate::expand::noted(&|n| n.contains("収束する範囲")) && !crate::expand::noted(&|n| n.contains("としては偽"));
+                let open = why.starts_with("log") && (k.contains("値では成り立つ") || said_false && (k.contains("決められません") || drawn));
                 (sure || open).then(|| (k, crate::expand::notes(), why, plot))
             })
         });
@@ -137,8 +142,8 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     });
     INSIDE.with(|i| i.set(false));
     let Some((k, notes, why, plot)) = found else { return read };
-    // 図のまま、注で真と言った行
-    if !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
+    // 図のまま、注で真と言った行・決められない行
+    if k.starts_with("陰関数") || !k.starts_with("成り立つ（真）") && notes.iter().any(|n| n.contains("でも成り立つ（真）")) {
         crate::expand::clear_notes();
         notes.iter().for_each(|n| crate::expand::add_note(n));
         crate::expand::add_note(&why);

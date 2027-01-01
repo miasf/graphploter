@@ -55,7 +55,7 @@ fn range_of(f: &Formula, x: &str) -> Option<SetE> {
 }
 
 /// 割り算・tan などを、分子と分母に
-fn fraction(e: &Expr) -> (Expr, Expr) {
+pub(super) fn fraction(e: &Expr) -> (Expr, Expr) {
     let one = num(1.0);
     match e {
         Expr::Neg(a) => {

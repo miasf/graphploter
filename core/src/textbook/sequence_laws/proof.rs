@@ -163,6 +163,47 @@ fn zero(f: &Frac) -> bool {
     f.0.is_zero()
 }
 
+/// $b_n\to v$ から分かる、中の式の極限: $a_n^2\to0$・$\sqrt{a_n}\to0$ なら $a_n\to0$、
+/// 項の 1 次分数式 $\frac{pa_n+q}{ra_n+s}\to v$ は $a_n$ について解く（$ps-qr\ne0$・$p-rv\ne0$ のとき）
+fn unwound(b: &Expr, v: &Expr) -> Option<(Expr, Expr)> {
+    if matches!(v, Expr::Num(z) if *z == 0.0) {
+        match b {
+            Expr::Bin(BinOp::Pow, a, k) if matches!(**k, Expr::Num(k) if k > 0.0) => return Some(((**a).clone(), Expr::Num(0.0))),
+            Expr::Call(Func::Sqrt, a) => return Some((a[0].clone(), Expr::Num(0.0))),
+            _ => {}
+        }
+    }
+    let found = RefCell::new(Vec::new());
+    b.rewrite(&|x| {
+        if matches!(x, Expr::Index { .. }) && !found.borrow().contains(x) {
+            found.borrow_mut().push(x.clone());
+        }
+        None
+    });
+    let found = found.into_inner();
+    let [a] = found.as_slice() else { return None };
+    if b == a {
+        return None;
+    }
+    let f = form(&b.rewrite(&|x| (x == a).then(|| Expr::Var("ǀa".into()))))?;
+    let value = form(v)?;
+    let line = |p: &Poly| -> Option<[crate::exact::num::Rat; 2]> {
+        let at = |x: i64| p.eval(&|v| (v == "ǀa").then(|| crate::exact::num::Rat::from(x)));
+        let (zero, one, two) = (at(0)?, at(1)?, at(2)?);
+        let slope = one.clone() - zero.clone();
+        (two - one == slope && p.0.keys().all(|k| k.values().sum::<u32>() <= 1)).then_some([zero, slope])
+    };
+    let ([q, p], [s, r]) = (line(&f.0)?, line(&f.1)?);
+    let l = value.eval(&|_| None)?;
+    let none = crate::exact::num::Rat::ZERO;
+    let under = p.clone() - r.clone() * l.clone();
+    if r == none || p * s.clone() == q.clone() * r || under == none {
+        return None;
+    }
+    let to = (s * l - q) / under;
+    Some((a.clone(), crate::judge::closed::expr(&crate::exact::term::Term::Num(to))?))
+}
+
 /// 条件から分かっていること
 pub(super) struct Known<'a> {
     hyps: &'a [Atom],
@@ -218,12 +259,28 @@ impl<'a> Known<'a> {
                 }
             }
         }
+        let more: Vec<_> = out.iter().filter_map(|(b, v)| unwound(b, v)).collect();
+        out.extend(more);
         out
     }
 
-    /// 条件の `式 は …`
+    /// 条件の `式 は …`。部分和の極限があれば、級数は収束
     fn said(&self, n: &str) -> Vec<(Expr, Word)> {
-        self.hyps.iter().filter_map(|h| if let Atom::Said(e, v, w) = h { Some((put(e, v, &Expr::Var(n.into())), *w)) } else { None }).collect()
+        let mut out: Vec<(Expr, Word)> = self.hyps.iter().filter_map(|h| if let Atom::Said(e, v, w) = h { Some((put(e, v, &Expr::Var(n.into())), *w)) } else { None }).collect();
+        // 級数の値が書いてあれば、その級数は収束
+        for h in self.hyps {
+            let Atom::Chain(es, rels, None) = h else { continue };
+            for (k, _) in rels.iter().enumerate().filter(|r| *r.1 == Rel::Eq) {
+                for (a, b) in [(&es[k], &es[k + 1]), (&es[k + 1], &es[k])] {
+                    if let Expr::Binder { op, var, body, .. } = a {
+                        if op == "sum" && endless(a) && !holds_ends(b) && b.infinity_sign().is_none() {
+                            out.push((put(body, var, &Expr::Var(n.into())), Word::Sum));
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// 文字の値の範囲 `|r| < 1` が条件にあるか
@@ -950,6 +1007,29 @@ impl<'a> Known<'a> {
         let all = self.limits("ǀn");
         let to = |e: &Expr, v: &Frac| all.iter().any(|(x, y)| same(x, e) && form(y).is_some_and(|y| y.same(v) == Some(true)));
         all.iter().any(|(x, _)| to(x, a) && to(x, b))
+    }
+
+    /// 条件 1 つから決まる極限と違う値を書いた結論 $\lim a_n=c$。条件に合う数列はあるもの（1 次分数式・級数の値）だけを受け、その数列を返す
+    pub fn refutes(&self, goal: &Atom) -> Option<String> {
+        let ([Atom::Chain(given, rels, None)], Atom::Chain(es, signs, None)) = (self.hyps, goal) else { return None };
+        let ([Expr::Binder { op, var, args, body }, c], [Rel::Eq], [a, v], [Rel::Eq]) = (es.as_slice(), signs.as_slice(), given.as_slice(), rels.as_slice()) else { return None };
+        let Expr::Index { name, index } = &**body else { return None };
+        if op != "lim" || args.len() != 1 || !matches!(&**index, Expr::Var(n) if n == var) {
+            return None;
+        }
+        let name = crate::expand::screen_name(name);
+        let shown = |e: &Expr| form(e)?.eval(&|_| None).map(|r| crate::extrema::number(&r));
+        let (to, at) = match a {
+            Expr::Binder { op, body: u, args, .. } if op == "sum" && endless(a) && matches!(&**u, Expr::Index { .. }) && matches!(args[0], Expr::Num(z) if z == 1.0) => (Expr::Num(0.0), format!("{name}_1 = {}、n ≥ 2 で {name}_n = 0", shown(v)?)),
+            Expr::Binder { op, body: u, var: n, .. } if op == "lim" => {
+                let (e, to) = unwound(u, v)?;
+                let at = shown(&to)?;
+                (e == put(body, var, &Expr::Var(n.clone()))).then_some((to, format!("{name}_n = {at}（どの n でも）")))?
+            }
+            _ => return None,
+        };
+        let gap = form(&to)?.sub(&form(c)?)?.eval(&|_| None)?;
+        (gap != crate::exact::num::Rat::ZERO).then_some(at)
     }
 
     pub fn proves(&self, goal: &Atom) -> bool {

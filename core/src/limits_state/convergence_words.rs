@@ -175,6 +175,56 @@ fn absolutely(e: &Expr, params: &Params) -> Option<bool> {
     })
 }
 
+/// $c_nx^{an+b}$ の $c_n$
+fn coefficient(e: &Expr, x: &str, n: &str) -> Option<Expr> {
+    use crate::parser::BinOp;
+    if !e.uses_var(x) {
+        return Some(e.clone());
+    }
+    match e {
+        Expr::Bin(BinOp::Pow, a, k) if matches!(&**a, Expr::Var(v) if v == x) && !k.uses_var(x) && crate::diff::diff(k, n).is_ok_and(|d| !d.uses_var(n)) => Some(Expr::Num(1.0)),
+        Expr::Bin(BinOp::Mul, a, b) => Some(Expr::Bin(BinOp::Mul, Box::new(coefficient(a, x, n)?), Box::new(coefficient(b, x, n)?))),
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(x) => Some(Expr::Bin(BinOp::Div, Box::new(coefficient(a, x, n)?), b.clone())),
+        Expr::Neg(a) => coefficient(a, x, n),
+        _ => None,
+    }
+}
+
+/// 文字の入った級数 $\sum\frac{\cos nx}{n^2}$・$\sum\frac{x^n}{n!}$ が、文字のどの値でも絶対収束するか（言えるときだけ）
+fn everywhere(e: &Expr, letters: &[String], params: &Params) -> Option<String> {
+    let Expr::Binder { op, var, args, body } = e else { return None };
+    if op != "sum" {
+        return None;
+    }
+    let names = letters.iter().map(|v| crate::expand::screen_name(v)).collect::<Vec<_>>().join("、");
+    // |sin|・|cos| は 1 以下
+    fn calm(e: &Expr) -> Expr {
+        use crate::parser::BinOp;
+        match e {
+            Expr::Call(Func::Sin | Func::Cos, _) => Expr::Num(1.0),
+            Expr::Bin(BinOp::Mul, a, b) => Expr::Bin(BinOp::Mul, Box::new(calm(a)), Box::new(calm(b))),
+            Expr::Bin(BinOp::Div, a, b) => Expr::Bin(BinOp::Div, Box::new(calm(a)), b.clone()),
+            Expr::Neg(a) => calm(a),
+            e => e.clone(),
+        }
+    }
+    let over = Expr::Binder { op: op.clone(), var: var.clone(), args: args.clone(), body: Box::new(Expr::Call(Func::Abs, vec![calm(body)])) };
+    if over != *e && letters.iter().all(|v| !over.uses_var(v)) {
+        return converges(&over, params)?.then(|| format!("成り立つ（真）。どの {names} でも（絶対値を、収束する正の級数で抑えられます）"));
+    }
+    let [s] = letters else { return None };
+    // 係数の比が 0 に近づくべき級数
+    if let Some(c) = coefficient(body, s, var) {
+        use crate::parser::BinOp;
+        let next = c.substitute(&|v: &str| (v == var).then(|| Expr::Bin(BinOp::Add, Box::new(Expr::Var(var.clone())), Box::new(Expr::Num(1.0)))));
+        let ratio = Expr::Call(Func::Abs, vec![Expr::Bin(BinOp::Div, Box::new(next), Box::new(c))]);
+        if crate::views::landau::exact_limit(&ratio, var, &Expr::Num(f64::INFINITY), 0, params) == crate::views::landau::Limit::Value(0.0) {
+            return Some(format!("成り立つ（真）。どの {names} でも（となりの係数の比が 0 に近づくので、収束半径は ∞）"));
+        }
+    }
+    ranges(e, Word::Absolutely, s, params)?.iter().all(|r| r.1).then(|| format!("成り立つ（真）。どの {names} でも"))
+}
+
 fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let opened = with_terms(t, sheet);
     let terms = opened.is_some();
@@ -194,6 +244,9 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if let [one] = parts.as_slice() {
         // 級数の言葉は、前からの道が読む
         let (e, word, truth) = sentence(one)?;
+        if word == Word::Absolutely && truth && !free(&e).is_empty() {
+            return everywhere(&e, &free(&e), params).and_then(say);
+        }
         if !terms && (matches!(&e, Expr::Binder { op, .. } if op == "sum") || !(one.contains("収束") || one.contains("発散"))) || !free(&e).is_empty() {
             return None;
         }

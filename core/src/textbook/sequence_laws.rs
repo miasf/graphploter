@@ -9,6 +9,7 @@
 //! 反例が見つかれば偽、示せれば真。どちらでもなければ「決められません」。矢印の無い行は、数列を決める条件かもしれないので、
 //! 両辺に同じ数列のある行だけを読む。上の行の条件（$a_n\to\alpha$）も使う
 
+mod finite;
 mod germ;
 mod proof;
 mod trial;
@@ -442,6 +443,9 @@ fn judged(hyps: &[Atom], goal: &[Atom]) -> Found {
     if goal.iter().all(|g| known.proves(g)) {
         return Found::True(known.notes.into_inner());
     }
+    if let Some(t) = goal.iter().find_map(|g| known.refutes(g)) {
+        return Found::False(t);
+    }
     Found::Open
 }
 
@@ -525,7 +529,7 @@ fn counterexample(hyps: &[Atom], goal: &[Atom]) -> Option<String> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    Ok(told(line.trim(), sheet, notes).or_else(|| finite::told(line.trim(), sheet, notes)))
 }
 
 fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
@@ -630,6 +634,8 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
         Found::False(_) | Found::Open if plain => return None,
         Found::False(at) => format!("成り立たない（偽）。反例: {at}"),
+        // 条件の無い文は、ほかの道で
+        Found::Open if parts.len() < 2 && above == 0 => return None,
         Found::Open => "真か偽か、この方法では決められません".into(),
     };
     if above > 0 {
