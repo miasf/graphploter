@@ -30,6 +30,7 @@ for (const [rows, want] of [
   [[R`AB=5`, R`A(1,2),B(4,6)`], '1'],
   [[R`A(1,2),B(4,6)`, R`x^2+y^2=1`], ''],
   [[R`A(x,y)=x+y`, R`A(1,2)`, R`AB=5`], ''],
+  [[R`R(x,y):\Leftrightarrow3\mid x-y`, R`R(7,1)`, R`PR=5`], '0'],
   [[R`A(1,2),B(4,6)`, R`\vec a=\overrightarrow{AB}`, R`|\vec a|=5`], '0,1'],
   [[R`A=(1,2),\ B=(4,6)`, R`AB=5`], '0'],
   // 平行の条件

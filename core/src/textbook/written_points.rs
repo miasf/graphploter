@@ -39,20 +39,20 @@ fn points(line: &str) -> Option<Vec<Point>> {
             return None;
         }
         let at: Vec<String> = split(&rest[1..rest.len() - 1], |c| c == ',').iter().map(|c| c.trim().to_string()).collect();
-        // 成分は数の式（大文字は無い）
-        let number = |c: &String| !c.is_empty() && !c.contains(|c: char| c.is_ascii_uppercase()) && Scan::new(c).is_some();
+        // 成分は数の式（大文字・組・集合は無い）
+        let number = |c: &String| !c.is_empty() && c.chars().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || c.is_whitespace() || "+-*/^._(){}".contains(c)) && Scan::new(c).is_some();
         if !(2..=3).contains(&at.len()) || !at.iter().all(number) || out.first().is_some_and(|p| p.at.len() != at.len()) {
             return None;
         }
         out.push(Point { name, at });
     }
-    Some(out)
+    (!listed || out.len() > 1).then_some(out)
 }
 
 /// 決めた行・スライダーのある名前か
 fn taken(n: char, src: &str, own: &str, params: &Params) -> bool {
     let name = n.to_string();
-    params.contains_key(&name) || src.lines().map(str::trim).filter(|l| *l != own && points(l).is_none()).any(|l| left_name(l).as_deref() == Some(&name) || l.starts_with(&format!("{n}:")))
+    params.contains_key(&name) || src.lines().map(str::trim).filter(|l| *l != own && points(l).is_none()).any(|l| left_name(l).as_deref() == Some(&name) || l.starts_with(&format!("{n}:")) || l.starts_with(&format!("{n}(")) || l.starts_with(&format!("{n}_")) || l.starts_with(&format!("{n}∈")))
 }
 
 /// 決めていない文字のある点の長さ・向きを、座標の式に。点のほかの大文字が残れば None
@@ -157,6 +157,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let free = |ps: &Vec<Point>, own: &str| !ps.iter().any(|p| taken(p.name, src, own, params));
     for row in rows.iter_mut() {
         let Some(ps) = points(row).filter(|p| free(p, row.trim())) else { continue };
+        // 1 つだけの B(2,3) は、ベータ関数の値
+        if ps.len() == 1 && ps[0].name == 'B' && !src.lines().any(|l| l.trim() != row.trim() && points(l).is_some()) {
+            continue;
+        }
         let at: Vec<String> = ps.iter().map(|p| format!("({})", p.at.join(","))).collect();
         let names: Vec<String> = ps.iter().map(|p| p.name.to_string()).collect();
         let letters = ps.iter().flat_map(|p| &p.at).any(|c| Scan::new(c).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if !params.contains_key(v) && !matches!(v.as_str(), "pi" | "e")))));
@@ -259,6 +263,10 @@ mod tests {
         for t in ["A(1)", "A(1,2)=3", "f(1,2)", "P(A,B)", "A(1,2),B(1,2,3)", "A(1,2)B(3,4)", "A(1,2),A(3,4)"] {
             assert_eq!(names(t), None, "{t}");
         }
+        for t in ["M=((0,1),x)", "M=((0,∞),⋆)", "T(p,(1,0),(1,0))", "E((1,2),(3,6))", "P=((0,0),(0,0),(2,1))", "A=(1,2)"] {
+            assert_eq!(names(t), None, "{t}");
+        }
+        assert_eq!(names("A=(1,2), B=(4,6)").as_deref(), Some("AB"));
         let all = points("A(a,b),B(c,d)").unwrap();
         assert_eq!(coordinates("{vec_AB} =(c-a,d-b)", &all).as_deref(), Some("(((c)-(a)),((d)-(b)))=(c-a,d-b)"));
         assert_eq!(coordinates("AC=1", &all), None);
