@@ -1,11 +1,12 @@
 //! 行を答えに替える段（`core/src/derivatives/ahead.rs` の `FIRST`・`BEFORE`・`CLAIMS`・`STEPS`・`LATER`）を、`core/tests/data/` の表の全部の行で
 //! 1 つずつ単独で呼び、2 つ以上の段が答える行と、答えの食い違う行を並べる（開発用）。
 //!
-//!     cargo run --profile fasttest --example step_conflicts -- 出力.tsv [並べる数] [--all] [--quick] [--after] [--only 行に入る字] [--rows 文のファイル]
+//!     cargo run --profile fasttest --example step_conflicts -- 出力.tsv [並べる数] [--all] [--quick] [--after] [--own] [--only 行に入る字] [--rows 文のファイル]
 //!
 //! 出力の欄: 食い違い（真と偽・条件と偽・誤りと真偽・真と決められない・偽と決められない。無ければ「重なり」）・表の行の番号・手で決めた答え・段に渡した行・最後の答え・
 //! 段ごとの「段の名前=答え（ms）」…。手で決めた答えと逆の段には ✗ を付ける。
 //! `--all`: 1 つの段だけが答えた行も出す（どの段が答えたかを調べるとき）。`--quick`: 最後の答えを求めない。
+//! `--own`: 自分の行も入れた一覧で読む（画面は、条件の形の行をこう渡す）。
 //! `--after`: 段が答えた行を、段を 1 つも使わずに読んだ答え（「後の道」）とも比べる（3 秒で答えの出ない行は除く）。`--rows`: 表の代わりに、1 行に 1 つ「 ; 」でつないだ行を読む。
 //! `--dump ファイル`: 段を呼ばずに、読んだ行だけを `row_answers` の形で書き出す（直す前と後の答えを比べるとき）。
 //! 終わりに、食い違いの種類ごとの数と、逆の答えを言った段ごとの数を出す
@@ -64,6 +65,9 @@ fn main() {
         let text: Vec<String> = rows.iter().map(joined).collect();
         std::fs::write(f, text.join("\n")).expect("書く");
         return;
+    }
+    if args.iter().any(|a| a == "--own") {
+        rows = tables::with_own(&rows);
     }
     let lists: BTreeMap<&str, Vec<String>> = ["FIRST", "BEFORE", "CLAIMS", "STEPS", "LATER"].into_iter().map(|l| (l, tables::step_names(l))).collect();
     let t = std::time::Instant::now();

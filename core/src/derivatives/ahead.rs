@@ -173,17 +173,22 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     if let Some(read) = super::alike::open(src, rows, params, &mut used) {
         return Ok(Some(read));
     }
-    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !crate::consistent::whole(l)).collect();
+    let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).filter(|l| !crate::consistent::whole(l)).collect();
+    // 一覧の中の自分の行は、書き直した文にそろえる
+    let mine = super::elsewhere::own_line(&lines, rows);
+    let follow = |lines: &mut Vec<String>, row: &str| if let Some(k) = mine { lines[k] = row.trim().into() };
     for k in 0..rows.len() {
         let mut row = rows[k].trim().to_string();
         if row.is_empty() || super::answered(&row).is_some() {
             continue;
         }
+        follow(&mut lines, &row);
         // 番号で書いた偏微分は、引数の名前で
         if let Some(whole) = super::numbered::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();
             row = whole;
         }
+        follow(&mut lines, &row);
         // 略した引数を補ってから、ほかの段へ
         if let Some(whole) = super::bare::read(&row, &Sheet::new(params, &lines, std::slice::from_ref(&rows[k])), &mut Vec::new())? {
             rows[k] = whole.clone();
@@ -192,6 +197,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         if super::alone::off() {
             continue;
         }
+        follow(&mut lines, &row);
         let given = row.clone();
         for step in FIRST {
             let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
@@ -203,6 +209,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
             rows[k] = new.trim().into();
             row = rows[k].clone();
+            if super::answered(&row).is_none() {
+                follow(&mut lines, &row);
+            }
         }
         let claims = |row: &str| -> &[Step] {
             let defines = function_head(row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
