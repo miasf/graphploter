@@ -52,7 +52,7 @@ fn degrees(t: &str, by: &str) -> String {
 }
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    if !row.contains(['=', '<', '>', '≤', '≥', '∣']) || !row.contains(['V', 'E', 'K']) || row.contains(['⦃', '⟦', '∩', '∪', '⇒']) {
+    if !row.contains(['=', '<', '>', '≤', '≥', '∣']) || !row.contains(['V', 'E', 'F', 'K']) || row.contains(['⦃', '⟦', '∩', '∪', '⇒']) {
         return None;
     }
     let own = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != row).any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('=')));

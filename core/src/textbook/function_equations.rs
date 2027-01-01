@@ -16,7 +16,7 @@ fn call(text: &str) -> Option<(String, String)> {
     let Tok::Var(f) = s.tok(0)? else { return None };
     let open = s.after_primes(0);
     let Tok::Var(v) = s.tok(open + 1)? else { return None };
-    (s.tok(open) == Some(&Tok::LParen) && s.tok(open + 2) == Some(&Tok::RParen) && s.len_tokens() == open + 3).then(|| (f.clone(), v.clone()))
+    (!f.starts_with("vec_") && s.tok(open) == Some(&Tok::LParen) && s.tok(open + 2) == Some(&Tok::RParen) && s.len_tokens() == open + 3).then(|| (f.clone(), v.clone()))
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
@@ -37,6 +37,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let fixed = |f: &str| {
         let mut heads = sheet.lines[..end].iter().filter_map(|x| crate::parser::definition_head(x.trim()).filter(|h| h.0 == f));
         let one = heads.next().is_some_and(|h| h.1.len() == 1);
+        // 曲線 c(t)=(cos t,sin t)・行列の値の関数は、数の方程式でない
+        let number = |x: &String| x.split_once('=').is_some_and(|(_, r)| !r.contains([',', '⟦', '[']));
+        let one = one && sheet.lines[..end].iter().filter(|x| crate::parser::definition_head(x.trim()).is_some_and(|h| h.0 == f)).all(number);
         one && heads.next().is_none()
     };
     if !fixed(&f) || other.as_ref().is_some_and(|(g, _)| !fixed(g)) {

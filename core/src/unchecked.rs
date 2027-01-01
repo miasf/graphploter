@@ -97,12 +97,22 @@ fn role(line: &str, all: &[String], params: &Params) -> Line {
     if let Some(n) = crate::generic::left_name(line).filter(|n| crate::parser::assigns(line, n)) {
         return Line::Names(n, Vec::new());
     }
-    // 分布・写像・並び・集合・行列で決める行は、ほかの段が読む
-    if line.contains(['∼', ':', ';', '→', '↦', '…', '⦃', '⟦', '≅', '[', '⟨', '⇔']) || ["@cases", "@dot", "@sum", "@falling"].iter().any(|w| line.contains(w)) {
+    // 分布・写像・並び・集合・行列・測度・自分で決めた演算の行は、ほかの段が読む
+    if line.starts_with("d ") || line.contains(['⋆', '⊛', '∘', '⊕', '⊗', '⊙', '∗', '∧']) || line.contains(['∼', ':', ';', '→', '↦', '…', '⦃', '⟦', '≅', '[', '⟨', '⇔']) || ["@cases", "@dot", "@sum", "@falling"].iter().any(|w| line.contains(w)) {
         return Line::Other;
     }
     // 番号つきの名前: 初めの項を別の行で決めた漸化式・右辺に自分の出ない a_n=… は、定義
     if let Some((head, right)) = line.split_once('=') {
+        // 2 段の括弧の定義 (T_a f)(x)=f(x-a)・組を引数に取る N((a,b))=a²+b²
+        let called = Scan::new(head).is_some_and(|h| matches!(h.tok(0), Some(Tok::Var(_) | Tok::LParen)));
+        // 数の形で決めた写像 σ(a+b√2)=a-b√2・N(a+bi)=a²+b²
+        let imaginary = Scan::new(head).is_some_and(|h| (0..h.len_tokens()).any(|k| h.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
+        let surd = called && head.trim_end().ends_with(')') && (head.contains("sqrt(") || imaginary);
+        // ∀ の行で決めた s(n,k) の、初めの値 s(0,0)=1
+        let start = crate::generic::left_name(line).is_some_and(|n| all.iter().any(|l| l.starts_with("@forall(") && crate::generic::uses(l, &n)));
+        if surd || start || called && (head.contains(")(") || head.contains("((")) {
+            return Line::Other;
+        }
         let base = Scan::new(head).and_then(|h| {
             let Some(Tok::Var(n)) = h.tok(0) else { return None };
             // 作用素 G(a)_n=(-1)^n a_n
@@ -129,7 +139,9 @@ fn role(line: &str, all: &[String], params: &Params) -> Line {
             };
             // 右辺の文字 a（a_n=ar^{n-1}）は、数列 a とは別
             let again = Scan::new(right).is_none_or(|r| r.uses(&n).any(|k| r.tok(k + 1) == Some(&Tok::Sub)) || r.names().iter().any(|m| m.strip_prefix(n.as_str()).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))));
-            if !again || head.contains(")_(") || all.iter().any(first) || (0..4).any(|k| params.contains_key(&format!("{n}{k}"))) {
+            // 初項を同じ行に並べた a_(n+1)=3a_(n),a_1=2
+            let listed = right.replace(' ', "").contains(&format!(",{}_", crate::generic::written(&n)));
+            if !again || listed || head.contains(")_(") || all.iter().any(first) || (0..4).any(|k| params.contains_key(&format!("{n}{k}"))) {
                 return Line::Names(n, Vec::new());
             }
         }
@@ -139,6 +151,22 @@ fn role(line: &str, all: &[String], params: &Params) -> Line {
 
 fn coordinate(n: &str) -> bool {
     matches!(n, "x" | "y" | "z" | "t")
+}
+
+/// エンジンが、どれかの行（写像 $f:X\to Y$・微分方程式と初めの値・性質で決めた写像なども）から決めた名前か。
+/// ほかの名前を決める行 `z=f(x-y)` の右辺にしか出なければ、決まっていない関数の目印として入れた定義
+fn known(n: &str, lines: &[String]) -> bool {
+    let base = n.trim_end_matches(|c: char| c.is_ascii_digit());
+    let settles = |l: &String| {
+        let other = crate::generic::left_name(l).filter(|m| crate::parser::assigns(l, m) || crate::parser::definition_head(l).is_some()).is_some_and(|m| m.trim_end_matches(|c: char| c.is_ascii_digit()) != base);
+        (!other || l.contains(':')) && scan(l).map_or_else(|| l.contains(n), |s| s.names().iter().any(|m| m == n || m.trim_end_matches(|c: char| c.is_ascii_digit()) == base))
+    };
+    if !lines.iter().any(settles) {
+        return false;
+    }
+    let defs = crate::expand::current_defs();
+    let base = n.trim_end_matches(|c: char| c.is_ascii_digit());
+    [n, base].iter().any(|n| !n.is_empty() && (crate::expand::is_defined(n) || defs.seq(n).is_some() || crate::expand::is_set_name(n)))
 }
 
 /// 一覧と行から分かること
@@ -157,7 +185,10 @@ struct Facts<'a> {
 fn facts<'a>(given: &'a Given, params: &'a Params) -> Option<Facts<'a>> {
     let row = scan(&given.row)?;
     let roles: Vec<(&str, Line, Vec<String>)> = given.lines.iter().map(|l| (l.as_str(), role(l, &given.lines, params), scan(&l.replace('⟂', "*")).map_or_else(|| spelled(l), |s| s.names()))).map(|(l, r, n)| (l, r, n.into_iter().filter(|n| n != "e").collect())).collect();
-    let defined = |n: &str| roles.iter().any(|r| matches!(&r.1, Line::Names(m, _) if m == n));
+    // もう決まった名前 B の性質の行 B(au+bv,w)=… は、条件でない
+    let settled = |l: &str| l.contains('=') && !l.contains("_(") && Scan::new(l).is_some_and(|s| matches!(s.tok(0), Some(Tok::Var(n)) if known(n, &given.lines)));
+    let roles: Vec<(&str, Line, Vec<String>)> = roles.into_iter().map(|(l, r, n)| if matches!(r, Line::Claims) && settled(l) { (l, Line::Other, n) } else { (l, r, n) }).collect();
+    let defined = |n: &str| roles.iter().any(|r| matches!(&r.1, Line::Names(m, _) if m == n)) || known(n, &given.lines);
     // ∀x・Σ_k の動く文字は、行の中で決まっている
     let bound: Vec<String> = (0..row.len_tokens())
         .filter(|k| matches!(row.tok(*k), Some(Tok::Op(o)) if crate::generic::body::binds(o) && o != "diff") && row.tok(k + 1) == Some(&Tok::LParen))
@@ -167,7 +198,7 @@ fn facts<'a>(given: &'a Given, params: &'a Params) -> Option<Facts<'a>> {
             _ => None,
         }).flatten().take(6).collect::<Vec<_>>())
         .chain((1..row.len_tokens()).filter_map(|k| match (row.tok(k - 1), row.tok(k), row.tok(k + 1)) {
-            (Some(Tok::Sym('⦃')), Some(Tok::Var(v)), Some(Tok::Sym('∣' | '∈' | '⊆' | '⊂'))) | (Some(Tok::LParen), Some(Tok::Var(v)), Some(Tok::Semi)) => Some(v.clone()),
+            (Some(Tok::Sym('⦃')), Some(Tok::Var(v)), Some(Tok::Sym('∣' | '⊆' | '⊂'))) | (_, Some(Tok::Var(v)), Some(Tok::Sym('∈'))) | (Some(Tok::LParen), Some(Tok::Var(v)), Some(Tok::Semi)) => Some(v.clone()),
             _ => None,
         }))
         .collect();
@@ -180,7 +211,7 @@ fn facts<'a>(given: &'a Given, params: &'a Params) -> Option<Facts<'a>> {
                 Line::Other => false,
                 // x・y・z・t は、どの行にも出る文字なので、それだけの条件のときに見る
                 Line::Claims => {
-                    let plain = roles[k].2.iter().all(|n| coordinate(n));
+                    let plain = roles[k].2.iter().all(|n| coordinate(n)) || roles[k].0.contains('∈');
                     roles[k].2.iter().any(|n| letters.contains(n) && (plain || !coordinate(n)))
                 }
             }
@@ -224,7 +255,7 @@ fn function(s: &Scan, n: &str, loose: &dyn Fn(&str) -> bool) -> bool {
     if (n.chars().count() == 1 || matches!(n, "phi" | "psi")) && differentiated(s, n) {
         return true;
     }
-    if matches!(n, "f" | "g" | "h" | "F" | "G" | "H") {
+    if matches!(n, "f" | "g" | "h" | "F" | "G") {
         return s.uses(n).next().is_some() && s.uses(n).all(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen));
     }
     let capital = |k: usize| s.close(k + 1).is_some_and(|c| (k + 2..c).any(|j| matches!(s.tok(j), Some(Tok::Var(v)) if v.len() == 1 && v.starts_with(|c: char| c.is_ascii_uppercase()) && loose(v))));
@@ -234,8 +265,11 @@ fn function(s: &Scan, n: &str, loose: &dyn Fn(&str) -> bool) -> bool {
 /// $f^{(n)}$・$f'$・$\nabla f$ と書いた名前
 fn differentiated(s: &Scan, n: &str) -> bool {
     let found = s.uses(n).any(|k| {
-        let raised = s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::LParen) && s.close(k + 3).is_some_and(|c| s.close(k + 2) == Some(c + 1));
-        raised || s.tok(k + 1) == Some(&Tok::Prime) || k > 0 && matches!(s.tok(k - 1), Some(Tok::Op(o)) if matches!(o.as_str(), "lap" | "grad"))
+        let raised = s.tok(k + 1) == Some(&Tok::Caret) && s.tok(k + 2) == Some(&Tok::LParen) && s.tok(k + 3) == Some(&Tok::LParen) && s.close(k + 3).is_some_and(|c| {
+            // a^((m/n)) は累乗。導関数の階数は、関数らしい名前か、後ろに引数があるとき
+            s.close(k + 2) == Some(c + 1) && (s.tok(c + 2) == Some(&Tok::LParen) || matches!(n, "f" | "g" | "h" | "u" | "v" | "y" | "F" | "G" | "H" | "phi" | "psi"))
+        });
+        raised || s.tok(k + 1) == Some(&Tok::Prime) || !matches!(n, "i" | "j" | "k" | "l" | "m" | "n") && k > 0 && matches!(s.tok(k - 1), Some(Tok::Op(o)) if matches!(o.as_str(), "lap" | "grad"))
     });
     found
 }
@@ -247,7 +281,8 @@ fn bodies(s: &Scan) -> Vec<(String, usize, usize)> {
         .filter_map(|k| {
             let end = s.close(k + 1)?;
             let Some(Tok::Var(v)) = s.tok(k + 2) else { return None };
-            let last = if s.tok(end + 1) == Some(&Tok::LParen) { s.close(end + 1)? } else { end + 1 };
+            let call = s.after_primes(end + 1);
+            let last = if s.tok(end + 1) == Some(&Tok::LParen) { s.close(end + 1)? } else if s.tok(call) == Some(&Tok::LParen) { s.close(call)? } else { end + 1 };
             (last < s.len_tokens()).then(|| (v.clone(), end + 1, last))
         })
         .collect()
@@ -350,14 +385,19 @@ impl Facts<'_> {
     /// 決めていない関数・作用素・ノルム・相似な行列のある行
     fn functions(&self, kind: &str, truth: bool, space: &Space) -> Option<String> {
         let s = &self.row;
-        let texts = self.texts();
         // 決めていない関数・作用素と、大きさ ‖A‖（A が行列か数か分からない）。呼び出しを 1 つの文字と見ても真なら、そのまま
         // ∇φ・f' のまま調べた「真」は、そのまま（値を入れた反例と、両辺を積と見た恒等式だけが使えない）
         let loose = |n: &str| self.loose(n);
         let constant = |t: &Scan, n: &str| t.uses(n).all(|k| t.close(k + 1).is_some_and(|c| (k + 2..c).all(|j| !matches!(t.tok(j), Some(Tok::Var(_))))));
-        let asked = |t: &Scan, n: &str| function(t, n, &loose) && (!truth || (kind.contains("両辺が決まる") || !differentiated(t, n)) && !constant(t, n));
-        let function = s.names().into_iter().filter(|n| self.loose(n) && asked(s, n)).chain(texts.iter().flat_map(|t| t.names().into_iter().filter(|n| self.loose(n) && !self.definitions.iter().any(|d| d.1.contains(n)) && asked(t, n)).collect::<Vec<_>>())).next();
-        let inside = |t: &Scan, open: usize| t.close(open).is_some_and(|c| (open..c).any(|j| matches!(t.tok(j), Some(Tok::Var(v)) if self.loose(v) && v != "T")));
+        // v^2=g(v,v) の g は計量、g([x]) は商の上の写像
+        let form = |n: &str| n == "g" && self.given.lines.iter().any(|l| Scan::new(l).is_some_and(|s| s.uses(n).any(|k| s.close(k + 1).is_some_and(|c| matches!(s.arguments(k + 1, c).as_slice(), [a, b] if a == b)))));
+        let asked = |t: &Scan, n: &str| !form(n) && !self.given.row.contains("@gauss(") && function(t, n, &loose) && (!truth || (kind.contains("両辺が決まる") || !differentiated(t, n)) && !constant(t, n));
+        let names = |t: &Scan| t.names().into_iter().filter(|n| self.loose(n) && !self.definitions.iter().any(|d| d.1.contains(n)) && asked(t, n)).collect::<Vec<_>>();
+        let function = names(s).into_iter().chain(self.definitions.iter().filter_map(|d| Scan::new(d.0)).flat_map(|t| names(&t))).next();
+        let inside = |t: &Scan, open: usize| t.close(open).is_some_and(|c| {
+            let names: Vec<&String> = (open..c).filter_map(|j| if let Some(Tok::Var(v)) = t.tok(j) { Some(v) } else { None }).filter(|v| *v != "T").collect();
+            !names.is_empty() && names.iter().all(|v| self.loose(v))
+        });
         // κ(A)=‖A‖‖A⁻¹‖ のように、‖ ‖ で決めた名前の呼び出しも
         let measures = |n: &str| self.definitions.iter().any(|d| !d.1.is_empty() && d.0.contains("@norm") && crate::generic::left_name(d.0).as_deref() == Some(n));
         let sized = (0..s.len_tokens()).any(|k| match s.tok(k) {
@@ -366,13 +406,21 @@ impl Facts<'_> {
             _ => false,
         });
         if function.is_some() || sized {
-            if truth && self.whatever(space) {
+            if truth && (self.whatever(space) || self.sampled(space).is_some_and(|f| f.0)) {
                 return None;
             }
             return Some(match function {
                 Some(f) => format!("{} は決めていない関数です。{} を決める行を足すと調べられます", self.name(&f), self.name(&f)),
                 None => "‖ ‖ の中の文字が、行列・ベクトル・数のどれか決まりません".into(),
             });
+        }
+        // 名前だけを書いた ∇²r を、定数の微分と読んだ恒等式
+        let field = (0..s.len_tokens()).find_map(|k| match (s.tok(k), s.tok(k + 1)) {
+            (Some(Tok::Op(o)), Some(Tok::Var(n))) if matches!(o.as_str(), "lap" | "grad") && self.definitions.iter().any(|d| crate::parser::assigns(d.0, n)) => Some(n.clone()),
+            _ => None,
+        });
+        if let Some(n) = field.filter(|_| kind.contains("両辺が決まる")) {
+            return Some(format!("{} の変数を書いていないので、微分できませんでした", self.name(&n)));
         }
         // 相似 P^(-1)AP は行列
         let squeezed = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
@@ -396,24 +444,18 @@ impl Facts<'_> {
                     continue;
                 }
                 // ∂f/∂x の f は関数
-                if let ([n], true) = (inner.as_slice(), from == to && self.loose(inner.first().map_or("", |n| n)) && !matches!(s.tok(to + 1), Some(Tok::Sub | Tok::LParen))) {
+                if let ([n], true) = (inner.as_slice(), from == to && self.loose(inner.first().map_or("", |n| n)) && !coordinate(&inner[0]) && !inner[0].starts_with("vec_") && !matches!(s.tok(to + 1), Some(Tok::Sub | Tok::LParen))) {
                     return Some(format!("{} は決めていない関数です。{} を決める行を足すと調べられます", self.name(n), self.name(n)));
                 }
                 // x'=−y・v=h' の行のある文字は、動く
                 let moves = |n: &String| all().any(|s| s.uses(n).any(|k| s.tok(k + 1) == Some(&Tok::Prime)));
                 let reached = |n: &String| moves(n) || self.definitions.iter().any(|d| crate::parser::assigns(d.0, n) && Scan::new(d.0).is_some_and(|s| s.names().iter().any(|m| m != n && moves(m)) || d.0.contains('\'')));
-                if let Some(n) = inner.iter().find(|n| reached(n)) {
+                if let Some(n) = inner.iter().find(|n| !n.starts_with("vec_") && reached(n)) {
                     return Some(format!("{} は {} の関数ですが、その式を決めていません", self.name(n), self.name(&v)));
                 }
             }
         }
-        // 名前だけを書いた ∇²r
-        let s = &self.row;
-        let field = (0..s.len_tokens()).find_map(|k| match (s.tok(k), s.tok(k + 1)) {
-            (Some(Tok::Op(o)), Some(Tok::Var(n))) if matches!(o.as_str(), "lap" | "grad") && self.definitions.iter().any(|d| crate::parser::assigns(d.0, n)) => Some(n.clone()),
-            _ => None,
-        });
-        field.map(|n| format!("{} の変数を書いていないので、微分できませんでした", self.name(&n)))
+        None
     }
 
     /// 答えの「反例: a = 0.7、b = 2.2 のとき…」の、文字と値の文。読めなければ None
@@ -548,28 +590,63 @@ impl Facts<'_> {
         self.pointless(t, &at, space)
     }
 
-    /// 決めていない関数の $\nabla^2f$・$\nabla f$ の等式の「偽」を、決めた関数 $f=x^2+y+2$（整数の文字は 3）で確かめる
-    fn fields(&self, space: &Space) -> Option<String> {
-        let names: Vec<&String> = self.free.iter().filter(|n| self.row.uses(n).next().is_some()).collect();
-        let (f, rest): (Vec<&String>, Vec<&String>) = names.into_iter().partition(|n| differentiated(&self.row, n));
-        let [f] = f[..] else { return None };
-        if !rest.iter().all(|n| matches!(n.as_str(), "n" | "m" | "k")) || !self.definitions.is_empty() {
+    /// 決めていない関数に、決めた関数（1 変数なら $x^2+x+2$、$\nabla$ のある行と 2 変数なら $x^2+3y+2$）を入れ、ほかの文字に数を入れて読んだ真偽と、入れた値。
+    /// 条件の行があれば、その関数が条件を満たすとは限らないので、調べない
+    fn sampled(&self, space: &Space) -> Option<(bool, String)> {
+        if !self.claims.is_empty() {
             return None;
         }
-        let text = rest.iter().try_fold(self.given.row.clone(), |t, n| crate::varieties::order_sums::put(&t, n, "3"))?;
-        let line = format!("{f}(x,y)=x^(2)+y+2");
+        let loose = |n: &str| self.loose(n);
+        let scans: Vec<Scan> = self.definitions.iter().filter_map(|d| Scan::new(d.0)).collect();
+        let all: Vec<&Scan> = [&self.row].into_iter().chain(&scans).collect();
+        let field = ["@lap", "@grad"].iter().any(|w| self.given.row.contains(w));
+        let args = |n: &str| all.iter().flat_map(|s| s.uses(n).filter_map(|k| {
+            let open = s.after_primes(k);
+            (s.tok(open) == Some(&Tok::LParen)).then(|| s.close(open).map(|c| s.arguments(open, c).len())).flatten()
+        }).collect::<Vec<_>>()).max();
+        let (mut lines, mut shown, mut text, mut params) = (Vec::new(), Vec::new(), self.given.row.clone(), self.params.clone());
+        let mut values = [2.0, 3.0, 5.0].into_iter();
+        for n in self.free.iter().filter(|n| all.iter().any(|s| s.uses(n).next().is_some()) && !self.definitions.iter().any(|d| d.1.contains(n))) {
+            if all.iter().any(|s| function(s, n, &loose)) {
+                let k = lines.len();
+                let many = if field { 2 } else { args(n).unwrap_or(1) };
+                let (head, body) = match many {
+                    1 => ("x", ["x^(2)+x+2", "x^(3)+3x+1"].get(k)?),
+                    2 => ("x,y", ["x^(2)+3y+2", "x+y^(2)+1"].get(k)?),
+                    _ => return None,
+                };
+                lines.push(format!("{}({head})={body}", crate::generic::written(n)));
+                shown.push(format!("{}({}) = {}", self.name(n), head.replace(',', ", "), body.replace("^(2)", "²").replace("^(3)", "³").replace('+', " + ")));
+            } else if matches!(n.as_str(), "n" | "m" | "k") && field {
+                text = crate::varieties::order_sums::put(&text, n, "3")?;
+                shown.push(format!("{} = 3", self.name(n)));
+            } else if n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !coordinate(n) {
+                let v = values.next()?;
+                params.insert(n.clone(), num_complex::Complex64::new(v, 0.0));
+                shown.push(format!("{} = {v}", self.name(n)));
+            } else if n.len() == 1 && !coordinate(n) {
+                return None;
+            }
+        }
+        if lines.is_empty() {
+            return None;
+        }
+        lines.extend(self.given.lines.iter().cloned());
         let found = crate::expand::isolated(|| {
             let mut own = [text];
-            let _defs = crate::generic::install(&line, &mut own, self.params).ok()?;
-            let plot = crate::equation::compile_one(&own[0], self.params, space).ok()?;
-            let kind = crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
-            Some(kind.contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")) || kind.contains("としては偽"))
+            let _defs = crate::generic::install(&lines.join("\n"), &mut own, &params).ok()?;
+            let plot = crate::equation::compile_one(&own[0], &params, space).ok()?;
+            let kind = crate::expand::notes().iter().fold(crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()), |k, n| k + n);
+            match (kind.contains("（偽）") || kind.contains("としては偽"), kind.contains("（真")) {
+                (true, false) => Some(false),
+                (false, true) => Some(true),
+                _ => None,
+            }
         });
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [self.given.row.clone()];
         crate::expand::isolated(|| drop(crate::generic::install(&self.given.lines.join("\n"), &mut own, self.params)));
-        let numbers: String = rest.iter().map(|n| format!("、{} = 3", self.name(n))).collect();
-        (found == Some(true)).then(|| format!("成り立たない（偽）。反例: {}(x, y) = x² + y + 2{numbers}", self.name(f)))
+        found.map(|v| (v, shown.join("、")))
     }
 
     /// 矢印・太字の文字を数と読んだ「真」の、平面のベクトルの反例
@@ -722,7 +799,9 @@ fn plain(kind: &str, notes: &[String]) -> bool {
 fn over_integers(facts: &Facts, kind: &str, notes: &[String], truth: Option<bool>, space: &Space) -> Option<Result<(bool, String), String>> {
     let t = facts.given.row.as_str();
     let mut heads: Vec<(String, &str)> = Vec::new();
-    if truth == Some(true) && plain(kind, notes) && notes.iter().any(|n| n.ends_with("選んだ元の今の値で調べました")) {
+    let chosen = truth == Some(true) && notes.iter().any(|n| n.ends_with("選んだ元の今の値で調べました"));
+    let conditioned = truth == Some(false) && !kind.contains("反例") && t.contains("mod(") && facts.claims.iter().any(|l| l.contains("mod("));
+    if (chosen || conditioned) && plain(kind, notes) {
         for l in &facts.given.lines {
             let Some((names, set)) = l.split_once('∈') else { continue };
             let set = match set.trim() {
@@ -791,15 +870,17 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         }
         // 直交行列の反例（軸のまわりの回転）は、AB=BA のような等式の条件を見ていない
         if !truth && kind.contains("軸のまわりの") {
-            let l = facts.claims.iter().find(|l| l.contains('=') && !l.contains('∈'))?;
+            let l = facts.claims.iter().find(|l| l.contains('=') && !l.contains('∈') && !l.replace(' ', "").ends_with("=I"))?;
             return Some(Now::Open(format!("見つけた反例が、上の行 {} を満たすか確かめられません", shown(l))));
         }
-        if !plain(&kind, &notes) {
+        // 一般の定義の呼び出しを具体化した行は、定義が入っている
+        if !plain(&kind, &notes) || given.read.contains(crate::generic::MARK) {
             return None;
         }
         if let Some(why) = facts.kinds(&kind, truth, space) {
-            let field = ["@lap", "@grad"].iter().any(|w| given.row.contains(w)) && !truth && facts.claims.is_empty();
-            return Some(field.then(|| facts.fields(space)).flatten().map_or(Now::Open(why), Now::Other));
+            // 決めた関数で確かめ直し、それでも違えば、その関数が反例
+            let broken = if truth { None } else { facts.sampled(space).filter(|f| !f.0) };
+            return Some(broken.map_or(Now::Open(why), |(_, at)| Now::Other(format!("成り立たない（偽）。反例: {at}"))));
         }
         if truth {
             return facts.vectors(space).map(Now::Other);
