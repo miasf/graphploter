@@ -755,6 +755,8 @@ function places(toks: Tok[]): Tok[] {
     while (SPACE.has(out[j])) j++
     const before = kept.at(-1)
     const after = out[j]
+    // 単元の集まり (ℤ/5ℤ)^\times の × のような、右肩・右下の印は、関係の記号ではない（後ろの空きは、∀ の範囲と中身の区切り）
+    const mark = /^[_^]$/.test(kept.at(-2) ?? '')
     const atRight = after === '\\right' || CLOSE.has(after ?? '')
     const loose = (t: Tok | undefined) => t !== undefined && RELATIONS.has(t)
     const tuple = around.length > 0 && !/^\\(?:\{|lbrace)$/.test(around[around.length - 1])
@@ -763,7 +765,7 @@ function places(toks: Tok[]): Tok[] {
       kept.push('\\ ')
       continue
     }
-    if (before === undefined || after === undefined || loose(before) || loose(after) || OPEN.has(before) || atRight || (tuple && before === ',')) {
+    if (before === undefined || after === undefined || (loose(before) && !mark) || loose(after) || OPEN.has(before) || atRight || (tuple && before === ',')) {
       k = j - 1
       continue
     }

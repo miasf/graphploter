@@ -144,6 +144,7 @@ for (const [source, rows] of [
   ['$a>0$ のとき $a+1>0$', null],
   ['y=x^2', null],
 ] as [string, string[] | null][]) check(`行に分ける ${JSON.stringify(source)}`, pastedRows(source), rows)
+check('右肩の × の後の空きは、∀ の範囲と中身の区切り', [raw`\forall x\in(\mathbb Z/5\mathbb Z)^\times\ x^2=1`, raw`\forall x\in K^{\times}\,x\ne0`, raw`a\times\ b`].map(text), ['@forall(x∈(ℤ/5ℤ)^(×))x^(2)=1', '@forall(x∈K^(×))x≠0', 'a×b'])
 check('貼り付けた式の番号', ['(2) y=x^2', '2. y=x^2', '(2)(x+1)=y'].map((s) => clipboardLatex(null, s)), ['y=x^2', 'y=x^2', null])
 check('打っている LaTeX ソースの (2) は積', pasted('(2) y=x^2'), '(2)y=x^(2)')
 check('番号の付いた行', pastedRows('(1) y=x\n(2) y=2x'), ['y=x', 'y=2x'])
