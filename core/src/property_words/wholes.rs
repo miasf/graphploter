@@ -319,6 +319,12 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
         "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ" => return known(false, "どの自然数 n についても、違う元が n 個より多くあります", sheet),
         _ => {}
     }
+    if let Some((point, cond)) = crate::views::set_of_sets::braced(&t).and_then(|i| i.split_once('∣')) {
+        let parts: Vec<&str> = split(cond, |c| c == '∧').into_iter().map(bare).collect();
+        if crate::views::unbounded::cardinals::primes(point.trim(), &parts) {
+            return known(false, "素数は無限個あります（有限個なら、全部の積に 1 を足した数の素因数が、新しい素数になります）", sheet);
+        }
+    }
     let why = format!("{} が有限集合かは、この書き方ではまだ決められません（整数の集合・区間・多項式の条件で決めた実数の集合なら答えます）", show(subject));
     let interval = |t: &str| -> Option<(String, String)> {
         let inner = t.strip_prefix(['[', '('])?.strip_suffix([']', ')'])?;

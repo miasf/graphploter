@@ -90,8 +90,23 @@ fn set(text: &str, depth: usize) -> Option<Card> {
         };
         return match up.parse::<u64>() {
             Ok(n) => low.pow(Card::Finite(n)).ok(),
+            // 次元の文字 n（1 以上の整数）: 無限集合なら κⁿ = κ
+            Err(_) if low.infinite() && matches!(up, "n" | "m" | "d" | "k") && !crate::expand::is_defined(up) => Some(low),
             Err(_) => low.pow(go(up)?).ok(),
         };
+    }
+    // 数を 1 つ添えた ℚ[√2]・ℚ(√2)・ℤ[i]: 可算個の式の値
+    if t.starts_with(['ℚ', 'ℤ']) {
+        let r = t[3..].trim();
+        if let Some(inner) = ["@gauss(", "[", "("].iter().find_map(|h| r.strip_prefix(h)).and_then(|r| r.strip_suffix([')', ']'])) {
+            if !inner.contains([',', 'ℝ', 'ℂ']) && parsed(inner).is_some_and(|e| {
+                let mut vars = Vec::new();
+                e.collect_vars(&mut vars);
+                vars.is_empty()
+            }) {
+                return Some(Card::Beth(0));
+            }
+        }
     }
     // aℤ・b+aℤ・aℕ
     if let Some(head) = t.strip_suffix(['ℤ', 'ℕ']) {
@@ -123,9 +138,23 @@ fn set(text: &str, depth: usize) -> Option<Card> {
     line(t)
 }
 
-/// 条件で書いた集合のうち、番号の式の像・割り切れる整数
+/// 条件が「素数」だけの集合 $\{p\mid p\text{ は素数}\}$ か（範囲 $p\in\mathbb N,\mathbb Z$ はあってもよい）
+pub(crate) fn primes(point: &str, parts: &[&str]) -> bool {
+    let tight = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let own = format!("isprime({point})=1");
+    point.len() == 1 && parts.iter().filter(|p| tight(p) == own).count() == 1 && parts.iter().all(|p| tight(p) == own || ["ℕ", "ℤ"].iter().any(|s| tight(p) == format!("{point}∈{s}")))
+}
+
+/// 条件で書いた集合のうち、番号の式の像・割り切れる整数・素数
 fn built(point: &str, cond: &str) -> Option<Card> {
     let parts: Vec<&str> = split(cond, |c| c == '∧').into_iter().map(bare).collect();
+    // 素数は無限個（ユークリッド）
+    if primes(point, &parts) {
+        return Some(Card::Beth(0));
+    }
+    if crate::textbook::accumulation::countable_image(point, cond) {
+        return Some(Card::Beth(0));
+    }
     let (first, rest) = parts.split_first()?;
     let (v, over) = first.split_once('∈')?;
     let (v, over) = (v.trim(), bare(over));
@@ -146,7 +175,7 @@ fn built(point: &str, cond: &str) -> Option<Card> {
     let (k, e) = match one.split_once('∣') {
         Some((k, e)) => (k.trim().parse::<i64>().ok()?, e.to_string()),
         None => {
-            let inner = one.strip_prefix("mod(")?.strip_suffix(")=0")?;
+            let inner = one.strip_prefix("mod")?.trim_start().strip_prefix('(')?.strip_suffix(")=0")?;
             let (e, k) = inner.rsplit_once(',')?;
             (k.trim().parse::<i64>().ok()?, e.to_string())
         }

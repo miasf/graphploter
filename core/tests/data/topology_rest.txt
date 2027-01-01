@@ -1,0 +1,353 @@
+f:X→Y ; f は連続 ; A は連結 ⇒f(A) は連結
+f:X→Y ; f は連続 ; A は連結 ; f(A) は連結
+f:X→Y ; f は連続 ; B は連結 ⇒f^(-1)(B) は連結
+f:X→Y ; f は連続 ; B は連結 ; f^(-1)(B) は連結
+f:X→Y ; A は連結 ⇒f(A) は連結
+f:X→Y ; f は連続 ∧A は連結 ⇒f(A) は連結
+A は連結 ∧B は連結 ⇒A∩B は連結
+A は連結 ∧B は連結 ⇒A∪B は連結
+A は連結 ∧B は連結 ∧A∩B≠∅⇒A∪B は連結
+A は連結 ; B は連結 ; A∩B≠∅ ; A∪B は連結
+A は連結 ; B は連結 ; A∪B は連結
+A は連結 ⇒ conj(A) は連結
+conj(A) は連結 ⇒A は連結
+A は連結 ; conj(A) は連結
+A は連結 ⇒A^(°) は連結
+A は連結 ∧A⊂B⊂ conj(A) ⇒B は連結
+A は連結 ∧A⊂B⇒B は連結
+A は連結 ∧B⊂A⇒B は連結
+A は連結 ∧B は連結 ⇒A×B は連結
+X は連結 ; Y は連結 ; X×Y は連結
+A は連結 ⇒∂A は連結
+A は弧状連結 ⇒A は連結
+A は連結 ⇒A は弧状連結
+f:X→Y ; f は連続 ; K はコンパクト ⇒f(K) はコンパクト
+f:X→Y ; f は連続 ; K はコンパクト ; f(K) はコンパクト
+f:X→Y ; f は連続 ; K はコンパクト ⇒f^(-1)(K) はコンパクト
+f:X→Y ; K はコンパクト ⇒f(K) はコンパクト
+A はコンパクト ∧B はコンパクト ⇒A∪B はコンパクト
+A はコンパクト ; B はコンパクト ; A∪B はコンパクト
+K はコンパクト ∧F は閉集合 ⇒K∩F はコンパクト
+K はコンパクト ∧F は閉集合 ∧F⊂K⇒F はコンパクト
+K はコンパクト ; F は閉集合 ; F⊂K ; F はコンパクト
+K はコンパクト ∧F⊂K⇒F はコンパクト
+K はコンパクト ; F⊂K ; F はコンパクト
+A はコンパクト ∧B はコンパクト ⇒A×B はコンパクト
+X はコンパクト ; Y はコンパクト ; X×Y はコンパクト
+X はハウスドルフ ; K⊂X ; K はコンパクト ⇒K は閉集合
+K はコンパクト ⇒K は閉集合
+K⊂ℝ ; K はコンパクト ⇒K は閉集合
+K⊂ℝ ; K は閉集合 ⇒K はコンパクト
+K⊂ℝ^(n) ; K はコンパクト ⇔K は有界閉集合
+A はコンパクト ∧B は連結 ⇒A∪B はコンパクト
+X はコンパクト ; A は X の閉集合 ; A はコンパクト
+X はハウスドルフ ∧Y はハウスドルフ ⇒X×Y はハウスドルフ
+X はハウスドルフ ; A⊂X ; A はハウスドルフ
+X はハウスドルフ ⇒X はコンパクト
+X はコンパクト ⇒X はハウスドルフ
+X はハウスドルフ ; A はコンパクト ; B はコンパクト ; A∩B はコンパクト
+f:X→Y ; f は連続 ; X はハウスドルフ ⇒f(X) はハウスドルフ
+f:X→Y ; f は連続 ; f は単射 ; Y はハウスドルフ ⇒X はハウスドルフ
+ℚ は可算
+ℝ は可算
+ℝ は非可算
+ℤ は非可算
+ℚ^(n) は可算
+ℚ×ℚ は可算集合
+ℝ∖ℚ は可算
+ℝ∖ℚ は非可算
+{cal_P} (ℕ) は可算
+{cal_P} (ℕ) は非可算
+⦃p∣isprime (p)=1⦄ は可算
+⦃p∣isprime (p)=1⦄ は無限集合
+⦃p∣isprime (p)=1⦄ は有限集合
+(0,1) は可算
+[0,1]∩ℚ は可算
+⦃0,1⦄^(ℕ) は可算
+⦃0,1⦄^(ℕ) は非可算集合
+ℕ×ℕ は可算無限
+⦃1,2,3⦄ は可算無限集合
+A は可算 ∧B は可算 ⇒A∪B は可算
+A は可算 ∧B は可算 ⇒A×B は可算
+A は可算 ∧B⊂A⇒B は可算
+A は可算 ∧A⊂B⇒B は可算
+A は可算 ⇒ {cal_P} (A) は可算
+A は非可算 ∧B は可算 ⇒A∖B は非可算
+A は非可算 ∧B は非可算 ⇒A∩B は非可算
+A は可算 ; B は可算 ; A∪B は可算
+abs(ℚ^(n))= abs(ℕ)
+abs(ℝ^(2))= abs(ℝ)
+abs(ℝ^(n))= abs(ℝ)
+abs(ℝ^(2))> abs(ℝ)
+abs( {cal_P} (ℕ))= abs(ℝ)
+abs( {cal_P} (ℕ))= {aleph}_0
+abs( {cal_P} (ℕ))=2^({aleph}_0)
+abs( ⦃p∣isprime (p)=1⦄ )= {aleph}_0
+abs( ⦃p∣isprime (p)=1⦄ )= abs(ℕ)
+abs( ⦃p∣isprime (p)=1⦄ )< abs(ℕ)
+abs((0,1))= abs(ℝ)
+abs([0,1])= abs((0,1))
+abs(ℕ)< abs( {cal_P} (ℕ))
+abs(A)< abs( {cal_P} (A))
+abs(A)= abs( {cal_P} (A))
+abs(ℝ∖ℚ)= abs(ℝ)
+abs(ℝ∖ℚ)= {aleph}_0
+abs(ℂ)= abs(ℝ)
+abs(ℝ^(ℕ))= abs(ℝ)
+abs(ℝ^(ℝ))= abs(ℝ)
+P= ⦃p∣(p∈ℕ)∧(isprime (p)=1)⦄ ; abs(P)= {aleph}_0
+abs(2ℤ)= abs(ℤ)
+ℚ×ℚ は ℝ^(2) で稠密
+ℤ×ℤ は ℝ^(2) で稠密
+ℚ^(n) は ℝ^(n) で稠密
+⦃sin n∣n∈ℕ⦄ は [-1,1] で稠密
+⦃sin n∣n∈ℕ⦄ は ℝ で稠密
+@cl(⦃sin n∣n∈ℕ⦄)=[-1,1]
+@cl(⦃sin n∣n∈ℕ⦄)=[0,1]
+@cl(⦃cos n∣n∈ℕ⦄)=[-1,1]
+@cl(⦃sin 2n∣n∈ℤ⦄)=[-1,1]
+@cl(⦃sin pi n∣n∈ℤ⦄)=[-1,1]
+@cl(⦃cos ((pi n)/(3))∣n∈ℕ⦄)=[-1,1]
+S= ⦃sin n∣n∈ℕ⦄ ; conj(S)=[-1,1]
+S= ⦃cos n∣n∈ℕ⦄ ; conj(S)=[-1,1)
+⦃m+n sqrt(2)∣m,n∈ℤ⦄ は ℝ で稠密
+⦃m+((n)/(2))∣m,n∈ℤ⦄ は ℝ で稠密
+@cl(⦃m+n sqrt(3)∣m,n∈ℤ⦄)=ℝ
+⦃((m)/(2^(n)))∣m∈ℤ,n∈ℕ⦄ は ℝ で稠密
+@cl(⦃((m)/(2^(n)))∣m∈ℤ,n∈ℕ⦄)=ℝ
+@cl(⦃n sqrt(2)- floor(n sqrt(2))∣n∈ℕ⦄)=[0,1]
+@cl(⦃((n)/(3))- floor(((n)/(3)))∣n∈ℕ⦄)=[0,1]
+0 は ⦃((1)/(n))∣n∈ℕ⦄ の集積点
+1 は ⦃((1)/(n))∣n∈ℕ⦄ の集積点
+A= ⦃((1)/(n))∣n∈ℕ⦄ ; 0 は A の集積点
+A= ⦃((1)/(n))∣n∈ℕ⦄ ; ((1)/(2)) は A の集積点
+sqrt(2) は ℚ の集積点
+0 は ℤ の集積点
+1 は (0,1) の集積点
+2 は [0,1]∪⦃2⦄ の集積点
+2 は [0,1]∪⦃2⦄ の孤立点
+⦃((1)/(n))∣n∈ℕ⦄ は集積点をもつ
+ℤ は集積点をもつ
+a∼b⇔a-b∈ℤ ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔a-b∈ℤ ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔a-b∈ℤ ; @forall(a) @forall(b) @forall(c) @forall(d) a∼b∧c∼d⇒ac∼bd
+a∼b⇔a-b∈ℤ ; @forall(a∈ℤ) @forall(b∈ℤ) @forall(c∈ℤ) @forall(d∈ℤ) a∼b∧c∼d⇒ac∼bd
+a∼b⇔a-b∈ℤ ; a∼b⇒-a∼-b
+a∼b⇔a-b∈ℤ ; a∼b⇒2a∼2b
+a∼b⇔a-b∈ℤ ; a∼b⇒((a)/(2))∼((b)/(2))
+a∼b⇔a-b∈ℤ ; a∼b⇒a^(2)∼b^(2)
+a∼b⇔a-b∈ℚ ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔a-b∈ℚ ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔a-b∈ℚ ; a∼b⇒a^(2)∼b^(2)
+x∼y⇔x-y∈2 pi ℤ ; x∼y⇒ sin x= sin y
+x∼y⇔x-y∈ℤ ; x∼y⇒ sin 2 pi x= sin 2 pi y
+x∼y⇔x-y∈ℤ ; x∼y⇒ sin pi x= sin pi y
+a∼b⇔a-b∈ℤ ; @gauss(a) + @gauss(b) = @gauss(a+b) はwell-defined
+a∼b⇔a-b∈ℤ ; @gauss(a) @gauss(b) = @gauss(ab) はwell-defined
+a∼b⇔mod((a)-(b),6)=0 ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔5∣a-b ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔5∣a-b ; a∼b∧c∼d⇒a^(c)∼b^(d)
+a∼b⇔a^(2)=b^(2) ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔a^(2)=b^(2) ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔ab>0 ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔ab>0 ; a∼b∧c∼d⇒a+c∼b+d
+(a,b)∼(c,d)⇔ad=bc ; (1,2)∼(2,4)∧(1,3)∼(2,6)
+u∼v⇔u-v∈ℤ ; u∼v∧s∼t⇒us∼vt
+u∼v⇔u-v∈ℤ ; u∼v∧s∼t⇒u-s∼v-t
+u∼v⇔u-v∈ℤ ; u∼v∧s∼t⇒3u+2s∼3v+2t
+u∼v⇔u-v∈ℤ ; u∼v∧s∼t⇒ max (u,s)∼ max (v,t)
+a∼b⇔a-b∈ℤ ; floor(a)= floor(b)⇒a∼b
+a∼b⇔a-b∈ℤ ; a∼b⇒a- floor(a)=b- floor(b)
+g:S→T ; g は連続 ∧U は連結 ⇒g(U) は連結
+f:X→Y ; f は連続 ; f は全射 ; X は連結 ; Y は連結
+f:X→Y ; f は連続 ∧f(A) は連結でない ⇒A は連結でない
+f:X→Y ; f は連続 ; f(A) は連結 ⇒A は連結
+A は連結 ∧B は連結 ∧x∈A∧x∈B⇒A∪B は連結
+A は連結 ∧B は連結 ∧A∩B=∅⇒A∪B は連結でない
+A∪B は連結 ⇒A は連結
+A⊂ℝ ; B⊂ℝ ; A は連結 ∧B は連結 ⇒A∩B は連結
+A⊂ℝ^(2) ; B⊂ℝ^(2) ; A は連結 ∧B は連結 ⇒A∩B は連結
+X は連結 ; A は開かつ閉 ; A≠∅ ; A=X
+A,B,C は連結 ∧A∩B≠∅∧B∩C≠∅⇒A∪B∪C は連結
+A,B,C は連結 ∧A∩B≠∅⇒A∪B∪C は連結
+A は弧状連結 ⇒ conj(A) は弧状連結
+A,B はコンパクト ⇒A∪B はコンパクト
+K はコンパクト ∧U は開集合 ⇒K∖U はコンパクト
+K はコンパクト ∧U は開集合 ⇒K∩U はコンパクト
+f:X→Y ; X はコンパクト ; Y はハウスドルフ ; f は連続 ; F は閉集合 ⇒f(F) は閉集合
+f:X→Y ; X はコンパクト ∧f は連続 ⇒f(X) はコンパクト
+f:X→Y ; Y はコンパクト ∧f は連続 ⇒X はコンパクト
+K⊂ℝ^(n) ; K は有界 ⇒ conj(K) はコンパクト
+K⊂ℝ^(n) ; K は有界 ⇒K はコンパクト
+A はコンパクト ⇒A は有限集合
+A は有限集合 ⇒A はコンパクト
+X×Y はハウスドルフ ∧Y≠∅⇒X はハウスドルフ
+X はハウスドルフ ⇒X は連結
+f:X→Y ; X は可算 ⇒f(X) は可算
+f:X→Y ; f は単射 ∧Y は可算 ⇒X は可算
+f:X→Y ; f は全射 ∧Y は可算 ⇒X は可算
+f:X→Y ; f は全射 ∧X は可算 ⇒Y は可算
+A∪B は可算 ⇒A は可算
+A∩B は可算 ⇒A は可算
+A は非可算 ⇒A は無限集合
+A は無限集合 ⇒A は非可算
+ℂ は非可算
+ℤ×ℚ は可算
+{cal_P} (ℚ) は可算
+ℝ^(n) は非可算
+⦃p∣isprime (p)=1⦄ は非可算
+abs(ℤ^(n))= {aleph}_0
+abs(ℚ^(n))= abs(ℝ)
+@cl(⦃3 sin n∣n∈ℕ⦄)=[-3,3]
+@cl(⦃1+2 cos n∣n∈ℕ⦄)=[-1,3]
+@cl(⦃1+2 cos n∣n∈ℕ⦄)=[-2,2]
+@cl(⦃sin ( sqrt(2) pi n)∣n∈ℕ⦄)=[-1,1]
+@cl(⦃sin ((pi n)/(2))∣n∈ℕ⦄)=⦃-1,0,1⦄
+@cl(⦃sin ((pi n)/(2))∣n∈ℕ⦄)=⦃-1,1⦄
+⦃m+n pi∣m,n∈ℤ⦄ は ℝ で稠密
+⦃m sqrt(2)+n sqrt(8)∣m,n∈ℤ⦄ は ℝ で稠密
+⦃a+b sqrt(5)∣a,b∈ℤ⦄ は ℝ で稠密
+ℤ^(n) は ℝ^(n) で稠密
+1 は ⦃sin n∣n∈ℕ⦄ の集積点
+2 は ⦃sin n∣n∈ℕ⦄ の集積点
+0 は ⦃((1)/(n))∣n∈ℕ⦄ の孤立点
+1 は ⦃((1)/(n))∣n∈ℕ⦄ の孤立点
+B=((0,1)∪⦃3⦄) ; 3 は B の集積点
+B=((0,1)∪⦃3⦄) ; 0 は B の集積点
+0 は ℤ の集積点でない
+x∼y⇔x-y∈2ℤ ; x∼y∧u∼v⇒x+u∼y+v
+x∼y⇔x-y∈2ℤ ; x∼y∧u∼v⇒xu∼yv
+p∼q⇔7∣p-q ; p∼q∧r∼s⇒pr∼qs
+p∼q⇔7∣p-q ; p∼q∧r∼s⇒p^(2)+3r∼q^(2)+3s
+p∼q⇔7∣p-q ; p∼q⇒ abs(p)∼ abs(q)
+a∼b⇔a-b∈ℚ ; @forall(a∈ℚ) @forall(b∈ℚ) @forall(c∈ℚ) @forall(d∈ℚ) a∼b∧c∼d⇒ac∼bd
+a∼b⇔ abs(a)= abs(b) ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔ abs(a)= abs(b) ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔a-b∈ℤ ; f( @gauss(a) )=a^(2) はwell-defined
+a∼b⇔mod((a)-(b),5)=0 ; @gauss(a) * @gauss(b) = @gauss(ab) はwell-defined
+a∼b⇔mod((a)-(b),5)=0 ; @gauss(a) ^(2)= @gauss(a^(2)) はwell-defined
+a∼b⇔a-b∈ℤ ; a∼b⇒3a+1∼3b+1
+a∼b⇔a-b∈ℤ ; a∼b⇒((1)/(a))∼((1)/(b))
+@mapdecl(f;1;1) ; f は連続 ; f([a,b]) はコンパクト
+@mapdecl(f;1;1) ; f は連続 ; f([0,1]) は有界閉集合
+@mapdecl(f;1;1) ; f は連続 ; f((0,1)) は開集合
+@mapdecl(f;1;1) ; f は連続 ; f((0,1)) は連結
+f:[a,b]→ℝ ; f は連続 ; f([a,b]) はコンパクト
+@mapdecl(f;1;1) ; f は連続 ∧A は閉集合 ⇒f(A) は閉集合
+@mapdecl(f;1;1) ; f は連続 ∧B は閉集合 ⇒f^(-1)(B) は閉集合
+A は開集合 ; B は開集合 ; A∩B=∅ ; A≠∅ ; B≠∅ ; A∪B は連結でない
+A は連結でない ⇒ conj(A) は連結でない
+A は連結 ∧B は連結 ∧ conj(A) ∩B≠∅⇒A∪B は連結
+A は連結 ∧B は連結 ∧ conj(A) ∩ conj(B) ≠∅⇒A∪B は連結
+X は連結 ⇔X は弧状連結
+U⊂ℝ^(n) ; U は開集合 ; U は連結 ⇔U は弧状連結
+ℝ^(2)∖⦃(0,0)⦄ は連結
+ℝ^(n) は連結
+ℝ^(n) はコンパクト
+ℚ はコンパクト
+[0,1]×[0,1] はコンパクト
+[0,1]∩ℚ はコンパクト
+⦃0,1⦄ は連結
+ℝ はハウスドルフ
+S^(1) はコンパクト
+S^(n) はコンパクト
+S^(1) は連結
+K_1 はコンパクト ∧K_2 はコンパクト ⇒K_1∪K_2 はコンパクト
+X はハウスドルフ ; K_1,K_2 はコンパクト ⇒K_1∩K_2 はコンパクト
+A×B はコンパクト ∧B≠∅⇒A はコンパクト
+K⊂ℝ^(n) ; K はコンパクト ⇒∂K はコンパクト
+K⊂ℝ ; K はコンパクト ; K^(°) はコンパクト
+conj(A) はコンパクト ⇒A はコンパクト
+f:X→Y ; f は連続な全単射 ; X はコンパクト ; Y はハウスドルフ ; U は開集合 ⇒f(U) は開集合
+ℚ @gauss(sqrt(2)) は可算
+ℝ∖⦃0⦄ は非可算
+ℕ は無限集合
+A は可算 ⇒A^(n) は可算
+A は可算 ∧B は可算 ; A×B は可算
+ℚ×ℝ は可算
+ℕ^(ℕ) は可算
+⦃a+b sqrt(2)∣a,b∈ℚ⦄ は可算
+⦃((1)/(n))∣n∈ℕ⦄ は可算
+⦃x∣(x∈ℝ)∧(x^(2)<2)⦄ は非可算
+⦃x∣(x∈ℚ)∧(x^(2)<2)⦄ は可算
+⦃n∣(n∈ℤ)∧(mod (n,2)=0)⦄ は可算
+abs(ℕ×ℕ)= abs(ℕ)
+abs(ℤ)= abs(ℕ)
+abs(ℚ)< abs(ℝ)
+abs(ℚ)= abs(ℝ)
+abs( {cal_P} ( {cal_P} (ℕ)))= abs(ℝ)
+abs(ℝ^(3))= abs(ℝ^(2))
+abs(ℝ^(n))=2^({aleph}_0)
+{count} (⦃p∣isprime (p)=1⦄)={aleph}_0
+abs( ⦃p∣isprime (p)=1⦄ )=∞
+{count} (ℝ)=2^({aleph}_0)
+abs(ℕ)= {aleph}_0
+ℚ∩[0,1] は [0,1] で稠密
+⦃cos n⦄ は [-1,1] で稠密
+A= ⦃sin n∣n∈ℤ⦄ ; A は [-1,1] で稠密
+⦃tan n∣n∈ℕ⦄ は ℝ で稠密
+⦃r sqrt(2)∣r∈ℚ⦄ は ℝ で稠密
+0∈ ⦃((1)/(n))∣n∈ℕ⦄ '
+⦃((1)/(n))∣n∈ℕ⦄ '=⦃0⦄
+ℚ'=ℝ
+ℤ'=∅
+⦃n∣n∈ℕ⦄ は集積点をもたない
+1 は ⦃(-1)^(n)(1+((1)/(n)))∣n∈ℕ⦄ の集積点
+sqrt(3) は ℝ∖ℚ の孤立点
+x∼y⇔x-y∈ℤ ; f( @gauss(x) )= sin 2 pi x はwell-defined
+x∼y⇔x-y∈ℤ ; f( @gauss(x) )=e^(2 pi ix) はwell-defined
+x∼y⇔x-y∈ℤ ; f( @gauss(x) )=x はwell-defined
+x∼y⇔x-y∈ℤ ; f( @gauss(x) )=x- floor(x) はwell-defined
+x∼y⇔x-y∈ℤ ; x∼y⇒e^(2 pi ix)=e^(2 pi iy)
+a∼b⇔a-b∈2 pi ℤ ; a∼b⇒ cos a= cos b
+a∼b⇔a-b∈ pi ℤ ; a∼b⇒ tan a= tan b
+a∼b⇔a-b∈ pi ℤ ; a∼b⇒ sin a= sin b
+a∼b⇔a-b∈ pi ℤ ; a∼b⇒ sin ^(2)a= sin ^(2)b
+a∼b⇔a-b∈2 pi ℤ ; a∼b∧c∼d⇒ sin (a+c)= sin (b+d)
+(a,b)∼(c,d)⇔ad=bc ; (a,b)∼(c,d)∧(p,q)∼(r,s)⇒(ap,bq)∼(cr,ds)
+(a,b)∼(c,d)⇔ad=bc ; (a,b)∼(c,d)∧(p,q)∼(r,s)⇒(aq+bp,bq)∼(cs+dr,ds)
+(a,b)∼(c,d)⇔ad=bc ; (a,b)∼(c,d)∧(p,q)∼(r,s)⇒(a+p,b+q)∼(c+r,d+s)
+(a,b)∼(c,d)⇔a+d=b+c ; (a,b)∼(c,d)∧(p,q)∼(r,s)⇒(a+p,b+q)∼(c+r,d+s)
+(a,b)∼(c,d)⇔a+d=b+c ; (a,b)∼(c,d)∧(p,q)∼(r,s)⇒(ap,bq)∼(cr,ds)
+a∼b⇔a-b∈ℤ ; a∼b∧b∼c⇒a∼c
+a∼b⇔a-b∈ℤ ; a∼b∧c∈ℤ⇒ca∼cb
+a∼b⇔a-b∈ℤ ; a∼b⇒ca∼cb
+a∼b⇔a^(3)=b^(3) ; a∼b⇒a=b
+a∼b⇔a-b>0 ; a∼b⇒b∼a
+a∼b⇔n∣a-b ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔n∣a-b ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔4∣a-b ; a∼b⇒a^(2)∼b^(2)
+a∼b⇔4∣a-b ; a^(2)∼b^(2)⇒a∼b
+A=([0,1]∪[2,3]) ; A は連結
+A=⦃x∣x∈([0,1])⦄ ; f(x)=x^(2) ; f(A) はコンパクト
+a∼b⇔a-b∈ℤ ; $c=2 ; a∼b⇒ca∼cb
+a∼b⇔a-b∈ℤ ; ((1)/(2))∼((5)/(2))
+a∼b⇔a<=b ; a∼b∧c∼d⇒a+c∼b+d
+a∼b⇔a<=b ; a∼b∧c∼d⇒ac∼bd
+a∼b⇔a<b ; a∼b⇒-b∼-a
+a∼b⇔a<b ; a∼b⇒-a∼-b
+a∼b⇔ @exists(k∈ℤ) a=b+2k ; a∼b∧c∼d⇒a+c∼b+d
+x∼y⇔ floor(x)= floor(y) ; x∼y∧u∼v⇒x+u∼y+v
+x∼y⇔ floor(x)= floor(y) ; x∼y⇒x+1∼y+1
+x∼y⇔ cos x= cos y ; x∼y⇒-x∼-y
+mod((a)-(b),n)=0∧mod((c)-(d),n)=0⇒mod((ac)-(bd),n)=0
+A⊂ℝ ; A はコンパクト ⇔A は有界 ∧A は閉集合
+A⊂ℝ^(2) ; A は有界 ⇔A はコンパクト
+@mapdecl(f;1;1) ; K はコンパクト ∧f は連続 ⇒f(K) は有界
+X はコンパクト ; A⊂X ; A は閉集合 ⇒A はコンパクト
+X はコンパクト ; A⊂X ; A は開集合 ⇒A はコンパクト
+X はコンパクト ; X はハウスドルフ ; A⊂X ; A は閉集合 ⇔A はコンパクト
+X は連結 ; A⊂X ; A は開集合 ∧A は閉集合 ⇒A=∅∨A=X
+A は連結 ∧B は連結 ⇒A∖B は連結
+A はコンパクト ∧B はコンパクト ∧C はコンパクト ⇒A∪B∪C はコンパクト
+1∈ @cl(⦃cos n∣n∈ℕ⦄)
+@cl(⦃cos 2 pi n∣n∈ℕ⦄) = @fracpart(1)
+@cl(⦃n+((1)/(2))∣n∈ℤ⦄)=ℝ
+@cl(⦃sin x∣x∈ℝ⦄)=[-1,1]
+⦃1,2,3⦄ は ℝ で稠密
+ℝ は可算集合ではない
+ℚ は可算無限である
+(a,b)∼(c,d)⇔a^(2)+b^(2)=c^(2)+d^(2) ; (a,b)∼(c,d)∧(p,q)∼(r,s)⇒(a+p,b+q)∼(c+r,d+s)
+(m,n)∼(p,q)⇔mq=np ; (m,n)∼(p,q)⇒(2m,2n)∼(p,q)
+(m,n)∼(p,q)⇔mq=np ; (m,n)∼(p,q)⇒(m+1,n)∼(p+1,q)
+a∼b⇔a-b∈ℤ ; a∼b⇒ @gauss(a) = @gauss(b)

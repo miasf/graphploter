@@ -6,7 +6,7 @@
 use super::{Row, Shaped};
 use crate::scene::Scene;
 
-mod cardinals;
+pub(crate) mod cardinals;
 mod inverse;
 pub(crate) mod ordinals;
 pub(crate) mod padic;

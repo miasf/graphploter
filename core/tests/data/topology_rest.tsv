@@ -1,0 +1,353 @@
+1	連結	f:X\to Y;;f\text{ は連続};;A\text{ は連結}\Rightarrow f(A)\text{ は連結}	真	連続像
+2	連結	f:X\to Y;;f\text{ は連続};;A\text{ は連結};;f(A)\text{ は連結}	真	―
+3	連結	f:X\to Y;;f\text{ は連続};;B\text{ は連結}\Rightarrow f^{-1}(B)\text{ は連結}	偽	x^2、B = [1,2]
+4	連結	f:X\to Y;;f\text{ は連続};;B\text{ は連結};;f^{-1}(B)\text{ は連結}	偽	―
+5	連結	f:X\to Y;;A\text{ は連結}\Rightarrow f(A)\text{ は連結}	偽	連続の条件が無い
+6	連結	f:X\to Y;;f\text{ は連続}\land A\text{ は連結}\Rightarrow f(A)\text{ は連結}	真	―
+7	連結	A\text{ は連結}\land B\text{ は連結}\Rightarrow A\cap B\text{ は連結}	偽	円と直線
+8	連結	A\text{ は連結}\land B\text{ は連結}\Rightarrow A\cup B\text{ は連結}	偽	―
+9	連結	A\text{ は連結}\land B\text{ は連結}\land A\cap B\ne\emptyset\Rightarrow A\cup B\text{ は連結}	真	―
+10	連結	A\text{ は連結};;B\text{ は連結};;A\cap B\ne\emptyset;;A\cup B\text{ は連結}	真	―
+11	連結	A\text{ は連結};;B\text{ は連結};;A\cup B\text{ は連結}	偽	―
+12	連結	A\text{ は連結}\Rightarrow\overline A\text{ は連結}	真	閉包
+13	連結	\overline A\text{ は連結}\Rightarrow A\text{ は連結}	偽	―
+14	連結	A\text{ は連結};;\overline A\text{ は連結}	真	―
+15	連結	A\text{ は連結}\Rightarrow A^\circ\text{ は連結}	偽	接する 2 つの円板
+16	連結	A\text{ は連結}\land A\subset B\subset\overline A\Rightarrow B\text{ は連結}	真	―
+17	連結	A\text{ は連結}\land A\subset B\Rightarrow B\text{ は連結}	偽	―
+18	連結	A\text{ は連結}\land B\subset A\Rightarrow B\text{ は連結}	偽	―
+19	連結	A\text{ は連結}\land B\text{ は連結}\Rightarrow A\times B\text{ は連結}	真	積
+20	連結	X\text{ は連結};;Y\text{ は連結};;X\times Y\text{ は連結}	真	―
+21	連結	A\text{ は連結}\Rightarrow\partial A\text{ は連結}	偽	―
+22	連結	A\text{ は弧状連結}\Rightarrow A\text{ は連結}	真	―
+23	連結	A\text{ は連結}\Rightarrow A\text{ は弧状連結}	偽	位相幾何学者の正弦曲線
+24	コンパクト	f:X\to Y;;f\text{ は連続};;K\text{ はコンパクト}\Rightarrow f(K)\text{ はコンパクト}	真	―
+25	コンパクト	f:X\to Y;;f\text{ は連続};;K\text{ はコンパクト};;f(K)\text{ はコンパクト}	真	―
+26	コンパクト	f:X\to Y;;f\text{ は連続};;K\text{ はコンパクト}\Rightarrow f^{-1}(K)\text{ はコンパクト}	偽	定数の写像
+27	コンパクト	f:X\to Y;;K\text{ はコンパクト}\Rightarrow f(K)\text{ はコンパクト}	偽	―
+28	コンパクト	A\text{ はコンパクト}\land B\text{ はコンパクト}\Rightarrow A\cup B\text{ はコンパクト}	真	―
+29	コンパクト	A\text{ はコンパクト};;B\text{ はコンパクト};;A\cup B\text{ はコンパクト}	真	―
+30	コンパクト	K\text{ はコンパクト}\land F\text{ は閉集合}\Rightarrow K\cap F\text{ はコンパクト}	真	―
+31	コンパクト	K\text{ はコンパクト}\land F\text{ は閉集合}\land F\subset K\Rightarrow F\text{ はコンパクト}	真	閉部分集合
+32	コンパクト	K\text{ はコンパクト};;F\text{ は閉集合};;F\subset K;;F\text{ はコンパクト}	真	―
+33	コンパクト	K\text{ はコンパクト}\land F\subset K\Rightarrow F\text{ はコンパクト}	偽	(0,1)⊂[0,1]
+34	コンパクト	K\text{ はコンパクト};;F\subset K;;F\text{ はコンパクト}	偽?	次の行の条件のつもりかもしれない
+35	コンパクト	A\text{ はコンパクト}\land B\text{ はコンパクト}\Rightarrow A\times B\text{ はコンパクト}	真	―
+36	コンパクト	X\text{ はコンパクト};;Y\text{ はコンパクト};;X\times Y\text{ はコンパクト}	真	―
+37	コンパクト	X\text{ はハウスドルフ};;K\subset X;;K\text{ はコンパクト}\Rightarrow K\text{ は閉集合}	真	―
+38	コンパクト	K\text{ はコンパクト}\Rightarrow K\text{ は閉集合}	偽?	空間がハウスドルフかによる
+39	コンパクト	K\subset\mathbb R;;K\text{ はコンパクト}\Rightarrow K\text{ は閉集合}	真	―
+40	コンパクト	K\subset\mathbb R;;K\text{ は閉集合}\Rightarrow K\text{ はコンパクト}	偽	―
+41	コンパクト	K\subset\mathbb R^n;;K\text{ はコンパクト}\Leftrightarrow K\text{ は有界閉集合}	真	ハイネ・ボレル
+42	コンパクト	A\text{ はコンパクト}\land B\text{ は連結}\Rightarrow A\cup B\text{ はコンパクト}	偽	―
+43	コンパクト	X\text{ はコンパクト};;A\text{ は }X\text{ の閉集合};;A\text{ はコンパクト}	真	―
+44	ハウスドルフ	X\text{ はハウスドルフ}\land Y\text{ はハウスドルフ}\Rightarrow X\times Y\text{ はハウスドルフ}	真	―
+45	ハウスドルフ	X\text{ はハウスドルフ};;A\subset X;;A\text{ はハウスドルフ}	真	部分空間
+46	ハウスドルフ	X\text{ はハウスドルフ}\Rightarrow X\text{ はコンパクト}	偽	ℝ
+47	ハウスドルフ	X\text{ はコンパクト}\Rightarrow X\text{ はハウスドルフ}	偽	密着位相
+48	ハウスドルフ	X\text{ はハウスドルフ};;A\text{ はコンパクト};;B\text{ はコンパクト};;A\cap B\text{ はコンパクト}	真	―
+49	ハウスドルフ	f:X\to Y;;f\text{ は連続};;X\text{ はハウスドルフ}\Rightarrow f(X)\text{ はハウスドルフ}	偽	―
+50	ハウスドルフ	f:X\to Y;;f\text{ は連続};;f\text{ は単射};;Y\text{ はハウスドルフ}\Rightarrow X\text{ はハウスドルフ}	真	―
+51	可算	\mathbb Q\text{ は可算}	真	―
+52	可算	\mathbb R\text{ は可算}	偽	―
+53	可算	\mathbb R\text{ は非可算}	真	―
+54	可算	\mathbb Z\text{ は非可算}	偽	―
+55	可算	\mathbb Q^n\text{ は可算}	真	―
+56	可算	\mathbb Q^2\text{ は可算集合}	真	―
+57	可算	\mathbb R\setminus\mathbb Q\text{ は可算}	偽	―
+58	可算	\mathbb R\setminus\mathbb Q\text{ は非可算}	真	―
+59	可算	\mathcal P(\mathbb N)\text{ は可算}	偽	―
+60	可算	\mathcal P(\mathbb N)\text{ は非可算}	真	―
+61	可算	\{p\mid p\text{ は素数}\}\text{ は可算}	真	―
+62	可算	\{p\mid p\text{ は素数}\}\text{ は無限集合}	真	―
+63	可算	\{p\mid p\text{ は素数}\}\text{ は有限集合}	偽	―
+64	可算	(0,1)\text{ は可算}	偽	―
+65	可算	[0,1]\cap\mathbb Q\text{ は可算}	真	―
+66	可算	\{0,1\}^{\mathbb N}\text{ は可算}	偽	―
+67	可算	\{0,1\}^{\mathbb N}\text{ は非可算集合}	真	―
+68	可算	\mathbb N\times\mathbb N\text{ は可算無限}	真	―
+69	可算	\{1,2,3\}\text{ は可算無限集合}	偽	―
+70	可算	A\text{ は可算}\land B\text{ は可算}\Rightarrow A\cup B\text{ は可算}	真	―
+71	可算	A\text{ は可算}\land B\text{ は可算}\Rightarrow A\times B\text{ は可算}	真	―
+72	可算	A\text{ は可算}\land B\subset A\Rightarrow B\text{ は可算}	真	―
+73	可算	A\text{ は可算}\land A\subset B\Rightarrow B\text{ は可算}	偽	―
+74	可算	A\text{ は可算}\Rightarrow\mathcal P(A)\text{ は可算}	偽	―
+75	可算	A\text{ は非可算}\land B\text{ は可算}\Rightarrow A\setminus B\text{ は非可算}	真	―
+76	可算	A\text{ は非可算}\land B\text{ は非可算}\Rightarrow A\cap B\text{ は非可算}	偽	―
+77	可算	A\text{ は可算};;B\text{ は可算};;A\cup B\text{ は可算}	真	―
+78	濃度	|\mathbb Q^n|=|\mathbb N|	真	―
+79	濃度	|\mathbb R^2|=|\mathbb R|	真	―
+80	濃度	|\mathbb R^n|=|\mathbb R|	真	―
+81	濃度	|\mathbb R^2|>|\mathbb R|	偽	―
+82	濃度	|\mathcal P(\mathbb N)|=|\mathbb R|	真	―
+83	濃度	|\mathcal P(\mathbb N)|=\aleph_0	偽	―
+84	濃度	|\mathcal P(\mathbb N)|=2^{\aleph_0}	真	―
+85	濃度	|\{p\mid p\text{ は素数}\}|=\aleph_0	真	―
+86	濃度	|\{p\mid p\text{ は素数}\}|=|\mathbb N|	真	―
+87	濃度	|\{p\mid p\text{ は素数}\}|<|\mathbb N|	偽	―
+88	濃度	|(0,1)|=|\mathbb R|	真	―
+89	濃度	|[0,1]|=|(0,1)|	真	―
+90	濃度	|\mathbb N|<|\mathcal P(\mathbb N)|	真	―
+91	濃度	|A|<|\mathcal P(A)|	真	カントール
+92	濃度	|A|=|\mathcal P(A)|	偽	―
+93	濃度	|\mathbb R\setminus\mathbb Q|=|\mathbb R|	真	―
+94	濃度	|\mathbb R\setminus\mathbb Q|=\aleph_0	偽	―
+95	濃度	|\mathbb C|=|\mathbb R|	真	―
+96	濃度	|\mathbb R^{\mathbb N}|=|\mathbb R|	真	―
+97	濃度	|\mathbb R^{\mathbb R}|=|\mathbb R|	偽	―
+98	濃度	P=\{p\in\mathbb N\mid p\text{ は素数}\};;|P|=\aleph_0	真	―
+99	濃度	|2\mathbb Z|=|\mathbb Z|	真	―
+100	稠密	\mathbb Q^2\text{ は }\mathbb R^2\text{ で稠密}	真	―
+101	稠密	\mathbb Z^2\text{ は }\mathbb R^2\text{ で稠密}	偽	―
+102	稠密	\mathbb Q^n\text{ は }\mathbb R^n\text{ で稠密}	真	―
+103	稠密	\{\sin n\mid n\in\mathbb N\}\text{ は }[-1,1]\text{ で稠密}	真	―
+104	稠密	\{\sin n\mid n\in\mathbb N\}\text{ は }\mathbb R\text{ で稠密}	偽	―
+105	稠密	\overline{\{\sin n\mid n\in\mathbb N\}}=[-1,1]	真	―
+106	稠密	\overline{\{\sin n\mid n\in\mathbb N\}}=[0,1]	偽	―
+107	稠密	\overline{\{\cos n\mid n\in\mathbb N\}}=[-1,1]	真	―
+108	稠密	\overline{\{\sin 2n\mid n\in\mathbb Z\}}=[-1,1]	真	―
+109	稠密	\overline{\{\sin\pi n\mid n\in\mathbb Z\}}=[-1,1]	偽	―
+110	稠密	\overline{\{\cos\frac{\pi n}3\mid n\in\mathbb N\}}=[-1,1]	偽	―
+111	稠密	S=\{\sin n\mid n\in\mathbb N\};;\overline S=[-1,1]	真	―
+112	稠密	S=\{\cos n\mid n\in\mathbb N\};;\overline S=[-1,1)	偽	―
+113	稠密	\{m+n\sqrt2\mid m,n\in\mathbb Z\}\text{ は }\mathbb R\text{ で稠密}	真	―
+114	稠密	\{m+\frac n2\mid m,n\in\mathbb Z\}\text{ は }\mathbb R\text{ で稠密}	偽	―
+115	稠密	\overline{\{m+n\sqrt3\mid m,n\in\mathbb Z\}}=\mathbb R	真	―
+116	稠密	\{\frac m{2^n}\mid m\in\mathbb Z,n\in\mathbb N\}\text{ は }\mathbb R\text{ で稠密}	真	―
+117	稠密	\overline{\{\frac m{2^n}\mid m\in\mathbb Z,n\in\mathbb N\}}=\mathbb R	真	―
+118	稠密	\overline{\{n\sqrt2-\lfloor n\sqrt2\rfloor\mid n\in\mathbb N\}}=[0,1]	真	―
+119	稠密	\overline{\{\frac n3-\lfloor\frac n3\rfloor\mid n\in\mathbb N\}}=[0,1]	偽	―
+120	集積点	0\text{ は }\{\frac1n\mid n\in\mathbb N\}\text{ の集積点}	真	―
+121	集積点	1\text{ は }\{\frac1n\mid n\in\mathbb N\}\text{ の集積点}	偽	―
+122	集積点	A=\{\frac1n\mid n\in\mathbb N\};;0\text{ は }A\text{ の集積点}	真	―
+123	集積点	A=\{\frac1n\mid n\in\mathbb N\};;\frac12\text{ は }A\text{ の集積点}	偽	―
+124	集積点	\sqrt2\text{ は }\mathbb Q\text{ の集積点}	真	―
+125	集積点	0\text{ は }\mathbb Z\text{ の集積点}	偽	―
+126	集積点	1\text{ は }(0,1)\text{ の集積点}	真	―
+127	集積点	2\text{ は }[0,1]\cup\{2\}\text{ の集積点}	偽	―
+128	集積点	2\text{ は }[0,1]\cup\{2\}\text{ の孤立点}	真	―
+129	集積点	\{\frac1n\mid n\in\mathbb N\}\text{ は集積点をもつ}	真	―
+130	集積点	\mathbb Z\text{ は集積点をもつ}	偽	―
+131	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	―
+132	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow ac\sim bd	偽	a=1/2,b=3/2,c=d=1/2
+133	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;\forall a,b,c,d\in\mathbb R\,(a\sim b\land c\sim d\Rightarrow ac\sim bd)	偽	―
+134	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;\forall a,b,c,d\in\mathbb Z\,(a\sim b\land c\sim d\Rightarrow ac\sim bd)	真	―
+135	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow-a\sim-b	真	―
+136	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow 2a\sim 2b	真	―
+137	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow\frac a2\sim\frac b2	偽	―
+138	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow a^2\sim b^2	偽	―
+139	商	a\sim b\Leftrightarrow a-b\in\mathbb Q;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	―
+140	商	a\sim b\Leftrightarrow a-b\in\mathbb Q;;a\sim b\land c\sim d\Rightarrow ac\sim bd	偽	c=d=√2
+141	商	a\sim b\Leftrightarrow a-b\in\mathbb Q;;a\sim b\Rightarrow a^2\sim b^2	偽	―
+142	商	x\sim y\Leftrightarrow x-y\in2\pi\mathbb Z;;x\sim y\Rightarrow\sin x=\sin y	真	―
+143	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;x\sim y\Rightarrow\sin2\pi x=\sin2\pi y	真	―
+144	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;x\sim y\Rightarrow\sin\pi x=\sin\pi y	偽	―
+145	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;[a]+[b]=[a+b]\text{ は well-defined}	真	―
+146	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;[a][b]=[ab]\text{ は well-defined}	偽	―
+147	商	a\sim b\Leftrightarrow a\equiv b\pmod 6;;a\sim b\land c\sim d\Rightarrow ac\sim bd	真	―
+148	商	a\sim b\Leftrightarrow 5\mid a-b;;a\sim b\land c\sim d\Rightarrow ac\sim bd	真	―
+149	商	a\sim b\Leftrightarrow 5\mid a-b;;a\sim b\land c\sim d\Rightarrow a^c\sim b^d	偽	―
+150	商	a\sim b\Leftrightarrow a^2=b^2;;a\sim b\land c\sim d\Rightarrow ac\sim bd	真	―
+151	商	a\sim b\Leftrightarrow a^2=b^2;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	偽	―
+152	商	a\sim b\Leftrightarrow ab>0;;a\sim b\land c\sim d\Rightarrow ac\sim bd	真	―
+153	商	a\sim b\Leftrightarrow ab>0;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	偽	―
+154	商	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(1,2)\sim(2,4)\land(1,3)\sim(2,6)	真	―
+155	商	u\sim v\Leftrightarrow u-v\in\mathbb Z;;u\sim v\land s\sim t\Rightarrow us\sim vt	偽	名前を変えた形
+156	商	u\sim v\Leftrightarrow u-v\in\mathbb Z;;u\sim v\land s\sim t\Rightarrow u-s\sim v-t	真	―
+157	商	u\sim v\Leftrightarrow u-v\in\mathbb Z;;u\sim v\land s\sim t\Rightarrow 3u+2s\sim 3v+2t	真	―
+158	商	u\sim v\Leftrightarrow u-v\in\mathbb Z;;u\sim v\land s\sim t\Rightarrow\max(u,s)\sim\max(v,t)	偽	―
+159	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;\lfloor a\rfloor=\lfloor b\rfloor\Rightarrow a\sim b	偽	―
+160	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow a-\lfloor a\rfloor=b-\lfloor b\rfloor	真	―
+161	連結	g:S\to T;;g\text{ は連続}\land U\text{ は連結}\Rightarrow g(U)\text{ は連結}	真	名前を変えた形
+162	連結	f:X\to Y;;f\text{ は連続};;f\text{ は全射};;X\text{ は連結};;Y\text{ は連結}	真	―
+163	連結	f:X\to Y;;f\text{ は連続}\land f(A)\text{ は連結でない}\Rightarrow A\text{ は連結でない}	真	対偶
+164	連結	f:X\to Y;;f\text{ は連続};;f(A)\text{ は連結}\Rightarrow A\text{ は連結}	偽	定数の写像
+165	連結	A\text{ は連結}\land B\text{ は連結}\land x\in A\land x\in B\Rightarrow A\cup B\text{ は連結}	真	―
+166	連結	A\text{ は連結}\land B\text{ は連結}\land A\cap B=\emptyset\Rightarrow A\cup B\text{ は連結でない}	偽	(0,1] と (1,2)
+167	連結	A\cup B\text{ は連結}\Rightarrow A\text{ は連結}	偽	―
+168	連結	A\subset\mathbb R;;B\subset\mathbb R;;A\text{ は連結}\land B\text{ は連結}\Rightarrow A\cap B\text{ は連結}	真	区間の共通部分
+169	連結	A\subset\mathbb R^2;;B\subset\mathbb R^2;;A\text{ は連結}\land B\text{ は連結}\Rightarrow A\cap B\text{ は連結}	偽	―
+170	連結	X\text{ は連結};;A\text{ は開かつ閉};;A\ne\emptyset;;A=X	真	―
+171	連結	A, B, C\text{ は連結}\land A\cap B\ne\emptyset\land B\cap C\ne\emptyset\Rightarrow A\cup B\cup C\text{ は連結}	真	―
+172	連結	A, B, C\text{ は連結}\land A\cap B\ne\emptyset\Rightarrow A\cup B\cup C\text{ は連結}	偽	―
+173	連結	A\text{ は弧状連結}\Rightarrow\overline A\text{ は弧状連結}	偽	正弦曲線
+174	コンパクト	A, B\text{ はコンパクト}\Rightarrow A\cup B\text{ はコンパクト}	真	―
+175	コンパクト	K\text{ はコンパクト}\land U\text{ は開集合}\Rightarrow K\setminus U\text{ はコンパクト}	真	―
+176	コンパクト	K\text{ はコンパクト}\land U\text{ は開集合}\Rightarrow K\cap U\text{ はコンパクト}	偽	―
+177	コンパクト	f:X\to Y;;X\text{ はコンパクト};;Y\text{ はハウスドルフ};;f\text{ は連続};;F\text{ は閉集合}\Rightarrow f(F)\text{ は閉集合}	真	コンパクト空間からハウスドルフ空間への連続写像は閉写像
+178	コンパクト	f:X\to Y;;X\text{ はコンパクト}\land f\text{ は連続}\Rightarrow f(X)\text{ はコンパクト}	真	―
+179	コンパクト	f:X\to Y;;Y\text{ はコンパクト}\land f\text{ は連続}\Rightarrow X\text{ はコンパクト}	偽	―
+180	コンパクト	K\subset\mathbb R^n;;K\text{ は有界}\Rightarrow\overline K\text{ はコンパクト}	真	―
+181	コンパクト	K\subset\mathbb R^n;;K\text{ は有界}\Rightarrow K\text{ はコンパクト}	偽	―
+182	コンパクト	A\text{ はコンパクト}\Rightarrow A\text{ は有限集合}	偽	―
+183	コンパクト	A\text{ は有限集合}\Rightarrow A\text{ はコンパクト}	真	―
+184	ハウスドルフ	X\times Y\text{ はハウスドルフ}\land Y\ne\emptyset\Rightarrow X\text{ はハウスドルフ}	真	―
+185	ハウスドルフ	X\text{ はハウスドルフ}\Rightarrow X\text{ は連結}	偽	―
+186	可算	f:X\to Y;;X\text{ は可算}\Rightarrow f(X)\text{ は可算}	真	―
+187	可算	f:X\to Y;;f\text{ は単射}\land Y\text{ は可算}\Rightarrow X\text{ は可算}	真	―
+188	可算	f:X\to Y;;f\text{ は全射}\land Y\text{ は可算}\Rightarrow X\text{ は可算}	偽	―
+189	可算	f:X\to Y;;f\text{ は全射}\land X\text{ は可算}\Rightarrow Y\text{ は可算}	真	―
+190	可算	A\cup B\text{ は可算}\Rightarrow A\text{ は可算}	真	―
+191	可算	A\cap B\text{ は可算}\Rightarrow A\text{ は可算}	偽	―
+192	可算	A\text{ は非可算}\Rightarrow A\text{ は無限集合}	真	―
+193	可算	A\text{ は無限集合}\Rightarrow A\text{ は非可算}	偽	―
+194	可算	\mathbb C\text{ は非可算}	真	―
+195	可算	\mathbb Z\times\mathbb Q\text{ は可算}	真	―
+196	可算	\mathcal P(\mathbb Q)\text{ は可算}	偽	―
+197	可算	\mathbb R^n\text{ は非可算}	真	―
+198	可算	\{p\mid p\text{ は素数}\}\text{ は非可算}	偽	―
+199	濃度	|\mathbb Z^n|=\aleph_0	真	―
+200	濃度	|\mathbb Q^n|=|\mathbb R|	偽	―
+201	稠密	\overline{\{3\sin n\mid n\in\mathbb N\}}=[-3,3]	真	―
+202	稠密	\overline{\{1+2\cos n\mid n\in\mathbb N\}}=[-1,3]	真	―
+203	稠密	\overline{\{1+2\cos n\mid n\in\mathbb N\}}=[-2,2]	偽	―
+204	稠密	\overline{\{\sin(\sqrt2\,\pi n)\mid n\in\mathbb N\}}=[-1,1]	真	―
+205	稠密	\overline{\{\sin\frac{\pi n}2\mid n\in\mathbb N\}}=\{-1,0,1\}	真	―
+206	稠密	\overline{\{\sin\frac{\pi n}2\mid n\in\mathbb N\}}=\{-1,1\}	偽	―
+207	稠密	\{m+n\pi\mid m,n\in\mathbb Z\}\text{ は }\mathbb R\text{ で稠密}	真	―
+208	稠密	\{m\sqrt2+n\sqrt8\mid m,n\in\mathbb Z\}\text{ は }\mathbb R\text{ で稠密}	偽	√8 = 2√2
+209	稠密	\{a+b\sqrt5\mid a,b\in\mathbb Z\}\text{ は }\mathbb R\text{ で稠密}	真	―
+210	稠密	\mathbb Z^n\text{ は }\mathbb R^n\text{ で稠密}	偽	―
+211	集積点	1\text{ は }\{\sin n\mid n\in\mathbb N\}\text{ の集積点}	真	―
+212	集積点	2\text{ は }\{\sin n\mid n\in\mathbb N\}\text{ の集積点}	偽	―
+213	集積点	0\text{ は }\{\frac1n\mid n\in\mathbb N\}\text{ の孤立点}	偽	0 は元でない
+214	集積点	1\text{ は }\{\frac1n\mid n\in\mathbb N\}\text{ の孤立点}	真	―
+215	集積点	B=(0,1)\cup\{3\};;3\text{ は }B\text{ の集積点}	偽	―
+216	集積点	B=(0,1)\cup\{3\};;0\text{ は }B\text{ の集積点}	真	―
+217	集積点	0\text{ は }\mathbb Z\text{ の集積点でない}	真	―
+218	商	x\sim y\Leftrightarrow x-y\in2\mathbb Z;;x\sim y\land u\sim v\Rightarrow x+u\sim y+v	真	―
+219	商	x\sim y\Leftrightarrow x-y\in2\mathbb Z;;x\sim y\land u\sim v\Rightarrow xu\sim yv	偽	実数
+220	商	p\sim q\Leftrightarrow 7\mid p-q;;p\sim q\land r\sim s\Rightarrow pr\sim qs	真	―
+221	商	p\sim q\Leftrightarrow 7\mid p-q;;p\sim q\land r\sim s\Rightarrow p^2+3r\sim q^2+3s	真	―
+222	商	p\sim q\Leftrightarrow 7\mid p-q;;p\sim q\Rightarrow|p|\sim|q|	偽	―
+223	商	a\sim b\Leftrightarrow a-b\in\mathbb Q;;\forall a,b,c,d\in\mathbb Q\,(a\sim b\land c\sim d\Rightarrow ac\sim bd)	真	―
+224	商	a\sim b\Leftrightarrow|a|=|b|;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	偽	―
+225	商	a\sim b\Leftrightarrow|a|=|b|;;a\sim b\land c\sim d\Rightarrow ac\sim bd	真	―
+226	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;f([a])=a^2\text{ は well-defined}	偽	―
+227	商	a\sim b\Leftrightarrow a\equiv b\pmod5;;[a]\cdot[b]=[ab]\text{ は well-defined}	真	―
+228	商	a\sim b\Leftrightarrow a\equiv b\pmod5;;[a]^2=[a^2]\text{ は well-defined}	真	―
+229	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow 3a+1\sim3b+1	真	―
+230	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow\frac1a\sim\frac1b	偽	―
+231	連結	f:\mathbb R\to\mathbb R;;f\text{ は連続};;f([a,b])\text{ はコンパクト}	真	―
+232	連結	f:\mathbb R\to\mathbb R;;f\text{ は連続};;f([0,1])\text{ は有界閉集合}	真	―
+233	連結	f:\mathbb R\to\mathbb R;;f\text{ は連続};;f((0,1))\text{ は開集合}	偽	定数
+234	連結	f:\mathbb R\to\mathbb R;;f\text{ は連続};;f((0,1))\text{ は連結}	真	―
+235	連結	f:[a,b]\to\mathbb R;;f\text{ は連続};;f([a,b])\text{ はコンパクト}	真	―
+236	連結	f:\mathbb R\to\mathbb R;;f\text{ は連続}\land A\text{ は閉集合}\Rightarrow f(A)\text{ は閉集合}	偽	―
+237	連結	f:\mathbb R\to\mathbb R;;f\text{ は連続}\land B\text{ は閉集合}\Rightarrow f^{-1}(B)\text{ は閉集合}	真	―
+238	連結	A\text{ は開集合};;B\text{ は開集合};;A\cap B=\emptyset;;A\ne\emptyset;;B\ne\emptyset;;A\cup B\text{ は連結でない}	真	―
+239	連結	A\text{ は連結でない}\Rightarrow\overline A\text{ は連結でない}	偽	―
+240	連結	A\text{ は連結}\land B\text{ は連結}\land\overline A\cap B\ne\emptyset\Rightarrow A\cup B\text{ は連結}	真	―
+241	連結	A\text{ は連結}\land B\text{ は連結}\land\overline A\cap\overline B\ne\emptyset\Rightarrow A\cup B\text{ は連結}	偽	(0,1),(1,2)
+242	連結	X\text{ は連結}\Leftrightarrow X\text{ は弧状連結}	偽	―
+243	連結	U\subset\mathbb R^n;;U\text{ は開集合};;U\text{ は連結}\Leftrightarrow U\text{ は弧状連結}	真	―
+244	連結	\mathbb R^2\setminus\{(0,0)\}\text{ は連結}	真	―
+245	連結	\mathbb R^n\text{ は連結}	真	―
+246	連結	\mathbb R^n\text{ はコンパクト}	偽	―
+247	連結	\mathbb Q\text{ はコンパクト}	偽	―
+248	連結	[0,1]\times[0,1]\text{ はコンパクト}	真	―
+249	連結	[0,1]\cap\mathbb Q\text{ はコンパクト}	偽	―
+250	連結	\{0,1\}\text{ は連結}	偽	―
+251	連結	\mathbb R\text{ はハウスドルフ}	真	―
+252	連結	S^1\text{ はコンパクト}	真	―
+253	連結	S^n\text{ はコンパクト}	真	―
+254	連結	S^1\text{ は連結}	真	―
+255	コンパクト	K_1\text{ はコンパクト}\land K_2\text{ はコンパクト}\Rightarrow K_1\cup K_2\text{ はコンパクト}	真	―
+256	コンパクト	X\text{ はハウスドルフ};;K_1,K_2\text{ はコンパクト}\Rightarrow K_1\cap K_2\text{ はコンパクト}	真	―
+257	コンパクト	A\times B\text{ はコンパクト}\land B\ne\emptyset\Rightarrow A\text{ はコンパクト}	真	―
+258	コンパクト	K\subset\mathbb R^n;;K\text{ はコンパクト}\Rightarrow\partial K\text{ はコンパクト}	真	―
+259	コンパクト	K\subset\mathbb R;;K\text{ はコンパクト};;K^\circ\text{ はコンパクト}	偽	―
+260	コンパクト	\overline A\text{ はコンパクト}\Rightarrow A\text{ はコンパクト}	偽	―
+261	コンパクト	f:X\to Y;;f\text{ は連続な全単射};;X\text{ はコンパクト};;Y\text{ はハウスドルフ};;U\text{ は開集合}\Rightarrow f(U)\text{ は開集合}	真	同相
+262	可算	\mathbb Q[\sqrt2]\text{ は可算}	真	―
+263	可算	\mathbb R\setminus\{0\}\text{ は非可算}	真	―
+264	可算	\mathbb N\text{ は無限集合}	真	―
+265	可算	A\text{ は可算}\Rightarrow A^n\text{ は可算}	真	―
+266	可算	A\text{ は可算}\land B\text{ は可算};;A\times B\text{ は可算}	真	―
+267	可算	\mathbb Q\times\mathbb R\text{ は可算}	偽	―
+268	可算	\mathbb N^{\mathbb N}\text{ は可算}	偽	―
+269	可算	\{a+b\sqrt2\mid a,b\in\mathbb Q\}\text{ は可算}	真	―
+270	可算	\{\frac1n\mid n\in\mathbb N\}\text{ は可算}	真	―
+271	可算	\{x\in\mathbb R\mid x^2<2\}\text{ は非可算}	真	―
+272	可算	\{x\in\mathbb Q\mid x^2<2\}\text{ は可算}	真	―
+273	可算	\{n\in\mathbb Z\mid n\text{ は偶数}\}\text{ は可算}	真	―
+274	濃度	|\mathbb N\times\mathbb N|=|\mathbb N|	真	―
+275	濃度	|\mathbb Z|=|\mathbb N|	真	―
+276	濃度	|\mathbb Q|<|\mathbb R|	真	―
+277	濃度	|\mathbb Q|=|\mathbb R|	偽	―
+278	濃度	|\mathcal P(\mathcal P(\mathbb N))|=|\mathbb R|	偽	―
+279	濃度	|\mathbb R^3|=|\mathbb R^2|	真	―
+280	濃度	|\mathbb R^n|=2^{\aleph_0}	真	―
+281	濃度	\#\{p\mid p\text{ は素数}\}=\aleph_0	真	―
+282	濃度	|\{p\mid p\text{ は素数}\}|=\infty	真	―
+283	濃度	\operatorname{card}(\mathbb R)=2^{\aleph_0}	真	―
+284	濃度	|\mathbb N|=\aleph_0	真	―
+285	稠密	\mathbb Q\cap[0,1]\text{ は }[0,1]\text{ で稠密}	真	―
+286	稠密	\{\cos n\}\text{ は }[-1,1]\text{ で稠密}	真	―
+287	稠密	A=\{\sin n\mid n\in\mathbb Z\};;A\text{ は }[-1,1]\text{ で稠密}	真	―
+288	稠密	\{\tan n\mid n\in\mathbb N\}\text{ は }\mathbb R\text{ で稠密}	真	―
+289	稠密	\{r\sqrt2\mid r\in\mathbb Q\}\text{ は }\mathbb R\text{ で稠密}	真	―
+290	集積点	0\in\{\frac1n\mid n\in\mathbb N\}'	真	―
+291	集積点	\{\frac1n\mid n\in\mathbb N\}'=\{0\}	真	―
+292	集積点	\mathbb Q'=\mathbb R	真	―
+293	集積点	\mathbb Z'=\emptyset	真	―
+294	集積点	\{n\mid n\in\mathbb N\}\text{ は集積点をもたない}	真	―
+295	集積点	1\text{ は }\{(-1)^n(1+\frac1n)\mid n\in\mathbb N\}\text{ の集積点}	真	―
+296	集積点	\sqrt3\text{ は }\mathbb R\setminus\mathbb Q\text{ の孤立点}	偽	―
+297	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;f([x])=\sin2\pi x\text{ は well-defined}	真	―
+298	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;f([x])=e^{2\pi ix}\text{ は well-defined}	真	―
+299	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;f([x])=x\text{ は well-defined}	偽	―
+300	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;f([x])=x-\lfloor x\rfloor\text{ は well-defined}	真	―
+301	商	x\sim y\Leftrightarrow x-y\in\mathbb Z;;x\sim y\Rightarrow e^{2\pi ix}=e^{2\pi iy}	真	―
+302	商	a\sim b\Leftrightarrow a-b\in2\pi\mathbb Z;;a\sim b\Rightarrow\cos a=\cos b	真	―
+303	商	a\sim b\Leftrightarrow a-b\in\pi\mathbb Z;;a\sim b\Rightarrow\tan a=\tan b	真	―
+304	商	a\sim b\Leftrightarrow a-b\in\pi\mathbb Z;;a\sim b\Rightarrow\sin a=\sin b	偽	―
+305	商	a\sim b\Leftrightarrow a-b\in\pi\mathbb Z;;a\sim b\Rightarrow\sin^2a=\sin^2b	真	―
+306	商	a\sim b\Leftrightarrow a-b\in2\pi\mathbb Z;;a\sim b\land c\sim d\Rightarrow\sin(a+c)=\sin(b+d)	真	―
+307	商	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(a,b)\sim(c,d)\land(p,q)\sim(r,s)\Rightarrow(ap,bq)\sim(cr,ds)	真	―
+308	商	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(a,b)\sim(c,d)\land(p,q)\sim(r,s)\Rightarrow(aq+bp,bq)\sim(cs+dr,ds)	真	―
+309	商	(a,b)\sim(c,d)\Leftrightarrow ad=bc;;(a,b)\sim(c,d)\land(p,q)\sim(r,s)\Rightarrow(a+p,b+q)\sim(c+r,d+s)	偽	―
+310	商	(a,b)\sim(c,d)\Leftrightarrow a+d=b+c;;(a,b)\sim(c,d)\land(p,q)\sim(r,s)\Rightarrow(a+p,b+q)\sim(c+r,d+s)	真	―
+311	商	(a,b)\sim(c,d)\Leftrightarrow a+d=b+c;;(a,b)\sim(c,d)\land(p,q)\sim(r,s)\Rightarrow(ap,bq)\sim(cr,ds)	偽	―
+312	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land b\sim c\Rightarrow a\sim c	真	―
+313	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\in\mathbb Z\Rightarrow ca\sim cb	真	―
+314	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow ca\sim cb	偽	c は実数
+315	商	a\sim b\Leftrightarrow a^3=b^3;;a\sim b\Rightarrow a=b	真	―
+316	商	a\sim b\Leftrightarrow a-b>0;;a\sim b\Rightarrow b\sim a	偽	―
+317	商	a\sim b\Leftrightarrow n\mid a-b;;a\sim b\land c\sim d\Rightarrow ac\sim bd	真	―
+318	商	a\sim b\Leftrightarrow n\mid a-b;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	―
+319	商	a\sim b\Leftrightarrow 4\mid a-b;;a\sim b\Rightarrow a^2\sim b^2	真	―
+320	商	a\sim b\Leftrightarrow 4\mid a-b;;a^2\sim b^2\Rightarrow a\sim b	偽	1 と 3
+321	探り	A=[0,1]\cup[2,3];;A\text{ は連結}	偽	―
+322	探り	A=[0,1];;f(x)=x^2;;f(A)\text{ はコンパクト}	真	―
+323	探り	a\sim b\Leftrightarrow a-b\in\mathbb Z;;c=2;;a\sim b\Rightarrow ca\sim cb	真	―
+324	探り	a\sim b\Leftrightarrow a-b\in\mathbb Z;;\frac12\sim\frac52	真	―
+325	探り	a\sim b\Leftrightarrow a\le b;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	―
+326	探り	a\sim b\Leftrightarrow a\le b;;a\sim b\land c\sim d\Rightarrow ac\sim bd	偽	―
+327	探り	a\sim b\Leftrightarrow a<b;;a\sim b\Rightarrow-b\sim-a	真	―
+328	探り	a\sim b\Leftrightarrow a<b;;a\sim b\Rightarrow-a\sim-b	偽	―
+329	探り	a\sim b\Leftrightarrow\exists k\in\mathbb Z\,(a=b+2k);;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	―
+330	探り	x\sim y\Leftrightarrow\lfloor x\rfloor=\lfloor y\rfloor;;x\sim y\land u\sim v\Rightarrow x+u\sim y+v	偽	―
+331	探り	x\sim y\Leftrightarrow\lfloor x\rfloor=\lfloor y\rfloor;;x\sim y\Rightarrow x+1\sim y+1	真	―
+332	探り	x\sim y\Leftrightarrow\cos x=\cos y;;x\sim y\Rightarrow-x\sim-y	真	―
+333	探り	a\equiv b\pmod n\land c\equiv d\pmod n\Rightarrow ac\equiv bd\pmod n	真	―
+334	探り	A\subset\mathbb R;;A\text{ はコンパクト}\Leftrightarrow A\text{ は有界}\land A\text{ は閉集合}	真	―
+335	探り	A\subset\mathbb R^2;;A\text{ は有界}\Leftrightarrow A\text{ はコンパクト}	偽	―
+336	探り	f:\mathbb R\to\mathbb R;;K\text{ はコンパクト}\land f\text{ は連続}\Rightarrow f(K)\text{ は有界}	真	―
+337	探り	X\text{ はコンパクト};;A\subset X;;A\text{ は閉集合}\Rightarrow A\text{ はコンパクト}	真	―
+338	探り	X\text{ はコンパクト};;A\subset X;;A\text{ は開集合}\Rightarrow A\text{ はコンパクト}	偽	―
+339	探り	X\text{ はコンパクト};;X\text{ はハウスドルフ};;A\subset X;;A\text{ は閉集合}\Leftrightarrow A\text{ はコンパクト}	真	―
+340	探り	X\text{ は連結};;A\subset X;;A\text{ は開集合}\land A\text{ は閉集合}\Rightarrow A=\emptyset\lor A=X	真	―
+341	探り	A\text{ は連結}\land B\text{ は連結}\Rightarrow A\setminus B\text{ は連結}	偽	―
+342	探り	A\text{ はコンパクト}\land B\text{ はコンパクト}\land C\text{ はコンパクト}\Rightarrow A\cup B\cup C\text{ はコンパクト}	真	―
+343	探り	1\in\overline{\{\cos n\mid n\in\mathbb N\}}	真	―
+344	探り	\overline{\{\cos 2\pi n\mid n\in\mathbb N\}}=\{1\}	真	―
+345	探り	\overline{\{n+\frac12\mid n\in\mathbb Z\}}=\mathbb R	偽	―
+346	探り	\overline{\{\sin x\mid x\in\mathbb R\}}=[-1,1]	真	―
+347	探り	\{1,2,3\}\text{ は }\mathbb R\text{ で稠密}	偽	―
+348	探り	\mathbb R\text{ は可算集合ではない}	真	―
+349	探り	\mathbb Q\text{ は可算無限である}	真	―
+350	探り	(a,b)\sim(c,d)\Leftrightarrow a^2+b^2=c^2+d^2;;(a,b)\sim(c,d)\land(p,q)\sim(r,s)\Rightarrow(a+p,b+q)\sim(c+r,d+s)	偽	―
+351	探り	(m,n)\sim(p,q)\Leftrightarrow mq=np;;(m,n)\sim(p,q)\Rightarrow(2m,2n)\sim(p,q)	真	―
+352	探り	(m,n)\sim(p,q)\Leftrightarrow mq=np;;(m,n)\sim(p,q)\Rightarrow(m+1,n)\sim(p+1,q)	偽	―
+353	商	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\Rightarrow[a]=[b]	真?	[a] は類。ガウス記号と読んで偽と言わない
