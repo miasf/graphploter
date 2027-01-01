@@ -3,6 +3,7 @@
 // 計算エンジンの関数の名前の全部にキーがあることを確かめるため）。型だけは MathLive のものを使う。
 
 import type { VirtualKeyboardKeycap } from 'mathlive'
+import { MATRIX_PAGE, WORD_KEYS, withMore } from './keyMore.ts'
 import { READY_FEATURES, VIEW_KEY_PAGES, VIEW_KEYS } from './views/viewNames.ts'
 import type { ViewFeature } from './views/features.ts'
 
@@ -36,7 +37,7 @@ function key(label: string, insert: string, ja: string, small = false): CalcKey 
  * 「∑∫∈」のタブ: 数学の記法（微積・ベクトル・集合と論理）の雛形。スマホで探さずに入れられるように、abc の奥ではなくここにまとめる。
  * 長いラベルにはキー 2 個分の幅を使う。ページは下の段の ◀ ▶ でめくる
  */
-export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
+export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = ([
   {
     title: '微積',
     rows: [
@@ -570,9 +571,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),
         key('fsm', '\\operatorname{fsm}\\begin{pmatrix}x&0&1\\\\S_0&S_0/0&S_1/0\\\\S_1&S_0/0&S_1/1\\end{pmatrix}', '順序回路の状態遷移表（2 状態の例）'),
       ],
+      WORD_KEYS,
     ],
   },
-]
+] satisfies { title: string; rows: CalcKey[][] }[]).map((p) => ({ ...p, rows: withMore(p.title, p.rows) }))
 
 const pm = (rows: number, cols: number, env = 'pmatrix') =>
   `\\begin{${env}}${Array.from({ length: rows }, () => Array.from({ length: cols }, () => '#?').join(' & ')).join('\\\\ ')}\\end{${env}}`
@@ -581,7 +583,7 @@ const pm = (rows: number, cols: number, env = 'pmatrix') =>
  * 「行列」のタブ: 行列・ベクトルの雛形と演算（∑∫∈ の奥まで行かなくても、1 回で開けるように）。
  * tr・det・rank は、名前の前に付けると値になる（その行だけなら、説明に値が出る）
  */
-export const MATRIX_ROWS: CalcKey[][] = [
+export const MATRIX_ROWS: CalcKey[][] = withMore<CalcKey>(MATRIX_PAGE, [
   [
     key('(⋮⋮)', pm(2, 2), '2×2 の行列（大きさは、行列の中で出る帯・Enter・カンマで変える）'),
     { ...key('(⋮⋮⋮)', pm(3, 3), '3×3 の行列（長押しで、対角行列 diag(a, b, c)・単位行列 I₃・零行列 O₂ₓ₃・行列を並べたブロック行列・その行列式のシューア補行列の等式と、大きさを周りから決める行列単位 E₁₂・全部 1 のベクトル、長さが n の値で決まる (1, …, 1)）'), variants: ['\\operatorname{diag}\\left(#?,#?,#?\\right)', 'I_{3}', 'O_{2\\times3}', '\\begin{pmatrix}A & B\\\\ O & D\\end{pmatrix}', '\\det\\begin{pmatrix}A & B\\\\ C & D\\end{pmatrix}=\\det A\\det\\left(D-CA^{-1}B\\right)', 'E_{12}', 'A\\mathbf{1}', '\\left(1,\\ldots,1\\right)'] },
@@ -671,7 +673,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('軌跡', '\\operatorname{locus}\\left(#?,t\\right)', '軌跡 locus(M, t)（点 M の t を動かした曲線。locus(M, t, a, b) で範囲。t のスライダーがあれば今の点と残像）'),
     key('包絡線', '\\operatorname{envelope}\\left(#?,a\\right)', '包絡線 envelope(F, a)（a を動かした曲線の族 F = 0 の包絡線。例: envelope(y = 2ax − a², a)。envelope(F, a, 0 ≤ a ≤ 1) で範囲）'),
   ],
-]
+])
 
 
 /** 「行列」のタブの「外積代数」の頁（文書 40 の EA1〜EA6）。1・2 段目は外積、3 段目は幾何積（クリフォード代数）。定理や例の全文はサンプルの欄「外積代数」 */
@@ -717,7 +719,7 @@ export const TENSOR_RANK_KEYS: CalcKey[][] = [
 ]
 
 // 添字つきのテンソル（計算エンジンの core/src/tensors.rs）
-export const TENSOR_KEYS: CalcKey[][] = [
+export const TENSOR_KEYS: CalcKey[][] = withMore<CalcKey>('テンソル', [
   [
     { ...key('Tᵢⱼₖ=', 'T_{ijk}=#?,\\ 1\\le i\\le2,\\ 1\\le j\\le2,\\ 1\\le k\\le2', '成分の式でテンソルを決める（番号は 1 から）。長押しで、番号の範囲だけの行・番号と値の組の集合'), variants: ['1\\le i,j,k\\le2', 'T=\\left\\{\\left(\\left(i,j,k\\right),#?\\right)\\mid i,j,k\\in\\left\\{1,2\\right\\}\\right\\}'] },
     { ...key('Tᵢⱼ₁=', 'T_{ij1}=A_{ij}', '断面（行列）を 1 枚ずつ決める。決めていない断面は「未定」。長押しで T_{::1} の書き方・形だけの行'), variants: ['T_{::1}=A', 'T\\in\\mathbb{R}^{2\\times2\\times2}'] },
@@ -738,7 +740,7 @@ export const TENSOR_KEYS: CalcKey[][] = [
     { ...key('g=JᵀJ', 'g_{ij}=\\partial_iS\\cdot\\partial_jS', '曲面 S(u,v) = (…) から決まる計量。長押しで、計量の行 ds²・行列で書く形・曲率 g^{ij}R_{ij}'), variants: ['ds^2=dr^2+r^2d\\theta^2', 'g=\\left(DS\\right)^{\\top}DS', 'g^{ij}R_{ij}', '\\operatorname{Ric}'] },
     { ...key('S(x,y)', 'S\\left(x,y\\right)=\\begin{pmatrix}x & y\\\\ y & -x\\end{pmatrix}', '対称行列の場。点ごとに主軸の十字（正は実線・負は破線）と楕円を描く。長押しで、座標を変えた計量 g̃ᵢⱼ'), variants: ['\\tilde g_{ij}=\\frac{\\partial x^a}{\\partial\\tilde x^i}\\frac{\\partial x^b}{\\partial\\tilde x^j}g_{ab}'] },
   ],
-]
+])
 
 // 名前で呼ぶ関数には引数の数だけ欄を用意し、選んだ式を第 1 引数にする。
 function call(name: string, args: string, ja: string, label = name): CalcKey {
@@ -991,7 +993,7 @@ export const SPECIAL_PAGES: { title: string; keys: SpecialKey[] }[] = [
 ]
 
 /** 分野の頁のキー（長押しの候補は、式が長いので短いラベルを付ける） */
-type ViewCap = Omit<CalcKey, 'variants'> & { variants?: CalcKey[] }
+type ViewCap = Omit<CalcKey, 'variants'> & { variants?: (CalcKey | string)[] }
 
 /**
  * 分野ごとの見方（文書 25）の頁。キーの表は views/viewNames.ts の VIEW_KEYS で、ready の機能のキーだけを、1 段の幅 9 まで詰めて並べる
@@ -1012,7 +1014,7 @@ export function viewPages(ready: readonly ViewFeature[], tab?: 'matrix' | 'calc'
       rows[rows.length - 1].push(cap)
       room -= width
     }
-    return { title, rows }
+    return { title, rows: withMore(title, rows) }
   }).filter((p) => p.rows.length > 0)
 }
 
@@ -1031,7 +1033,7 @@ export const FUNCTION_TAB_PAGES: { title: string; rows: KeyRow[] }[] = [
       { label: '√', latex: '\\sqrt{#0}', variants: ['\\sqrt[3]{#0}', '\\sqrt[#?]{#0}'] },
       { label: '|x|', latex: '\\left|#0\\right|' }, { label: 'xⁿ', latex: '#@^{#?}', variants: ['#@^{2}', '#@^{3}'] }],
   ] },
-  ...FUNCTION_PAGES,
+  ...FUNCTION_PAGES.map((p) => ({ ...p, rows: withMore<KeyRow[number] & object>(p.title, p.rows as (KeyRow[number] & object)[][]) as KeyRow[] })),
   { title: '整数', rows: [
     [fn('floor', '床関数', { operator: true }), fn('ceil', '天井関数', { operator: true }), fn('round', '四捨五入', { operator: true }), fn('sign', '符号', { operator: true }),
       // 数の書き方（文書 21 の RD5。説明に「読み方:」の行が出る）

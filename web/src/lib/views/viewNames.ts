@@ -1443,6 +1443,7 @@ export const READY_FEATURES: readonly ViewFeature[] = [
   'set_of_sets',
   'permutation',
   'networks',
+  'expansion',
   'rings',
   'shared_index',
   // ブール代数とその拡張（文書 32 の組 1）。機能が入ったら、自分の行の // だけを外す
