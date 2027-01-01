@@ -27,7 +27,7 @@ fn samples(path: &str) -> Vec<Entry> {
     let row = |l: &str| {
         let c: Vec<&str> = l.split('\t').collect();
         let sliders = parts(c[4]).iter().filter_map(|p| p.split_once('=').and_then(|(n, v)| Some((n.trim().to_string(), v.trim().parse().ok()?)))).collect();
-        Entry { place: c[0].into(), truth: None, before: parts(c[5]), sliders, row: c[6].into() }
+        Entry { place: c[0].into(), truth: None, before: parts(c[5]), sliders, row: c[6].into(), own: false }
     };
     text.lines().map(row).collect()
 }
