@@ -77,6 +77,12 @@ fn undefined(source: &str, params: &Params) -> Option<Vec<String>> {
             _ => {}
         }
     }
+    // (T_a f)(x)=… は T を決める行、n(A∪B)=… の n は個数: 行の頭で引数か番号の付いた名前は言わない
+    let text = source.trim_start_matches(['(', ' ']);
+    let head: String = text.chars().take_while(|c| c.is_alphanumeric()).collect();
+    if text[head.len()..].starts_with(['_', '(']) {
+        bound.push(head);
+    }
     // 2 文字以上の名前（Var・id）は、計算エンジンの言葉のことがあるので言わない
     let plain = |v: &str| v.starts_with(|c: char| c.is_ascii_alphabetic()) && v.chars().skip(1).all(|c| c.is_ascii_digit());
     // 媒介変数の字でも、z=u(x,y) のように引数を 2 つ以上付ければ関数

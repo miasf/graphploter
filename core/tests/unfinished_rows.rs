@@ -177,6 +177,9 @@ fn forgotten_rows_are_named() {
     refused("S=⟦1,0;0,-1⟧ ; $k=2 ; A(s)=k(1-s)J+2sS", &["J を決めた行がありません", "J = … の行"]);
     answered("J=⟦0,1;1,0⟧ ; S=⟦1,0;0,-1⟧ ; $k=2 ; A(s)=k(1-s)J+2sS", "定義");
     refused("z=F(0,y)", &["F(x) = … の行"]);
+    // その行が決めている T は言わない
+    let e = read("(T_(a)f)(x)=f(x-a)");
+    assert!(e.as_ref().err().is_none_or(|e| !e.contains("T を決めた")), "{e:?}");
     // 決めてある集合 A は言わない
     let e = read("f(x)=x^(3)+x ; A=(0,5] ; f^(-1)(f(A))=A");
     assert!(e.as_ref().err().is_none_or(|e| !e.contains("A を決めた行")), "{e:?}");
