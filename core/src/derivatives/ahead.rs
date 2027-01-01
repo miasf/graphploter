@@ -11,6 +11,20 @@ use crate::textbook::{Read, Sheet};
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
 const STEPS: &[Step] = &[super::transforms::read, super::distributions::read, crate::textbook::split_integrals::defined_norm, crate::textbook::special_rules::read, crate::textbook::function_norms::read, crate::textbook::inner_products::read, crate::textbook::any_sets::read, crate::textbook::any_integrals::read, crate::textbook::split_integrals::lengths, crate::textbook::split_integrals::unequal, crate::textbook::split_integrals::ranged, crate::textbook::function_norms::weighted, crate::textbook::split_integrals::members, crate::textbook::split_integrals::sequence_norm, crate::textbook::split_integrals::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::kept::read];
 
+/// [`STEPS`] の初めの、公式を一般に決める段の数。後の段が「真」と答えられる行は、そちらの答え（範囲の条件や定義の名前が付く）を使う
+const GENERAL: usize = 15;
+
+/// 後の段 `rest` の答えを使うか: 新しい答え `new` と食い違わない「真」・「偽」
+fn kept(new: &str, rest: &[Step], row: &str, sheet: &Sheet) -> bool {
+    let Some(mine) = super::answered(new) else { return false };
+    super::USED.with(|u| {
+        let used = u.take();
+        let old = rest.iter().find_map(|s| s(row, sheet, &mut Vec::new()).ok().flatten()).and_then(|t| super::answered(&t));
+        u.replace(used);
+        old.is_some_and(|o| o.kind.contains("（真）") || o.kind.contains("（偽）") && !mine.kind.contains("（真）"))
+    })
+}
+
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read];
 
@@ -81,10 +95,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             continue;
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
-        for step in STEPS {
+        for (at, step) in STEPS.iter().enumerate() {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
             let Some(new) = step(&row, &sheet, &mut notes)? else { continue };
+            // 変換・畳み込み（初めの段）は、f*g を積と読む後の段より正しい
+            if (1..GENERAL).contains(&at) && kept(&new, &STEPS[GENERAL..], &row, &sheet) {
+                continue;
+            }
             let names = super::reached(super::USED.take(), &sheet);
             TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, names)));
             rows[k] = new;

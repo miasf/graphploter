@@ -398,7 +398,7 @@ pub(super) fn read(t: &str, sheet: &Sheet) -> Option<String> {
     // 大文字のうち、決めてあるものがあれば、その値で
     let s = crate::generic::Scan::new(t)?;
     let big: Vec<String> = (0..s.len_tokens()).filter_map(|k| if let Some(Tok::Var(n)) = s.tok(k) { Some(n.clone()) } else { None }).filter(|n| capital(n)).collect();
-    if big.is_empty() || big.iter().any(|n| crate::derivatives::taken(sheet, n)) || sheet.lines.iter().any(|l| l.trim() != t && big.iter().any(|n| l.contains(&format!("({n}f)")) || l.contains(&format!("{n}:")) || l.contains(&format!("{n} ∈")) || l.contains(&format!("{n}∈")))) {
+    if big.is_empty() || big.iter().any(|n| crate::derivatives::taken(sheet, n)) || sheet.lines.iter().any(|l| l.trim() != t && big.iter().any(|n| l.trim_start().starts_with(&format!("{n}(")) || l.contains(&format!("({n}f)")) || l.contains(&format!("{n}:")) || l.contains(&format!("{n} ∈")) || l.contains(&format!("{n}∈")))) {
         return None;
     }
     let one = |t: &str| side(&parse(&t.replace("^(∗)", &format!("^({{{STAR}}})")).replace("^(*)", &format!("^({{{STAR}}})"))).ok()?);

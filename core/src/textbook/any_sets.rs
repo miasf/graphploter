@@ -218,7 +218,9 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
             let up = low(&c.iter().map(|v| -v.clone()).collect::<Vec<_>>(), &-plain.clone())?;
             let below = match &down { Least::At(v, _) => v.clone() + plain.clone() <= Rat::ZERO, _ => true };
             let above = match &up { Least::At(w, _) => w.clone() - plain.clone() <= Rat::ZERO, _ => true };
-            open = sign == '=' && has(&left) != has(&right) && below && above;
+            // μ(A∪B)=μ(A) のように、測度が 1 つずつの等式も、条件として書く行
+            let single = |t: &str| lifted(t, m, 0).is_some_and(|x| x.1.len() == 1 && x.0.trim() == "{hat_q9000}");
+            open = sign == '=' && (has(&left) != has(&right) || single(&left) && single(&right)) && below && above;
             match (sign, down, up) {
                 (_, Least::Empty, _) | (_, _, Least::Empty) => return told("上の条件を全部満たす測度はありません".into()),
                 ('=', Least::At(v, x), Least::At(w, y)) => {
@@ -274,7 +276,8 @@ fn finite(t: &str, m: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
         String::new()
     };
     if open {
-        return told(format!("上の行だけからは決まりません（値の違う例: {}）", said.join("、")));
+        let rows = if facts.is_empty() { "条件の無いこの行" } else { "上の行" };
+        return told(format!("{rows}だけからは決まりません（値の違う例: {}）", said.join("、")));
     }
     told(format!("一般には成り立たない（偽）{under}。反例: {} のとき、左辺 {p}・右辺 {q}{hint}", said.join("、")))
 }

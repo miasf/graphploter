@@ -36,9 +36,14 @@ pub(super) fn relation(text: &str) -> Option<(String, char, String)> {
     }
 }
 
+/// いつもの判定の種類の文
+pub(crate) fn plain_kind(text: &str, sheet: &Sheet) -> Option<String> {
+    crate::expand::isolated(|| crate::judge::statement_row(text, sheet.params)?.ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label())))
+}
+
 /// いつもの判定に渡した答え（真か偽か決まったときだけ）
 pub(super) fn judged(text: &str, sheet: &Sheet) -> Option<bool> {
-    let kind = crate::expand::isolated(|| crate::judge::statement_row(text, sheet.params)?.ok().map(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label())))?;
+    let kind = plain_kind(text, sheet)?;
     if kind.starts_with("成り立つ（真）") {
         Some(true)
     } else {
@@ -677,7 +682,8 @@ pub(super) fn components(t: &str, sheet: &Sheet) -> Option<String> {
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
-    if t.contains("abs(") && t.contains("vec_") {
+    // 条件の行 |a|=2・a·b=0 のあるときだけ（1 行だけなら、今までの道が答える）
+    if t.contains("abs(") && t.contains("vec_") && sheet.lines.iter().any(|l| l.trim() != t && l.contains("vec_")) {
         let lines: Vec<String> = sheet.lines.iter().map(|l| sized(l)).collect();
         let own = sized(t);
         if own != t && !own.contains(['∈', '⦃', '⟦', '[', ';', '⊛', '∣']) && !own.contains("@forall") && !own.contains("@exists") {

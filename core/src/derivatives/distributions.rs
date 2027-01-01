@@ -385,7 +385,13 @@ impl Reader<'_> {
 
 /// 読む行
 pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+    // sgn'(x) は 2H'(x)。点ごとの微分 0 ではない
+    let line = line.replace("heaviside '", "H'").replace("heaviside'", "H'").replace("sign '", "(2)H'").replace("sign'", "(2)H'");
     let t = line.trim();
+    // y'=δ(x) は微分方程式、δω は余微分
+    if crate::textbook::special_rules::differential(t) || sheet.lines.iter().any(|l| crate::textbook::special_rules::differential(l)) {
+        return Ok(None);
+    }
     let spikes = t.contains("dirac") || t.contains("{delta}") || t.contains("heaviside") || ["H'", "H(", "H ("].iter().any(|w| t.contains(w));
     let bent = t.contains("@diff(") && (t.contains("abs(") || t.contains("sign"));
     if !(spikes || bent) || !t.contains('=') || t.contains(['∈', '⇒', '⇔', '⦃', '∣', '⟦', '<', '>', '≤', '≥', '≠', '∧', ';', '⊛', '∇', '[']) {
@@ -406,6 +412,9 @@ fn decided(t: &str, sheet: &Sheet) -> Option<String> {
     let [left, right] = sides.as_slice() else { return None };
     let scan = crate::generic::Scan::new(t)?;
     let used = scan.names();
+    if used.iter().any(|n| matches!(n.as_str(), "y" | "u")) {
+        return None;
+    }
     let has = |n: &str| used.iter().any(|u| u == n);
     // δ が数・変分・クロネッカーの文字の行は読まない
     let delta = has("delta");
