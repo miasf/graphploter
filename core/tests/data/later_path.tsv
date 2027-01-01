@@ -221,3 +221,12 @@
 偽	a_(n+1)=a_(n)+3 ; a_(n+4)-a_(n)=9
 真	a=bk+c ; 0<=c<b ; mod(a,b)=c
 偽	a=bk+c ; 0<=c<b ; mod(a,b)=k
+# 書き直しの途中で見つけた形
+真	b_(ij)=b_(ji) ; @sum(i,1,n) @sum(j,1,n) b_(ij)=2 @sumset(i; 1<=i<j<=n) b_(ij)+ @sum(i,1,n) b_(ii)
+偽	b_(ij)=b_(ji) ; @sum(i,1,n) @sum(j,1,n) b_(ij)=2 @sumset(i; 1<=i<j<=n) b_(ij)
+真	z=g(x-2y) ; 2 @diff(x) z+ @diff(y) z=0
+偽	z=g(x-2y) ; @diff(x) z+ @diff(y) z=0
+真	m,n∈ℤ ; mod((m)-(n),12)=0 ; mod((m)-(n),4)=0
+偽	m,n∈ℤ ; mod((m)-(n),4)=0 ; mod((m)-(n),12)=0
+真	{vec_u} *( {vec_v} × {vec_w} )= {vec_w} *( {vec_u} × {vec_v} )
+偽	{vec_u} *( {vec_v} × {vec_w} )= {vec_u} *( {vec_w} × {vec_v} )

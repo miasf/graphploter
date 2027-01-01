@@ -106,7 +106,7 @@ fn role(line: &str, all: &[String], params: &Params) -> Line {
         // 2 段の括弧の定義 (T_a f)(x)=f(x-a)・組を引数に取る N((a,b))=a²+b²
         let called = Scan::new(head).is_some_and(|h| matches!(h.tok(0), Some(Tok::Var(_) | Tok::LParen)));
         // 数の形で決めた写像 σ(a+b√2)=a-b√2・N(a+bi)=a²+b²
-        let imaginary = Scan::new(head).is_some_and(|h| (0..h.len_tokens()).any(|k| h.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
+        let imaginary = Scan::new(head).is_some_and(|h| h.tok(1) == Some(&Tok::LParen) && (0..h.len_tokens()).any(|k| h.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
         let surd = called && head.trim_end().ends_with(')') && (head.contains("sqrt(") || imaginary);
         // ∀ の行で決めた s(n,k) の、初めの値 s(0,0)=1
         let start = crate::generic::left_name(line).is_some_and(|n| all.iter().any(|l| l.starts_with("@forall(") && crate::generic::uses(l, &n)));
@@ -406,7 +406,9 @@ impl Facts<'_> {
             _ => false,
         });
         if function.is_some() || sized {
-            if truth && (self.whatever(space) || self.sampled(space).is_some_and(|f| f.0)) {
+            // z=f(x-y) の下の ∂z/∂x は、z を座標と読んで 0 になる
+            let bare = bodies(s).iter().any(|(_, from, to)| from == to && matches!(s.tok(*from), Some(Tok::Var(n)) if self.definitions.iter().any(|d| crate::parser::assigns(d.0, n))));
+            if truth && !bare && (self.whatever(space) || self.sampled(space).is_some_and(|f| f.0)) {
                 return None;
             }
             return Some(match function {
@@ -649,9 +651,12 @@ impl Facts<'_> {
         found.map(|v| (v, shown.join("、")))
     }
 
-    /// 矢印・太字の文字を数と読んだ「真」の、平面のベクトルの反例
+    /// 矢印・太字の文字を数と読んだ「真」の、平面（外積があれば空間）のベクトルの反例
     fn vectors(&self, space: &Space) -> Option<String> {
-        const AT: [&str; 4] = ["(1,0)", "(1,2)", "(0,1)", "(-1,1)"];
+        const PLANE: [&str; 4] = ["(1,0)", "(1,2)", "(0,1)", "(-1,1)"];
+        const SPACE: [&str; 4] = ["(1,0,0)", "(1,2,0)", "(0,1,1)", "(-1,1,2)"];
+        // 外積のある文は、空間のベクトルで
+        let places = if self.given.row.contains('×') || self.given.row.contains("@cross") { SPACE } else { PLANE };
         let vector = |n: &String| n.strip_prefix("vec_").is_some_and(|r| r.len() == 1 && r.starts_with(|c: char| c.is_ascii_lowercase()));
         let names: Vec<String> = self.row.names().into_iter().filter(|n| vector(n) && !self.given.lines.iter().any(|l| crate::parser::assigns(l, n))).collect();
         if names.is_empty() || names.len() > 3 || !self.claims.is_empty() {
@@ -663,8 +668,8 @@ impl Facts<'_> {
             let close = crate::views::matching(&rest.chars().collect::<Vec<_>>(), 0)?;
             t = rest[rest.char_indices().nth(close + 1)?.0..].trim_start();
         }
-        (0..AT.len().pow(names.len() as u32)).find_map(|k| {
-            let at: Vec<(String, String)> = names.iter().enumerate().map(|(j, n)| (n.clone(), AT[k / AT.len().pow(j as u32) % AT.len()].to_string())).collect();
+        (0..places.len().pow(names.len() as u32)).find_map(|k| {
+            let at: Vec<(String, String)> = names.iter().enumerate().map(|(j, n)| (n.clone(), places[k / places.len().pow(j as u32) % places.len()].to_string())).collect();
             (self.holds(t, &at, space) == Some(false)).then(|| format!("成り立たない（偽）。反例: {}", at.iter().map(|(n, v)| format!("{} = {}", self.name(n), v.replace(',', ", "))).collect::<Vec<_>>().join("、")))
         })
     }
