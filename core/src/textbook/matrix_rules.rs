@@ -88,7 +88,7 @@ fn look(s: &Scan) -> Option<Look> {
             Tok::Var(_) if turned(k) => out.sign = true,
             Tok::Var(v) if v == "adj" => out.sign = true,
             Tok::Var(v) if capital(v) => {
-                if matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub)) || v == "T" {
+                if matches!(s.tok(k + 1), Some(Tok::Prime | Tok::Sub)) {
                     return None;
                 }
                 // 関数・確率・期待値 F(x)・P(A)・E(X)。単位行列の E(…) とは書かない
@@ -239,6 +239,8 @@ pub(crate) struct Case {
     unread: bool,
     /// 偽と言ってよいか（結論の文字が、条件か結論の両辺にある）
     both: bool,
+    /// 反例を探さずに、示すことだけをするか
+    only: bool,
 }
 
 const ANY: [char; 27] = ['⦃', '⟦', '[', ';', '∈', '∉', '…', '\'', 'ʹ', '∪', '∩', '∅', '⊂', '⊆', '∣', '⊗', '†', '∼', '⊕', '∀', '∃', '∥', '∘', '⊙', '∇', '∂', '|'];
@@ -295,7 +297,11 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     let end = lines.iter().position(|l| l.trim() == own).unwrap_or(lines.len());
     let above: Vec<(&str, Look)> = lines[..end].iter().map(|l| l.trim()).filter(|l| *l != own && plain(l) && l.contains(['=', '<', '>', '≤', '≥', '≠', '⟂'])).filter_map(|l| Some((l, look(&Scan::new(l)?)?))).collect();
     // 文字でつながる行
-    let free = |text: &str| -> Option<Vec<String>> { Some(Scan::new(text)?.names().into_iter().filter(|n| !matches!(n.as_str(), "T" | "I" | "E" | "O" | "adj")).collect()) };
+    let free = |text: &str| -> Option<Vec<String>> {
+        let s = Scan::new(text)?;
+        let named = s.uses("T").any(|k| !(k >= 2 && s.tok(k - 1) == Some(&Tok::LParen) && s.tok(k - 2) == Some(&Tok::Caret) && s.tok(k + 1) == Some(&Tok::RParen)));
+        Some(s.names().into_iter().filter(|n| !matches!(n.as_str(), "I" | "E" | "O" | "adj") && (n != "T" || named)).collect())
+    };
     let mut letters = free(own)?;
     let mut used = vec![false; above.len()];
     while let Some(k) = (0..above.len()).find(|&k| !used[k] && free(above[k].0).is_some_and(|v| v.iter().any(|n| letters.contains(n)))) {
@@ -334,6 +340,8 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
         let n = &mine.capitals[0];
         g.0.contains(&format!("{n}^(")) && crate::views::set_of_sets::split(g.0, |c| c == '=').iter().all(|t| crate::generic::uses(t, n))
     });
+    // A² = A ⇒ A³ = A（1 つの大文字のべきだけの文）
+    let powers = powers || mine.capitals.len() == 1 && letters.len() == 1 && given.is_empty() && own.contains('⇒') && own.contains(&format!("{}^(", mine.capitals[0])) && crate::views::set_of_sets::split(own, |c| "=⇒∧".contains(c)).iter().all(|t| crate::generic::uses(t, &mine.capitals[0]));
     // Av = λv・Ax = b の形
     let eigen = given.iter().map(|g| g.0).chain([own]).any(|t| {
         let sides = crate::views::set_of_sets::split(t, |c| c == '=');
@@ -361,7 +369,9 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     if alone && !(given.is_empty() && matrices.len() == 1 && matrices[0] != "F" && crate::generic::uses(own, "E") && !own.contains('@')) {
         return None;
     }
-    if !(swapped || powers || eigen || bare || alone || all().any(|l| l.sign)) || given.iter().any(|g| number(g.0) && g.1.vectors.is_empty() && !g.1.capitals.is_empty()) {
+    // e^A=e^B ⇒ A=B の大文字は、行列（数は小文字で書く）
+    let exponential = own.contains(['⇒', '⇔']) && letters.iter().all(|n| capital(n)) && given.iter().map(|g| g.0).chain([own]).any(|t| matrices.iter().any(|n| t.contains(&format!("e^({n})")) || t.contains(&format!("exp ({n})"))));
+    if !(swapped || powers || eigen || bare || alone || exponential || all().any(|l| l.sign)) || given.iter().any(|g| number(g.0) && g.1.vectors.is_empty() && !g.1.capitals.is_empty()) {
         return None;
     }
     if matrices.is_empty() && !units && !own.contains("^(T)") && !own.contains("e^(O)") {
@@ -401,7 +411,7 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     if given.iter().map(|g| g.0).chain([own]).filter_map(defines).any(|n| matches!(n.as_str(), "E" | "I" | "O")) {
         return None;
     }
-    if defines(own).is_some_and(|n| !given.iter().any(|g| free(g.0).is_some_and(|v| v.contains(&n)))) {
+    if !own.contains(['⇒', '⇔']) && defines(own).is_some_and(|n| !given.iter().any(|g| free(g.0).is_some_and(|v| v.contains(&n)))) {
         return None;
     }
     // 結論の文字が、条件にあるか、どの等式でも両辺にある
@@ -435,8 +445,8 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     // 条件として読めない行が、同じ文字を使っていれば、偽とは言わない（$\vec e_1$ は、標準の基底と読む段が条件の行を書き直していることがある）
     let unread = vectors.iter().any(|v| v.starts_with("vec_e") && v.len() > 5) || lines[..end].iter().any(|l| *l != own && !above.iter().any(|a| a.0 == *l) && letters.iter().any(|n| crate::generic::uses(l, n)));
     // 条件の無い文でも、単位行列を E と書いた文はこの段が読む（ほかの段は、E をふつうの行列の文字と読む）
-    let identity = alone || (units && has("E") || has("O")) && !has("I");
-    Some(Case { alone, identity, fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both })
+    let identity = alone || exponential || powers || (units && has("E") || has("O")) && !has("I");
+    Some(Case { alone, identity, fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both, only: false })
 }
 
 /// 行列にしか書かない形のある文か（数の文字の段 [`super::vector_rules`] が読まないように）
@@ -521,6 +531,20 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     Ok(c.and_then(|c| told(c, sheet.params, notes)))
 }
 
+/// 大文字が行列と分かっている行（交換子・転置の ' を書き直した行）。条件の行が無くても、ここで答える
+pub(super) fn sure(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
+    let c = case(&lines, line, sheet.params)?;
+    told(Case { identity: true, ..c }, sheet.params, notes)
+}
+
+/// 行列の文 `line` が、上の行の下でいつも成り立つことを示せるか（反例は探さない）
+pub(super) fn proved(line: &str, lines: &[String], params: &Params) -> bool {
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let found = case(&lines, line, params).and_then(|c| told(Case { identity: true, alone: false, only: true, ..c }, params, &mut Vec::new()));
+    found.and_then(|t| crate::derivatives::answered(&t)).is_some_and(|a| a.kind.contains("（真）"))
+}
+
 /// ケーリー・ハミルトンの定理: $p(\lambda)=\det(\lambda E-A)$ の行の下の $p(A)=O$
 fn characteristic(line: &str, sheet: &Sheet) -> Option<String> {
     let tight = |t: &str| t.chars().filter(|c| !matches!(c, ' ' | '{' | '}')).collect::<String>();
@@ -590,7 +614,7 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
         let Formula::Chain(Chain { exprs, rels, .. }) = g else { return None };
         let ([x, y], [Rel::Eq]) = (exprs.as_slice(), rels.as_slice()) else { return None };
         [(x, y), (y, x)].into_iter().find_map(|(x, y)| match x {
-            Expr::Var(n) if (c.letters.matrices.contains(n) || c.letters.vectors.contains(n) || c.letters.numbers.contains(n)) && !y.uses_var(n) => Some((k, n.clone(), y.clone())),
+            Expr::Var(n) if n != "T" && (c.letters.matrices.contains(n) || c.letters.vectors.contains(n) || c.letters.numbers.contains(n)) && !y.uses_var(n) => Some((k, n.clone(), y.clone())),
             _ => None,
         })
     }) {
@@ -673,7 +697,7 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
         who.push(format!("どの自然数 {n}"));
     }
     let open = "真か偽か、この方法では決められません".to_string();
-    let kind = match refuted(&c.given) {
+    let kind = match if c.only { None } else { refuted(&c.given) } {
         Some(_) if c.unread || c.alone => return None,
         Some((t, at)) => {
             // 零ベクトルだけが反例なら、固有ベクトルは 0 でないことを書いていないだけ

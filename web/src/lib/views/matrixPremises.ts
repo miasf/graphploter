@@ -9,6 +9,7 @@
 // | @dim(U+V)=@dim U+@dim V | U∩V=⦃0⦄ |
 
 import { perText } from '../perText.ts'
+import { spelledMatrices, transposes } from './matrixNotations.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 const GREEK = /\{?(?:ell|alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega)\}?(?![a-z])/g
@@ -24,7 +25,7 @@ const worded = perText((source): readonly string[] | null => {
 const lettersOf = perText((source): readonly string[] | null => {
   const said = worded(source)
   if (said !== null) return said
-  const s = source.replace(/\^\(\s*T\s*\)/g, ' ')
+  const s = spelledMatrices(source).replace(/\^\(\s*T\s*\)/g, ' ')
   if (source.includes('\n') || !/[=≠<>≤≥⟂∥⊂⊆]/.test(s) || /[@{](?!det|tr|rank|dim|norm|adj|vec_|ell|alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega|Sigma|Lambda|Gamma|Delta|Phi|Psi|Theta|Omega)/.test(s.replace(/@fracpart\(0\)/g, '0'))) return null
   if (/[⦃⟦[;∈∉∣…'ʹ∀∃"|]/.test(s.replace(/⦃0⦄/g, '0'))) return null
   const out = new Set<string>()
@@ -51,7 +52,7 @@ const lettersOf = perText((source): readonly string[] | null => {
 /** 行列の文にしか書かない形（転置・単位行列・行列式・AB と BA・P⁻¹AP・行列とベクトルの積） */
 function matrices(rows: readonly string[]): boolean {
   if (rows.some((r) => worded(r) !== null)) return true
-  const all = rows.map(tight)
+  const all = rows.map((r) => tight(spelledMatrices(r)))
   if (all.some((s) => /\^\(T\)|@det|@tr|@rank|\{adj\}|(?<![A-Za-z{])[IEO](?![A-Za-z_({])|[A-DF-HJ-NP-Z](?:\^\([^()]*\))?\{vec_/.test(s) && /[A-DF-HJ-NP-SU-Z]/.test(s))) return true
   const pairs = new Set(all.flatMap((s) => [...s.matchAll(/(?<![A-Za-z_])(?=([A-Z])([A-Z])(?![A-Za-z_]))/g)].map((m) => m[1] + m[2])))
   if ([...pairs].some((p) => p[0] !== p[1] && pairs.has(p[1] + p[0]))) return true
@@ -102,6 +103,8 @@ export function conditionRowsFor(rows: readonly (string | null)[], at: number, v
     }
   }
   const all = [...out.map((k) => rows[k]!), own]
+  // A'=-A の ' は、行列の印があるときだけ転置（無ければ微分方程式の行）
+  if (all.some((r) => r.includes("'")) && !transposes(all)) return []
   // 座標の式 x²+y²=1 は図の行なので、行列・ベクトルの文のときだけ
   // x=r cos θ・y=r sin θ の行の下の x²+y²=r² は、x・y の値を決めた文（ほかの文字の無い x²+y²=1 は図形のまま）
   const moved = all.slice(0, -1).map((s) => /^([xyz])=([^xyz]+)$/.exec(tight(s))?.[1]).filter((n) => n !== undefined)

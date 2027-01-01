@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { scalesVector } from './vectorMultiples.ts'
 import { analysisWriting } from './analysisWriting.ts'
 import { informationBars } from './views/informationRows.ts'
 import { gatherBrackets } from './indexBrackets.ts'
@@ -3444,9 +3445,9 @@ class Converter {
       const narrowed = new Map<string, string>()
       const setEnd = compared || bare !== null ? null : setRangeEnd(this.toks, inAt + 1, pair)
       if (bare !== null) {
-        // n・k などの番号の文字は整数（∀n≥1 と同じ決まり）
+        // n・k などの番号の文字は整数（∀n≥1 と同じ決まり）。∃k \vec b=k\vec a の k は実数の倍率
         // 数列の番号 ∀n a_n>0 は、範囲を書かずに渡す（計算エンジンが、数列の初めの番号から読む）
-        if (vs.every((v) => /^[i-nN]$/.test(v))) span = vs.length === 1 && inSubscript(this.toks.slice(bare), vs[0]) ? '' : '∈ℤ'
+        if (vs.every((v) => /^[i-nN]$/.test(v)) && !(name === 'exists' && vs.every((v) => scalesVector(this.toks.slice(bare), v)))) span = vs.length === 1 && inSubscript(this.toks.slice(bare), vs[0]) ? '' : '∈ℤ'
         this.i = bare
       } else if (compared) {
         // 範囲を不等式で書いた ∀ε>0・∃N≥1・∀h≠0（文書 31 の LF1）

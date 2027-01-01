@@ -715,6 +715,15 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     // n=1,2,3,… の行は、下の公式の条件 n∈ℕ（textbook/letter_conditions.rs）
     let counted = crate::textbook::letter_conditions::counted(src, rows);
     let src = counted.as_deref().unwrap_or(src);
+    // 教科書で意味の決まった書き方（点 A(1,2)・R(θ)・g_a・交換子 [A,B]・転置の A'・一般逆行列 A⁺）。決めた行があれば、そちらで読む
+    let pointed = crate::textbook::written_points::open(src, rows, params);
+    let src = pointed.as_deref().unwrap_or(src);
+    let rotated = crate::textbook::rotations::open(src, rows, params);
+    let src = rotated.as_deref().unwrap_or(src);
+    crate::textbook::subscripted_maps::open(src, rows, params);
+    let matrices = crate::textbook::matrix_notations::open(src, rows, params);
+    let src = matrices.as_deref().unwrap_or(src);
+    crate::textbook::pseudo_inverses::open(src, rows, params);
     crate::derivatives::gradients(src, rows, params)?;
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);
