@@ -103,7 +103,7 @@ export function compare(want, now, old) {
 const short = (t, n = 300) => (t.length > n ? `${t.slice(0, n)}…` : t)
 const line = (r) => `${r.at}${r.want ? `［答え ${r.want}］` : ''} ${short(r.source)}`
 
-export function report(c, now, { texts = false, wrong = false, slow = 30, compared = true } = {}) {
+export function report(c, now, { texts = false, wrong = false, slow = 30, compared = true, most = Infinity } = {}) {
   const out = []
   const say = (s) => out.push(s)
   say(`行 ${c.rows}: ${Object.entries(c.counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join('・')}`)
@@ -117,7 +117,10 @@ export function report(c, now, { texts = false, wrong = false, slow = 30, compar
     const steps = Map.groupBy([...c.changed].sort((a, b) => b.bad - a.bad), (r) => `${r.bad ? '悪くなった: ' : ''}${r.step}`)
     for (const [step, rows] of steps) {
       say(`\n## ${step}（${rows.length} 行）`)
-      for (const r of rows) say(`- ${line(r)}\n  - 前: ${short(r.b.kind)}\n  - 今: ${short(r.a.kind)}`)
+      // 悪くなった行は全部、ほかは `most` 行まで
+      const shown = rows[0].bad ? rows : rows.slice(0, most)
+      for (const r of shown) say(`- ${line(r)}\n  - 前: ${short(r.b.kind)}\n  - 今: ${short(r.a.kind)}`)
+      if (shown.length < rows.length) say(`- ほか ${rows.length - shown.length} 行（report.md に全部）`)
     }
     if (c.values.length) say(`\n## 値が変わった（${c.values.length} 行）`)
     for (const r of c.values) say(`- ${line(r)}\n  - 前: ${short(r.b.exact)} ${r.b.value}\n  - 今: ${short(r.a.exact)} ${r.a.value}`)
@@ -166,9 +169,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = read(list('--now'))
   const old = list('--old').length ? read(list('--old')) : null
   const c = compare(wants(readFileSync(list('--want')[0], 'utf8')), now, old)
-  const text = report(c, now, { texts: args.includes('--texts'), wrong: args.includes('--wrong'), slow: Number(list('--slow')[0] ?? 30), compared: old !== null })
+  const how = { texts: args.includes('--texts'), wrong: args.includes('--wrong'), slow: Number(list('--slow')[0] ?? 30), compared: old !== null }
+  const text = report(c, now, { ...how, most: 5 })
   console.log(text)
-  if (list('--report').length) writeFileSync(list('--report')[0], `${text}\n`)
+  if (list('--report').length) writeFileSync(list('--report')[0], `${report(c, now, how)}\n`)
   // GitHub Actions の実行のまとめは 1 MB まで
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.slice(0, 300_000)}\n`)
   if (c.worse || c.missing.length) process.exitCode = 1

@@ -70,12 +70,13 @@ function baseRef() {
 const flow = (name, binary, rows, out, more = []) => step(name, binary, [rows, out, '--jobs', jobs, '--secs', secs, ...more])
 
 /**
- * 段か値が変わった行だけを、両方の版で、並べる数を半分にして流し直す（時間の守りで切れる行は、混み具合で答えが変わるため）。
- * 流し直しても違う行だけが「変わった行」になる。答えの写しを書き替えて、流し直した数を返す
+ * 悪くなった行と値の変わった行を、両方の版で、並べる数を半分にして流し直す（時間の守りで切れる行は、混み具合で答えが変わるため）。
+ * 流し直しても違う行だけが残る。答えの写しを書き替えて、流し直した数を返す
  */
 function again(now, old, files) {
-  const c = compare(new Map([...now.keys()].map((k) => [k, { at: '', want: '', source: '' }])), now, old)
-  const keys = new Set([...c.changed, ...c.values].map((r) => r.key))
+  const want = new Map([...wants(readFileSync(`${files.now.table}.want`, 'utf8'))].filter(([k]) => now.has(k)))
+  const c = compare(want, now, old)
+  const keys = new Set([...c.changed.filter((r) => r.bad), ...c.values].map((r) => r.key))
   if (!keys.size) return 0
   for (const [side, rows] of [['now', now], ['old', old]]) {
     const { binary, table, temp } = files[side]
@@ -151,9 +152,9 @@ function whole() {
   }
 
   const c = compare(wants(readFileSync(`${table.now}.want`, 'utf8')), now, old)
-  const said = report(c, now, { texts: has('--texts'), wrong: has('--wrong'), compared: old !== null })
-  console.log(said)
-  writeFileSync(join(keep, 'report.md'), `${said}\n`)
+  const how = { texts: has('--texts'), wrong: has('--wrong'), compared: old !== null }
+  console.log(report(c, now, { ...how, most: 5 }))
+  writeFileSync(join(keep, 'report.md'), `${report(c, now, how)}\n`)
   if (c.worse || c.missing.length) process.exitCode = 1
 
   if (has('--solo')) {
