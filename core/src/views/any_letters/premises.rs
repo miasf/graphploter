@@ -134,7 +134,9 @@ fn operations(line: &str) -> usize {
 ///
 /// 演算が 3 つ以上の行は、条件でなく、それだけで調べる主張 $(A\cup B)^c=A^c\cup B^c$ のことが多い。成り立たない主張を条件にすると、次の行が誤って真になる
 pub(crate) fn premise(line: &str) -> bool {
-    if operations(line) > 2 {
+    // 像 f(A∩B)=f(A)∩f(B) も、それだけで調べる主張（像は演算の半分と数える）
+    let images = ["f(", "g(", "h(", "^(-1)("].iter().map(|w| line.matches(w).count()).sum::<usize>();
+    if 2 * operations(line) + images > 4 {
         return false;
     }
     if !plain(line) || line.contains("abs") || line.contains("{count}") || line.replace("^(-1)", "").contains(['<', '>', '+', '-']) {
