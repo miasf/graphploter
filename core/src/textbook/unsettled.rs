@@ -15,6 +15,9 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
 }
 
 fn told(t: &str, sheet: &Sheet) -> Option<String> {
+    if let Some(f) = operated(t, sheet) {
+        return Some(refusal(&f));
+    }
     if t.matches('=').count() == 0 || t.contains(['⇒', '⇔', '⦃', '∀', '∃']) || t.contains("@forall") || t.contains("@exists") || !t.contains("@lim(") {
         return None;
     }
@@ -36,8 +39,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     };
     let unsettled = |f: &str, x: &Option<String>| at_a_point(f) && !heads.iter().any(|h| h.0 == *f && x.as_ref() == h.1.first());
     let (f, _) = calls.iter().find(|(f, x)| unsettled(f, x))?;
-    let f = crate::expand::screen_name(f);
-    Some(answer(Answer { kind: format!("真か偽か、この方法では決められません（{f} がまだ決まっていません。{f}(x) = … の行か、{f} の条件の行を足してください）"), latex: String::new() }))
+    Some(refusal(f))
 }
 
 /// 関数の名前 `f` が、行 `row` のほかの行にもスライダーにも無いか（画面は、行そのものも一覧に入れて渡すことがある）
@@ -51,5 +53,36 @@ pub(super) fn inside(body: &str, row: &str, sheet: &Sheet) -> Option<String> {
     (0..s.len_tokens()).find_map(|k| match s.tok(k) {
         Some(Tok::Var(f)) if s.tok(k + 1) == Some(&Tok::LParen) && nowhere(f, row, sheet) => Some(f.clone()),
         _ => None,
+    })
+}
+
+fn refusal(f: &str) -> String {
+    let f = crate::expand::screen_name(f);
+    answer(Answer { kind: format!("真か偽か、この方法では決められません（{f} がまだ決まっていません。{f} を決める行か、{f} の条件の行を足してください）"), latex: String::new() })
+}
+
+/// 値の文（数の等式・点が集合に入るか）の中の、どこにも決めていない名前で、計算すると消えるもの:
+/// $(3,2)\in\{(x,y)\mid\Delta g(x,y)=0\}$ の $g$・$\int_0^{2\pi}F(c(t))\cdot c'(t)\,dt=0$ の $F$（$c$ は決めてある）・$3\in\{|Av|\mid v\in\mathbb R^2,\ |v|=1\}$ の $A$。
+/// 定数と読むと、微分は 0・周回積分は 0 になり、いつでも真になる
+fn operated(t: &str, sheet: &Sheet) -> Option<String> {
+    if t.contains(['⇒', '⇔', '∀', '∃']) || t.starts_with("@forall") || t.starts_with("@exists") {
+        return None;
+    }
+    let member = t.split_once('∈').is_some_and(|(a, b)| b.trim_start().starts_with('⦃') && !a.contains(['=', '⦃']));
+    let path = t.starts_with("@int(") && t.contains(")'") | t.contains("'(") && t.contains('=');
+    if !member && !path {
+        return None;
+    }
+    let s = Scan::new(t)?;
+    let open = |n: &str| !sheet.params.contains_key(n) && !sheet.others.iter().any(|l| l.trim() != t && crate::generic::uses(l, n));
+    let defined = |n: &str| sheet.others.iter().any(|l| crate::parser::definition_head(l).is_some_and(|h| h.0 == n));
+    let word = |k: usize| if let Some(Tok::Var(n)) = s.tok(k) { Some(n.as_str()) } else { None };
+    let paren = |k: usize| s.tok(k) == Some(&Tok::LParen);
+    (0..s.len_tokens()).find_map(|k| {
+        let n = word(k)?;
+        let differentiated = member && paren(k + 1) && k > 0 && matches!(s.tok(k - 1), Some(Tok::Op(o)) if o == "lap" || o == "grad");
+        let along = path && paren(k + 1) && word(k + 2).is_some_and(defined) && paren(k + 3) && n.len() == 1;
+        let mapped = member && n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase()) && word(k + 1).is_some_and(|v| (k + 2..s.len_tokens()).any(|j| word(j) == Some(v) && s.tok(j + 1) == Some(&Tok::Sym('∈')) && t.contains("]×[")));
+        ((differentiated || along || mapped) && open(n)).then(|| n.to_string())
     })
 }

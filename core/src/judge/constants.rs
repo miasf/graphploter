@@ -130,6 +130,9 @@ pub(super) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     if crate::generic::Scan::new(source).is_some_and(|s| called(&s)) {
         return None;
     }
+    if let Some(n) = crate::generic::Scan::new(source).and_then(|s| super::unread_names::first(&s, params)) {
+        return Some(Err(format!("{0} がまだ決まっていないので、真偽を決められません（{0} を決める行を足してください）", crate::expand::screen_name(&n))));
+    }
     let mut all = Vec::new();
     f.collect_vars(&mut all);
     let summed = super::sum_letters(&f);

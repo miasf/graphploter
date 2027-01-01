@@ -70,6 +70,46 @@ fn false_rows_stay_untrue_when_a_row_above_is_missing() {
     assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// 条件の行をまだ打ち終えていない途中の状態: 決めていない関数・行列を、定数や数と読んで「真」と言わない
+#[test]
+fn unread_names_are_not_called_true() {
+    for (given, text) in [
+        (&[][..], "@forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)"),
+        (&[], "@forall(x) @forall(y) @lap u(x,y)=0"),
+        (&[], "@exists({lambda}) @exists(v∈[-∞,∞]×[-∞,∞]) v≠(0,0)∧Av= {lambda} v"),
+        (&[], "(3,2)∈ ⦃(x,y)∣@lap g(x,y)=0⦄"),
+        (&["c(t)=( cos t, sin t)"], "@int(t,0,2 pi)(F(c(t))*c'(t)) =0"),
+        (&["B= ⟦1,1;0,2⟧"], "(A⊗I)(I⊗B)=B⊗A"),
+        (&["A= ⟦1,0;0,2⟧", "B= ⟦-1,0;0,-2⟧"], "AX+XB=O"),
+        (&["N= ⟦O,A;A,O⟧"], "N^(T)=N"),
+    ] {
+        let got = kind("view=10", given, text);
+        assert!(!got.contains("（真）") && !got.contains("（偽）"), "{given:?} の下の {text}: {got}");
+    }
+    // 名前が決まれば答える。括弧の付かない使い方もある h は、今までどおり定数
+    for (given, text, want) in [
+        (&["A= ⟦1,2;3,5⟧", "B= ⟦1,1;0,2⟧"][..], "(A⊗I)(I⊗B)=A⊗B", "（真）"),
+        (&["A= ⟦1,2;3,5⟧", "B= ⟦1,1;0,2⟧"], "(A⊗I)(I⊗B)=B⊗A", "（偽）"),
+        (&["F(x)=x^(2)"], "@forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)", "（真）"),
+        (&["F(x)=-x^(2)"], "@forall(x) @forall(y) @forall(t,0,1) F((1-t)x+ty)<=(1-t)F(x)+tF(y)", "（偽）"),
+        (&[], "@forall(a) @forall(b) h(a+b)=ha+hb", "（真）"),
+    ] {
+        let got = kind("view=10", given, text);
+        assert!(got.contains(want), "{given:?} の下の {text}: {got}");
+    }
+}
+
+/// 零ベクトルなら成り立つベクトルの等式を、「どの値でも成り立たない」と言わない
+#[test]
+fn vector_equations_name_a_counterexample() {
+    for text in ["{vec_AB} = {vec_b}", "{vec_OC} = {vec_OA} + {vec_OB}", "{vec_AB} + {vec_BC} = {vec_CA}", "{vec_a} + {vec_b} = {vec_c}"] {
+        let got = kind("view=10", &[], text);
+        assert!(got.contains("（偽）。反例があります") && got.contains("(1, 0)"), "{text}: {got}");
+    }
+    assert!(kind("view=10", &[], "{vec_AB} + {vec_BC} = {vec_AC}").contains("（真）"));
+    assert!(kind("view=10", &[], "{vec_a} = {vec_a} +(1,0)").contains("でも成り立ちません"));
+}
+
 /// 条件の行をまだ打ち終えていない途中の状態: n の値の行が無い間は、要素を「無限個」と言わない
 #[test]
 fn sets_with_an_open_letter_are_not_called_infinite() {
@@ -79,7 +119,7 @@ fn sets_with_an_open_letter_are_not_called_infinite() {
         assert!(!got.contains("無限個") && got.contains("決められません"), "{given:?} の下の {text}: {got}");
     }
     assert!(kind("view=10", &["$n=3", a], "{cal_P} (A)").contains("8 個"));
-    assert!(kind("view=10", &["S=([0,1])"], "{cal_P} (S)").contains("無限個"));
+    assert!(kind("view=10", &[], "{cal_P} (ℝ)").contains("無限個"));
 }
 
 /// 条件の行をまだ打ち終えていない途中の状態: 1 点の値だけの関数・決めていない関数の文を「真」と言わない

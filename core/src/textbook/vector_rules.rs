@@ -572,6 +572,9 @@ enum Verdict {
     Always,
     Never,
     Broken(String),
+    /// 条件の無いベクトルの文字の 1 次結合が、0 になるとは限らない（零ベクトルなら成り立つので、[`Verdict::Never`] ではない）。
+    /// 条件の行が無ければ、成り立たない例も
+    Loose(Option<String>),
     Impossible,
 }
 
@@ -721,6 +724,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             format!("いつも成り立つ式ではありません（文字を決める条件の式と読みました）。成り立たない例: {at}")
         } else {
             format!("成り立たない（偽）。{count}反例があります: {at}")
+        }
+    } else if let (false, Some(Verdict::Loose(at))) = (verdicts.iter().any(|v| matches!(v, Verdict::Impossible | Verdict::Never)) || none || arrow_sign, verdicts.iter().find(|v| matches!(v, Verdict::Loose(_)))) {
+        match at {
+            Some(at) => format!("成り立たない（偽）。反例があります: {at}"),
+            None => format!("成り立たない（偽）。{count}{free} の選び方によっては成り立ちません"),
         }
     } else if verdicts.iter().any(|v| matches!(v, Verdict::Impossible)) {
         if arrow_sign {
@@ -937,13 +945,18 @@ fn decided(case: &Case, letters: &[String]) -> Option<Verdict> {
     }
     let setting = Setting { given: numbers.iter().map(|f| f.0.clone()).chain(relations).filter(|p| !p.is_zero()).collect(), dens };
     let mut never = false;
+    let mut loose: Option<Option<String>> = None;
     let mut broken: Option<String> = None;
     for g in &goals {
+        let mut combination = None;
         let parts: Vec<Frac> = match g {
             Value::Number(f) => vec![field.folded(&deep(f)?)?],
             Value::Vector(v) => {
                 let v = put(v)?;
                 // 条件の無い文字の 1 次結合は、係数が全部 0 のときだけ 0
+                if field.axes.is_none() && numbers.is_empty() {
+                    combination = Some(v.clone());
+                }
                 if field.axes.is_some() || numbers.is_empty() || v.is_empty() { v.values().cloned().collect() } else { scalars(&v)? }
             }
         };
@@ -951,12 +964,22 @@ fn decided(case: &Case, letters: &[String]) -> Option<Verdict> {
             match setting.check(f)? {
                 Verdict::Always => {}
                 Verdict::Impossible => return Some(Verdict::Impossible),
-                Verdict::Never => never = true,
+                Verdict::Never => match &combination {
+                    Some(v) => loose = Some(case.given.is_empty().then(|| basis_example(v)).flatten()),
+                    None => never = true,
+                },
                 _ => broken = Some(example(&field, &setting, f)?),
             }
         }
     }
-    Some(if never { Verdict::Never } else if let Some(at) = broken { Verdict::Broken(at) } else { Verdict::Always })
+    Some(if never { Verdict::Never } else if let Some(at) = loose { Verdict::Loose(at) } else if let Some(at) = broken { Verdict::Broken(at) } else { Verdict::Always })
+}
+
+/// 1 次結合の 0 にならないベクトルの値: 係数が 0 でない数の文字 1 つを $(1,0)$、ほかを零ベクトルに
+fn basis_example(v: &Sum) -> Option<String> {
+    let one = v.iter().find(|(_, c)| constant(c).is_some_and(|c| c != Rat::ZERO))?.0;
+    let name = |n: &str| crate::views::choice::greek(n.trim_start_matches("vec_"));
+    Some(v.keys().map(|n| format!("{} = {}", name(n), if n == one { "(1, 0)" } else { "(0, 0)" })).collect::<Vec<_>>().join("、"))
 }
 
 /// 三角形の辺の長さ（正の数）と読む文字: 角 A・B・C の三角比と一緒にある a・b・c と、外接円の半径 R
