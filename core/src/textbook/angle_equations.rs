@@ -509,6 +509,8 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         _ if ranged => return None,
         (false, true) => format!("成り立たない（偽）。{count}を満たす {list} では、決して成り立ちません"),
         (false, false) if implied || letters.iter().any(|n| coordinate(n)) => return None,
+        // 範囲の条件まで使うと決まるかもしれない
+        (false, false) if conditions.iter().any(|row| table.unit.keys().any(|n| super::angle_ranges::between(row, n, sheet).is_some())) => "真か偽か、この方法では決められません（上の等式と範囲の条件を満たす角を、全部は求められませんでした）".to_string(),
         (false, false) => format!("{count}だけからは決まりません（満たす値によって変わります）"),
     };
     Some(answer(Answer { kind, latex: String::new() }))
