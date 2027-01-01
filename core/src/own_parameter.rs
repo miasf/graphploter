@@ -18,7 +18,7 @@ fn moving(line: &str) -> Option<(String, String)> {
     let (_, body) = line.split_once('=')?;
     let (name, args) = crate::parser::definition_head(line)?;
     let [v] = args.as_slice() else { return None };
-    let curve = matches!(name.as_str(), "x" | "y" | "z" | "X" | "gamma") || body.trim_start().starts_with('(') && body.contains(',') || body.contains('\'');
+    let curve = matches!(name.as_str(), "x" | "y" | "z" | "X" | "gamma") || body.trim_start().starts_with('(') && body.contains(',') || body.contains(&format!("'({v})"));
     (curve && !matches!(v.as_str(), "t" | "x") && name != *v).then(|| (name, v.clone()))
 }
 
@@ -27,6 +27,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     // 読む間に、書き替えた一覧をもう一度入れることがある
     NAMED.with(|n| n.borrow_mut().take_if(|(l, _)| !src.lines().any(|s| s == l)));
     let row = rows.first()?.trim().to_string();
+    // 図の行は、変数の範囲の設定を名前で引くので、そのまま
+    if !row.contains(['=', '<', '>', '≤', '≥']) {
+        return None;
+    }
     let own = Scan::new(&row)?.names();
     let heads: Vec<(&str, String, String)> = src.lines().filter(|l| l.trim() != row).filter_map(|l| moving(l.trim()).map(|(n, v)| (l, n, v))).filter(|h| own.contains(&h.1)).collect();
     let (_, name, v) = heads.first()?;
@@ -67,7 +71,8 @@ mod tests {
         let mut row = ["x''+x=0".to_string()];
         assert_eq!(open("x(u)= cos u\nx''+x=0", &mut row, &p).as_deref(), Some("x(t)= cos t\nx''+x=0"));
         assert_eq!(shown("反例: t = 1、sin t のとき".into()), "反例: u = 1、sin u のとき");
-        // t を使う一覧・ふつうの関数は、そのまま
+        // t を使う一覧・ふつうの関数・関数を引数にとる A(q) は、そのまま
+        assert_eq!(open("A(q)= @int(x,0,1)(q'(x)^(2))\nA'(q)=0", &mut ["A'(q)=0".to_string()], &p), None);
         assert_eq!(open("x(u)= cos u\nt=2\nx'=0", &mut ["x'=0".to_string()], &p), None);
         assert_eq!(open("f(s)=s^(2)\nf'(s)=2s", &mut ["f'(s)=2s".to_string()], &p), None);
         assert_eq!(shown("t = 1".into()), "t = 1");
