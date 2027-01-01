@@ -1375,6 +1375,8 @@
   /** 式のすぐ下の、見せ方の切り替え（viewChoices.ts）。⚙ の同じ設定を変える */
   /** 前に読めたときの帯。選んだ見せ方で計算できなかったときも、同じ式の間は出したままにする（消えると、前の見せ方に戻せない） */
   let keptViews = null as { latex: string; group: ViewGroup; hidden: string[] } | null
+  /** 曲率の色を選べた行の式。スライダーの値で面が無くなる間も、曲率のボタンを残す（消えると、帯のほかのボタンが横へ動く） */
+  let curvedLatex = ''
   const viewChoices = $derived.by(() => {
     if (item.param || complexStrip || multiView) return null
     if (item.error || !item.kind) return keptViews?.latex === item.latex ? { ...keptViews.group, value: keptViews.hidden.length > 0 && !zeroView(item.view) ? hiddenChoice(hidden, volumeLookOf(item)) : keptViews.group.value } : null
@@ -1382,6 +1384,8 @@
     if (/^範囲で重ねた/.test(item.kind) && hiddenCoords.length === 0) return keptViews?.latex === item.latex ? { ...keptViews.group, idle: true } : null
     // 積分の行の図は、下の「図」で選ぶ
     if (integralView && !item.kind?.startsWith('z = ')) return null
+    if (item.curvatureAvailable) curvedLatex = item.latex
+    const curved = !!item.curvatureAvailable || (curvedLatex === item.latex && item.usedParams.length > 0)
     const made = withZeros(viewGroup({
       flat: flatView,
       hidden: hiddenCoords.map(coordText),
@@ -1407,8 +1411,8 @@
       complexMode: item.complexMode,
       curve: isCurve && !isComplexPoint && !isConformal,
       // F の値を見せている間も、曲率のボタンは出しておく（帯の高さが変わらない）
-      surface: heightRow || item.curvatureAvailable || (item.curvature && !flatView) || (canField && hidden.mode === 'field' && !complexVolume)
-        ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && (!!item.curvatureAvailable || !!item.curvature || (canField && hidden.mode === 'field')), curvatureOn: item.curvature }
+      surface: heightRow || curved || (item.curvature && !flatView) || (canField && hidden.mode === 'field' && !complexVolume)
+        ? { height: !!onHeightColor && !!heightRow, heightOn: !!item.heightColor, curvature: !!onCurvature && (curved || !!item.curvature || (canField && hidden.mode === 'field')), curvatureOn: item.curvature }
         : undefined,
     }), item)
     // 奥行きをまとめる見せ方（⚙）の間は、どのボタンも選ばれていない（押すと、その見せ方に戻る）
