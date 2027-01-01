@@ -125,6 +125,9 @@ fn the_reading_is_told() {
         ("x=(1,2,6) ; conj(x)=3", "平均"),
         ("z,w∈ℂ ; (zw)^(∗)=z^(∗)w^(∗)", "共役"),
         ("$a=4 ; 1/2a=((1)/(8))", "全部が分母"),
+        ("v= nCr(3,4)", "列ベクトル"),
+        ("e=((1)/(2)) ; 1-e^(2)=((3)/(4))", "上の行で決めた数 e = 0.5"),
+        ("e=2", "下の行では"),
     ] {
         let got = alone(row);
         assert!(got.contains(want), "{row}: {got}");
@@ -137,6 +140,16 @@ fn settled_rows_stay_quiet() {
     for row in ["(1,2)+(3,4)=(4,6)", "(1,2)⊂[1,2]", "2*3=6", "log 1=0", "A=(⦃1,2,3⦄) ; 1∈A", "nCr(5,2)=10", "$a=2 ; a+1=3"] {
         let got = alone(row);
         assert!(!got.contains("読みました"), "{row}: {got}");
+    }
+}
+
+/// 列ベクトルと決めた名前は、スライダー（値 0 の二項係数）にならない
+#[test]
+fn a_named_column_is_not_a_slider() {
+    for (row, want) in [("v= nCr(3,4)", false), ("{vec_a} = nCr(1,2)", false), ("c= nCr(4,3)", true)] {
+        let got = alone(row);
+        assert_eq!(got.starts_with("パラメータ"), want, "{row}: {got}");
+        assert!(!got.starts_with("誤り"), "{row}: {got}");
     }
 }
 

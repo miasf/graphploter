@@ -3,6 +3,7 @@
 //! 数だけの組で、次のどれかなら列ベクトル。ほかは二項係数のまま
 //! - 行列に掛けている $A\binom12$・$\begin{pmatrix}2&0\\0&3\end{pmatrix}\binom11$（相手の辺も）
 //! - 名前 $v=\binom12$ を、大きさ $|v|$・内積 $v\cdot w$・行列の積に使っている
+//! - $v=\binom34$ と名前を決める行で、上の数が小さい
 //! - 内積 $\binom12\cdot\binom34$・1 次の等式 $2\binom13=\binom26$ で、上の数が下の数より小さい組がある（二項係数なら 0）
 
 use super::{constant, replaced, Kind, Page};
@@ -53,7 +54,9 @@ pub(super) fn read(p: &mut Page) {
     };
     let applied = at.iter().any(|(a, ..)| *a > 0 && matrix(a - 1));
     let dotted = at.windows(2).any(|w| w[0].1 + 1 == w[1].0 && s.tok(w[0].1) == Some(&Tok::Star));
-    if applied || named || small(&at) && (dotted || sums(&s, &at)) {
+    // v=\binom34 は、二項係数なら 0 なので、ベクトルを決める行
+    let defines = matches!(s.tok(0), Some(Tok::Var(_))) && s.tok(1) == Some(&Tok::Rel(Rel::Eq)) && at.len() == 1 && at[0].0 == 2 && at[0].1 == s.len_tokens();
+    if applied || named || small(&at) && (dotted || defines || sums(&s, &at)) {
         let now = column(&s, &at);
         p.put(now);
         p.note("縦に並べた括弧は、列ベクトルと読みました（二項係数ではありません）");
@@ -95,7 +98,9 @@ fn vectors(p: &mut Page) -> bool {
         };
         measured || dotted || applied
     }));
-    if !used {
+    // 矢印・太字の名前 \vec a=\binom12 と、上の数が小さい v=\binom34 は、いつもベクトル
+    let arrow = defined.iter().any(|(k, v)| s.uses(v).next().is_some() && (v.starts_with("vec_") || Scan::new(&p.lines[*k]).is_some_and(|d| small(&places(&d)))));
+    if !used && !arrow {
         return false;
     }
     for (k, v) in defined {

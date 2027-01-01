@@ -301,7 +301,8 @@ fn one(text: &str, s: &Scan, c: &Claim, p: &Page, several: bool) -> Option<(Stri
     let (from, to) = (c.sides[0].0, c.sides[c.sides.len() - 1].1);
     let words = (from..to).any(|k| match s.tok(k) {
         Some(Tok::Var(v)) => v.len() != 1 || !v.starts_with(|c: char| c.is_ascii_lowercase()) || s.tok(k + 1) == Some(&Tok::LParen) && p.kind(v) != Some(Kind::Whole) && !all.iter().any(|g| g.open <= k && k < g.close),
-        Some(Tok::Func(_)) => true,
+        // (|a|,|b|) の中の絶対値だけ。|(3,4)| は長さ
+        Some(Tok::Func(f)) => *f != Func::Abs || !all.iter().any(|g| g.open < k && k < g.close),
         // f⁻¹([1,4]) の呼び出し
         Some(Tok::RParen) => s.tok(k + 1) == Some(&Tok::LParen) && !all.iter().any(|g| g.open <= k + 1 && k < g.close),
         _ => false,

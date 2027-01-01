@@ -226,6 +226,14 @@ pub(super) fn products(p: &mut Page) {
         return;
     }
     let Some(s) = Scan::new(&p.row) else { return };
+    // 数と点の 3×(1,2) は、数の倍
+    let tuple = |k: usize| s.tok(k) == Some(&Tok::LParen) && s.close(k).is_some_and(|e| s.arguments(k, e).len() > 1);
+    let scaled: Vec<(usize, usize, String)> = (1..s.len_tokens()).filter(|&k| s.tok(k) == Some(&Tok::Cross) && matches!(s.tok(k - 1), Some(Tok::Num(_))) && (k == 1 || !matches!(s.tok(k - 2), Some(Tok::Caret | Tok::Sub | Tok::Cross | Tok::Slash))) && tuple(k + 1)).map(|k| (k, k + 1, "*".into())).collect();
+    if !scaled.is_empty() && !p.row.contains(['∈', '⊂', '⊆', '∪', '∩', '⦃']) {
+        let now = replaced(&s, &scaled);
+        p.put(now);
+        return;
+    }
     // 行の文字が、どれも数と決まっているとき
     let letters = s.names();
     if letters.len() < 2 || !letters.iter().all(|v| names::number(p, v)) || (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Sym(c)) if !matches!(c, '⇒' | '⇔' | '∧' | '∨' | '≠'))) || (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Comma | Tok::LMat))) {

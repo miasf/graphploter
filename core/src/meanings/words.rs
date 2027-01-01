@@ -54,6 +54,18 @@ pub(super) fn sheet(p: &mut Page) {
     let independent = same.starts_with("P(") && same.matches("P(").count() == 3;
     if independent && p.above().iter().any(|l| super::tight(l) == same) {
         p.answer("成り立つ（真）。上の行の条件そのものです".into());
+        return;
+    }
+    // 条件 [A,B]=O の下の AB=BA
+    let letters: Vec<char> = same.chars().collect();
+    if let [a, b, '=', c, d] = letters[..] {
+        let zero = |l: &String| {
+            let t = super::tight(l);
+            [format!("[{a},{b}]"), format!("[{b},{a}]")].iter().any(|h| t == format!("{h}=0") || t == format!("{h}=O"))
+        };
+        if a == d && b == c && a != b && a.is_ascii_uppercase() && b.is_ascii_uppercase() && p.above().iter().any(zero) {
+            p.answer(format!("成り立つ（真）。上の行の条件 [{a}, {b}] = {a}{b} − {b}{a} = O と同じことです"));
+        }
     }
 }
 

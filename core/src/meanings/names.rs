@@ -91,8 +91,8 @@ pub(super) fn constants(p: &mut Page) {
                 Tok::Const(c) => face(*c).map_or((key, ""), |f| (f.1, f.2)),
                 _ => ("Γ", "ガンマ関数は、Γ = … の行を消すと使えます"),
             };
-            let plain = value.trim_matches(['(', ')']);
-            let plain = if plain.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-')) { format!("上の行で決めた数 {shown} = {plain}") } else { "上の行で決めた数".to_string() };
+            let short = (v * 1e6).round() / 1e6;
+            let plain = format!("上の行で決めた数 {shown} = {}{short}", if (v - short).abs() > 1e-12 { "約 " } else { "" });
             p.note(format!("{shown} は、{plain} と読みました（{usual}{}）", if key == "Gamma" { "" } else { " と書いてください" }));
             if left {
                 p.note("右上に文字のある eˣ は、自然対数の底の累乗と読みました");
@@ -246,7 +246,9 @@ pub(super) fn sets(p: &mut Page) {
         // 右辺が A を除いた残りなら、いつも定義。並べた集合は、A が決まっていないか、並べた有限集合（導集合は空）のとき
         let rest = right.contains('∖') && right.trim_end_matches(')').trim_end().ends_with(v.as_str());
         let apart = m == '′' && listed(&right) && base.as_deref().is_none_or(listed);
-        if !(rest || apart) {
+        // 転置と違う行列 A'=⟦0,1;1,0⟧ を、上の行で決めてある
+        let matrix = m == '′' && p.above().iter().filter_map(|l| head(l)).any(|h| h.0 == v && h.1 == m && h.2 == right) && base.as_deref().is_some_and(|b| apart_from_transpose(b, &right));
+        if !(rest || apart || matrix) {
             continue;
         }
         done.push((v.clone(), m));
@@ -265,10 +267,22 @@ pub(super) fn sets(p: &mut Page) {
             p.put(t.replace(&format!("abs({new})"), &format!("abs{right}")));
             if !first {
                 let (shown, not) = if m == '′' { (format!("{v}′"), "導集合・転置") } else { (format!("{v}̅"), "閉包・共役") };
-                p.note(format!("{shown} は、上の行で決めた集合と読みました（{not}ではありません）"));
+                p.note(format!("{shown} は、上の行で決めた{}と読みました（{not}ではありません）", if matrix { "別の行列" } else { "集合" }));
             }
         }
     }
+}
+
+/// 成分を書いた 2 つの行列が、互いに転置でないか
+fn apart_from_transpose(a: &str, b: &str) -> bool {
+    let grid = |t: &str| -> Option<Vec<Vec<String>>> {
+        let t = tight(t);
+        let inner = t.strip_prefix('⟦')?.strip_suffix('⟧')?;
+        (!inner.contains(['⟦', '('])).then(|| inner.split(';').map(|r| r.split(',').map(String::from).collect()).collect())
+    };
+    let (Some(a), Some(b)) = (grid(a), grid(b)) else { return false };
+    let turned: Vec<Vec<String>> = (0..a[0].len()).map(|j| a.iter().filter_map(|r| r.get(j).cloned()).collect()).collect();
+    turned != b
 }
 
 /// 上の行 $f^2=f\circ f$・$f^2(x)=f(f(x))$・$f^{n+1}=f\circ f^n$ の下の $f^3(0)$ は、合成
