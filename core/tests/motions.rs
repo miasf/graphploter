@@ -83,3 +83,14 @@ fn sets_stay_sets() {
         assert!(!k.contains("ポアソン") && !k.starts_with("誤り"), "{rows:?}: {k}");
     }
 }
+
+/// 場の方程式を並べただけの行は、前の行から出なくても、偽と言わない（マクスウェル・コーシー・リーマン・ポアソンの方程式）
+#[test]
+fn laws_are_not_false() {
+    let maxwell = ["@div {vec_E} =0", "@div {vec_B} =0", "@rot {vec_E} =-((∂ {vec_B})/(∂t))", "@rot {vec_B} =((1)/(c^(2)))((∂ {vec_E})/(∂t))"];
+    let others: [&[&str]; 4] = [&["u_(x)=v_(y)", "u_(y)=-v_(x)"], &["{vec_E} =- @grad phi", "@div {vec_E} =((rho)/({varepsilon}_0))"], &["u_(t)=ku_(xx)", "u_(xx)=0"], &["@rot {vec_F} = 0", "@div {vec_F} =0"]];
+    for rows in (2..=4).map(|n| &maxwell[..n]).chain(others) {
+        let k = kind(rows);
+        assert!(!k.contains("（偽）"), "{rows:?}: {k}");
+    }
+}

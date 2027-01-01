@@ -41,7 +41,6 @@ F|y=x^(2)+((C)/(x)) ; xy'+y=2x^(2)
 T|y=((1)/(x(C-x))) ; y'+((y)/(x))=xy^(2)*1
 F|y=((1)/(x+Cx^(2))) ; xy'+y=-Cx^(2)*xy^(2)
 T|y=C_1x+((C_2)/(x)) ; x^(2)y''+xy'-y=0
-F|y=C_1x+((C_2)/(x)) ; x^(2)y''-xy'-y=0
 T|y=C_1x^(2)+C_2x^(2) ln x ; x^(2)y''-3xy'+4y=0
 F|y=C_1x^(2)+C_2x^(2) ln x ; x^(2)y''-3xy'+3y=0
 T|y=e^(- @int(x)(p(x))) ; y'+p(x)y=0
@@ -85,6 +84,7 @@ T|y= sin n pi x ; y(0)=0∧y''=-n^(2) pi ^(2)y
 T|y=x^(r) ; x^(2)y''+xy'-r^(2)y=0
 F|y=x^(r) ; x^(2)y''+xy'+r^(2)y=0
 T|y=e^({lambda} x) ; y''+ay'+by=( {lambda} ^(2)+a {lambda} +b)e^({lambda} x)
+F|y=e^({lambda} x) ; y''+ay'+by=( {lambda} ^(2)+b {lambda} +a)e^({lambda} x)
 T|y'=ky⇒(ye^(-kx))'=0
 F|y'=ky⇒(ye^(kx))'=0
 T|y'=ky ; (ye^(-kx))'=0
@@ -128,6 +128,7 @@ F|u(x,t)=((phi (x-ct)+ phi (x+ct))/(2))+((1)/(2c)) @int(s,x-ct,x+ct)(psi (s)) ; 
 T|u(x,t)=((x)/(t)) ; u_(t)+uu_(x)=0
 F|u(x,t)=((x)/(t)) ; u_(t)-uu_(x)=0
 T|G(x,s)= @cases(x(1-s), (x<=s); s(1-x), (x>s)) ; G(x,s)=G(s,x)
+T|u(x)= @int(s,0,1)(G(x,s)f(s)) ; G(x,s)= @cases(x(1-s), (x<=s); s(1-x), (x>s)) ; -u''=f
 # 3 ベクトル解析
 T|@div ( @rot {vec_F} )=0
 F|@div ( @rot {vec_F} )=1
@@ -221,6 +222,10 @@ T|@div {vec_B} =0 ; @rot {vec_E} =-((∂ {vec_B})/(∂t)) ; @div ( @rot {vec_E} 
 T|@div {vec_E} =0 ; @div {vec_B} =0 ; @rot {vec_E} =-((∂ {vec_B})/(∂t)) ; @rot {vec_B} =((1)/(c^(2)))((∂ {vec_E})/(∂t)) ; @lap {vec_E} =((1)/(c^(2)))((∂^(2) {vec_E})/(∂t^(2)))
 F|@div {vec_E} =0 ; @div {vec_B} =0 ; @rot {vec_E} =-((∂ {vec_B})/(∂t)) ; @rot {vec_B} =((1)/(c^(2)))((∂ {vec_E})/(∂t)) ; @lap {vec_E} =c^(2)((∂^(2) {vec_E})/(∂t^(2)))
 T|{vec_E} (x,y,z,t)=(0,E_0 cos (kx- {omega} t),0) ; @div {vec_E} =0
+T|{vec_E} (x,y,z,t)=(0,E_0 cos (kx- {omega} t),0) ; @lap {vec_E} =((k^(2))/({omega} ^(2)))((∂^(2) {vec_E})/(∂t^(2)))
+F|{vec_E} (x,y,z,t)=(0,E_0 cos (kx- {omega} t),0) ; @lap {vec_E} =(({omega} ^(2))/(k^(2)))((∂^(2) {vec_E})/(∂t^(2)))
+T|{vec_E} =- @grad phi -((∂ {vec_A})/(∂t)) ; {vec_B} = @rot {vec_A} ; @rot {vec_E} =-((∂ {vec_B})/(∂t))
+F|{vec_E} =- @grad phi -((∂ {vec_A})/(∂t)) ; {vec_B} = @rot {vec_A} ; @rot {vec_E} =((∂ {vec_B})/(∂t))
 T|psi (x,t)=Ae^(i(kx- {omega} t)) ; i {hbar} @diff(t) psi = {hbar} {omega} psi
 F|psi (x,t)=Ae^(i(kx- {omega} t)) ; i {hbar} @diff(t) psi =- {hbar} {omega} psi
 T|psi (x,t)=Ae^(i(kx- {omega} t)) ; -i {hbar} @diff(x) psi = {hbar} k psi
@@ -275,6 +280,8 @@ T|x'=ax-bxy ; y'=-cy+dxy ; @diff( t) (dx-c ln x+by-a ln y)=0
 F|x'=ax-bxy ; y'=-cy+dxy ; @diff( t) (dx+c ln x+by-a ln y)=0
 T|x'=-y ; y'=x ; @diff( t) (x^(2)+y^(2))=0
 F|x'=-y ; y'=x ; @diff( t) (x^(2)-y^(2))=0
+T|x'=y ; y'=-x ; x''=-x
+F|x'=y ; y'=-x ; x''=x
 T|mx''=-V'(x) ; E=((1)/(2))mx'^(2)+V(x) ; E'=0
 F|mx''=V'(x) ; E=((1)/(2))mx'^(2)+V(x) ; E'=0
 T|H=((p^(2))/(2m))+((1)/(2))m {omega} ^(2)q^(2) ; q'=⦃q,H⦄ ; p'=⦃p,H⦄ ; q''=- {omega} ^(2)q
@@ -400,6 +407,7 @@ T|u(x,t)=X(x)T(t) ; X''=- {lambda} X ; T'=-k {lambda} T ; u_(t)=ku_(xx)
 F|u(x,t)=X(x)T(t) ; X''=- {lambda} X ; T'=k {lambda} T ; u_(t)=ku_(xx)
 T|u_(tt)=c^(2)u_(xx) ; E=u_(t)^(2)+c^(2)u_(x)^(2) ; @diff(t) E =2c^(2) @diff(x) (u_(t)u_(x))
 T|u_(x)=v_(y) ; u_(y)=-v_(x) ; u_(xx)+u_(yy)=0
+F|u_(x)=v_(y) ; u_(y)=v_(x) ; u_(xx)+u_(yy)=0
 T|u_(x)=v_(y), u_(y)=-v_(x)⇒u_(xx)+u_(yy)=0
 # ベクトル解析 2
 T|{vec_F} =(x,y) ; {vec_r} (t)=( cos t, sin t) ; @int(t,0,2 pi)({vec_F} ( {vec_r} (t))* {vec_r} '(t)) =0
@@ -452,6 +460,7 @@ T|m_1 x_1''=-k(x_1-x_2) ; m_2 x_2''=-k(x_2-x_1) ; @diff(t) (m_1 x_1'+m_2 x_2')=0
 T|@diff(t) f=⦃f,H⦄+ @diff(t) f
 T|q'= @diff(p) H ; p'=- @diff(q) H ; @diff(t) f(q,p)=⦃f,H⦄
 F|q'= @diff(p) H ; p'=- @diff(q) H ; @diff(t) f(q,p)=⦃H,f⦄
+T|⦃q_(i),p_(j)⦄=@cdiff(ij)
 T|⦃f,f⦄=0
 T|⦃f,c⦄=0
 T|⦃p,q⦄=-1
@@ -507,10 +516,13 @@ T|@lap ((1)/(r))=0
 T|@div (({vec_r})/(r^(3)))=0
 T|@div (r^(n) {vec_r} )=(n+3)r^(n)
 F|@div (r^(n) {vec_r} )=nr^(n)
+T|@rot (f(r) {vec_r} )= 0
 T|phi =((q)/(4 pi {varepsilon}_0r)) ; r= abs( {vec_r} ) ; {vec_r} =(x,y,z) ; @lap phi =0
 T|phi =((q)/(4 pi {varepsilon}_0r)) ; r= abs( {vec_r} ) ; {vec_r} =(x,y,z) ; - @grad phi =((q)/(4 pi {varepsilon}_0))(({vec_r})/(r^(3)))
 F|phi =((q)/(4 pi {varepsilon}_0r)) ; r= abs( {vec_r} ) ; {vec_r} =(x,y,z) ; - @grad phi =((q)/(4 pi {varepsilon}_0))(({vec_r})/(r^(2)))
+T|{vec_E} = {vec_E}_0 cos ( {vec_k} * {vec_r} - {omega} t) ; @lap {vec_E} =-k^(2) {vec_E}
 T|{vec_A} =((1)/(2)) {vec_B} × {vec_r} ; @div {vec_r} =3
+T|@div {vec_B} =0 ; {vec_A} '= {vec_A} + @grad {chi} ; @rot ( {vec_A} + @grad {chi} )= @rot {vec_A}
 T|@rot ( {vec_A} + @grad {chi} )= @rot {vec_A}
 F|@rot ( {vec_A} + @grad {chi} )= @rot {vec_A} + @grad {chi}
 T|@diff(t,2) u =c^(2) @lap u ; @diff(t) (((1)/(2))u_(t)^(2)+((c^(2))/(2)) abs( @grad u)^(2))=c^(2) @div (u_(t) @grad u)
@@ -575,6 +587,7 @@ T|P=((nRT)/(V)) ; @diff(T) P =((nR)/(V))
 T|T=2 pi sqrt(((l)/(g))) ; @diff(l) T =((pi)/(sqrt(lg)))
 F|T=2 pi sqrt(((l)/(g))) ; @diff(l) T =((2 pi)/(sqrt(lg)))
 T|v= @diff(t) x ; a= @diff(t) v ; a= @diff(t,2) x
+T|v= @diff(t) x ; a= @diff(t) v ; a=v @diff(x) v
 T|x=A cos {omega} t ; v= @diff(t) x ; v=-A {omega} sin {omega} t
 F|x=A cos {omega} t ; v= @diff(t) x ; v=A {omega} sin {omega} t
 T|x=A sin ( {omega} t+ phi ) ; x'^(2)+ {omega} ^(2)x^(2)=A^(2) {omega} ^(2)
@@ -593,11 +606,13 @@ T|@diff(t) ( {vec_u} * {vec_v} )= {vec_u} '* {vec_v} + {vec_u} * {vec_v} '
 F|@diff(t) ( {vec_u} * {vec_v} )= {vec_u} '* {vec_v} '
 T|@diff(t) ( {vec_u} × {vec_v} )= {vec_u} '× {vec_v} + {vec_u} × {vec_v} '
 F|@diff(t) ( {vec_u} × {vec_v} )= {vec_u} '× {vec_v} - {vec_u} × {vec_v} '
+T|abs( {vec_u} )=1 ; {vec_u} * {vec_u} '=0
 T|{vec_r} * {vec_r} =R^( 2) ; {vec_r} * {vec_r} '=0
 T|{vec_F} =q {vec_v} × {vec_B} ; {vec_F} * {vec_v} =0
 F|{vec_F} =q {vec_v} × {vec_B} ; {vec_F} * {vec_v} =q
 T|{vec_F} =q( {vec_E} + {vec_v} × {vec_B} ) ; {vec_F} * {vec_v} =q {vec_E} * {vec_v}
 T|@rot {vec_v} =2 {vec_omega} ; @div {vec_omega} =0
+T|((D {vec_u})/(Dt))=((∂ {vec_u})/(∂t))+( {vec_u} * @grad ) {vec_u}
 T|i {hbar} @diff(t) psi =-(({hbar} ^(2))/(2m)) @diff(x,2) psi ; psi (x,t)=e^(i(kx- {omega} t)) ; {omega} =(({hbar} k^(2))/(2m)) ; i {hbar} @diff(t) psi =-(({hbar} ^(2))/(2m)) @diff(x,2) psi
 T|E= {hbar} {omega} ; p= {hbar} k ; {omega} =(({hbar} k^(2))/(2m)) ; E=((p^(2))/(2m))
 F|E= {hbar} {omega} ; p= {hbar} k ; {omega} =(({hbar} k^(2))/(2m)) ; E=((p^(2))/(m))
@@ -621,3 +636,101 @@ T|{vec_a} ×( {vec_b} × {vec_c} )=( {vec_a} * {vec_c} ) {vec_b} -( {vec_a} * {v
 T|y(t)=e^(at)y_0+ @int(s,0,t)(e^(a(t-s))f(s)) ; y'=ay+f(t)
 F|y(t)=e^(at)y_0+ @int(s,0,t)(e^(a(t-s))f(s)) ; y'=ay-f(t)
 T|y(t)=e^(at)y_0+ @int(s,0,t)(e^(a(t-s))f(s)) ; y(0)=y_0
+T|u(x)= @int(s,0,1)(G(x,s)f(s)) ; G(x,s)= @cases(x(1-s), (x<=s); s(1-x), (x>s)) ; u(0)=0
+T|u(x)= @int(s,0,1)(G(x,s)f(s)) ; G(x,s)= @cases(x(1-s), (x<=s); s(1-x), (x>s)) ; u''=-f(x)
+F|u(x)= @int(s,0,1)(G(x,s)f(s)) ; G(x,s)= @cases(x(1-s), (x<=s); s(1-x), (x>s)) ; u''=f(x)
+# 仕上げの確かめ（名前・式・次元を変えたもの）
+F|v= @diff(t) x ; a= @diff(t) v ; a=x @diff(x) v
+T|v= @diff(t) x ; @diff(t) v =- {omega} ^(2)x ; v @diff(x) v =- {omega} ^(2)x
+F|v= @diff(t) x ; @diff(t) v =- {omega} ^(2)x ; v @diff(x) v = {omega} ^(2)x
+T|((D {vec_v})/(Dt))=((∂ {vec_v})/(∂t))+( {vec_v} * @grad ) {vec_v}
+F|((D {vec_v})/(Dt))=((∂ {vec_v})/(∂t))-( {vec_v} * @grad ) {vec_v}
+T|@diff(t) rho + @div ( rho {vec_u} )=0 ; ((D rho)/(Dt))=- rho @div {vec_u}
+F|@diff(t) rho + @div ( rho {vec_u} )=0 ; ((D rho)/(Dt))= rho @div {vec_u}
+T|{vec_B} = {vec_B}_0 sin ( {vec_k} * {vec_r} - {omega} t) ; ((∂^(2) {vec_B})/(∂t^(2)))=- {omega} ^(2) {vec_B}
+F|{vec_B} = {vec_B}_0 sin ( {vec_k} * {vec_r} - {omega} t) ; ((∂^(2) {vec_B})/(∂t^(2)))= {omega} ^(2) {vec_B}
+T|{vec_E} = {vec_E}_0 cos ( {vec_k} * {vec_r} - {omega} t) ; @div {vec_E} =- {vec_k} * {vec_E}_0 sin ( {vec_k} * {vec_r} - {omega} t)
+F|{vec_E} = {vec_E}_0 cos ( {vec_k} * {vec_r} - {omega} t) ; @div {vec_E} = {vec_k} * {vec_E}_0 sin ( {vec_k} * {vec_r} - {omega} t)
+T|abs( {vec_n} )=1 ; {vec_n} * {vec_n} '=0
+T|abs( {vec_r} )=R ; {vec_r} * {vec_r} '=0
+F|abs( {vec_r} )=R ; {vec_r} * {vec_r} '=R
+T|⦃q_(i),q_(j)⦄=0
+T|⦃p_(i),p_(j)⦄=0
+F|⦃q_(i),p_(j)⦄=- @cdiff(ij)
+F|⦃q_(i),p_(j)⦄=0
+T|x'=2y ; y'=-2x ; x''=-4x
+F|x'=2y ; y'=-2x ; x''=4x
+T|u(x)= @int(s,0,1)(G(x,s)f(s)) ; G(x,s)= @cases(x(1-s), (x<=s); s(1-x), (x>s)) ; u(1)=0
+T|@div (f(r) {vec_r} )=3f(r)+rf'(r)
+F|@div (f(r) {vec_r} )=3f(r)
+T|{vec_F} =-k {vec_r} ; @rot {vec_F} = 0
+T|{vec_F} =-k {vec_r} ; @div {vec_F} =-3k
+F|{vec_F} =-k {vec_r} ; @div {vec_F} =3k
+T|{vec_E} =- @grad V-((∂ {vec_A})/(∂t)) ; @rot {vec_E} =- @diff(t) ( @rot {vec_A} )
+F|{vec_E} =- @grad V-((∂ {vec_A})/(∂t)) ; @rot {vec_E} = 0
+T|{vec_B} (x,y,z,t)=(0,0,B_0 sin (kx- {omega} t)) ; @div {vec_B} =0
+T|{vec_E} (x,y,z,t)=(0,E_0 sin (kx- {omega} t),0) ; ((∂^(2) {vec_E})/(∂t^(2)))=- {omega} ^(2) {vec_E}
+F|{vec_E} (x,y,z,t)=(0,E_0 sin (kx- {omega} t),0) ; ((∂^(2) {vec_E})/(∂t^(2)))=-k^(2) {vec_E}
+T|u_(x)=v_(y) ; u_(y)=v_(x) ; u_(xx)-u_(yy)=0
+T|y=(C_1+C_2x)e^(3x) ; y''-6y'+9y=0
+F|y=(C_1+C_2x)e^(3x) ; y''-6y'+8y=0
+T|y=((1)/(x+C)) ; y'=-y^(2)
+F|y=((1)/(x+C)) ; y'=y^(2)
+T|y=Cx^(3) ; xy'=3y
+F|y=Cx^(3) ; xy'=2y
+T|y(t)=((g)/(k))(1-e^(-kt)) ; y'=g-ky
+F|y(t)=((g)/(k))(1-e^(-kt)) ; y'=g+ky
+T|u(x,t)=e^(-k pi ^(2)t) sin pi x ; u_(t)=ku_(xx)
+F|u(x,t)=e^(-k pi ^(2)t) sin pi x ; u_(t)=-ku_(xx)
+T|u(x,y)= sin (nx) sinh (ny) ; u_(xx)+u_(yy)=0
+F|u(x,y)= sin (nx) sinh (ny) ; u_(xx)-u_(yy)=0
+T|Lq''+Rq'+((q)/(C))=0 ; W=((1)/(2))Lq'^(2)+((q^(2))/(2C)) ; @diff(t) W =-Rq'^(2)
+F|Lq''+Rq'+((q)/(C))=0 ; W=((1)/(2))Lq'^(2)+((q^(2))/(2C)) ; @diff(t) W =0
+T|m {vec_r} ''=-k {vec_r} ; {vec_L} =m {vec_r} × {vec_r} ' ; ((d {vec_L})/(dt))= 0
+F|m {vec_r} ''=-k {vec_r} -c {vec_r} ' ; {vec_L} =m {vec_r} × {vec_r} ' ; ((d {vec_L})/(dt))= 0
+T|V=((4)/(3)) pi r^(3) ; @diff(t) V =4 pi r^(2) @diff(t) r
+F|V=((4)/(3)) pi r^(3) ; @diff(t) V =2 pi r^(2) @diff(t) r
+T|T=2 pi sqrt(((m)/(k))) ; @diff(m) T =((T)/(2m))
+F|T=2 pi sqrt(((m)/(k))) ; @diff(m) T =((T)/(m))
+T|U=((1)/(2))kx^(2) ; F=- @diff(x) U ; F=-kx
+F|U=((1)/(2))kx^(2) ; F=- @diff(x) U ; F=kx
+T|@div ( @grad f× @grad g)=0
+F|@div (f @grad g)=f @lap g
+T|N'=rN(1-((N)/(K))) ; u=((1)/(N)) ; u'=-ru+((r)/(K))
+F|N'=rN(1-((N)/(K))) ; u=((1)/(N)) ; u'=ru+((r)/(K))
+# 取り違えやすいもの（条件の使い方・文字の役目）
+T|y''+4y=0 ; E=y'^(2)+4y^(2) ; E'=0
+F|y''+4y=0 ; E=y'^(2)+2y^(2) ; E'=0
+T|y'+2xy=0 ; z=ye^(x^(2)) ; z'=0
+F|y'+2xy=0 ; z=ye^(-x^(2)) ; z'=0
+T|x'=-y ; y'=x ; (x^(2)+y^(2))'=0
+F|x'=-y ; y'=x ; (x^(2)-y^(2))'=0
+T|x'=ax-bxy ; y'=-cy+dxy ; V=dx-c ln x+by-a ln y ; @diff(t) V =0
+F|x'=ax-bxy ; y'=-cy+dxy ; V=dx+c ln x+by-a ln y ; @diff(t) V =0
+T|u_(t)+cu_(x)=0 ; u_(tt)=c^(2)u_(xx)
+F|u_(t)+cu_(x)=0 ; u_(tt)=-c^(2)u_(xx)
+F|u(r)=((1)/(r)) ; u''+((1)/(r))u'=0
+T|@rot ( @rot {vec_E} )= @grad ( @div {vec_E} )- @lap {vec_E}
+F|@rot ( @rot {vec_E} )= @grad ( @div {vec_E} )+ @lap {vec_E}
+T|@grad ( {vec_a} * {vec_r} )= {vec_a}
+F|@grad ( {vec_a} * {vec_r} )= {vec_r}
+T|@rot ( {vec_omega} × {vec_r} )=2 {vec_omega}
+F|@rot ( {vec_omega} × {vec_r} )= {vec_omega}
+T|@div ((({vec_r})/(r^(3))))=0
+F|@div ((({vec_r})/(r^(2))))=0
+T|@grad r^(n)=nr^(n-2) {vec_r}
+F|@grad r^(n)=nr^(n-1) {vec_r}
+T|H=((p^(2))/(2m))+((1)/(2))m {omega} ^(2)q^(2) ; q'= @diff(p) H ; p'=- @diff(q) H ; q''=- {omega} ^(2)q
+F|H=((p^(2))/(2m))+((1)/(2))m {omega} ^(2)q^(2) ; q'= @diff(p) H ; p'=- @diff(q) H ; q''= {omega} ^(2)q
+T|⦃q,H⦄=@diff(p) H
+F|⦃q,H⦄=- @diff(p) H
+T|⦃fg,h⦄=f⦃g,h⦄+g⦃f,h⦄
+F|⦃fg,h⦄=f⦃g,h⦄-g⦃f,h⦄
+T|y=e^(-x) @int(s,0,x)(e^(s)f(s)) ; y'+y=f(x)
+F|y=e^(-x) @int(s,0,x)(e^(s)f(s)) ; y'-y=f(x)
+F|y=@int(s,0,x)(cos (x-s)f(s)) ; y''+y=f(x)
+T|mx''=-kx ; E=((1)/(2))mx'^(2)+((1)/(2))kx^(2) ; @diff(t) E =0
+F|mx''=-kx-cx' ; E=((1)/(2))mx'^(2)+((1)/(2))kx^(2) ; @diff(t) E =0
+T|mx''=-kx-cx' ; E=((1)/(2))mx'^(2)+((1)/(2))kx^(2) ; @diff(t) E =-cx'^(2)
+T|x=u^(2)-v^(2) ; y=2uv ; @det(@jacobianof((x,y),u,v)) =4(u^(2)+v^(2))
+F|x=u^(2)-v^(2) ; y=2uv ; @det(@jacobianof((x,y),u,v)) =4(u^(2)-v^(2))

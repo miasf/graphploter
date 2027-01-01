@@ -194,7 +194,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     NOTES.take();
     let all: Vec<String> = src.lines().chain(rows.iter().map(String::as_str)).map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
     // 字の並びだけで早く返す
-    if !all.iter().any(|l| l.contains('=') && (l.contains(['j', 'k', '+', '-']) && l.contains(['p', 'q', '+']) || l.contains("e^") && l.contains("vec_"))) || all.iter().any(|l| l.contains("@gauss(") || l.trim_start().starts_with("{vec_H}")) {
+    if !all.iter().any(|l| l.contains('=') && (l.contains(['j', 'k', '+', '-']) && l.contains(['p', 'q', '+']) || l.contains("e^") && l.contains("vec_"))) || all.iter().any(|l| l.contains("@gauss(") || l.trim_start().starts_with("{vec_H}") || l.contains('∂') || ["@grad", "@div", "@rot", "@lap"].iter().any(|w| l.contains(w))) {
         return None;
     }
     let page = Page { lines: all, params };

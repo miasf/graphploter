@@ -15,7 +15,7 @@ use crate::exact::diff::diff;
 use crate::exact::solve::collect_syms;
 use crate::exact::term::{add, call, mul, neg, pow, sub, Term};
 use crate::exact::vanish;
-use crate::parser::{BinOp, Expr};
+use crate::parser::{BinOp, Expr, Formula, Rel};
 
 /// 1 変数の関数の、どれでもよい引数
 const GENERIC: &str = "#a";
@@ -245,6 +245,22 @@ impl<'a> Ring<'a> {
 
     pub fn outer_of(&self, symbol: &str) -> Option<Outer> {
         self.outers.borrow().iter().find(|j| j.symbol == symbol).cloned()
+    }
+
+    /// 条件を入れずに計算した値 `v`（`plain` の中の値）に、条件の行で書き直す導関数があるか
+    pub fn rewrites(&self, plain: &Ring, v: &Val) -> bool {
+        let terms: Vec<&Term> = match v {
+            S(t) => vec![t],
+            V(t) => t.iter().collect(),
+            M(_, _, t) => t.iter().collect(),
+        };
+        let rules = self.rules.borrow();
+        terms.iter().flat_map(|t| symbols(t)).filter_map(|s| plain.jet_of(&s)).any(|j| rules.iter().any(|r| r.name == j.name && r.part == j.part && r.order.iter().zip(&j.order).all(|(a, b)| a <= b)))
+    }
+
+    /// 値の間の関係（$|\mathbf u|=1$）を条件にしたか
+    pub fn relates(&self) -> bool {
+        self.related.get()
     }
 
     /// 関数ごとに、条件が 2 つ以上あるか、値そのものを決める条件か（初期値を自由に選べるとは言えない）
@@ -964,7 +980,20 @@ impl<'a> Ring<'a> {
                     [Expr::Num(n)] if (1.0..=6.0).contains(n) && n.fract() == 0.0 => *n as u8,
                     _ => return None,
                 };
-                self.by(self.eval(body)?, var, times)?
+                let v = self.eval(body)?;
+                // dv/dx（v も x も t で動く）は v'/x'。∂L/∂x も同じ書き方で来るので、速さ v=x' そのもののときだけ
+                if args.is_empty() && self.axes.len() == 1 && self.scalars.contains(var) {
+                    let moved = |t: &Term| matches!(t, Term::Sym(s) if self.jet_of(s).is_some_and(|j| j.name == *var && j.order[0] > 0));
+                    if matches!(&v, S(t) if moved(t)) {
+                        let S(pace) = self.by(self.name(var)?, &self.axes[0], 1)? else { return None };
+                        if pace.is_zero() {
+                            return None;
+                        }
+                        self.divided.borrow_mut().push(pace.clone());
+                        return self.map(self.by(v, &self.axes[0], 1)?, |t| Some(mul(vec![t.clone(), inverse(pace.clone())])));
+                    }
+                }
+                self.by(v, var, times)?
             }
             Expr::Binder { op, var, args, body } if op == "int" => self.integral(var, args, body)?,
             // r × m v は r × (m v)
@@ -981,6 +1010,7 @@ impl<'a> Ring<'a> {
                 let (a, b) = (self.eval(a)?, self.eval(b)?);
                 match (op, a, b) {
                     (BinOp::Add, S(a), S(b)) => S(add(vec![a, b])),
+                    (BinOp::Add, S(a), V(b)) if a.is_zero() => V(b),
                     (BinOp::Sub, S(a), S(b)) => S(sub(a, b)),
                     (BinOp::Add, V(a), V(b)) => V([0, 1, 2].map(|k| add(vec![a[k].clone(), b[k].clone()]))),
                     (BinOp::Sub, V(a), V(b)) => V([0, 1, 2].map(|k| sub(a[k].clone(), b[k].clone()))),
@@ -1034,8 +1064,21 @@ impl<'a> Ring<'a> {
                     let (var, less) = self.split.borrow().clone()?;
                     let here = self.axes.first()?;
                     let holds = |c: &Expr| -> Option<bool> {
-                        let Expr::Op { op, args } = c else { return None };
-                        let sign = op.strip_prefix("rel:")?;
+                        // 括弧を付けた条件 (x ≤ s) は、論理式で来る
+                        let (sign, args) = match c {
+                            Expr::Op { op, args } => (op.strip_prefix("rel:")?, args),
+                            Expr::Cond(f) => match &**f {
+                                Formula::Chain(c) => match c.rels.as_slice() {
+                                    [Rel::Lt] => ("<", &c.exprs),
+                                    [Rel::Le] => ("≤", &c.exprs),
+                                    [Rel::Gt] => (">", &c.exprs),
+                                    [Rel::Ge] => ("≥", &c.exprs),
+                                    _ => return None,
+                                },
+                                _ => return None,
+                            },
+                            _ => return None,
+                        };
                         let [Expr::Var(a), Expr::Var(b)] = args.as_slice() else { return None };
                         let name = |n: &String| match self.eval(&Expr::Var(n.clone())) {
                             Some(S(Term::Sym(s))) => Some(s),
