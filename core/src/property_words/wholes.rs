@@ -74,7 +74,27 @@ fn functions(sheet: &mut Sheet, s: &Said) -> Text {
         return Ok(None);
     }
     let (f, shown) = (crate::views::written(&name), show(&crate::views::written(&name)));
+    let expanded = |body: &str| {
+        let read = sheet.page.with(body, |t| {
+            let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
+            crate::expand::expand(&e, sheet.page.params)
+        });
+        read.ok()
+    };
     if let Some(kind) = shape(s) {
+        // 1 変数の多項式の上・下の有界は、最高次の項で決まる（3 次の多項式では、∃ の文を今の道が決められない）
+        if let (Shape::Above | Shape::Below, [x]) = (kind, args.as_slice()) {
+            if let Some(p) = expanded(&body).and_then(|e| polynomial(&e, x)) {
+                let degree = p.iter().rposition(|c| *c != 0.0).unwrap_or(0);
+                let up = p.get(degree).is_some_and(|c| *c > 0.0);
+                let holds = degree == 0 || degree % 2 == 0 && up == (kind == Shape::Below);
+                let why = match degree {
+                    0 => "値がいつも同じです".to_string(),
+                    _ => format!("最高次の項は {degree} 次で、係数は{}です。{x} → ∞ と {x} → −∞ での値の向きから決まります", if up { "正" } else { "負" }),
+                };
+                return sheet.verdict(holds, &why).map(Some);
+            }
+        }
         let v = sheet.fresh(&["a", "b", "c", "d", "p", "q", "s", "t", "u", "v"], 2 * args.len() + 1, &[])?;
         let (one, rest) = v.split_at(args.len());
         let (two, m) = (&rest[..args.len()], &rest[args.len()]);
@@ -89,16 +109,23 @@ fn functions(sheet: &mut Sheet, s: &Said) -> Text {
         sheet.by(by);
         return Ok(Some(text));
     }
-    let word = ["ℝで", "実数全体で", "実数の全体で", "すべての点で", "どの点でも"].iter().find_map(|h| s.word.strip_prefix(h)).unwrap_or(&s.word);
+    // 開区間の上の微分可能: 折れうる点のうち、区間に入るものだけを調べる
+    let (range, said) = match s.word.split_once("で微分可能") {
+        Some((r, "")) => match open_interval(r) {
+            Some(ends) => (Some(ends), "微分可能"),
+            None => (None, s.word.as_str()),
+        },
+        _ => (None, s.word.as_str()),
+    };
+    let word = ["ℝで", "実数全体で", "実数の全体で", "すべての点で", "どの点でも"].iter().find_map(|h| said.strip_prefix(h)).unwrap_or(said);
     let ([x], true) = (args.as_slice(), is(word, &["微分可能", "微分可能な関数", "differentiable"])) else { return Ok(None) };
     let undecided = || Err(format!("{shown} がどの点でも微分可能かは、この式の形ではまだ決められません。1 点で調べるには「{shown} は {x} = 1 で微分可能」のように書いてください"));
-    let read = sheet.page.with(&body, |t| {
-        let e = crate::parser::parse_with(t, &crate::expand::names()).map_err(|e| e.to_string())?;
-        crate::expand::expand(&e, sheet.page.params)
-    });
-    let Some(kinks) = read.ok().and_then(|e| smooth(&e, x)) else { return undecided() };
+    let Some(kinks) = expanded(&body).and_then(|e| smooth(&e, x)) else { return undecided() };
     let mut told = Vec::new();
-    for c in kinks {
+    for (at, c) in kinks {
+        if range.is_some_and(|(lo, hi)| at <= lo || at >= hi) {
+            continue;
+        }
         let Some((truth, why)) = crate::complex_rows::differentiable(&sheet.page, &name, &c) else { return undecided() };
         if !truth {
             return sheet.verdict(false, &format!("{x} = {c} で微分できません。{why}")).map(Some);
@@ -113,9 +140,25 @@ fn functions(sheet: &mut Sheet, s: &Said) -> Text {
     sheet.verdict(true, &why).map(Some)
 }
 
+/// 零点の値と、式の中に書く形
+type Zero = (f64, String);
+
+/// 端が数か ±∞ の開区間 `(0,1)`・`(-∞,2)`
+fn open_interval(t: &str) -> Option<(f64, f64)> {
+    let inner = t.strip_prefix('(')?.strip_suffix(')')?;
+    let [lo, hi] = split(inner, |c| c == ',')[..] else { return None };
+    let end = |t: &str| match t {
+        "∞" => Some(f64::INFINITY),
+        "-∞" => Some(f64::NEG_INFINITY),
+        t => t.parse::<f64>().ok(),
+    };
+    let (lo, hi) = (end(lo)?, end(hi)?);
+    (lo < hi).then_some((lo, hi))
+}
+
 /// 実数の全体で微分できる部品だけでできた式なら、$\lvert u\rvert$ が折れうる点（$u=0$ の解）の並び。決められなければ None
-fn smooth(e: &Expr, x: &str) -> Option<Vec<String>> {
-    let join = |a: Vec<String>, b: Vec<String>| {
+fn smooth(e: &Expr, x: &str) -> Option<Vec<Zero>> {
+    let join = |a: Vec<Zero>, b: Vec<Zero>| {
         let mut out = a;
         b.into_iter().for_each(|c| if !out.contains(&c) { out.push(c) });
         out
@@ -182,13 +225,13 @@ fn polynomial(e: &Expr, x: &str) -> Option<Vec<f64>> {
 }
 
 /// 2 次までの多項式の実数の零点。有理数で書けるものだけ（書けない零点があれば None）
-fn zeros(p: &[f64]) -> Option<Vec<String>> {
+fn zeros(p: &[f64]) -> Option<Vec<Zero>> {
     let at = |i: usize| p.get(i).copied().unwrap_or(0.0);
     if p.iter().skip(3).any(|v| *v != 0.0) {
         return None;
     }
     let (c, b, a) = (at(0), at(1), at(2));
-    let fraction = |p: f64, q: f64| -> Option<String> {
+    let fraction = |p: f64, q: f64| -> Option<Zero> {
         // 係数は 64 分の整数なので、分子・分母をそろえて約分する
         let (mut m, mut n) = ((p * 4096.0) as i64, (q * 4096.0) as i64);
         if m as f64 != p * 4096.0 || n as f64 != q * 4096.0 || n == 0 {
@@ -199,7 +242,7 @@ fn zeros(p: &[f64]) -> Option<Vec<String>> {
             (g, h) = (h, g % h);
         }
         (m, n) = (m / g.max(1) * n.signum(), n.abs() / g.max(1));
-        Some(if n == 1 { m.to_string() } else { format!("(({m})/({n}))") })
+        Some((m as f64 / n as f64, if n == 1 { m.to_string() } else { format!("(({m})/({n}))") }))
     };
     if a == 0.0 {
         return if b == 0.0 { (c != 0.0).then(Vec::new) } else { Some(vec![fraction(-c, b)?]) };
@@ -276,8 +319,25 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
     if let Some(ends) = interval(&t).filter(|_| !t.contains('⦃')) {
         return between(ends, sheet);
     }
-    let Some(inner) = braced(&value).map(str::trim) else { return Ok(None) };
-    if inner.contains("ℍ") || inner.contains("ℂ") {
+    let contains = |sheet: &mut Sheet, avoid: &[&str]| -> Result<String, String> {
+        let l = sheet.fresh(&["a", "b", "c", "s", "t", "u"], 3, avoid)?;
+        let (a, b, m) = (&l[0], &l[1], &l[2]);
+        let text = format!("@exists({a}) @exists({b}) ({a}<{b}∧(@forall({m}) ({a}<{m}∧{m}<{b}⇒{m}∈{set})))");
+        Ok(if finite { format!("¬({text})") } else { text })
+    };
+    // 区間と、元を並べた集合の合併
+    let pieces = split(&t, |c| c == '∪');
+    if pieces.len() > 1 {
+        let plain = |p: &str| interval(p).is_some_and(|(lo, hi)| !lo.contains('⦃') && !hi.contains('⦃')) || braced(p).is_some_and(|i| !i.contains(['∣', '…', '⋯']));
+        if !pieces.iter().all(|p| plain(p)) {
+            return undecided();
+        }
+        sheet.by("区間と有限個の点の合併は、長さのある区間を含むとき無限集合");
+        return contains(sheet, &[]).map(Some);
+    }
+    let Some(inner) = braced(&value).map(str::trim) else { return if t.contains(['⦃', '∩', '∖']) { undecided() } else { Ok(None) } };
+    // 四元数・複素数の集合は、ほかの段（textbook/hypercomplex/logic.rs など）が答える
+    if ["ℍ", "{vec_H}", "ℂ"].iter().any(|w| inner.contains(w)) {
         return Ok(None);
     }
     let Some((head, cond)) = inner.split_once('∣') else {
@@ -290,8 +350,7 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
             return undecided();
         }
         sheet.by("違う元の個数が有限か");
-        let text = format!("abs({set})<∞");
-        return Ok(Some(if finite { text } else { format!("¬({text})") }));
+        return Ok(Some(format!("abs({set}){}∞", if finite { "<" } else { "=" })));
     };
     let c = tight(cond);
     if let Some(ends) = c.strip_prefix(&format!("{v}∈(")).and_then(|r| r.strip_suffix(')')).and_then(|r| interval(r)) {
@@ -307,11 +366,8 @@ fn sizes(sheet: &mut Sheet, s: &Said) -> Text {
     if !polynomial_condition(cond, &v) {
         return undecided();
     }
-    let l = sheet.fresh(&["a", "b", "c", "s", "t", "u"], 3, &[&v])?;
-    let (a, b, m) = (&l[0], &l[1], &l[2]);
     sheet.by("多項式の条件で決まる数の集合は、長さのある区間を含むとき無限集合、含まないとき有限個の点");
-    let text = format!("@exists({a}) @exists({b}) ({a}<{b}∧(@forall({m}) ({a}<{m}∧{m}<{b}⇒{m}∈{set})))");
-    Ok(Some(if finite { format!("¬({text})") } else { text }))
+    contains(sheet, &[&v]).map(Some)
 }
 
 /// 余りの環 `ℤ/nℤ` の n
@@ -451,13 +507,22 @@ mod tests {
 
     #[test]
     fn zeros_of_small_polynomials() {
-        assert_eq!(zeros(&[-3.0, 2.0]), Some(vec!["((3)/(2))".into()]));
-        assert_eq!(zeros(&[-4.0, 0.0, 1.0]), Some(vec!["-2".into(), "2".into()]));
-        assert_eq!(zeros(&[1.0, 2.0, 1.0]), Some(vec!["-1".into()]));
+        assert_eq!(zeros(&[-3.0, 2.0]), Some(vec![(1.5, "((3)/(2))".into())]));
+        assert_eq!(zeros(&[-4.0, 0.0, 1.0]), Some(vec![(-2.0, "-2".into()), (2.0, "2".into())]));
+        assert_eq!(zeros(&[1.0, 2.0, 1.0]), Some(vec![(-1.0, "-1".into())]));
         assert_eq!(zeros(&[1.0, 0.0, 1.0]), Some(vec![]));
         // √2 は有理数で書けない
         assert_eq!(zeros(&[-2.0, 0.0, 1.0]), None);
         assert_eq!(zeros(&[0.0, 1.0, 0.0, 1.0]), None);
+    }
+
+    #[test]
+    fn open_intervals_with_numbers() {
+        assert_eq!(open_interval("(0,1.5)"), Some((0.0, 1.5)));
+        assert_eq!(open_interval("(-∞,2)"), Some((f64::NEG_INFINITY, 2.0)));
+        for t in ["[0,1]", "(1,0)", "(a,1)", "(0,1]", "x=1"] {
+            assert_eq!(open_interval(t), None, "{t}");
+        }
     }
 
     #[test]

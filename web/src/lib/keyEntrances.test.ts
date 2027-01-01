@@ -76,6 +76,13 @@ else rows.forEach(([n, , latex], k) => {
   if (got !== texts[k]) fail(`${n} 番\n    結果: ${got}\n    期待: ${texts[k]}`)
 })
 
+// 集合の言葉が続く 1 要素の波括弧は集合、数の言葉が続けば小数部分
+for (const [latex, want] of [
+  [String.raw`\left\{2\right\}\text{ は }T\text{ の閉集合}`, '⦃2⦄ は T の閉集合'],
+  [String.raw`\left\{3\right\}\text{ は開集合でない}`, '⦃3⦄ は開集合でない'],
+  [String.raw`\left\{2.5\right\}\text{ は整数}`, '@fracpart(2.5)∈ℤ'],
+]) if (flat(latexToSetText(latex)) !== want) fail(`${latex}: ${latexToSetText(latex)} ≠ ${want}`)
+
 // 4. 足す前と後で、キーの数・幅・入れる式・表示が同じで、候補は前の候補の後ろに付く
 for (const m of MORE_KEYS) {
   const before = [[{ label: m.label, insert: 'x', tooltip: '名前', width: 2, variants: ['y'] }, { label: 'ほか', insert: 'z', tooltip: '' }]]
