@@ -11,7 +11,7 @@ use crate::complex_rows::{said, Page, Told};
 use crate::exact::algebraic::QRad;
 use crate::generic::Scan;
 use crate::parser::Tok;
-use crate::views::set_of_sets::{matching, name_of, split};
+use crate::views::set_of_sets::{name_of, split};
 use crate::views::singular::numbers::{self, Cx};
 
 /// 多項式の関数の定義 $F(z,w)=\dots$（文字が 2 つ以上）
@@ -193,7 +193,7 @@ fn gradients(page: &Page, line: &str) -> Option<(String, Told)> {
 /// `@lim(eps,0) …` の、文字と中身
 fn limit(line: &str) -> Option<(String, &str)> {
     let t = line.trim().strip_prefix("@lim")?.trim_start();
-    let end = matching(t)?;
+    let end = crate::views::set_of_sets::thin(t)?;
     let v = split(&t[1..end], |c| c == ',');
     let [e, to] = v[..] else { return None };
     (to.trim() == "0").then_some((name_of(e)?, t[end + 1..].trim()))

@@ -26,6 +26,23 @@ for (const [rows, want, values] of [
   [[R`A+B+C=\pi`, R`\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}`, R`c^2=a^2+b^2-2ab\cos C`], '0,1'],
   [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '', ['A']],
   [[R`\sin x=\frac12`, R`\cos^2x=\frac34`], ''],
+  // ベクトル・行列・合同式・整除・大小の条件
+  [[R`\vec a\cdot\vec b=0`, R`|\vec a+\vec b|^2=|\vec a|^2+|\vec b|^2`], '0'],
+  [[R`\vec a\perp\vec b`, R`\vec c\perp\vec d`, R`|\vec a+\vec b|=|\vec a-\vec b|`], '0'],
+  [[R`\|\mathbf u\|=1`, R`\|\mathbf v\|=1`, R`(\mathbf u+\mathbf v)\cdot(\mathbf u-\mathbf v)=0`], '0,1'],
+  [[R`AB=BA`, R`(A+B)^2=A^2+2AB+B^2`], '0'],
+  [[R`A^\top=A`, R`B^\top=B`, R`(A+B)^\top=A+B`], '0,1'],
+  [[R`a\equiv b\pmod n`, R`c\equiv d\pmod n`, R`ac\equiv bd\pmod n`], '0,1'],
+  [[R`a\mid b`, R`b\mid c`, R`a\mid c`], '0,1'],
+  [[R`\gcd(a,b)=1`, R`a\mid bc`, R`a\mid c`], '0,1'],
+  [[R`a>b`, R`c>0`, R`ac>bc`], '0,1'],
+  [[R`a+b=1`, R`ab\le\frac14`], '0'],
+  // 点・集合の文字、値や宣言のある文字には渡さない
+  [[R`A+B=C`, R`(A+B)^2=C^2`], ''],
+  [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], ''],
+  [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], ''],
+  [[R`a>b`, R`a+1>b+1`], '', ['a']],
+  [[R`x>y`, R`x+1>y+1`], ''],
   // 使わない行・値の決まった名前
   [[R`A\cap B=\emptyset`, R`A\cup B=B`], ''],
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],

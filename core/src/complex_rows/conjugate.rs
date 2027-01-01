@@ -19,7 +19,7 @@ const W: &str = "#w";
 fn said_of(line: &str) -> Option<&str> {
     let t = line.trim();
     if let Some(inner) = t.strip_prefix("{invertible}").map(str::trim) {
-        let end = crate::views::set_of_sets::matching(inner)?;
+        let end = crate::views::set_of_sets::thin(inner)?;
         return (inner.starts_with('(') && end == inner.len() - 1).then(|| inner[1..end].trim());
     }
     const WORDS: [&str; 10] = ["正則関数", "正則", "正則です", "正則である", "解析的", "is holomorphic", "is analytic", "isholomorphic", "isanalytic", "holomorphic"];

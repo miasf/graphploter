@@ -189,7 +189,7 @@ fn opened(text: &str, f: &Family, n: &str, x: &str, sheet: &Sheet) -> Option<Str
 fn body(line: &str) -> Option<(&str, Vec<String>)> {
     let (mut rest, mut names) = (line.trim(), Vec::new());
     while let Some(r) = rest.strip_prefix("@forall") {
-        let end = crate::views::set_of_sets::matching(r)?;
+        let end = crate::views::set_of_sets::thin(r)?;
         let head = &r[1..end];
         let (n, set) = head.split_once('∈').map_or((head, "ℝ"), |(n, s)| (n, s.trim()));
         if !matches!(set, "ℝ" | "ℕ" | "ℤ" | "(0,∞)" | "[0,∞)" | "ℕ_0" | "[-1,1]" | "(-1,1)") {

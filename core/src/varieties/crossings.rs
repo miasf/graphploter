@@ -760,8 +760,10 @@ fn closing(t: &str) -> Option<usize> {
     let mut depth = 0;
     t.char_indices().find_map(|(k, c)| {
         depth += i32::from(matches!(c, '(' | '[' | '⦃')) - i32::from(matches!(c, ')' | ']' | '⦄'));
-        (depth == 0).then_some(k)
+        (depth == 0).then_some((k, c))
     })
+    // `(n∈⦄…` のような書き間違いでは、次の字の境目を 1 バイト先と決められない
+    .and_then(|(k, c)| (c.len_utf8() == 1).then_some(k))
 }
 
 /// 主張の読み

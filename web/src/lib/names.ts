@@ -59,7 +59,7 @@ export function engineNameOf(cmd: string, arg?: string): string | null {
 }
 
 /** 添字の付いた名前の添字の LaTeX と表示（数字・大文字 1 字・ギリシャ文字・infty。文書 21 の RD3） */
-function subscript(s: string): { latex: string; text: string } | null {
+function subscript(s: string, words = true): { latex: string; text: string } | null {
   if (/^\d+$/.test(s)) return { latex: s, text: s.replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]) }
   // 負の番号 c_{-1}（計算エンジンの名前は c_neg1）
   const minus = /^neg(\d+)$/.exec(s)
@@ -68,6 +68,8 @@ function subscript(s: string): { latex: string; text: string } | null {
   // 座標の字の並び \sigma_{xy}（namedSubscripts.ts）
   if (/^[xyzrt]{2,3}$/.test(s)) return { latex: s, text: `_${s}` }
   if (s === 'infty') return { latex: '\\infty', text: '_∞' }
+  // 語の添字 T_{env}（namedSubscripts.ts）
+  if (words && /^[A-Za-z]{2,8}$/.test(s) && !(s in GREEK_LOWER || s in GREEK_UPPER || Object.hasOwn(COORD_GREEK, s) || s === 'delta' || s === 'zeta')) return { latex: `\\text{${s}}`, text: `_${s}` }
   const g = s === 'delta' ? 'δ' : s === 'zeta' ? 'ζ' : (GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s])
   return g ? { latex: `\\${s}`, text: `_${g}` } : null
 }
@@ -84,7 +86,8 @@ function subscripted(name: string): { latex: string; text: string } | null {
   }
   const one = /^one(?:(\d+)|_(\w+))$/.exec(name)
   if (one) {
-    const s = subscript(one[1] ?? one[2])
+    // 指示関数 \mathbf{1}_{[a,b]} の名前 one_ab の字の並びは、語でない
+    const s = subscript(one[1] ?? one[2], false)
     return s && { latex: `\\mathbf{1}_{${s.latex}}`, text: `𝟏${s.text}` }
   }
   // 頭はギリシャ文字か英字 1 字（数字の添字は英字 1 字なら t1 のまま。params.ts の latexName）

@@ -6,7 +6,7 @@
 //! - 大文字の文字だけの行は、転置・単位行列・$AB=BA$ などがあるときだけ、正方行列と読む（注に書く）
 //! - 四則だけの等式・三角関数は、先に [`super::given_equations`]・[`super::angle_equations`] が読む
 //!
-//! 片側が数だけの等式 $a\equiv2\pmod3$ は、次の行の条件のつもりかもしれないので、真のときだけ答える。$a>0$ のような 1 文字の範囲は読まない
+//! 片側が数だけの等式 $a\equiv2\pmod3$ と、名前を決める形の $r=\theta$・$c=a+b$ は、次の行の条件や定義のつもりかもしれないので、真のときだけ答える。$a>0$ のような 1 文字の範囲は読まない
 
 use super::given_equations::applied;
 use super::{Read, Sheet};
@@ -44,6 +44,10 @@ fn claim(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
         return None;
     }
     let s = Scan::new(&plain)?;
+    // dρ=3t²dt・dρ/dλ の d は、数の文字でなく微分
+    if (0..s.len_tokens()).any(|k| matches!((s.tok(k), s.tok(k + 1)), (Some(Tok::Var(d)), Some(Tok::Var(_))) if d == "d")) {
+        return None;
+    }
     let signs = s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('∣')));
     if !signs && !plain.contains('≠') && !plain.contains("mod(") {
         return None;
@@ -85,6 +89,11 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
         let free = claim(&l, sheet)?;
         Some((l, free))
     }).collect();
+    // 虚数単位のある行（四元数 p=1+2i+3j の j・k は単位）と、計量 ds²=… の行のある一覧は、そちらの道で読む
+    let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
+    if unit(t) || rows.iter().any(|(l, _)| unit(l) || l.starts_with("ds^(")) {
+        return None;
+    }
     let mut letters = own.clone();
     let mut used = vec![false; rows.len()];
     while let Some(k) = (0..rows.len()).find(|&k| !used[k] && rows[k].1.iter().any(|n| letters.contains(n))) {
@@ -126,8 +135,8 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
             (truth || kind.starts_with("成り立たない（偽）")).then_some((truth, kind, full.note))
         })
     };
-    // 片側が数だけの等式・合同式は、真のときだけ
-    let open = constant(t);
+    // 片側が数だけの等式・合同式と、名前を決める形の行 r=θ・c=a+b は、真のときだけ
+    let open = constant(t) || names_a_letter(t);
     match judged(&both) {
         Some((truth, kind, note)) if truth || !open => {
             notes.push(format!("{count}。{note}"));
@@ -146,6 +155,13 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
 fn alone(text: &str) -> bool {
     let parts = text.split(['⇒', '∧']).map(crate::views::set_of_sets::bare);
     parts.into_iter().any(|p| crate::views::set_of_sets::split(p, |c| c == '=').iter().any(|s| s.trim().parse::<f64>().is_ok_and(|v| v != 0.0)) && !p.contains("@det") && !p.contains("@tr") && !p.contains("@rank"))
+}
+
+/// 左辺が 1 文字で、右辺にその文字の無い等式か
+fn names_a_letter(row: &str) -> bool {
+    let Some(s) = Scan::new(row) else { return false };
+    let (Some(Tok::Var(v)), Some(Tok::Rel(Rel::Eq))) = (s.tok(0), s.tok(1)) else { return false };
+    !(2..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(o)) if o == v))
 }
 
 /// 片側が数だけの等式・合同式か

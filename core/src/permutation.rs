@@ -49,6 +49,14 @@ pub(crate) fn factorial(n: usize) -> u64 {
     (1..=n as u64).product()
 }
 
+/// $n!$ の全部の桁（$S_{25}$ の元の個数は u64 に入らない）
+pub(crate) fn order(n: usize) -> String {
+    match n {
+        0..=20 => factorial(n).to_string(),
+        _ => (21..=n).fold(crate::exact::num::Int::from(factorial(20)), |p, k| p * crate::exact::num::Int::from(k)).to_string(),
+    }
+}
+
 /// 番号の並び（1 始まり）の、辞書順の番号。1 から n の並べ替えでなければ None
 pub(crate) fn rank(images: &[usize]) -> Option<u64> {
     let n = images.len();

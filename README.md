@@ -2091,6 +2091,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   点だけ別に決めた場合分けの $\lim_{t\to0}\frac{f(ta,tb)-f(0,0)}t$ は、文字が 0 の場合も別に確かめて答える。
   前向きの微分の途中の値の名前に、$w_1,w_2,\dots$（互いの式で決めた行があるとき。座標の番号と読まない）と $\dot v_1,\dot v_2,\dots$ を使える（`core/src/derivatives/names.rs`）。
   2 変数の関数の `\nabla f(1,2)` は成分 2 つの点 $(4, 5)$。決めていない関数の `\Delta u=-1`・`\frac{\partial u}{\partial x}=0` は「u が決まっていません」。
+  式を決めていない関数の微分は、公式のまま答える（`core/src/derivatives/unknown.rs`）: $\frac{d}{dx}f(x)=f'(x)$、$\frac{d}{dx}\{f(x)g(x)\}=f'(x)g(x)+f(x)g'(x)$、
+  $\frac{d}{dx}f(g(x))=f'(g(x))g'(x)$、$\frac{d}{dx}f^{-1}(x)$、$\frac{d}{dx}\int_0^xf(t)dt=f(x)$。偏微分の名前は引数の場所の字（$f(x(t),y(t))$ は $f_x$・$f_y$）。
+  決めていない場の $\nabla(fg)$ などは 0 にせず、場の式が要ることを伝える
   くり返しの合成 `f^{\circ 3}(x)` は $f(f(f(x)))$（回数は 0〜1000 の整数か、整数のスライダー）。`\varphi(x)=\ldots`・`\theta(x)`・`\rho(x)`・`t(x)` も関数の名前にできる（括弧の無い $\varphi$・$t$ は、今までどおり角度・媒介変数）。
   `(n)_r` は下降階乗 $n(n-1)\cdots(n-r+1)$（${}_n\mathrm P_r$ と同じ。上昇階乗は `pochhammer(a, n)`。D15）。
   `S(n, k) = \frac{1}{k!}\sum_{j=0}^{k}\cdots` のように Σ の端に引数を使う定義は、整数の引数でだけ値があるので定義の行を描かず、`S(5, 2)` のように数を入れて使う。
@@ -3443,6 +3446,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - **座標の字の添字が付いた名前**: $\sigma_x=\begin{pmatrix}0&1\\1&0\end{pmatrix}$・$v_x=3$・$e_y=(0,1,0)$・$v_x(t)=\cos t$ と決める行があり、
   $\sigma$・$v$ が添字なしではどの行にも出てこないとき、1 つの名前になる（$\sigma_x\sigma_y-\sigma_y\sigma_x=2i\sigma_z$、$\sqrt{v_x^2+v_y^2}$）。
   $f(x,y)=\dots$ の行があるときの $f_x$ や、方程式 $u_t=u_{xx}$ の添字は、偏微分のまま
+- **座標でない字・語の添字の定数**: $R_s=\frac{2GM}{c^2}$・$T_{\text{env}}=20$ のように値を決める行があれば、数列の項でなく 1 つの名前になる（`web/src/lib/namedSubscripts.ts`）。
+  $T(t)=T_a+(T_0-T_a)e^{-kt}$ のように、関数の右辺に自分の名前の添字つきが出てくるときも定数で、値が無ければスライダーを足せる。番号によく使う $a_n$・$b_k$、
+  続いた字 $T_{abc}$、$\sum$・$\in$ で動かしている字、右辺に番号のある $A_s=[0,s]$ は、今までどおり番号
 - **指示関数の値**（文書 23 の ST1）: 引数のある $\mathbf{1}_S(x)$（`\mathbb{1}`・`\bm{1}` も）は、$x$ が $S$ に入れば 1、入らなければ 0
   （説明に「読み方:」の行）。$S$ は区間の直書き $\mathbf{1}_{[0,1)}(x)$（端の括弧で開閉。直積 $[0,1) \times [0,2)$ は引数 2 つ）、
   集合の名前 $\mathbf{1}_A(x)$（$A = \{x \mid 0 \le x < 1\}$ の行で定義。引数 2 つ・3 つなら点 $(x, y) \in A$）、集合の式。
@@ -8100,6 +8106,7 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $\gcd(a,b)=\gcd(b,a\bmod b)$・$\gcd(ka,kb)=k\gcd(a,b)$・$\gcd(a,b)=1,\ a\mid bc\Rightarrow a\mid c$・$a=qb+r\Rightarrow\gcd(a,b)=\gcd(b,r)$ | 公約数の公式は、左の数の公約数がどれも右の数を割り切ること（と、その逆）で示す（`core/src/judge/divisors.rs`） |
 | $\max(a,b)=\frac{a+b+\lvert a-b\rvert}2$・$\max(a,b)+\min(a,b)=a+b$・$\lfloor x+n\rfloor=\lfloor x\rfloor+n$ | ∀ を省いた最大・最小・絶対値・床の等式は「どの実数でも（床の中の $k,l,m,n$ は整数）」 |
 | $A+B+C=\pi$ の行の下の $\tan A+\tan B+\tan C=\tan A\tan B\tan C$、さらに $\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}$ の下の $c^2=a^2+b^2-2ab\cos C$、$\sin\theta+\cos\theta=\frac12$ の下の $\sin\theta\cos\theta=-\frac38$、$A+B+C=\pi\Rightarrow\sin(A+B)=\sin C$ | 角の条件の下の三角関数の等式は、加法定理で開き、$\sin^2+\cos^2=1$ と条件の等式から文字を消して決める。偽なら条件を満たす反例を書き、条件だけからは決まらない式にはそう答える（`core/src/textbook/angle_equations.rs`） |
+| $\vec a\cdot\vec b=0$（$\vec a\perp\vec b$）の行の下の $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+\lvert\vec b\rvert^2$、$AB=BA$ の下の $(A+B)^2=A^2+2AB+B^2$、$a\mid b$・$b\mid c$ の下の $a\mid c$、$a\equiv b$・$c\equiv d\pmod n$ の下の $ac\equiv bd\pmod n$、$a>0$・$b>0$・$ab=4$ の下の $a+b\ge4$ | 値も宣言も無い文字でつながる上の行を「かつ」で結び、「上の行 ⇒ この行」として真偽を答える（`core/src/textbook/above.rs`）。大文字だけの行は、転置・$I$・$O$・$AB=BA$・$\det$ などがあるときだけ正方行列と読む。条件に使われた行には「条件の行」と出す |
 | $n(A\cup B)=n(A)+n(B)-n(A\cap B)$・$\overline{p\land q}\iff\bar p\lor\bar q$ | 集合の演算のある等式の $n(\ )$ は要素の数 $\#(\ )$、命題 $p,q,r,s$ だけの論理式の上線は否定（`web/src/lib/statementSpellings.ts`） |
 | $\lvert A\times B\rvert=\lvert A\rvert\lvert B\rvert$・$\lvert\mathcal P(A)\rvert=2^{\lvert A\rvert}$・$\lvert B^A\rvert=\lvert B\rvert^{\lvert A\rvert}$ | 中身を決めていない集合の直積・冪集合・写像の全体の要素の数は「どの有限集合でも成り立つか」。要素の数を文字にして調べ、偽なら反例の個数を書く（`core/src/textbook/set_sizes.rs`） |
 | $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+2\vec a\cdot\vec b+\lvert\vec b\rvert^2$・$\vec a\cdot\vec b=0\iff\vec a\perp\vec b$・$a^2+b^2\ge2ab$・$ax^2+bx+c=0\iff x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$ | 決めていないベクトルの公式は「どのベクトルでも」、実数の不等式は、いつも正しいと示せたときだけ「どの実数でも」と読む（注に書く。$a^2+b^2<1$ は、値を決めるとき用のスライダーの案内のまま） |

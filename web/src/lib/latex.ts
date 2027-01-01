@@ -522,6 +522,11 @@ function coordinateLetters(raw: Token[]): string | null {
   const ts = raw.filter((t) => !SPACES.has(t) && t !== '{' && t !== '}').map((t) => (/^[xyzrt]$/.test(t) ? t : greekEngineName(t)))
   return ts.length > 0 && ts.every((t) => t !== null) ? ts.join('') : null
 }
+/** 添字の字・語（`env`・`\text{env}`・`a`）。一覧の行で名前と決めたもの（[`NAMED_SUBSCRIPTS`]）とだけ比べる */
+function wordLetters(raw: Token[]): string | null {
+  const word = raw.filter((t) => !SPACES.has(t) && !['{', '}', '\\mathrm', '\\text', '\\textrm', '\\rm'].includes(t)).join('')
+  return /^[A-Za-z]{1,8}$/.test(word) ? word : null
+}
 /** 1 つの名前にする、文字の並びの添字: 最大・最小 \tau_{\max}・\tau_{\text{max}} と、応力・ひずみの成分 \tau_{xy}（座標の文字 1〜2 個）。ほかは null */
 function wordSubscript(raw: Token[]): string | null {
   const word = raw.filter((t) => !SPACES.has(t) && !['{', '}', '\\mathrm', '\\text'].includes(t)).join('').replace('\\', '')
@@ -2533,7 +2538,7 @@ class Converter {
     if (!greek && !latin) return false
     const save = this.i
     const raw = this.rawTokens()
-    const letters = NAMED_SUBSCRIPTS.size > 0 ? coordinateLetters(raw) : null
+    const letters = NAMED_SUBSCRIPTS.size > 0 ? (coordinateLetters(raw) ?? wordLetters(raw)) : null
     const own = letters !== null && NAMED_SUBSCRIPTS.has(`${(greek ?? latin)![1]} ${letters}`)
     const word = own ? null : wordSubscript(raw)
     const sub = own ? { kind: 'name' as const, text: letters } : word !== null ? { kind: 'name' as const, text: word } : nameSubscript(raw)

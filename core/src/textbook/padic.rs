@@ -191,7 +191,7 @@ const NAMES: [&str; 3] = ["v_", "{nu}_", "{ord}_"];
 /// 添字 `2`・`(p)` と、残り
 fn index(rest: &str) -> Option<(&str, &str)> {
     if rest.starts_with('(') {
-        let end = matching(rest)?;
+        let end = crate::views::set_of_sets::thin(rest)?;
         return Some((rest[1..end].trim(), &rest[end + 1..]));
     }
     let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());

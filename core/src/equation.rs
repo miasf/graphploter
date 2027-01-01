@@ -1547,6 +1547,10 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
         if wrong && !full.integers {
             return read;
         }
+        // 真のときだけ使う文で、偽だとすぐ分かるもの
+        if !full.both && read.is_err() && crate::judge::unsaid::refuted(source, params) {
+            break;
+        }
         let (mut said, mut hollow) = (String::new(), false);
         let fine = crate::expand::isolated(|| {
             let plot = compile_named(&full.text, params, space);

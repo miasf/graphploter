@@ -322,7 +322,7 @@ fn combination(e: &Expr, vs: &[String], scalars: &[(String, bool)]) -> Option<bo
 fn closed(page: &Page, line: &str) -> Option<(String, Told)> {
     let (mut t, mut vs, mut scalars, mut set) = (bare(line.trim()).trim(), Vec::new(), Vec::new(), None::<String>);
     while let Some(rest) = t.strip_prefix("@forall").map(str::trim_start).filter(|r| r.starts_with('(')) {
-        let e = matching(rest)?;
+        let e = crate::views::set_of_sets::thin(rest)?;
         let (v, s) = rest[1..e].split_once('∈')?;
         let v = name_of(v)?;
         match bare(s.trim()) {
@@ -476,7 +476,7 @@ fn largest(page: &Page, line: &str) -> Option<(String, Told)> {
         (c.to_string(), &line[e + 1..])
     } else {
         let t = line.strip_prefix("{argmax}_").or_else(|| line.strip_prefix("{argmin}_")).filter(|r| r.starts_with('('))?;
-        let e = matching(t)?;
+        let e = crate::views::set_of_sets::thin(t)?;
         (t[1..e].to_string(), &t[e + 1..])
     };
     // 範囲 v∈ℝ²（文では [-∞,∞]×[-∞,∞]）・v∈ℂ² を分ける

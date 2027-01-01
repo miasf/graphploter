@@ -94,6 +94,11 @@ pub(crate) fn matching(text: &str) -> Option<usize> {
     paired.then_some(end)
 }
 
+/// [`matching`] のうち、1 バイトの括弧 `( [ {` で始まる文だけ。中身 `[1..e]` を取り出す所はこちら（`@lim⟦n,∞⟧ …` のような書き間違いで、字の途中を切って落ちない）
+pub(crate) fn thin(text: &str) -> Option<usize> {
+    matching(text).filter(|_| text.starts_with(['(', '[', '{']))
+}
+
 /// 丸・角括弧で始まる文の、組の閉じ括弧の位置。どちらの括弧も 1 バイトなので、中身 `[1..e]`・その後ろ `[e + 1..]` を取り出してよい
 /// （[`matching`] は `⦃…⦄` の組も答える。書き間違いの行 `@forall⦃…⦄` では、同じ取り出しが字の途中で切れて落ちる）
 pub(crate) fn round(text: &str) -> Option<usize> {

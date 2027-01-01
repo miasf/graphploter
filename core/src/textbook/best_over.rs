@@ -156,7 +156,7 @@ fn by_name(left: &str) -> Option<Best> {
         Some(r) => (true, r),
         None => (false, left.strip_prefix("{argmin}_")?),
     };
-    let end = matching(rest)?;
+    let end = crate::views::set_of_sets::thin(rest)?;
     let (vars, set) = rest[1..end].split_once('∈')?;
     let vars = letters(vars)?;
     let body = rest[end + 1..].trim();
@@ -190,7 +190,7 @@ fn by_definition(left: &str) -> Option<Best> {
     }
     let set = set.trim();
     let rest = bare(second).strip_prefix("@forall")?;
-    let end = matching(rest)?;
+    let end = crate::views::set_of_sets::thin(rest)?;
     let (moving, range) = rest[1..end].split_once('∈')?;
     let moving = letters(moving)?;
     if bare(range) != bare(set) || moving.len() != vars.len() || moving.iter().any(|m| vars.contains(m)) {

@@ -107,7 +107,7 @@ fn discriminant_call(tail: &str) -> Option<(Vec<String>, Option<String>, usize)>
     let mut letter = None;
     if let Some(sub) = tail.strip_prefix('_') {
         if sub.starts_with('(') {
-            let end = matching(sub)?;
+            let end = crate::views::set_of_sets::thin(sub)?;
             letter = Some(sub[1..end].trim().to_string());
             at = 1 + end + 1;
         } else {

@@ -97,7 +97,7 @@ pub(in crate::views) fn product_of(text: &str) -> Option<Product> {
         (n.trim().to_string(), a.trim().parse().ok()?, "@prodsets".len() + e + 1)
     } else {
         let r = t.strip_prefix("@prod").filter(|r| r.starts_with('('))?;
-        let e = matching(r)?;
+        let e = crate::views::set_of_sets::thin(r)?;
         let [n, a, "∞"] = split(&r[1..e], |c| c == ',')[..] else { return None };
         (n.to_string(), a.parse().ok()?, "@prod".len() + e + 1)
     };

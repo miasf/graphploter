@@ -31,6 +31,10 @@ fn torn_rows_are_refused_without_a_crash() {
         "@exists⦃e,(1 2)⦄ x^2=1/9",
         "@forall(i∈⦃1,2,3⦄) @exists)j∈⦃1,2,3⦄) i≠j",
         "@lim(x,0⦄ x^(2)",
+        "@lim⟦n,∞⟧ surd(a,n)=1",
+        "@lim⦃eps,0⦄ eps^(-2) f(eps x)=x^2",
+        "@forall(a>0⦄ @forall(m⦄ a^(m)a=a^(m+1)",
+        "@forall⦃A+B+C=pi⦄ sin(A+B)=sin C",
         "b∈",
         "A=(⦃1,2,3,4[,5,6⦄))",
         "@dim @wedgepow(2) ℝ^",
@@ -77,6 +81,22 @@ fn torn_rows_are_refused_without_a_crash() {
         let got = row(line);
         assert!(!got.as_ref().is_ok_and(|k| k.starts_with("成り立つ")), "{line}: {got:?}");
     }
+}
+
+/// 桁あふれ: 番号の付けられない大きさの対称群、とても細かい分割、端がいちばん小さい整数の和
+#[test]
+fn huge_sizes_are_counted_or_refused() {
+    assert!(row("S_25").is_err_and(|e| e.contains("18")));
+    assert!(row("{count} (S_25)=15511210043330985984000000").is_ok_and(|k| k.starts_with("成り立つ（真）")));
+    assert!(row("S_5").is_ok_and(|k| k.contains("120")));
+    // 番号の入らない項は、数えずに項の数を掛ける
+    assert!(row("@forall(n∈ℕ) @sum(k,-9223372036854775808,n) c=nc").is_ok_and(|k| k.starts_with("成り立たない（偽）")));
+    assert!(row("@sum(k,1,10000000000) 3=30000000000").is_ok_and(|k| k.starts_with("成り立つ（真）")));
+    assert!(row("@sum(k,1,10000000000) 3=30000000001").is_ok_and(|k| k.starts_with("成り立たない（偽）")));
+    assert!(row("@prod(k,1,5001) (-1)=-1").is_ok_and(|k| k.starts_with("成り立つ（真）")));
+    assert!(row("$n=1e15 ; {Delta} = {partition} ([0,2],n)").is_ok_and(|k| k.contains("1000000000000000 個")));
+    assert!(row("$n=1e100 ; {Delta} = {partition} ([0,2],n)").is_err_and(|e| e.contains("大きすぎます")));
+    let _ = row("$m=1e100 ; ⦃(2s+mt,s+t)∣0<=s<=1,0<=t<=1⦄");
 }
 
 /// 上の行の、書き落としの無い形は今までどおり

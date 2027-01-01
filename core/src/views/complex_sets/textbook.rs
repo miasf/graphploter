@@ -16,7 +16,7 @@ pub(crate) fn ranged(line: &str) -> Option<String> {
     let mut rest = line.trim();
     let mut heads: Vec<(String, String)> = Vec::new();
     while let Some(r) = rest.strip_prefix("@forall") {
-        let end = crate::views::set_of_sets::matching(r)?;
+        let end = crate::views::set_of_sets::thin(r)?;
         let (n, s) = r[1..end].split_once('∈')?;
         heads.push((n.trim().into(), s.trim().into()));
         rest = r[end + 1..].trim_start();

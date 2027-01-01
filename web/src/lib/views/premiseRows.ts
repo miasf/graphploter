@@ -6,6 +6,7 @@
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
+// | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
 
@@ -37,13 +38,50 @@ const equated = perText((source): readonly string[] | null => {
   return out.size > 0 ? [...out] : null
 })
 
+const VECTOR = /\{vec_[a-z]\}/g
+/** 行列の行のしるし（above.rs と同じ）: 転置・単位行列・零行列・AB=BA・det・tr・rank */
+const matrixSign = (s: string) => /\^\(T\)|@(?:det|tr|rank)|(?<![A-Za-z{@_])[IO](?![a-z_(])/.test(s) || /^([A-Z])([A-Z])=\2\1$/.test(s)
+/** ベクトル・行列・合同式・整除・大小の、座標でない文字だけの主張なら、その文字（above.rs の claim と同じ） */
+const stated = perText((source): readonly string[] | null => {
+  const s = tight(source).replace(/@(?:norm|tr|det|rank)(?![a-z])/g, '#')
+  const words = /gcd|lcm|mod\(/.test(s)
+  if (!/[=≠<>≤≥∣⟂]/.test(s) || /[@⦃⟦[;∈∉…'ʹ⇒⇔∨¬∪∩∅⊂⊆_]/.test(s.replace(VECTOR, '')) || (!words && s.includes(',')) || /^\{?[a-z]+\}?=-?[\d.]+$/.test(s)) return null
+  const greek = new RegExp(`\\{?(?:${GREEK})\\}?(?![a-z])`, 'g')
+  const plain = s.replace(/gcd|lcm|mod|abs|sqrt/g, ' ').replace(/\^\(T\)/g, ' ')
+  const rest = plain.replace(VECTOR, ' ').replace(greek, ' ')
+  if (/[xyzwei{}]|[fghu]\(/.test(rest) || /[a-z]{4}/.test(rest)) return null
+  const out = new Set([...(plain.match(VECTOR) ?? []), ...(plain.replace(VECTOR, ' ').match(greek) ?? []).map((g) => g.replace(/[{}]/g, '')), ...(rest.match(/[A-Za-z]/g) ?? [])])
+  return out.size > 0 ? [...out] : null
+})
+/** 行が決める・宣言する名前（a=…・A=…・{vec_a}=…・a, b∈ℝ） */
+const settled = perText((source): readonly string[] => {
+  const s = tight(source)
+  const own = /^(\{vec_[a-z]\}|[A-Za-z]|\{?(?:[a-z]{2,7})\}?)=([^=]+)$/.exec(s)
+  if (own !== null && !mentions(own[2], own[1])) return [own[1].startsWith('{vec_') ? own[1] : own[1].replace(/[{}]/g, '')]
+  const declared = /^([^∈@⦃(]+)∈/.exec(s)
+  return declared === null ? [] : declared[1].split(',').map((n) => (n.startsWith('{vec_') ? n : n.replace(/[{}]/g, '')))
+})
+/** 値も宣言も無い文字だけの主張 */
+const open = (source: string, known: ReadonlySet<string>) => {
+  const letters = stated(source)
+  return letters === null || letters.some((n) => known.has(n)) ? null : letters
+}
+/** 値の決まっている名前と、行が決める・宣言する名前 */
+const knownIn = (rows: (string | null)[], values: ReadonlySet<string>) => new Set([...values, ...rows.flatMap((r) => (r === null || r.includes('\n') ? [] : settled(r)))])
+
+/** 条件として渡している行のうち、単独では「どの値でも」の主張と読まれる行か（四則と三角の等式は除く） */
+export const isOpenClaim = (rows: (string | null)[], at: number, values: ReadonlySet<string>) => {
+  const r = rows[at]
+  return r !== null && r !== undefined && equated(r) === null && open(r, knownIn(rows, values)) !== null
+}
+
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null)
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
-  if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
+  if (own === null || own.includes('\n') || !/[=<>≤≥≠∣⟂]/.test(own)) return []
   let text = tight(own)
   const out: number[] = []
   if (chance(text)) rows.forEach((r, k) => r !== null && k !== at && !r.includes('\n') && relation(tight(r)) && out.push(k))
@@ -60,6 +98,25 @@ export function premiseRowsFor(rows: (string | null)[], at: number, values: Read
         grown = true
       })
     }
+  }
+  // ベクトル・行列・合同式・整除・大小の条件（above.rs）。等式だけでつながるものは、上で足した
+  const known = knownIn(rows, values)
+  const mine = open(own, known)
+  if (mine !== null) {
+    const all = new Set(mine)
+    const more: number[] = []
+    for (let grown = true; grown; ) {
+      grown = false
+      rows.slice(0, at).forEach((r, k) => {
+        const by = r === null || r.includes('\n') || more.includes(k) ? null : open(r, known)
+        if (by === null || !by.some((n) => all.has(n))) return
+        more.push(k)
+        by.forEach((n) => all.add(n))
+        grown = true
+      })
+    }
+    const capital = [...all].some((n) => /^[A-Z]$/.test(n))
+    if (!capital || [own, ...more.map((k) => rows[k]!)].some((r) => matrixSign(tight(r)))) more.forEach((k) => !out.includes(k) && out.push(k))
   }
   if (named(own) !== null) return out.sort((a, b) => a - b)
   // 使う名前の行と、その右辺が使う名前の行

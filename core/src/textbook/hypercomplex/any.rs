@@ -143,7 +143,7 @@ fn quantifiers(line: &str) -> Option<(Vec<Letter>, String)> {
     let (mut out, mut rest) = (Vec::new(), line.trim());
     loop {
         let (exists, after) = if let Some(r) = rest.strip_prefix("@forall") { (false, r) } else if let Some(r) = rest.strip_prefix("@exists") { (true, r) } else { break };
-        let end = crate::views::set_of_sets::matching(after)?;
+        let end = crate::views::set_of_sets::thin(after)?;
         let (names, place) = after[1..end].split_once('∈')?;
         let place: String = place.chars().filter(|c| !c.is_whitespace()).collect();
         let (real, nonzero) = match place.as_str() {

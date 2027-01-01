@@ -55,7 +55,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let (mut out, mut names, mut rest, mut built) = (String::new(), Vec::new(), t, false);
     while let Some((at, head)) = ["abs(", "{count} (", "{count}("].iter().filter_map(|h| rest.find(h).map(|k| (k, h.len()))).min() {
         let body = &rest[at + head - 1..];
-        let end = matching(body)?;
+        let end = crate::views::set_of_sets::thin(body)?;
         let inside = &body[1..end];
         built |= inside.contains('×') || inside.contains("{cal_P}") || powers && inside.contains('^');
         out += &rest[..at];

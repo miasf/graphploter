@@ -25,6 +25,24 @@ check('単位ベクトルと e^x', texts(['e_x=(1,0)', '2e_x', 'y=e^x']), ['{e_x
 check('成分 2 つの添字と角', namedSubscripts([raw`\sigma_{xy}=4`, raw`v_\theta=3`, raw`E_{\varphi}=1`, 'J_z=2']), ['\\sigma xy', 'v theta', 'E phi', 'J z'])
 check('書き戻す名前', ['sigma_x', 'sigma_xy', 'v_theta', 'e_x'].map(nameLatex), [raw`\sigma_{x}`, raw`\sigma_{xy}`, raw`v_{\theta}`, 'e_{x}'])
 
+// 座標でない字・語の添字の定数
+check('シュワルツシルト半径', texts([raw`R_s=\frac{2GM}{c^2}`, 'y=R_sx']), ['{R_s}=((2GM)/(c^(2)))', 'y={R_s}x'])
+check('周りの温度', texts([raw`T_{\text{env}}=20`, raw`T(t)=T_{\text{env}}+(T_0-T_{\text{env}})e^{-kt}`]), ['{T_env}=20', 'T(t)={T_env}+(T_0-{T_env})e^(-kt)'])
+check('値の行の無い定数', texts(['T(t)=T_a+(T_0-T_a)e^{-kt}']), ['T(t)={T_a}+(T_0-{T_a})e^(-kt)'])
+check('そのほかの定数', namedSubscripts([raw`V_{\mathrm{in}}=5`, 'k_e=9', raw`E_{\text{kin}}=2`, raw`\lambda_c=3`, 'R_{eff}=R_a+1', 'R_a=2']), ['V in', 'k e', 'E kin', '\\lambda c', 'R eff', 'R a'])
+check('書き戻す定数', ['T_env', 'R_s'].map(nameLatex), [raw`T_{\text{env}}`, 'R_{s}'])
+// 番号・族・テンソルの成分は、今までどおり
+for (const rows of [
+  ['A_s=[0,s]', raw`\bigcup_{s>0}A_s`],
+  ['a_n=3', 'b_k=k^2', 'c_p=1'],
+  [raw`U_a=\{x\mid x<1\}`],
+  [raw`\sum_{a=1}^3w_a`, 'w_a=2'],
+  [raw`w_s=2`, raw`\forall s\in S\ w_s>0`],
+  ['g_{ab}=3', 'T_{abc}=1', 'e_{ijk}=0', 'c_{mnp}=1'],
+  ['f(a)=f_a+1', 'y=u_s'],
+  ['f_a(x)=ax', 'X_s(w)=sw'],
+]) check(rows.join(' ; '), namedSubscripts(rows), [])
+
 // 今までどおりのもの（偏微分・数列・方程式）
 for (const rows of [
   ['f(x,y)=x^2y', 'f_x(1,2)', 'f_x=2xy'],
