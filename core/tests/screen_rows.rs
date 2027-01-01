@@ -53,12 +53,13 @@ fn rows_sent_by_the_screen_give_the_answers() {
     assert!(wrong.is_empty(), "{} 個が違う:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// 上の行を 1 つ消した途中の状態: 条件のある所で偽の文は、条件が減っても真にならない（反例は反例のまま）
+/// 上の行を 1 つ消した途中の状態: 条件のある所で偽の文は、条件が減っても真にならない（反例は反例のまま）。
+/// 文字がどの集合の元かの行 a∈R を消すと、a は数の文字になり、別の文なので見ない
 #[test]
 fn false_rows_stay_untrue_when_a_row_above_is_missing() {
     let mut wrong = Vec::new();
     for r in rows().iter().filter(|r| r.want == "偽") {
-        for k in 0..r.given.len() {
+        for k in (0..r.given.len()).filter(|k| !r.given[*k].contains('∈')) {
             let less: Vec<&str> = r.given.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, g)| *g).collect();
             let got = kind(r.how, &less, r.text);
             if got.contains("（真）") {

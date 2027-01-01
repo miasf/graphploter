@@ -32,6 +32,7 @@ node --experimental-strip-types --no-warnings core/scripts/rows/screen.mjs --sta
 ```
 
 - 渡す行は `web/src/lib/sentRows.ts` が求める（画面は起こさない）。2027-01-02 に本物の画面の渡した文と比べて、568 組のうち 566 組で同じだった
+- $m=\operatorname{ord}_0f$ の行のある組は使わない（$m$ の値は、画面では計算エンジンの答えから決まる）
 - 条件の渡し方を変えたら `--all` を流す。間違った真偽があれば終了コード 1。`--bin 実行ファイル` で、組み立てずに今ある `row_table` を使う
 
 ## 出るもの

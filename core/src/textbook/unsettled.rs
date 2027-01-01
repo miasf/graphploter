@@ -1,7 +1,7 @@
 //! 関数がまだ決まっていない行を、決まったものとして計算して「真」と言わないための、終わりの段。
 //!
 //! - $g(c)=0$ だけの行は 1 点での値なのに、式の上では「いつも 0 の関数」になり、$\lim_{x\to c}\frac{g(x)}{(x-c)^2}=g''(c)$ が 0 = 0 になる
-//! - 決めていない $f$ の $f(z)$ は、式の上では積 $f\cdot z$ になり、$\max_{|z|\le1}|f(z)|=\max_{|z|=1}|f(z)|$ がいつでも真になる
+//! - 決めていない $f$ の $f(z)$ は、式の上では積 $f\cdot z$ になり、$\max_{|z|\le1}|f(z)|=\max_{|z|=1}|f(z)|$ がいつでも真になる（[`inside`]。円板の最大の段が使う）
 //!
 //! 決めていない関数を知っている段（[`crate::derivatives`] の any_function など）が全部見た後に置く。条件がそろって答えられる行は、そちらがもう答えている
 
@@ -15,7 +15,7 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
 }
 
 fn told(t: &str, sheet: &Sheet) -> Option<String> {
-    if t.matches('=').count() == 0 || t.contains(['⇒', '⇔', '⦃', '∀', '∃']) || t.contains("@forall") || t.contains("@exists") || !["@lim(", "@max(", "@min(", "@sup(", "@inf("].iter().any(|w| t.contains(w)) {
+    if t.matches('=').count() == 0 || t.contains(['⇒', '⇔', '⦃', '∀', '∃']) || t.contains("@forall") || t.contains("@exists") || !t.contains("@lim(") {
         return None;
     }
     let s = Scan::new(t)?;
@@ -34,26 +34,22 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         let mut mine = heads.iter().filter(|h| h.0 == f).peekable();
         mine.peek().is_some() && mine.all(|(_, args, right)| matches!(args.as_slice(), [c] if c.len() == 1 && "abcdhmpqrs".contains(c.as_str()) && !crate::generic::uses(right, c)))
     };
-    let unsettled = |f: &str, x: &Option<String>| {
-        if at_a_point(f) {
-            return !heads.iter().any(|h| h.0 == *f && x.as_ref() == h.1.first());
-        }
-        // 決めていない f の f(z)（f を値に持つスライダー・定義が無い）
-        let bounds = ["@max(", "@min(", "@sup(", "@inf("].iter().any(|w| t.contains(w));
-        bounds && x.is_some() && nowhere(f, sheet)
-    };
+    let unsettled = |f: &str, x: &Option<String>| at_a_point(f) && !heads.iter().any(|h| h.0 == *f && x.as_ref() == h.1.first());
     let (f, _) = calls.iter().find(|(f, x)| unsettled(f, x))?;
     let f = crate::expand::screen_name(f);
     Some(answer(Answer { kind: format!("真か偽か、この方法では決められません（{f} がまだ決まっていません。{f}(x) = … の行か、{f} の条件の行を足してください）"), latex: String::new() }))
 }
 
-/// 関数の名前 `f` が、ほかの行にもスライダーにも無いか
-fn nowhere(f: &str, sheet: &Sheet) -> bool {
-    matches!(f, "f" | "g" | "h" | "F" | "G" | "H") && !sheet.params.contains_key(f) && !sheet.others.iter().any(|l| crate::generic::uses(l, f))
+/// 関数の名前 `f` が、行 `row` のほかの行にもスライダーにも無いか（画面は、行そのものも一覧に入れて渡すことがある）
+fn nowhere(f: &str, row: &str, sheet: &Sheet) -> bool {
+    matches!(f, "f" | "g" | "h" | "F" | "G" | "H") && !sheet.params.contains_key(f) && !sheet.others.iter().any(|l| l.trim() != row.trim() && crate::generic::uses(l, f))
 }
 
-/// 中身 `body` が、どこにも決めていない関数の $f(z)$ を含むか（積 $f\cdot z$ と読んで計算しないため）
-pub(super) fn inside(body: &str, sheet: &Sheet) -> bool {
-    let Some(s) = Scan::new(body) else { return false };
-    (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(f)) if s.tok(k + 1) == Some(&Tok::LParen) && nowhere(f, sheet)))
+/// 行 `row` の中身 `body` が、どこにも決めていない関数の $f(z)$ を含めば、その名前（積 $f\cdot z$ と読んで計算しないため）
+pub(super) fn inside(body: &str, row: &str, sheet: &Sheet) -> Option<String> {
+    let s = Scan::new(body)?;
+    (0..s.len_tokens()).find_map(|k| match s.tok(k) {
+        Some(Tok::Var(f)) if s.tok(k + 1) == Some(&Tok::LParen) && nowhere(f, row, sheet) => Some(f.clone()),
+        _ => None,
+    })
 }

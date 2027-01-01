@@ -48,7 +48,10 @@ struct Disc {
 
 /// 頭 1 つの、直した文・終わりの位置・注
 fn one(line: &str, head: &str, open: usize, close: usize, sheet: &Sheet) -> Result<Option<(String, usize, String)>, String> {
-    let Some(found) = place(line, head, open, close, sheet).filter(|f| !super::unsettled::inside(&f.body, sheet)) else { return Ok(None) };
+    let Some(found) = place(line, head, open, close, sheet) else { return Ok(None) };
+    if let Some(f) = super::unsettled::inside(&found.body, line, sheet) {
+        return Err(format!("{f} がまだ決まっていないので、最大・最小を求められません（{f}({}) = … の行を足してください）", crate::expand::screen_name(&found.name)));
+    }
     // 分母が 0 になる点が条件に入れば、値に限りが無い
     if let (Some(d), Some(g)) = (disc(&found.cond, &found.name, true, sheet), parse(&found.body, sheet)) {
         if pole(&g, &d) {

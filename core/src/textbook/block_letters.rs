@@ -31,6 +31,15 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     }
     let told = |n: &String| sheet.params.contains_key(n) || sheet.lines.iter().any(|l| l.trim() != t && crate::generic::uses(l, n));
+    // どの字も、どこかの行列の中に並んでいること（C = ⟦…⟧ の C は、行列の名前）
+    let mut depth = 0;
+    let blocks: String = t.chars().filter(|c| {
+        depth += i32::from(*c == '⟦') - i32::from(*c == '⟧');
+        depth > 0
+    }).collect();
+    if letters.iter().any(|n| !blocks.contains(n.as_str())) {
+        return None;
+    }
     if letters.is_empty() || letters.len() > 6 || letters.iter().any(told) || ["O", "I"].iter().any(|n| told(&n.to_string())) {
         return None;
     }

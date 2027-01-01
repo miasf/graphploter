@@ -56,6 +56,8 @@ async function sets() {
   for (const r of rows) {
     if (!r.source.includes('\\') || !r.source.includes(';;') || !/\bline\b/.test(r.how)) continue
     const own = r.source.split(';;').map((l) => l.trim()).filter(Boolean)
+    // m=ord_0 f の m の値は、画面では計算エンジンの答えから決まる（ここでは分からないので使わない）
+    if (own.some((l) => /^[a-z]=\\operatorname\{ord\}/.test(l))) continue
     if (own.length > 1 && !seen.has(own.join(';;'))) seen.set(own.join(';;'), { rows: own, want: r.want, at: r.at })
   }
   return [...seen.values()]
@@ -111,7 +113,9 @@ async function states(count) {
     const a = got.get(c.key)
     const v = verdict(a)
     const say = (why) => found.push(`- ${why}: ${s.at}［答え ${s.want}］ ${c.rows.slice(0, c.at + 1).join(' ;; ')}\n  - ${a.kind.slice(0, 200)}`)
-    if (c.name.endsWith('消す') && v === '真' && s.want === '偽') say(`${c.name}と、偽が真になる`)
+    // 元の宣言 a∈G を消すと、a は数の文字になり別の文なので見ない
+    const declared = c.name.endsWith('消す') && /\\in\b/.test(s.rows[Number.parseInt(c.name) - 1])
+    if (c.name.endsWith('消す') && !declared && v === '真' && s.want === '偽') say(`${c.name}と、偽が真になる`)
     if (c.name.startsWith('上の 2 行') && truth(v) && v !== s.want) say('上の行を入れ替えると、間違った真偽')
     if (c.name === '全部' && c.at === last && truth(v) && v !== s.want) say('全部の行で、間違った真偽')
     const whole = c.name === '下が無い' ? verdict(at(c.n, '全部', c.at) ?? a) : v
