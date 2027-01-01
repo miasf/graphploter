@@ -586,9 +586,11 @@ fn turns_around_a_double_eigenvalue() {
 /// 決めていない V の V^i を、V の i 乗と読んで偽と言わない
 #[test]
 fn undecided_vectors_are_refused() {
-    for row in ["g_(ij)V^(i)V^(j)=1+4r^(2)", "g_(ij)V^(i)V^(j)", "g_(ij)V^(i)=0", "R_(ij)V^(i)V^(j)=0"] {
+    for row in ["g_(ij)V^(i)V^(j)=1+4r^(2)", "g_(ij)V^(i)V^(j)", "g_(ij)V^(i)=0", "g_(ij)V^(i)V^(j)=R"] {
         has(&format!("ds^(2)=dr^(2)+r^(2)d theta ^(2) ; {row}"), &["V が決まっていません"]);
     }
+    // 平らな計量はリッチが 0 なので、どの V でも成り立つ
+    has("ds^(2)=dr^(2)+r^(2)d theta ^(2) ; R_(ij)V^(i)V^(j)=0", &["成り立つ（真）", "どの V でも"]);
     has("ds^(2)=dr^(2)+r^(2)d theta ^(2) ; V=(1,2) ; g_(ij)V^(i)V^(j)=1+4r^(2)", &["成り立つ（真）"]);
 }
 

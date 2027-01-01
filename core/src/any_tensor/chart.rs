@@ -290,8 +290,8 @@ pub(super) fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) ->
     }
     let mut u = Uses::default();
     own.iter().for_each(|n| u.walk(n, At::Any));
-    let set = Setting { roles, ups, given: ab.given.clone(), signs: ab.signs.clone(), turns: Vec::new(), laws: BTreeMap::new(), units: Vec::new(), mode: Mode::Curved, steady: Vec::new(), chart: Some(chart) };
-    Some((Case { sides: own, set, forms: Vec::new(), dims: vec![size], more: Vec::new(), rest: Vec::new(), metric: true, hint: Default::default() }, ab, either))
+    let set = Setting { roles, ups, given: ab.given.clone(), signs: ab.signs.clone(), turns: Vec::new(), laws: BTreeMap::new(), units: Vec::new(), mode: Mode::Curved, steady: Vec::new(), letters: BTreeMap::new(), chart: Some(chart) };
+    Some((Case { sides: own, set, forms: Vec::new(), ties: Vec::new(), dims: vec![size], more: Vec::new(), rest: Vec::new(), metric: true, hint: Default::default() }, ab, either))
 }
 
 /// 場の行 `X(x,y)=(…,…)`（引数が座標の全部か、数の関数なら一部）

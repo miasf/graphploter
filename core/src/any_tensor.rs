@@ -41,6 +41,33 @@ pub struct Told {
     pub names: Vec<String>,
 }
 
+/// 1 つの項に 2 度出る番号の文字（出た順）
+fn repeated(sides: &[Node]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    sides.iter().for_each(|n| visit(n, &mut |x| {
+        let mut seen: Vec<String> = Vec::new();
+        let mut factor = |x: &Node| {
+            let names: Vec<&String> = match x {
+                Node::Sym(_, s) => s.iter().map(|s| &s.name).collect(),
+                Node::Delta(a, b) => vec![&a.name, &b.name],
+                _ => Vec::new(),
+            };
+            for n in names.into_iter().filter(|n| !n.starts_with('#')) {
+                if !seen.contains(n) {
+                    seen.push(n.clone());
+                } else if !out.contains(n) {
+                    out.push(n.clone());
+                }
+            }
+        };
+        match x {
+            Node::Term(v) => v.iter().for_each(|x| factor(&x.1)),
+            x => factor(x),
+        }
+    }));
+    out.iter().map(|n| screen(n)).collect()
+}
+
 /// 両辺の型が合わない
 const UNLIKE: &str = "両辺の成分の数が違う";
 /// 公式でない行の答え
@@ -210,7 +237,11 @@ impl Uses {
                     }
                     Op::Div | Op::Rot => to = At::Vector,
                     Op::Tr | Op::Det | Op::Abs => to = At::Matrix,
-                    Op::Sqrt | Op::Ln => self.metric = true,
+                    Op::Sqrt | Op::Ln => {
+                        let mut own = *op == Op::Ln;
+                        visit(x, &mut |x| own |= matches!(x, Node::Sym(g, _) if g == "g"));
+                        self.metric |= own;
+                    }
                     Op::Grad | Op::Lap => to = At::Derived,
                 }
                 let metric = |x: &Node| matches!(x, Node::Sym(g, s) if g == "g" && s.is_empty());
@@ -426,6 +457,9 @@ struct Above {
     more: Vec<Vec<Node>>,
     /// 境界の無い範囲
     closed: Vec<String>,
+    /// α∈Ω^p(M) で決めた次数（数か、次数の文字）
+    degrees: BTreeMap<String, String>,
+    notes: Vec<String>,
     used: Vec<String>,
 }
 
@@ -463,6 +497,19 @@ impl Above {
     /// 読んだ行を、条件か名前の決め方として使う
     fn take(&mut self, v: Vec<Node>) -> Option<()> {
         let [l, r] = &v[..] else { return None };
+        // r^2=x_kx_k は、r=√(x_kx_k)
+        if let (Node::Term(_), Node::Pow(..)) = (l, r) {
+            if square_of_place(l) {
+                return self.take(vec![r.clone(), l.clone()]);
+            }
+        }
+        if let (Node::Pow(x, e), Node::Term(_)) = (l, r) {
+            if let (Node::Sym(n, s), Node::Num(2, 1)) = (&**x, &**e) {
+                if n == "r" && s.is_empty() && square_of_place(r) {
+                    return self.take(vec![(**x).clone(), Node::Pre(Op::Sqrt, Box::new(r.clone()))]);
+                }
+            }
+        }
         // 番号の入れ替え S_{ij}=S_{ji}
         if let (Some((a, n, s)), Some((b, m, t))) = (single(l), single(r)) {
             if n == m && s.len() == t.len() && s.len() > 1 && !determined(n, s.len()) {
@@ -497,7 +544,12 @@ impl Above {
                 return None;
             }
         }
-        // 名前を決める行
+        // 名前を決める行。右辺が名前だけの ∇_μF^{μν}=J^ν も
+        if let (Node::Pre(..), Node::Sym(n, s)) = (l, r) {
+            if !s.is_empty() && !determined(n, s.len()) && !names_of(std::slice::from_ref(l)).iter().any(|x| x.0 == *n) && !self.given.keys().any(|k| k.0 == *n) {
+                return self.take(vec![r.clone(), l.clone()]);
+            }
+        }
         if let Node::Sym(n, s) = l {
             let plain = s.iter().enumerate().all(|(k, x)| !x.name.starts_with('#') && !s[..k].iter().any(|y| y.name == x.name));
             let inside = names_of(std::slice::from_ref(r));
@@ -510,6 +562,24 @@ impl Above {
         self.more.push(v);
         Some(())
     }
+}
+
+/// 座標の 2 乗の和 $x_kx_k$ か
+fn square_of_place(n: &Node) -> bool {
+    matches!(n, Node::Term(v) if matches!(&v[..], [(_, Node::Sym(a, s)), (Link::Near | Link::Dot, Node::Sym(b, t))] if a == "x" && b == "x" && s.len() == 1 && t.len() == 1 && s[0].name == t[0].name))
+}
+
+/// 次数を書いた行 $\alpha,\beta\in\Omega^p(M)$ の、名前と次数
+fn declared(line: &str) -> Option<(Vec<String>, String)> {
+    let (l, r) = line.split_once('∈')?;
+    let r = r.trim();
+    let r = r.strip_prefix("{Omega}").or_else(|| r.strip_prefix("{Lambda}"))?.trim_start().strip_prefix('^')?;
+    let degree = match r.strip_prefix('(') {
+        Some(t) => t.split_once(')')?.0.trim().to_string(),
+        None => r.chars().next()?.to_string(),
+    };
+    let names = l.split(',').map(|n| n.trim().trim_matches(['{', '}']).to_string()).collect();
+    Some((names, degree))
 }
 
 /// 直交行列の条件 $R_{ik}R_{jk}=\delta_{ij}$・$R^\top R=I$ の R
@@ -553,6 +623,23 @@ fn unit(l: &Node, r: &Node) -> Option<(String, bool)> {
     }
 }
 
+/// 番号の式 $\partial_kg=gg^{ij}\partial_kg_{ij}$ の、番号の無い g は行列式
+fn determinants(sides: &mut [Node]) {
+    let bare = |n: &Node| matches!(n, Node::Sym(g, s) if g == "g" && s.is_empty());
+    let (mut sloped, mut indexed) = (false, false);
+    sides.iter().for_each(|n| visit(n, &mut |x| {
+        sloped |= matches!(x, Node::Pre(Op::Partial(s), y) if !s.name.starts_with('#') && bare(y));
+        indexed |= matches!(x, Node::Sym(n, s) if matches!((n.as_str(), s.len()), ("g", 2) | ("Gamma", 3)));
+    }));
+    if sloped && indexed {
+        sides.iter_mut().for_each(|n| change(n, &mut |x| {
+            if bare(x) {
+                *x = Node::Pre(Op::Det, Box::new(x.clone()));
+            }
+        }));
+    }
+}
+
 /// 数字だけの番号で区別する名前 $I_1$・$\lambda_2$ を、1 つずつの数の名前に
 fn flattened(rows: &mut [Vec<Node>]) {
     let mut lettered: BTreeSet<String> = BTreeSet::new();
@@ -584,7 +671,17 @@ fn ours(u: &Uses, sides: &[Node], above: &Above) -> bool {
     let product = u.plain && (ranked || sides.iter().any(tensor_product));
     let matrices = u.names.values().any(|x| x.matrix) && !above.given.is_empty() && above.given.values().all(|g| !matches!(*g.by, Node::Num(..)));
     let bent = !above.turns.is_empty();
-    u.geometry || u.metric || ranked || pulled || product || matrices || bent || u.delta || !above.given.is_empty() && u.names.keys().any(|k| k.contains('_')) && u.names.values().all(|x| x.slots.is_empty())
+    // 上下に 1 度ずつ出るギリシャ文字の番号 p_μp^μ
+    let mut paired = false;
+    sides.iter().for_each(|n| visit(n, &mut |x| {
+        if let Node::Term(v) = x {
+            let slots: Vec<&Slot> = v.iter().filter_map(|x| if let Node::Sym(_, s) = &x.1 { Some(s) } else { None }).flatten().filter(|s| greek(&s.name)).collect();
+            paired |= slots.iter().any(|a| a.up && slots.iter().any(|b| !b.up && a.name == b.name));
+        }
+    }));
+    // ∂_i∂_i(1/r)=0
+    let far = u.derivative && u.names.contains_key("r") && above.given.get(&("r".to_string(), 0)).is_some_and(|g| matches!(&*g.by, Node::Pre(Op::Sqrt, x) if square_of_place(x)));
+    u.geometry || u.metric || ranked || pulled || product || matrices || bent || far || paired || u.delta || !above.given.is_empty() && u.names.keys().any(|k| k.contains('_')) && u.names.values().all(|x| x.slots.is_empty())
 }
 
 fn tensor_product(n: &Node) -> bool {
@@ -623,6 +720,8 @@ struct Case {
     set: Setting,
     /// 次数の決まらない形式の数と、決まっているものの次数
     forms: Vec<Option<usize>>,
+    /// 次数の等しい形式の組
+    ties: Vec<(usize, usize)>,
     dims: Vec<usize>,
     more: Vec<Vec<Node>>,
     /// 一緒に成り立つはずの、ほかの成分の等式
@@ -668,7 +767,7 @@ fn roles(u: &Uses, above: &Above, mode: Mode, forms: &mut Vec<Option<usize>>) ->
             Role::Tensor(vec![false, false])
         } else if mode != Mode::Plain && (x.field && !scalar_letter(name) || field_letter(name)) {
             Role::Tensor(vec![true])
-        } else if x.form && !scalar_letter(name) {
+        } else if (x.form || x.moved && ranks.is_empty() && mode == Mode::Curved && !matches!(name.as_str(), "phi" | "psi" | "chi" | "varphi")) && !scalar_letter(name) {
             // 行列の成分 A.11, A.12, … は、同じ次数
             let same = name.split_once('.').and_then(|(b, _)| roles.iter().find(|(n, _): &(&String, &Role)| n.split_once('.').is_some_and(|x| x.0 == b)).map(|r| r.1.clone()));
             same.unwrap_or_else(|| {
@@ -755,6 +854,15 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
                     let declares = line.contains("{Omega}") || line.contains("{frak_X}") || line.contains("{Lambda}");
                     // 行列 A=⟦…⟧ の成分は a_{ij} とも書く
                     let entries = |h: &String| line.contains(['⟦', '[']) && need.contains(&h.to_ascii_lowercase());
+                    if let (true, Some((names, degree))) = (declares, declared(line)) {
+                        if names.iter().any(|n| need.contains(n)) {
+                            taken.insert(*k);
+                            names.into_iter().for_each(|n| {
+                                ab.degrees.insert(n, degree.clone());
+                            });
+                            continue;
+                        }
+                    }
                     if !declares && heads(line).iter().any(|h| need.contains(h) || entries(h)) {
                         return None;
                     }
@@ -776,6 +884,7 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
         }));
     }
     flattened(&mut rows);
+    determinants(&mut rows[0]);
     let arrows: BTreeSet<String> = std::iter::once(&row).chain(above).flat_map(|r| r.split("{vec_").skip(1).filter_map(|t| t.split_once('}')).map(|t| t.0.to_string())).collect();
     let mut own = rows.remove(0);
     for v in rows {
@@ -837,6 +946,17 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
         }
         ab.given = given;
     }
+    // 座標 x_i と並ぶ r は、原点からの距離
+    let names: BTreeSet<(String, usize)> = own.iter().chain(ab.given.values().map(|g| &*g.by)).flat_map(|n| names_of(std::slice::from_ref(n))).collect();
+    let has = |n: &str, r: usize| names.contains(&(n.to_string(), r));
+    let far = ("r".to_string(), 0);
+    let mut slopes = false;
+    own.iter().for_each(|n| visit(n, &mut |x| slopes |= matches!(x, Node::Pre(Op::Partial(s), _) if !s.name.starts_with('#'))));
+    if has("r", 0) && (has("x", 1) || slopes && names.iter().all(|x| x.0 == "r" && x.1 == 0)) && !ab.given.contains_key(&far) && !decided("r") && !need.contains("g") {
+        let x = || Node::Sym("x".into(), vec![Slot { name: "ϱ".into(), up: false }]);
+        ab.given.insert(far, Given { slots: Vec::new(), by: Rc::new(Node::Pre(Op::Sqrt, Box::new(Node::Term(vec![(Link::Near, x()), (Link::Near, x())])))) });
+        ab.notes.push("r は、原点からの距離 √(x_kx_k) としました".into());
+    }
     let mut u = Uses::default();
     own.iter().chain(more_sides.iter().flatten()).for_each(|n| u.walk(n, At::Any));
     // F=dA の左辺も形式
@@ -856,7 +976,14 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
     ab.laws.values().for_each(|l| u.walk(&l.1, At::Any));
     ab.more.iter().flatten().for_each(|n| u.walk(n, At::Any));
     if own.iter().all(|n| matches!(n, Node::Num(0, _))) && !ab.closed.is_empty() {
-        return Some((Case { sides: own, set: Setting { roles: BTreeMap::new(), ups: BTreeMap::new(), given: BTreeMap::new(), signs: BTreeMap::new(), turns: Vec::new(), laws: BTreeMap::new(), units: Vec::new(), mode: Mode::Plain, steady: Vec::new(), chart: None }, forms: Vec::new(), dims: vec![1], more: Vec::new(), rest: Vec::new(), metric: false, hint: Default::default() }, ab));
+        return Some((Case { sides: own, set: Setting { roles: BTreeMap::new(), ups: BTreeMap::new(), given: BTreeMap::new(), signs: BTreeMap::new(), turns: Vec::new(), laws: BTreeMap::new(), units: Vec::new(), mode: Mode::Plain, steady: Vec::new(), letters: BTreeMap::new(), chart: None }, forms: Vec::new(), ties: Vec::new(), dims: vec![1], more: Vec::new(), rest: Vec::new(), metric: false, hint: Default::default() }, ab));
+    }
+    // 次数を書いた名前は形式
+    for (n, d) in &ab.degrees {
+        if let Some(x) = u.names.get_mut(n).filter(|_| d != "0") {
+            x.form = true;
+            u.geometry = true;
+        }
     }
     (ours(&u, &own, &ab) || !arrows.is_empty() && u.names.values().any(|x| !x.slots.is_empty())).then_some(())?;
     // 上の行の条件 P^⊤P=I・|n|²=1 で分かる、行列とベクトル
@@ -971,7 +1098,7 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
     }
     // 座標・スライダー・ほかの行で決めた名前の入る行は、値が決まっている
     let plain_coordinate = |n: &str| matches!(n, "y" | "z" | "t" | "r" | "theta");
-    if u.names.iter().any(|(n, x)| decided(n) && !(x.slots.is_empty() && !x.form && !x.field && !x.map && !x.vector && !x.matrix) || plain_coordinate(n) && x.slots.is_empty() && !ab.given.contains_key(&(n.clone(), 0)) && !(n == "theta" && x.form && !own.iter().any(|o| names_of(std::slice::from_ref(o)).iter().any(|x| x.0 == "theta"))) || n.starts_with("theta.") && !ab.given.keys().any(|k| k.0.starts_with("theta.")) || n == "x" && (x.bare || x.slots.keys().any(|k| *k != 1))) {
+    if u.names.iter().any(|(n, x)| decided(n) && !(x.slots.is_empty() && !x.form && !x.field && !x.map && !x.vector && !x.matrix) || plain_coordinate(n) && x.slots.is_empty() && !ab.given.contains_key(&(n.clone(), 0)) && !(n == "theta" && ab.degrees.contains_key(n)) && !(n == "theta" && x.form && !own.iter().any(|o| names_of(std::slice::from_ref(o)).iter().any(|x| x.0 == "theta"))) || n.starts_with("theta.") && !ab.given.keys().any(|k| k.0.starts_with("theta.")) || n == "x" && (x.bare || x.slots.keys().any(|k| *k != 1))) {
         return None;
     }
     // 番号の文字が、値の決まった名前
@@ -1001,11 +1128,18 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
             if let Node::Sym(_, s) = x {
                 ok &= s.iter().all(|x| greek(x.name.trim_end_matches('\'')) || x.name.starts_with('#'));
             }
+            if let Node::Pre(Op::Partial(s), _) = x {
+                ok &= greek(s.name.trim_end_matches('\'')) || s.name.starts_with('#');
+            }
         }));
         ok && u.names.values().any(|x| !x.slots.is_empty())
     };
     let metric = u.metric && !(ab.given.get(&("R".into(), 2)).is_some_and(|g| !names_of(std::slice::from_ref(&*g.by)).iter().any(|x| x.0 == "g")) || ab.turns.iter().any(|t| t == "R"));
-    let mode = if metric || u.geometry || u.upper && !all_greek && !u.partial_up {
+    // δ だけの式は、n を次元とみる。ギリシャ文字の番号は、3 次元とは限らない
+    let mut spacetime = u.names.is_empty();
+    own.iter().for_each(|n| visit(n, &mut |x| spacetime &= !matches!(x, Node::Delta(a, b) if !greek(&a.name) || !greek(&b.name))));
+    let traces = u.delta && (spacetime || u.names.len() == 1 && u.names.get("n").is_some_and(|x| x.slots.is_empty()));
+    let mode = if metric || traces || u.geometry || u.upper && !all_greek && !u.partial_up {
         Mode::Curved
     } else if u.partial_up || u.upper || all_greek && u.derivative {
         Mode::Flat(false)
@@ -1023,12 +1157,37 @@ fn case(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<(Ca
     };
     let mut forms = Vec::new();
     let (roles, ups) = roles(&u, &ab, mode, &mut forms)?;
-    let set = Setting { roles, ups, given: ab.given.clone(), signs: ab.signs.clone(), turns: ab.turns.clone(), laws: ab.laws.clone(), units: ab.units.clone(), mode, steady: Vec::new(), chart: None };
+    // 書いた次数。同じ文字の次数は同じ
+    let mut letters: BTreeMap<String, usize> = BTreeMap::new();
+    let mut ties = Vec::new();
+    for (n, d) in &ab.degrees {
+        let Some(Role::Form(k)) = roles.get(n) else { continue };
+        match d.parse::<usize>() {
+            Ok(d) if forms[*k].is_none_or(|x| x == d) => {
+                forms[*k] = Some(d);
+                ab.notes.push(format!("{} は {d} 次の形式です", screen(n)));
+            }
+            Ok(_) => return None,
+            Err(_) if d.len() == 1 && d != "n" && d != "m" => match letters.get(d) {
+                Some(first) => ties.push((*first, *k)),
+                None => {
+                    letters.insert(d.clone(), *k);
+                }
+            },
+            Err(_) => return None,
+        }
+    }
+    let highest = forms.iter().flatten().copied().max().unwrap_or(0);
+    let dims: Vec<usize> = dims.into_iter().filter(|n| *n >= highest).collect();
+    if dims.is_empty() {
+        return None;
+    }
+    let set = Setting { roles, ups, given: ab.given.clone(), signs: ab.signs.clone(), turns: ab.turns.clone(), laws: ab.laws.clone(), units: ab.units.clone(), mode, steady: Vec::new(), letters, chart: None };
     let derived: BTreeSet<&String> = u.names.iter().filter(|x| x.1.derived).map(|x| x.0).collect();
     let mut set = set;
     // 定数と読んでもよい名前（微分の直後にあるものは関数）
     set.steady = u.names.keys().filter(|n| steady_letter(n) && !derived.contains(n)).cloned().collect();
-    Some((Case { sides: own, set, forms, dims, more: std::mem::take(&mut ab.more), rest: more_sides, metric: u.metric, hint: Default::default() }, ab))
+    Some((Case { sides: own, set, forms, ties, dims, more: std::mem::take(&mut ab.more), rest: more_sides, metric: u.metric || traces, hint: Default::default() }, ab))
 }
 
 /// 1 つの次元・次数での答え
@@ -1198,6 +1357,9 @@ fn found(case: &Case, set: &Setting, n: usize) -> R<(Found, bool)> {
     for pick in eval::all(n + 1, open) {
         let mut pick = pick.into_iter();
         let degrees: Vec<usize> = case.forms.iter().map(|f| f.unwrap_or_else(|| pick.next().unwrap_or(0))).collect();
+        if case.ties.iter().any(|(a, b)| degrees[*a] != degrees[*b]) {
+            continue;
+        }
         // 次数の和が次元を超える外積は 0
         if open > 1 && degrees.iter().sum::<usize>() > n {
             continue;
@@ -1296,6 +1458,12 @@ fn opened(n: &Node, set: &Setting) -> BTreeSet<String> {
 
 /// 等しくないとき、「どれでも成り立つ」という主張と読む行か（場への条件・名前を決める式なら違う）
 fn claimed(case: &Case, used: bool) -> bool {
+    // 座標・δ・ε だけでできた、微分か距離 r のある式（x_i だけの行は、数列・データの行）
+    let mut placed = case.set.given.contains_key(&("r".to_string(), 0));
+    case.sides.iter().for_each(|n| visit(n, &mut |x| placed |= matches!(x, Node::Pre(Op::Partial(_), _))));
+    if placed && case.sides.iter().flat_map(|n| opened(n, &case.set)).all(|n| matches!(n.as_str(), "x" | "varepsilon" | "epsilon")) && !case.set.ups.keys().any(|k| matches!(k.0.as_str(), "varepsilon" | "epsilon")) {
+        return true;
+    }
     if used {
         let (l, r) = (&case.sides[0], &case.sides[case.sides.len() - 1]);
         let (a, b) = (opened(l, &case.set), opened(r, &case.set));
@@ -1317,6 +1485,10 @@ fn claimed(case: &Case, used: bool) -> bool {
     let base = |k: usize| -> BTreeSet<(String, usize)> { free[k].iter().filter(|x| !fixed(x)).map(&real).collect() };
     let strong = |k: usize| -> BTreeSet<&String> { free[k].iter().filter(|x| fixed(x) && x.0 != "g").map(|x| &x.0).collect() };
     let zero = |k: usize| free[k].is_empty();
+    // g_{ij}g^{ij}=3・δ^i_i=4
+    if free.iter().flatten().all(|x| x.0 == "g" && x.1 == 2) && case.sides.iter().any(|n| matches!(n, Node::Num(k, 1) if *k != 0)) {
+        return true;
+    }
     let (a, b) = (0, case.sides.len() - 1);
     let constant = |x: &(String, usize)| matches!(x.0.as_str(), "varepsilon" | "epsilon") && x.1 > 2;
     if free.iter().flatten().all(constant) {
@@ -1398,7 +1570,7 @@ fn settled(case: &Case, set: &Setting, n: usize) -> Option<Found> {
         let mut order = 1;
         let (r, rooted) = loop {
             let mut m = Machine::new(set, n, order, Vec::new(), 0x1f3a + 7919 * seed);
-            let r = gaps(&mut m, &case.sides, true);
+            let r = gaps(&mut m, &case.sides, set.mode != Mode::Plain);
             match r {
                 Err(e) if e == jet::DEEPER && order < DEEPEST => order += 1,
                 r => break (r, m.rooted.get()),
@@ -1470,7 +1642,9 @@ fn on_chart(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option
             let metric: BTreeSet<String> = of.square.iter().chain(of.cells.iter().map(|c| &c.2)).flat_map(|n| names_of(std::slice::from_ref(&**n))).map(|x| x.0).collect();
             let free = |n: &Node| -> BTreeSet<String> { names_of(std::slice::from_ref(n)).into_iter().map(|x| x.0.trim_end_matches('\'').to_string()).filter(|n| !metric.contains(n) && (of.free.contains_key(n) || case.set.ups.keys().any(|k| k.0 == *n) || case.set.roles.contains_key(n))).collect() };
             if free(&case.sides[0]) != free(&case.sides[case.sides.len() - 1]) {
-                return told(CONDITION.into());
+                // 計量が決まっていれば、足りないのは V の行（derivatives/covariant.rs がそう言う）
+                let open = metric.iter().any(|n| of.free.contains_key(n));
+                return if open { told(CONDITION.into()) } else { None };
             }
             told(format!("成り立たない（偽）。{}{at}両辺が違います", if names.is_empty() { String::new() } else { format!("一般の {listed} では、") }))
         }
@@ -1482,6 +1656,19 @@ fn on_chart(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option
 pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Option<Told> {
     if above.iter().any(|l| metric_line(l)) {
         return on_chart(row, above, decided);
+    }
+    // r=√(x_kx_k)・r^2=x_kx_k は、距離 r を決める行
+    if row.len() < 40 && row.contains('r') && row.contains("x_(") && !decided("r") {
+        if let [l, r] = &read::sides(row, &mut 0)?[..] {
+            let by = |l: &Node, r: &Node| {
+                let mut ab = Above::default();
+                ab.take(vec![l.clone(), r.clone()]);
+                ab.given.get(&("r".to_string(), 0)).is_some_and(|g| matches!(&*g.by, Node::Pre(Op::Sqrt, x) if square_of_place(x)))
+            };
+            if by(l, r) || by(r, l) {
+                return Some(Told { kind: CONDITION.into(), notes: Vec::new(), names: Vec::new() });
+            }
+        }
     }
     let (case, ab) = case(row, above, decided)?;
     // 曲率と並べて書いた K は、2 次元のガウス曲率（成り立つときだけ言う）
@@ -1504,9 +1691,22 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
     let mut out: Vec<(usize, Found)> = Vec::new();
     let mut whole = true;
     let large = std::cell::Cell::new(false);
+    let rooted = case.set.mode == Mode::Plain && case.sides.iter().chain(ab.given.values().map(|g| &*g.by)).any(|n| {
+        let mut hit = false;
+        visit(n, &mut |x| hit |= matches!(x, Node::Pre(Op::Sqrt | Op::Abs, _)) || matches!(x, Node::Pow(_, e) if eval::halves(e).is_some()));
+        hit
+    });
+    if rooted && !(case.more.is_empty() && case.rest.is_empty()) {
+        return None;
+    }
     let run = |set: &Setting, whole: &mut bool| -> Vec<(usize, Found)> {
         let mut out = Vec::new();
         for n in &case.dims {
+            // 平方根の入る式は、根の中が平方数になる値で
+            if rooted {
+                out.extend(settled(&case, set, *n).map(|f| (*n, f)));
+                continue;
+            }
             match found(&case, set, *n) {
                 Ok((f, w)) => {
                     *whole &= w;
@@ -1523,7 +1723,7 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
     };
     out.extend(run(&set, &mut whole));
     (!out.is_empty() && !large.get()).then_some(())?;
-    let mut notes = Vec::new();
+    let mut notes = ab.notes.clone();
     let same = |v: &[(usize, Found)]| v.iter().all(|x| x.1 == Found::Same);
     if !same(&out) && !steady.is_empty() {
         let first = case.hint.take();
@@ -1548,7 +1748,7 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
     let bad: Vec<usize> = out.iter().filter(|x| x.1 != Found::Same).map(|x| x.0).collect();
     let free: Vec<String> = {
         let own = names_of(&case.sides);
-        let mut v: Vec<String> = own.iter().filter(|x| !(determined(&x.0, x.1) && !case.set.roles.contains_key(&x.0) && (case.set.mode == Mode::Curved || !matches!(x.0.as_str(), "R" | "G" | "g"))) && !(x.0 == "n" && case.set.mode != Mode::Plain) && !(x.0 == "I" && case.set.mode == Mode::Plain && x.1 == 0)).map(|x| screen(&x.0)).collect();
+        let mut v: Vec<String> = own.iter().filter(|x| !(determined(&x.0, x.1) && !case.set.roles.contains_key(&x.0) && (case.set.mode == Mode::Curved || !matches!(x.0.as_str(), "R" | "G" | "g"))) && !(x.0 == "r" && rooted) && !(x.0 == "n" && case.set.mode != Mode::Plain) && !(x.0 == "I" && case.set.mode == Mode::Plain && x.1 == 0)).map(|x| screen(&x.0)).collect();
         v.dedup();
         v
     };
@@ -1567,6 +1767,19 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
     let told = |kind: String| Some(Told { kind, notes: notes.clone(), names: ab.used.iter().chain(&sliders).cloned().collect() });
     if bad.is_empty() {
         let every = if what.is_empty() { String::new() } else { format!("{under}どの {what} でも等しい") };
+        // δ と ε だけの行は、どの番号について足したかを言う
+        let twice = if case.set.mode == Mode::Plain && free.is_empty() { repeated(&case.sides) } else { Vec::new() };
+        let count = if case.set.mode == Mode::Plain && free.is_empty() {
+            case.sides.iter().filter_map(|n| letters(n, false).ok()).map(|c| c.free.iter().filter(|x| !x.0.starts_with('#')).count() as u32).max().unwrap_or(0)
+        } else {
+            0
+        };
+        let every = match (count, twice.is_empty()) {
+            (0, true) => every,
+            (0, false) => format!("2 回出る番号 {} について足しました", twice.join("・")),
+            (k, true) => format!("{} 個の成分がすべて同じ", good.iter().map(|n| n.pow(k)).max().unwrap_or(1)),
+            (k, false) => format!("{} 個の成分がすべて同じ（2 回出る番号 {} について足しました）", good.iter().map(|n| n.pow(k)).max().unwrap_or(1), twice.join("・")),
+        };
         return told(format!("成り立つ（真）。{every}（{} 次元。成分とその微分を独立な値として、両辺を計算しました）", list(&good)));
     }
     // 上の行で決めた曲率と、計量の微分を一緒に使う式は、同じ計量になるかを調べていない
@@ -1626,7 +1839,9 @@ pub fn judge(row: &str, above: &[&str], decided: &dyn Fn(&str) -> bool) -> Optio
         return told(format!("次元によります。{} 次元では成り立ち、{} 次元では成り立ちません", list(&good), list(&bad)));
     }
     let place = out.iter().find_map(|x| if let Found::Apart(p) = &x.1 { Some(p.clone()) } else { None }).unwrap_or_default();
-    let higher = if good.is_empty() { String::new() } else { format!("{} 次元で、", list(&bad)) };
+    let higher = if good.is_empty() && case.set.mode == Mode::Plain && free.is_empty() && !rooted {
+        format!("{} 次元では、", list(&bad))
+    } else if good.is_empty() { String::new() } else { format!("{} 次元で、", list(&bad)) };
     let hint = case.hint.borrow().clone();
     let such = hint.and_then(|(n, degrees, order)| example::example(&case, &set, n, degrees, order)).map_or(String::new(), |e| format!("（{e}）"));
     told(format!("成り立たない（偽）。{under}{higher}{}{place}両辺が違います{such}", if what.is_empty() { String::new() } else { format!("一般の {what} では、") }))

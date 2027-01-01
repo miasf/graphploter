@@ -9,7 +9,11 @@ const MIXED = new RegExp(String.raw`(${HEAD})\s*_\s*\{\s*(?:\\left)?\[\s*(${LETT
 const letters = (s: string) => [...s.matchAll(new RegExp(LETTER, 'g'))].map((m) => m[0].trim())
 const joined = (v: readonly string[]) => v.map((x) => (x.startsWith('\\') ? `${x} ` : x)).join('').trim()
 
+/** 質量 × 4 元速度 mu_\mu（字のまま続けると、命令の無い mu は μ と読まれる） */
+const MASS = /(?<![A-Za-z\\])mu(?=\s*(?:_|\^)\s*\{?\s*\\(?:alpha|beta|mu|nu|lambda|rho|sigma)(?![A-Za-z]))/g
+
 export function gatherBrackets(latex: string): string {
+  latex = latex.replace(MASS, 'm\\,u')
   if (!/_\s*\{\s*(?:\\left)?\[/.test(latex) || !latex.includes(']')) return latex
   return latex.replace(MIXED, (_all, op: string, first: string, between: string, name: string, raised: string, last: string, rest: string) => {
     // 間の記号の番号は動かさない

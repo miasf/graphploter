@@ -80,6 +80,8 @@ pub(super) struct Setting {
     pub mode: Mode,
     /// 位置によらない定数と読む名前
     pub steady: Vec<String>,
+    /// 次数の文字 p と、その次数の形式
+    pub letters: BTreeMap<String, usize>,
     /// 座標と計量の決まった一覧
     pub chart: Option<super::chart::Chart>,
 }
@@ -236,7 +238,7 @@ pub(super) fn letters(n: &Node, strict: bool) -> R<Counted> {
 }
 
 /// 指数 p/2（p は奇数）の p
-fn halves(e: &Node) -> Option<i64> {
+pub(super) fn halves(e: &Node) -> Option<i64> {
     match e {
         Node::Num(p, 2) if p % 2 != 0 => Some(*p),
         Node::Term(v) => match &v[..] {
@@ -966,6 +968,7 @@ impl<'a> Machine<'a> {
         let nth = |k: usize| self.degrees.get(k).map(|d| *d as i64).ok_or_else(|| "次数の文字".to_string());
         Ok(match n {
             Node::Num(a, 1) => *a,
+           Node::Sym(l, s) if s.is_empty() && self.set.letters.contains_key(l) => nth(self.set.letters[l])?,
             Node::Sym(l, s) if s.is_empty() => match l.as_str() {
                 "n" | "m" => self.n as i64,
                 "p" | "k" => nth(0)?,
@@ -994,7 +997,7 @@ impl<'a> Machine<'a> {
             }
         }
         // x^{3/2}・x^{-1/2}
-        if let (Some(p), true) = (halves(e), self.set.chart.is_some()) {
+        if let (Some(p), true) = (halves(e), self.set.chart.is_some() || self.set.mode == Mode::Plain) {
             let v = self.val(a, env, pt)?;
             if !v.up.is_empty() {
                 return no("累乗");
@@ -1435,7 +1438,12 @@ impl<'a> Machine<'a> {
             }
             Op::Tr | Op::Det | Op::Abs => {
                 let v = self.val(x, env, pt)?;
-                if *op == Op::Abs && v.up.is_empty() && self.set.chart.is_some() {
+                if *op == Op::Abs && v.up.len() == 1 && self.set.mode == Mode::Plain {
+                    let j = self.paired(&v, &v, pt)?;
+                    let j = self.square_root(&j)?;
+                    return Ok(self.scalar(j));
+                }
+                if *op == Op::Abs && v.up.is_empty() && (self.set.chart.is_some() || self.set.mode == Mode::Plain) {
                     let j = self.size(&v.c[0]);
                     return Ok(self.scalar(j));
                 }
@@ -1454,7 +1462,7 @@ impl<'a> Machine<'a> {
             }
             Op::Sqrt => {
                 let v = self.val(x, env, pt)?;
-                if !v.up.is_empty() || self.set.chart.is_none() {
+                if !v.up.is_empty() || self.set.chart.is_none() && self.set.mode != Mode::Plain {
                     return no("平方根");
                 }
                 let j = self.square_root(&v.c[0])?;
