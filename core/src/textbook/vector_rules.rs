@@ -79,7 +79,10 @@ fn points(p: &str) -> bool {
 fn scalar(n: &str) -> bool {
     let (head, sub) = n.split_once('_').unwrap_or((n, ""));
     let head = head.trim_end_matches(|c: char| c.is_ascii_digit());
-    let named = head.len() == 1 && head.starts_with(|c: char| c.is_ascii_alphabetic()) || crate::parser::is_greek_letter(head);
+    if matches!(head, "e" | "i") {
+        return false;
+    }
+    let named = head.len() == 1 && head.starts_with(|c: char| c.is_ascii_alphabetic()) || crate::parser::is_greek_letter(head) || head == "ell";
     named && !matches!(n, "e" | "i" | "O") && sub.len() <= 2 && sub.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
@@ -243,6 +246,8 @@ impl Field {
         use Value::{Number, Vector};
         Some(match e {
             Expr::Num(v) => Number(Frac::of(Poly::num(rat_of_literal(*v)?))),
+            // 円周率は、正の数の文字（等式は π のままで比べ、反例では値を入れる）
+            Expr::Const(Constant::Pi) => Number(var("π")),
             Expr::Var(n) => match arrow(n) {
                 Some(p) if points(p) => Vector(Field::plus(&self.letter(&format!("vec_{}", &p[1..])), &self.letter(&format!("vec_{}", &p[..1])), &num(-1))?),
                 Some(_) => Vector(self.letter(n)),
@@ -313,6 +318,8 @@ impl Field {
                 },
                 _ => return None,
             },
+            // 大文字だけの |A| は、行列式・集合の要素の数・群の位数
+            Expr::Call(Func::Abs, a) if matches!(a.as_slice(), [Expr::Var(n)] if n.starts_with(|c: char| c.is_ascii_uppercase())) => return None,
             Expr::Call(Func::Abs, a) if a.len() == 1 => match self.value(&a[0])? {
                 Vector(v) => Number(self.root(Field::dot(&v, &v)?)?),
                 Number(f) if self.nonnegative(&f) => Number(f),
@@ -477,11 +484,11 @@ fn every<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<&'a Expr> {
 
 /// 行を読む。読めない文字・演算があれば None
 fn row(text: &str, sheet: &Sheet) -> Option<Formula> {
+    let text = numbered_arrows(text);
+    let text = text.as_str();
     if text.contains(['⦃', '⟦', '[', '∈', '∉', '∣', '…', '\'', 'ʹ', '∪', '∩', '∀', '∃']) || called(text) {
         return None;
     }
-    let text = numbered_arrows(text);
-    let text = text.as_str();
     // 垂直 $\vec a\perp\vec b$ は内積 0、平行 $\vec a\parallel\vec b$ は外積 0
     let parts: Vec<String> = crate::views::set_of_sets::split(text, |c| "⇒⇔∧".contains(c)).iter().map(|p| match p.split_once('⟂').map(|x| (x, '*')).or_else(|| p.split_once('∥').map(|x| (x, '×'))) {
         Some(((a, b), by)) if text.contains("vec_") => format!("(({}){by}({})=0)", a.trim(), b.trim()),
@@ -499,6 +506,15 @@ fn row(text: &str, sheet: &Sheet) -> Option<Formula> {
     f.collect_vars(&mut all);
     let free = |n: &String| (arrow(n).is_some() || scalar(n)) && !sheet.params.contains_key(n);
     (!all.is_empty() && all.iter().all(free)).then_some(f)
+}
+
+/// ベクトル $\vec a$ そのものと一緒にある `{vec_a}_(1)` は、その成分か
+pub(super) fn parts(t: &str, sheet: &Sheet) -> bool {
+    let lines = || sheet.lines.iter().map(String::as_str).chain([t]);
+    ('a'..='z').map(|c| format!("{{vec_{c}}}")).any(|v| {
+        let numbered = lines().any(|l| l.contains(&format!("{v}_")));
+        numbered && lines().any(|l| l.match_indices(&v).any(|(k, _)| !l[k + v.len()..].starts_with('_')))
+    })
 }
 
 /// 番号の付いたベクトル `{vec_e}_1`・`{vec_e}_(1)` を、1 つの名前 `{vec_e1}` に
@@ -582,10 +598,13 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     // x・y・z の入った行は、ベクトルの文か $y-y_1=m(x-x_1)$ のほかは、図形の式
+    // $x=r\cos\theta$ の行が上にあれば、$x^2+y^2=r^2$ の x はその値（ほかの文字の無い $x^2+y^2=1$ は図形のまま）
+    let moved: Vec<&str> = ["x", "y", "z"].into_iter().filter(|c| sheet.lines[..end].iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == *c && !["x", "y", "z"].iter().any(|d| crate::generic::uses(b, d))))).collect();
+    let others = mine.iter().any(|n| !matches!(n.as_str(), "x" | "y" | "z"));
     let plane = |f: &Formula| {
         let mut v = Vec::new();
         f.collect_vars(&mut v);
-        v.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z")) && !v.iter().any(|n| arrow(n).is_some() || n.len() == 2 && axis(n))
+        v.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") && !(others && moved.contains(&n.as_str()))) && !v.iter().any(|n| arrow(n).is_some() || n.len() == 2 && axis(n))
     };
     if plane(&own) && !matches!(own, Formula::Implies(..) | Formula::Iff(..)) {
         return None;
@@ -637,6 +656,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     let rows = given.len();
     cases.iter_mut().for_each(|c| c.given.splice(0..0, given.iter().cloned()).for_each(drop));
+    if super::foreign::foreign(t, &letters, sheet) || parts(t, sheet) {
+        return None;
+    }
     // 点 A の座標の行 A=(0,0) があれば、$\overrightarrow{AB}$ は今までの道で値になる
     let placed = |n: &str| sheet.lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(n) && l.split_once('=').is_some_and(|(_, r)| r.contains(',')));
     if letters.iter().any(|n| placed(n.trim_start_matches("vec_")) && n.trim_start_matches("vec_").starts_with(|c: char| c.is_ascii_uppercase())) || letters.iter().any(|n| n.starts_with("vec_") && n.len() == 5 && crate::expand::is_defined(&n[4..]) && n.ends_with(|c: char| c.is_ascii_uppercase())) {
@@ -655,7 +677,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let verdicts: Vec<Verdict> = cases.iter().map(|c| decided(c, &letters)).collect::<Option<Vec<_>>>()?;
     // $\vec e_1$ は、標準の基底と読む段が条件の行を書き直していることがある
     let basis = letters.iter().any(|n| n.starts_with("vec_e") && n.len() > 5);
-    if (unread || basis) && !verdicts.iter().all(|v| matches!(v, Verdict::Always)) {
+    // $a_1=5$ は、値を決める行かもしれないので、真のときだけ
+    let value = matches!(&own, Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(_), r] if { let mut v = Vec::new(); r.collect_vars(&mut v); v.is_empty() }));
+    if (unread || basis || value) && !verdicts.iter().all(|v| matches!(v, Verdict::Always)) {
         return None;
     }
     let count = match rows {
@@ -725,6 +749,7 @@ fn decided(case: &Case, letters: &[String]) -> Option<Verdict> {
     let mut positive: Vec<String> = case.given.iter().flat_map(|r| r.positive.clone()).collect();
     let sides = triangle(case);
     positive.extend(sides.iter().cloned());
+    positive.push("π".into());
     // 点の名前 A・B の入ったベクトルは差だけなので、点 1 つを始点にする
     let mut points: Vec<String> = all().iter().flat_map(|e| {
         let mut v = Vec::new();
@@ -760,6 +785,27 @@ fn decided(case: &Case, letters: &[String]) -> Option<Verdict> {
             put(a);
             put(b);
         });
+    }
+
+    // 三角関数の中の角が外にも出る $A+B+C=\pi$・$\theta=\frac\pi4$ は、[`super::angle_equations`]
+    for e in given.iter().chain(&goal).chain(&unequal).flat_map(|(a, b)| [a, b]) {
+        let inside = RefCell::new(Vec::new());
+        let _ = e.rewrite(&|x| {
+            if let Expr::Call(Func::Sin | Func::Cos | Func::Tan, v) = x {
+                v[0].collect_vars(&mut inside.borrow_mut());
+            }
+            None
+        });
+        let inside = inside.into_inner();
+        let loose = |e: &Expr| {
+            let bare = e.rewrite(&|x| matches!(x, Expr::Call(Func::Sin | Func::Cos | Func::Tan, _)).then_some(Expr::Num(0.0)));
+            let mut v = Vec::new();
+            bare.collect_vars(&mut v);
+            v
+        };
+        if !inside.is_empty() && given.iter().chain(&goal).chain(&unequal).flat_map(|(a, b)| [a, b]).any(|e| loose(e).iter().any(|n| inside.contains(n))) {
+            return None;
+        }
     }
 
     let gap = |(a, b): &Pair| -> Option<Value> {
@@ -939,7 +985,7 @@ fn example(field: &Field, setting: &Setting, goal: &Frac) -> Option<String> {
     names.extend(roots.iter().flat_map(|r| [r.square.0.letters(), r.square.1.letters()].concat()));
     names.sort();
     names.dedup();
-    names.retain(|n| !n.starts_with("#r"));
+    names.retain(|n| !n.starts_with("#r") && n != "π");
     // 内積の文字に条件があれば、グラム行列の成分のまま動かす
     let bound = equations.iter().any(|p| p.letters().iter().any(|n| n.starts_with("#g") || n.starts_with("#r") && roots.iter().any(|r| r.name == *n && r.square.letters().iter().any(|m| m.starts_with("#g")))));
     let pair = |n: &str| n.strip_prefix("#g").and_then(|g| g.split_once('|')).map(|(a, b)| (a.to_string(), b.to_string()));
@@ -1023,7 +1069,7 @@ fn example(field: &Field, setting: &Setting, goal: &Frac) -> Option<String> {
     let mut at: Vec<usize> = free.iter().enumerate().map(|(k, f)| k % size(f.1)).collect();
     let order: Vec<usize> = (0..free.len()).collect();
     for _ in 0..20_000 {
-        let mut known: BTreeMap<String, f64> = BTreeMap::new();
+        let mut known: BTreeMap<String, f64> = BTreeMap::from([("π".to_string(), std::f64::consts::PI)]);
         let mut plane: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
         for (k, (n, kind)) in free.iter().enumerate() {
             match kind {

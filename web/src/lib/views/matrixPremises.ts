@@ -11,7 +11,7 @@
 import { perText } from '../perText.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
-const GREEK = /\{?(?:alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega)\}?(?![a-z])/g
+const GREEK = /\{?(?:ell|alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega)\}?(?![a-z])/g
 const WORDS = /@(?:det|tr|rank|dim|norm)(?![a-z])|\{adj\}|(?<![A-Za-z])(?:abs|sqrt|sin|cos|tan|min|max)(?=[^a-z]|[a-z](?![a-z]))/g
 
 /** 「A は対称行列」・`{invertible} (A)`・A≻0 のように、行列の性質を言葉か記号で書いた行の文字 */
@@ -25,7 +25,7 @@ const lettersOf = perText((source): readonly string[] | null => {
   const said = worded(source)
   if (said !== null) return said
   const s = source.replace(/\^\(\s*T\s*\)/g, ' ')
-  if (source.includes('\n') || !/[=≠<>≤≥⟂∥⊂⊆]/.test(s) || /[@{](?!det|tr|rank|dim|norm|adj|vec_|alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega|Sigma|Lambda|Gamma|Delta|Phi|Psi|Theta|Omega)/.test(s.replace(/@fracpart\(0\)/g, '0'))) return null
+  if (source.includes('\n') || !/[=≠<>≤≥⟂∥⊂⊆]/.test(s) || /[@{](?!det|tr|rank|dim|norm|adj|vec_|ell|alpha|beta|gamma|delta|lambda|theta|phi|mu|nu|rho|sigma|tau|omega|Sigma|Lambda|Gamma|Delta|Phi|Psi|Theta|Omega)/.test(s.replace(/@fracpart\(0\)/g, '0'))) return null
   if (/[⦃⟦[;∈∉∣…'ʹ∀∃"|]/.test(s.replace(/⦃0⦄/g, '0'))) return null
   const out = new Set<string>()
   const keep = (re: RegExp, by: (m: string) => string) => (t: string) => t.replace(re, (m) => (out.add(by(m)), ' '))
@@ -95,8 +95,11 @@ export function conditionRowsFor(rows: readonly (string | null)[], at: number, v
   }
   const all = [...out.map((k) => rows[k]!), own]
   // 座標の式 x²+y²=1 は図の行なので、行列・ベクトルの文のときだけ
-  const coordinates = all.some((s) => (lettersOf(s) ?? []).some((n) => 'xyz'.includes(n)) && !s.includes('{vec_')) && !/[xyz]_\d/.test(own)
-  return out.length > 0 && out.length <= 8 && (matrices(all) || all.some(sized) || (!coordinates && (all.some(measured) || all.slice(0, -1).some(range) || /[a-z]_\d/.test(own) || (capital(own) && all.slice(0, -1).some(capital))))) ? out.sort((a, b) => a - b) : []
+  // x=r cos θ・y=r sin θ の行の下の x²+y²=r² は、x・y の値を決めた文（ほかの文字の無い x²+y²=1 は図形のまま）
+  const moved = all.slice(0, -1).map((s) => /^([xyz])=([^xyz]+)$/.exec(tight(s))?.[1]).filter((n) => n !== undefined)
+  const other = mine.some((n) => !'xyz'.includes(n))
+  const coordinates = all.some((s) => (lettersOf(s) ?? []).some((n) => 'xyz'.includes(n) && !(other && moved.includes(n))) && !s.includes('{vec_')) && !/[xyz]_\d/.test(own)
+  return out.length > 0 && out.length <= 8 && (matrices(all) || all.some(sized) || (!coordinates && (moved.length > 0 || all.some(measured) || all.slice(0, -1).some(range) || /[a-z]_\d/.test(own) || (capital(own) && all.slice(0, -1).some(capital))))) ? out.sort((a, b) => a - b) : []
 }
 
 /** ほかの行の条件になりうる、行列・ベクトルの行か */

@@ -245,6 +245,7 @@ pub(crate) mod letter_orders;
 pub(crate) mod graph_counts;
 pub(crate) mod number_names;
 pub(crate) mod dimension_rows;
+mod foreign;
 pub(crate) mod orthogonal_forms;
 pub(crate) mod matrix_rules;
 pub(crate) mod vector_heads;

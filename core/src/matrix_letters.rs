@@ -230,7 +230,7 @@ fn sized_vectors(line: &str) -> Vec<(String, String)> {
 }
 
 /// 宣言の文字だけの、対称・交代・直交を仮定する行 `A^(T)=A`・`A^(T)=-A`・`Q^(T)Q=I`・`QQ^(T)=I`
-fn assumes(line: &str, name: &str) -> bool {
+pub(crate) fn assumes(line: &str, name: &str) -> bool {
     let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
     let n = crate::generic::body::written(name);
     let turned = format!("{n}^(T)");
@@ -423,8 +423,8 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         if read(own).is_some() || !states(&s) || own.contains('∣') {
             continue;
         }
-        // 等式の条件 AB=BA・A²=A もある文（textbook/matrix_rules.rs）
-        let only = lines.iter().any(|l| l.trim() != own && !l.contains('∈') && !letters.iter().any(|x| assumes(l, &x.name)));
+        // 等式の条件 AB=BA・A²=A もある文（textbook/matrix_rules.rs）。開く定義の行 S=A+B は条件に数えない
+        let only = lines.iter().any(|l| l.trim() != own && !l.contains('∈') && !letters.iter().any(|x| assumes(l, &x.name)) && !crate::generic::left_name(l).is_some_and(|n| made.contains_key(&n)));
         if let Some((text, notes)) = only.then(|| crate::textbook::matrix_rules::under(&lines, own, params)).flatten() {
             crate::derivatives::ahead::note(&text, notes);
             *row = text;

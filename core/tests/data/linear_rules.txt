@@ -744,6 +744,7 @@ R( theta )= ⟦cos theta,- sin theta;sin theta,cos theta⟧ ; R( theta )^(-1)=R(
 @det ⟦1,a,a^(2);1,b,b^(2);1,c,c^(2)⟧ =(b-a)(c-a)(c-b)
 @det ⟦1,a,a^(2);1,b,b^(2);1,c,c^(2)⟧ =(a-b)(c-a)(c-b)
 f(x,y)=2x^(2)+4xy+5y^(2) ; @forall(x) @forall(y) f(x,y)>=0
+{vec_a} =(1,0) ; {vec_b} =(1,1) ; {vec_e}_1=(({vec_a})/(abs( {vec_a} ))) ; {vec_f} = {vec_b} -( {vec_b} * {vec_e}_1) {vec_e}_1 ; {vec_f} * {vec_e}_1=0
 A=(1,2) ; B=(4,6) ; abs( {vec_AB} )=5
 A=(1,2) ; B=(4,6) ; abs( {vec_AB} )=7
 A=(0,0) ; B=(4,0) ; C=(0,3) ; {vec_AB} * {vec_AC} =0
@@ -759,4 +760,87 @@ A {vec_v}_1= {lambda}_1 {vec_v}_1 ; A {vec_v}_2= {lambda}_2 {vec_v}_2 ; A( {vec_
 A {vec_v}_1= {lambda}_1 {vec_v}_1 ; A {vec_v}_2= {lambda}_2 {vec_v}_2 ; A( {vec_v}_1+ {vec_v}_2)= {lambda}_1 {vec_v}_1
 A^(T)=A ; A {vec_v}_1= {lambda}_1 {vec_v}_1 ; A {vec_v}_2= {lambda}_2 {vec_v}_2 ; {lambda}_1≠ {lambda}_2 ; {vec_v}_1* {vec_v}_2=0
 abs( {vec_e}_1)=1 ; abs( {vec_e}_2)=1 ; {vec_e}_1* {vec_e}_2=0 ; abs(3 {vec_e}_1+4 {vec_e}_2)=5
-{vec_e}_1=(({vec_a})/(abs( {vec_a} ))) ; {vec_f} = {vec_b} -( {vec_b} * {vec_e}_1) {vec_e}_1 ; {vec_f} * {vec_b} =0
+abs( {vec_e}_1)=1 ; abs( {vec_e}_2)=1 ; {vec_e}_1* {vec_e}_2=0 ; abs(3 {vec_e}_1+4 {vec_e}_2)=7
+{vec_e}_1=(({vec_a})/(abs( {vec_a} ))) ; {vec_f} = {vec_b} -( {vec_b} * {vec_e}_1) {vec_e}_1 ; {vec_f} * {vec_e}_1=0
+{vec_n}_1* {vec_n}_2= abs( {vec_n}_1) abs( {vec_n}_2) cos theta ; abs( {vec_n}_1)=1 ; abs( {vec_n}_2)=1 ; cos theta = {vec_n}_1* {vec_n}_2
+V=((4)/(3)) pi r^(3) ; S=4 pi r^(2) ; V=((rS)/(3))
+V=((4)/(3)) pi r^(3) ; S=4 pi r^(2) ; V=rS
+S= pi r^(2) ; {ell} =2 pi r ; S=((1)/(2))r {ell}
+S= pi r^(2) ; {ell} =2 pi r ; S=r {ell}
+x=((u-2v)/(sqrt(5))) ; y=((2u+v)/(sqrt(5))) ; 2x^(2)+4xy+5y^(2)=6u^(2)+v^(2)
+x=((u-2v)/(sqrt(5))) ; y=((2u+v)/(sqrt(5))) ; 2x^(2)+4xy+5y^(2)=u^(2)+6v^(2)
+x=r cos theta ; y=r sin theta ; x^(2)+y^(2)=r^(2)
+x=r cos theta ; y=r sin theta ; x^(2)-y^(2)=r^(2)
+x=a cos theta ; y=b sin theta ; ((x^(2))/(a^(2)))+((y^(2))/(b^(2)))=1
+cos theta = {vec_n}_1* {vec_n}_2 ; abs( {vec_n}_1)=1 ; abs( {vec_n}_2)=1 ; abs( {vec_n}_1× {vec_n}_2)^(2)= sin ^(2) theta
+abs( {vec_u} )=1 ; abs( {vec_v} )=1 ; cos theta = {vec_u} * {vec_v} ; abs( {vec_u} - {vec_v} )^(2)=2-2 cos theta
+{vec_r} = {vec_a} +t {vec_d} ; {vec_r} * {vec_n} =p ; {vec_a} * {vec_n} +t {vec_d} * {vec_n} =p
+t=((p- {vec_a} * {vec_n})/({vec_d} * {vec_n})) ; {vec_r} = {vec_a} +t {vec_d} ; {vec_r} * {vec_n} =p
+t=((p- {vec_a} * {vec_n})/({vec_d} * {vec_n})) ; {vec_r} = {vec_a} +t {vec_d} ; {vec_r} * {vec_n} =-p
+{vec_h} = {vec_p} -(({vec_n} * {vec_p} -c)/(abs( {vec_n} )^(2))) {vec_n} ; {vec_n} * {vec_h} =c
+{vec_q} = {vec_p} -2(({vec_n} * {vec_p})/(abs( {vec_n} )^(2))) {vec_n} ; abs( {vec_q} )= abs( {vec_p} )
+{vec_AB} = {vec_b} ; {vec_AC} = {vec_c} ; {vec_BC} = {vec_c} - {vec_b}
+{vec_AB} = {vec_b} ; {vec_AC} = {vec_c} ; {vec_BC} = {vec_b} - {vec_c}
+{vec_OA} = {vec_a} ; {vec_OB} = {vec_b} ; {vec_OM} =(({vec_a} + {vec_b})/(2)) ; {vec_AM} = {vec_MB}
+{vec_OA} = {vec_a} ; {vec_OB} = {vec_b} ; {vec_a} * {vec_b} =0 ; abs( {vec_AB} )^(2)= abs( {vec_a} )^(2)+ abs( {vec_b} )^(2)
+a=3 ; b=5 ; c=7 ; cos C=((a^(2)+b^(2)-c^(2))/(2ab)) ; cos C=-((1)/(2))
+a=3 ; b=5 ; c=7 ; cos C=((a^(2)+b^(2)-c^(2))/(2ab)) ; cos C=((1)/(2))
+a^(2)=b^(2)+c^(2)+bc ; a^(2)=b^(2)+c^(2)-2bc cos A ; cos A=-((1)/(2))
+b=c ; a^(2)=b^(2)+c^(2)-2bc cos A ; a^(2)=2b^(2)(1- cos A)
+sin ^(2)A+ sin ^(2)B= sin ^(2)C ; a=2R sin A ; b=2R sin B ; c=2R sin C ; a^(2)+b^(2)=c^(2)
+a cos A=b cos B ; cos A=((b^(2)+c^(2)-a^(2))/(2bc)) ; cos B=((c^(2)+a^(2)-b^(2))/(2ca)) ; (a^(2)-b^(2))(a^(2)+b^(2)-c^(2))=0
+r=((2S)/(a+b+c)) ; S=((1)/(2))bc sin A ; r=((bc sin A)/(a+b+c))
+m^(2)=((2b^(2)+2c^(2)-a^(2))/(4)) ; b=c ; m^(2)=b^(2)-((a^(2))/(4))
+((a)/(b))=((c)/(d)) ; a=kb ; c=kd
+p=mv ; E=((1)/(2))mv^(2) ; E=((p^(2))/(2m))
+p=mv ; E=((1)/(2))mv^(2) ; E=((p^(2))/(m))
+A^(-1)+B^(-1)=A^(-1)(A+B)B^(-1)
+(A+B)^(-1)=A^(-1)+B^(-1)
+AB=BA ; A^(-1)B^(-1)=B^(-1)A^(-1)
+(A-B)(A+B)=A^(2)-B^(2)⇔AB=BA
+@tr (AB)= @tr (BA) ; @tr (P^(-1)AP)= @tr A
+@det (A- {lambda} E)= @det (A^(T)- {lambda} E)
+@det (AB- {lambda} E)= @det (BA- {lambda} E)
+AX=XB ; A=E ; @det X≠0 ; B=E
+AX=XB ; A=B
+X=A^(-1)B ; @det X=((@det B)/(@det A))
+P^( 2)=P ; P {vec_v} = {vec_v} ⇔(E-P) {vec_v} =0
+{vec_u} ^(T) {vec_v} =0 ; A= {vec_u} {vec_v} ^(T) ; A^( 2)=O
+A= {vec_u} {vec_v} ^(T) ; A^( 2)=O
+A= {vec_u} {vec_v} ^(T) ; @tr A= {vec_u} * {vec_v}
+A= {vec_u} {vec_v} ^(T) ; A^( 2)=( {vec_u} * {vec_v} )A
+A= {vec_u} {vec_v} ^(T) ; @det (E+A)=1+ {vec_u} * {vec_v}
+@det (A- {lambda} E)= @det (A+ {lambda} E)
+(E-A)(E+A)=E-A^(2)
+(E-A)(E+A)=E+A^(2)
+(E-A)(E+A+A^(2)+A^(3))=E-A^(4)
+(E+A)^(2)=E+2A+A^(2)
+(E+A)^(-1)A=A(E+A)^(-1)
+(E+A)^(-1)=E+A^(-1)
+(A+E)(B+E)=AB+A+B+E
+(A+E)(B+E)=AB+A+B
+@tr E=n
+@tr E=1
+@det E=1
+@rank E=n
+@det (kE)=k^(n)
+@det (E+AB)= @det (E+BA)
+AE=EA
+AE=A
+AO=O
+A+O=A
+(E+A)^(T)=E+A^(T)
+AA^(-1)=E
+A^(-1)A=AA^(-1)
+@det (A- {lambda} I)= @det (A^(T)- {lambda} I)
+@det (A- {lambda} I)= @det (A+ {lambda} I)
+(I-A)(I+A)=I-A^(2)
+(I-A)(I+A)=I+A^(2)
+@tr (EF)= @tr (FE)
+@det (E+F)= @det E+ @det F
+@det (EF)= @det E @det F
+@tr (DEF)= @tr (EFD)
+@tr (DEF)= @tr (FED)
+(EF)^(T)=F^(T)E^(T)
+(EF)^(T)=E^(T)F^(T)
+@rank (EF)<= @rank E

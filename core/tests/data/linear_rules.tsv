@@ -595,7 +595,7 @@
 真	\vec a=(1,2);;\vec b=(2,-1);;\vec a\perp\vec b
 偽	\vec a=(1,2);;\vec b=(2,1);;\vec a\perp\vec b
 真	\vec a=(k,2);;\vec b=(2,-1);;\vec a\cdot\vec b=0;;k=1
-偽	\vec a=(k,2);;\vec b=(2,-1);;\vec a\cdot\vec b=0;;k=2
+―	\vec a=(k,2);;\vec b=(2,-1);;\vec a\cdot\vec b=0;;k=2
 # さらに: 名前・式・条件の書き方を変えたもの
 真	M^2=M;;N^2=N;;MN=NM;;(MN)^2=MN
 偽	M^2=M;;N^2=N;;(MN)^2=MN
@@ -713,7 +713,7 @@
 偽	|\vec a|=|\vec b|;;\vec a\cdot\vec b=0
 偽	\vec a\cdot\vec b=\vec a\cdot\vec c;;\vec b=\vec c
 偽	\vec a\times\vec b=\vec a\times\vec c;;\vec b=\vec c
-偽	\vec a\cdot\vec b=0;;\vec a=\vec0
+―	\vec a\cdot\vec b=0;;\vec a=\vec0
 偽	\vec a\times\vec b=\vec0;;\vec a\cdot\vec b=0
 偽	|\vec a+\vec b|=|\vec a|+|\vec b|;;\vec a=\vec b
 偽	|\vec a|=2;;|\vec b|=3;;|\vec a+\vec b|=5
@@ -767,8 +767,9 @@
 真	R(\theta)=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix};;R(\alpha)R(\beta)=R(\alpha+\beta)
 真	R(\theta)=\begin{pmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{pmatrix};;R(\theta)^{-1}=R(-\theta)
 真	\det\begin{pmatrix}1&a&a^2\\1&b&b^2\\1&c&c^2\end{pmatrix}=(b-a)(c-a)(c-b)
-―	\det\begin{pmatrix}1&a&a^2\\1&b&b^2\\1&c&c^2\end{pmatrix}=(a-b)(c-a)(c-b)
+偽	\det\begin{pmatrix}1&a&a^2\\1&b&b^2\\1&c&c^2\end{pmatrix}=(a-b)(c-a)(c-b)
 真	f(x,y)=2x^2+4xy+5y^2;;\forall x,y\in\mathbb R\ f(x,y)\ge0
+真	\vec a=(1,0);;\vec b=(1,1);;\vec e_1=\frac{\vec a}{|\vec a|};;\vec f=\vec b-(\vec b\cdot\vec e_1)\vec e_1;;\vec f\cdot\vec e_1=0
 真	A=(1,2);;B=(4,6);;|\overrightarrow{AB}|=5
 偽	A=(1,2);;B=(4,6);;|\overrightarrow{AB}|=7
 真	A=(0,0);;B=(4,0);;C=(0,3);;\overrightarrow{AB}\cdot\overrightarrow{AC}=0
@@ -785,4 +786,90 @@
 偽	A\vec v_1=\lambda_1\vec v_1;;A\vec v_2=\lambda_2\vec v_2;;A(\vec v_1+\vec v_2)=\lambda_1\vec v_1
 真	A^\top=A;;A\vec v_1=\lambda_1\vec v_1;;A\vec v_2=\lambda_2\vec v_2;;\lambda_1\ne\lambda_2;;\vec v_1\cdot\vec v_2=0
 真	|\vec e_1|=1;;|\vec e_2|=1;;\vec e_1\cdot\vec e_2=0;;|3\vec e_1+4\vec e_2|=5
-偽	\vec e_1=\frac{\vec a}{|\vec a|};;\vec f=\vec b-(\vec b\cdot\vec e_1)\vec e_1;;\vec f\cdot\vec b=0
+偽	|\vec e_1|=1;;|\vec e_2|=1;;\vec e_1\cdot\vec e_2=0;;|3\vec e_1+4\vec e_2|=7
+真	\vec e_1=\frac{\vec a}{|\vec a|};;\vec f=\vec b-(\vec b\cdot\vec e_1)\vec e_1;;\vec f\cdot\vec e_1=0
+真	\vec n_1\cdot\vec n_2=|\vec n_1||\vec n_2|\cos\theta;;|\vec n_1|=1;;|\vec n_2|=1;;\cos\theta=\vec n_1\cdot\vec n_2
+# 円・球・座標変換・平面の幾何
+真	V=\frac43\pi r^3;;S=4\pi r^2;;V=\frac{rS}3
+偽	V=\frac43\pi r^3;;S=4\pi r^2;;V=rS
+真	S=\pi r^2;;\ell=2\pi r;;S=\frac12r\ell
+偽	S=\pi r^2;;\ell=2\pi r;;S=r\ell
+真	x=\frac{u-2v}{\sqrt5};;y=\frac{2u+v}{\sqrt5};;2x^2+4xy+5y^2=6u^2+v^2
+偽	x=\frac{u-2v}{\sqrt5};;y=\frac{2u+v}{\sqrt5};;2x^2+4xy+5y^2=u^2+6v^2
+真	x=r\cos\theta;;y=r\sin\theta;;x^2+y^2=r^2
+偽	x=r\cos\theta;;y=r\sin\theta;;x^2-y^2=r^2
+真	x=a\cos\theta;;y=b\sin\theta;;\frac{x^2}{a^2}+\frac{y^2}{b^2}=1
+真	\cos\theta=\vec n_1\cdot\vec n_2;;|\vec n_1|=1;;|\vec n_2|=1;;|\vec n_1\times\vec n_2|^2=\sin^2\theta
+真	|\vec u|=1;;|\vec v|=1;;\cos\theta=\vec u\cdot\vec v;;|\vec u-\vec v|^2=2-2\cos\theta
+真	\vec r=\vec a+t\vec d;;\vec r\cdot\vec n=p;;\vec a\cdot\vec n+t\vec d\cdot\vec n=p
+真	t=\frac{p-\vec a\cdot\vec n}{\vec d\cdot\vec n};;\vec r=\vec a+t\vec d;;\vec r\cdot\vec n=p
+偽	t=\frac{p-\vec a\cdot\vec n}{\vec d\cdot\vec n};;\vec r=\vec a+t\vec d;;\vec r\cdot\vec n=-p
+真	\vec h=\vec p-\frac{\vec n\cdot\vec p-c}{|\vec n|^2}\vec n;;\vec n\cdot\vec h=c
+真	\vec q=\vec p-2\frac{\vec n\cdot\vec p}{|\vec n|^2}\vec n;;|\vec q|=|\vec p|
+真	\overrightarrow{AB}=\vec b;;\overrightarrow{AC}=\vec c;;\overrightarrow{BC}=\vec c-\vec b
+偽	\overrightarrow{AB}=\vec b;;\overrightarrow{AC}=\vec c;;\overrightarrow{BC}=\vec b-\vec c
+真	\overrightarrow{OA}=\vec a;;\overrightarrow{OB}=\vec b;;\overrightarrow{OM}=\frac{\vec a+\vec b}2;;\overrightarrow{AM}=\overrightarrow{MB}
+真	\overrightarrow{OA}=\vec a;;\overrightarrow{OB}=\vec b;;\vec a\cdot\vec b=0;;|\overrightarrow{AB}|^2=|\vec a|^2+|\vec b|^2
+真	a=3;;b=5;;c=7;;\cos C=\frac{a^2+b^2-c^2}{2ab};;\cos C=-\frac12
+偽	a=3;;b=5;;c=7;;\cos C=\frac{a^2+b^2-c^2}{2ab};;\cos C=\frac12
+真	a^2=b^2+c^2+bc;;a^2=b^2+c^2-2bc\cos A;;\cos A=-\frac12
+真	b=c;;a^2=b^2+c^2-2bc\cos A;;a^2=2b^2(1-\cos A)
+真	\sin^2A+\sin^2B=\sin^2C;;a=2R\sin A;;b=2R\sin B;;c=2R\sin C;;a^2+b^2=c^2
+真	a\cos A=b\cos B;;\cos A=\frac{b^2+c^2-a^2}{2bc};;\cos B=\frac{c^2+a^2-b^2}{2ca};;(a^2-b^2)(a^2+b^2-c^2)=0
+真	r=\frac{2S}{a+b+c};;S=\frac12bc\sin A;;r=\frac{bc\sin A}{a+b+c}
+真	m^2=\frac{2b^2+2c^2-a^2}4;;b=c;;m^2=b^2-\frac{a^2}4
+真	\frac{a}{b}=\frac{c}{d};;a=kb;;c=kd
+真	p=mv;;E=\frac12mv^2;;E=\frac{p^2}{2m}
+偽	p=mv;;E=\frac12mv^2;;E=\frac{p^2}m
+# 紛らわしい行列の行
+真	A^{-1}+B^{-1}=A^{-1}(A+B)B^{-1}
+偽	(A+B)^{-1}=A^{-1}+B^{-1}
+真	AB=BA;;A^{-1}B^{-1}=B^{-1}A^{-1}
+真	(A-B)(A+B)=A^2-B^2\iff AB=BA
+真	\operatorname{tr}(AB)=\operatorname{tr}(BA);;\operatorname{tr}(P^{-1}AP)=\operatorname{tr}A
+真	\det(A-\lambda E)=\det(A^\top-\lambda E)
+真	\det(AB-\lambda E)=\det(BA-\lambda E)
+真	AX=XB;;A=E;;\det X\ne0;;B=E
+偽	AX=XB;;A=B
+真	X=A^{-1}B;;\det X=\frac{\det B}{\det A}
+真	P^2=P;;P\vec v=\vec v\iff(E-P)\vec v=\vec0
+真	\vec u^\top\vec v=0;;A=\vec u\vec v^\top;;A^2=O
+偽	A=\vec u\vec v^\top;;A^2=O
+真	A=\vec u\vec v^\top;;\operatorname{tr}A=\vec u\cdot\vec v
+真	A=\vec u\vec v^\top;;A^2=(\vec u\cdot\vec v)A
+真	A=\vec u\vec v^\top;;\det(E+A)=1+\vec u\cdot\vec v
+# 単位行列を E と書く流儀（条件の無い行）と、E が単位行列でない行
+偽	\det(A-\lambda E)=\det(A+\lambda E)
+真	(E-A)(E+A)=E-A^2
+偽	(E-A)(E+A)=E+A^2
+真	(E-A)(E+A+A^2+A^3)=E-A^4
+真	(E+A)^2=E+2A+A^2
+真	(E+A)^{-1}A=A(E+A)^{-1}
+偽	(E+A)^{-1}=E+A^{-1}
+真	(A+E)(B+E)=AB+A+B+E
+偽	(A+E)(B+E)=AB+A+B
+真	\operatorname{tr}E=n
+偽	\operatorname{tr}E=1
+真	\det E=1
+真	\operatorname{rank}E=n
+真	\det(kE)=k^n
+真	\det(E+AB)=\det(E+BA)
+真	AE=EA
+真	AE=A
+真	AO=O
+真	A+O=A
+真	(E+A)^\top=E+A^\top
+真	AA^{-1}=E
+真	A^{-1}A=AA^{-1}
+真	\det(A-\lambda I)=\det(A^\top-\lambda I)
+偽	\det(A-\lambda I)=\det(A+\lambda I)
+真	(I-A)(I+A)=I-A^2
+偽	(I-A)(I+A)=I+A^2
+真	\operatorname{tr}(EF)=\operatorname{tr}(FE)
+偽	\det(E+F)=\det E+\det F
+真	\det(EF)=\det E\det F
+真	\operatorname{tr}(DEF)=\operatorname{tr}(EFD)
+偽	\operatorname{tr}(DEF)=\operatorname{tr}(FED)
+真	(EF)^\top=F^\top E^\top
+偽	(EF)^\top=E^\top F^\top
+真	\operatorname{rank}(EF)\le\operatorname{rank}E
