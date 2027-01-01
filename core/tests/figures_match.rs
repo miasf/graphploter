@@ -260,3 +260,96 @@ fn surfaces_near_a_high_power_of_the_denominator_are_kept() {
         near((v[0] - 0.375).hypot(v[1]).hypot(v[2]), 0.125, 4e-3, "反転した球面の半径");
     }
 }
+
+/// 範囲の端で値が何桁も大きくなる 2 本の曲線を、「同じ曲線」と言わない
+#[test]
+fn different_curves_are_not_called_the_same() {
+    // e^x = x² の根は 1 つ（x ≈ −0.703467）。e^x = 3x − 1 には根が無い（e^x − 3x の最小は 3 − 3 ln 3 ≈ −0.296 > −1）
+    for half in [5.0, 50.0, 200.0] {
+        let p = draw("y=e^(x),y=x^(2)", half, true).points();
+        assert!(p.len() == 1, "±{half}: {p:?}");
+        near(p[0][0], -0.703_467, 1e-4, "e^x = x²");
+        assert_eq!(draw("y=e^(x),y=3x-1", half, true).points().len(), 0, "±{half}");
+        // e^x = 3x の根は 2 つ
+        let p = draw("y=e^(x),y=3x", half, true).points();
+        assert!(p.len() == 2, "±{half}: {p:?}");
+        near(p[0][0], 0.619_061, 1e-4, "e^x = 3x");
+        near(p[1][0], 1.512_135, 1e-4, "e^x = 3x");
+    }
+    // 本当に同じ曲線
+    for src in ["y=e^(x),2y=2e^(x)", "x^(2)+y^(2)=4,3x^(2)+3y^(2)=12", "y=e^(x), ln y=x"] {
+        let f = draw(src, 3.0, true);
+        assert!(f.lines.len() > 50, "{src}: 線分 {}", f.lines.len());
+    }
+}
+
+/// 極のある曲線との交点。極のすぐそばの交点も抜けない
+#[test]
+fn crossings_beside_poles_are_found() {
+    // tan x = ln x（0 < x < 50）: 1 周期に 1 つずつ、x ≈ 4.0955 から 48.4425 まで 15 個
+    let p = draw("y= tan x,y= ln x", 50.0, true).points();
+    assert!(p.len() == 15, "{} 個: {p:?}", p.len());
+    assert!(p.iter().all(|q| (q[0].tan() - q[0].ln()).abs() < 1e-2), "{p:?}");
+    // 小さい円と、原点を通る直線（y = 2.7x）: (±√(0.5/8.29), ±2.7√(0.5/8.29))
+    let p = draw("x^(2)+y^(2)=0.5,y/x=2.7", 50.0, true).points();
+    let x = (0.5f64 / 8.29).sqrt();
+    assert!(p.len() == 2, "{p:?}");
+    near(p[1][0], x, 1e-4, "円と直線");
+    near(p[1][1], 2.7 * x, 1e-4, "円と直線");
+}
+
+/// 定義域の端の値が、丸めの許しに入ったすぐ外の点とつながらない
+#[test]
+fn closed_ends_of_the_domain_have_no_stray_line() {
+    // x = 0 では −2。⌊x⌋ は x < 0 で −1 なので、外へ出ると −3 に跳ぶ
+    let f = draw("y= sqrt(x)-2-(floor(x))^(2)", 5.0, true);
+    assert!(f.distance(0.0, -2.0) < 1e-2 && f.distance(0.0, -2.5) > 0.3, "{}", f.distance(0.0, -2.5));
+    // ln x は、どこまでも下へ伸びる
+    assert!(draw("y= ln x", 50.0, true).distance(0.0, -45.0) < 0.05);
+}
+
+/// 一部だけ重なる 2 本の曲線は、重なる部分を線で描く
+#[test]
+fn partly_shared_curves_are_drawn_as_lines() {
+    for (src, on, off) in [
+        ("y= abs(x),y=x", [[0.0, 0.0], [1.0, 1.0], [4.5, 4.5]], [[-1.0, 1.0], [-1.0, -1.0]]),
+        ("y= min (2.7,x),y= max (x,2)", [[2.0, 2.0], [2.3, 2.3], [2.7, 2.7]], [[1.5, 1.75], [3.5, 3.2]]),
+        ("y= abs(x-1)+ abs(x+1),y=2", [[-1.0, 2.0], [0.0, 2.0], [1.0, 2.0]], [[-1.5, 2.3], [1.5, 2.3]]),
+        ("x(y-1)=0,x(y+1)=0", [[0.0, -4.0], [0.0, 0.0], [0.0, 4.0]], [[2.0, 1.0], [2.0, -1.0]]),
+    ] {
+        let f = draw(src, 5.0, true);
+        for p in on {
+            assert!(f.distance(p[0], p[1]) < 0.01, "{src}: {p:?} に線が無い（{}）", f.distance(p[0], p[1]));
+        }
+        for p in off {
+            assert!(f.distance(p[0], p[1]) > 0.2, "{src}: {p:?} に余分な線");
+        }
+    }
+    // 重なりと、離れた交点: y = |x| と、x ≤ 1 で x・x > 1 で 2 − x
+    let f = draw("y= abs(x),y= min (x,2-x)", 5.0, true);
+    assert!(f.distance(0.5, 0.5) < 0.01 && f.distance(1.5, 1.5) > 0.3 && f.distance(1.5, 0.5) > 0.3);
+    // 近づくだけ・触れるだけの 2 本は、点のまま
+    for (src, n) in [("y= abs(x),y=x+0.001", 1), ("y= cos x,y=1-x^(2)/2", 1), ("y= abs(x),y=x^(2)", 3), ("y=x^(4),y=0", 1)] {
+        assert_eq!(draw(src, 5.0, true).points().len(), n, "{src}");
+    }
+}
+
+/// 因数に分かれる式（2 本以上の曲線の和）との交点は、全部の因数から出る
+#[test]
+fn crossings_come_from_every_factor() {
+    // 多項式でない式（代数で解く道に入らない）で: y = sin x か y = −x と、y = 1/2
+    let p = draw("(y- sin x)(y+x)=0,y=0.5", 5.0, true).points();
+    let pi = std::f64::consts::PI;
+    let want = [5.0 * pi / 6.0 - 2.0 * pi, -0.5, pi / 6.0, 5.0 * pi / 6.0];
+    assert_eq!(p.len(), want.len(), "{p:?}");
+    for (q, x) in p.iter().zip(want) {
+        near(q[0], x, 1e-4, "y = 1/2 との交点");
+    }
+    // 順番を入れ替えても、因数の順を変えても同じ
+    for src in ["y=0.5,(y- sin x)(y+x)=0", "(y+x)(y- sin x)=0,y=0.5"] {
+        assert_eq!(draw(src, 5.0, true).points().len(), p.len(), "{src}");
+    }
+    // 3 つの因数と円（x = 0 は接しない 2 点、y = e^x・y = −e^x は 2 点ずつ）
+    let p = draw("x(y-e^(x))(y+e^(x))=0,x^(2)+y^(2)=4", 5.0, true).points();
+    assert_eq!(p.len(), 6, "{p:?}");
+}

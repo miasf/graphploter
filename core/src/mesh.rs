@@ -8822,6 +8822,8 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
         let right = finite(&ps[(k + 1) * d..][..d]);
         let (mut on, mut off) = if right { (ts[k + 1], ts[k]) } else { (ts[k], ts[k + 1]) };
         let mut end = w.at(&ps[if right { k + 1 } else { k } * d..][..d]);
+        // 続けて値の無かった回数。境目の点 (√x の x = 0) に値があるときは、そこへ寄り切った先で、丸めの許しに入った点に値が出ることがある
+        let mut missed = 0;
         let mut more: Vec<(f64, Vec<f64>)> = Vec::new();
         for _ in 0..HALVINGS {
             let m = on + 0.5 * (off - on);
@@ -8832,7 +8834,11 @@ fn reach_the_edge(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, w: &Window, ts: &
             let p = eval(&[m]);
             if !finite(&p[..d]) {
                 off = m;
+                missed += 1;
                 continue;
+            }
+            if missed >= 16 {
+                break;
             }
             let next = w.at(&p[..d]);
             // 見えないほどしか動かない点は足さない（(√x)² の境目のすぐ外 x = −10⁻¹⁸ は、途中の i·10⁻⁹ が丸めの許しに入って値が有ると読まれる）
@@ -9992,12 +9998,7 @@ pub(crate) fn sampled_limit_curve(points: &[[f64; 2]], report: &crate::limit::Re
 /// `prog` の変数は (横, 奥, 縦) の3つか、縦の無い (横, 奥) の2つ（`z = f(x, y)` の切り口 f = 0 など）
 pub fn implicit_curve_2d(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let (mut curve, extra) = implicit_curve_2d_parts(prog, dom, n);
-    if !extra.is_empty() {
-        if !curve.positions.is_empty() {
-            curve.positions.extend_from_slice(&[f32::NAN; 3]);
-        }
-        curve.positions.extend(extra);
-    }
+    push_cut(&mut curve.positions, &extra);
     curve
 }
 
@@ -10007,13 +10008,20 @@ pub fn implicit_curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, 
     let (mut curve, mut extra) = implicit_curve_2d_raw(prog, dom, n);
     let mut dots = take_dots(&mut curve.positions);
     drop_dots_on_curve(&mut dots, &curve.positions, dom, n);
-    if !dots.is_empty() {
-        if !extra.is_empty() {
-            extra.extend_from_slice(&[f32::NAN; 3]);
-        }
-        extra.extend(dots);
-    }
+    push_cut(&mut extra, &dots);
     (curve, extra)
+}
+
+/// 線分の並び（2 点と NaN の組）`more` を `to` の後ろに足す。`to` がもう NaN で終わっていれば、区切りを重ねない
+/// （重ねると 9 個ずつの組がずれて、組で読む所が、後ろの線分を全部読み飛ばす）
+fn push_cut(to: &mut Vec<f32>, more: &[f32]) {
+    if more.is_empty() {
+        return;
+    }
+    if to.last().is_some_and(|v| !v.is_nan()) {
+        to.extend_from_slice(&[f32::NAN; 3]);
+    }
+    to.extend_from_slice(more);
 }
 
 /// 孤立した点の候補（[`take_dots`] の点 2 つと NaN の列）のうち、なぞった線の頂点から格子の 1 マス以内にあるものを除く（文書 21 の RD9）。
@@ -10086,21 +10094,15 @@ fn implicit_curve_2d_raw(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f3
     if changed {
         let mut curves = Vec::new();
         let mut extras = Vec::new();
-        for f in factors.iter().filter(|f| !f.is_constant()) {
-            if !factor_may_vanish(f, dom, true) {
-                // merge が入れる因数間の区切りも維持する。
-                curves.push(Mesh::default());
-                extras.push(Mesh::default());
-                continue;
-            }
+        for f in factors.iter().filter(|f| !f.is_constant() && factor_may_vanish(f, dom, true)) {
             let mut m = implicit_curve_2d_single(f, dom, n);
             let mut e = Mesh { positions: jump_lines(f, dom, n), ..Default::default() };
             drop_undefined_2d(&mut m, prog, f, dom, n);
             drop_undefined_2d(&mut e, prog, f, dom, n);
-            curves.push(m);
-            extras.push(e);
+            push_cut(&mut curves, &m.positions);
+            push_cut(&mut extras, &e.positions);
         }
-        return (merge(curves, true), merge(extras, true).positions);
+        return (Mesh { positions: curves, ..Default::default() }, extras);
     }
     (implicit_curve_2d_single(prog, dom, n), jump_lines(prog, dom, n))
 }

@@ -39,6 +39,17 @@ pub type Rel = crate::logic::Op;
 
 /// 許し ε の倍率（表示範囲での |g| の最大に掛ける）
 const TOLERANCE: f64 = 1e-6;
+
+/// 表示範囲の点での値 `v` の大きさ: |v| の最大。ただし真ん中の大きさの 1,000 倍まで
+/// （指数関数の入った式の最大は、端の 1 点だけで何桁も大きくなる。それで許しを決めると、値の小さい側がどこも「ちょうど 0」になる）
+pub(crate) fn usual_size(v: &[f64]) -> f64 {
+    let mut size: Vec<f64> = v.iter().map(|x| x.abs()).filter(|x| x.is_finite() && *x > 0.0).collect();
+    if size.is_empty() {
+        return 0.0;
+    }
+    size.sort_unstable_by(f64::total_cmp);
+    size[size.len() - 1].min(1e3 * size[size.len() / 2])
+}
 /// 型が「薄い部分」「切れ目」のときに δ を縮める倍率と回数（2.4）
 const SHRINK: f64 = 1e-2;
 const RETRIES: usize = 2;
@@ -769,7 +780,7 @@ impl SetScene {
         self.eps = self
             .values(&pts)
             .iter()
-            .map(|v| (TOLERANCE * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300))
+            .map(|v| (TOLERANCE * usual_size(v)).max(1e-300))
             .collect();
         self.size = (0..d).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
         self.nudged = self.atoms.iter().map(|a| a.g.nudged()).collect();

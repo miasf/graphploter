@@ -8,6 +8,7 @@
 //! （[`crate::eval::Program::common_zero_sets`]）。複素数の陰関数 $\operatorname{Re} F = \operatorname{Im} F = 0$・連立方程式の土台にもなる。
 
 mod high_contact;
+pub(crate) mod overlap;
 
 use crate::eval::{as_real, Program};
 use crate::mesh::{self, Domain, Mesh, Refine};
@@ -656,18 +657,29 @@ fn onto_curve(eq: &Program, pts: &[[f64; 3]], h: f64) -> (Vec<[f64; 3]>, Vec<f64
 
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、
 /// 横・奥の座標だけを動かすニュートン法で寄せる
+///
+/// 線分を作る 1 本目は、極の無い式を選ぶ。極（tan x）のある曲線は、極と曲線が同じ 1 マスに入る所で線分が抜け、その上の交点も抜ける
 pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
+    let (f1, f2) = if high_contact::has_poles(f1) && !high_contact::has_poles(f2) { (f2, f1) } else { (f1, f2) };
+    // 2 本目に極があれば、線分を細かく見る（交点と極が 1 本の線分に入ると、両端の符号が同じになる）
+    let parts = if high_contact::has_poles(f2) { 8 } else { 1 };
     let curve = mesh::implicit_curve_2d(f1, dom, n);
     let mut points = Vec::new();
     let mut segs = Vec::new();
     for s in curve.positions.chunks_exact(9) {
         if s[..6].iter().all(|v| v.is_finite()) {
-            points.push([crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0]);
-            points.push([crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]);
-            segs.push([points.len() - 2, points.len() - 1]);
+            let (a, b) = ([crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0], [crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]);
+            points.push(a);
+            for k in 1..=parts {
+                let t = f64::from(k) / f64::from(parts);
+                points.push(if k == parts { b } else { [0, 1, 2].map(|c| a[c] + t * (b[c] - a[c])) });
+                segs.push([points.len() - 2, points.len() - 1]);
+            }
         }
     }
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+    // 頂点は 32 ビットで、格子の点からも少し離してある（10⁻⁶ ほど）。ほとんど重なって進む 2 本では、そのずれが 2 本の差より大きい
+    let points = overlap::settle(f1, points, h);
     let g = values_of(f2)(&points);
     let mut seeds = sign_changes(&points, &segs, &g);
     seeds.extend(gap_seeds(&points, &segs, &g, h));
@@ -1932,7 +1944,24 @@ pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> b
     }
     let scale = values_of(f2)(&grid).into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
     let on = values_of(f2)(&pos);
-    on.iter().all(|v| v.is_finite() && v.abs() <= 1e-7 * scale.max(f64::MIN_POSITIVE))
+    if !on.iter().all(|v| v.is_finite() && v.abs() <= 1e-7 * scale.max(f64::MIN_POSITIVE)) {
+        return false;
+    }
+    // 全体の最大だけで比べると、値の大きさが場所で何桁も違う式（±50 の $y=e^x$ と $y=x^2$。最大は 5 × 10²¹）では、まるで違う曲線も同じになる。
+    // 点ごとに、表示範囲の幅の 1/20 離れた所の値とも比べる
+    let mut around: Vec<[f64; 3]> = Vec::with_capacity(6 * pos.len());
+    for p in &pos {
+        for s in 0..6 {
+            let d = 0.05 * (dom.hi[s / 2] - dom.lo[s / 2]);
+            around.push([0, 1, 2].map(|a| if a == s / 2 { p[a] + if s % 2 == 0 { d } else { -d } } else { p[a] }));
+        }
+    }
+    let near = values_of(f2)(&around);
+    on.iter().zip(near.chunks_exact(6)).all(|(v, w)| {
+        let size = w.iter().filter(|w| w.is_finite()).fold(0.0f64, |m, w| m.max(w.abs()));
+        // まわりも 0（面積のある解・恒等式）なら、全体の大きさで
+        size == 0.0 || v.abs() <= 1e-6 * size
+    })
 }
 
 /// 不等式の領域の境目の面どうしの間の、ふつうの厚さ（面ごとの重心から、ほかの面 G_j = 0 までの距離の見積もり |G_j| / |∇G_j| の

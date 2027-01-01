@@ -116,7 +116,7 @@ impl Field {
     /// 符号の違う 2 点の間を詰めて、本当の解なら、その点。極・跳びは None
     fn roots(&self, pairs: &[(P3, P3)], ends: &[(f64, f64)]) -> Vec<Option<P3>> {
         let (mut ab, mut f) = (pairs.to_vec(), ends.to_vec());
-        for _ in 0..40 {
+        for _ in 0..60 {
             let mid: Vec<P3> = ab.iter().map(|(a, b)| lerp(a, b, 0.5)).collect();
             for (k, v) in self.eval(&mid).into_iter().enumerate() {
                 if v == 0.0 {
@@ -325,13 +325,21 @@ fn directions(n: usize) -> Vec<P3> {
 /// 線分（2 点が同じなら点）か三角形を升に分けて持ち、点からの距離を返す
 struct Near {
     cell: f64,
+    /// これより遠い所は、この長さとする
+    far: f64,
     flat: bool,
     parts: Vec<[P3; 3]>,
     bins: HashMap<[i32; 3], Vec<u32>>,
 }
 
 impl Near {
-    fn new(parts: Vec<[P3; 3]>, cell: f64) -> Near {
+    fn new(parts: Vec<[P3; 3]>, far: f64) -> Near {
+        let mut cell: f64 = 0.0;
+        for k in 0..3 {
+            let ends = parts.iter().flatten().fold([f64::INFINITY, f64::NEG_INFINITY], |e, p| [e[0].min(p[k].clamp(-0.2, 1.2)), e[1].max(p[k].clamp(-0.2, 1.2))]);
+            cell = cell.max(ends[1] - ends[0]);
+        }
+        let cell = (cell / 30.0).clamp(far / 60.0, far / 8.0);
         let flat = parts.iter().flatten().all(|p| p[2] == 0.0);
         let mut bins: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
         for (i, p) in parts.iter().enumerate() {
@@ -349,15 +357,15 @@ impl Near {
                 }
             }
         }
-        Near { cell, flat, parts, bins }
+        Near { cell, far, flat, parts, bins }
     }
 
-    /// 距離（升 8 つ分より遠ければ、その長さ）。近い升から順に見て、それより近いものが残っていなければやめる
+    /// 距離（`far` より遠ければ、その長さ）。近い升から順に見て、それより近いものが残っていなければやめる
     fn distance(&self, q: &P3) -> f64 {
-        const FAR: i32 = 8;
+        let rings = (self.far / self.cell).ceil() as i32;
         let c: [i32; 3] = q.map(|v| (v / self.cell).floor() as i32);
-        let mut best = self.cell * FAR as f64;
-        for ring in 0..=FAR {
+        let mut best = self.far;
+        for ring in 0..=rings {
             if best <= (ring - 1).max(0) as f64 * self.cell && ring > 0 {
                 break;
             }
@@ -490,6 +498,21 @@ fn covered(near: &Near, sols: &[P3], frame: Frame, levels: [f64; 3], out: &mut F
 fn along(segs: &[[P3; 3]], frame: Frame) -> Vec<P3> {
     let mut out = Vec::new();
     for [a, b, _] in segs {
+        // 表示範囲のずっと外まで伸びる線分は、範囲に掛かる所だけ
+        let (mut t0, mut t1) = (0.0f64, 1.0f64);
+        for k in 0..frame.axes() {
+            let d = b[k] - a[k];
+            if d.abs() > 1e-300 {
+                let (u, v) = ((-0.01 - a[k]) / d, (1.01 - a[k]) / d);
+                (t0, t1) = (t0.max(u.min(v)), t1.min(u.max(v)));
+            } else if !(-0.01..=1.01).contains(&a[k]) {
+                t1 = -1.0;
+            }
+        }
+        if t0 > t1 {
+            continue;
+        }
+        let (a, b) = (&lerp(a, b, t0), &lerp(a, b, t1));
         let n = (dist(a, b).min(3.0) * 400.0).ceil().max(1.0) as usize;
         out.extend((0..=n).map(|k| lerp(a, b, k as f64 / n as f64)));
     }
@@ -663,7 +686,7 @@ fn check(shapes: &[Shape], lines: &[[P3; 3]], dots: &[[P3; 3]], tris: &[[P3; 3]]
     // 曲面は三角形、曲線は線
     let faces = !frame.flat && !tris.is_empty();
     let (parts, levels) = if faces { (tris, FACE) } else { (lines, LINE) };
-    let near = Near::new([parts, dots].concat(), levels[2] * 0.25);
+    let near = Near::new([parts, dots].concat(), levels[2] * 2.0);
     if zero.len() == shapes.len() && !zero.is_empty() {
         // 陽関数の長さの無い線は、跳びの所の値の点（その x ちょうどでだけ正しい）なので見ない
         let long: Vec<[P3; 3]> = lines.iter().filter(|l| l[0] != l[1] || zero.iter().all(|(f, _)| f[0].axis.is_none())).copied().collect();
@@ -713,7 +736,7 @@ fn check(shapes: &[Shape], lines: &[[P3; 3]], dots: &[[P3; 3]], tris: &[[P3; 3]]
                 dense.extend(got);
             }
         }
-        let own = Near::new(dense, levels[2] * 0.25);
+        let own = Near::new(dense, levels[2] * 2.0);
         let qs = if faces { over(tris, frame) } else { along(lines, frame) };
         out.drawn += qs.len();
         let mut tried = 0;
@@ -771,7 +794,7 @@ fn outside(cuts: &[Field], qs: Vec<P3>, levels: [f64; 3], out: &mut Found) {
 
 #[allow(clippy::too_many_arguments)]
 fn region(cuts: &[Field], strict: &[bool], tris: &[[P3; 3]], lines: &[[P3; 3]], edges: &[[P3; 3]], frame: Frame, mixed: bool, out: &mut Found) {
-    let fill = Near::new(tris.to_vec(), 1.0 / 60.0);
+    let fill = Near::new(tris.to_vec(), 1.0 / 8.0);
     let n = 151;
     let qs: Vec<P3> = (0..n * n).map(|k| [((k % n) as f64 + 0.377) / n as f64, ((k / n) as f64 + 0.411) / n as f64, 0.0]).collect();
     // 前の段でも悪かった点だけを、次の段で数える（広い輪は、細いすき間を飛びこえるので）
@@ -823,7 +846,7 @@ fn region(cuts: &[Field], strict: &[bool], tris: &[[P3; 3]], lines: &[[P3; 3]], 
     }
     satisfied(fields, false, on, LINE, out);
     // 境目（中と外が変わり、G が 0 を通る所）に線があるか
-    let near = Near::new(all, LINE[2] * 0.5);
+    let near = Near::new(all, LINE[2] * 4.0);
     for g in fields {
         let mut sols = solutions(g);
         for (other, _) in fields.iter().zip(0..).filter(|(o, _)| !std::ptr::eq(*o, g)) {
@@ -1052,6 +1075,9 @@ fn answer(line: &str, change: Change) -> String {
             let w = p.map(|p| frame.world(p));
             eprintln!("  {:?}", w.map(|p| p.map(|v| (v * 1e6).round() / 1e6)));
         }
+    }
+    if count == 0 && lines.is_empty() && kind.starts_with("成り立") {
+        return format!("{}\t見ない\t文だけ\t{kind}", r.name);
     }
     let what = match shapes.first() {
         Some(Shape::Zero(f, g)) => format!("{}{}", if f.len() > 1 { "交わり" } else if f[0].axis.is_some() { "陽関数" } else { "陰関数" }, if g.is_empty() { "" } else { "と条件" }),
