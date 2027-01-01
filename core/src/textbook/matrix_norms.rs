@@ -374,7 +374,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let bare = |e: &Expr| { let mut v = Vec::new(); e.collect_vars(&mut v); v.is_empty() };
     // $Ax=b$ のように、同じ文字の条件の行があるときも（読んでいないので、反例は条件を満たすとは限らない）
     let about = |l: &str| !outside(l, |c| "=<>≤≥≠".contains(c)).is_empty() && crate::parser::definition_head(l).is_none() && crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|n| free.contains(n)));
-    let condition = bare(&l) || bare(&r) || sheet.others.iter().map(|l| l.trim()).any(|l| l != t && !read.iter().any(|r| r == l) && about(l));
+    // $\|P-A\|=\|P-B\|$ のように、片側に無い文字のある等式も条件
+    let letters = |e: &Expr| { let mut v = Vec::new(); e.collect_vars(&mut v); v.retain(|n| n != "T" && n != "I"); v.sort(); v.dedup(); v };
+    let condition = bare(&l) || bare(&r) || sign == '=' && letters(&l) != letters(&r) || sheet.others.iter().map(|l| l.trim()).any(|l| l != t && !read.iter().any(|r| r == l) && about(l));
     for at in &tests {
         let read = |e: &Expr| match value(e, &|n| at.get(n).copied()) {
             Some(Value::Number(v)) if v.is_finite() => Some(v),

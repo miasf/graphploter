@@ -148,6 +148,44 @@ fn settled_values(e: &Expr, values: &[(String, Expr)], used: &std::cell::RefCell
     (!bad.get()).then_some(out)
 }
 
+/// 文字 `open` が、決めていない数でなく、ほかの行や書き方で意味の決まったものか:
+/// 微分形式の $d$・余微分の $d^*$、基底 $e_1$、引数のベクトルの成分 $u_1$、四元数の単位 $j$・$k$、集合の元、数でない集合の元
+fn foreign(t: &str, sheet: &Sheet, open: &[String]) -> bool {
+    let rows = || sheet.others.iter().map(|l| l.trim()).chain([t]);
+    if t.contains(['∗', '†', '♭', '♯', '⋆']) || open.iter().any(|n| n == "d") && rows().any(|l| ["dx", "dy", "dz", "dt"].iter().any(|d| l.contains(d))) {
+        return true;
+    }
+    let functions = sheet.functions();
+    // 中身が $u$ そのものを使わない引数だけ（$L(x)=y_0\frac{x-x_1}{x_0-x_1}+\dots$ の $x_1$ は、x の成分でない）
+    let arguments: BTreeSet<&String> = functions.values().flat_map(|(args, body)| args.iter().filter(|a| !Scan::new(body).is_some_and(|s| s.names().contains(a)))).collect();
+    let part = |n: &String| {
+        let head = n.trim_end_matches(|c: char| c.is_ascii_digit());
+        head.len() < n.len() && { let head = head.trim_end_matches('_'); head == "e" || arguments.iter().any(|a| *a == head) }
+    };
+    if open.iter().any(part) {
+        return true;
+    }
+    // 四元数の単位。i は定数の字句で届く
+    let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Const(crate::parser::Constant::I)))));
+    if open.iter().any(|n| matches!(n.as_str(), "j" | "k")) && rows().any(unit) {
+        return true;
+    }
+    rows().any(|l| {
+        let inside = |x: &str| Scan::new(x).is_none_or(|s| s.names().iter().any(|n| open.contains(n)));
+        if let Some((a, b)) = l.split_once('∈') {
+            let b = b.trim();
+            return !(matches!(b, "ℝ" | "ℕ" | "ℤ" | "ℂ") || b.starts_with(['[', '('])) && inside(a);
+        }
+        // 元を並べた集合 $D=\{p,q,s\}$
+        l.split_once('=').is_some_and(|(_, b)| b.trim_start().starts_with(['⦃', '(']) && b.contains('⦃') && !b.contains('∣') && inside(b))
+    })
+}
+
+/// 点ごとに決めた写像 $h(p)=q,\ h(q)=s$
+fn by_points(t: &str, sheet: &Sheet, name: &str) -> bool {
+    sheet.others.iter().map(|l| l.trim()).filter(|l| *l != t).filter(|l| l.split_once('=').is_some_and(|(a, _)| a.trim().strip_prefix(name).is_some_and(|r| r.trim_start().starts_with('(')) && a.trim().ends_with(')'))).count() > 1
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let named = |l: &str| l.split_once('=').is_some_and(|(a, _)| name_of(a).is_some());
     Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &named))
@@ -226,9 +264,8 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if std::iter::once(t).chain(bodies).any(called) || open.iter().any(|n| n.starts_with("ord")) {
         return None;
     }
-    // $p=1+2i+3j,\ q=2-k$ の j・k は四元数の単位
-    let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
-    if open.iter().any(|n| n == "j" || n == "k") && (unit(t) || others.iter().any(|l| unit(l))) {
+    let list: Vec<String> = open.iter().cloned().collect();
+    if foreign(t, sheet, &list) || seen.iter().any(|n| functions.contains_key(n) && by_points(t, sheet, n)) {
         return None;
     }
     // 今までの道で読める行は、そのまま
@@ -314,7 +351,7 @@ fn again(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     open.retain(|n| !sheet.params.contains_key(n));
     let bad = |e: &Expr| { let hit = std::cell::Cell::new(false); let _ = e.rewrite(&|x| { hit.set(hit.get() || matches!(x, Expr::Apply { .. } | Expr::Prime { .. } | Expr::Index { .. })); None }); hit.get() };
     // ほかの行で決めたベクトルなど、代入しなかった名前が残れば、今までの道で
-    if open.iter().any(|n| crate::derivatives::taken(sheet, n)) {
+    if open.iter().any(|n| crate::derivatives::taken(sheet, n)) || foreign(t, sheet, &open) {
         return None;
     }
     // 座標の入った y=… は図の行
