@@ -4,7 +4,7 @@
 //! - 行は ` ;; `（LaTeX）・` ; `（計算エンジンの文）で区切り、最後の行を読む。`$a=2` はスライダー
 //! - LaTeX と計算エンジンの文が今の変換と同じか、条件の行が画面でも渡るかは、web の `highSchoolRows.test.ts` が見る
 //!
-//! 読む段: textbook の function_laws・coefficients・angle_ranges・exponent_equations・sequence_letters・quantified_above・induction_axiom・multinomials・
+//! 読む段: textbook の function_conditions・coefficients・angle_ranges・exponent_equations・sequence_letters・quantified_above・induction_axiom・multinomials・
 //! vector_points、judge の solution_sets・two_points、high_rows の same_sides
 
 use graph_core::equation::{Plot, Space};

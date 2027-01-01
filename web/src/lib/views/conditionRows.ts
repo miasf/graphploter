@@ -2,7 +2,7 @@
 //
 // | 行 | 渡す行 |
 // |---|---|
-// | f(0)=0・P(a)=R・f'(f(x))f'(x)=1 | f(x+y)=f(x)+f(y)・P(x)=(x-a)Q(x)+R・f(f(x))=x（function_laws.rs） |
+// | f(0)=0・P(a)=R・f'(f(x))f'(x)=1 | f(x+y)=f(x)+f(y)・P(x)=(x-a)Q(x)+R・f(f(x))=x（function_conditions.rs） |
 // | α+β=-b/a | ax^2+bx+c=a(x-α)(x-β)（coefficients.rs） |
 // | cosθ=-4/5 | sinθ=3/5 と π/2<θ<π（angle_ranges.rs） |
 // | 3sin x+4cos x=5sin(x+α) | cosα=3/5・sinα=4/5（angle_equations.rs） |
@@ -134,6 +134,8 @@ export function conditionRowsFor(rows: (string | null)[], at: number, values: Re
       if (r === null || r.includes('\n') || out.includes(k) || VALUE.test(tight(r))) return
       const p = parts(r)
       if (p === null || names(r)?.names.every((n) => known.has(n))) return
+      // 一般項・漸化式の行 a_n=ar^{n-1}・a_{n+1}=pa_n+q は、数列の定義として渡っている（b_n=a_{n+1}-a_n は、a の条件でもある）
+      if (/^[A-Za-z]_\([nkm](?:\+\d+)?\)=/.test(tight(r)) && [...p.terms].every((n) => n === tight(r)[0])) return
       // ∀ の付いた条件は、関数の等式だけ
       if (/@exists\(/.test(r) || (/@forall\(/.test(r) && p.functions.size === 0)) return
       const o = open(p)

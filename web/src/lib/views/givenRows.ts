@@ -85,7 +85,7 @@ export function givenRowsFor(rows: (string | null)[], at: number, values: Readon
   if (mine !== null && mine.kind === 'range') return []
   const above = rows.slice(0, at).map((r) => (r === null || r.includes('\n') ? null : condition(r)))
   // 番号つきの項のある行には、文字の条件だけを
-  const indexed = tight(own).includes('_(') && !above.some((c) => c !== null && c.kind !== 'relation')
+  const indexed = tight(own).includes('_(') && !own.includes('@diff(') && !above.some((c) => c !== null && c.kind !== 'relation')
   const residue = own.includes('%%')
   if (!indexed && !residue && !above.some((c) => c !== null && c.kind !== 'relation') && !((whole(tight(own)) || !drawn(tight(own))) && above.some((c, k) => c !== null && whole(tight(rows[k]!))))) return []
   const decided = (n: string) => values.has(n) || rows.some((r, k) => k !== at && r !== null && /^[A-Z]$/.test(n) && defines(r, n))

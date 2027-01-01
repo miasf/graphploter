@@ -119,7 +119,8 @@ export function motionRowsFor(rows: readonly (string | null)[], at: number): num
       if (!link(r, d) && !(kind === 'bracket' && bracketRule(r)) && !(kind === 'integral' && border(r))) return
       // 座標の行は、添字か ∂ のある行と、r を使う関係の行だけ
       if (coordinate(r) && !(kind === 'slope' || kind === 'field' || kind === 'relation')) return
-      if (d === null && !isMotionRow(r) && !constants(r)) return
+      // 微分の無い |a+b|=3 には、|a|=r を渡さない（条件を並べた行かもしれない）
+      if (d === null && !isMotionRow(r) && !(constants(r) && kind !== 'relation')) return
       // 条件は、上の行だけ
       if (d === null && k > at) return
       if (d !== null) composed = true
