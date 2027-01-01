@@ -84,6 +84,15 @@ fn condition(line: &str, letters: &mut Vec<Letter>) -> Option<()> {
 fn operand(text: &str) -> Option<(String, usize)> {
     let t = text.trim_start();
     let skip = text.len() - t.len();
+    // ln xy の中身は、読む側と同じ xy（文字の積の全部）
+    let run = t.chars().take_while(|c| c.is_ascii_lowercase()).count();
+    if run > 1 && !t[run..].starts_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '^' | '!' | '(' | '\'')) {
+        let whole = crate::parser::parse(&format!("ln {}", &t[..run])).ok()?;
+        let Expr::Call(crate::functions::Func::Ln, v) = &whole else { return None };
+        let mut inside = Vec::new();
+        v.first()?.collect_vars(&mut inside);
+        return (inside.len() == run).then(|| (t[..run].to_string(), skip + run));
+    }
     let mut end = if t.starts_with('(') { matching(t)? + 1 } else { t.chars().next().filter(|c| c.is_alphanumeric())?.len_utf8() };
     if let Some(r) = t[end..].strip_prefix("^(") {
         end += 1 + matching(&format!("({r}"))? + 1;
@@ -124,6 +133,7 @@ pub(super) fn rewritten(row: &str, conditions: &[String], loose: bool) -> Option
     };
     let (mut out, mut rest) = (String::new(), row);
     let mut ten = false;
+    let mut ground: Option<String> = None;
     loop {
         let found = ["@logbase(", "ln", "log"].iter().filter_map(|w| rest.find(w).map(|k| (k, *w))).min_by_key(|f| f.0);
         let Some((k, w)) = found else { break };
@@ -135,9 +145,18 @@ pub(super) fn rewritten(row: &str, conditions: &[String], loose: bool) -> Option
         rest = &rest[k + w.len()..];
         let base = if w == "@logbase(" {
             let end = matching(&format!("({rest}"))? - 1;
-            let base = linear(&rest[..end])?;
+            let text = rest[..end].trim().to_string();
             rest = &rest[end + 1..];
-            Some(base)
+            // 数の底 2 は、底 10 と同じに扱う（1 種類だけのとき）
+            match text.parse::<f64>() {
+                Ok(v) if loose && v > 1.0 && !row.contains("ln") && !row.contains("log ") && ground.as_ref().map_or(true, |g| *g == text) => {
+                    ground = Some(text);
+                    ten = true;
+                    Some("k".to_string())
+                }
+                Ok(_) => return None,
+                Err(_) => Some(linear(&text)?),
+            }
         } else {
             None
         };
@@ -148,7 +167,7 @@ pub(super) fn rewritten(row: &str, conditions: &[String], loose: bool) -> Option
             Some(b) => format!("(({top})/({b}))"),
             // 底 10 と自然対数は、両辺に同じ倍率が掛かる形のこともあるが、真偽が変わる式もあるので、自然対数だけ
             None if w == "ln" => top,
-            None if loose && !row.contains("ln") => {
+            None if loose && !row.contains("ln") && ground.is_none() => {
                 ten = true;
                 format!("(({top})/(k))")
             }
@@ -213,7 +232,10 @@ mod tests {
         assert!(rewritten("@logbase(a) b=1", &given(&["a>1"]), false).is_none());
         assert!(rewritten("a @logbase(a) b=1", &given(&["a>1", "b>0"]), false).is_none());
         assert!(rewritten("@logbase(a) b=1", &given(&["a>1", "b>0", "a+b=3"]), false).is_none());
-        assert!(rewritten("ln ab=ln a+ln b", &given(&["a>0", "b>0"]), false).is_none());
+        assert!(rewritten("ln ab=ln a+ln b", &given(&["a>0", "b>0"]), false).is_some());
+        assert!(rewritten("ln a^(b)=b ln a", &given(&["a>0", "b>0"]), false).is_none());
+        assert_eq!(rewritten("@logbase(2) a+@logbase(2) b=@logbase(2) ab", &given(&["a>0", "b>0"]), true).unwrap().0, ["k>0"]);
+        assert!(rewritten("@logbase(2) a=@logbase(3) a", &given(&["a>0"]), true).is_none());
         // 底 10 は、真だけを使うとき
         assert!(rewritten("log a=1", &given(&["a>0"]), false).is_none());
         assert_eq!(rewritten("log (ab)=log a+log b", &given(&["a>0", "b>0"]), true).unwrap().0, ["k>0"]);
