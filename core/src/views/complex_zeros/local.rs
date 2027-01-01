@@ -139,7 +139,7 @@ pub(super) fn cone(b: &Board, t: &Target) -> Scene {
     out.point(Layer::new(Role::Closed, &[b.at(&[Z::ZERO, Z::ZERO])]));
     let names = t.faces();
     let text = match &t.exact {
-        Some(p) => { let m = crate::exact::mpoly::MPoly { n: 2, t: p.t.iter().filter(|(e, _)| size(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree() }; ports::plain(&m, &t.vars) }
+        Some(p) => { let m = crate::exact::mpoly::MPoly { n: 2, t: p.t.iter().filter(|(e, _)| size(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree().into() }; ports::plain(&m, &t.vars) }
         None => format!("{d} 次の部分"),
     };
     out.note(format!("接錐: 一番低い次数 d = {d} の部分 {text} = 0{}", if d == 1 { "（原点での接平面）" } else { "" }));

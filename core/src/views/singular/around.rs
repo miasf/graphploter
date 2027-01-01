@@ -452,7 +452,7 @@ fn loops(row: &Row, t: &Target) -> Scene {
     let own = t.terms.get(&(0, 0)).copied().or(t.valued.then_some(Complex64::new(0.0, 0.0)));
     let mut base = t.clone();
     base.terms.remove(&(0, 0));
-    base.poly = t.poly.as_ref().map(|p| MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| e.iter().any(|k| *k > 0)).map(|(e, c)| (e.clone(), c.clone())).collect_tree() });
+    base.poly = t.poly.as_ref().map(|p| MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| e.iter().any(|k| *k > 0)).map(|(e, c)| (e.clone(), c.clone())).collect_tree().into() });
     let c = match own {
         // −0 を作らない（「今は c = -0」と書かない）
         Some(c) => Complex64::new(0.0, 0.0) - c,

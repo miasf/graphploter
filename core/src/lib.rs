@@ -52,9 +52,9 @@ pub mod curvature;
 pub mod geodesic;
 pub mod hyperbolic;
 pub(crate) mod derivatives;
-/// 段どうしの食い違いを調べる道具（開発用。`core/examples/step_conflicts.rs`）
+/// 段どうしの食い違いと、段ごとの時間を調べる道具（開発用。`core/examples/step_conflicts.rs`・`step_times.rs`）
 pub mod step_answers {
-    pub use crate::derivatives::{watch, without, StepAnswer};
+    pub use crate::derivatives::{timed, watch, without, StepAnswer, StepTime};
 }
 pub mod diff;
 pub mod equation;

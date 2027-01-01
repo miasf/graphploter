@@ -124,7 +124,7 @@ fn told(o: &Seen) -> Option<Vec<String>> {
     }
     let s = *s;
     let (letter, x) = (crate::expand::screen_name(&o.names[s]), crate::expand::screen_name(&o.names[o.x]));
-    let lead = MPoly { n: o.f.n, t: o.f.t.iter().filter(|(e, _)| e[o.x] == d).map(|(e, c)| { let mut e = e.clone(); e[o.x] = 0; (e, c.clone()) }).collect_tree() };
+    let lead = MPoly { n: o.f.n, t: o.f.t.iter().filter(|(e, _)| e[o.x] == d).map(|(e, c)| { let mut e = e.clone(); e[o.x] = 0; (e, c.clone()) }).collect_tree().into() };
     let (lead, disc) = (single(&lead, s)?, single(&o.discriminant, s)?);
     if disc.is_zero() {
         return Some(vec![format!("判別式がいつも 0 なので、どの {letter} でも根が重なります")]);

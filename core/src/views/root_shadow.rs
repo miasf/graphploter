@@ -225,7 +225,7 @@ impl Family {
         let exact = row.params.iter().all(|(n, v)| v.im == 0.0 && v.re.is_finite() || !e.uses_var(n)).then(|| {
             let e = e.substitute(&|v| row.params.get(v).map(|x| Expr::Num(x.re)));
             let (disc, lead) = crate::textbook::resultants::family(&e, &[z.clone(), "x".into(), "y".into()], 0)?;
-            let drop = |p: MPoly| MPoly { n: 2, t: p.t.into_iter().map(|(k, c)| (k[1..].to_vec(), c)).collect_tree() };
+            let drop = |p: MPoly| MPoly { n: 2, t: p.t.into_iter().map(|(k, c)| (k[1..].to_vec(), c)).collect_tree().into() };
             Some([drop(disc), drop(lead)])
         });
         let steady = list.get(coefficients.len() - 1).is_some_and(|c| !c.uses_var("x") && !c.uses_var("y"));

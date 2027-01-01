@@ -214,11 +214,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         let given = row.clone();
         // 一覧の写しは、行が変わるまで次の段でも使う
         let mut held: Option<Sheet> = None;
-        for step in FIRST {
+        for (at, step) in FIRST.iter().enumerate() {
             let sheet = held.take().unwrap_or_else(|| Sheet::new(params, &lines, std::slice::from_ref(&rows[k])));
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
-            let Some(new) = step(&row, &sheet, &mut notes)? else {
+            let Some(new) = super::step_times::step("FIRST", at, || step(&row, &sheet, &mut notes))? else {
                 held = Some(sheet);
                 continue;
             };
@@ -245,10 +245,11 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         super::alone::collect(&row, &sheet, &[("BEFORE", BEFORE), ("CLAIMS", claims(&row)), ("STEPS", STEPS), ("LATER", LATER)]);
         // 「決められません」は控えにして、後の段に続きを聞く
         let mut spare: Option<(String, Vec<String>, Vec<String>)> = None;
-        for (at, step) in BEFORE.iter().chain(claims(&row)).chain(STEPS).chain(LATER).enumerate() {
+        let lists = [("BEFORE", BEFORE), ("CLAIMS", claims(&row)), ("STEPS", STEPS), ("LATER", LATER)];
+        for (at, (list, k_in, step)) in lists.into_iter().flat_map(|(list, steps)| steps.iter().enumerate().map(move |(k, s)| (list, k, s))).enumerate() {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());
-            let new = match crate::textbook::letter_rows::aside(|| step(&row, &sheet, &mut notes)) {
+            let new = match crate::textbook::letter_rows::aside(|| super::step_times::step(list, k_in, || step(&row, &sheet, &mut notes))) {
                 Err(e) if spare.is_none() => return Err(e),
                 new => new.ok().flatten(),
             };

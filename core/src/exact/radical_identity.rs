@@ -359,7 +359,7 @@ impl Field {
             if least < 2 || matches!(self.gens[k], Gen::I) {
                 continue;
             }
-            let rest = MPoly { n: NV, t: inner.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= 2; (e, c.clone()) }).collect_tree() };
+            let rest = MPoly { n: NV, t: inner.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= 2; (e, c.clone()) }).collect_tree().into() };
             let g = MPoly::var(NV, k);
             let size = if self.positive(&g) { Frac::of(g) } else { Frac::of(self.var(Gen::Root(g.mul(&g)?))?) };
             let rest = self.root_of(&rest)?;

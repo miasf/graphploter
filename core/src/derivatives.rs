@@ -113,6 +113,7 @@ mod sided;
 mod slope;
 mod spelled;
 mod squeeze;
+mod step_times;
 pub(crate) mod spectral;
 pub(crate) mod strict;
 pub(crate) mod subgradient;
@@ -318,6 +319,7 @@ fn maybe(line: &str) -> bool {
 
 pub(crate) use ahead::{gradients, open as ahead, told};
 pub use alone::{watch, without, StepAnswer};
+pub use step_times::{timed, StepTime};
 pub(crate) use names::open as names;
 pub(crate) use covariant::places::told as places;
 use subgradient::not_above;

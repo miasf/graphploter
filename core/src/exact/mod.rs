@@ -66,6 +66,7 @@ pub mod logic_json;
 pub mod matfun;
 pub mod matrix;
 pub mod mpoly;
+pub mod terms;
 pub mod multilimit;
 pub mod multiple;
 pub mod nest;

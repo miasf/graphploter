@@ -27,11 +27,11 @@ const UNKNOWNS: usize = 900;
 const EFFORT: u64 = 20_000_000;
 
 pub(crate) fn from_exact(p: &MPoly) -> Poly<Rat> {
-    Poly { n: p.n, t: p.t.clone() }
+    Poly { n: p.n, t: (*p.t).clone() }
 }
 
 pub(crate) fn to_exact(p: &Poly<Rat>) -> MPoly {
-    MPoly { n: p.n, t: p.t.clone() }
+    MPoly { n: p.n, t: p.t.clone().into() }
 }
 
 /// $\mathbb C$ の上の既約な因子 1 つ
@@ -63,13 +63,13 @@ pub(crate) fn factors(f: &MPoly) -> Option<Vec<Rational>> {
     let free = numbers::squarefree(f)?;
     // 出てくる変数だけの式にする
     let used: Vec<usize> = (0..f.n).filter(|k| free.deg_in(*k) > 0).collect();
-    let small = MPoly { n: used.len(), t: free.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect_tree() };
+    let small = MPoly { n: used.len(), t: free.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect_tree().into() };
     fn wide<F: Clone>(t: &std::collections::BTreeMap<Vec<u32>, F>, used: &[usize], n: usize) -> std::collections::BTreeMap<Vec<u32>, F> {
         t.iter().map(|(e, c)| { let mut w = vec![0; n]; used.iter().zip(e).for_each(|(k, d)| w[*k] = *d); (w, c.clone()) }).collect_tree()
     }
     let mut out = Vec::new();
     for mut r in squarefree(&small)? {
-        r.poly = numbers::tidy(&MPoly { n: f.n, t: wide(&r.poly.t, &used, f.n) });
+        r.poly = numbers::tidy(&MPoly { n: f.n, t: wide(&r.poly.t, &used, f.n).into() });
         let (mut left, mut times) = (f.clone(), 0);
         while let Some(q) = numbers::divided(&left, &r.poly) {
             (left, times) = (q, times + 1);

@@ -185,7 +185,7 @@ fn go(mut w: Work, mut s: State, out: &mut Vec<Leaf>) -> Option<()> {
 fn tidied(v: Vec<Pc>) -> Vec<Pc> {
     let own: Option<Vec<_>> = v.iter().map(|p| {
         let c = p.t.values().map(Cx::as_rational).collect::<Option<Vec<_>>>();
-        c.map(|_| crate::exact::mpoly::MPoly { n: p.n, t: p.t.iter().filter_map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect_tree() })
+        c.map(|_| crate::exact::mpoly::MPoly { n: p.n, t: p.t.iter().filter_map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect_tree().into() })
     }).collect();
     let v = own.and_then(|own| {
         let g = own.iter().filter(|p| !p.is_zero()).try_fold(None, |g: Option<crate::exact::mpoly::MPoly>, p| Some(Some(match g { None => numbers::tidy(p), Some(g) => numbers::common(&g, p)? })))??;

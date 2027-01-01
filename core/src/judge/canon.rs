@@ -217,7 +217,7 @@ fn factors(p: &MPoly) -> Option<Vec<(Base, i64)>> {
             rest.t = rest.t.into_iter().map(|(mut e, c)| {
                 e[i] -= k;
                 (e, c)
-            }).collect_tree();
+            }).collect_tree().into();
         }
     }
     let lead = rest.t.iter().next_back()?.1.clone();
@@ -477,7 +477,7 @@ impl Mono {
                 p.t = std::mem::take(&mut p.t).into_iter().map(|(mut e, c)| {
                     e[i] = 0;
                     (e, c)
-                }).collect_tree();
+                }).collect_tree().into();
                 k = plus(&k, &Frac::constant(DIM, Rat::from(sign * i64::from(d))))?;
             }
             out.push(k);

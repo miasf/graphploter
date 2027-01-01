@@ -5,7 +5,7 @@
 //! どの順でも係数が 0 以上になれば真。ならなければ、偽とは言わずに「この道では言えない」
 
 use fieldnum::trees::CollectTree as _;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet};
 
 use crate::eval::Params;
 use crate::exact::mpoly::{Frac, MPoly};
@@ -82,7 +82,7 @@ impl Reader<'_> {
                 return None;
             }
             let e = e.iter().map(|k| (k * up % down == 0).then(|| k * up / down)).collect::<Option<Vec<u32>>>()?;
-            Some(MPoly { n: p.n, t: BTreeMap::from([(e, Rat::ONE)]) })
+            Some(MPoly { n: p.n, t: [(e, Rat::ONE)].into() })
         };
         Some(Frac { num: root(&a.num)?, den: root(&a.den)? })
     }
@@ -194,7 +194,7 @@ fn grows(first: MPoly) -> Option<bool> {
                     }
                 }
                 // 文字の番号を並べ直した同じ形は、1 度だけ
-                let key = MPoly { n, t: q.t.iter().map(|(e, c)| (o.iter().map(|&i| e[i]).collect(), c.clone())).collect_tree() };
+                let key = MPoly { n, t: q.t.iter().map(|(e, c)| (o.iter().map(|&i| e[i]).collect(), c.clone())).collect_tree().into() };
                 if seen.insert(key.t.clone().into_iter().collect::<Vec<_>>()) {
                     next.push(key);
                 }
