@@ -692,7 +692,17 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let none = letters.iter().all(defined);
     let free = letters.iter().filter(|n| !defined(n)).map(|n| crate::views::choice::greek(n.trim_start_matches("vec_"))).collect::<Vec<_>>().join("、");
     let kind = if let Some(Verdict::Broken(at)) = verdicts.iter().find(|v| matches!(v, Verdict::Broken(_))) {
-        format!("成り立たない（偽）。{count}反例があります: {at}")
+        // 上に行の無い $\lvert\vec a\rvert=2$ は、下の行の条件のつもりのことが多い
+        let number = |e: &Expr| {
+            let mut v = Vec::new();
+            e.collect_vars(&mut v);
+            v.is_empty()
+        };
+        if rows == 0 && matches!(&own, Formula::Chain(c) if c.exprs.len() == 2 && c.exprs.iter().any(number)) {
+            format!("いつも成り立つ式ではありません（文字を決める条件の式と読みました）。成り立たない例: {at}")
+        } else {
+            format!("成り立たない（偽）。{count}反例があります: {at}")
+        }
     } else if verdicts.iter().any(|v| matches!(v, Verdict::Impossible)) {
         if arrow_sign {
             return None;

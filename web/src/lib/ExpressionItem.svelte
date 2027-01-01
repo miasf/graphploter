@@ -944,6 +944,10 @@
   const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
   const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）)/
 
+  /** 片側が数だけの条件 $\vec a\cdot\vec b=1$ の、上の行だけを条件にした反例。a·b = 2 の点も入るので、終わりの「 · 32 ms」まで */
+  const WAITING_VALUE = /^(?:成り立たない（偽）。上の[^。]*条件にすると、反例があります|いつも成り立つ式ではありません（文字を決める条件の式と読みました）。成り立たない例): .*?(?= · \d+ ms|$)/
+  const awaiting = (text: string) => (/=\s*-?[\d.]+\s*$/.test(item.latex) ? text.replace(WAITING_VALUE, PREMISE) : text).replace(WAITING, PREMISE)
+
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
   let expressionInput: MathInput | undefined = $state()
@@ -3263,7 +3267,7 @@
            そうしないと、1桁 ⇔ 2桁で改行の位置が変わり、下の行が上下にカクカク動く -->
       {#snippet infoText(text: string)}
         <!-- 「伝達関数」は霧だけの呼び名。同じ格子を透かし・3 断面などでも描くので、値と書く -->
-        {@const shown = (premise ? text.replace(WAITING, PREMISE) : text).replace(/(?:の値)?の伝達関数（/, 'の値（')}
+        {@const shown = (premise ? awaiting(text) : text).replace(/(?:の値)?の伝達関数（/, 'の値（')}
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
         {#if m}<Scripts text={m[1]} /><span class="ms">{m[2]} ms</span><Scripts text={m[3]} />{:else}<Scripts text={shown} />{/if}
       {/snippet}
