@@ -109,6 +109,11 @@ pub(crate) fn as_group(line: &str) -> bool {
 
 /// 群の行だけが使う宣言の行か（`web/src/lib/groupText.ts` が、定義としてほかの行へ渡すもの）
 fn declares(line: &str) -> bool {
+    // |z|≤1・a≤2・x+y≤r は、部分群 H ≤ G ではなく、数の条件
+    let amount = |t: &str| t.contains(|c: char| c.is_ascii_digit()) && t.trim().parse::<f64>().is_ok() || ["abs(", "Re ", "Re(", "Im ", "Im(", "+", "^"].iter().any(|w| t.contains(w));
+    if line.contains("<=") && !line.contains(['⊆', '⊴', '→', '↷', '⟨']) && line.split("<=").any(amount) {
+        return false;
+    }
     let signed = ["⊆", "<=", "⊴", "↷", "→", "*", "@groupmap(", "@op(sign"].iter().any(|w| line.contains(w));
     signed && (worded(line) || line.starts_with("@op(sign") || matches!(read::line(line), Some(Line::Map(_, _, _, None) | Line::Rule(..)) | Some(Line::Row(E::Rel('≤' | '⊆', ..)))))
 }

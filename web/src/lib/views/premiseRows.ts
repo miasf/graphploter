@@ -9,6 +9,7 @@
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
+import { isComplexPremise, complexPremisesFor } from './complexPremises.ts'
 import { isAnalysisPremise, analysisPremisesFor } from './analysisPremises.ts'
 import { isGivenRow, givenRowsFor } from './givenRows.ts'
 import { isMotionRow, motionRowsFor } from './motionRows.ts'
@@ -84,6 +85,7 @@ const FIELDS: readonly Field[] = [
   { is: isMotionRow, rowsFor: motionRowsFor },
   { is: isGivenRow, rowsFor: givenRowsFor },
   { is: isAnalysisPremise, rowsFor: analysisPremisesFor },
+  { is: isComplexPremise, rowsFor: complexPremisesFor },
 ]
 
 /** ほかの行の前提になりうる行か */

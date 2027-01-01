@@ -187,7 +187,9 @@ fn head(s: &Scan, shaped: &Shaped, params: &Params) -> Option<Own> {
     let uses = args.iter().any(|a| s.uses(a).any(|k| k >= from));
     let outside_relation = (from..end).any(|k| matches!(s.tok(k), Some(Tok::Rel(Rel::Eq))) && s.around(k).is_empty());
     let itself = (from..end).any(|k| s.tok(k) == Some(&letter.tok) && (!letter.constant() || called(s, k, args.len(), shaped, &BTreeSet::new())));
-    if !uses || itself || outside_relation {
+    // 定義の式のままの $\Gamma(s)=\int_0^\infty t^{s-1}e^{-t}dt$・$\zeta(s)=\sum_{n=1}^\infty n^{-s}$ は、組み込みの関数についての等式
+    let standard = matches!(letter.name, "Gamma" | "zeta") && args.len() == 1 && ["@int(", "@sum(", "@prod("].iter().any(|w| s.from(from).contains(w)) && s.from(from).contains('∞');
+    if !uses || itself || outside_relation || standard {
         return None;
     }
     let faces = args.iter().map(|a| crate::expand::screen_name(a)).collect::<Vec<_>>().join(", ");

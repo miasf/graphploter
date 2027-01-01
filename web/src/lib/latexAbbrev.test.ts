@@ -164,6 +164,7 @@ check('ℝ（今まで）', text(raw`x\in\mathbb{R}`), 'x∈ℝ')
 // ---- 直した不具合 ----
 check('J13 集合の中の合同式', text(raw`\left\lbrace\left(x,y\right)\middle\vert x\equiv y\pmod{3},0\le x,y\le5\right\rbrace`), '⦃(x,y)∣mod((x)-(y),3)=0,0<=x<=5,0<=y<=5⦄')
 check('J13 括弧なしの法', text(raw`\left\lbrace\left(x,y\right)\middle\vert x\equiv y\pmod3,0\le x,y\le5\right\rbrace`), '⦃(x,y)∣mod((x)-(y),3)=0,0<=x<=5,0<=y<=5⦄')
+check('J13 = で書いた合同式', text(raw`\arg(zw)=\arg z+\arg w\pmod{2\pi}`).replace(/\s+/g, ''), 'mod((arg(zw))-(argz+argw),2pi)=0')
 check('J13 行（今まで）', text(raw`x\equiv1\pmod{3}`), 'mod((x)-(1),3)=0')
 check('J13 行と条件', text(raw`x\equiv y\pmod{2},x>0`), 'mod((x)-(y),2)=0,x>0')
 check('有限集合の直積', text(raw`\sum_{\left(m,n\right)\in\left\lbrace1,2\right\rbrace\times\left\lbrace1,2\right\rbrace}mn`), '@sumset((m,n);(m,n)∈⦃1,2⦄×⦃1,2⦄)mn')

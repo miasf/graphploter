@@ -106,6 +106,14 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     }
     letters.sort();
     letters.dedup();
+    // ω³=1・ω̄=ω² は複素数の文（complex_given.rs）。実数の条件と読むと、満たす値が無くて何でも真になる
+    let plane = |l: &str| {
+        let imaginary = Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
+        imaginary || ["conj(", "Re ", "Re(", "Im ", "Im("].iter().any(|w| l.contains(w))
+    };
+    if letters.iter().any(|n| n == "omega") && rows.iter().zip(&used).any(|(r, u)| *u && r.0.contains('=')) || plane(t) || rows.iter().zip(&used).any(|(r, u)| *u && plane(&r.0)) {
+        return None;
+    }
     let given: Vec<&str> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r.0.as_str()).collect();
     if given.is_empty() || given.len() > 6 || letters.len() > 6 || given.iter().all(|g| range(g)) {
         return None;
@@ -141,7 +149,9 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     };
     // 片側が数だけの等式・合同式と、名前を決める形の行 r=θ・c=a+b は、真のときだけ
     let open = constant(t) || names_a_letter(t);
-    match judged(&both) {
+    // $\lvert a\rvert=\lvert b\rvert=\lvert c\rvert=1,\ a+b+c=0$ のように、実数では満たす値の無い条件からは、何でも出てしまう。複素数の文かもしれない
+    let hollow = |found: &Option<(bool, String, String)>| found.as_ref().is_some_and(|f| f.0) && given.iter().any(|g| g.contains('=')) && judged(&format!("{}⇒0=1", given.join("∧").replace("@norm(", "abs("))).is_some_and(|f| f.0);
+    match Some(judged(&both)).filter(|f| !hollow(f))? {
         Some((truth, kind, note)) if truth || !open => {
             notes.push(format!("{count}。{note}"));
             Some(answer(Answer { kind, latex: String::new() }))

@@ -53,7 +53,7 @@ fn defines(row: &str) -> bool {
 }
 
 /// 多項式の並びが、同時に 0 にならない（複素数の範囲でも）か。手に負えなければ None
-pub(super) fn apart<const MOST: usize>(ps: &[Poly], names: &[String]) -> Option<bool> {
+pub(crate) fn apart<const MOST: usize>(ps: &[Poly], names: &[String]) -> Option<bool> {
     let terms = |p: &Poly| -> Option<Vec<([u16; MOST], Int)>> {
         let mut scale = Int::ONE;
         for c in p.0.values() {
