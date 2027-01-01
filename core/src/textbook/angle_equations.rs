@@ -31,14 +31,14 @@ fn rat(n: i64) -> Rat {
 
 /// 角の 1 次式 $\sum c_i\theta_i+q\pi+r$
 #[derive(Clone, Default)]
-struct Turn {
-    letters: BTreeMap<String, Rat>,
-    pi: Rat,
-    plain: Rat,
+pub(super) struct Turn {
+    pub letters: BTreeMap<String, Rat>,
+    pub pi: Rat,
+    pub plain: Rat,
 }
 
 impl Turn {
-    fn plus(&self, o: &Turn, by: &Rat) -> Turn {
+    pub(super) fn plus(&self, o: &Turn, by: &Rat) -> Turn {
         let mut out = self.clone();
         for (n, c) in &o.letters {
             let sum = out.letters.remove(n).unwrap_or(Rat::ZERO) + c.clone() * by.clone();
@@ -51,7 +51,7 @@ impl Turn {
         out
     }
 
-    fn of(e: &Expr) -> Option<Turn> {
+    pub(super) fn of(e: &Expr) -> Option<Turn> {
         let number = |t: &Turn| (t.letters.is_empty() && t.pi == Rat::ZERO).then(|| t.plain.clone());
         let none = Turn::default();
         Some(match e {

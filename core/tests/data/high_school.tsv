@@ -288,6 +288,7 @@
 偽	\{x\in\mathbb R\mid\cos x=0\}=\{x\in\mathbb R\mid\exists n\in\mathbb Z\ x=\frac\pi2+2n\pi\}	⦃x∣(x∈ℝ)∧(cos x=0)⦄ = ⦃x∣(x∈ℝ)∧(@exists(n∈ℤ) x=((pi)/(2))+2n pi)⦄
 真	\forall x\in\mathbb R\ (\cos x=0\Leftrightarrow\exists n\in\mathbb Z\ x=\frac\pi2+n\pi)	@forall(x) cos x=0⇔ @exists(n∈ℤ) x=((pi)/(2))+n pi
 真	\forall x\in\mathbb R\ (\sin x=\frac12\Rightarrow\exists n\in\mathbb Z\ (x=\frac\pi6+2n\pi\lor x=\frac{5\pi}6+2n\pi))	@forall(x) sin x=((1)/(2))⇒ @exists(n∈ℤ) x=((pi)/(6))+2n pi ∨x=((5 pi)/(6))+2n pi
+真	\forall x>2\ (\log_2x+\log_2(x-2)=3\Leftrightarrow x=4)	@forall(x∈(2,∞)) @logbase(2) x+ @logbase(2) (x-2)=3⇔x=4
 真	\forall a,b,c\in\mathbb R\ (b^2-4ac<0\Rightarrow\forall x\in\mathbb R\ ax^2+bx+c\ne0)	@forall(a) @forall(b) @forall(c) b^(2)-4ac<0⇒ @forall(x) ax^(2)+bx+c≠0
 偽	\forall a,b,c\in\mathbb R\ (b^2-4ac<0\Rightarrow\forall x\in\mathbb R\ ax^2+bx+c>0)	@forall(a) @forall(b) @forall(c) b^(2)-4ac<0⇒ @forall(x) ax^(2)+bx+c>0
 真	\forall a,b,c\in\mathbb R\ (a>0\land b^2-4ac<0\Rightarrow\forall x\in\mathbb R\ ax^2+bx+c>0)	@forall(a) @forall(b) @forall(c) a>0∧b^(2)-4ac<0⇒ @forall(x) ax^(2)+bx+c>0
@@ -563,3 +564,126 @@
 偽	\vec p=t\vec a+(1-t)\vec b ;; \vec p-\vec a=t(\vec b-\vec a)	{vec_p} =t {vec_a} +(1-t) {vec_b} ; {vec_p} - {vec_a} =t( {vec_b} - {vec_a} )
 真	s+t=1 ;; \vec p=s\vec a+t\vec b ;; \vec p-\vec a=t(\vec b-\vec a)	s+t=1 ; {vec_p} =s {vec_a} +t {vec_b} ; {vec_p} - {vec_a} =t( {vec_b} - {vec_a} )
 偽	s+t=1 ;; \vec p=s\vec a+t\vec b ;; \vec p-\vec a=s(\vec b-\vec a)	s+t=1 ; {vec_p} =s {vec_a} +t {vec_b} ; {vec_p} - {vec_a} =s( {vec_b} - {vec_a} )
+# 条件の行と値
+真	\frac{1}{x^3+1}=\frac{A}{x+1}+\frac{Bx+C}{x^2-x+1} ;; A=\frac13	((1)/(x^(3)+1))=((A)/(x+1))+((Bx+C)/(x^(2)-x+1)) ; A=((1)/(3))
+偽	\frac{1}{x^3+1}=\frac{A}{x+1}+\frac{Bx+C}{x^2-x+1} ;; A=\frac12	((1)/(x^(3)+1))=((A)/(x+1))+((Bx+C)/(x^(2)-x+1)) ; A=((1)/(2))
+真	\alpha+\beta=3 ;; \alpha\beta=1 ;; \alpha^2+\beta^2=7	{alpha} + {beta} =3 ; {alpha} {beta} =1 ; {alpha} ^(2)+ {beta} ^(2)=7
+偽	\alpha+\beta=3 ;; \alpha\beta=1 ;; \alpha^2+\beta^2=9	{alpha} + {beta} =3 ; {alpha} {beta} =1 ; {alpha} ^(2)+ {beta} ^(2)=9
+真	\alpha+\beta=3 ;; \alpha\beta=1 ;; \alpha^3+\beta^3=18	{alpha} + {beta} =3 ; {alpha} {beta} =1 ; {alpha} ^(3)+ {beta} ^(3)=18
+別	\alpha+\beta=3 ;; \alpha\beta=1 ;; \alpha-\beta=\sqrt5	{alpha} + {beta} =3 ; {alpha} {beta} =1 ; {alpha} - {beta} = sqrt(5)
+真	\alpha+\beta+\gamma=2 ;; \alpha\beta+\beta\gamma+\gamma\alpha=3 ;; \alpha^2+\beta^2+\gamma^2=-2	{alpha} + {beta} + {gamma} =2 ; {alpha} {beta} + {beta} {gamma} + {gamma} {alpha} =3 ; {alpha} ^(2)+ {beta} ^(2)+ {gamma} ^(2)=-2
+真	a+b+c=0 ;; (a+b)(b+c)(c+a)=-abc	a+b+c=0 ; (a+b)(b+c)(c+a)=-abc
+偽	a+b+c=0 ;; (a+b)(b+c)(c+a)=abc	a+b+c=0 ; (a+b)(b+c)(c+a)=abc
+真	a>b>0 ;; \frac1a<\frac1b	a>b>0 ; ((1)/(a))<((1)/(b))
+偽	a>b ;; \frac1a<\frac1b	a>b ; ((1)/(a))<((1)/(b))
+真	a>b ;; c<0 ;; ac<bc	a>b ; c<0 ; ac<bc
+偽	a>b ;; ac<bc	a>b ; ac<bc
+真	a>b ;; a^3>b^3	a>b ; a^(3)>b^(3)
+偽	a>b ;; a^2>b^2	a>b ; a^(2)>b^(2)
+真	a>0 ;; a+\frac1a\ge2	a>0 ; a+((1)/(a))>=2
+偽	a\ne0 ;; a+\frac1a\ge2	a≠0 ; a+((1)/(a))>=2
+真	a>0 ;; b>0 ;; a+b\ge2\sqrt{ab}	a>0 ; b>0 ; a+b>=2 sqrt(ab)
+真	a>0 ;; b>0 ;; (a+b)\left(\frac1a+\frac1b\right)\ge4	a>0 ; b>0 ; (a+b)(((1)/(a))+((1)/(b)))>=4
+偽	a>0 ;; b>0 ;; (a+b)\left(\frac1a+\frac1b\right)\ge5	a>0 ; b>0 ; (a+b)(((1)/(a))+((1)/(b)))>=5
+真	0<\theta<\pi ;; \sin\theta>0	0< theta < pi ; sin theta >0
+偽	0<\theta<2\pi ;; \sin\theta>0	0< theta <2 pi ; sin theta >0
+真	\frac\pi2<\theta<\pi ;; \tan\theta=-2 ;; \cos\theta=-\frac1{\sqrt5}	((pi)/(2))< theta < pi ; tan theta =-2 ; cos theta =-((1)/(sqrt(5)))
+偽	\frac\pi2<\theta<\pi ;; \tan\theta=-2 ;; \cos\theta=\frac1{\sqrt5}	((pi)/(2))< theta < pi ; tan theta =-2 ; cos theta =((1)/(sqrt(5)))
+真	\sin\theta+\cos\theta=\frac12 ;; \sin\theta\cos\theta=-\frac38	sin theta + cos theta =((1)/(2)) ; sin theta cos theta =-((3)/(8))
+偽	\sin\theta+\cos\theta=\frac12 ;; \sin\theta\cos\theta=\frac38	sin theta + cos theta =((1)/(2)) ; sin theta cos theta =((3)/(8))
+真	\sin\theta+\cos\theta=\frac12 ;; \sin^3\theta+\cos^3\theta=\frac{11}{16}	sin theta + cos theta =((1)/(2)) ; sin ^(3) theta + cos ^(3) theta =((11)/(16))
+真	\tan\theta=2 ;; \cos2\theta=-\frac35	tan theta =2 ; cos 2 theta =-((3)/(5))
+偽	\tan\theta=2 ;; \cos2\theta=\frac35	tan theta =2 ; cos 2 theta =((3)/(5))
+真	\tan\theta=2 ;; \sin2\theta=\frac45	tan theta =2 ; sin 2 theta =((4)/(5))
+真	\tan\alpha=2 ;; \tan\beta=3 ;; \tan(\alpha+\beta)=-1	tan {alpha} =2 ; tan {beta} =3 ; tan ( {alpha} + {beta} )=-1
+偽	\tan\alpha=2 ;; \tan\beta=3 ;; \tan(\alpha+\beta)=1	tan {alpha} =2 ; tan {beta} =3 ; tan ( {alpha} + {beta} )=1
+真	\tan\alpha=2 ;; \tan\beta=3 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac{3\pi}4	tan {alpha} =2 ; tan {beta} =3 ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((3 pi)/(4))
+偽	\tan\alpha=2 ;; \tan\beta=3 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac\pi4	tan {alpha} =2 ; tan {beta} =3 ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((pi)/(4))
+真	f(x)=x^3-3x ;; f'(1)=0	f(x)=x^(3)-3x ; f'(1)=0
+偽	f(x)=x^3-3x ;; f'(2)=0	f(x)=x^(3)-3x ; f'(2)=0
+真	f(x)=x^3+ax^2+bx ;; f'(1)=0 ;; f(1)=2 ;; a+b=1	f(x)=x^(3)+ax^(2)+bx ; f'(1)=0 ; f(1)=2 ; a+b=1
+偽	f(1)=2 ;; f'(1)=3 ;; g(x)=xf(x) ;; g'(1)=3	f(1)=2 ; f'(1)=3 ; g(x)=xf(x) ; g'(1)=3
+真	f(1)=2 ;; f'(1)=3 ;; g(x)=\frac1{f(x)} ;; g'(1)=-\frac34	f(1)=2 ; f'(1)=3 ; g(x)=((1)/(f(x))) ; g'(1)=-((3)/(4))
+偽	f(1)=2 ;; f'(1)=3 ;; g(x)=\frac1{f(x)} ;; g'(1)=\frac34	f(1)=2 ; f'(1)=3 ; g(x)=((1)/(f(x))) ; g'(1)=((3)/(4))
+別	f(1)=2 ;; f'(1)=3 ;; f(2)=5	f(1)=2 ; f'(1)=3 ; f(2)=5
+真	f(x+1)=f(x) ;; \int_0^3f(x)\,dx=3\int_0^1f(x)\,dx	f(x+1)=f(x) ; @int(x,0,3)(f(x)) =3 @int(x,0,1)(f(x))
+真	f(x+1)=f(x) ;; f(x+5)=f(x)	f(x+1)=f(x) ; f(x+5)=f(x)
+真	f(a+b-x)=f(x) ;; \int_a^bxf(x)\,dx=\frac{a+b}2\int_a^bf(x)\,dx	f(a+b-x)=f(x) ; @int(x,a,b)(xf(x)) =((a+b)/(2)) @int(x,a,b)(f(x))
+真	\int_0^xf(t)\,dt=x^2+x ;; f(x)=2x+1	@int(t,0,x)(f(t)) =x^(2)+x ; f(x)=2x+1
+偽	\int_0^xf(t)\,dt=x^2+x ;; f(x)=2x	@int(t,0,x)(f(t)) =x^(2)+x ; f(x)=2x
+真	\int_0^xf(t)\,dt=x^2+x ;; f(1)=3	@int(t,0,x)(f(t)) =x^(2)+x ; f(1)=3
+真	f(x)=x+\int_0^1f(t)\,dt\cdot2 ;; \int_0^1f(t)\,dt=-\frac12	f(x)=x+ @int(t,0,1)(f(t)) *2 ; @int(t,0,1)(f(t)) =-((1)/(2))
+真	a_{n+1}=2a_n+1 ;; a_{n+1}+1=2(a_n+1)	a_(n+1)=2a_(n)+1 ; a_(n+1)+1=2(a_(n)+1)
+偽	a_{n+1}=2a_n+1 ;; a_{n+1}+1=2a_n	a_(n+1)=2a_(n)+1 ; a_(n+1)+1=2a_(n)
+真	a_1=1 ;; a_{n+1}=2a_n+1 ;; a_n=2^n-1	$a1=1 ; a_(n+1)=2a_(n)+1 ; a_(n)=2^(n)-1
+真	S_n=n^2 ;; a_n=S_n-S_{n-1} ;; a_n=2n-1	S_(n)=n^(2) ; a_(n)=S_(n)-S_(n-1) ; a_(n)=2n-1
+真	S_n=n^2+n ;; S_n-S_{n-1}=2n	S_(n)=n^(2)+n ; S_(n)-S_(n-1)=2n
+偽	S_n=n^2+n ;; S_n-S_{n-1}=2n+1	S_(n)=n^(2)+n ; S_(n)-S_(n-1)=2n+1
+真	a_{n+2}=5a_{n+1}-6a_n ;; a_{n+2}-2a_{n+1}=3(a_{n+1}-2a_n)	a_(n+2)=5a_(n+1)-6a_(n) ; a_(n+2)-2a_(n+1)=3(a_(n+1)-2a_(n))
+偽	a_{n+2}=5a_{n+1}-6a_n ;; a_{n+2}-2a_{n+1}=2(a_{n+1}-2a_n)	a_(n+2)=5a_(n+1)-6a_(n) ; a_(n+2)-2a_(n+1)=2(a_(n+1)-2a_(n))
+真	a+d=b ;; b+d=c ;; 2b=a+c	a+d=b ; b+d=c ; 2b=a+c
+真	b^2=ac ;; a\ne0 ;; b\ne0 ;; \frac ba=\frac cb	b^(2)=ac ; a≠0 ; b≠0 ; ((b)/(a))=((c)/(b))
+真	|a|=3 ;; a^2=9	abs(a)=3 ; a^(2)=9
+真	a^2=9 ;; |a|=3	a^(2)=9 ; abs(a)=3
+真	a^2=b^2 ;; a>0 ;; b>0 ;; a=b	a^(2)=b^(2) ; a>0 ; b>0 ; a=b
+偽	a^2=b^2 ;; a\ne b ;; a=b	a^(2)=b^(2) ; a≠b ; a=b
+真	a^2=b^2 ;; a\ne b ;; a=-b	a^(2)=b^(2) ; a≠b ; a=-b
+# 角の和・初項の無い漸化式・定積分の条件
+真	\tan\alpha=\frac12 ;; \tan\beta=\frac13 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac\pi4	tan {alpha} =((1)/(2)) ; tan {beta} =((1)/(3)) ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((pi)/(4))
+偽	\tan\alpha=\frac12 ;; \tan\beta=\frac13 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac{3\pi}4	tan {alpha} =((1)/(2)) ; tan {beta} =((1)/(3)) ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((3 pi)/(4))
+真	\sin\alpha=\frac35 ;; \cos\beta=\frac35 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac\pi2	sin {alpha} =((3)/(5)) ; cos {beta} =((3)/(5)) ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((pi)/(2))
+偽	\sin\alpha=\frac35 ;; \cos\beta=\frac45 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha+\beta=\frac\pi2	sin {alpha} =((3)/(5)) ; cos {beta} =((4)/(5)) ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} + {beta} =((pi)/(2))
+真	\sin\alpha=\frac35 ;; \cos\beta=\frac45 ;; 0<\alpha<\frac\pi2 ;; 0<\beta<\frac\pi2 ;; \alpha=\beta	sin {alpha} =((3)/(5)) ; cos {beta} =((4)/(5)) ; 0< {alpha} <((pi)/(2)) ; 0< {beta} <((pi)/(2)) ; {alpha} = {beta}
+真	0<\theta<\frac\pi2 ;; \sin\theta<\theta	0< theta <((pi)/(2)) ; sin theta < theta
+偽	0<\theta<\frac\pi2 ;; \cos\theta>\frac12	0< theta <((pi)/(2)) ; cos theta >((1)/(2))
+真	\frac\pi2<\theta<\pi ;; \sin\theta\cos\theta<0	((pi)/(2))< theta < pi ; sin theta cos theta <0
+偽	\frac\pi2<\theta<\pi ;; \sin\theta\cos\theta>0	((pi)/(2))< theta < pi ; sin theta cos theta >0
+真	0\le\theta\le\pi ;; \sin\theta\ge0	0<= theta <= pi ; sin theta >=0
+偽	0\le\theta\le\pi ;; \sin\theta>0	0<= theta <= pi ; sin theta >0
+真	a_{n+1}=3a_n+2 ;; a_{n+1}+1=3(a_n+1)	a_(n+1)=3a_(n)+2 ; a_(n+1)+1=3(a_(n)+1)
+偽	a_{n+1}=3a_n+2 ;; a_{n+1}-1=3(a_n-1)	a_(n+1)=3a_(n)+2 ; a_(n+1)-1=3(a_(n)-1)
+真	a_{n+1}=pa_n+q ;; a_{n+2}-a_{n+1}=p(a_{n+1}-a_n)	a_(n+1)=pa_(n)+q ; a_(n+2)-a_(n+1)=p(a_(n+1)-a_(n))
+偽	a_{n+1}=pa_n+q ;; a_{n+2}-a_{n+1}=q(a_{n+1}-a_n)	a_(n+1)=pa_(n)+q ; a_(n+2)-a_(n+1)=q(a_(n+1)-a_(n))
+真	a_{n+1}=\frac{a_n}{2a_n+1} ;; \frac1{a_{n+1}}=\frac1{a_n}+2	a_(n+1)=((a_(n))/(2a_(n)+1)) ; ((1)/(a_(n+1)))=((1)/(a_(n)))+2
+偽	a_{n+1}=\frac{a_n}{2a_n+1} ;; \frac1{a_{n+1}}=\frac1{a_n}+1	a_(n+1)=((a_(n))/(2a_(n)+1)) ; ((1)/(a_(n+1)))=((1)/(a_(n)))+1
+真	a_{n+1}=2a_n+1 ;; b_n=a_n+1 ;; b_{n+1}=2b_n	a_(n+1)=2a_(n)+1 ; b_(n)=a_(n)+1 ; b_(n+1)=2b_(n)
+真	a_1=1 ;; a_{n+1}=2a_n+1 ;; b_n=a_n+1 ;; b_{n+1}=2b_n	$a1=1 ; a_(n+1)=2a_(n)+1 ; b_(n)=a_(n)+1 ; b_(n+1)=2b_(n)
+真	a_1=1 ;; a_{n+1}=2a_n+1 ;; a_{n+1}+1=2(a_n+1)	$a1=1 ; a_(n+1)=2a_(n)+1 ; a_(n+1)+1=2(a_(n)+1)
+真	a_{n+1}=2a_n+3^n ;; \frac{a_{n+1}}{3^{n+1}}=\frac23\cdot\frac{a_n}{3^n}+\frac13	a_(n+1)=2a_(n)+3^(n) ; ((a_(n+1))/(3^(n+1)))=((2)/(3))*((a_(n))/(3^(n)))+((1)/(3))
+真	a_{n+2}=a_{n+1}+a_n ;; a_{n+3}=2a_{n+1}+a_n	a_(n+2)=a_(n+1)+a_(n) ; a_(n+3)=2a_(n+1)+a_(n)
+偽	a_{n+2}=a_{n+1}+a_n ;; a_{n+3}-a_n=3a_{n+1}	a_(n+2)=a_(n+1)+a_(n) ; a_(n+3)-a_(n)=3a_(n+1)
+真	a_{n+2}=a_{n+1}+a_n ;; a_{n+2}a_n-a_{n+1}^2=-(a_{n+1}a_{n-1}-a_n^2)	a_(n+2)=a_(n+1)+a_(n) ; a_(n+2)a_(n)-a_(n+1)^(2)=-(a_(n+1)a_(n-1)-a_(n)^(2))
+真	a_{n+2}-3a_{n+1}+2a_n=0 ;; a_{n+2}-a_{n+1}=2(a_{n+1}-a_n)	a_(n+2)-3a_(n+1)+2a_(n)=0 ; a_(n+2)-a_(n+1)=2(a_(n+1)-a_(n))
+真	a_{n+2}-3a_{n+1}+2a_n=0 ;; a_{n+2}-2a_{n+1}=a_{n+1}-2a_n	a_(n+2)-3a_(n+1)+2a_(n)=0 ; a_(n+2)-2a_(n+1)=a_(n+1)-2a_(n)
+真	\int_1^xf(t)\,dt=x^2-1 ;; f(x)=2x	@int(t,1,x)(f(t)) =x^(2)-1 ; f(x)=2x
+偽	\int_1^xf(t)\,dt=x^2-1 ;; f(x)=x	@int(t,1,x)(f(t)) =x^(2)-1 ; f(x)=x
+真	\int_a^xf(t)\,dt=x^2-2x-3 ;; f(x)=2x-2	@int(t,a,x)(f(t)) =x^(2)-2x-3 ; f(x)=2x-2
+真	\int_a^xf(t)\,dt=x^2-2x-3 ;; a=3\lor a=-1	@int(t,a,x)(f(t)) =x^(2)-2x-3 ; a=3∨a=-1
+真	\int_0^xf(t)\,dt=x^3+2x ;; f'(x)=6x	@int(t,0,x)(f(t)) =x^(3)+2x ; f'(x)=6x
+偽	\int_0^xf(t)\,dt=x^3+2x ;; f'(x)=3x	@int(t,0,x)(f(t)) =x^(3)+2x ; f'(x)=3x
+真	\int_0^xf(t)\,dt=x^3+2x ;; f(0)=2	@int(t,0,x)(f(t)) =x^(3)+2x ; f(0)=2
+真	\int_0^xf(t)\,dt=x^3+2x ;; \int_0^2f(t)\,dt=12	@int(t,0,x)(f(t)) =x^(3)+2x ; @int(t,0,2)(f(t)) =12
+偽	\int_0^xf(t)\,dt=x^3+2x ;; \int_0^2f(t)\,dt=10	@int(t,0,x)(f(t)) =x^(3)+2x ; @int(t,0,2)(f(t)) =10
+真	g(x)=\int_0^xf(t)\,dt ;; g'(x)=f(x)	g(x)= @int(t,0,x)(f(t)) ; g'(x)=f(x)
+真	F'(x)=f(x) ;; \int_a^bf(x)\,dx=F(b)-F(a)	F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(b)-F(a)
+偽	F'(x)=f(x) ;; \int_a^bf(x)\,dx=F(a)-F(b)	F'(x)=f(x) ; @int(x,a,b)(f(x)) =F(a)-F(b)
+真	\int_0^1f(x)\,dx=2 ;; \int_0^1(f(x)+1)\,dx=3	@int(x,0,1)(f(x)) =2 ; @int(x,0,1)((f(x)+1)) =3
+偽	\int_0^1f(x)\,dx=2 ;; \int_0^1(f(x)+1)\,dx=2	@int(x,0,1)(f(x)) =2 ; @int(x,0,1)((f(x)+1)) =2
+真	\int_0^2f(x)\,dx=5 ;; \int_0^1f(x)\,dx=2 ;; \int_1^2f(x)\,dx=3	@int(x,0,2)(f(x)) =5 ; @int(x,0,1)(f(x)) =2 ; @int(x,1,2)(f(x)) =3
+偽	\int_0^2f(x)\,dx=5 ;; \int_0^1f(x)\,dx=2 ;; \int_1^2f(x)\,dx=7	@int(x,0,2)(f(x)) =5 ; @int(x,0,1)(f(x)) =2 ; @int(x,1,2)(f(x)) =7
+真	\int_0^4f(x)\,dx=6 ;; \int_0^2f(2x)\,dx=3	@int(x,0,4)(f(x)) =6 ; @int(x,0,2)(f(2x)) =3
+偽	\int_0^4f(x)\,dx=6 ;; \int_0^2f(2x)\,dx=12	@int(x,0,4)(f(x)) =6 ; @int(x,0,2)(f(2x)) =12
+真	a+b=5 ;; ab=6 ;; a^2+b^2=13	a+b=5 ; ab=6 ; a^(2)+b^(2)=13
+真	a+b=5 ;; ab=6 ;; a^3+b^3=35	a+b=5 ; ab=6 ; a^(3)+b^(3)=35
+真	a>0 ;; b>0 ;; a+b=1 ;; ab\le\frac14	a>0 ; b>0 ; a+b=1 ; ab<=((1)/(4))
+偽	a>0 ;; b>0 ;; a+b=1 ;; ab\le\frac15	a>0 ; b>0 ; a+b=1 ; ab<=((1)/(5))
+真	a>0 ;; b>0 ;; ab=1 ;; a+b\ge2	a>0 ; b>0 ; ab=1 ; a+b>=2
+真	a>0 ;; b>0 ;; a+b=1 ;; \frac1a+\frac1b\ge4	a>0 ; b>0 ; a+b=1 ; ((1)/(a))+((1)/(b))>=4
+真	a\ge b ;; b\ge a ;; a=b	a>=b ; b>=a ; a=b
+真	-1<a<1 ;; -1<b<1 ;; 1+ab>a+b	-1<a<1 ; -1<b<1 ; 1+ab>a+b
+真	-1<a<1 ;; -1<b<1 ;; |ab|<1	-1<a<1 ; -1<b<1 ; abs(ab)<1
+偽	-1<a<1 ;; -1<b<1 ;; |a+b|<1	-1<a<1 ; -1<b<1 ; abs(a+b)<1
+真	0<a<b ;; a<\sqrt{ab}<b	0<a<b ; a< sqrt(ab)<b
+真	0<a<b ;; \sqrt{ab}<\frac{a+b}2	0<a<b ; sqrt(ab)<((a+b)/(2))
+偽	0<a<b ;; \sqrt{ab}>\frac{a+b}2	0<a<b ; sqrt(ab)>((a+b)/(2))
+真	0<a<b ;; \frac{2ab}{a+b}<\sqrt{ab}	0<a<b ; ((2ab)/(a+b))< sqrt(ab)
