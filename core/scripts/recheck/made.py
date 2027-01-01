@@ -609,7 +609,7 @@ def against(out, w):
         except (Unreadable, ZeroDivisionError, ValueError, TypeError, KeyError):
             pass
     if out[5] not in ("err", "panic", ""):
-        got.append(("近似", mp.mpc(out[5]), "1e-6"))
+        got.append(("近似", mp.mpc(out[5]), os.environ.get("RECHECK_TOL", "1e-6")))
     if len(out) > 9 and out[9]:
         got.append(("画面", mp.mpc(*out[9].split()), "1e-9"))
     m = re.match(r"(?:値|約) ?:? ?([−-]?\d+(?:\.\d+)?)(?:（|$)", out[7])
@@ -808,7 +808,7 @@ def cases(rng):
         lambda: (f"{d};;@int(x,{lo},{hi})(f(x))", mp.quad(f[1], [lo, a]) + mp.quad(g[1], [a, hi])), lambda: (f"{d};;@lim(x,{a},-1) f(x)", f[1](mp.mpf(a))), lambda: (f"{d};;@lim(x,{a},1) f(x)", g[1](mp.mpf(a))), lambda: (f"{d};;f({a})", g[1](mp.mpf(a))),
         lambda: (f"{d};;@lim(x,{a}) f(x)", f[1](mp.mpf(a)) if jump else None), lambda: (f"{d};;f'({a})", left if jump and abs(left - right) < 1e-10 else None), lambda: (f"{d};;f'({a + 1})", mp.diff(g[1], a + 1)),
         lambda: (f"@lim(n,∞)(@cases({b},n<{big};{c},n>={big}))", mp.mpf(c)), lambda: (f"@lim(x,∞)(@cases({b}x,x<{big};(({c}x)/(x+1)),x>={big}))", mp.mpf(c)), lambda: (f"@lim(n,∞)(@cases({b},2n-{big}<=0;1/n,2n-{big}>0))", mp.mpf(0)),
-        lambda: (f"@lim(x,-∞)(@cases({b},x>-{big};{c},x<=-{big}))", mp.mpf(c)), lambda: (f"@sum(n,1,{c + 9})(@cases(n,n<={c};{b},n>{c}))", mp.mpf(c * (c + 1) // 2 + 9 * b)), lambda: (f"@int(x,{lo},{hi})(floor(x)*{f[0]})", mp.fsum(k * mp.quad(f[1], [k, k + 1]) for k in range(lo, hi))),
+        lambda: (f"@lim(x,-∞)(@cases({b},x>-{big};{c},x<=-{big}))", mp.mpf(c)), lambda: (f"@sum(n,1,{c + 9})(@cases(n,n<={c};{b},n>{c}))", mp.mpf(c * (c + 1) // 2 + 9 * b)), lambda: (f"@int(x,{lo},{hi})(floor(x)*({f[0]}))", mp.fsum(k * mp.quad(f[1], [k, k + 1]) for k in range(lo, hi))),
         lambda: (f"@int(x,{lo},{hi})(sign(x-{a})*({g[0]}))", mp.quad(g[1], [a, hi]) - mp.quad(g[1], [lo, a])),
     ])()
 
@@ -1106,6 +1106,31 @@ def edges(rng):
     ])()
 
 
+@family("特殊関数")
+def special(rng):
+    f = mp.mpf
+    def num(lo, hi):
+        """1 のそば・大きい数・負の数・整数と半整数のそばを混ぜた、書ける小数"""
+        v = rng.choice([rng.uniform(lo, hi), rng.randint(math.ceil(lo), math.floor(hi)), rng.randint(math.ceil(2 * lo), math.floor(2 * hi)) / 2, rng.uniform(lo, hi) / 50 if lo <= 0 <= hi or lo < hi / 50 else rng.uniform(lo, hi), round(rng.uniform(lo, hi)) + rng.choice([-1, 1]) * 10.0 ** -rng.randint(3, 7)])
+        t = f"{min(max(v, lo), hi):.8f}".rstrip("0").rstrip(".")
+        return t if t not in ("-0", "") else "0"
+    n = rng.randint(0, 9)
+    x, y, big, pos, unit = num(-9, 9), num(0.1, 9), num(10, 150), num(0.05, 30), f"{rng.uniform(-0.99, 0.99):.5f}"
+    X, Y, B, P, U = map(f, (x, y, big, pos, unit))
+    pole = lambda v: v <= 0 and v == mp.floor(v)
+    return rng.choice([
+        lambda: (f"gamma({x})", None if pole(X) else mp.gamma(X)), lambda: (f"gamma({big})", mp.gamma(B)), lambda: (f"loggamma({big})", mp.loggamma(B)), lambda: (f"gamma({y},{pos})", mp.gammainc(Y, P)), lambda: (f"gammaP({y},{pos})", mp.gammainc(Y, 0, P, regularized=True)), lambda: (f"gammaQ({y},{big})", mp.gammainc(Y, B, regularized=True)),
+        lambda: (f"beta({y},{pos})", mp.beta(Y, P)), lambda: (lambda u: (f"betaRegularized({u},{y},{pos})", mp.betainc(Y, P, 0, f(u), regularized=True)))(f"{rng.uniform(0.01, 0.99):.4f}"), lambda: (f"digamma({x})", None if pole(X) else mp.digamma(X)), lambda: (f"polygamma({n % 4},{pos})", mp.polygamma(n % 4, P)), lambda: (f"zeta({x})", None if X == 1 else mp.zeta(X)), lambda: (f"zeta({big})", mp.zeta(B)),
+        lambda: (f"polylog({n % 4 + 1},{unit})", mp.polylog(n % 4 + 1, U)), lambda: (f"dirichletEta({x})", mp.altzeta(X)), lambda: (f"erf({x})", mp.erf(X)), lambda: (f"erfc({pos})", mp.erfc(P)), lambda: (f"erfc({x})", mp.erfc(X)), lambda: (f"erfi({x})", mp.erfi(X)), lambda: (f"dawson({x})", mp.sqrt(mp.pi) / 2 * mp.exp(-X * X) * mp.erfi(X)), lambda: (f"dawson({big})", mp.sqrt(mp.pi) / 2 * mp.exp(-B * B) * mp.erfi(B)),
+        lambda: (f"fresnelS({x})", mp.fresnels(X)), lambda: (f"fresnelC({big})", mp.fresnelc(B)), lambda: (f"Ei({x})", None if X == 0 else mp.ei(X)), lambda: (f"Ei(-{pos})", mp.ei(-P)), lambda: (f"En({n},{pos})", mp.expint(n, P)), lambda: (f"li({pos})", mp.li(P)), lambda: (f"Si({x})", mp.si(X)), lambda: (f"Si({big})", mp.si(B)), lambda: (f"Ci({pos})", mp.ci(P)), lambda: (f"Ci({big})", mp.ci(B)),
+        lambda: (f"Shi({x})", mp.shi(X)), lambda: (f"Chi({pos})", mp.chi(P)), lambda: (f"besselJ({n},{x})", mp.besselj(n, X)), lambda: (f"besselJ({n},{big})", mp.besselj(n, B)), lambda: (f"besselJ({y},{pos})", mp.besselj(Y, P)), lambda: (f"besselY({n},{pos})", mp.bessely(n, P)), lambda: (f"besselY({y},{pos})", mp.bessely(Y, P)), lambda: (f"besselI({n},{x})", mp.besseli(n, X)), lambda: (f"besselK({n},{pos})", mp.besselk(n, P)), lambda: (f"besselK({y},{pos})", mp.besselk(Y, P)),
+        lambda: (f"sphericalJ({n},{pos})", mp.sqrt(mp.pi / (2 * P)) * mp.besselj(n + f(1) / 2, P)), lambda: (f"sphericalY({n % 4},{pos})", mp.sqrt(mp.pi / (2 * P)) * mp.bessely(n % 4 + f(1) / 2, P)), lambda: (f"airyAi({x})", mp.airyai(X)), lambda: (f"airyBi({x})", mp.airybi(X)), lambda: (f"airyAi({pos})", mp.airyai(P)), lambda: (f"airyAi(-{big})", mp.airyai(-B)), lambda: (f"airyAiPrime({x})", mp.airyai(X, derivative=1)),
+        lambda: (f"legendreP({n},{unit})", mp.legendre(n, U)), lambda: (f"hermiteH({n},{x})", mp.hermite(n, X)), lambda: (f"laguerreL({n},{x})", mp.laguerre(n, 0, X)), lambda: (f"chebyshevT({n},{x})", mp.chebyt(n, X)), lambda: (f"chebyshevU({n},{unit})", mp.chebyu(n, U)), lambda: (f"gegenbauerC({n},{y},{unit})", mp.gegenbauer(n, Y, U)), lambda: (f"jacobiP({n},{y},1,{unit})", mp.jacobi(n, Y, 1, U)),
+        lambda: (f"hyp0F1({y},{x})", mp.hyp0f1(Y, X)), lambda: (f"hyp1F1({y},{pos},{x})", mp.hyp1f1(Y, P, X)), lambda: (f"hyp2F1({y},1/2,{pos},{unit})", mp.hyp2f1(Y, f(1) / 2, P, U)), lambda: (f"hypU({y},1/2,{pos})", mp.hyperu(Y, f(1) / 2, P)),
+        lambda: (f"stirling({n + 3},{n % 5 + 1})", mp.stirling2(n + 3, n % 5 + 1)), lambda: (f"sinc({x})", mp.sinc(X)), lambda: (f"arcsinh({x}*10^6)", mp.asinh(X * 10 ** 6)), lambda: (f"arctanh({unit})", mp.atanh(U)), lambda: (f"ln({pos})", mp.log(P)), lambda: (f"{pos}^{x}", P ** X), lambda: (f"cosh({x})-1", mp.cosh(X) - 1),
+    ])()
+
+
 def check_maybe(w, out):
     """w が None なら、値の無い行"""
     if w is not None:
@@ -1126,10 +1151,146 @@ def check_maybe(w, out):
     return "合", ""
 
 
+# ---------------------------------------------------------------- 式の答え: 一般項・連立 1 次・複素数の方程式・テイラー多項式・行の簡約
+
+@family("一般項")
+def general_terms(rng):
+    a, b, p, r = rng.randint(-3, 3), rng.randint(-3, 3), q(rng, -4, 4), rng.randint(-4, 4)
+    kind = rng.choice(["two", "two", "one", "line", "square", "power"])
+    if kind == "two":
+        r = r or 1
+        return f"$a0={a};;$a1={b};;a_(n+2)={p}a_(n+1)+({r})a_(n)", ([Q(a), Q(b)], lambda xs, n: p * xs[-1] + r * xs[-2])
+    f, g = {"one": (f"({r})", lambda n: r), "line": (f"({r})n+1", lambda n: r * n + 1), "square": ("n^2", lambda n: n * n), "power": ("2^n", lambda n: 2 ** n)}[kind]
+    return f"$a0={a};;a_(n+1)={p}a_(n)+{f}", ([Q(a)], lambda xs, n: p * xs[-1] + g(n))
+
+
+def check_general(data, out):
+    first, step = data
+    if out[0] not in ("found", "guess"):
+        return "未", out[4]
+    f = tex(re.sub(r"^a_\{?n\}?=", "", plain(out[1])), ("n",))
+    xs = list(first)
+    for n in range(12):
+        if n >= len(xs):
+            xs.append(step(xs, n - len(first)))
+        v, w = f({"n": mp.mpf(n)}), mp.mpf(xs[n].numerator) / xs[n].denominator
+        # 複素数の根の一般項は、丸めの虚部が残る
+        if not same(v, w, "1e-9"):
+            return "違", f"n={n}: {mp.nstr(v, 8)} ≠ {mp.nstr(w, 8)}: {out[1]}"
+    return "合", ""
+
+
+@family("連立 1 次")
+def linear_systems(rng):
+    n = rng.choice([2, 3, 3])
+    m = [[rng.randint(-4, 4) for _ in range(n)] for _ in range(n)]
+    if any(not any(r) for r in m) or any(not any(c) for c in zip(*m)):
+        m = [[1 if i == j else 2 if j == 0 else -1 for j in range(n)] for i in range(n)]
+    c = [rng.randint(-6, 6) for _ in range(n)]
+    side = lambda r: "".join(f"{x:+d}{v}" for x, v in zip(r, "xyz") if x).lstrip("+")
+    return ", ".join(f"{side(r)}={k}" for r, k in zip(m, c)), (m, c)
+
+
+def check_linear(data, out):
+    m, c = data
+    d = det([[Q(x) for x in r] for r in m])
+    if out[0] not in ("found", "guess"):
+        return ("未", out[4]) if d != 0 else ("合", "")
+    if d == 0:
+        whole = rank([[Q(x) for x in r] for r in m]) == rank([[Q(x) for x in r] + [Q(k)] for r, k in zip(m, c)])
+        return ("違", f"解が無数: {out[1]}") if whole else ("合", "") if "ありません" in out[1] else ("違", f"解なし: {out[1]}")
+    body = plain(out[1]).split("=\\left(", 1)
+    if len(body) != 2:
+        return ("違", out[1]) if "ありません" in out[1] else ("読", out[1])
+    x = [tex(t)({}) for t in split_comma(body[1].removesuffix("\\right)"))]
+    ok = len(x) == len(m) and all(same(mp.fsum(k * v for k, v in zip(r, x)), mp.mpf(k0), "1e-12") for r, k0 in zip(m, c))
+    return ("合", "") if ok else ("違", out[1])
+
+
+@family("複素数の方程式")
+def complex_equations(rng):
+    a, b, c = rng.randint(-4, 4), rng.randint(-5, 5), q(rng, -6, 6)
+    co = rng.choice([[1, a, c], [1, 0, 0, c], [1, 0, a, c], [1, 0, a, 0, c], [1, 0, 0, 0, c], [2, a, c], [1, a, b, c], [1, 0, 0, 0, 0, 0, c]])
+    n = len(co) - 1
+    src = "".join(f"{k:+d}z^{n - i}" if n - i else f"{k:+d}" for i, k in enumerate(co) if k).lstrip("+")
+    return f"{src}=0", co
+
+
+def check_complex_equation(co, out):
+    if out[0] not in ("found", "guess"):
+        return "未", out[4]
+    body = plain(out[1])
+    if not body.startswith("z="):
+        return "読", out[1]
+    got = [tex(t)({}) for p in pieces(body[2:]) for t in signs(p)]
+    want = []
+    for z in mp.polyroots(co, maxsteps=200, extraprec=200):
+        if not any(abs(z - w) < 1e-7 for w in want):
+            want.append(z)
+    for z in got:
+        if not any(abs(z - w) < 1e-7 for w in want):
+            return "違", f"余分な解 {mp.nstr(z, 6)}: {out[1]}"
+    for w in want:
+        if not any(abs(z - w) < 1e-7 for z in got):
+            return "違", f"抜けた解 {mp.nstr(w, 6)}: {out[1]}"
+    return "合", ""
+
+
+@family("テイラー多項式")
+def taylors(rng):
+    a, n = rng.choice([0, 0, 1, 2]), rng.randint(1, 5)
+    k = rng.randint(1, 3)
+    src = rng.choice([f"exp({k}*x)", f"sin({k}*x)", f"cos(x)*exp(x)", f"1/(x+{k})", f"ln(x+{k})", f"sqrt(x+{k})", f"arctan(x)", f"x**3*cos(x)", f"(1+x)**{k + 4}", f"x/(x**2+{k})"])
+    return f"@taylor({text(src)},x,{a},{n})", (src, a, n)
+
+
+def check_taylor(data, out):
+    src, a, n = data
+    if out[0] not in ("found", "guess"):
+        return "未", out[4]
+    f, T = fn(src, "x"), tex(out[1], ("x",))
+    with mp.workdps(40):
+        c = mp.taylor(f, a, n)
+        for x in (mp.mpf("0.37"), mp.mpf("2.9")):
+            w = mp.fsum(k * (x - a) ** i for i, k in enumerate(c))
+            if not same(T({"x": x}), w, "1e-9"):
+                return "違", f"x={x}: {mp.nstr(T({'x': x}), 8)} ≠ {mp.nstr(w, 8)}: {out[1]}"
+    return "合", ""
+
+
+@family("行の簡約")
+def reductions(rng):
+    r, c = rng.choice([(2, 3), (3, 3), (3, 4)])
+    m = [[Q(rng.randint(-3, 3)) for _ in range(c)] for _ in range(r)]
+    if rng.random() < 0.5:
+        m[-1] = [2 * x - y for x, y in zip(m[0], m[1])]
+    return f"@rref({rows_text(m)})", m
+
+
+def check_reduction(m, out):
+    if out[0] not in ("found", "guess"):
+        return "未", out[4]
+    m, r = [list(x) for x in m], 0
+    for c in range(len(m[0])):
+        p = next((i for i in range(r, len(m)) if m[i][c] != 0), None)
+        if p is None:
+            continue
+        m[r], m[p] = m[p], m[r]
+        m[r] = [x / m[r][c] for x in m[r]]
+        for i in range(len(m)):
+            if i != r:
+                m[i] = [x - m[i][c] * y for x, y in zip(m[i], m[r])]
+        r += 1
+        if r == len(m):
+            break
+    return ("合", "") if near_matrix(matrix(out[1]), to_mp(m)) else ("違", f"{out[1]} ≠ {m}")
+
+
 CHECK = {"方程式": check_equation, "連立": check_system, "微分": check_derivative, "命令": check_derivative, "行列": check_matrix, "確率": check_chance, "整数": check_number, "定数": check_constant,
          "スライダー積分": check_sliding, "積分領域": check_region, "最大最小": check_extreme, "留数": check_residue, "係数": check_coefficient, "複素数": check_maybe,
-         "場合分け": check_maybe, "割る数": check_maybe, "漸化式": check_maybe, "遠い所": check_maybe, "求積": check_maybe, "組み合わせ": check_maybe, "値の無い行": check_maybe, "きわどい所": check_maybe,
-         "2 つの乱数": check_two, "整数論": check_maybe, "ベクトル": check_maybe, "ラプラス変換": check_transform}
+         "場合分け": check_maybe, "割る数": check_maybe, "漸化式": check_maybe, "遠い所": check_maybe, "求積": check_maybe, "組み合わせ": check_maybe, "値の無い行": check_maybe, "きわどい所": check_maybe, "特殊関数": check_maybe,
+         "2 つの乱数": check_two, "整数論": check_maybe, "ベクトル": check_maybe, "ラプラス変換": check_transform,
+         "一般項": check_general, "連立 1 次": check_linear, "複素数の方程式": check_complex_equation, "テイラー多項式": check_taylor, "行の簡約": check_reduction}
 
 
 def judge(name, job, out):

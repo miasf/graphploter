@@ -3,7 +3,7 @@
 //! $\int_{-4}^4\left(e^{x^3}-e^{-x^3}+10^{-7}\right)dx$ は $8\times10^{-7}$ だが、中身は $10^{27}$ まで大きくなるので、f64 で足すと
 //! 丸めの残り $-8.6\times10^{11}$ が値に見える。丸めの大きさより値が小さいときは、高い精度の求積（[`crate::exact::hiprec`]）で計算し直す。
 
-use crate::eval::Params;
+use crate::eval::{Params, Program};
 use crate::exact::{hiprec, latex::to_engine, term_in, Budget};
 use crate::parser::{BinOp, Expr};
 
@@ -12,10 +12,26 @@ const SHORT: f64 = 1e-9;
 /// 高い精度の求積に使う仕事の量
 const WORK: u64 = 1_500_000;
 
-/// 値 `v` を出した求積の、標本の大きさの最大 `largest` と区間の幅 `width` から、丸めで桁の残らない値を直す。
+/// 区間 [a, b] の等間隔の点での、中身の大きさの平均
+fn average(body: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Option<f64> {
+    const N: usize = 512;
+    let xs: Vec<f64> = (0..N).map(|k| a + (b - a) * (k as f64 + 0.5) / N as f64).collect();
+    let mut out = vec![num_complex::Complex64::default(); N];
+    Program::compile_with(body, &[var], params).ok()?.eval_batch(&[&xs], &mut out);
+    let sizes: Vec<f64> = out.iter().map(|v| v.norm()).filter(|v| v.is_finite()).collect();
+    (!sizes.is_empty()).then(|| sizes.iter().sum::<f64>() / sizes.len() as f64)
+}
+
+/// 値 `v` を出した求積の、標本の大きさの最大 `largest` と区間 [a, b] から、丸めで桁の残らない値を直す。
 /// 直せず、丸めの残りと区別できない値なら Err
-pub(super) fn settle(v: f64, (largest, width): (f64, f64), var: &str, (lo, hi): (&Expr, &Expr), body: &Expr, params: &Params) -> Result<f64, String> {
-    let noise = 4.0 * f64::EPSILON * largest * width.abs();
+pub(super) fn settle(v: f64, (largest, a, b): (f64, f64, f64), var: &str, (lo, hi): (&Expr, &Expr), body: &Expr, params: &Params) -> Result<f64, String> {
+    let noise = |size: f64| 4.0 * f64::EPSILON * size * (b - a).abs();
+    if noise(largest) <= SHORT * v.abs() {
+        return Ok(v);
+    }
+    // 端や途中で限りなく大きくなる中身（1/x^0.97）は、いちばん大きい標本でなく、等間隔の点の平均で見る
+    let Some(size) = average(body, var, params, a, b) else { return Ok(v) };
+    let noise = noise(size);
     if !noise.is_finite() || noise <= SHORT * v.abs() {
         return Ok(v);
     }

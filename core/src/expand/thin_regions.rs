@@ -5,15 +5,34 @@
 
 use super::*;
 
-/// 絶対値の条件 $\lvert u\rvert\le c$ を $-c\le u\le c$ の 2 つに開いた組
+/// 絶対値の条件 $\lvert u\rvert+\lvert v\rvert\le c$ を、$\pm u\pm v\le c$ の組に開いたもの（小さい側に足してある絶対値だけ。4 つまで）
 fn opened(pairs: &[(Expr, bool, Expr)]) -> Vec<(Expr, bool, Expr)> {
-    pairs
-        .iter()
-        .flat_map(|(l, strict, r)| match l {
-            Expr::Call(Func::Abs, u) if u.len() == 1 => vec![(u[0].clone(), *strict, r.clone()), (Expr::Neg(Box::new(r.clone())), *strict, u[0].clone())],
-            _ => vec![(l.clone(), *strict, r.clone())],
-        })
-        .collect()
+    let mut out = Vec::new();
+    for (l, strict, r) in pairs {
+        let mut sides = vec![l.clone()];
+        for _ in 0..4 {
+            sides = sides.into_iter().flat_map(|l| signed(&l).unwrap_or_else(|| vec![l])).collect();
+        }
+        out.extend(sides.into_iter().map(|l| (l, *strict, r.clone())));
+    }
+    out
+}
+
+/// 足してある絶対値の 1 つ目を、$\pm$ の 2 つに置き換えた式。無ければ None
+fn signed(l: &Expr) -> Option<Vec<Expr>> {
+    match l {
+        Expr::Call(Func::Abs, u) if u.len() == 1 => Some(vec![u[0].clone(), Expr::Neg(Box::new(u[0].clone()))]),
+        Expr::Bin(BinOp::Add, a, b) => match signed(a) {
+            Some(v) => Some(v.into_iter().map(|a| Expr::Bin(BinOp::Add, Box::new(a), b.clone())).collect()),
+            None => signed(b).map(|v| v.into_iter().map(|b| Expr::Bin(BinOp::Add, a.clone(), Box::new(b))).collect()),
+        },
+        _ => None,
+    }
+}
+
+/// 絶対値を足した条件があるか
+pub(super) fn has_sides(pairs: &[(Expr, bool, Expr)]) -> bool {
+    pairs.iter().any(|(l, _, _)| signed(l).is_some())
 }
 
 impl Expander<'_> {

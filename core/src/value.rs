@@ -248,6 +248,10 @@ pub(crate) fn sharper(e: &Expr, source: &str, params: &Params) -> Option<f64> {
     let mut out = [C::new(0.0, 0.0)];
     Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);
     let v = out[0];
+    // 途中の値が実数でない式（√−2·√−3）に、複素数の計算の値を出さない
+    if (v.re.is_nan() || v.im.is_nan()) && crate::equation::not_real_by_d11(e, params) {
+        return None;
+    }
     // 展開の段で 1 つの数に畳まれた式 (sin(π/6) − 1/2)/10⁻¹² は、書いた式の形で見る
     let raw = written(e, source);
     let e = raw.as_ref().unwrap_or(e);

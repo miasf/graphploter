@@ -1076,7 +1076,7 @@ fn search(
             }
             // 符号が変わらずに 0 に触れる所（t² の 0）: |g| の小さい所を黄金分割で詰める
             let valley = k > 0 && ys[k - 1].is_finite() && y0.abs() <= ys[k - 1].abs() && y0.abs() <= y1.abs();
-            if valley && y0.abs() < 0.05 * scale {
+            if valley && ys[k - 1].signum() == y0.signum() && y0.abs() < 0.05 * scale {
                 // 標本と標本の間だけで符号が変わって戻る幅（|x − c| < 10⁻⁷ の条件）: 2 つの端の両方で分ける。
                 // 片方だけだと、幅の残りの半分を積分が見落とす
                 if let Some(dip) = opposite(&|t| value(p, t), xs[k - 1], x1, y0.signum(), 1e-13 * scale) {

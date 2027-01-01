@@ -130,6 +130,10 @@ fn cancelled_integrals_keep_their_digits() {
         ("@int(x,-4,4) (sin(10^9 x)+1)", 8.0),
         ("@int(x,-4,4) (x^7*10^6+10^(-6))", 8e-6),
         ("@int(x,-1,1) (e^(x^3)-e^(-x^3)+x^2)", 2.0 / 3.0),
+        // 端で限りなく大きくなるだけの中身は、打ち消しではない
+        ("@int(t,0,1) (1/t^0.97)", 100.0 / 3.0),
+        ("@int(x,0,1/2) (1/(x ln(x)^2))", 1.0 / 2f64.ln()),
+        ("@pvint(t,0,3) (1/(t-1))", 2f64.ln()),
     ]);
 }
 
@@ -144,6 +148,8 @@ fn narrow_strips_count_both_halves() {
         ("@int(x,0,2) (@cases(1000,abs(x-0.47)<1/1000;0)*e^(x))", strip(0.47, 1e3)),
         ("@int(x,0,3) (max(0,1/1000-abs(x-1/7))*e^(x))", 1.1535650910255e-6),
     ]);
+    // 符号が 1 回だけ変わる所の隣を、帯と取り違えない
+    near(&[("@int(y,0,2) (@int(x,0,1) (abs(x-y)^(-1/2)))", 4.0 / 3.0 * 2f64.sqrt() * 2.0)]);
     // 高い精度の求積が帯を見落とした 0 を、推定の厳密値にしない
     let r = exact("@int(x,0,3) (max(0,1/1000-abs(x-1/7))*e^(x))");
     assert!(!matches!(r.outcome, Outcome::Found(_) | Outcome::Guess(_)), "{}", r.latex);
@@ -158,6 +164,9 @@ fn thin_plane_regions() {
         ("@intset((x,y),(x-1/3)^2+(y-1/7)^2<=1/10^6,0<=x<=1,0<=y<=1; {d_A}) (1)", std::f64::consts::PI * 1e-6),
         ("@intset((x,y),x^2+y^2<=1,x+y>=1.41; {d_A}) (1)", 0.000306521675114256),
         ("@intset((x,y),x^2+y^2<=1; {d_A}) (x^2)", std::f64::consts::FRAC_PI_4),
+        ("@intset((x,y),abs(x)+abs(y)<=2; {d_A}) (abs(x))", 16.0 / 3.0),
+        ("@intset((x,y),abs(x-1)+abs(y)<=1; {d_A}) (x+y^2)", 2.0 + 1.0 / 3.0),
+        ("@intset((x,y),abs(x+y)+abs(x-y)<=2; {d_A}) (1)", 4.0),
     ]);
 }
 
@@ -215,6 +224,7 @@ fn constants_keep_their_shown_digits() {
         ("cos(10000000001000000000)", 0.19190312061922111),
         ("sin(1)", 0.8414709848078965),
     ]);
+    assert!(value("sqrt(-2)*sqrt(-3)+1").is_err(), "{:?}", value("sqrt(-2)*sqrt(-3)+1"));
 }
 
 // ---- 複素数の文字 ----
@@ -226,6 +236,7 @@ fn parts_of_a_complex_letter_are_not_settled() {
         let r = exact(row);
         assert!(!matches!(r.outcome, Outcome::Found(_) | Outcome::Guess(_)), "{row}: {}", r.latex);
     }
+    assert_eq!(exact("@int(z,0,i) (conj(z))").latex, "\\frac{1}{2}");
     for (row, want) in [("Im(2+3i)", "3"), ("Re((1+i)^2)", "0"), ("conj(1-i)", "1+i")] {
         assert_eq!(exact(row).latex, want, "{row}");
     }
@@ -292,6 +303,30 @@ fn equations_by_substitution_and_scanning() {
                 assert!(h((4.0 * l).round() / 4.0).is_nan() && (4.0 * l - (4.0 * l).round()).abs() < 1e-7 || got.iter().any(|x| (x - l).abs() < 1e-6), "{row}: 抜けた解 {l}（{}）", exact(row).latex);
             }
         }
+    }
+}
+
+/// z の方程式は複素数の解を全部出す。全部を求められない形は、実数の範囲だけと書く（前は「実数の解はありません」・z = ±2 とだけ出していた）
+#[test]
+fn equations_in_z_say_which_solutions() {
+    // z⁴ + pz² + r の 4 つの根: 和は 0、2 つずつの積の和は p、全部の積は r
+    for (row, p, r) in [("z^4+z^2+5=0", 1.0, 5.0), ("z^4-z^2+6=0", -1.0, 6.0), ("z^4-2z^2+3=0", -2.0, 3.0), ("z^4+1=0", 0.0, 1.0)] {
+        let rep = exact(row);
+        let Outcome::Found(Term::List(points)) = &rep.outcome else { panic!("{row}: {:?}", rep.outcome) };
+        assert_eq!(points.len(), 4, "{row}: {}", rep.latex);
+        for t in points {
+            let (a, b) = ball::value(t, 64).expect("解の値").to_f64();
+            // z² = (a² − b²) + 2abi、z⁴ + p z² + r = 0
+            let (c, d) = (a * a - b * b, 2.0 * a * b);
+            assert!((c * c - d * d + p * c + r).hypot(2.0 * c * d + p * d) < 1e-9, "{row}: ({a}, {b})");
+        }
+    }
+    for row in ["e^z=1", "z conj(z)=4", "(z-1)(z^4+z+1)=0"] {
+        let r = exact(row);
+        assert!(r.latex.contains("実数の範囲で"), "{row}: {}", r.latex);
+    }
+    for row in ["z^3=8", "z^5=z", "x^2=4"] {
+        assert!(!exact(row).latex.contains("実数の範囲で"), "{row}: {}", exact(row).latex);
     }
 }
 

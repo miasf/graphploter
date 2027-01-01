@@ -9444,7 +9444,7 @@ impl<'a> Expander<'a> {
                 Ok(v) if v.is_finite() && a != b && largest.get() < 1e-60 && crate::breakpoints::hidden_peaks(&g, var, self.params) => {
                     return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い範囲だけで大きくなる値を見落としている可能性があるので、値を出しません。値の大きい所だけに区間を狭めてください）".into()));
                 }
-                Ok(v) if complex => match cancelled::settle(v, (largest.get(), b - a), var, (lo, hi), &g, self.params) {
+                Ok(v) if complex => match cancelled::settle(v, (largest.get(), a, b), var, (lo, hi), &g, self.params) {
                     Ok(v) => v,
                     Err(e) => return Some(Err(e)),
                 },
@@ -12756,6 +12756,12 @@ impl<'a> Expander<'a> {
                 }
                 let far = self.reaches_far(&order, &bounds);
                 return self.open_region(&vars, &pairs, body, nested, far);
+            }
+            // 角のある領域 |x| + |y| ≤ 1 は、角の所で分けて
+            if thin_regions::has_sides(&pairs) {
+                if let Some(e) = self.thin_region(&vars, &pairs, body) {
+                    return Ok(e);
+                }
             }
             // 累次積分の形に書けない領域（x² + y² ≤ 1）: 領域の境目を数値で探して、点を置く
             match self.general_region(&vars, &pairs, body) {

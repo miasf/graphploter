@@ -91,6 +91,10 @@ pub(super) fn complex_letter(e: &Expr, depth: usize) -> bool {
     let found = std::cell::Cell::new(false);
     let uses = |e: &Expr| e.uses_var("z") || e.uses_var("w");
     e.rewrite(&|x| {
+        // 積分・和の文字の z は、外から見えない
+        if matches!(x, Expr::Binder { var, .. } if var == "z" || var == "w") {
+            return Some(x.clone());
+        }
         found.set(found.get() || match x {
             Expr::Call(Func::Re | Func::Im | Func::Conj | Func::Arg, v) => v.iter().any(uses),
             Expr::Apply { args, .. } if depth > 0 && args.iter().any(uses) => crate::expand::inlined(x).is_some_and(|b| complex_letter(&b, depth - 1)),
