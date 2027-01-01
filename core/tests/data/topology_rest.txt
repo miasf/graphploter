@@ -320,7 +320,7 @@ a∼b⇔4∣a-b ; a∼b⇒a^(2)∼b^(2)
 a∼b⇔4∣a-b ; a^(2)∼b^(2)⇒a∼b
 A=([0,1]∪[2,3]) ; A は連結
 A=⦃x∣x∈([0,1])⦄ ; f(x)=x^(2) ; f(A) はコンパクト
-a∼b⇔a-b∈ℤ ; $c=2 ; a∼b⇒ca∼cb
+a∼b⇔a-b∈ℤ ; c=2 ; a∼b⇒ca∼cb
 a∼b⇔a-b∈ℤ ; ((1)/(2))∼((5)/(2))
 a∼b⇔a<=b ; a∼b∧c∼d⇒a+c∼b+d
 a∼b⇔a<=b ; a∼b∧c∼d⇒ac∼bd

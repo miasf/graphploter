@@ -93,9 +93,9 @@ pub(crate) fn worded(line: &str, sheet: &crate::textbook::Sheet, notes: &mut Vec
             }
         }
     }
-    // 連結・コンパクトなどの条件は、ここでは使えない（textbook/spaces.rs が読む）。見ないで偽と言わない
+    // 連結・コンパクトなどの条件は、ここでは使えない（textbook/spaces.rs が読む）。見ないで偽とも、決められないとも言わない
     let unused = |l: &&str| ["コンパクト", "連結", "ハウスドルフ"].iter().any(|w| l.contains(w)) && !l.contains(['⇒', '⇔']);
-    if found.as_ref().is_some_and(|f| f.truth == Some(false)) && above.iter().any(unused) {
+    if found.as_ref().is_some_and(|f| f.truth != Some(true)) && above.iter().any(unused) {
         return Ok(None);
     }
     Ok(found.map(|found| {
