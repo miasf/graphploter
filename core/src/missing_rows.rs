@@ -13,6 +13,11 @@ thread_local! {
     static WRITTEN: std::cell::RefCell<(usize, Vec<String>)> = const { std::cell::RefCell::new((0, Vec::new())) };
 }
 
+thread_local! {
+    /// 今読んでいる行の、書いたままの文（ほかの段が答えに替える前。[`graph_without_a_row`] が 1 度だけ使う）
+    static ROW: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 /// 一覧を読んでいる間の印（中でもう一度読む小さな一覧で、名前を上書きしない）
 pub(crate) struct Reading;
 
@@ -28,6 +33,7 @@ pub(crate) fn reading(src: &str, row: Option<&String>) -> Reading {
         let mut w = w.borrow_mut();
         if w.0 == 0 {
             let left = |l: &str| crate::generic::Scan::new(l.split(['=', '∼', '∈', '⇔', ':']).next().unwrap_or("")).map(|s| s.names()).unwrap_or_default();
+            ROW.with(|r| *r.borrow_mut() = row.cloned());
             w.1 = src.lines().filter(|l| row.is_none_or(|r| r.trim() != l.trim())).flat_map(left).collect();
         }
         w.0 += 1;
@@ -78,6 +84,25 @@ fn undefined(source: &str, params: &Params) -> Option<Vec<String>> {
         plain(v) && !written.contains(v) && !bound.contains(v) && !known.contains(v) && !params.contains_key(v) && !free_to_use(v) && !crate::expand::is_defined(v) && crate::expand::seq_def(v).is_none() && !crate::views::families::is_family(v)
     });
     Some(vars)
+}
+
+/// いちばん外の読みの始めに、書いたままの行を取り出す
+pub(crate) fn own_row() -> Option<String> {
+    WRITTEN.with(|w| w.borrow().0 == 0).then(|| ROW.with(|r| r.borrow_mut().take())).flatten()
+}
+
+/// グラフの行 $y=\log|f(x-b)|$ で、$b$ の行を忘れているのに「偽」と答えたとき（上の $y=\dots$ の行を条件と読んで、$b$ に数を入れた反例）、足りない文字の誤り
+pub(crate) fn graph_without_a_row(row: &str, params: &Params, kind: &str) -> Option<String> {
+    if !kind.contains("成り立たない（偽）") || row.contains(['∀', '∃', '@', '⇒', '⇔', '∣', '⦃']) && !row.contains("@re(") {
+        return None;
+    }
+    let (left, right) = row.split_once('=')?;
+    let y = left.trim();
+    if !matches!(y, "x" | "y" | "z") || right.contains('=') || crate::generic::Scan::new(right)?.names().iter().any(|n| n == y) {
+        return None;
+    }
+    let v = undefined(row, params)?.into_iter().next()?;
+    Some(format!("変数 '{v}' はここでは使えません（パラメータとして定義してください）"))
 }
 
 /// 誤りの文 `err` に、決めた行の無い名前を足す

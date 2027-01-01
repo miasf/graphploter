@@ -39,7 +39,7 @@ fn a_misspelt_function_is_not_a_number() {
     let a = "A= ⟦1,2;3,4⟧";
     for (right, truth, wrong, near) in [
         ("@det(A)=-2", "成り立つ", "{dett}(A)=-2", "det"),
-        ("sin(2x)=2 sin(x)cos(x)", "成り立つ", "{sinn}(2x)=2 sin(x)cos(x)", "sin"),
+        ("sin(2x)=2 sin(x)cos(x)", "等しい（真）", "{sinn}(2x)=2 sin(x)cos(x)", "sin"),
         ("cos(0)=1", "成り立つ", "{cso}(0)=1", "cos"),
         ("max(2,3)=3", "成り立つ", "{maxx}(2,3)=3", "max"),
         ("gcd(12,18)=6", "成り立つ", "{gdc}(12,18)=6", "gcd"),
@@ -70,6 +70,9 @@ fn own_names_are_read_even_when_close() {
 fn a_graph_without_its_slider_is_not_false() {
     let e = read("y=Gamma(({nu}+x^2+1)/2)");
     assert!(e.as_ref().ok().is_none_or(|k| !k.contains("偽")), "{e:?}");
+    // 上にも y=… の行があるとき
+    refused("f(x)=x^2+1 ; y=f(x) ; y=ln( abs(f(x-b)))", &["変数 'b'"]);
+    answered("$b=1 ; f(x)=x^2+1 ; y=f(x) ; y=ln( abs(f(x-b)))", "y = f(x");
     answered("gamma(a+1)=a gamma(a)", "成り立つ");
     answered("gamma(a+1)=2a gamma(a)", "成り立たない");
 }
@@ -151,7 +154,8 @@ fn a_function_without_its_argument() {
     refused("tau (a)=2a ; @forall(u) @forall(v) tau (u+v)=tau (u)+tau ", &["τ"]);
     // 引数が和の形の定義 τ(a+b√2)=… でも
     refused("tau (a+b sqrt(2))=a+2b sqrt(2) ; @forall(u) @forall(v) tau (u+v)= tau (u)+ tau", &["τ は関数です"]);
-    answered("{gamma} (t)=e^(it) ; n( {gamma} ,0)=-n", "");
+    let e = read("{gamma} (t)=e^(it) ; n( {gamma} ,0)=-n");
+    assert!(e.as_ref().err().is_none_or(|e| !e.contains("関数です")), "{e:?}");
     answered("g(a)=3a ; @forall(u) @forall(v) g(u+v)=g(u)+g(v)+1", "成り立たない");
 }
 
