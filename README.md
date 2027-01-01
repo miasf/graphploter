@@ -1734,6 +1734,11 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 微分: `\frac d{dt}[t^3]`、`\frac{d^n}{dx^n}`、`f'(x)|_{x=3}`、$\left(\frac d{dx}\right)^n$、$Df(3)=6$
   - 場合分け: 値と条件の後ろの `,`・`;`・`.`、条件の `x\text{ は有理数}`・`x\text{ is irrational}`
   - 行列とベクトル: 行列の $A'$（転置）・$\operatorname{Tr}(A)$、$\vec 0$・$\mathbf 0$
+- **行で決めていない行列の記号**は、教科書の意味で読み、どの行列でも成り立つかを積の順を保って決める。決めた行があれば、その行で読む:
+  交換子 $[A,B]=AB-BA$・転置の $(AB)'=B'A'$（`core/src/textbook/matrix_notations.rs`）、一般逆行列 $AA^+A=A$（`pseudo_inverses.rs`）、回転の行列 $R(\theta)^n=R(n\theta)$（`rotations.rs`）、
+  下に文字を添えた写像 $\varphi_g(h)=ghg^{-1}$ の $\varphi_a\circ\varphi_b=\varphi_{ab}$（`subscripted_maps.rs`）、条件を掛けた行列式 $A^\top A=E$ の下の $\det(A-B)=\det A\det(E-A^\top B)$（`core/src/judge/words/determinants.rs`）
+- **点を並べた行** $A(1,2),\ B(4,6)$ は、下の $AB=5$・$\overrightarrow{AB}=(3,4)$・$AB\perp CD$ の点になる（`core/src/textbook/written_points.rs`。座標が文字なら、どの値でもの等式）。
+  平行の文 $\vec a\parallel\vec b\Leftrightarrow\exists k\ \vec b=k\vec a$ は、零ベクトルでないベクトルについて、なす角の場合分けで決める（`parallel_vectors.rs`）
 - **解を式で書けない方程式の文** $\exists x\in(0,1)\ \cos x=x$・$\exists!x\ \cos x=x$ は、中間値の定理と導関数の符号で決める（`core/src/judge/crossing.rs`。
   符号と連続は、丸めを入れた区間の計算で示せたときだけ。離れた 2 か所に解があれば $\exists!$ は偽。$\frac1{x-1.5}=0$ のように極をまたぐ式では答えない）
 - **限られた区間の不等式** $\forall x\in(0,\frac\pi2)\ \sin x<x<\tan x$・$\forall x\in(-\frac\pi2,\frac\pi2)\ \cos x>0$ は、区間を分けて符号を囲い、端で両辺が等しくなるときは端での導関数で決める（`core/src/judge/compact.rs`）

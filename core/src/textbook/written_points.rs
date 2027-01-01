@@ -62,7 +62,8 @@ fn coordinates(own: &str, all: &[Point]) -> Option<String> {
         Some(a.at.iter().zip(&b.at).map(|(a, b)| format!("(({b})-({a}))")).collect())
     };
     let dot = |u: &[String], v: &[String]| format!("({})", u.iter().zip(v).map(|(a, b)| format!("{a}*{b}")).collect::<Vec<_>>().join("+"));
-    let length = |n: &str| way(n).map(|v| format!(" sqrt({}) ", v.iter().map(|a| format!("{a}^(2)")).collect::<Vec<_>>().join("+")));
+    let square = |n: &str| way(n).map(|v| format!("({})", v.iter().map(|a| format!("{a}^(2)")).collect::<Vec<_>>().join("+")));
+    let length = |n: &str| square(n).map(|q| format!(" sqrt{q} "));
     let mut text: String = own.chars().filter(|c| !c.is_whitespace()).collect();
     for (head, tail) in [("abs({vec_", "})"), ("@norm({vec_", "})"), ("conj(", ")"), ("abs(", ")")] {
         while let Some(k) = text.find(head) {
@@ -102,6 +103,12 @@ fn coordinates(own: &str, all: &[Point]) -> Option<String> {
         text.replace_range(k..end, &now);
         from = k + now.len();
     }
+    // 長さの 2 乗は、根号を付けない
+    while let Some(k) = text.find(")) ^(2)").filter(|k| text[..*k].contains(" sqrt(")) {
+        let from = text[..k].rfind(" sqrt(")?;
+        let inner = text[from + 5..k + 2].to_string();
+        text.replace_range(from..k + 7, &inner);
+    }
     // 長さ AB
     let mut out = String::new();
     let c: Vec<char> = text.chars().collect();
@@ -109,8 +116,9 @@ fn coordinates(own: &str, all: &[Point]) -> Option<String> {
     while k < c.len() {
         if c[k].is_ascii_uppercase() {
             let next = c.get(k + 1).filter(|c| c.is_ascii_uppercase())?;
-            out += &length(&format!("{}{next}", c[k]))?;
-            k += 2;
+            let squared = c.get(k + 2..k + 6).is_some_and(|t| t == ['^', '(', '2', ')']);
+            out += &if squared { square(&format!("{}{next}", c[k]))? } else { length(&format!("{}{next}", c[k]))? };
+            k += if squared { 6 } else { 2 };
         } else {
             out.push(c[k]);
             k += 1;
@@ -129,6 +137,16 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         let t: Vec<char> = row.chars().filter(|c| !c.is_whitespace()).collect();
         if t.len() == 6 && t[2..4] == ['/', '/'] && [0, 1, 4, 5].iter().all(|k| t[*k].is_ascii_uppercase()) {
             *row = format!("{}{}∥{}{}", t[0], t[1], t[4], t[5]);
+        }
+        // 決めた点の向きの垂直・平行 \vec{AB}⟂\vec{AC} は、AB⟂AC と同じ
+        if let Some((sign, (a, b))) = ['⟂', '∥'].into_iter().find_map(|s| Some((s, row.split_once(s)?))) {
+            let arrow = |t: &str| t.trim().strip_prefix("{vec_").and_then(|t| t.strip_suffix('}')).filter(|t| t.len() == 2 && t.bytes().all(|c| c.is_ascii_uppercase())).map(String::from);
+            let point = |n: char| n == 'O' || src.lines().any(|l| points(l).is_some_and(|p| p.iter().any(|p| p.name == n)) || l.trim().strip_prefix(n).and_then(|r| r.trim_start().strip_prefix('=')).is_some_and(|r| r.trim_start().starts_with('(')));
+            if let (Some(a), Some(b)) = (arrow(a), arrow(b)) {
+                if a.chars().chain(b.chars()).all(point) {
+                    *row = format!("{a}{sign}{b}");
+                }
+            }
         }
     }
     let free = |ps: &Vec<Point>, own: &str| !ps.iter().any(|p| taken(p.name, src, own, params));
@@ -156,8 +174,12 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         }
         None => vec![l.to_string()],
     }).collect();
-    if !changed {
-        return None;
+    // A=(a,b) と書いた点も
+    for l in src.lines() {
+        let Some((n, r)) = l.split_once('=') else { continue };
+        if let Some(p) = points(&format!("{}{}", n.trim(), r.trim())).filter(|p| p.len() == 1 && n.trim().len() == 1) {
+            all.extend(p);
+        }
     }
     let known = |v: &str| params.contains_key(v) || matches!(v, "pi" | "e") || src.lines().any(|l| left_name(l).as_deref() == Some(v));
     let lettered = all.iter().flat_map(|p| &p.at).filter_map(|c| Scan::new(c)).any(|s| s.names().iter().any(|n| !known(n)));
@@ -178,6 +200,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
                     },
                     _ => None,
                 };
+                // 長さどうしの等式は、根号の中どうし（どちらも 0 以上）。根号の無い等式も
+                let root = |t: &str| t.trim().strip_prefix("sqrt").filter(|t| t.starts_with('(') && matching(t) == Some(t.len() - 1)).map(String::from);
+                let pairs = pairs.or_else(|| match sides.as_slice() {
+                    [a, b] => match (root(a), root(b)) {
+                        (Some(a), Some(b)) => Some(vec![(a, b)]),
+                        _ => (!now.contains("sqrt") && !now.contains("abs")).then(|| vec![(a.to_string(), b.to_string())]),
+                    },
+                    _ => None,
+                });
                 let pairs = pairs.unwrap_or_default();
                 let found = if pairs.is_empty() { None } else { super::subscripted_maps::gap(&pairs.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>()) };
                 if let Some(found) = found {
@@ -194,7 +225,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
             }
         }
     }
-    Some(lines.join("\n"))
+    changed.then(|| lines.join("\n"))
 }
 
 #[cfg(test)]

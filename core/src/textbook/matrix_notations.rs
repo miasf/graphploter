@@ -70,7 +70,8 @@ fn operand(t: &str, own: &str, lines: &[String], params: &Params) -> bool {
         }
         Some(Tok::Var(v)) => v.len() == 1 && v.starts_with(|c: char| c.is_ascii_lowercase()) || crate::parser::is_greek_letter(v),
         Some(Tok::Num(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen | Tok::Prime) => true,
-        _ => false,
+        // e^A
+        _ => matches!(s.chars(s.start(k), s.end(k)).trim(), "e" | "exp"),
     }) && capital
 }
 
@@ -145,6 +146,8 @@ fn opened(line: &str, own: &str, lines: &[String], params: &Params, product: Opt
             _ => format!("({0}{1}-{1}{0})", factor(&a), factor(&b)),
         };
         text.replace_range(start..end + 1, &now);
+        // [A,B]² は、画面から区間の直積 [A,B]×[A,B] と同じ字で届く
+        text = text.replace(")×(", ")(").replace(")×[", ")[");
     }
     Some(text)
 }
@@ -168,6 +171,8 @@ fn turned(line: &str) -> Option<(String, Vec<String>)> {
         match before {
             ')' => {}
             c if c.is_ascii_uppercase() => names.push(c.to_string()),
+            // 列ベクトルの x'A・x'x
+            c if c.is_ascii_lowercase() && chars[k + 1..].iter().find(|c| !c.is_whitespace()).is_some_and(|n| n.is_ascii_uppercase() || n == c) => {}
             _ => return None,
         }
         // A'(t) は関数
@@ -194,6 +199,10 @@ fn transposes(line: &str) -> bool {
     if c.contains(&'\'') && t.split(['=', '⇒', '⇔', '+', '-']).any(|s| matches!(s, "E" | "I")) {
         return true;
     }
+    // 2 次形式 x'Ax
+    if (0..c.len()).any(|k| k + 3 < c.len() && c[k].is_ascii_lowercase() && c[k + 1] == '\'' && (k == 0 || !c[k - 1].is_ascii_alphabetic()) && c[k + 2].is_ascii_uppercase() && c[k + 2..].iter().skip_while(|x| x.is_ascii_uppercase()).next() == Some(&c[k])) {
+        return true;
+    }
     // B'AB のように、転置で挟んだ積
     if (0..c.len()).any(|k| k + 3 < c.len() && c[k].is_ascii_uppercase() && c[k + 1] == '\'' && !functions.contains(&c[k]) && c[k + 2..].iter().take_while(|x| x.is_ascii_uppercase()).skip(1).any(|x| *x == c[k])) {
         return true;
@@ -205,6 +214,25 @@ fn transposes(line: &str) -> bool {
         let back: Vec<char> = w.iter().rev().copied().collect();
         w.len() > 1 && w != back && w.iter().all(char::is_ascii_uppercase) && [back.iter().collect::<String>(), back.iter().map(|c| format!("{c}'")).collect::<String>()].iter().any(|p| t.contains(p.as_str()))
     })
+}
+
+/// 行 `C=A'B` の下の `C'=B'A`: 転置すると、積の順が逆になり、' の有無が入れ替わる
+fn crossed(row: &str, own: &str) -> bool {
+    let plain = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let (row, own) = (plain(row), plain(own));
+    let (Some((n, w)), Some((m, v))) = (row.split_once('='), own.split_once('=')) else { return false };
+    if !letter(n) || m != format!("{n}'") {
+        return false;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for c in w.chars() {
+        match c {
+            '\'' if parts.last().is_some_and(|p| p.len() == 1) => parts.last_mut().expect("文字").push('\''),
+            c if c.is_ascii_uppercase() => parts.push(c.to_string()),
+            _ => return false,
+        }
+    }
+    parts.len() > 1 && parts.iter().rev().map(|p| if p.len() == 2 { p[..1].to_string() } else { format!("{p}'") }).collect::<String>() == v
 }
 
 /// 値を書いた行列と、決めていない行列の文字が並ぶ文の、決めていない文字の頭 $\forall B\in M_2(\mathbb R)$
@@ -232,7 +260,7 @@ fn primes(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<S
     // 同じ文字を使う行
     let mine = capitals(own);
     let mut out = Vec::new();
-    let mut sign = transposes(own);
+    let mut sign = transposes(own) || others().any(|l| crossed(l, own) || mine.iter().any(|n| literal(l, n)));
     for l in lines {
         let near = l.trim() != own && l.contains('\'') && capitals(l).iter().any(|n| mine.contains(n));
         if !near {
@@ -249,9 +277,15 @@ fn primes(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<S
     if !sign || !used {
         return None;
     }
+    // K'・E' は、完全楕円積分の補母数の値のことがある
+    if names.iter().any(|n| matches!(n.as_str(), "E" | "I" | "O")) {
+        return None;
+    }
     // 値を書いた行列の A' は、今までの道が読む。A'=P⁻¹AP・A'=B と決めた A' は、別の行列
     for n in &names {
-        let apart = lines.iter().map(|l| l.trim()).chain([own]).any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == format!("{n}'") && !matches!(b.trim().trim_start_matches('-').trim(), x if x == n)));
+        // C=A'B の下の C'=B'A は、決める行でなく主張
+        let told = others().any(|l| crossed(l, own));
+        let apart = lines.iter().map(|l| l.trim()).filter(|l| !told || *l != own).chain((!told).then_some(own)).any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == format!("{n}'") && !matches!(b.trim().trim_start_matches('-').trim(), x if x == n)));
         if apart || taken(n, own, lines, params) {
             return None;
         }
@@ -318,8 +352,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         if now.contains('[') || lines[..end].iter().any(near) {
             // どの文字にも値の決まった行列の行は、今までの道（成分の計算）が読む
             let valued = product.is_none() && mine.iter().filter(|n| letter(n) && !matches!(n.as_str(), "E" | "I" | "O" | "T")).all(|n| lines.iter().any(|l| literal(l, n)));
+            // 条件の行 [A,B]=O は、AB=BA と同じ
+            let commuting = |t: &str| -> Option<String> {
+                let (l, _) = t.split_once('=').filter(|(_, r)| matches!(r.trim(), "O" | "0") && product.is_none())?;
+                let (0, end, a, b) = innermost(l.trim())? else { return None };
+                (end + 1 == l.trim().len() && operand(&a, &own, &lines, params) && operand(&b, &own, &lines, params)).then(|| format!("{0}{1}={1}{0}", factor(&a), factor(&b)))
+            };
             let read = |t: &str| if t.contains('[') { opened(t, &own, &lines, params, product.as_ref()) } else { Some(t.to_string()) };
-            let given: Option<Vec<String>> = lines.iter().enumerate().map(|(k, l)| if k < end && near(l) { read(l) } else { Some(l.clone()) }).collect();
+            let given: Option<Vec<String>> = lines.iter().enumerate().map(|(k, l)| if k < end && near(l) { commuting(l).or_else(|| read(l)) } else { Some(l.clone()) }).collect();
             if let (false, Some(t), Some(given)) = (valued, read(&now), given) {
                 notes.push(match &product {
                     Some(p) if !p.usual() => format!("[{0}, {1}] は、上の行の式で計算しました", p.left, p.right),

@@ -20,6 +20,8 @@ for (const [rows, want] of [
   [[R`A'=-A`, R`\det A=0`], '0'],
   [[R`A'A=E`, R`(\det A)^2=1`], '0'],
   [[R`P=X(X'X)^{-1}X'`, R`P^2=P`], '0'],
+  [[R`A'=-A`, R`x'Ax=0`], '0'],
+  [[R`P=AA^+`, R`P^2=P`], '0'],
   // 導関数の A'（微分方程式）は、行列の条件ではない
   [[R`A'=-A`, R`B'=A`], ''],
   // 点
@@ -39,6 +41,7 @@ for (const [latex, want] of [
   [R`\exists m,n\ \vec c=m\vec a+n\vec b`, '@exists(m)@exists(n)'],
   [R`\exists k\in\mathbb Z\ \vec b=k\vec a`, '@exists(k∈ℤ)'],
   [R`\exists k\ n=2k`, '@exists(k∈ℤ)'],
+  [R`\vec a\not\parallel\vec b`, '{vec_a}∦{vec_b}'],
 ]) {
   const text = latexToText(latex).replace(/\s+/g, '')
   same(text.startsWith(want) ? want : text, want, latex)

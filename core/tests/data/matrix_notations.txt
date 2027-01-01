@@ -357,5 +357,235 @@
 偽|A^(T)=-A ; e^(A)=E⇒A=O
 真|e^(A)=e^(B)⇒ @det e^(A)= @det e^(B)
 真|e^(a)=e^(b)⇒a=b
+真|[S,T]=-[T,S]
+偽|[S,T]=[T,S]
+真|[A,B]×[A,B]=(AB-BA)^(2)
+偽|[A,B]×[A,B]=[A^(2),B^(2)]
+真|@tr ([A,B]^(2))=2 @tr (ABAB)-2 @tr (A^(2)B^(2))
+真|A^( 2)=E ; [A,B]A=-A[A,B]
+偽|A^( 2)=E ; [A,B]=O
+真|A^( 2)=A ; [A,[A,[A,B]]]=[A,B]
+真|A^(T)=-A ; B^(T)=B ; [A,B]^(T)=[A,B]
+偽|A^(T)=-A ; B^(T)=B ; [A,B]^(T)=-[A,B]
+真|[A,B]=B ; AB=B(A+E)
+真|[A,B]=B ; @tr B=0
+真|[A,B]=O ; [e^(A),B]=O
+真|[A,B]=O⇒[A^(T),B^(T)]=O
+真|[A,D]=O ; [B,D]=O ; [AB,D]=O
+真|A= ⟦1,0;0,2⟧ ; B= ⟦0,1;0,0⟧ ; [A,B]=-B
+偽|A= ⟦1,0;0,2⟧ ; B= ⟦0,1;0,0⟧ ; [A,B]=B
+真|A= ⟦2,0;0,2⟧ ; [A,B]=O
+真|A= ⟦1,2;3,4⟧ ; @tr [A,B]=0
+偽|A= ⟦1,2;3,4⟧ ; @tr (AB)= @tr A @tr B
+真|A= ⟦1,2;3,4⟧ ; (AB)'=B'A'
+偽|A= ⟦1,2;3,4⟧ ; (AB)'=A'B'
+真|(AB')'=BA'
+偽|(AB')'=B'A
+真|A'A=E ; B'B=E ; (AB)'(AB)=E
+真|A'A=E ; A^(-1)=A'
+偽|A'A=E ; A'=A
+真|A'=A ; P'P=E ; (P'AP)'=P'AP
+真|A'=-A ; x'Ax=0
+真|b=(X'X)^(-1)X'y ; X'Xb=X'y
+真|b=(X'X)^(-1)X'y ; X'(y-Xb)=0
+偽|b=(X'X)^(-1)X'y ; Xb=y
+真|f(x)=x^(2) ; f'(x)=2x
+真|C=A'B ; C'=B'A
+偽|C=A'B ; C'=A'B
+真|B=P^(-1)AP ; @det B'= @det A
+真|A=UV' ; A'=VU'
+真|(AA^(T))^(+)=(A^(T))^(+)A^(+)
+真|A^(+)=A^(T)(AA^(T))^(+)
+真|@det A≠0 ; A^(+)=A^(-1)
+偽|@det A=0 ; A^(+)=O
+真|A=O ; A^(+)=O
+真|x=A^(+)b ; A^(T)Ax=A^(T)b
+偽|x=A^(+)b ; Ax=b
+真|P=AA^(+) ; P^( 2)=P
+真|P=AA^(+) ; P^(T)=P
+偽|P=AA^(+) ; P=E
+真|A= ⟦2,0;0,0⟧ ; A^(+)= ⟦((1)/(2)),0;0,0⟧
+真|A= ⟦1,0;0,1;0,0⟧ ; A^(+)A=E
+偽|A= ⟦1,0;0,1;0,0⟧ ; AA^(+)=E
+真|AX=XT ; A^(2)X=XT^(2)
+真|T=P^(-1)AP ; @tr T= @tr A
+真|T=P^(-1)AP ; T^(n)=P^(-1)A^(n)P
+偽|T=P^(-1)AP ; T^(n)=PA^(n)P^(-1)
+真|T^( 2)=E ; @det (T)^(2)=1
+真|TS=E ; ST=E
+偽|TS=O ; ST=O
+真|T^(T)=T ; S^(T)=S ; (TS)^(T)=ST
+真|R( theta )R(- theta )=E
+真|R( theta )^(-1)=R( theta )^(T)
+偽|R( theta )^(-1)=R( theta )
+真|@det (R( theta )- {lambda} E)= {lambda} ^(2)-2 {lambda} cos theta +1
+偽|@det (R( theta )- {lambda} E)= {lambda} ^(2)-2 {lambda} sin theta +1
+真|R( theta )^(2)=R(2 theta )
+偽|R( theta )^(2)=2R( theta )
+真|R(((2 pi)/(n)))^(n)=E
+偽|R(((pi)/(n)))^(n)=E
+真|R(((pi)/(n)))^(n)=-E
+真|@tr (R( theta )^(n))=2 cos n theta
+偽|@tr (R( theta )^(n))=2n cos theta
+真|@det (R( theta )^(n))=1
+真|R( theta )= ⟦cos theta,sin theta;- sin theta,cos theta⟧ ; R( theta )^(n)=R(n theta )
+真|A= ⟦cos theta,- sin theta;sin theta,cos theta⟧ ; A^(n)= ⟦cos n theta,- sin n theta;sin n theta,cos n theta⟧
+偽|A= ⟦cos theta,- sin theta;sin theta,cos theta⟧ ; A^(n)=nA
+真|A( theta )= ⟦cos theta,sin theta;sin theta,- cos theta⟧ ; A( {alpha} )A( {beta} )=R( {alpha} - {beta} )
+真|A( theta )= ⟦cos theta,sin theta;sin theta,- cos theta⟧ ; A( theta )^(2)=E
+真|g_(x)(y)=x+y ; g_(x)(y)=g_(y)(x)
+偽|g_(x)(y)=x-y ; g_(x)(y)=g_(y)(x)
+真|g_(x)(y)=x-y ; g_(x)(y)=-g_(y)(x)
+真|g_(x)(y)=xy ; g_(x)(y+z)=g_(x)(y)+g_(x)(z)
+偽|g_(x)(y)=x+y ; g_(x)(y+z)=g_(x)(y)+g_(x)(z)
+真|{tau}_(a)(x)=x+a ; {tau}_(a)∘ {tau}_(-a)= {tau}_0
+真|{tau}_(a)(x)=x+a ; {tau}_(a)( {tau}_(-a)(x))=x
+偽|{tau}_(a)(x)=x+a ; {tau}_(a)( {tau}_(b)(x))= {tau}_(a-b)(x)
+真|m_(a)(x)=ax ; m_(a)∘m_(b)=m_(b)∘m_(a)
+真|f_(a)(x)=ax+b ; f_(a)(0)=b
+真|A^(T)A=E ; @det (A+B)= @det (E+BA^(T)) @det A
+真|A^(T)A=E ; ( @det (A-B))^(2)=( @det (E-A^(T)B))^(2)
+真|A^(T)A=E ; @det A=1 ; B^(T)B=E ; @det B=-1 ; @det (A+B)=0
+偽|A^(T)A=E ; B^(T)B=E ; @det (A+B)=0
+真|A^(-1)=A^(T) ; @det (A-B)= @det (E-A^(T)B) @det A
+真|AA^(T)=E ; @det (A-B)= @det A @det (E-A^(T)B)
+真|AB=BA ; @det (A^(2)-B^(2))= @det (A+B) @det (A-B)
+偽|@det (A^(2)-B^(2))= @det (A+B) @det (A-B)
+真|A^( 2)=O ; @det (E+A) @det (E-A)=1
+真|@det A≠0 ; @det (A+uv^(T))= @det A(1+v^(T)A^(-1)u)
+偽|@det A≠0 ; @det (A+uv^(T))= @det A(1+u^(T)A^(-1)v)
+真|A(1,2), B(4,6) ; AB=5
+真|A(-1,2),B(3,-1) ; AB=5
+真|A( sqrt(2),0),B(0, sqrt(2)) ; AB=2
+真|A(0,0),B(4,0),C(2,3) ; CA=CB
+偽|A(0,0),B(4,0),C(1,3) ; CA=CB
+真|A(0,0),B(4,0),C(0,3) ; {vec_AB} ⟂ {vec_AC}
+真|A(0,0),B(1,1),C(2,2) ; {vec_AB} ∥ {vec_AC}
+真|A(1,0),B(0,1) ; abs( {vec_OA} + {vec_OB} )= sqrt(2)
+真|A(0,0,0),B(1,0,0),C(0,1,0),D(0,1,1) ; AB⟂CD
+偽|A(0,0,0),B(1,0,0),C(0,1,0),D(0,1,1) ; AB∥CD
+真|A(x_1,y_1),B(x_2,y_2) ; AB= sqrt((x_2-x_1)^(2)+(y_2-y_1)^(2))
+真|A(a,b),B(c,d) ; AB^(2)=(a-c)^(2)+(b-d)^(2)
+偽|A(a,b),B(c,d) ; AB^(2)=(a-c)^(2)-(b-d)^(2)
+真|A(a,b),B(c,d) ; M=(((a+c)/(2)),((b+d)/(2))) ; AM=BM
+真|{vec_a} ∥ {vec_b} ⇔ @exists(k∈ℝ∖⦃0⦄) {vec_b} =k {vec_a}
+真|{vec_a} ∥ {vec_b} ⇒ @exists(k) {vec_a} =k {vec_b}
+真|@exists(k) {vec_b} =k {vec_a} ⇒ {vec_a} ∥ {vec_b}
+偽|@exists(k) {vec_b} =k {vec_a} ⇒ {vec_a} = {vec_b}
+真|{vec_a} ∥ {vec_b} ; {vec_b} ∥ {vec_c} ; {vec_a} ∥ {vec_c}
+偽|{vec_a} ⟂ {vec_b} ; {vec_b} ⟂ {vec_c} ; {vec_a} ⟂ {vec_c}
+真|{vec_a} ∥ {vec_b} ⇔ {vec_b} ∥ {vec_a}
+偽|{vec_a} ∦ {vec_b} ⇔ {vec_a} * {vec_b} =0
+偽|e^(A)=e^(B)⇒ @rank A= @rank B
+真|e^(A)=e^(B) ; @det e^(A)= @det e^(B)
+偽|e^(A)=e^(B) ; A=B
+真|exp (A) exp (-A)=E
+真|A^( 2)=O⇒e^(A)=E+A
+偽|A^( 3)=O⇒e^(A)=E+A
+真|{vec_a} * {vec_b} =0⇒ {vec_a} ∦ {vec_b}
+偽|C=A'B ; @det C= @det A
+真|C=AB' ; @det C= @det A @det B
+真|[L,M]=O ; [L,M^(3)]=O
+真|[A,BCD]=[A,B]CD+B[A,C]D+BC[A,D]
+真|[A,B]=O ; (AB)^(n)=A^(n)B^(n)
+真|AB-BA=O⇔[A,B]=O
+真|@tr ([A,B]^(T))=0
+真|[A^(T),B^(T)]=-[A,B]^(T)
+真|A^(T)=A ; [A,B]=O ; [A,B^(T)]=O
+真|P^( 2)=P ; Q^( 2)=Q ; [P,Q]=O ; (PQ)^(2)=PQ
+偽|P^( 2)=P ; Q^( 2)=Q ; (PQ)^(2)=PQ
+真|A,B∈M_3(ℝ) ; [A,B]=-[B,A]
+偽|A,B∈M_3(ℝ) ; [A,B]=O
+真|A,B∈M_(n)(ℝ) ; @tr [A,B]=0
+真|@forall(A∈M_(n)(ℝ)) @forall(B∈M_(n)(ℝ)) @tr [A,B]=0
+偽|@exists(A∈M_2(ℝ)) @exists(B∈M_2(ℝ)) [A,B]=E
+真|A∈M_3(ℝ) ; (A')'=A
+真|A,B∈M_3(ℝ) ; (AB)'=B'A'
+偽|A,B∈M_2(ℝ) ; (AB)'=A'B'
+真|S'=S ; S^(-1)S=E
+真|(A+A')'=A+A'
+真|(A-A')'=-(A-A')
+偽|(A-A')'=A-A'
+真|Z=XY' ; Z'=YX'
+真|@tr (X'Y)= @tr (Y'X)
+真|BB'=E ; (BA)'(BA)=A'B'BA
+真|GG^(+)G=G
+偽|GG^(+)=G^(+)G
+真|(A^(+))^(T)A^(T)A=A
+真|A^(T)AA^(+)=A^(T)
+偽|A^(T)AA^(+)=A^(+)
+真|@rank (AA^(+))= @rank A
+真|@rank (E-AA^(+))=n- @rank A
+真|A^(T)=-A ; (A^(+))^(T)=-A^(+)
+真|A^( 3)=A ; A^(T)=A ; A^(+)=A
+偽|@det (A^(+))= @det A
+真|@det A≠0 ; @det (A^(+))=((1)/(@det A))
+真|A^(+)=O⇒A=O
+真|M= ⟦1,2;2,4⟧ ; MM^(+)M=M
+真|M= ⟦1,2;2,4⟧ ; M^(+)=((1)/(25))M
+偽|M= ⟦1,2;2,4⟧ ; M^(+)=((1)/(5))M
+真|@rank (ST)<= @rank T
+偽|@rank (ST)= @rank T
+真|@det S≠0 ; @rank (ST)= @rank T
+真|T^(T)T=E ; T^(-1)=T^(T)
+真|T {vec_x} = {lambda} {vec_x} ; T^(2) {vec_x} = {lambda} ^(2) {vec_x}
+偽|T {vec_x} = {lambda} {vec_x} ; T^(2) {vec_x} =2 {lambda} {vec_x}
+真|R( theta )R( phi )R( psi )=R( theta + phi + psi )
+真|R( theta )+R(- theta )=2 cos theta E
+真|R( theta )-R( theta )^(T)=2 sin theta ⟦0,-1;1,0⟧
+真|R( theta )^(2)-2 cos theta R( theta )+E=O
+真|@det (R( {alpha} )R( {beta} ))=1
+真|R(((pi)/(2)))= ⟦0,-1;1,0⟧
+偽|R(((pi)/(2)))= ⟦0,1;-1,0⟧
+真|R(((pi)/(4)))^(8)=E
+偽|R(((pi)/(4)))^(4)=E
+真|R( {alpha} )^(-1)R( {beta} )=R( {beta} - {alpha} )
+偽|R( {alpha} )^(-1)R( {beta} )=R( {alpha} - {beta} )
+真|H(t)= ⟦cosh t,sinh t;sinh t,cosh t⟧ ; H(s)H(t)=H(s+t)
+真|H(t)= ⟦cosh t,sinh t;sinh t,cosh t⟧ ; H(t)^(n)=H(nt)
+偽|H(t)= ⟦cosh t,sinh t;sinh t,cosh t⟧ ; H(t)^(n)=H(t^(n))
+真|D(k)= ⟦k,0;0,k⟧ ; D(a)D(b)=D(ab)
+真|h_(a)(x)=x^(2)+a ; h_1(2)=5
+真|h_(a)(x)=a-x ; h_(a)(h_(a)(x))=x
+偽|h_(a)(x)=a-x ; h_(a)∘h_(b)=h_(b)∘h_(a)
+真|h_(a)(x)=((a)/(x)) ; h_(a)(h_(a)(x))=x
+偽|s_(g)(x)=gx^(-1)g ; s_(g)∘s_(g)=s_1
+真|s_(g)(x)=gx^(-1)g ; s_(g)(s_(g)(x))=x
+真|c_(g)(x)=gxg^(-1) ; c_(g)(x^(-1))=c_(g)(x)^(-1)
+真|{rho_P} (X)=PXP^(-1) ; @tr {rho_P} (X)= @tr X
+偽|{rho_P} (X)=PXP^(T) ; @det {rho_P} (X)= @det X
+真|{rho_P} (X)=PXP^(T) ; {rho_P} (X^(T))= {rho_P} (X)^(T)
+真|B^(-1)=B^(T) ; @det (B-C)= @det B @det (E-B^(T)C)
+真|A^(T)A=E ; @det (A- {lambda} E)= @det A @det (E- {lambda} A^(T))
+真|A^(T)A=E ; @det A=1 ; @det (E-A)= @det (E-A^(T))
+真|@det (A-B)=(-1)^(n) @det (B-A)
+偽|@det (A-B)= @det (B-A)
+真|P^(-1)AP=D ; @det (D- {lambda} E)= @det (A- {lambda} E)
+偽|@det (A+B)= @det A+ @det B
+真|AB=O ; @det (E+A+B)= @det (E+A) @det (E+B)
+真|A(2,1),B(5,5),C(6,-2) ; AB⟂AC
+偽|A(2,1),B(5,5),C(6,-1) ; AB⟂AC
+真|P(2,3),Q(-1,7) ; PQ^(2)=25
+真|A(1,1),B(3,5) ; M(2,3) ; {vec_AM} = {vec_MB}
+偽|A(1,1),B(3,5) ; {vec_AB} =(2,3)
+真|A(a,b),B(c,d),C(c+1,d+2),D(a+1,b+2) ; {vec_AB} = {vec_DC}
+真|A(a,b),B(c,d),C(c+1,d+2),D(a+1,b+2) ; AB∥DC
+真|A(a,b),B(c,d) ; AB=BA
+真|A(t,t^(2)),B(s,s^(2)) ; {vec_AB} =(s-t,s^(2)-t^(2))
+真|A(0,0,0),B(1,2,2) ; AB=3
+真|O(0,0),A(a,b) ; OA= sqrt(a^(2)+b^(2))
+真|O(0,0),A(a,b),B(c,d) ; {vec_OA} * {vec_OB} =ac+bd
+偽|O(0,0),A(a,b),B(c,d) ; {vec_OA} * {vec_OB} =ad+bc
+真|{vec_a} ⟂ {vec_b} ; {vec_b} ∥ {vec_c} ; {vec_a} ⟂ {vec_c}
+偽|{vec_a} ∥ {vec_b} ; {vec_b} ⟂ {vec_c} ; {vec_a} ∥ {vec_c}
+真|{vec_b} =-2 {vec_a} ⇒ {vec_a} ∥ {vec_b}
+偽|{vec_b} =-2 {vec_a} ⇒ {vec_a} * {vec_b} >0
+真|{vec_u} * {vec_v} =- abs( {vec_u} ) abs( {vec_v} )⇒ {vec_u} ∥ {vec_v}
+真|{vec_a} ∥ {vec_b} ⇔ {vec_a} * {vec_b} = abs( {vec_a} ) abs( {vec_b} )∨ {vec_a} * {vec_b} =- abs( {vec_a} ) abs( {vec_b} )
+真|e^(A)=e^(B)⇒e^(-A)=e^(-B)
+真|e^(A)=e^(B)⇒e^(2A)=e^(2B)
+真|e^(A)=E⇒ @tr A=0
+偽|e^(A)=E⇒ @det A=0
+真|A^(T)=-A⇒(e^(A))^(T)e^(A)=E
 真|A(1,2),B(4,6) ; M=((A+B)/(2)) ; AM=((5)/(2))
 偽|A(1,2),B(4,6) ; M=((A+B)/(2)) ; AM=3

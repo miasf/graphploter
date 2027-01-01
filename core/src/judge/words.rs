@@ -1470,8 +1470,17 @@ impl Proof<'_> {
                                 }
                             }
                             // 対称な X・Y の e^X = e^Y なら X = Y
-                            if let Some(d) = exponents(&calc, &v) {
-                                calc.assume(d)?;
+                            if let Some((x, y)) = exponents(&v) {
+                                let even = calc.turned(&x).as_ref() == Some(&x) && calc.turned(&y).as_ref() == Some(&y);
+                                if even {
+                                    calc.assume(x.minus(&y)?)?;
+                                } else {
+                                    // e^{kX} = e^{kY}
+                                    for k in [-1, 2, -2] {
+                                        let d = calc.exp(&x.times_number(&rat(k)))?.minus(&calc.exp(&y.times_number(&rat(k)))?)?;
+                                        calc.assume(d)?;
+                                    }
+                                }
                             }
                             calc.assume(v)?
                         }
@@ -1819,26 +1828,22 @@ impl Proof<'_> {
     }
 }
 
-/// $e^X-e^Y$（X・Y は対称と分かっている）の X − Y
-fn exponents(calc: &Calc, v: &Val) -> Option<Val> {
-    let mut out = Val::zero(true);
-    if v.words.len() != 2 {
-        return None;
-    }
-    let sign = v.words.values().next()?.clone();
-    for ((s, f), c) in &v.words {
-        let x = match f.as_slice() {
+/// 仮定 $c(e^X-e^Y)=0$ の X と Y
+fn exponents(v: &Val) -> Option<(Val, Val)> {
+    let mut out = Vec::new();
+    for ((s, f), _) in &v.words {
+        out.push(match f.as_slice() {
             [] => Val::zero(true),
-            [Factor { base: Base::Exp(x), .. }] => x.clone(),
+            [Factor { base: Base::Exp(x), turned: false, inverse: false }] => x.clone(),
             _ => return None,
-        };
-        if !s.is_empty() || c.clone() * c.clone() != sign.clone() * sign.clone() || calc.turned(&x)? != x {
+        });
+        if !s.is_empty() {
             return None;
         }
-        out = out.plus(&x.times_number(c))?;
     }
     let total: Rat = v.words.values().cloned().fold(Rat::ZERO, |a, b| a + b);
-    (total == Rat::ZERO && !out.is_zero()).then_some(out)
+    let (2, y, x) = (out.len(), out.pop()?, out.pop()?) else { return None };
+    (total == Rat::ZERO && x != y).then_some((x, y))
 }
 
 /// 結論の等式（「または」でつないでもよい）が、条件の等式と $\ne$ から文字を消す計算で出るか

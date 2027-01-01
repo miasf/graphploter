@@ -241,6 +241,8 @@ pub(crate) struct Case {
     both: bool,
     /// 反例を探さずに、示すことだけをするか
     only: bool,
+    /// どの辺にも行列の文字があり、2 つ以上の行列の、行列式・跡・階数の等式か（$\operatorname{rank}(ST)=\operatorname{rank}T$）
+    shared: bool,
 }
 
 const ANY: [char; 27] = ['⦃', '⟦', '[', ';', '∈', '∉', '…', '\'', 'ʹ', '∪', '∩', '∅', '⊂', '⊆', '∣', '⊗', '†', '∼', '⊕', '∀', '∃', '∥', '∘', '⊙', '∇', '∂', '|'];
@@ -322,6 +324,10 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
         return None;
     }
     if letters.iter().map(String::as_str).chain(["I", "E", "O", "T"]).any(settled) {
+        return None;
+    }
+    // 線形写像 T:U→V の T は、写像
+    if letters.iter().any(|n| n == "T") && lines.iter().any(|l| l.trim() != own && (l.contains("@spacemap(") || l.contains('→') || l.contains("@arrow")) && crate::generic::uses(l, "T")) {
         return None;
     }
     // 条件の無い Sᵀ=S・QᵀQ=I は、S を決める条件の行
@@ -420,6 +426,7 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     let before: Vec<String> = if goal.len() == own.len() { Vec::new() } else { free(&own[..own.len() - goal.len()].trim_end_matches(['⇒', '⇔'])).unwrap_or_default() };
     let sides: Vec<Vec<String>> = crate::views::set_of_sets::split(goal, |c| "=≠<>≤≥".contains(c)).iter().filter(|t| !t.is_empty()).map(|t| free(t)).collect::<Option<_>>()?;
     let both = goal.contains("@dim") || free(goal)?.iter().filter(|n| **n != size && !given.iter().map(|g| g.0).chain([own]).any(|t| index(t, n))).all(|n| known.contains(n) || before.contains(n) || sides.iter().all(|s| s.contains(n)));
+    let shared = goal.len() == own.len() && goal.contains('=') && letters.iter().all(|n| capital(n)) && letters.len() > 1 && ["@det", "@tr", "@rank"].iter().any(|w| own.contains(w)) && sides.len() == 2 && sides[0].iter().any(|n| sides[1].contains(n));
     // 正定値の A は LᵀL
     let roots: Vec<(String, String)> = definite.iter().zip(["L", "M", "G", "K"].iter().filter(|n| !matrices.iter().any(|m| m == *n))).map(|(d, n)| (d.0.clone(), n.to_string())).collect();
     if roots.len() < definite.len() {
@@ -446,7 +453,7 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     let unread = vectors.iter().any(|v| v.starts_with("vec_e") && v.len() > 5) || lines[..end].iter().any(|l| *l != own && !above.iter().any(|a| a.0 == *l) && letters.iter().any(|n| crate::generic::uses(l, n)));
     // 条件の無い文でも、単位行列を E と書いた文はこの段が読む（ほかの段は、E をふつうの行列の文字と読む）
     let identity = alone || exponential || powers || (units && has("E") || has("O")) && !has("I");
-    Some(Case { alone, identity, fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both, only: false })
+    Some(Case { alone, identity, fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both, only: false, shared })
 }
 
 /// 行列にしか書かない形のある文か（数の文字の段 [`super::vector_rules`] が読まないように）
@@ -706,7 +713,7 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
             if zero && refuted(&c.given.iter().cloned().chain(some).collect::<Vec<_>>()).is_none() {
                 notes.push(format!("{} が零ベクトルのときは成り立ちません。{} ≠ 0 の行を上に足すと、その条件で調べます", names(&c.letters.vectors), names(&c.letters.vectors)));
                 open
-            } else if !c.both && c.rows == 0 && c.letters.vectors.is_empty() && !adjugate && !c.identity {
+            } else if !c.both && c.rows == 0 && c.letters.vectors.is_empty() && !adjugate && !c.identity && !c.shared {
                 return None;
             } else {
                 let mut list: Vec<String> = t.at.iter().map(|(n, v)| format!("{} {v}", crate::views::choice::greek(n.trim_start_matches("vec_")))).collect();

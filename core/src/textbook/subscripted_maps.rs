@@ -131,7 +131,7 @@ fn words_only(t: &str) -> bool {
         Some(Tok::Var(v)) => one_letter(v),
         Some(Tok::LParen | Tok::RParen | Tok::Caret | Tok::Star) => true,
         Some(Tok::Minus) => k > 1 && s.tok(k - 1) == Some(&Tok::LParen) && s.tok(k - 2) == Some(&Tok::Caret),
-        Some(Tok::Num(_)) => k > 1 && matches!(s.tok(k - 1), Some(Tok::Minus | Tok::LParen)),
+        Some(Tok::Num(v)) => *v == 1.0 || k > 1 && matches!(s.tok(k - 1), Some(Tok::Minus | Tok::LParen)),
         Some(Tok::Rel(Rel::Eq)) => true,
         _ => false,
     }))
@@ -148,6 +148,8 @@ fn inverse(w: &Word) -> Word {
 fn word(e: &Expr) -> Option<Word> {
     let mut out: Word = match e {
         Expr::Var(n) => vec![(n.clone(), false)],
+        // 単位元
+        Expr::Num(v) if *v == 1.0 => Vec::new(),
         Expr::Bin(BinOp::Mul, a, b) => [word(a)?, word(b)?].concat(),
         Expr::Bin(BinOp::Pow, a, k) => {
             let (k, back) = match &**k {
@@ -215,7 +217,7 @@ fn group(text: &str) -> Option<String> {
 }
 
 fn read(own: &str, map: &Map, lines: &[String], params: &Params) -> Option<(String, Vec<String>)> {
-    if own.contains(['⇒', '⇔', '⦃', '⟦', '∈', '<', '>', '≤', '≥', '≠', '\'']) || own.contains("@") {
+    if own.contains(['⇒', '⇔', '⦃', '⟦', '∈', '<', '>', '≤', '≥', '≠', '\'']) || ["@det", "@tr", "@rank"].iter().fold(own.to_string(), |t, w| t.replace(w, "")).contains('@') {
         return None;
     }
     let sides = split(own, |c| c == '=');
@@ -237,20 +239,32 @@ fn read(own: &str, map: &Map, lines: &[String], params: &Params) -> Option<(Stri
         let kind = group(&now)?;
         return Some((answer(Answer { kind, latex: String::new() }), note));
     }
-    if composed || !Scan::new(&now)?.names().iter().any(|n| !matches!(n.as_str(), "pi" | "e")) {
-        // 引数が数の g_2(3)=5・合成は、開いた文を今までの道へ
-        if let Some(t) = false_at(&now) {
-            return Some((t, note));
+    // 1 回だけ使う g_2(x)=5 は、x を求める式・図形の式のことがある
+    let uses = {
+        let (mut from, mut n) = (0, 0);
+        while let Some((_, _, end)) = map.next(own, from) {
+            n += 1;
+            from = end;
         }
-        return Some((now, note));
+        n
+    };
+    let closed = !Scan::new(&now)?.names().iter().any(|n| !matches!(n.as_str(), "pi" | "e"));
+    if composed || uses > 1 && !closed {
+        if let Some(found) = gap(&[now.split_once('=')?]) {
+            let kind = found.map_or_else(|| "成り立つ（真）。文字がどの値でも（写像の式を入れて展開した両辺が同じです）".to_string(), |at| format!("成り立たない（偽）。反例: {at}"));
+            return Some((answer(Answer { kind, latex: String::new() }), note));
+        }
     }
-    false_at(&now).map(|t| (t, note))
-}
-
-/// 四則の等式が成り立たないときの、反例の答え
-fn false_at(text: &str) -> Option<String> {
-    let (l, r) = text.split_once('=')?;
-    gap(&[(l, r)])?.map(|at| answer(Answer { kind: format!("成り立たない（偽）。反例: {at}"), latex: String::new() }))
+    // 引数が数の g_2(3)=5・合成と、下が数の g_0(y)=f(y) は、開いた文を今までの道へ
+    let numeric = {
+        let (mut from, mut hit) = (0, false);
+        while let Some((_, u, end)) = map.next(own, from) {
+            hit |= u.trim().parse::<f64>().is_ok();
+            from = end;
+        }
+        hit
+    };
+    (composed || closed || numeric).then_some((now, note))
 }
 
 /// 四則の等式の組が、どの値でも成り立つか。成り立てば Some(None)、崩れれば反例の文、読めなければ None
@@ -283,14 +297,33 @@ fn one_gap(l: &str, r: &str) -> Option<Option<String>> {
     None
 }
 
+/// 1 つの名前になって届く `{rho_P} (X)` を `{rho}_(P)(X)` に
+fn spelled(line: &str) -> String {
+    let mut out = line.to_string();
+    let mut from = 0;
+    while let Some(k) = out[from..].find('{').map(|k| k + from) {
+        let Some(end) = out[k..].find('}').map(|e| e + k) else { break };
+        from = end + 1;
+        let Some((name, under)) = out[k + 1..end].split_once('_') else { continue };
+        if !one_letter(under) || !crate::parser::is_greek_letter(name) || !out[end + 1..].trim_start().starts_with('(') {
+            continue;
+        }
+        let now = format!("{{{name}}}_({under})");
+        let rest = out[end + 1..].trim_start().to_string();
+        out = format!("{}{now}{rest}", &out[..k]);
+        from = k + now.len();
+    }
+    out
+}
+
 /// 写像の文の行を開く
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) {
-    if crate::implicit_maps::fragment() || !src.contains("_(") {
+    if crate::implicit_maps::fragment() || !src.contains("_(") && !src.contains("_") {
         return;
     }
-    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let lines: Vec<String> = src.lines().map(|l| spelled(l.trim())).collect();
     for row in rows.iter_mut() {
-        let own = row.trim().to_string();
+        let own = spelled(row.trim());
         if !own.contains('=') || answered(&own).is_some() {
             continue;
         }

@@ -90,7 +90,7 @@ pub(super) fn facts(calc: &Calc, goal: &Claim) -> Vec<(Val, Option<Rel>)> {
     while k < all.len() && k < MOST {
         let v = all[k].clone();
         k += 1;
-        let room = longest(&v).max(2);
+        let room = longest(&v).max(2) + 1;
         for g in &by {
             for left in [true, false] {
                 calc.left.set(STEPS);

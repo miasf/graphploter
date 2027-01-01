@@ -139,6 +139,10 @@ fn ranks(goal: &str, names: &[Inverse]) -> bool {
         let to = format!("@rank{y}");
         for of in [format!("({y}{g})"), format!("({g}{y})")] {
             t = t.replace(&format!("@rank{of}"), &to).replace(&format!("@tr{of}"), &to);
+            // E − AA⁺ も射影で、階数は n − rank A
+            for e in ["E", "I"] {
+                t = t.replace(&format!("@rank({e}-{}", &of[1..]), &format!("n-{to}"));
+            }
         }
         for of in [format!("({g})"), g.clone()] {
             t = t.replace(&format!("@rank{of}"), &to);
@@ -316,13 +320,13 @@ const NUMBERS: [f64; 5] = [2.0, -1.0, 3.0, 0.5, 1.0];
 
 /// 条件が成り立ち、結論が崩れる組。文に読めない所があれば Err
 fn broken(given: &[Formula], goal: &Formula, letters: &[String], names: &[(String, Expr)]) -> Result<Option<BTreeMap<String, Value>>, ()> {
-    let sizes: Vec<usize> = letters.iter().map(|n| if n.starts_with(|c: char| c.is_ascii_uppercase()) { POOL.len() } else { NUMBERS.len() }).collect();
+    let sizes: Vec<usize> = letters.iter().map(|n| if n.starts_with(|c: char| c.is_ascii_uppercase()) { POOL.len() } else if n == "n" { 1 } else { NUMBERS.len() }).collect();
     let mut read = false;
     for k in 0..sizes.iter().product::<usize>() {
         let mut rest = k;
         let mut at: BTreeMap<String, Value> = BTreeMap::new();
         for (n, size) in letters.iter().zip(&sizes) {
-            at.insert(n.clone(), if *size == POOL.len() { Value::Matrix(POOL[rest % size]) } else { Value::Number(NUMBERS[rest % size]) });
+            at.insert(n.clone(), if *size == POOL.len() { Value::Matrix(POOL[rest % size]) } else if *size == 1 { Value::Number(2.0) } else { Value::Number(NUMBERS[rest % size]) });
             rest /= size;
         }
         for (g, of) in names {
@@ -373,7 +377,11 @@ fn read(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<Str
     }
     letters.sort();
     letters.dedup();
-    let settled = |n: &String| params.contains_key(n) || given.iter().any(|l| left_name(l).as_ref() == Some(n) && !l.contains(MARK));
+    let settled = |n: &String| params.contains_key(n);
+    // P=AA⁺ だけの行は、P を決める行
+    if left_name(own).is_some_and(|n| !given.iter().any(|l| names(l).contains(&n)) && !own.split_once('=').is_some_and(|(_, r)| names(r).contains(&n))) && own.split_once('=').is_some_and(|(l, _)| l.trim().len() == 1) {
+        return None;
+    }
     let fine = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic());
     if letters.len() > 4 || letters.iter().any(|n| settled(n) || !fine(n)) || given.iter().any(|l| l.contains(['⟦', '⦃', '∈', ';', ',']) || !l.contains(['=', '≠'])) {
         return None;
@@ -391,11 +399,12 @@ fn read(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<Str
         notes.push(if given.len() == 1 { "上の行を条件にしました".into() } else { format!("上の {} 行を条件にしました", given.len()) });
     }
     let who = letters.iter().filter(|n| n.starts_with(|c: char| c.is_ascii_uppercase())).cloned().collect::<Vec<_>>().join("、");
-    // 一般逆行列を式で決めた行の下では、縦長の行列もあるので、行列の文の段に任せる
-    if all.all.iter().any(chosen) {
+    // 一般逆行列を式で決めた行の下では、縦長の行列もあるので、行列の文の段に任せる。列ベクトルの文 x=A⁺b も
+    let columns = letters.iter().any(|n| matches!(n.as_str(), "x" | "y" | "b" | "u" | "v" | "w"));
+    if columns || all.all.iter().any(chosen) {
         let mut now: Vec<String> = given.clone();
         for i in all.all.iter().filter(|i| !chosen(i)) {
-            now.extend(penrose(&i.of, &i.name));
+            now.extend(penrose(&i.of, &i.name).map(|r| format!("({r})")));
         }
         now.push(goal.clone());
         let sheet = Sheet::new(params, &now, std::slice::from_ref(&goal));

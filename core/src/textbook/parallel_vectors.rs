@@ -109,7 +109,7 @@ impl Names {
         if t.starts_with("@exists") {
             return self.exists(t);
         }
-        for (sign, ways) in [('∥', [true, false, false, false, true]), ('⟂', [false, false, true, false, false])] {
+        for (sign, ways) in [('∥', [true, false, false, false, true]), ('∦', [false, true, true, true, false]), ('⟂', [false, false, true, false, false])] {
             if let Some((x, y)) = t.split_once(sign) {
                 self.both(x, y)?;
                 return Some(Atom::Ways(ways));
@@ -173,8 +173,12 @@ impl Names {
         let pair = |k: usize, c: char| Some((Box::new(self.said(&t[..k])?), Box::new(self.said(&t[k + c.len_utf8()..])?)));
         // ∃ は、行の終わりまで掛かる
         let open = |sign: char| {
-            let limit = t.find("@exists").unwrap_or(t.len());
-            outside(t, |c| c == sign).into_iter().filter(|x| x.0 < limit).collect::<Vec<_>>()
+            outside(t, |c| c == sign).into_iter().filter(|x| {
+                // $\exists k\ \vec b=k\vec a\Rightarrow\dots$ の右に k が無ければ、左だけの ∃
+                let Some(at) = t[..x.0].find("@exists") else { return true };
+                let k: String = t[at + 8..].chars().take_while(|c| !matches!(c, ')' | '∈')).filter(|c| !matches!(c, '{' | '}' | ' ')).collect();
+                !t[x.0..].contains("@exists") && !crate::generic::uses(&t[x.0 + x.1.len_utf8()..].replace(['∥', '⟂', '∦'], "*"), &k)
+            }).collect::<Vec<_>>()
         };
         for sign in ['⇔', '⇒'] {
             match open(sign).as_slice() {
@@ -248,10 +252,70 @@ fn vectors(t: &str) -> Vec<String> {
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let own = line.trim();
-    if !own.contains("{vec_") || !(own.contains('∥') || own.contains("@exists") || sheet.lines.iter().any(|l| l.contains('∥'))) {
+    if !own.contains("{vec_") || !(own.contains(['∥', '∦', '⟂']) || own.contains("@exists") || sheet.lines.iter().any(|l| l.contains('∥'))) {
         return Ok(None);
     }
-    Ok(told(own, sheet, notes))
+    Ok(told(own, sheet, notes).or_else(|| chained(own, sheet, notes)))
+}
+
+/// 3 つ以上のベクトルの、平行・垂直だけの文: $\vec a\parallel\vec b,\ \vec b\parallel\vec c$ の下の $\vec a\parallel\vec c$。
+/// 平行は同値関係で、垂直は平行なもので取り替えてよい。そこから出なければ、空間の向きを入れて反例を探す
+fn chained(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    type Link = (String, String, bool);
+    let link = |t: &str| -> Option<Link> {
+        let t = tight(bare(t)).replace("*", "⟂");
+        let t = t.strip_suffix("=0").map_or_else(|| if t.contains('⟂') && !own.contains('⟂') { String::new() } else { t.clone() }, String::from);
+        let (a, b, straight) = ['∥', '⟂'].into_iter().find_map(|s| t.split_once(s).map(|(a, b)| (a.to_string(), b.to_string(), s == '∥')))?;
+        let one = |t: &String| vectors(t).len() == 1 && vectors(t)[0] == *t;
+        (one(&a) && one(&b) && a != b).then_some((a, b, straight))
+    };
+    let end = sheet.lines.iter().position(|l| l.trim() == own).unwrap_or(sheet.lines.len());
+    let (before, goal) = own.split_once('⇒').map_or((None, own), |(a, b)| (Some(a), b));
+    let goal = link(goal)?;
+    let mut given: Vec<Link> = Vec::new();
+    for l in sheet.lines[..end].iter().map(|l| l.trim()).chain(before).filter(|l| l.contains("{vec_")) {
+        for part in split(l, |c| matches!(c, ',' | '∧')) {
+            if !tight(part).ends_with("≠0") {
+                given.push(link(part)?);
+            }
+        }
+    }
+    let mut all: Vec<String> = given.iter().chain([&goal]).flat_map(|l| [l.0.clone(), l.1.clone()]).collect();
+    all.sort();
+    all.dedup();
+    if given.is_empty() || all.len() < 3 || all.len() > 5 {
+        return None;
+    }
+    let at = |n: &String| all.iter().position(|x| x == n).unwrap_or(0);
+    // 平行な組
+    let mut class: Vec<usize> = (0..all.len()).collect();
+    for (a, b, _) in given.iter().filter(|l| l.2) {
+        let (x, y) = (class[at(a)], class[at(b)]);
+        class.iter_mut().filter(|c| **c == x).for_each(|c| *c = y);
+    }
+    let (x, y) = (class[at(&goal.0)], class[at(&goal.1)]);
+    let holds = if goal.2 { x == y } else { given.iter().any(|(a, b, s)| !s && [(a, b), (b, a)].iter().any(|(a, b)| class[at(a)] == x && class[at(b)] == y)) };
+    let show = |n: &String| n.trim_start_matches("{vec_").trim_end_matches('}').to_string();
+    let names: Vec<String> = all.iter().map(show).collect();
+    let kind = if holds {
+        format!("成り立つ（真）。零ベクトルでないどの {} でも（平行なベクトルを同じ向きにまとめて確かめました）", names.join("、"))
+    } else {
+        const TRIED: [[i32; 3]; 5] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 1, 1]];
+        let fits = |l: &Link, v: &[[i32; 3]]| {
+            let (a, b) = (v[at(&l.0)], v[at(&l.1)]);
+            if l.2 { (0..3).all(|k| a[k] * b[(k + 1) % 3] == a[(k + 1) % 3] * b[k]) } else { (0..3).map(|k| a[k] * b[k]).sum::<i32>() == 0 }
+        };
+        let hit = |flat: bool| (0..TRIED.len().pow(all.len() as u32)).map(|k| (0..all.len()).map(|j| TRIED[k / TRIED.len().pow(j as u32) % TRIED.len()]).collect::<Vec<_>>()).find(|v| (!flat || v.iter().all(|a| a[2] == 0)) && given.iter().all(|l| fits(l, v)) && !fits(&goal, v));
+        let found = hit(false)?;
+        // 平面では、同じベクトルに垂直な 2 つは平行
+        if hit(true).is_none() {
+            format!("空間のベクトルでは成り立ちません（反例: {}）。平面のベクトルだけなら、この反例はありません", names.iter().zip(&found).map(|(n, v)| format!("{n} = ({}, {}, {})", v[0], v[1], v[2])).collect::<Vec<_>>().join("、"))
+        } else {
+            format!("成り立たない（偽）。反例: {}", names.iter().zip(&hit(true)?).map(|(n, v)| format!("{n} = ({}, {})", v[0], v[1])).collect::<Vec<_>>().join("、"))
+        }
+    };
+    notes.push("平行・垂直は、零ベクトルでないベクトルどうしの関係と読みました".into());
+    Some(answer(Answer { kind, latex: String::new() }))
 }
 
 fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

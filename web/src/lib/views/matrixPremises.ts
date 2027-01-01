@@ -53,7 +53,7 @@ const lettersOf = perText((source): readonly string[] | null => {
 function matrices(rows: readonly string[]): boolean {
   if (rows.some((r) => worded(r) !== null)) return true
   const all = rows.map((r) => tight(spelledMatrices(r)))
-  if (all.some((s) => /\^\(T\)|@det|@tr|@rank|\{adj\}|(?<![A-Za-z{])[IEO](?![A-Za-z_({])|[A-DF-HJ-NP-Z](?:\^\([^()]*\))?\{vec_/.test(s) && /[A-DF-HJ-NP-SU-Z]/.test(s))) return true
+  if (all.some((s) => /\^\((?:T|\+)\)|@det|@tr|@rank|\{adj\}|(?<![A-Za-z{])[IEO](?![A-Za-z_({])|[A-DF-HJ-NP-Z](?:\^\([^()]*\))?\{vec_/.test(s) && /[A-DF-HJ-NP-SU-Z]/.test(s))) return true
   const pairs = new Set(all.flatMap((s) => [...s.matchAll(/(?<![A-Za-z_])(?=([A-Z])([A-Z])(?![A-Za-z_]))/g)].map((m) => m[1] + m[2])))
   if ([...pairs].some((p) => p[0] !== p[1] && pairs.has(p[1] + p[0]))) return true
   // A²=A の下の Aⁿ=A

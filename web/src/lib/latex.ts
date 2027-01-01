@@ -176,6 +176,7 @@ const SYMBOLS: Record<string, string> = {
   divides: '∣',
   perp: '⟂',
   parallel: '∥',
+  nparallel: '∦',
   degree: '*(pi/180)',
   '%': '/100',
   // ⋆ は、演算の定義の行 x⋆y=… が無ければ積（計算エンジンの `algebra` が決める。文書 32 の BA2）
@@ -9285,7 +9286,7 @@ function firstIndex(toks: Token[]): string | null {
 /** \not の後の関係 → 否定の命令 */
 const NEGATED: Record<string, string> = {
   '\\subset': '\\nsubset', '\\subseteq': '\\nsubseteq', '\\supset': '\\nsupset', '\\supseteq': '\\nsupseteq', '\\in': '\\notin', '=': '\\ne',
-  '\\mid': '\\nmid',
+  '\\mid': '\\nmid', '\\parallel': '\\nparallel',
 }
 
 /**
