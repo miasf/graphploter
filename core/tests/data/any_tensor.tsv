@@ -707,3 +707,106 @@
 直交座標	条件	{p_mu} =m {u_mu}
 直交座標	条件	{u_mu} u^(mu)=-1
 上の行の条件	真	@diff(i) v_(i)=0 ; @diff(i)(f v_(i))=v_(i)@diff(i)f
+公式でない行	条件	{p_mu} =m {u_mu} ; {u_mu} u^(mu)=-1
+公式でない行	条件	{sigma}_(ij)=-p @cdiff(ij) +2 mu D_(ij) ; D_(kk)=0
+公式でない行	条件	D_(ij)=D_(ji) ; D_(kk)=0
+上の行の条件	真	A_(ij)=-A_(ji) ; A_(kk)=0
+上の行の条件	偽	F=dA ; F=0
+上の行の条件	偽	S_(ij)=S_(ji) ; S_(ij)x_(i)x_(j)=0
+上の行の条件	偽	{p_mu} =m {u_mu} ; {p_mu} p^(mu)=0
+公式でない行	条件	L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; p_(i)p_(i)=1
+公式でない行	条件	F=dA ; d⋆F=J
+公式でない行	条件	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; @diff(mu) A^(mu)=0
+公式でない行	条件	{omega} = {omega}_(i)dx^(i)
+公式でない行	条件	T=T_(i)^(i)
+公式でない行	条件	{omega} =((1)/(2)) {omega}_(ij)dx^(i)∧dx^(j)
+上の行の条件	偽	R=2g^(ij)R_(ij)
+公式でない行	条件	{varepsilon}_(ij)=((1)/(2))( @diff(i) u_(j)+ @diff(j) u_(i))
+公式でない行	条件	e_(ij)=((1+ nu)/(E)) {sigma}_(ij)-((nu)/(E)) {sigma}_(kk) @cdiff(ij)
+公式でない行	条件	S_(ij)=S_(ji)
+公式でない行	条件	S_(ij)=S_(ji) ; A_(ij)=-A_(ji)
+公式でない行	条件	A_(ij)=-A_(ji)
+公式でない行	条件	A_(ij)=A_(ji)
+公式でない行	条件	T'_(ij)=R_(ik)R_(jl)T_(kl)
+公式でない行	条件	T'_(ij)=R_(ik)R_(jl)T_(kl) ; R_(ik)R_(jk)= @cdiff(ij)
+公式でない行	条件	s_(ij)= {sigma}_(ij)-((1)/(3)) {sigma}_(kk) @cdiff(ij)
+公式でない行	条件	s_(ij)= {sigma}_(ij)- {sigma}_(kk) @cdiff(ij)
+公式でない行	条件	I_(ij)=m(r_(k)r_(k) @cdiff(ij) -r_(i)r_(j))
+公式でない行	条件	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu}
+公式でない行	条件	F_(mu nu)=-F_(nu mu)
+公式でない行	条件	e_(ij)=((1)/(2))(((∂u_(i))/(∂x_(j)))+((∂u_(j))/(∂x_(i))))
+公式でない行	条件	{omega}_(ij)=((1)/(2))( @diff(i) u_(j)- @diff(j) u_(i))
+公式でない行	条件	R_(ik)R_(jk)= @cdiff(ij)
+公式でない行	条件	R_(ik)R_(jk)= @cdiff(ij) ; B_(ij)=R_(ik)R_(jl)A_(kl)
+公式でない行	条件	T^(mu nu)=( rho +p)u^(mu)u^(nu)+pg^(mu nu)
+公式でない行	条件	w_(i)=-((1)/(2)) {varepsilon}_(ijk)W_(jk)
+公式でない行	条件	w_(i)=-((1)/(2)) {varepsilon}_(ijk)W_(jk) ; W_(ij)=-W_(ji)
+公式でない行	条件	P_(ij)= @cdiff(ij) -n_(i)n_(j)
+公式でない行	条件	P_(ij)= @cdiff(ij) -n_(i)n_(j) ; n_(i)n_(i)=1
+公式でない行	条件	n_(i)n_(i)=1
+公式でない行	条件	n_(i)n_(i)=1 ; P_(ij)= @cdiff(ij) -n_(i)n_(j)
+公式でない行	条件	A_(ij)=A_(ji) ; B_(ij)=B_(ji)
+公式でない行	条件	@diff(i) v_(i)=0
+公式でない行	条件	{sigma}_(ij)=-p @cdiff(ij) + mu ( @diff(i) v_(j)+ @diff(j) v_(i))
+公式でない行	条件	{sigma}_(ij)=-p @cdiff(ij) + mu ( @diff(i) v_(j)+ @diff(j) v_(i)) ; @diff(i) v_(i)=0
+公式でない行	条件	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; A'_(mu)= {A_mu} + @diff(mu) {chi}
+公式でない行	条件	F_(mu nu)= @diff(mu) {A_nu} - @diff(nu) {A_mu} ; A'_(mu)= {A_mu} + @diff(mu) {chi} ; F'_(mu nu)= @diff(mu) A'_(nu)- @diff(nu) A'_(mu)
+公式でない行	条件	D_(ij)=((1)/(2))( @diff(i) v_(j)+ @diff(j) v_(i))
+公式でない行	条件	D_(ij)=((1)/(2))( @diff(i) v_(j)+ @diff(j) v_(i)) ; W_(ij)=((1)/(2))( @diff(i) v_(j)- @diff(j) v_(i))
+公式でない行	条件	e_(ij)=((1)/(2))(u_(i,j)+u_(j,i))
+公式でない行	条件	J_2=((1)/(2))s_(ij)s_(ij)
+公式でない行	条件	J_2=((1)/(2))s_(ij)s_(ij) ; s_(ij)= {sigma}_(ij)-((1)/(3)) {sigma}_(kk) @cdiff(ij)
+公式でない行	条件	T^(mu nu)=( rho +p)u^(mu)u^(nu)+p {eta} ^(mu nu)
+公式でない行	条件	T^(mu nu)=( rho +p)u^(mu)u^(nu)+p {eta} ^(mu nu) ; {u_mu} u^(mu)=-1
+公式でない行	条件	h_(mu nu)= {eta}_(mu nu)+ {u_mu} {u_nu}
+公式でない行	条件	h_(mu nu)= {eta}_(mu nu)+ {u_mu} {u_nu} ; {u_mu} u^(mu)=-1
+公式でない行	条件	h_(mu nu)= {eta}_(mu nu)- {u_mu} {u_nu}
+公式でない行	条件	h_(mu nu)= {eta}_(mu nu)- {u_mu} {u_nu} ; {u_mu} u^(mu)=-1
+公式でない行	条件	T_(mu nu)=F_(mu {alpha}) {F_nu} ()^({alpha})-((1)/(4)) {eta}_(mu nu)F_({alpha} {beta})F^({alpha} {beta})
+公式でない行	条件	T_(mu nu)=F_(mu {alpha}) {F_nu} ()^({alpha})-((1)/(2)) {eta}_(mu nu)F_({alpha} {beta})F^({alpha} {beta})
+公式でない行	条件	R_(ij)=R_(ji)
+公式でない行	条件	T(X,Y)= @bdiff(X) Y- @bdiff(Y) X-[X,Y]
+公式でない行	条件	t_(i)= {sigma}_(ij)n_(j)
+公式でない行	条件	W_(ij)= @bdiff(i) V_(j)- @bdiff(j) V_(i)
+公式でない行	条件	{omega}_(i)=((1)/(2)) {varepsilon}_(ijk) {Omega}_(jk)
+公式でない行	条件	{omega}_(i)=((1)/(2)) {varepsilon}_(ijk) {Omega}_(jk) ; {Omega}_(ij)=- {Omega}_(ji)
+公式でない行	条件	F=dA+A∧A
+公式でない行	条件	d {alpha} =0
+公式でない行	条件	d {alpha} =0 ; d {beta} =0
+公式でない行	条件	theta =d {eta}
+公式でない行	条件	{omega} =df
+公式でない行	条件	{Omega} =d {omega} + {omega} ∧ {omega}
+公式でない行	条件	d(⋆ {omega} )=0
+公式でない行	条件	I_(ij)=m(x_(k)x_(k) @cdiff(ij) -x_(i)x_(j))
+公式でない行	条件	L_(i)= {varepsilon}_(ijk)x_(j)p_(k)
+公式でない行	条件	T_(ij)= {varepsilon}_0(E_(i)E_(j)-((1)/(2)) @cdiff(ij) E_(k)E_(k))
+公式でない行	条件	T^(mu nu)=F^(mu {alpha})F^(nu)_({alpha})-((1)/(4)) {eta} ^(mu nu)F_({alpha} {beta})F^({alpha} {beta})
+公式でない行	条件	T^(mu nu)=F^(mu {alpha})F^(nu)_({alpha})-((1)/(2)) {eta} ^(mu nu)F_({alpha} {beta})F^({alpha} {beta})
+公式でない行	条件	F_(mu nu)=-F_(nu mu) ; T^(mu nu)=F^(mu {alpha})F^(nu)_({alpha})-((1)/(4)) {eta} ^(mu nu)F_({alpha} {beta})F^({alpha} {beta})
+公式でない行	条件	{sigma}_(ij)=-p @cdiff(ij) +2 mu D_(ij)
+公式でない行	条件	G_(ij)=R_(ij)-Rg_(ij)
+公式でない行	条件	F=dA ; A'=A+d {chi}
+公式でない行	条件	F=dA ; A'=A+d {chi} ; F'=dA'
+公式でない行	条件	{omega} =d {alpha}
+公式でない行	条件	A_(ij)=S_(ij)+ {Omega}_(ij)
+公式でない行	条件	A_(ij)=S_(ij)+ {Omega}_(ij) ; S_(ij)=S_(ji)
+公式でない行	条件	A_(ij)=S_(ij)+ {Omega}_(ij) ; S_(ij)=S_(ji) ; {Omega}_(ij)=- {Omega}_(ji)
+公式でない行	条件	Q_(ij)=3x_(i)x_(j)-r^(2) @cdiff(ij)
+公式でない行	条件	Q_(ij)=3x_(i)x_(j)-r^(2) @cdiff(ij) ; r^(2)=x_(k)x_(k)
+公式でない行	条件	Q_(ij)=x_(i)x_(j)-r^(2) @cdiff(ij)
+公式でない行	条件	Q_(ij)=x_(i)x_(j)-r^(2) @cdiff(ij) ; r^(2)=x_(k)x_(k)
+公式でない行	条件	a_(ik)a_(jk)= @cdiff(ij)
+公式でない行	条件	a_(ik)a_(jk)= @cdiff(ij) ; T'_(ij)=a_(ik)a_(jl)T_(kl)
+公式でない行	条件	r^(2)=x_(k)x_(k) ; Q_(ij)=3x_(i)x_(j)-r^(2) @cdiff(ij)
+公式でない行	条件	r^(2)=x_(k)x_(k) ; Q_(ij)=x_(i)x_(j)-((1)/(3))r^(2)@cdiff(ij)
+公式でない行	条件	r= sqrt(x_(k)x_(k)) ; Q_(ij)=3x_(i)x_(j)-r^(2)@cdiff(ij)
+公式でない行	条件	n_(i)=((x_(i))/(r))
+公式でない行	条件	F=dA ; J=d⋆F
+公式でない行	条件	@bdiff(mu) F^(mu nu)=J^(nu)
+公式でない行	条件	@bdiff(mu) F^(mu nu)=J^(nu) ; F^(mu nu)=-F^(nu mu)
+公式でない行	条件	{F_mu}^(nu)=@diff(mu)A^(nu)
+公式でない行	条件	{p_mu} =2 {u_mu}
+公式でない行	条件	{p_mu} =2 {u_mu} ; {u_mu} u^(mu)=-1
+公式でない行	条件	{p_mu} =c {u_mu}
+公式でない行	条件	{p_mu} =c {u_mu} ; {u_mu} u^(mu)=-1
+公式でない行	条件	D_(ij)=D_(ji)
