@@ -102,6 +102,7 @@ pub mod nd_fiber;
 mod missing;
 pub mod nest;
 mod declare;
+mod declaration_rows;
 mod high_rows;
 mod numbered;
 pub mod origin;

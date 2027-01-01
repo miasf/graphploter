@@ -1,0 +1,90 @@
+X,Y は独立 ; V[X+Y]=V[X]+V[Y]
+X,Y は独立 ; V[X+Y]=V[X]-V[Y]
+X と Y は独立 ; E[XY]=E[X]E[Y]
+S,T は独立な確率変数 ; V[S-T]=V[S]+V[T]
+S,T は独立な確率変数 ; V[S-T]=V[S]-V[T]
+X,Y は独立 ; E[X^(2)Y]=E[X^(2)]E[Y]
+X,Y,Z は独立 ; V[X+Y+Z]=V[X]+V[Y]+V[Z]
+X,Y,Z は独立 ; E[XYZ]=E[X]E[Y]E[Z]
+X,Y,Z は独立 ; E[XYZ]=E[X]E[Y]
+A,B は独立 ; P(A∩B)=P(A)P(B)
+A,B は独立 ; P(A∪B)=P(A)+P(B)
+A,B は互いに独立 ; P(A∪B)=P(A)+P(B)-P(A)P(B)
+A,B,C は独立 ; P(A∩B∩C)=P(A)P(B)P(C)
+A,B,C は独立 ; P(A∩B)=P(A)P(C)
+$a=2 ; X,Y は独立 ; V[X+Y]=V[X]+V[Y]
+V[X+Y]=V[X]+V[Y]
+G は群 ; (ab)^(-1)=b^(-1)a^(-1)
+G は群 ; (ab)^(-1)=a^(-1)b^(-1)
+G は群 ; ab=ba
+G は群 ; (gh)^(2)=g^(2)h^(2)
+H は群 ; (gh)^(-1)=h^(-1)g^(-1)
+G はアーベル群 ; (ab)^(-1)=a^(-1)b^(-1)
+G はアーベル群 ; (ab)^(3)=a^(3)b^(3)
+G はアーベル群 ; ab=a
+G は群 ; ab=ba ; (ab)^(2)=a^(2)b^(2)
+G は群 ; (aba^(-1))^(2)=ab^(2)a^(-1)
+(ab)^(-1)=a^(-1)b^(-1)
+G は群 ; (a+b)^(2)=a^(2)+2ab+b^(2)
+T:V→W は線型 ; T(0)=0
+T:V→W は線型 ; T(u+v)=T(u)+T(v)
+T:V→W は線型 ; T(u+v)=T(u)-T(v)
+T:V→W は線型写像 ; T(au+bv)=aT(u)+bT(v)
+T:V→W は線型写像 ; T(au+bv)=bT(u)+aT(v)
+S は線形写像 ; S(3v)=3S(v)
+S は線形写像 ; S(3v)=S(v)
+g:V→V は線型 ; g(g(u+v))=g(g(u))+g(g(v))
+T:[-∞,∞]×[-∞,∞]→[-∞,∞]×[-∞,∞] は線型 ; T(u-2v)=T(u)-2T(v)
+T:[-∞,∞]×[-∞,∞]→[-∞,∞]×[-∞,∞] は線型 ; T(u-2v)=T(u)+2T(v)
+T:V→W は線型 ; T(v)=0
+T:V→W は線型 ; @dim V= @dim @ker T+ @rank T
+T:V→W は線型 ; @dim W= @dim @ker T+ @rank T
+T:V→W は線型 ; @rank T<= @dim W
+T:V→W は線型 ; @rank T= @dim W
+S:U→W は線型 ; @dim U= @dim @ker S+ @dim Im S
+S:U→W は線型 ; @dim U>= @dim W
+(X,d) は距離空間 ; d(x,z)<=d(x,y)+d(y,z)
+(X,d) は距離空間 ; d(x,z)=d(x,y)+d(y,z)
+(X,d) は距離空間 ; d(x,y)=d(y,x)
+(X,d) は距離空間 ; abs(d(x,z)-d(y,z))<=d(x,y)
+(X,d) は距離空間 ; d(x,y)>0
+(X,d) は距離空間 ; d(x,w)<=d(x,y)+d(y,z)+d(z,w)
+(X,d) は距離空間 ; d(x,w)<=d(x,y)+d(z,w)
+(M, rho ) は距離空間 ; rho (p,q)<= rho (p,r)+ rho (r,q)
+(M, rho ) は距離空間 ; rho (p,q)>= rho (p,r)+ rho (r,q)
+(X,d) は距離空間 ; d(x,x)=0
+(X,d) は距離空間 ; d(x,y)<=1
+f:X→Y ; f(A∪B)=f(A)∪f(B)
+f:X→Y ; f(A∩B)=f(A)∩f(B)
+f:X→Y は単射 ; f(A∩B)=f(A)∩f(B)
+f:X→Y は全単射 ; f(A∩B)=f(A)∩f(B)
+g:X→Y は全射 ; g(A∩B)=g(A)∩g(B)
+g:X→Y は全射 ; g(g^(-1)(B))=B
+g:X→Y は単射 ; g(g^(-1)(B))=B
+a>0,b>0 ; ((a+b)/(2))>= sqrt(ab)
+a>0,b>0 ; ((a+b)/(2))> sqrt(ab)
+$a=2 ; a>0,b>0 ; ((a+b)/(2))> sqrt(ab)
+$a=2 ; a>0,b>0 ; ((a+b)/(2))>= sqrt(ab)
+n∈ℕ ; @sum(k,1,n) k=((n(n+1))/(2))
+n∈ℕ ; @sum(k,1,n) k=n^(2)
+n∈ℕ ; 6∣n(n+1)(2n+1)
+n∈ℕ ; 4∣n(n+1)(2n+1)
+n∈ℕ ; 3∣n(n+1)
+isprime (p)=1 ; mod(((p-1)!)-(-1),p)=0
+isprime (p)=1 ; mod(((p-1)!)-(1),p)=0
+A,B∈M_(n)(ℝ) ; @det (AB)= @det A @det B
+A∈M_(n)(ℝ) ; A^(T)A=AA^(T)
+a∈ℝ, a≠0 ; a^(2)>0
+$m=2 ; m,n∈ℤ ; (-1)^(m+n)=(-1)^(m)(-1)^(n)
+theta ∈(0, pi ) ; sin theta >0
+theta ∈(0, pi ) ; cos theta >0
+{alpha} ∈[0,((pi)/(2))] ; cos {alpha} >=0
+{alpha} ∈[0,((pi)/(2))] ; cos {alpha} >0
+C= ⦃(x,y,z)∣abs(z)=1⦄ ; @intset(C; {d_z})(((1)/(z))) =2 pi i
+C= ⦃(x,y,z)∣abs(z)=1⦄ ; @intset(C; {d_z})(((1)/(z))) =0
+K= ⦃(x,y,z)∣abs(z)=1⦄ ; @intset(K; {d_z})(z^(2)) =0
+$n=3 ; n∈ℕ
+$n=1.5 ; n∈ℕ
+$p=7 ; isprime (p)=1
+$p=8 ; isprime (p)=1
+$a=-1 ; a>0,b>0

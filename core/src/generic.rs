@@ -692,7 +692,20 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let given = rows.first().cloned();
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
-    let out = install_rows(src, rows, params)?;
+    // 名前の種類だけを決める行 f:X→Y・「G は群」（declaration_rows.rs）。言葉の宣言を、ほかの段が読む条件の行に
+    let stated = crate::declaration_rows::open(src, rows, params);
+    let out = match install_rows(stated.as_deref().unwrap_or(src), rows, params) {
+        Ok(out) => out,
+        // どの段も読まない宣言の行は、何を決めた行かを答える
+        Err(e) => match given.as_deref().and_then(crate::declaration_rows::instead) {
+            Some(told) => {
+                rows[0] = told;
+                install_rows("", rows, params)?
+            }
+            None => return Err(e),
+        },
+    };
+    crate::declaration_rows::follow(given.as_ref(), rows.first());
     crate::second_reading::remember(src, given.clone(), rows.first());
     crate::consistent::remember(src, given, rows.first());
     Ok(out)

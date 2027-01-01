@@ -40,6 +40,8 @@ pub(super) struct Setting<'a> {
     pub spread: bool,
     /// データ: どの場合も同じ重みで、場合の数がこの文字の値
     pub data: Option<String>,
+    /// まとめて独立か（2 つずつだけ独立な例を使わない）
+    pub joint: bool,
 }
 
 /// 1 つの確率空間（重みの和は 1）
@@ -297,7 +299,7 @@ impl Setting<'_> {
         let names: Vec<&String> = self.random.keys().collect();
         let tied: Vec<bool> = names.iter().map(|n| self.apart.iter().any(|(a, b)| a == *n || b == *n)).collect();
         // どの 2 つも独立だが、3 つまとめては独立でない組
-        if names.len() == 3 && tied.iter().all(|t| *t) && t % 5 == 4 {
+        if names.len() == 3 && !self.joint && tied.iter().all(|t| *t) && t % 5 == 4 {
             let mark = |at: usize, k: usize| match at {
                 0 => k & 1,
                 1 => k >> 1,
