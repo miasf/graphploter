@@ -2191,7 +2191,10 @@ class Converter {
     // 逆の転置 A^{-\mathsf T}（文書 37 の LN1）
     if (/^\s*-\s*(?:⊤|⊺|\{sf_T\})\s*$/.test(exp)) return '^(-T)'
     const primes = exp.replace(/\s+/g, '')
-    return /^'+$/.test(primes) ? primes : `^(${exp})`
+    if (/^'+$/.test(primes)) return primes
+    // 入力欄は y'^2 を、プライムと指数を 1 つにまとめて y^{\prime2} と書き直す
+    const both = /^\s*('[\s']*)([^\s'].*)$/s.exec(exp)
+    return both === null ? `^(${exp})` : `${both[1].replace(/\s+/g, '')}^(${both[2].trim()})`
   }
 
   /**

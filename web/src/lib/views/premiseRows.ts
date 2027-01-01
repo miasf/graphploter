@@ -7,23 +7,21 @@
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
-// | @int(x,0,2pi) (sin(nx)^(2))=pi・max(a,b)=a | n∈ℕ・a>b（文字の範囲だけの行。views/letterRanges.ts と core/src/textbook/letter_conditions.rs） |
+// | @int(x,0,2pi) (sin(nx)^(2))=pi・max(a,b)=a | n∈ℕ・a>b（名前でつながる上の行。行の形によらない決まり linkedRows.ts と core/src/textbook/letter_conditions.rs） |
 // | S_(ij)A_(ij)=0・dF=0 | S_(ij)=S_(ji)・F=dA（core/src/any_tensor.rs。tensorPremises.ts） |
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
 import { chanceClaim, isChancePremise, chanceRowsFor } from './chanceRows.ts'
-import { isSetPremise, setPremisesFor } from './setPremises.ts'
 import { isConditionRow, conditionRowsFor } from './matrixPremises.ts'
-import { isRangePremise, rangeRowsFor } from './rangeRows.ts'
+import { isParametricRow, parametricRowsFor } from './parametricRows.ts'
 import { isComplexPremise, complexPremisesFor } from './complexPremises.ts'
-import { isAnalysisPremise, analysisPremisesFor } from './analysisPremises.ts'
 import { isGivenRow, givenRowsFor } from './givenRows.ts'
 import { isMotionRow, motionRowsFor } from './motionRows.ts'
-import { rangeLetters, rangesFor } from './letterRanges.ts'
-import { isStatementPremise, statementRowsFor } from './statementRows.ts'
-import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
 import { conditionRowsFor as schoolRowsFor, mayCondition } from './conditionRows.ts'
+import { isAnalysisPremise, analysisPremisesFor } from './analysisPremises.ts'
+import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
+import { isLinkedRow, linkedRowsFor } from './linkedRows.ts'
 import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
@@ -100,18 +98,17 @@ export const isOpenClaim = (rows: (string | null)[], at: number, values: Readonl
 type Field = Readonly<{ is: (source: string) => boolean; rowsFor: (rows: (string | null)[], at: number, values: ReadonlySet<string>) => number[] }>
 const FIELDS: readonly Field[] = [
   { is: isChancePremise, rowsFor: chanceRowsFor },
-  { is: isSetPremise, rowsFor: setPremisesFor },
   { is: isMotionRow, rowsFor: motionRowsFor },
   { is: isGivenRow, rowsFor: givenRowsFor },
-  { is: isAnalysisPremise, rowsFor: analysisPremisesFor },
   { is: isComplexPremise, rowsFor: complexPremisesFor },
-  { is: isRangePremise, rowsFor: rangeRowsFor },
+  { is: isParametricRow, rowsFor: (rows, at) => parametricRowsFor(rows, at) },
   { is: isConditionRow, rowsFor: conditionRowsFor },
-  { is: (source) => source !== null && rangeLetters(source) !== null, rowsFor: rangesFor },
-  { is: isStatementPremise, rowsFor: statementRowsFor },
   { is: (source) => source !== null && mayCondition(source), rowsFor: schoolRowsFor },
-  { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
   { is: isLawPremise, rowsFor: lawPremisesFor },
+  { is: isAnalysisPremise, rowsFor: analysisPremisesFor },
+  { is: isTensorPremise, rowsFor: (rows, at) => tensorPremisesFor(rows, at) },
+  // 行の形によらない決まり。上の決まりは、座標・名前を決める形の行を条件に読む分野だけ
+  { is: isLinkedRow, rowsFor: linkedRowsFor },
 ]
 
 /** ほかの行の前提になりうる行か */

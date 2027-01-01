@@ -46,7 +46,7 @@
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
   import { isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
-  import { laterRelation } from './lib/views/setPremises'
+  import { laterRelation } from './lib/views/laterRelation'
   import { isSubgroupRow } from './lib/views/givenRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
