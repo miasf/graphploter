@@ -5,6 +5,7 @@
 //!
 //! 名前は、式の一覧の定義（[`Sheet`]）→ 数列の定義 → ベクトルの成分 $u_1$ → 標準基底 $e_i$ → スライダー → 決めていない文字、の順に引く
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -354,7 +355,7 @@ impl<'a> Reader<'a> {
             return self.whole(&self.range(t, a, b, env)?, what);
         }
         let r = Reader::new(self.sheet, Field::Q, None);
-        let env: Env = env.iter().filter(|(_, v)| matches!(v, Value::Num(c) if c.letters().is_empty())).map(|(n, v)| (n.clone(), v.clone())).collect();
+        let env: Env = env.iter().filter(|(_, v)| matches!(v, Value::Num(c) if c.letters().is_empty())).map(|(n, v)| (n.clone(), v.clone())).collect_tree();
         let k = r.whole(&r.range(t, a, b, &env)?, what);
         self.used.borrow_mut().extend(r.used.take());
         k
@@ -1661,7 +1662,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             self.divided.replace(None);
-            let env = letters.iter().filter_map(|l| if let Some(Def::Value(v)) = self.sheet.defs.get(l) { Some((l.clone(), self.text(v, &Env::new()).ok()?)) } else { None }).collect();
+            let env = letters.iter().filter_map(|l| if let Some(Def::Value(v)) = self.sheet.defs.get(l) { Some((l.clone(), self.text(v, &Env::new()).ok()?)) } else { None }).collect_tree();
             if !matches!(self.deeper(|| self.text(body, &env)), Ok(Value::Space(_))) {
                 continue;
             }
@@ -1806,7 +1807,7 @@ impl<'a> Reader<'a> {
                     return say(format!("{n} はベクトルに使います。外積の元には、Λ²{n} のように次数を付けるか、{n} の誘導する写像 {n}̄ を使ってください"));
                 }
                 // 次元の決まっていない e_1 は、写像の次元に合わせる
-                let inner: Env = letters.iter().cloned().zip(given).collect();
+                let inner: Env = letters.iter().cloned().zip(given).collect_tree();
                 self.deeper(|| self.text(body, &inner))
             }
             Def::Multiplier(letter, line) => match given.as_slice() {
@@ -1858,7 +1859,7 @@ impl<'a> Reader<'a> {
                 let mut why = Halt::Not;
                 for n in sizes {
                     let x = self.moving("·", n);
-                    let inner: Env = if count > 1 { letters.iter().cloned().zip(x.components(&self.s, n).into_iter().map(Value::Num)).collect() } else { Env::from([(letters[0].clone(), Value::Elem(x.clone()))]) };
+                    let inner: Env = if count > 1 { letters.iter().cloned().zip(x.components(&self.s, n).into_iter().map(Value::Num)).collect_tree() } else { Env::from([(letters[0].clone(), Value::Elem(x.clone()))]) };
                     match self.deeper(|| self.text(body, &inner)) {
                         Ok(Value::Elem(e)) if e.is_degree(1) => {
                             let rows = e.dim.unwrap_or(n);
@@ -1905,7 +1906,7 @@ impl<'a> Reader<'a> {
     /// 多重線型な $f$ の、値の表。1 次でない文字があれば、その名前を言う
     pub fn multilinear(&self, name: &str, letters: &[String], body: &str, n: usize) -> Got<Multilinear> {
         let v: Vec<Elem> = letters.iter().map(|l| self.moving(&format!("·{l}"), n)).collect();
-        let inner: Env = letters.iter().cloned().zip(v.iter().cloned().map(Value::Elem)).collect();
+        let inner: Env = letters.iter().cloned().zip(v.iter().cloned().map(Value::Elem)).collect_tree();
         let value = self.deeper(|| self.text(body, &inner))?;
         let (scalar, dim, terms) = match value {
             Value::Num(c) => (true, None, BTreeMap::from([(Vec::new(), c)])),

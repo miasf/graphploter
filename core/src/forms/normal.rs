@@ -4,6 +4,7 @@
 //! 約分は少ないので、ふつうの簡約（[`crate::exact::vanish::simple`]）より先にこれを試す。
 //! 分子が標準形で 0 なら、式は恒等的に 0（別々の文字と見ても 0 なので）。0 でないことは、ここでは言わない（sin 2x と sin x の関係などは見ない）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::exact::num::Rat;
@@ -40,7 +41,7 @@ fn times(a: &Poly, b: &Poly) -> Option<Poly> {
     let mut out = Poly::new();
     for (k, c) in a {
         for (l, d) in b {
-            let mut key: BTreeMap<Term, u32> = k.iter().cloned().collect();
+            let mut key: BTreeMap<Term, u32> = k.iter().cloned().collect_tree();
             l.iter().for_each(|(g, n)| *key.entry(g.clone()).or_insert(0) += n);
             circle(&mut out, key, c * d);
         }
@@ -126,7 +127,7 @@ pub(crate) fn polynomial(t: &Term) -> Option<Term> {
     let mut r = Reader { plain: true };
     let (p, q) = r.read(t)?;
     let constant = q.get(&Vec::new()).filter(|_| q.len() == 1)?;
-    r.plain.then(|| written(&p.iter().map(|(k, c)| (k.clone(), c / constant)).collect()))
+    r.plain.then(|| written(&p.iter().map(|(k, c)| (k.clone(), c / constant)).collect_tree()))
 }
 
 /// 分子が標準形で 0 になるか（なら恒等的に 0）

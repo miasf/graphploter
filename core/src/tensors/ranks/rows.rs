@@ -14,6 +14,7 @@
 //! 値が 1 つに決まった命令は数の文に替わるので、式の中・ほかの行の定義の中でも使える。等式・不等式の行は、界のままでも答えられる所は答え、
 //! 決まらなければそう書く。引数が行列（軸 2 本）なら、`rank` は今までの道が読む
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1014,7 +1015,7 @@ fn limit(line: &str, sheet: &Sheet) -> Result<Option<Scene>, String> {
     let Some((end, args)) = grouped(&c, 4) else { return Ok(None) };
     let [h, to] = &args[..] else { return Ok(None) };
     // スライダーと同じ名前でも、束縛した h は文字のまま（値を入れない）
-    let hidden: Params = sheet.params.iter().filter(|p| p.0 != h).map(|(k, v)| (k.clone(), *v)).collect();
+    let hidden: Params = sheet.params.iter().filter(|p| p.0 != h).map(|(k, v)| (k.clone(), *v)).collect_tree();
     let inner = Sheet { params: &hidden, lines: sheet.lines.iter().copied().filter(|l| definition(l).is_none_or(|d| d.0 != *h)).collect(), functions: sheet.functions.clone(), basis: sheet.basis.clone(), used: RefCell::default(), units: Cell::new(false), busy: RefCell::default(), known: RefCell::default(), opened: Cell::new(false) };
     let far_end = to.trim() == "∞";
     if to.trim() != "0" && !far_end || !Scan::new(h).is_some_and(|s| s.len_tokens() == 1 && matches!(s.tok(0), Some(Tok::Var(_)))) {

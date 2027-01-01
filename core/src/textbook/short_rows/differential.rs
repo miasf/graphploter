@@ -6,6 +6,7 @@
 //! - 決めていない関数の文字 $y$・$u$ に掛けた等式は、微分方程式 $y''-3y'+2y=0$ に直して、今までの道に渡す
 //! - $D$ を決めていない $(D^2-3D+2)y=0$ は、$D=\frac d{dx}$ と読んで、注に書く
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{answered, pieces, shown, words, Edit};
@@ -969,7 +970,7 @@ fn row_of(b: &Book, line: &str) -> Result<Option<(String, Told)>, String> {
     if funs.len() != 2 || unequal {
         return Ok(None);
     }
-    let gap = funs[0].plus(&Lin { known: Some(neg(funs[1].value())), parts: funs[1].parts.iter().map(|(n, o)| (n.clone(), minus(o))).collect() });
+    let gap = funs[0].plus(&Lin { known: Some(neg(funs[1].value())), parts: funs[1].parts.iter().map(|(n, o)| (n.clone(), minus(o))).collect_tree() });
     let names: Vec<&String> = gap.parts.keys().collect();
     if names.is_empty() && vanish::vanishes(&gap.value()) {
         let all: std::collections::BTreeSet<String> = unknown.iter().map(|n| shown(n)).collect();

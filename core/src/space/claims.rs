@@ -8,6 +8,7 @@
 //!
 //! $\mathbb F_p$ の上では、元の数が少なければ全部調べる
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::multilinear::{Mono, Poly, Rat};
 
 use super::element::{Env, Halt, Reader, COORD};
@@ -186,7 +187,7 @@ fn linear(p: &Poly, field: Field) -> Option<(u32, Poly)> {
     }
     let (m, c) = p.0.iter().find(|(m, _)| degree(m) == 1)?;
     let v = m[0].0;
-    let rest = Poly(p.0.iter().filter(|(k, _)| *k != m).map(|(k, c)| (k.clone(), *c)).collect());
+    let rest = Poly(p.0.iter().filter(|(k, _)| *k != m).map(|(k, c)| (k.clone(), *c)).collect_tree());
     let by = field.reduce(c.neg().inv()?)?;
     Some((v, say::reduced(&rest.scale(by)?, field)?))
 }

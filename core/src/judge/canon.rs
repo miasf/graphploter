@@ -10,6 +10,7 @@
 //!
 //! 使う規則は、文字が正（と、呼ぶ側が言う）なら、どれも値を変えない。0 と示せるときだけ答え、違うとは言わない
 
+use fieldnum::trees::CollectTree as _;
 use super::creative::{gcd, quotient};
 use crate::exact::mpoly::{Frac, MPoly};
 use crate::exact::num::{self, as_int, Int, Rat};
@@ -216,7 +217,7 @@ fn factors(p: &MPoly) -> Option<Vec<(Base, i64)>> {
             rest.t = rest.t.into_iter().map(|(mut e, c)| {
                 e[i] -= k;
                 (e, c)
-            }).collect();
+            }).collect_tree();
         }
     }
     let lead = rest.t.iter().next_back()?.1.clone();
@@ -476,7 +477,7 @@ impl Mono {
                 p.t = std::mem::take(&mut p.t).into_iter().map(|(mut e, c)| {
                     e[i] = 0;
                     (e, c)
-                }).collect();
+                }).collect_tree();
                 k = plus(&k, &Frac::constant(DIM, Rat::from(sign * i64::from(d))))?;
             }
             out.push(k);

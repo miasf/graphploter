@@ -663,7 +663,7 @@ fn on_surface(p: &[f64], q: &Piece, tol: f64, view: Domain) -> bool {
         })
         .filter(|s| s.0.is_finite())
         .collect();
-    starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    starts.sort_by(fieldnum::sorts::by_first);
     starts.into_iter().take(24).any(|(mut cost, mut u)| {
         let mut damp = 1e-3;
         for _ in 0..60 {

@@ -578,7 +578,7 @@ impl Solver<'_> {
         let places: Vec<&Place> = groups.iter().map(|&g| &*self.mode.groups[g].place).collect();
         let start = |i: u64| -> Vec<Vec<f64>> { places.iter().enumerate().map(|(d, p)| draw(p, i, d as i64)).collect() };
         let mut seen: Vec<(f64, Vec<Vec<f64>>)> = (0..3000).map(start).map(|p| (at(&p), p)).filter(|v| !v.0.is_nan()).collect();
-        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+        seen.sort_by(fieldnum::sorts::by_first);
         if seen.is_empty() {
             return None;
         }
@@ -745,7 +745,7 @@ impl Region {
 /// 図形の中で、`score` がいちばん大きい点（標本から山登り）
 pub(super) fn climb(r: &Region, score: &dyn Fn(&[f64]) -> f64) -> Vec<f64> {
     let mut starts: Vec<(f64, &Vec<f64>)> = r.samples.iter().map(|s| (score(s), s)).filter(|s| s.0.is_finite()).collect();
-    starts.sort_by(|a, b| b.0.total_cmp(&a.0));
+    starts.sort_by(fieldnum::sorts::by_first_down);
     let Some(first) = starts.first() else { return r.samples[0].clone() };
     let mut best = (first.0, first.1.clone());
     for (v, s) in starts.iter().take(5) {

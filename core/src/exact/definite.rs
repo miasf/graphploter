@@ -122,7 +122,7 @@ fn inside(t: &Term, a: &Point, b: &Point) -> Result<bool, Stop> {
 /// 点を小さい順に並べ、同じ点を 1 つにする（厳密に比べる。f64 の値で並べてから、隣どうしを厳密に比べて直す）
 pub(crate) fn sort_exact(v: &mut Vec<Term>) -> Result<(), Stop> {
     let mut keyed: Vec<(f64, Term)> = v.drain(..).map(|t| (term_f64(&t), t)).collect();
-    keyed.sort_by(|p, q| p.0.total_cmp(&q.0));
+    keyed.sort_by(fieldnum::sorts::by_first);
     let mut out: Vec<Term> = Vec::with_capacity(keyed.len());
     for (_, t) in keyed {
         // 挿入: 後ろから、t より大きい点の前へ（f64 で並べてあるので、ほとんど動かない）

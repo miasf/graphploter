@@ -12,6 +12,7 @@
 //!
 //! 等式は、係数の差の実部と虚部がどちらも式のまま 0 のときだけ真（[`Book::real_and_imaginary`]）。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::algebra::{Coord, Form};
@@ -805,7 +806,7 @@ impl Book<'_> {
             }
             // ふつうの組 z₂ = x₂ + iy₂ の分
             let rest: BTreeSet<Coord> = slopes.iter().map(|s| s.0.clone()).filter(|c| frame(c).is_none()).collect();
-            let all = Form { degree: 1, terms: rest.into_iter().map(|c| (vec![c], "1".to_string())).collect(), ..Default::default() };
+            let all = Form { degree: 1, terms: rest.into_iter().map(|c| (vec![c], "1".to_string())).collect_tree(), ..Default::default() };
             for (x, y) in self.planes(&all)? {
                 let mut one = Form { degree: f.degree, mixed: f.mixed, ..Default::default() };
                 one.put(key.clone(), format!("1/2*(({}){}i*({}))", of(&x), if bar { "+" } else { "-" }, of(&y)));
@@ -837,7 +838,7 @@ impl Book<'_> {
         }
         let moving: BTreeSet<Coord> = slopes.iter().flat_map(|s| s.1.iter().map(|p| p.0.clone())).collect();
         let mut out = Form { degree: f.degree + 1, mixed: f.mixed, ..Default::default() };
-        let all = Form { degree: 1, terms: moving.into_iter().map(|c| (vec![c], "1".to_string())).collect(), ..Default::default() };
+        let all = Form { degree: 1, terms: moving.into_iter().map(|c| (vec![c], "1".to_string())).collect_tree(), ..Default::default() };
         for (x, y) in self.planes(&all)? {
             // ½(∂_x ∓ i∂_y)α
             let mut part = Form { degree: f.degree, mixed: f.mixed, ..Default::default() };
@@ -862,7 +863,7 @@ impl Book<'_> {
             Func::Im => "Im",
             _ => "conj",
         };
-        Form { terms: f.terms.iter().map(|(k, c)| (k.clone(), format!("{name}({c})"))).collect(), ..f.clone() }
+        Form { terms: f.terms.iter().map(|(k, c)| (k.clone(), format!("{name}({c})"))).collect_tree(), ..f.clone() }
     }
 
     /// $\frac{\partial f}{\partial\bar z}$ のある、形式でない行（値だけなら右辺は None）。関数を決める行 `g(z)=…` は、関数の行のまま

@@ -242,7 +242,7 @@ fn borders(body: &Formula, var: &str, from: f64, to: f64) -> Vec<Expr> {
         None
     });
     let mut found = found.into_inner();
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.sort_by(fieldnum::sorts::by_first);
     found.into_iter().map(|p| p.1).collect()
 }
 

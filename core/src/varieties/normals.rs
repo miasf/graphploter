@@ -5,6 +5,7 @@
 //!   2 つはいつも直交し、長さが同じなので、$dF\ne0$ なら 2 次元の法平面を張り、$dF=0$ なら張らない
 //! - $\varepsilon\to0$ の極限は、一番低い次数の部分（接錐の式）。$k$ がその次数より大きければ、極限は無い
 
+use fieldnum::trees::CollectTree as _;
 use super::pieces::{fraction, text, Pc};
 use super::field::Poly;
 use crate::complex_rows::{said, Page, Told};
@@ -232,7 +233,7 @@ fn cone(page: &Page, line: &str) -> Option<(String, Told)> {
         return None;
     }
     // ε^{up − down} × (低い項): 0 でない所では、いくらでも大きくなる
-    let lead = Poly { n: m, t: top.t.iter().filter(|(e, _)| e[m] == up).map(|(e, v)| (e[..m].to_vec(), v.mul(&super::field::Field::inverse(c).unwrap_or_else(Cx::one)))).collect() };
+    let lead = Poly { n: m, t: top.t.iter().filter(|(e, _)| e[m] == up).map(|(e, v)| (e[..m].to_vec(), v.mul(&super::field::Field::inverse(c).unwrap_or_else(Cx::one)))).collect_tree() };
     let shown: Vec<String> = names[..m].iter().map(|n| crate::expand::screen_name(n)).collect();
     let g = text(&lead, &shown);
     let mut told = Told::default();

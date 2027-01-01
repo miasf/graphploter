@@ -120,7 +120,7 @@ fn pieces(m: &Mat, f: &matfun::MatFn, params: &Params) -> Result<Option<Pieces>,
     // 対称行列は必ず対角化できるので、重なった固有値をまとめてよい
     let symmetric = (0..n * n).all(|k| (v[k] - v[k % n * n + k / n]).abs() <= 1e-13 * size);
     if symmetric {
-        ev.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ev.sort_by(fieldnum::sorts::by_first);
         ev.dedup_by(|a, b| far(*a, *b) < 1e-8 * size);
     }
     for (i, x) in ev.iter().enumerate() {

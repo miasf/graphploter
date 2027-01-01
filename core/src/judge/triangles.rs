@@ -251,7 +251,7 @@ pub(super) fn missed(f: &Formula, params: &Params) -> Option<Vec<(String, String
             found.push((p.iter().map(|v| v.abs() + if v.fract() == 0.0 { 0.0 } else { 4.0 } + if *v < 0.0 { 0.5 } else { 0.0 }).sum::<f64>() - gap * 1e-3, p));
         }
     }
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.sort_by(fieldnum::sorts::by_first);
     let value = |v: f64| if v < 0.0 { Expr::Neg(Box::new(Expr::Num(-v))) } else { Expr::Num(v) };
     found.into_iter().take(TRIED).find_map(|(_, p)| {
         let inside = vars.iter().zip(&p).all(|((_, r), v)| match r {

@@ -487,7 +487,7 @@ pub fn refine_keep<V: Clone>(
         // 上限に近いときは、ずれの大きい三角形から（1 つ分けると、継ぎ目を合わせる分も含めて 2 つほど増える）
         let room = (limits.max_new_triangles - added) / 2;
         if marked.len() > room {
-            marked.sort_by(|a, b| b.0.total_cmp(&a.0));
+            marked.sort_by(fieldnum::sorts::by_first_down);
             marked.truncate(room.max(1));
         }
         let edges: Vec<(Edge, f64)> = marked.iter().map(|&(err, t)| (st.tris[t as usize].edge(), err)).collect();

@@ -6,6 +6,7 @@
 //! - [`Tensor::alternated`] は $T(V)\to\Lambda(V)$。$I=\langle v\otimes v\rangle$ の商と同じになることは、テストで別の道（次数ごとの割り算）と比べる
 //! - [`flaw`] は、多重線型写像の値の表が交代か。交代でなければ、破れる番号の組を返す
 
+use crate::trees::CollectTree as _;
 use super::{sorted, Ext};
 use crate::canonical::{rref, Field, Mat, Ring};
 use std::collections::BTreeMap;
@@ -157,7 +158,7 @@ impl<E: Clone + PartialEq + std::fmt::Debug> Quotient<E> {
     fn ideal<F: Field<E = E>>(&self, f: &F, len: usize, limit: usize) -> Option<(Vec<Word>, Mat<E>, Vec<usize>)> {
         let mut columns = words(self.n, len, limit)?;
         columns.reverse();
-        let place: BTreeMap<&Word, usize> = columns.iter().enumerate().map(|(k, w)| (w, k)).collect();
+        let place: BTreeMap<&Word, usize> = columns.iter().enumerate().map(|(k, w)| (w, k)).collect_tree();
         // 前からの主成分だけを持って 1 行ずつ足す（行の数は、語の数の何倍にもなる）
         let mut rows: Vec<(usize, Vec<E>)> = Vec::new();
         for rel in &self.relations {

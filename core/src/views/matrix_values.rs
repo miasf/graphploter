@@ -112,7 +112,7 @@ fn singulars(m: &EMat) -> Result<Vec<Term>, Stop> {
         let root = pow(t, Term::rat(1, 2));
         v.extend(std::iter::repeat_n((at, root), mult));
     }
-    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    v.sort_by(fieldnum::sorts::by_first_down);
     let v: Vec<Term> = v.into_iter().map(|v| v.1).step_by(if real { 1 } else { 2 }).collect();
     if v.len() == least { Ok(v) } else { Err(hard()) }
 }

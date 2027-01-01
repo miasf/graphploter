@@ -11,6 +11,7 @@
 //! 指数の文字の条件は、上の行か $\Rightarrow$ の前の $\frac1p+\frac1q=1$。書いていないときは、成り立つための条件を答える。
 //! 「偽」は、2 つの部分で値の違う関数を実際に入れて、両辺がはっきり違ったときだけ
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::inner_products::{combo, premise, relation, told, triangle, Value2};
@@ -634,7 +635,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let weights = if norms.iter().any(|n| convolved(&n.inner).is_some()) { vec![[1.0, 1.0]] } else if unit { vec![[0.5, 0.5], [0.25, 0.75]] } else { vec![[1.0, 1.0], [1.0, 2.0], [0.25, 0.25]] };
     for e in 0..POWERS.len().pow(letters.len() as u32) {
         let mut rest = e;
-        let powers: BTreeMap<String, f64> = letters.iter().map(|n| { let d = rest % POWERS.len(); rest /= POWERS.len(); (n.clone(), POWERS[d]) }).collect();
+        let powers: BTreeMap<String, f64> = letters.iter().map(|n| { let d = rest % POWERS.len(); rest /= POWERS.len(); (n.clone(), POWERS[d]) }).collect_tree();
         if !facts.iter().all(|f| f.iter().map(|(n, c)| c.to_f64().value() * if n.is_empty() { 1.0 } else { 1.0 / powers[n] }).sum::<f64>().abs() < 1e-9) {
             continue;
         }
@@ -644,7 +645,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 let values: BTreeMap<String, [f64; 2]> = names.iter().map(|n| {
                     let mut pick = || { let d = rest % VALUES.len(); rest /= VALUES.len(); VALUES[d] };
                     (n.clone(), [pick(), pick()])
-                }).collect();
+                }).collect_tree();
                 let s = Sample { values: &values, weights: *w };
                 let (x, y) = (s.side(&a, &norms, &powers)?, s.side(&b, &norms, &powers)?);
                 let slack = 1e-9 * (1.0 + x.abs().max(y.abs()));

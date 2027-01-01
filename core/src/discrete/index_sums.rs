@@ -10,6 +10,7 @@
 //!
 //! 積 $\prod$ は、対数の和に直して同じことをする（$\ln|a_p|$ を独立な文字と見る）。整数でないべき・$\ln$ のある式は、項が正のときだけ使う
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
@@ -111,7 +112,7 @@ fn empty(rows: &[Lin]) -> bool {
         if g == 0 {
             return l.c < 0;
         }
-        let v = l.v.into_iter().map(|(n, c)| (n, c / g)).collect();
+        let v = l.v.into_iter().map(|(n, c)| (n, c / g)).collect_tree();
         let c = l.c.div_euclid(g);
         let old = all.entry(v).or_insert(c);
         *old = (*old).min(c);
@@ -133,7 +134,7 @@ fn empty(rows: &[Lin]) -> bool {
         }
         let Some(n) = count.iter().min_by_key(|(_, (a, b))| a * b).map(|(n, _)| (*n).clone()) else { return false };
         let (with, without): (Vec<_>, Vec<_>) = std::mem::take(&mut all).into_iter().partition(|(v, _)| v.contains_key(&n));
-        all = without.into_iter().collect();
+        all = without.into_iter().collect_tree();
         let (up, down): (Vec<Lin>, Vec<Lin>) = with.into_iter().map(|(v, c)| Lin { v, c }).partition(|l| l.of(&n) > 0);
         for a in &up {
             for b in &down {

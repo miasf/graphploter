@@ -1,5 +1,6 @@
 //! 名前を並べたブロック行列の行 `M=⟦A,O;O,I_2⟧` の、全体の大きさ（番号 $M_{33}$ の範囲。字面の 2×2 ではない）。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::eval::Params;
@@ -44,7 +45,7 @@ pub(super) fn sizes(scans: &[Scan], params: &Params) -> BTreeMap<String, Option<
     // 升の中の行列の名前
     let names = |c: &str| -> Vec<String> { Scan::new(c).map_or(Vec::new(), |s| s.names()).into_iter().filter(|n| matrices.contains(n) || !own(n) && unit(n).is_some()).collect() };
     let block = |cells: &[Vec<String>]| cells.len() * cells[0].len() > 1 && cells.iter().flatten().any(|c| !names(c).is_empty());
-    let mut known: BTreeMap<String, (usize, usize)> = rows.iter().filter(|r| !block(&r.1)).map(|(n, c)| (n.clone(), (c.len(), c[0].len()))).collect();
+    let mut known: BTreeMap<String, (usize, usize)> = rows.iter().filter(|r| !block(&r.1)).map(|(n, c)| (n.clone(), (c.len(), c[0].len()))).collect_tree();
     loop {
         let before = known.len();
         for (name, cells) in rows.iter().filter(|r| block(&r.1)) {
@@ -73,7 +74,7 @@ pub(super) fn sizes(scans: &[Scan], params: &Params) -> BTreeMap<String, Option<
             break;
         }
     }
-    rows.iter().filter(|r| block(&r.1)).map(|(n, _)| (n.clone(), known.get(n).copied())).collect()
+    rows.iter().filter(|r| block(&r.1)).map(|(n, _)| (n.clone(), known.get(n).copied())).collect_tree()
 }
 
 #[cfg(test)]

@@ -17,6 +17,7 @@
 //!
 //! 解けなければ None（今までの道のまま）。標本の点だけで「重ならない」と言わない
 
+use fieldnum::trees::CollectTree as _;
 use super::angles::{conj, linear, turn_face, wave, Angle, Range};
 use super::field::Poly;
 use super::pieces::{Frac, Pc};
@@ -345,7 +346,7 @@ fn divided_wave(g: &Wave) -> Pc {
 /// 文字 `k` の因子を除いた式
 fn stripped_of(p: &Pc, k: usize) -> Pc {
     let low = p.t.keys().map(|e| e[k]).min().unwrap_or(0);
-    Poly { n: p.n, t: p.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= low; (e, c.clone()) }).collect() }
+    Poly { n: p.n, t: p.t.iter().map(|(e, c)| { let mut e = e.clone(); e[k] -= low; (e, c.clone()) }).collect_tree() }
 }
 
 /// 連立から $w$ を消した終結式が、$-1<c<1$ に根をもたない（重なる組は無い）。終結式が 0 なら決まらないので偽

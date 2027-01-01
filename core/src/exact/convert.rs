@@ -11,6 +11,7 @@
 //!   束縛した中身は、その性質で書き換えてから（[`super::assume::refine`]）記法の計算に渡す。
 //!   微分・不定積分・`@at` の変数には性質を付けない（`@at` で複素数の点に入れることがあるため）
 
+use fieldnum::trees::CollectTree as _;
 use super::assume::{self, Props, Sign};
 use super::num::{self, Int, Rat};
 use dashu::base::{Abs, BitTest, UnsignedAbs};
@@ -47,7 +48,7 @@ pub fn set_written(rows: &str) {
         .filter_map(|row| row.split_once('='))
         // 画面の文では、ギリシャ文字の名前に波括弧が付く（{omega}=…）
         .map(|(name, body)| (name.trim().trim_matches(['{', '}']).to_string(), Written { text: body.to_string(), read: None }))
-        .collect();
+        .collect_tree();
     WRITTEN.with(|w| {
         let mut w = w.borrow_mut();
         // 同じ文なら、読んだ結果を残す
@@ -689,7 +690,7 @@ impl<'a> Converter<'a> {
             let (Term::List(v), p) = (self.term(data)?, self.term(p)?) else { return Err(Stop::NotFound("分位の正確な値は、数のデータだけで出します".into())) };
             let unclear = || Stop::NotFound("データの大小か、割合 p が正確に決まりません".into());
             let mut keyed = v.iter().map(|t| super::ball::value(t, 64).ok().map(|b| (b.to_f64().0, t.clone())).filter(|_| t.is_number())).collect::<Option<Vec<_>>>().ok_or_else(unclear)?;
-            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+            keyed.sort_by(fieldnum::sorts::by_first);
             if keyed.windows(2).any(|w| w[1].0 - w[0].0 <= 1e-12 * w[0].0.abs().max(1.0) && w[0].1 != w[1].1) {
                 return Err(unclear());
             }

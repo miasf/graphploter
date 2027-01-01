@@ -33,6 +33,7 @@ pub(crate) use family::remember as discriminant;
 pub(crate) use words::named;
 pub(crate) use zeros::partial;
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 
 use super::set_of_sets::{bare, braced, split};
@@ -713,7 +714,7 @@ fn lined(f: &MPoly, names: &[String]) -> Option<String> {
         return None;
     }
     let low: Vec<u32> = (0..2).map(|k| f.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
-    let rest = MPoly { n: 2, t: f.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect() };
+    let rest = MPoly { n: 2, t: f.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect_tree() };
     if low.iter().all(|k| *k < 2) || rest.as_constant().is_some() {
         return None;
     }

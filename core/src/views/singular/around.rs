@@ -13,6 +13,7 @@
 //!   食い違えば、そう書く
 //! - どの見せ方でも、文の数は、スライダー・⚙ の値で変わらない
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 
 use fieldnum::links::{self, flat, leaned, Loop, Point, Poly2};
@@ -451,7 +452,7 @@ fn loops(row: &Row, t: &Target) -> Scene {
     let own = t.terms.get(&(0, 0)).copied().or(t.valued.then_some(Complex64::new(0.0, 0.0)));
     let mut base = t.clone();
     base.terms.remove(&(0, 0));
-    base.poly = t.poly.as_ref().map(|p| MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| e.iter().any(|k| *k > 0)).map(|(e, c)| (e.clone(), c.clone())).collect() });
+    base.poly = t.poly.as_ref().map(|p| MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| e.iter().any(|k| *k > 0)).map(|(e, c)| (e.clone(), c.clone())).collect_tree() });
     let c = match own {
         // −0 を作らない（「今は c = -0」と書かない）
         Some(c) => Complex64::new(0.0, 0.0) - c,
@@ -606,7 +607,7 @@ fn blow(row: &Row, t: &Target) -> (Option<String>, Scene) {
         })
         .collect();
     s.point(Layer::new(Role::Result, &met).named("交点"));
-    let terms: Terms = sheet.strict.iter().map(|(e, c)| { let (x, y) = c.approx(); ((e[0] as usize, e[1] as usize), Complex64::new(x, y)) }).collect();
+    let terms: Terms = sheet.strict.iter().map(|(e, c)| { let (x, y) = c.approx(); ((e[0] as usize, e[1] as usize), Complex64::new(x, y)) }).collect_tree();
     let bare = terms.keys().all(|k| *k == (0, 0));
     if bare {
         s.kind = kind.into();

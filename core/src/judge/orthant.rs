@@ -4,6 +4,7 @@
 //! そうでなければ、文字の大小の順ごとに $x_1=t_1,\ x_2=t_1+t_2,\ x_3=t_1+t_2+t_3,\dots$（$t_i\ge0$）と置き、同じことをくり返す。
 //! どの順でも係数が 0 以上になれば真。ならなければ、偽とは言わずに「この道では言えない」
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::eval::Params;
@@ -193,7 +194,7 @@ fn grows(first: MPoly) -> Option<bool> {
                     }
                 }
                 // 文字の番号を並べ直した同じ形は、1 度だけ
-                let key = MPoly { n, t: q.t.iter().map(|(e, c)| (o.iter().map(|&i| e[i]).collect(), c.clone())).collect() };
+                let key = MPoly { n, t: q.t.iter().map(|(e, c)| (o.iter().map(|&i| e[i]).collect(), c.clone())).collect_tree() };
                 if seen.insert(key.t.clone().into_iter().collect::<Vec<_>>()) {
                     next.push(key);
                 }

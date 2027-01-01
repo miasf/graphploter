@@ -6,6 +6,7 @@
 //! - 値が $a$ の項の 1 次式なら、行と列の終わりの無い行列（斜めの帯）として読める（[`Banded`]）。随伴・核・像・固有値・有界かは、ここから決める
 //! - 決められないことは [`None`] で返す（呼ぶ側は言わない）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::exact::assume::{Assumptions, Props};
@@ -228,7 +229,7 @@ impl Seq {
                     let Ok(i) = at else { continue };
                     tries.push(names.iter().map(|n| ((*n).clone(), if *n == name { BTreeMap::from([(*i, whole(v))]) } else { BTreeMap::new() })).collect());
                 }
-                tries.push(names.iter().map(|n| ((*n).clone(), own.iter().filter(|(_, l)| l.0 == **n).filter_map(|(_, l)| l.1.ok()).map(|i| (i, whole(v))).collect())).collect());
+                tries.push(names.iter().map(|n| ((*n).clone(), own.iter().filter(|(_, l)| l.0 == **n).filter_map(|(_, l)| l.1.ok()).map(|i| (i, whole(v))).collect_tree())).collect());
             }
             for example in tries {
                 let fill = |t: &Term| {
@@ -392,7 +393,7 @@ impl Banded {
         let band = top - self.tail.keys().next().copied().unwrap_or(0);
         let mut found = Vec::new();
         for v in &null {
-            let mut a: BTreeMap<i64, Rat> = cols.iter().zip(v).filter(|(_, x)| !x.is_zero()).map(|(m, x)| (*m, x.clone())).collect();
+            let mut a: BTreeMap<i64, Rat> = cols.iter().zip(v).filter(|(_, x)| !x.is_zero()).map(|(m, x)| (*m, x.clone())).collect_tree();
             let mut whole = true;
             for n in from..from + band + LOOK {
                 let s = self.tail.iter().filter(|(j, _)| **j != top).try_fold(Rat::ZERO, |s, (j, c)| Some(s + c.at(n)? * a.get(&(n + j)).cloned().unwrap_or(Rat::ZERO)));

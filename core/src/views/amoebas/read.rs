@@ -2,6 +2,7 @@
 //!
 //! 行の文を見るのは定義の表ができる前なので、ここで決めるのは「どの行の・どの文字の・どの等式か」だけ。式の値は、描くときに展開して読む
 
+use fieldnum::trees::CollectTree as _;
 use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::generic::body::Scan;
@@ -853,7 +854,7 @@ fn tidy(f: Fraction) -> Fraction {
         return f;
     }
     let (k, c) = f.under.iter().next().map(|(k, c)| (*k, *c)).unwrap_or(((0, 0), C::new(1.0, 0.0)));
-    Fraction { top: f.top.iter().map(|(p, a)| ((p.0 - k.0, p.1 - k.1), a / c)).collect(), ..whole(C::new(1.0, 0.0)) }
+    Fraction { top: f.top.iter().map(|(p, a)| ((p.0 - k.0, p.1 - k.1), a / c)).collect_tree(), ..whole(C::new(1.0, 0.0)) }
 }
 
 /// 割り切れるなら、商
@@ -870,7 +871,7 @@ pub(super) fn divided(top: &Terms, under: &Terms) -> Option<Terms> {
             return None;
         }
         let c = c / lead;
-        rest = sum(&rest, &under.iter().map(|(p, d)| ((p.0 + q.0, p.1 + q.1), d * c)).collect(), -1.0);
+        rest = sum(&rest, &under.iter().map(|(p, d)| ((p.0 + q.0, p.1 + q.1), d * c)).collect_tree(), -1.0);
         rest.remove(&k);
         rest.retain(|_, v| v.norm() > 1e-13 * size);
         out.insert(q, c);

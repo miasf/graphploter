@@ -3,6 +3,7 @@
 //! どの始め方の行も、テンソルの関係 $\sum c_{ij}e_i\otimes e_j=c$ の並び（[`Spec`]）になり、[`System`] が $e_i^2$ と $e_ie_j+e_je_i$ を解く。
 //! 値が全部決まれば計量が 1 つに決まり、足りなければ、足りない組を言う。割る関係を行から推測で補わない
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -264,7 +265,7 @@ impl System {
 
 /// 関係の文の値（番号の文字は全部の番号、動くベクトルは成分の単項式ごと）
 fn relations(r: &Reader, s: &Spec, n: usize) -> Got<Vec<Tensor<C>>> {
-    let env: Env = s.moving.iter().map(|v| (v.clone(), Value::Elem(r.moving(v, n)))).collect();
+    let env: Env = s.moving.iter().map(|v| (v.clone(), Value::Elem(r.moving(v, n)))).collect_tree();
     let distinct = soft(&s.text);
     let old = r.free.replace(true);
     let out = (|| {

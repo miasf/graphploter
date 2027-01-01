@@ -57,6 +57,11 @@ const CLOSE: [char; 4] = [')', ']', '⦄', '⟧'];
 
 /// 括弧の外の字の位置。半開区間 `[0,1)` があるので、括弧の種類は合わせない
 fn outside(t: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char)> {
+    outside_by(t, &at)
+}
+
+/// [`outside`] の中身（呼ぶ所ごとに写しを作らないように、総称でない関数にする）
+fn outside_by(t: &str, at: &dyn Fn(char) -> bool) -> Vec<(usize, char)> {
     let mut depth = 0i32;
     let mut out = Vec::new();
     for (k, c) in t.char_indices() {
@@ -72,9 +77,13 @@ fn outside(t: &str, at: impl Fn(char) -> bool) -> Vec<(usize, char)> {
 }
 
 pub(crate) fn split(t: &str, at: impl Fn(char) -> bool) -> Vec<&str> {
+    split_by(t, &at)
+}
+
+fn split_by<'a>(t: &'a str, at: &dyn Fn(char) -> bool) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut from = 0;
-    for (k, c) in outside(t, at) {
+    for (k, c) in outside_by(t, at) {
         out.push(t[from..k].trim());
         from = k + c.len_utf8();
     }

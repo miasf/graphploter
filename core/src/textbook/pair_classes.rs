@@ -87,7 +87,7 @@ fn related(p: &str, r: &Pairs, sheet: &Sheet) -> Option<Vec<String>> {
     }
     // 1 つの数なら、小さい順
     if let Some(mut v) = out.iter().map(|t| super::classes::tuple(t).is_none().then(|| value(t, sheet)).flatten().map(|x| (x, t.clone()))).collect::<Option<Vec<_>>>() {
-        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.sort_by(fieldnum::sorts::by_first);
         out = v.into_iter().map(|p| p.1).collect();
     }
     Some(out)

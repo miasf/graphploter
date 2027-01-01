@@ -10,6 +10,7 @@
 //! | `@exists(u∈V)@exists(v∈V){xi}=u∧v` | 関係式がすべて 0 か（[`exists`]）。$\xi\wedge\xi=0$ では決めない |
 //! | `@rank A>=2⇔{Lambda}^(2)A≠0` | 両側を別々に計算する。成分が文字のままなら、階数と小行列式の定理で比べる（[`equivalence`]） |
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use fieldnum::canonical::{self, Field as _, Mat, Ring};
@@ -853,7 +854,7 @@ fn split(r: &Reader, found: &[(String, Value)], fixed: &Ext<C>, moving: &Ext<C>,
 /// 係数を、スライダーの今の値の数に（決めていない文字があれば None）
 pub(super) fn number_terms(r: &Reader, x: &Ext<C>) -> Option<BTreeMap<Vec<usize>, Rat>> {
     let all: Option<BTreeMap<_, _>> = x.terms.iter().map(|(i, c)| Some((i.clone(), r.s.rational(&r.s.at_sliders(c, r.sheet.params)?)?))).collect();
-    all.map(|m| m.into_iter().filter(|x| !x.1.is_zero()).collect())
+    all.map(|m| m.into_iter().filter(|x| !x.1.is_zero()).collect_tree())
 }
 
 /// 2 次の元の、番号 4 つの関係式 $p_{ab}p_{cd}-p_{ac}p_{bd}+p_{ad}p_{bc}$ の文と、値
@@ -930,7 +931,7 @@ fn solved(r: &Reader, found: &[(String, Value)], ids: &BTreeSet<u32>, rows: Rows
     let mut example = Vec::new();
     let mut now = Some(slid);
     if answer::spread(r, gaps.clone()).is_empty() {
-        let mut value: BTreeMap<u32, C> = ids.iter().map(|v| (*v, C::default())).collect();
+        let mut value: BTreeMap<u32, C> = ids.iter().map(|v| (*v, C::default())).collect_tree();
         pivots.iter().zip(&table).for_each(|(col, (_, c))| {
             value.insert(ids[*col], c.clone());
         });

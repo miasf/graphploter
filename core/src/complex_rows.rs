@@ -220,12 +220,19 @@ impl Page<'_> {
         let _open = Open;
         let _kept = crate::views::singular::kept();
         crate::expand::isolated(|| {
-            let mut own = [text.to_string()];
-            // この段が読む行は、まだ文のままなので、定義の行だけ
-            let lines: Vec<&str> = self.lines.iter().map(String::as_str).filter(|l| l.contains('=') && *l != text).collect();
-            let _defs = crate::generic::install(&lines.join("\n"), &mut own, self.params)?;
-            crate::exact::with_work_limit(WORK, || f(&own[0])).0
+            let (own, _defs) = self.opened(text)?;
+            crate::exact::with_work_limit(WORK, || f(&own)).0
         })
+    }
+
+    /// [`Page::with`] の、値の型によらない所: 一覧の定義を入れ、開いた文を返す
+    fn opened(&self, text: &str) -> Result<(String, impl Sized), String> {
+        let mut own = [text.to_string()];
+        // この段が読む行は、まだ文のままなので、定義の行だけ
+        let lines: Vec<&str> = self.lines.iter().map(String::as_str).filter(|l| l.contains('=') && *l != text).collect();
+        let defs = crate::generic::install(&lines.join("\n"), &mut own, self.params)?;
+        let [own] = own;
+        Ok((own, defs))
     }
 
     /// 式の文 `text` の値の式。`letters` の文字は、値を決めずに残す

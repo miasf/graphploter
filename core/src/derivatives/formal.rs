@@ -13,6 +13,7 @@
 //! 決めていない $f$ の $k$ 階の導関数は、係数が $k!$ の倍数なので、$n\mid k!$（$p$ なら $k\ge p$）で 0。
 //! $f'=0$ から $f$ が定数とは言わない（$\mathbb F_3$ の $X^3$）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{answer, taken, Answer};
@@ -606,7 +607,7 @@ pub(super) fn open(src: &str, rows: &mut [String], params: &Params, told: &mut d
             let right = arg.as_ref().map_or(right.clone(), |x| renamed(&right, x, &written(&ring.letter)));
             let right = unified(&right, &names, &ring.letter, own_d)?;
             Some((f.clone(), (arg, crate::parser::parse_with(&right, &all).ok()?)))
-        }).collect();
+        }).collect_tree();
         let field = Field { ring, params, known, unknown };
         if let Some(a) = field.answered(&text) {
             let mut uses = used.clone();

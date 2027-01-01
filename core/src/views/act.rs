@@ -9,6 +9,7 @@
 //! - 語の長さは ⚙ `length`（上限なし。時間で区切って続きから進める）。0 なら自動（[`enough`]）。色は ⚙ `color`（length・last・flip・none）
 //! - テストは `core/tests/view_act.rs`
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -266,7 +267,7 @@ impl Frac {
             }
             Expr::Neg(a) => {
                 let a = Frac::read(a, vars, row)?;
-                Frac { n: a.n.into_iter().map(|(p, v)| (p, -v)).collect(), d: a.d }
+                Frac { n: a.n.into_iter().map(|(p, v)| (p, -v)).collect_tree(), d: a.d }
             }
             Expr::Bin(BinOp::Pow, a, b) => {
                 let n = Frac::read(b, vars, row)?;
@@ -293,7 +294,7 @@ impl Frac {
             }
             Expr::Call(f @ (Func::Conj | Func::Re | Func::Im), args) if vars.len() == 1 => {
                 let a = Frac::read(args.first()?, vars, row)?;
-                let turn = |p: &Poly| -> Poly { p.iter().map(|(k, v)| ([k[1], k[0], k[2]], v.conj())).collect() };
+                let turn = |p: &Poly| -> Poly { p.iter().map(|(k, v)| ([k[1], k[0], k[2]], v.conj())).collect_tree() };
                 let bar = Frac { n: turn(&a.n), d: turn(&a.d) };
                 if *f == Func::Conj {
                     bar

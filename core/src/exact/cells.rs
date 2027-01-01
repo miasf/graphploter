@@ -184,7 +184,7 @@ fn band(tree: &Tree, curves: &[Quad], x: &Rat) -> Result<Band, Stop> {
     if edges.iter().any(|e| !e.0.is_finite()) {
         return Err(nf("領域の境目の値が求められません"));
     }
-    edges.sort_by(|a, b| a.0.total_cmp(&b.0));
+    edges.sort_by(fieldnum::sorts::by_first);
     let gap = |a: f64, b: f64| (b - a) / (1.0 + a.abs().max(b.abs()));
     // 同じ曲線を 2 つの条件に書いたもの（y ≤ x と x ≤ y）は、1 本に
     let mut lines: Vec<(f64, (usize, usize))> = Vec::new();

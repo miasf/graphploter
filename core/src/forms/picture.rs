@@ -5,6 +5,7 @@
 //! - [`Pulled`]: 引き戻しの行 $F^*\beta$ の写像と、係数
 //! - [`Drawn`]: 鎖の片（写像）と、縁の片ごとの寄与。寄与の文は、行の下に出すものと同じ関数から
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -205,7 +206,7 @@ impl Book<'_> {
         }
         let along = given.iter().map(|v| self.along(v, &form)).collect::<Result<Vec<_>, _>>().ok()?;
         let put: BTreeMap<String, String> = match app.place() {
-            Some(p) => self.along(p, &form).ok()?.into_iter().map(|(k, c)| (k.name(), c)).collect(),
+            Some(p) => self.along(p, &form).ok()?.into_iter().map(|(k, c)| (k.name(), c)).collect_tree(),
             None => BTreeMap::new(),
         };
         let real = |text: &str| number(&self.constant(text)?);
@@ -235,12 +236,12 @@ impl Book<'_> {
     /// 形式 `form` の、点 `p` での値（`vectors` の成分は `names` の順）。行の値と同じ計算の道
     pub(crate) fn measure(&self, form: &Form, names: &[Coord], p: &[f64], vectors: &[Vec<f64>]) -> Option<(Term, f64)> {
         let text = |x: &f64| format!("({x})");
-        let put: BTreeMap<String, String> = names.iter().map(Coord::name).zip(p.iter().map(text)).collect();
+        let put: BTreeMap<String, String> = names.iter().map(Coord::name).zip(p.iter().map(text)).collect_tree();
         let mut at = form.clone();
         for c in at.terms.values_mut() {
             *c = self.substitute(c, &put).ok()?;
         }
-        let given: Vec<BTreeMap<Coord, String>> = vectors.iter().map(|v| names.iter().cloned().zip(v.iter().map(text)).collect()).collect();
+        let given: Vec<BTreeMap<Coord, String>> = vectors.iter().map(|v| names.iter().cloned().zip(v.iter().map(text)).collect_tree()).collect();
         let value = self.constant(&format!("({})", at.applied(&given).ok()?))?;
         let size = number(&value)?;
         Some((value, size))

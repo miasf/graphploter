@@ -149,7 +149,7 @@ pub(super) fn cells(edges: &[Edge], dims: usize) -> Result<Vec<Vec<i32>>, Unclea
             [(t.rem_euclid(std::f64::consts::TAU), k), ((t + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU), k)]
         })
         .collect();
-    turns.sort_by(|a, b| a.0.total_cmp(&b.0));
+    turns.sort_by(fieldnum::sorts::by_first);
     let signs = |t: f64, on: Option<usize>| -> Vec<i32> {
         edges.iter().enumerate().map(|(k, e)| if on == Some(k) { 0 } else if dot(&e.grad, &[t.cos(), t.sin()]) > 0.0 { 1 } else { -1 }).collect()
     };

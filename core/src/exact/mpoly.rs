@@ -4,6 +4,7 @@
 //! 三角関数の有理式の置換（$\sin x$・$\cos x$ の 2 変数の有理式。[`super::integrate`]）に使う。
 //! 分数は約分しない（0 かどうかを見るだけなので、分子が 0 になれば足りる）。大きさは仕事の量で数え、上限を超えたら [`Big`]
 
+use fieldnum::trees::CollectTree as _;
 use super::num::Rat;
 use super::poly::Poly;
 use dashu::base::BitTest;
@@ -96,7 +97,7 @@ impl MPoly {
     }
 
     pub fn neg(&self) -> MPoly {
-        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect_tree() }
     }
 
     pub fn sub(&self, o: &MPoly) -> Result<MPoly, Big> {
@@ -107,7 +108,7 @@ impl MPoly {
         if c.is_zero() {
             return MPoly::zero(self.n);
         }
-        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), v.clone() * c)).collect() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), v.clone() * c)).collect_tree() }
     }
 
     pub fn mul(&self, o: &MPoly) -> Result<MPoly, Big> {
@@ -159,7 +160,7 @@ impl MPoly {
 
     /// 変数 i を −(変数 i) にする
     pub fn flip(&self, i: usize) -> MPoly {
-        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect_tree() }
     }
 
     /// 変数 i の指数が全部偶数か

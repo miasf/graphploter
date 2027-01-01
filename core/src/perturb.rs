@@ -20,6 +20,7 @@
 //!
 //! 回数の数え方は F0（[`crate::fractal`]）と同じ: $z_0, z_1, \ldots, z_N$ を順に調べ、$\lvert z_n\rvert > R$ になった最初の $n$。
 
+use fieldnum::trees::CollectTree as _;
 use crate::bigfloat::{bits_for_width, BigFloat};
 use crate::eval::{OpView, Program};
 use crate::fractal::{EscapeRaster, EscapeRule};
@@ -142,7 +143,7 @@ fn p_add(a: &Poly, b: &Poly) -> Poly {
 }
 
 fn p_scale(a: &Poly, q: &QC) -> Poly {
-    a.iter().map(|(m, x)| (*m, x.mul(q))).filter(|(_, x)| !x.is_zero()).collect()
+    a.iter().map(|(m, x)| (*m, x.mul(q))).filter(|(_, x)| !x.is_zero()).collect_tree()
 }
 
 fn p_mul(a: &Poly, b: &Poly) -> Result<Poly, String> {
@@ -186,8 +187,8 @@ fn program_poly(prog: &Program) -> Result<Poly, String> {
         (m, q)
     };
     // u = (z + z̄)/2、v = −i z/2 + i z̄/2（x・y も c で同じ）
-    let re_part = |a: usize| -> Poly { [mono(a, h.clone()), mono(a + 1, h.clone())].into_iter().collect() };
-    let im_part = |a: usize| -> Poly { [mono(a, ih.neg()), mono(a + 1, ih.clone())].into_iter().collect() };
+    let re_part = |a: usize| -> Poly { [mono(a, h.clone()), mono(a + 1, h.clone())].into_iter().collect_tree() };
+    let im_part = |a: usize| -> Poly { [mono(a, ih.neg()), mono(a + 1, ih.clone())].into_iter().collect_tree() };
     let vars: Vec<Poly> = prog
         .vars()
         .iter()

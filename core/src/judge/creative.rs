@@ -10,6 +10,7 @@
 //! 階乗は $\Gamma$ で書き、分母の $1/\Gamma$ はどこでも値を持つので、$\binom nk$（$k>n$）の 0 も同じ式で扱える。分子の $\Gamma$ の中が正であること・$D\ne0$ は、
 //! 番号の条件から確かめる。確かめられない条件は [`Proof::needs`] で返す
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -135,7 +136,7 @@ impl Piece {
             return None;
         }
         let mut out = Piece::of(self.r.pow(k).ok()??);
-        out.gammas = self.gammas.iter().map(|(l, m)| (l.clone(), m * k)).filter(|(_, m)| *m != 0).collect();
+        out.gammas = self.gammas.iter().map(|(l, m)| (l.clone(), m * k)).filter(|(_, m)| *m != 0).collect_tree();
         for (b, v) in &self.powers {
             out.power(b.clone(), &v.iter().map(|c| c * k).collect::<Vec<_>>())?;
         }
@@ -190,7 +191,7 @@ fn key(p: &MPoly) -> Vec<(Vec<u32>, Rat)> {
 }
 
 fn base_of(b: &[(Vec<u32>, Rat)]) -> MPoly {
-    MPoly { n: DIM, t: b.iter().cloned().collect() }
+    MPoly { n: DIM, t: b.iter().cloned().collect_tree() }
 }
 
 /// 多項式の文字 `x` に `q` を入れる
@@ -400,7 +401,7 @@ fn bases(p: &MPoly) -> Option<Vec<(MPoly, i64)>> {
         let k = rest.t.keys().map(|e| e[i]).min()?;
         if k > 0 {
             out.push((MPoly::var(DIM, i), i64::from(k)));
-            rest.t = rest.t.into_iter().map(|(mut e, c)| { e[i] -= k; (e, c) }).collect();
+            rest.t = rest.t.into_iter().map(|(mut e, c)| { e[i] -= k; (e, c) }).collect_tree();
         }
     }
     let body = primitive(rest.clone(), true);

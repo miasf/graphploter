@@ -456,7 +456,7 @@ impl Builder<'_> {
             return Vec::new();
         }
         if starts.len() > MAX_CANDIDATES {
-            starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            starts.sort_by(fieldnum::sorts::by_first);
             starts.truncate(MAX_CANDIDATES);
         }
         let reach = 2.5 * self.h;
@@ -611,7 +611,7 @@ impl Builder<'_> {
             }
         }
         if starts.len() > MAX_CANDIDATES {
-            starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            starts.sort_by(fieldnum::sorts::by_first);
             starts.truncate(MAX_CANDIDATES);
         }
         let starts: Vec<C> = starts.into_iter().map(|(_, z)| z).collect();

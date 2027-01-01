@@ -11,6 +11,7 @@
 //!
 //! $D^kf(a)[h,\dots,h]=\sum_{\lvert\alpha\rvert=k}\frac{k!}{\alpha!}\partial^\alpha f(a)h^\alpha$。混合項の個数 $\frac{k!}{\alpha!}$ は、左辺の中に 1 回だけ入っている
 
+use fieldnum::trees::CollectTree as _;
 use super::{function, taken};
 use crate::generic::Scan;
 use crate::parser::Tok;
@@ -414,7 +415,7 @@ fn spelled(line: &str, sheet: &Sheet) -> Option<String> {
         let called = Scan::new(f.trim()).and_then(|s| if let (1, Some(Tok::Var(g))) = (s.len_tokens(), s.tok(0)) { function(sheet, g).map(|_| format!("{}({})", f.trim(), vars.iter().map(|v| crate::views::written(v)).collect::<Vec<_>>().join(","))) } else { None });
         let text = super::with_definitions(sheet, || {
             let parse = |t: &str| crate::parser::parse_with(t, &crate::expand::names()).ok();
-            let params = sheet.params.iter().filter(|(n, _)| !vars.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+            let params = sheet.params.iter().filter(|(n, _)| !vars.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
             let t = crate::exact::term_in(&parse(called.as_deref().unwrap_or(f))?, &params, &vars)?;
             let at: Vec<crate::exact::term::Term> = center.iter().map(|c| crate::exact::term_of(&parse(c)?, sheet.params)).collect::<Option<_>>()?;
             let g = crate::extrema::expanded(&t, &vars, &at, n)?;

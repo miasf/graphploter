@@ -12,6 +12,7 @@
 //! 向きのついた境界 $\partial[1,2]$ は、点の集まりでなく鎖（端の差。[`super::chains`]）。次元の違うものの和（$[0,1]\cup\{2\}$）と、次元の
 //! 決められない範囲は、何で積むかが決まらないので断る。$\int_Mf\,\mathrm{vol}_M$ と書いた行も、同じ道を通る
 
+use fieldnum::trees::CollectTree as _;
 use super::integral::Range;
 use super::read::{Book, Text, DEEP};
 use crate::parser::Tok;
@@ -137,7 +138,7 @@ impl Book<'_> {
                 if seen.contains(&p) {
                     continue;
                 }
-                let at = ["x", "y", "z"].iter().zip(&comps).map(|(v, c)| (v.to_string(), format!("({})", c.text))).collect();
+                let at = ["x", "y", "z"].iter().zip(&comps).map(|(v, c)| (v.to_string(), format!("({})", c.text))).collect_tree();
                 parts.push(format!("({})", self.substitute(&f, &at)?));
                 seen.push(p);
             }

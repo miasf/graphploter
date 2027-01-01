@@ -6,6 +6,7 @@
 //!
 //! $\cos u=\pm1$・$\sin u=\pm1$ も、山の頂上・谷の底に触れるだけで符号が変わらない。$1-\cos u=2\sin^2\frac u2$ などの恒等式で、
 //! 符号の変わる $\sin\frac u2=0$ に直す（[`touching`]。解の集合は同じ）。
+use fieldnum::trees::CollectTree as _;
 use crate::exact::num::{rat_of_literal, Rat};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
@@ -34,7 +35,7 @@ fn add(a: &mut Poly, b: &Poly, k: &Rat) {
 fn mul(a: &Poly, b: &Poly) -> Option<Poly> {
     let mut out = Poly::new();
     for (m, c) in a {
-        let shifted: Poly = b.iter().map(|(n, d)| (m.iter().zip(n).map(|(i, j)| i + j).collect(), d.clone())).collect();
+        let shifted: Poly = b.iter().map(|(n, d)| (m.iter().zip(n).map(|(i, j)| i + j).collect(), d.clone())).collect_tree();
         add(&mut out, &shifted, c);
     }
     (out.len() <= TERMS && out.keys().all(|m| m.iter().sum::<u32>() <= DEGREE)).then_some(out)
@@ -48,7 +49,7 @@ fn poly(e: &Expr, vars: &[String]) -> Option<Poly> {
             let k = vars.iter().position(|v| v == n)?;
             [((0..vars.len()).map(|i| u32::from(i == k)).collect(), Rat::ONE)].into()
         }
-        Expr::Neg(a) => poly(a, vars)?.into_iter().map(|(m, c)| (m, -c)).collect(),
+        Expr::Neg(a) => poly(a, vars)?.into_iter().map(|(m, c)| (m, -c)).collect_tree(),
         Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
             let mut p = poly(a, vars)?;
             add(&mut p, &poly(b, vars)?, &if *op == BinOp::Add { Rat::ONE } else { -Rat::ONE });
@@ -58,7 +59,7 @@ fn poly(e: &Expr, vars: &[String]) -> Option<Poly> {
         Expr::Bin(BinOp::Div, a, b) => {
             let d = poly(b, vars)?;
             let k = d.get(&vec![0; vars.len()]).filter(|_| d.len() == 1)?.clone();
-            poly(a, vars)?.into_iter().map(|(m, c)| (m, c / k.clone())).collect()
+            poly(a, vars)?.into_iter().map(|(m, c)| (m, c / k.clone())).collect_tree()
         }
         Expr::Bin(BinOp::Pow, a, k) => {
             let Expr::Num(k) = **k else { return None };

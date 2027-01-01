@@ -91,14 +91,14 @@ fn curve(f: &Program, n: f64, a: f64, b: f64) -> Vec<(f64, f64)> {
             })
             .filter(|c| list[c.1 + 1].0 - list[c.1].0 > 1e-7 * (b - a))
             .collect();
-        cost.sort_by(|p, q| q.0.total_cmp(&p.0));
+        cost.sort_by(fieldnum::sorts::by_first_down);
         cost.truncate((SAMPLES - list.len()).min(48));
         if cost.is_empty() {
             break;
         }
         let mids: Vec<f64> = cost.iter().map(|c| 0.5 * (list[c.1].0 + list[c.1 + 1].0)).collect();
         list.extend(mids.iter().copied().zip(eval(&mids)));
-        list.sort_by(|p, q| p.0.total_cmp(&q.0));
+        list.sort_by(fieldnum::sorts::by_first);
     }
     list
 }

@@ -353,7 +353,7 @@ fn piecewise(s: &Scan, f: &Found, all: &[(Term, String, Term, Term)], calc: &Cal
             cuts.push((v, t.clone()));
         }
     }
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cuts.sort_by(fieldnum::sorts::by_first);
     if all.iter().any(|g| size(&g.2) > size(&g.3)) {
         return Err("範囲の違う積分の和の δJ/δu では、積分の下の端を上の端より小さく書いてください".into());
     }

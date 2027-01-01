@@ -219,6 +219,7 @@ pub mod perturb;
 pub mod scene;
 pub mod views;
 
+use fieldnum::trees::CollectTree as _;
 use wasm_bindgen::prelude::*;
 
 /// JavaScript に返すメッシュ
@@ -1736,7 +1737,7 @@ pub fn coord_grid(
         return Err(JsError::new("内部エラー: 座標系の格子の指定が合っていません"));
     }
     let consts: eval::Params =
-        pn.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+        pn.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect_tree();
     let mut space = equation::Space::standard();
     space.coord_names = <[String; 3]>::try_from(names_v).ok();
     // 座標系の式は、定義した行列・関数を使える（[`definitions`]）
@@ -1888,7 +1889,7 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
         .iter()
         .enumerate()
         .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
-        .collect();
+        .collect_tree();
     let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
     let (v, mut used) = equation::eval_constant_with(&source, &consts).map_err(|e| JsError::new(&e))?;
     for p in expand::used_params() {
@@ -1915,7 +1916,7 @@ pub fn linear_keys_now(source: &str, param_names: &str, param_values: &[f64], st
         .iter()
         .enumerate()
         .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
-        .collect();
+        .collect_tree();
     let _slice = timing::begin_slice();
     let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
     linear_keys_of(&source, &consts, staged).map_err(|e| JsError::new(&e))
@@ -1981,7 +1982,7 @@ fn with_pick_setting<R>(
         .iter()
         .enumerate()
         .map(|(k, name)| (name.clone(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
-        .collect();
+        .collect_tree();
     let mut space = equation::Space::basic(n, [axes[0] as usize, axes[1] as usize, axes[2] as usize], slice.to_vec());
     space.rotation = rotation.to_vec();
     space.center = center.to_vec();
@@ -3129,7 +3130,7 @@ fn plot_body(
     let consts: eval::Params = pairs(split(param_names), param_values)?
         .into_iter()
         .map(|(n, re, im)| (n, num_complex::Complex64::new(re, im)))
-        .collect();
+        .collect_tree();
     let space = equation::Space {
         dims: n,
         axes: [axes[0] as usize, axes[1] as usize, axes[2] as usize],
@@ -4578,7 +4579,7 @@ fn surface_jacobian(map: &str, names: &str, order: &[u32], ranges: &[f64], param
     if param_values.len() != 2 * names_p.len() {
         return Err(JsError::new("内部エラー: 名前と値の数が合っていません"));
     }
-    let params: eval::Params = names_p.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], 0.0))).collect();
+    let params: eval::Params = names_p.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], 0.0))).collect_tree();
     let m = equation::compile_surface_map(map, names, order, &params).map_err(|e| JsError::new(&e))?;
     let r = [(ranges[0], ranges[1]), (ranges[2], ranges[3]), (ranges[4], ranges[5])];
     let jac = surface::Jacobian::new(&m, &params, r).map_err(|e| JsError::new(&e))?;
@@ -4829,7 +4830,7 @@ pub fn view_answer(what: &str, args: &str, source: &str, param_names: &str, para
     if param_values.len() != 2 * names.len() {
         return Err("内部エラー: 名前と値の数が合っていません".into());
     }
-    let params: eval::Params = names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+    let params: eval::Params = names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect_tree();
     let _slice = timing::begin_slice();
     equation::set_flat_view(true);
     let (_defs, source) = take_definitions_of(&params, source)?;
@@ -5817,7 +5818,7 @@ pub fn escape_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
         return Vec::new();
     }
     let consts: eval::Params =
-        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect_tree();
     let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
     let Ok(rule) = fractal::escape_rule_of_line(&source, &consts) else { return Vec::new() };
     let radius = if radius.is_finite() && radius >= 2.0 { radius } else { fractal::DEFAULT_RADIUS };
@@ -5838,7 +5839,7 @@ pub fn tiling_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
         return Vec::new();
     }
     let consts: eval::Params =
-        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect_tree();
     let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
     hyperbolic::set_model(model);
     let scene = hyperbolic::tiling_scene(&source, &consts);
@@ -5860,7 +5861,7 @@ pub fn newton_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
         return Vec::new();
     }
     let consts: eval::Params =
-        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect_tree();
     let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
     let Ok(nr) = fractal::newton_rule_of_line(&source, &consts) else { return Vec::new() };
     let max = f64::from(nr.rule.max_iter);
@@ -5904,7 +5905,7 @@ pub fn converge_pick(source: &str, param_names: &str, param_values: &[f64], x: f
         return Vec::new();
     }
     let consts: eval::Params =
-        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect_tree();
     let Ok((_defs, source)) = take_definitions_of(&consts, source) else { return Vec::new() };
     let Ok(cr) = fractal::converge_rule_of_line(&source, &consts) else { return Vec::new() };
     let max = f64::from(cr.rule.max_iter);

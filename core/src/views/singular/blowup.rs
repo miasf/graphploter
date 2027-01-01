@@ -7,6 +7,7 @@
 //!
 //! 数は全部厳密（[`Cx`]）。開く所の座標が平方根で書けなければ、分からないと答える
 
+use fieldnum::trees::CollectTree as _;
 use super::germ::{Cx, Local};
 use super::zeros;
 use crate::exact::mpoly::MPoly;
@@ -60,7 +61,7 @@ impl Opened {
 }
 
 pub(super) fn local(p: &MPoly) -> Local {
-    p.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect()
+    p.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect_tree()
 }
 
 /// 係数が全部有理数なら、その多項式
@@ -82,7 +83,7 @@ fn strict(p: &Local, m: u32, chart: Chart) -> Local {
                 Chart::Across => vec![e[0], k],
             }, c.clone())
         })
-        .collect()
+        .collect_tree()
 }
 
 /// 例外の線の上に制限した 1 変数の式（低い次数から）

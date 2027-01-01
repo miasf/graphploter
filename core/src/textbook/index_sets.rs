@@ -8,6 +8,7 @@
 //! - 2 重の添字で、内側に終わりが無いもの（$\bigcap_{m=1}^\infty\bigcup_{n=1}^\infty[0,\tfrac mn]$）は、内側の区間の端が $n$ の単調な分数式と示せるときだけ、
 //!   端を極限にした区間に直す（[`eliminated`]）。示せなければ断る
 
+use fieldnum::trees::CollectTree as _;
 use super::{Read, Sheet};
 use crate::exact::num::{Int, Rat};
 use crate::parser::{BinOp, Constant, Expr, Tok};
@@ -351,7 +352,7 @@ pub(crate) struct Many(BTreeMap<BTreeMap<String, u32>, Rat>);
 
 impl Many {
     fn number(r: Rat) -> Many {
-        Many([(BTreeMap::new(), r)].into_iter().filter(|p| !p.1.is_zero()).collect())
+        Many([(BTreeMap::new(), r)].into_iter().filter(|p| !p.1.is_zero()).collect_tree())
     }
 
     fn whole(k: i64) -> Many {
@@ -359,7 +360,7 @@ impl Many {
     }
 
     fn letter(v: &str) -> Many {
-        Many([(BTreeMap::from([(v.to_string(), 1)]), Rat::ONE)].into_iter().collect())
+        Many([(BTreeMap::from([(v.to_string(), 1)]), Rat::ONE)].into_iter().collect_tree())
     }
 
     fn add(&self, o: &Many) -> Many {
@@ -379,7 +380,7 @@ impl Many {
             for (b, y) in &o.0 {
                 let mut k = a.clone();
                 b.iter().for_each(|(v, n)| *k.entry(v.clone()).or_default() += n);
-                out = out.add(&Many([(k, x.clone() * y.clone())].into_iter().collect()));
+                out = out.add(&Many([(k, x.clone() * y.clone())].into_iter().collect_tree()));
             }
         }
         out
@@ -395,7 +396,7 @@ impl Many {
         for (k, c) in &self.0 {
             let mut rest = k.clone();
             let n = rest.remove(v).unwrap_or(0);
-            let mut t = Many([(rest, c.clone())].into_iter().collect());
+            let mut t = Many([(rest, c.clone())].into_iter().collect_tree());
             for _ in 0..n {
                 t = t.mul(by);
             }
@@ -428,7 +429,7 @@ impl Many {
             k.remove(v);
             (k, c.clone())
         });
-        (d, Many(c.collect()))
+        (d, Many(c.collect_tree()))
     }
 
     fn text(&self) -> String {

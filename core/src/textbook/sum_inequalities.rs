@@ -8,6 +8,7 @@
 //!
 //! 偽は、小さいデータを入れた反例があるときだけ（反例は、どの番号にも共通の端数の誤差よりずっと大きい差で）。
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::samples::apart;
@@ -421,7 +422,7 @@ fn samples(names: &BTreeSet<String>, unit: &BTreeSet<String>, letters: &[String]
                     }
                     values.insert(name.clone(), v);
                 }
-                let letters = letters.iter().enumerate().map(|(k, l)| (l.clone(), [0.7, 1.9, 2.6, 0.4, 3.3][(turn + k) % 5])).collect();
+                let letters = letters.iter().enumerate().map(|(k, l)| (l.clone(), [0.7, 1.9, 2.6, 0.4, 3.3][(turn + k) % 5])).collect_tree();
                 out.push(Data { n, values, letters });
             }
         }
@@ -579,7 +580,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             if (b > 0.0) == most || b.abs() < 1e-9 {
                 return None;
             }
-            let held = Data { n: x.n, values: x.values.clone(), letters: x.letters.iter().map(|(a, b)| (a.clone(), *b)).chain([(v.clone(), m)]).collect() };
+            let held = Data { n: x.n, values: x.values.clone(), letters: x.letters.iter().map(|(a, b)| (a.clone(), *b)).chain([(v.clone(), m)]).collect_tree() };
             let s = value(&d, &held, &[], &count)?;
             if s.abs() > 1e-7 * (1.0 + b.abs() * (1.0 + m.abs())) {
                 bad = bad.or(Some(format!("{} のとき、最{}にする値は {} ではなく {}", written(x), if most { "大" } else { "小" }, shown(m), shown(m - s / b))));

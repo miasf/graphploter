@@ -9,6 +9,7 @@
 //! - 区間で決まらない所は、範囲の大きさの 1/4096（線）・1/96（面。三角形の頂点の符号が全部同じとき）より細かくは調べない。
 //!   それより小さい出っ張り・へこみは落ちることがある（近似）
 
+use fieldnum::trees::CollectTree as _;
 use crate::eval::{Params, Program};
 use crate::interval::{Dec, Interval};
 use crate::logic::Op;
@@ -1104,7 +1105,7 @@ pub fn read_region(text: &str, definitions: &str, param_names: &str, param_value
     if param_values.len() != 2 * names.len() {
         return Err("内部エラー: 名前と値の数が合っていません".into());
     }
-    let params: Params = names.iter().zip(param_values.chunks_exact(2)).map(|(n, v)| (n.to_string(), num_complex::Complex64::new(v[0], v[1]))).collect();
+    let params: Params = names.iter().zip(param_values.chunks_exact(2)).map(|(n, v)| (n.to_string(), num_complex::Complex64::new(v[0], v[1]))).collect_tree();
     let mut rows = [text.to_string()];
     let _defs = crate::generic::install(definitions, &mut rows, &params)?;
     let region = Region::parse(&rows[0], &params)?;

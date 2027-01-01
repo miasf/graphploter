@@ -32,6 +32,7 @@ pub(crate) use images::{unfold, unfold_formula};
 pub(crate) use limits::{at_integers, by_formula as convergence_by_formula, inside_by_formula as inside_convergence, limit_claim_row, steady as steady_sequence, value_text as landau_value};
 pub(crate) use sets::{includes, is_set_equality, number_in, shaped, subset_row, undefined_name};
 
+use fieldnum::trees::CollectTree as _;
 use crate::equation::{coord_index, flat_view, is_param_var, Plot, Space};
 use crate::eval::{Params, Program};
 use crate::functions::Func;
@@ -1050,7 +1051,7 @@ fn by_terms(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option
     if link.numeric {
         return None;
     }
-    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
     let small = 1e-9 * (1.0 + a.norm().max(b.norm()));
     compare_exactly(&link.l, &link.r, false, &given).filter(|(_, gap)| gap.is_none_or(|d| d.abs() > small)).map(|(order, _)| (order, None))
 }
@@ -1060,12 +1061,12 @@ fn beyond_range(link: &Link, used: &[String], params: &Params) -> Option<(std::c
     if link.numeric {
         return None;
     }
-    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
     if let Some((order, _)) = compare_exactly(&link.l, &link.r, false, &given).filter(|(order, _)| order.is_ne()) {
         return Some((order, None));
     }
     let free: Vec<String> = used.iter().filter(|n| link.l.uses_var(n) || link.r.uses_var(n)).cloned().collect();
-    let rest: Params = params.iter().filter(|(n, _)| !free.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let rest: Params = params.iter().filter(|(n, _)| !free.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
     (!free.is_empty() && crate::discrete::letters::proved(&link.l, &link.r, &free, &[], &rest)).then_some((std::cmp::Ordering::Equal, None))
 }
 
@@ -1077,7 +1078,7 @@ fn ordered(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<
     }
     let [l, r] = link.exact.as_ref()?;
     let rounded = matches!(link.rel, Rel::Eq | Rel::Ne);
-    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
     // 書いたままの式どうし。同じ文なら、計算できなくても等しい
     if a.re.is_finite() && link.l_text.split_whitespace().eq(link.r_text.split_whitespace()) {
         return Some((std::cmp::Ordering::Equal, None));
@@ -1114,7 +1115,7 @@ fn steady(link: &Link, used: &[String], params: &Params, a: C, b: C) -> Option<(
     if link.numeric || link.rel == Rel::Approx || !near(a, b) || used.len() > 4 {
         return None;
     }
-    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect();
+    let given: Params = params.iter().filter(|(n, _)| used.contains(n)).map(|(n, v)| (n.clone(), *v)).collect_tree();
     let first = compare_exactly(&link.l, &link.r, false, &given).filter(|f| f.0 != std::cmp::Ordering::Equal)?;
     let same = |name: &str, by: f64| {
         let mut moved = given.clone();

@@ -8,6 +8,7 @@
 //!
 //! 平均と分散は、母数と $n$ の文字の式（[`super::expected`]）。$n\to\infty$ の極限は、$\sqrt n$ の分数式の次数から
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::claims::{settings, with, Conditions, Question, Reading};
@@ -54,7 +55,7 @@ fn limit(page: &Page, f: &Frac, n: &str) -> Option<Limit> {
             let mut k = k.clone();
             k.remove(ROOT);
             (k, c.clone())
-        }).collect())
+        }).collect_tree())
     };
     if a.is_zero() {
         return Some(Limit::At(Frac::of(a)));
@@ -204,7 +205,7 @@ pub(super) fn read(t: &str, sheet: &Sheet) -> Told {
                     let s = page.total(1)?;
                     let name = s.letters().first()?.clone();
                     let linear = f.0 .0.keys().all(|k| k.get(&name).copied().unwrap_or(0) <= 1) && !f.1.letters().contains(&name);
-                    let slope = Frac(Poly(f.0 .0.iter().filter(|(k, _)| k.contains_key(&name)).map(|(k, c)| { let mut k = k.clone(); k.remove(&name); (k, c.clone()) }).collect()), f.1.clone());
+                    let slope = Frac(Poly(f.0 .0.iter().filter(|(k, _)| k.contains_key(&name)).map(|(k, c)| { let mut k = k.clone(); k.remove(&name); (k, c.clone()) }).collect_tree()), f.1.clone());
                     let scaled = slope.mul(&Frac::of(Poly::var(&count)))?;
                     return (linear && matches!(limit(&page, &scaled, &count)?, Limit::At(_))).then(|| truth("大数の強法則")).flatten();
                 }

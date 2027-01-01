@@ -7,6 +7,7 @@
 //!
 //! ほかの数（$\sqrt[3]2$・$e^{1/2}$・小数）が 1 つでもあれば None（何も言わない）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::functions::Func;
@@ -68,7 +69,7 @@ fn inverse(a: &Sum) -> Option<Sum> {
 
 /// 複素共役
 fn mirrored(z: &Sum) -> Sum {
-    z.iter().map(|((n, d), c)| (turned(Q(-n, *d)), *c)).collect()
+    z.iter().map(|((n, d), c)| (turned(Q(-n, *d)), *c)).collect_tree()
 }
 
 /// 有理数の平方根（負の数は $i\sqrt{\lvert q\rvert}$）。奇素数 p は、ガウスの和 $\sum_k\left(\frac kp\right)\zeta_p^k=\sqrt p$（$p\equiv1$）・$i\sqrt p$（$p\equiv3\pmod4$）から。

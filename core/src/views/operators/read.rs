@@ -9,6 +9,7 @@
 //!
 //! 式は型（[`Val`]: 数・作用素・数列・関数）を付けて計算する。$DM$・$D(M(p))$・$(D\circ M)p$・$[D,M]p$ は、型が決まれば同じもの
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -609,7 +610,7 @@ impl<'a> World<'a> {
         let es: Vec<Expr> = items.iter().map(|t| self.expr(t, &[])).collect::<Option<_>>()?;
         let last = es.len() - 1;
         let k = self.start + last as i64 - 1;
-        let env: BTreeMap<String, Seq> = param.map(|p| (p.to_string(), Seq::generic(p, self.start))).into_iter().collect();
+        let env: BTreeMap<String, Seq> = param.map(|p| (p.to_string(), Seq::generic(p, self.start))).into_iter().collect_tree();
         for lin in [true, false] {
             let Some(g) = between(&es[last - 1], &es[last], k, lin, param) else { continue };
             // 後ろから、合う項を数える
@@ -628,7 +629,7 @@ impl<'a> World<'a> {
             if seen < 3 && (varies(&g) || param.is_none() && !zeros) {
                 continue;
             }
-            let heads = es[..from].iter().enumerate().map(|(i, e)| (self.start + i as i64, e.clone())).collect();
+            let heads = es[..from].iter().enumerate().map(|(i, e)| (self.start + i as i64, e.clone())).collect_tree();
             return Some((heads, g));
         }
         None
@@ -652,7 +653,7 @@ impl<'a> World<'a> {
         let mut v = crate::parser::parse_system_with(&text, &names).ok()?;
         let c = v.pop().filter(|_| v.is_empty())?;
         // 作用素の名前を左に書いた行 S = T は、決まりでなく主張
-        let values: BTreeMap<String, Expr> = self.values.iter().filter(|(n, _)| !self.rules.contains_key(*n)).map(|(n, e)| (n.clone(), e.clone())).collect();
+        let values: BTreeMap<String, Expr> = self.values.iter().filter(|(n, _)| !self.rules.contains_key(*n)).map(|(n, e)| (n.clone(), e.clone())).collect_tree();
         fn put(e: &Expr, values: &BTreeMap<String, Expr>, used: &RefCell<BTreeSet<String>>, depth: usize) -> Expr {
             e.substitute(&|v| {
                 let to = values.get(v).filter(|_| depth < 8)?;
@@ -848,7 +849,7 @@ impl<'a> World<'a> {
             }
             None
         });
-        let env: BTreeMap<String, Seq> = names.into_inner().into_iter().filter(|n| !self.seqs.contains_key(n)).map(|n| (n.clone(), self.free(&n))).collect();
+        let env: BTreeMap<String, Seq> = names.into_inner().into_iter().filter(|n| !self.seqs.contains_key(n)).map(|n| (n.clone(), self.free(&n))).collect_tree();
         self.formula(&BTreeMap::new(), Some(&(self.start, e.clone())), &env)
     }
 

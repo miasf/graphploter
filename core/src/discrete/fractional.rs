@@ -610,7 +610,7 @@ pub(super) fn jacobi(n: usize, alpha: f64, beta: f64) -> Vec<(f64, f64)> {
     let g = |z: f64| crate::special::gamma(z.into()).re;
     let total = g(alpha + 1.0) * g(beta + 1.0) / g(alpha + beta + 2.0);
     let mut out: Vec<(f64, f64)> = d.iter().zip(&first).map(|(t, z)| ((1.0 + t) / 2.0, total * z * z)).collect();
-    out.sort_by(|p, q| p.0.total_cmp(&q.0));
+    out.sort_by(fieldnum::sorts::by_first);
     out
 }
 

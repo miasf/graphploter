@@ -2,6 +2,7 @@
 //!
 //! 使えるのは、番号から値への対応が 1 つに決まり、1 から始まる番号の箱に抜けが無いときだけ。どちらかが欠ければ、集合のまま
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -76,7 +77,7 @@ pub(super) fn rule(head: &Head, sheet: &Rc<Sheet>) -> Option<Rule> {
         return None;
     }
     let body = compile(sheet, value, &letters).ok()?;
-    Some(Rule { places: Some(letters.iter().map(|v| Place::Letter(own(v))).collect()), body, ranges: ranges.into_iter().map(|(v, n)| (own(&v), n)).collect() })
+    Some(Rule { places: Some(letters.iter().map(|v| Place::Letter(own(v))).collect()), body, ranges: ranges.into_iter().map(|(v, n)| (own(&v), n)).collect_tree() })
 }
 
 /// 並べて書いた集合。同じ番号に違う値・抜けがあれば None

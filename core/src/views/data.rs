@@ -1332,7 +1332,7 @@ fn fit_notes(row: &Row, x: &mut Expander, s: &mut Scene, args: &[Expr], left: Op
     }
     if f.data.dims() == 2 && f.data.points.len() > 1 && row.settings.on("graph", true) {
         let mut pairs: Vec<(f64, f64)> = f.data.points.iter().map(|p| p[0]).zip(f.residuals.iter().copied()).collect();
-        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        pairs.sort_by(fieldnum::sorts::by_first);
         let (xs, ys) = pairs.into_iter().unzip();
         s.graphs.push(MiniSeries { title: "ずれ（点 − 式）".into(), xs, series: vec![Series { name: "ずれ".into(), ys }], ..Default::default() });
     }

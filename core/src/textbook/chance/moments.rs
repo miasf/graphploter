@@ -4,6 +4,7 @@
 //! 等式は多項式として同じかで決まる。違えば、値を 2 つだけ取る分布を動かして反例を見つける（見つからなければ偽と言わない）。
 //! 独立（$X\perp Y$・別々に書いた分布）なら、積の平均は平均の積
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -170,7 +171,7 @@ pub(super) fn read(line: &str, whole: &str, sheet: &Sheet) -> Told {
         _ => return None,
     };
     let (left, sign, right, swapped) = relation(bare(&claim))?;
-    let values = sheet.params.iter().filter(|(_, v)| v.im == 0.0).filter_map(|(n, v)| Some((n.clone(), crate::exact::num::rat_of_literal(v.re)?))).collect();
+    let values = sheet.params.iter().filter(|(_, v)| v.im == 0.0).filter_map(|(n, v)| Some((n.clone(), crate::exact::num::rat_of_literal(v.re)?))).collect_tree();
     let mut world = World { laws: BTreeMap::new(), apart: Vec::new(), values, products: RefCell::new(BTreeMap::new()), seen: RefCell::new(Vec::new()) };
     for p in &before {
         world.apart.push(apart(p)?);
@@ -353,7 +354,7 @@ fn counterexample(l: &Frac, r: &Frac, sign: Sign, world: &World, here: &[&String
     let mut tries = 0;
     for w in weights.iter().take(if here.is_empty() { 1 } else { 2 }) {
         for kind in 0..kinds {
-            let picked: BTreeMap<&str, [i32; 2]> = here.iter().enumerate().map(|(i, n)| (n.as_str(), points[kind / points.len().pow(i as u32) % points.len()])).collect();
+            let picked: BTreeMap<&str, [i32; 2]> = here.iter().enumerate().map(|(i, n)| (n.as_str(), points[kind / points.len().pow(i as u32) % points.len()])).collect_tree();
             let half = |v: i32| Rat::from(v) / Rat::from(2);
             let power = |v: i32, e: u32| (0..e).fold(Rat::ONE, |p, _| p * half(v));
             let average = |key: &Key| -> Option<Rat> {

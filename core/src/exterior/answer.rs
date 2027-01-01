@@ -3,6 +3,7 @@
 //! 等式は、次数と番号ごとの係数の差に直して、すべて 0 かを見る。文字（スライダー・決めていない定数）が残れば、0 になる条件を答える。
 //! 式のままの塊（$\sin t$ など）が残る差は、ここでは決めずに [`Shown::judge`] に渡し、描く所が厳密値の道で決める
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use fieldnum::canonical::Ring;
@@ -442,7 +443,7 @@ fn condition(r: &Reader, items: &[C]) -> Condition {
             let root = -common.0[0].clone() / common.0[1].clone();
             return Condition::When(format!("{} = {} のとき", shown[0], Style::Plain.rat(&root)));
         }
-        let zero: C = C { terms: common.0.iter().enumerate().filter(|(_, q)| !q.is_zero()).map(|(k, q)| (if k == 0 { Vec::new() } else { vec![(single[0].0, k as u32)] }, q.clone())).collect() };
+        let zero: C = C { terms: common.0.iter().enumerate().filter(|(_, q)| !q.is_zero()).map(|(k, q)| (if k == 0 { Vec::new() } else { vec![(single[0].0, k as u32)] }, q.clone())).collect_tree() };
         return Condition::When(format!("{} = 0 のとき", Style::Plain.coef(&r.s, &tidy(r, &zero))));
     }
     let all: Vec<String> = list.iter().take(4).map(|c| format!("{} = 0", Style::Plain.coef(&r.s, c))).collect();
@@ -618,7 +619,7 @@ pub(super) fn value(r: &Reader, v: &Value) -> Got<Shown> {
                 // スライダーの今の値
                 let now: Option<BTreeMap<Vec<usize>, C>> = terms.iter().map(|(k, c)| s.at_sliders(c, r.sheet.params).map(|c| (k.clone(), c))).collect();
                 if let Some(now) = now.filter(|n| n != terms && !out.uses.is_empty() && out.add.is_empty()) {
-                    let now = now.into_iter().filter(|(_, c)| !s.ring.is_zero(c)).collect::<BTreeMap<_, _>>();
+                    let now = now.into_iter().filter(|(_, c)| !s.ring.is_zero(c)).collect_tree();
                     let text = wrap(Style::Plain.terms(s, now.iter(), sign), false);
                     out.notes.push(format!("スライダーの今の値では {text}"));
                 }

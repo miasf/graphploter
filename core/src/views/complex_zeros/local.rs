@@ -6,6 +6,7 @@
 //! | `normal` 法線 | 点での $\nabla\operatorname{Re}F$・$\nabla\operatorname{Im}F$ と、それが張る法平面・接平面 |
 //! | `cone` 接錐 | 原点の近くを $1/\varepsilon$ 倍した $\varepsilon^{-d}F(\varepsilon z,\varepsilon w)=0$ と、一番低い次数の部分 $F_d=0$ |
 
+use fieldnum::trees::CollectTree as _;
 use super::draw::{curve_sheets, faces, guess_at, length, named_point, Board};
 use super::{decimal, number, ports, tuple, Target, ANGLE, SHRINK};
 use crate::scene::{Arrow, Layer, Role, Scene};
@@ -138,7 +139,7 @@ pub(super) fn cone(b: &Board, t: &Target) -> Scene {
     out.point(Layer::new(Role::Closed, &[b.at(&[Z::ZERO, Z::ZERO])]));
     let names = t.faces();
     let text = match &t.exact {
-        Some(p) => { let m = crate::exact::mpoly::MPoly { n: 2, t: p.t.iter().filter(|(e, _)| size(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect() }; ports::plain(&m, &t.vars) }
+        Some(p) => { let m = crate::exact::mpoly::MPoly { n: 2, t: p.t.iter().filter(|(e, _)| size(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree() }; ports::plain(&m, &t.vars) }
         None => format!("{d} 次の部分"),
     };
     out.note(format!("接錐: 一番低い次数 d = {d} の部分 {text} = 0{}", if d == 1 { "（原点での接平面）" } else { "" }));

@@ -5,6 +5,7 @@
 //! 条件の不等式ごとに、正になる式 $s_j$（$\rho^2-\lvert u\rvert^2$・$z+\bar z$・$-i(z-\bar z)$ など）を作り、結論の「大きい側 − 小さい側」が
 //! $c\,\prod s_j$ を、分母の $\lvert d\rvert^2$ の積で割ったもの（$c>0$）になるかを、式の計算だけで見る
 
+use fieldnum::trees::CollectTree as _;
 use super::ring::Page;
 use super::{Ask, Atom, Sign};
 use crate::exact::num::Rat;
@@ -22,7 +23,7 @@ fn reduced(p: &Poly) -> Poly {
             key.insert("#i".into(), 1);
         }
         let c = if times % 4 >= 2 { -c.clone() } else { c.clone() };
-        out = out.add(&Poly([(key, c)].into_iter().collect()));
+        out = out.add(&Poly([(key, c)].into_iter().collect_tree()));
     }
     out
 }

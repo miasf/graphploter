@@ -432,7 +432,7 @@ fn shape_of(lines: &[[P3; 2]], dots: &[P3], width: f64) -> Option<Touch> {
     let straight = all.iter().all(|a| length(cross(minus(*a, p), along)) <= tiny);
     // すき間なくつながっているか
     let mut spans: Vec<(f64, f64)> = lines.iter().map(|l| l.map(|a| dot(minus(a, p), along))).map(|[a, b]| (a.min(b), a.max(b))).collect();
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    spans.sort_by(fieldnum::sorts::by_first);
     let mut end = 0.0;
     let joined = dots.is_empty() && spans.iter().all(|(a, b)| {
         let ok = *a <= end + tiny;

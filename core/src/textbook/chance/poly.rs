@@ -1,5 +1,6 @@
 //! 分数を係数とする多変数の多項式と、その比（確率・期待値の公式を文字のまま比べる）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::exact::num::{rat_of_literal, Rat};
@@ -37,7 +38,7 @@ impl Poly {
         if *by == Rat::ZERO {
             return Poly(BTreeMap::new());
         }
-        Poly(self.0.iter().map(|(k, c)| (k.clone(), c.clone() * by.clone())).collect())
+        Poly(self.0.iter().map(|(k, c)| (k.clone(), c.clone() * by.clone())).collect_tree())
     }
 
     pub fn sub(&self, o: &Poly) -> Poly {

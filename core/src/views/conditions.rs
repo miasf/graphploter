@@ -859,7 +859,7 @@ pub(crate) fn exact_eigenvalue(k: &Expr, m: &crate::exact::matrix::EMat) -> Resu
         let at = crate::exact::ball::value(&t, 64).map_err(|_| hard())?.to_f64().0;
         v.extend(std::iter::repeat_n((at, t), mult));
     }
-    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    v.sort_by(fieldnum::sorts::by_first_down);
     v.into_iter().nth(k - 1).map(|v| v.1).ok_or_else(hard)
 }
 

@@ -5,6 +5,7 @@
 //! - 階数が変数の数より 1 つだけ少なければ、分裂の補題で 1 変数 $u$ の式 $c\,u^{k+1}+\cdots$ が残る。残りの変数を、
 //!   その向きの偏微分が 0 になる $u$ のべき級数として解いて求める
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use crate::exact::algebraic::QRad;
@@ -154,7 +155,7 @@ fn partial(p: &Local, k: usize) -> Local {
 
 /// 多項式を、点 `at` からのずれの式にする
 pub(super) fn moved(f: &MPoly, at: &[Cx]) -> Local {
-    let mut out: Local = f.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect();
+    let mut out: Local = f.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect_tree();
     for (k, a) in at.iter().enumerate().filter(|(_, a)| !a.is_zero()) {
         let mut next = Local::new();
         for (e, c) in &out {
@@ -241,7 +242,7 @@ fn diagonal(mut h: Vec<Vec<Cx>>) -> Option<(Vec<Cx>, Vec<Vec<Cx>>)> {
 /// 点のまわりの様子。`f` は点からのずれの式で、`isolated` は特異点が孤立していると分かっているか。`None` は計算が長い・点が特異点でない
 pub(super) fn germ(f: &Local, n: usize, isolated: bool) -> Option<Germ> {
     let order = f.keys().map(|e| degree(e)).min().filter(|m| *m >= 2)?;
-    let cone: Local = f.iter().filter(|(e, _)| degree(e) == order).map(|(e, c)| (e.clone(), c.clone())).collect();
+    let cone: Local = f.iter().filter(|(e, _)| degree(e) == order).map(|(e, c)| (e.clone(), c.clone())).collect_tree();
     let half = Rat::ONE / Rat::from(2);
     let h: Vec<Vec<Cx>> = (0..n)
         .map(|i| {
@@ -288,7 +289,7 @@ fn residual(f: &Local, d: &[Cx], p: &[Vec<Cx>], n: usize, most: u32) -> Option<O
         e[k] = 1;
         e
     };
-    let turned = |i: usize| -> Local { (0..n).filter(|j| !p[i][*j].is_zero()).map(|j| (unit(j), p[i][j].clone())).collect() };
+    let turned = |i: usize| -> Local { (0..n).filter(|j| !p[i][*j].is_zero()).map(|j| (unit(j), p[i][j].clone())).collect_tree() };
     let g = composed(f, &(0..n).map(turned).collect::<Vec<_>>(), n, most);
     let slopes: Vec<Local> = (0..n - 1).map(|k| partial(&g, k)).collect();
     let u = Local::from([(vec![1], Cx::one())]);

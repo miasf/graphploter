@@ -1,5 +1,6 @@
 //! 空間と写像の行の答えの文と、図の中身（文書 37 の LN5）。図を描くのは `views/subspaces/spaces.rs`。
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::elimination::Arith;
 use fieldnum::multilinear::{Poly, Rat};
 use fieldnum::subspace::{relations, Span};
@@ -1011,7 +1012,7 @@ pub(super) fn reduced(p: &Poly, f: Field) -> Option<Poly> {
     let mut out = Poly::zero();
     for (m, x) in &p.0 {
         let m = m.iter().map(|(v, k)| (*v, if *v >= COORD && u64::from(*k) >= q { (u64::from(*k) - 1) as u32 % (q as u32 - 1) + 1 } else { *k })).collect();
-        out = out.add(&Poly([(m, f.reduce(*x)?)].into_iter().filter(|x: &(_, Rat)| !x.1.is_zero()).collect()))?;
+        out = out.add(&Poly([(m, f.reduce(*x)?)].into_iter().filter(|x: &(_, Rat)| !x.1.is_zero()).collect_tree()))?;
     }
     let again = out.0.values().any(|x| x.n >= i128::from(q) || x.n < 0);
     if again { reduced(&out, f) } else { Some(out) }

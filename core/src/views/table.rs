@@ -8,6 +8,7 @@
 //! - 値は、整数・分数だけで計算できる式なら任意の桁の整数で求める（[`Node`]。$\binom{63}{31}$ の偶奇は f64 では分からない）
 //! - テストは `core/tests/view_table.rs`
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use dashu::base::UnsignedAbs;
@@ -843,7 +844,7 @@ fn grid(row: &Row, mut s: Scene, c: Column, done: bool, (m, n): (usize, usize), 
     };
     let paint = Paint::new(values.iter().copied(), color);
     // f64 で表せない大きな整数の字
-    let big: BTreeMap<usize, &String> = c.big.iter().map(|(k, t)| (*k, t)).collect();
+    let big: BTreeMap<usize, &String> = c.big.iter().map(|(k, t)| (*k, t)).collect_tree();
     let write = row.settings.on("numbers", true);
     let texts = if big.is_empty() || !write {
         Vec::new()
@@ -1714,7 +1715,7 @@ impl Level {
         for (a, (_, p)) in self.atoms.iter().enumerate() {
             roots(p, lo, hi, &mut |x, zero| cuts.push((neat(x), zero.then_some(a))), &mut out.fine);
         }
-        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        cuts.sort_by(fieldnum::sorts::by_first);
         // 同じ所の変わり目をまとめる
         let eps = (hi - lo) * 1e-11;
         let mut places: Vec<(f64, Vec<usize>)> = Vec::new();

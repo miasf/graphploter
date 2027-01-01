@@ -8,6 +8,7 @@
 //!
 //!   ほかでは、個数が最小だとは言わない
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{joined, tidy, Answer};
@@ -49,7 +50,7 @@ fn monomials(f: &Term, vars: &[String]) -> Option<BTreeMap<Vec<u32>, Term>> {
         }
         out.entry(at).or_default().push(mul(c));
     }
-    let out: BTreeMap<Vec<u32>, Term> = out.into_iter().map(|(k, v)| (k, tidy(add(v)))).filter(|x| !x.1.is_zero()).collect();
+    let out: BTreeMap<Vec<u32>, Term> = out.into_iter().map(|(k, v)| (k, tidy(add(v)))).filter(|x| !x.1.is_zero()).collect_tree();
     Some(out)
 }
 

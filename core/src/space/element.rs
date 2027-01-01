@@ -3,6 +3,7 @@
 //! 多項式の空間の変数 $t$ も、虚数単位 $i$（$i^2=-1$）も、一般の元の座標 $c_k$ も、同じ多項式の文字なので、写像の規則に一般の元を入れた値が
 //! 座標の 1 次式かどうかで、線型かどうかが決まる（微分・積分・転置・共役も、同じ見方）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
@@ -167,7 +168,7 @@ impl Value {
     }
 
     pub fn of_complex(g: &Grid<(Rat, Rat)>) -> Value {
-        let items = g.a.iter().map(|(a, b)| Poly([(vec![], *a), (vec![(UNIT, 1)], *b)].into_iter().filter(|x: &(Mono, Rat)| !x.1.is_zero()).collect())).collect();
+        let items = g.a.iter().map(|(a, b)| Poly([(vec![], *a), (vec![(UNIT, 1)], *b)].into_iter().filter(|x: &(Mono, Rat)| !x.1.is_zero()).collect_tree())).collect();
         let shape = if g.cols == 1 && g.rows > 1 { Shape::Vec(g.rows) } else if g.rows * g.cols == 1 { Shape::Num } else { Shape::Mat(g.rows, g.cols) };
         Value { shape, items }
     }
@@ -510,7 +511,7 @@ impl<'a, 'b> Reader<'a, 'b> {
             return no(format!("{} の引数の数が違います", crate::expand::screen_name(name)));
         }
         let (own, arg) = if primes > 0 { (vec![Value::num(Poly::var(self.var("t#")))], Some(self.var("t#"))) } else { (given, None) };
-        let inner = params.into_iter().zip(own).map(|(p, value)| (p, Letter { value, arg: None })).collect();
+        let inner = params.into_iter().zip(own).map(|(p, value)| (p, Letter { value, arg: None })).collect_tree();
         let v = self.deeper(|| self.text(&body, &inner))?;
         let Some(t) = arg else { return Ok(v) };
         let at = self.eval(&args[0], env)?;
@@ -551,7 +552,7 @@ impl<'a, 'b> Reader<'a, 'b> {
         let v: Vec<Value> = args.iter().map(|a| self.eval(a, env)).collect::<Result<_, _>>()?;
         let numbers = || v.iter().map(|v| (v.shape == Shape::Num).then(|| v.items[0].number()).flatten()).collect::<Option<Vec<Rat>>>();
         let minus = Poly::var(UNIT).scale(Rat::int(-1)).ok_or(Halt::Big)?;
-        let part = |p: &Poly, imaginary: bool| Poly(p.0.iter().filter(|(m, _)| m.first().is_some_and(|x| x.0 == UNIT) == imaginary).map(|(m, r)| (if imaginary { m[1..].to_vec() } else { m.clone() }, *r)).collect());
+        let part = |p: &Poly, imaginary: bool| Poly(p.0.iter().filter(|(m, _)| m.first().is_some_and(|x| x.0 == UNIT) == imaginary).map(|(m, r)| (if imaginary { m[1..].to_vec() } else { m.clone() }, *r)).collect_tree());
         match (f, v.as_slice()) {
             (Func::Conj, [z]) => z.each(|p| put(p, UNIT, &minus)),
             (Func::Re, [z]) => z.each(|p| Some(part(p, false))),

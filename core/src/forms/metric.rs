@@ -7,6 +7,7 @@
 //! - 符号と小行列式は、外積代数の芯 [`fieldnum::exterior`] を呼ぶ。約束は $\alpha\wedge\star\beta=\langle\alpha,\beta\rangle\,\mathrm{vol}$・
 //!   $\delta=(-1)^{n(k+1)+1}\star d\star$・$\Delta_H=d\delta+\delta d$（文書 39 の D6）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -652,7 +653,7 @@ impl Book<'_> {
         let mut out: Option<Form> = None;
         let grades = if f.mixed { f.degrees() } else { vec![f.degree] };
         for k in grades {
-            let part = Form { degree: k, mixed: false, tensor: f.tensor, terms: f.terms.iter().filter(|(key, _)| key.len() == k).map(|(a, b)| (a.clone(), b.clone())).collect() };
+            let part = Form { degree: k, mixed: false, tensor: f.tensor, terms: f.terms.iter().filter(|(key, _)| key.len() == k).map(|(a, b)| (a.clone(), b.clone())).collect_tree() };
             let next = if k == 0 {
                 // 0 次の δ は 0（−1 次の形式は無い）
                 Form { degree: 0, ..Default::default() }

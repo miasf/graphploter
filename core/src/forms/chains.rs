@@ -9,6 +9,7 @@
 //!
 //! 範囲の文から片を作るのは [`super::shapes`]、積分と等式の行は [`super::stokes`]。
 
+use fieldnum::trees::CollectTree as _;
 use fieldnum::exterior;
 
 use super::algebra::Coord;
@@ -791,7 +792,7 @@ impl Book<'_> {
         if set.contains('∂') || r.conds.is_empty() {
             return None;
         }
-        let with = r.vars.iter().cloned().zip(names.iter().map(|v| crate::views::written(v))).collect();
+        let with = r.vars.iter().cloned().zip(names.iter().map(|v| crate::views::written(v))).collect_tree();
         r.conds.iter().map(|c| self.substitute(c, &with).ok()).collect()
     }
 

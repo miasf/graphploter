@@ -486,7 +486,7 @@ fn near(v: f64, reach: f64) -> Vec<Term> {
             }
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.sort_by(fieldnum::sorts::by_first);
     out.into_iter().take(2).map(|x| x.1).collect()
 }
 

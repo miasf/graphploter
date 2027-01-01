@@ -26,6 +26,7 @@
 //!
 //! 整数の計算だけで、丸めは無い。桁があふれるか、場合が増えすぎれば決めない
 
+use fieldnum::trees::CollectTree as _;
 use crate::eval::Params;
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr, Formula, Rel, SetE};
@@ -51,7 +52,7 @@ impl Lin {
 
     fn times(&self, k: i128) -> Option<Lin> {
         let of = self.of.iter().map(|(v, a)| Some((*v, a.checked_mul(k)?))).collect::<Option<BTreeMap<_, _>>>()?;
-        Some(Lin { of: of.into_iter().filter(|(_, a)| *a != 0).collect(), c: self.c.checked_mul(k)? })
+        Some(Lin { of: of.into_iter().filter(|(_, a)| *a != 0).collect_tree(), c: self.c.checked_mul(k)? })
     }
 
     fn plus(&self, o: &Lin) -> Option<Lin> {
@@ -122,7 +123,7 @@ impl Cond {
             return if l.c > 0 { Cond::True } else { Cond::False };
         }
         // g·M + c > 0 ⇔ M + ⌈c/g⌉ > 0
-        let of = l.of.iter().map(|(v, a)| (*v, a / g)).collect();
+        let of = l.of.iter().map(|(v, a)| (*v, a / g)).collect_tree();
         Cond::Pos(Lin { of, c: -((-l.c).div_euclid(g)) })
     }
 
@@ -131,17 +132,17 @@ impl Cond {
         if g == 0 || l.c % g != 0 {
             return if (g == 0 && l.c == 0) == yes { Cond::True } else { Cond::False };
         }
-        Cond::Zero(Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect(), c: l.c / g }, yes)
+        Cond::Zero(Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect_tree(), c: l.c / g }, yes)
     }
 
     fn div(d: i128, l: Lin, yes: bool) -> Cond {
         let truth = |t: bool| if t == yes { Cond::True } else { Cond::False };
-        let mut l = Lin { of: l.of.iter().map(|(v, a)| (*v, a.rem_euclid(d))).filter(|(_, a)| *a != 0).collect(), c: l.c.rem_euclid(d) };
+        let mut l = Lin { of: l.of.iter().map(|(v, a)| (*v, a.rem_euclid(d))).filter(|(_, a)| *a != 0).collect_tree(), c: l.c.rem_euclid(d) };
         let g = gcd(l.content(), d);
         if l.c % g != 0 {
             return truth(false);
         }
-        l = Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect(), c: l.c / g };
+        l = Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect_tree(), c: l.c / g };
         if d == g { truth(true) } else { Cond::Div(d / g, l, yes) }
     }
 
@@ -151,7 +152,7 @@ impl Cond {
             return if l.c > 0 || !strict && l.c == 0 { Cond::True } else { Cond::False };
         }
         let g = gcd(g, l.c);
-        Cond::Real(Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect(), c: l.c / g }, strict)
+        Cond::Real(Lin { of: l.of.iter().map(|(v, a)| (*v, a / g)).collect_tree(), c: l.c / g }, strict)
     }
 
     fn and(v: impl IntoIterator<Item = Cond>) -> Cond {
@@ -645,7 +646,7 @@ impl Reader<'_> {
                 let (l, d) = f((l.clone(), *d), (m.clone(), *e))?;
                 // 約分
                 let k = gcd(gcd(l.content(), l.c), d).max(1);
-                out.push((Cond::and([g.clone(), h.clone()]), Lin { of: l.of.iter().map(|(v, a)| (*v, a / k)).collect(), c: l.c / k }, d / k));
+                out.push((Cond::and([g.clone(), h.clone()]), Lin { of: l.of.iter().map(|(v, a)| (*v, a / k)).collect_tree(), c: l.c / k }, d / k));
             }
         }
         trimmed(out)
@@ -749,7 +750,7 @@ impl Reader<'_> {
                 let range = range.as_deref().unwrap_or(&real);
                 let k = self.names.len();
                 self.names.push(var.clone());
-                let mut own = Lin { of: [(k, 1)].into_iter().collect(), c: 0 };
+                let mut own = Lin { of: [(k, 1)].into_iter().collect_tree(), c: 0 };
                 let whole = self.whole(range);
                 if whole {
                     self.whole = true;
@@ -771,7 +772,7 @@ impl Reader<'_> {
                 let mut inside = vec![inside?];
                 if !whole {
                     // 0 ≤ u < 1
-                    let u = Lin { of: [(k + 1, 1)].into_iter().collect(), c: 0 };
+                    let u = Lin { of: [(k + 1, 1)].into_iter().collect_tree(), c: 0 };
                     for c in [Cond::real(u.clone(), false), Cond::real(u.times(-1)?.add(1)?, true)] {
                         inside.push(if exists { c } else { c.not()? });
                     }

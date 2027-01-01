@@ -7,6 +7,7 @@
 //!   （$e^{2\pi i/3}$ や根号のように、ほかの関係のある数を別の文字として扱うため）
 //! - 割り算 $\frac1P$ は、最後に $P$ を掛けて払う。$\sqrt P$ は $(\sqrt P)^2=P$ だけを使う
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::num::Rat;
@@ -82,7 +83,7 @@ fn add(a: &Poly, b: &Poly) -> Poly {
 }
 
 fn scale(a: &Poly, q: &Q) -> Poly {
-    a.iter().map(|(k, c)| (k.clone(), c.mul(q))).filter(|(_, c)| !c.zero()).collect()
+    a.iter().map(|(k, c)| (k.clone(), c.mul(q))).filter(|(_, c)| !c.zero()).collect_tree()
 }
 
 fn read(t: &str) -> Option<Rat> {
@@ -214,7 +215,7 @@ impl Work {
             let size = &q.0 * &q.0 + &q.1 * &q.1;
             let inv = Q(&q.0 / &size, -(&q.1 / &size));
             let e: Option<Vec<_>> = e.iter().map(|(m, a, b)| Some((m.clone(), (-read(a)?).to_string(), (-read(b)?).to_string()))).collect();
-            return Some(Poly::from([((e?, m.iter().map(|(n, k)| (n.clone(), -k)).collect()), inv)]));
+            return Some(Poly::from([((e?, m.iter().map(|(n, k)| (n.clone(), -k)).collect_tree()), inv)]));
         }
         if p.is_empty() {
             return None;

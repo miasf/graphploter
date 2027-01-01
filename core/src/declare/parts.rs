@@ -4,6 +4,7 @@
 //! $z\bar z-\lvert z\rvert^2$ の虚部が 0 になることなどは、値を計算せずに式の上でちょうど決まる。
 //! 分けられない関数 $f(z)$ は、`Re(f(…))`・`Im(f(…))` をそのまま 1 つの文字にする
 
+use fieldnum::trees::CollectTree as _;
 use crate::exact::num::{as_int, rat_of_literal, Rat};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
@@ -74,7 +75,7 @@ impl Poly {
         let mut out = Poly::default();
         for (a, p) in &self.0 {
             for (b, q) in &o.0 {
-                let mut key: BTreeMap<usize, u32> = a.iter().copied().collect();
+                let mut key: BTreeMap<usize, u32> = a.iter().copied().collect_tree();
                 b.iter().for_each(|(k, e)| *key.entry(*k).or_insert(0) += e);
                 out.put(key.into_iter().collect(), p * q);
             }

@@ -10,6 +10,7 @@
 //! - 2 つの文字の $Bxy+Dx+Ey+F=0$（$\frac1x+\frac1y=\frac18$ の分母を払ったものなど）: $(Bx+E)(By+D)=DE-BF\ne0$ は 0 でない整数の積
 //! - 1 つの文字のほかは、もう範囲の決まった等式 $x^2-14y^2=1$（$\lvert x\rvert\le15$）
 
+use fieldnum::trees::CollectTree as _;
 use crate::functions::Func;
 use crate::logic::Op;
 use crate::parser::{BinOp, Expr};
@@ -54,7 +55,7 @@ fn terms(e: &Expr, vars: &[String], value: &dyn Fn(&str) -> Option<f64>) -> Opti
             [Expr::Var(v)] => one(n + place(v)?),
             _ => None,
         },
-        Expr::Neg(a) => Some(terms(a, vars, value)?.into_iter().map(|(m, c)| (m, -c)).collect()),
+        Expr::Neg(a) => Some(terms(a, vars, value)?.into_iter().map(|(m, c)| (m, -c)).collect_tree()),
         Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
             let (mut a, b) = (terms(a, vars, value)?, terms(b, vars, value)?);
             for (m, c) in b {
@@ -126,7 +127,7 @@ fn fraction(e: &Expr, vars: &[String], value: &dyn Fn(&str) -> Option<f64>) -> O
         (out.len() <= 200 && out.values().all(|c| c.abs() < LARGE)).then_some(out)
     };
     match e {
-        Expr::Neg(a) => fraction(a, vars, value).map(|(p, q)| (p.into_iter().map(|(m, c)| (m, -c)).collect(), q)),
+        Expr::Neg(a) => fraction(a, vars, value).map(|(p, q)| (p.into_iter().map(|(m, c)| (m, -c)).collect_tree(), q)),
         Expr::Bin(op, a, b) => {
             let ((p, q), (r, s)) = (fraction(a, vars, value)?, fraction(b, vars, value)?);
             match op {

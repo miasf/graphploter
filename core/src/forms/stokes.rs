@@ -9,6 +9,7 @@
 //! - 等しいことを数値だけでは言わない。定理の仮定（係数が範囲のどの点でもなめらか・範囲が有界・中身が $d\omega$）を全部確かめられた等式は、定理から真
 //! - 縁の無い鎖 $\partial\partial M=0$ の等式（[`Book::chain_equation`]）も、ここ
 
+use fieldnum::trees::CollectTree as _;
 use super::algebra::{ordered, Coord, Form};
 use super::chains::{map_of, Arg, number, plainly, put, tidy, uses, Cell, Chain, CUT};
 use super::integral::bare;
@@ -740,7 +741,7 @@ impl Book<'_> {
         let text = bare(body);
         if let Some((name, at)) = text.split_once('(').and_then(|(f, rest)| Some((f, crate::views::split_args(rest.strip_suffix(')')?)?))) {
             let m = self.map(&crate::views::unwritten(name.trim()), 0).filter(|m| m.args.len() == at.len() && m.comps.len() == n)?;
-            let put = m.args.iter().cloned().zip(at.into_iter().map(|a| a.text)).collect();
+            let put = m.args.iter().cloned().zip(at.into_iter().map(|a| a.text)).collect_tree();
             return m.comps.iter().map(|c| self.substitute(c, &put).ok()).collect();
         }
         self.map(&crate::views::unwritten(text), 0).map(|m| m.comps).filter(|c| c.len() == n)

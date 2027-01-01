@@ -3,6 +3,7 @@
 //! 数は分数で正確に計算する。演算の値が台に入らなければ、その組を言って止める。表を作り終わらないとき（元が何百個もある）は時間で区切り、
 //! 続きは次の頼みで進める（`crate::timing`）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -400,7 +401,7 @@ impl<'a> Build<'a> {
         if b.a.elems.is_empty() && s.carrier.as_ref().is_some_and(|c| matches!(c.form, Form::Listed(_) | Form::Family) || matches!(c.form, Form::Set { .. }) && b.flavor != Flavor::Rule) {
             return Err(format!("{} の台が空なので、演算の表を作れません（元を 1 つ以上書いてください）", b.name()));
         }
-        b.at = b.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
+        b.at = b.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect_tree();
         Ok(b)
     }
 
@@ -809,7 +810,7 @@ impl<'a> Build<'a> {
             crate::timing::Resumed::Done(v) => {
                 crate::timing::save(&key, v.clone(), true);
                 self.a.elems = v.1;
-                self.at = self.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
+                self.at = self.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect_tree();
                 return Ok(Some(v.0));
             }
             crate::timing::Resumed::Paused(v) => {
@@ -822,7 +823,7 @@ impl<'a> Build<'a> {
         if let Some((table, elems)) = state {
             out = table;
             self.a.elems = elems;
-            self.at = self.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect();
+            self.at = self.a.elems.iter().enumerate().map(|(k, e)| (e.clone(), k as u32)).collect_tree();
         }
         let mut truth = Truth::new(self.params);
         for k in out.len()..base * base {

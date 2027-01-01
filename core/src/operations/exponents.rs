@@ -5,6 +5,7 @@
 //! - ならなければ（結合でないときも）、回数を 1〜3 にした文を 1 つずつ調べ、成り立たないものがあれば反例つきで偽
 //! - どちらでもなければ、決められないと言う
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -302,7 +303,7 @@ fn answer(law: &Law, params: &Params) -> Scene {
     let n = law.counts.len();
     let mut settled = true;
     for code in 0..3usize.pow(n as u32) {
-        let at: BTreeMap<String, u64> = law.counts.iter().enumerate().map(|(k, c)| (c.clone(), (code / 3usize.pow(k as u32) % 3 + 1) as u64)).collect();
+        let at: BTreeMap<String, u64> = law.counts.iter().enumerate().map(|(k, c)| (c.clone(), (code / 3usize.pow(k as u32) % 3 + 1) as u64)).collect_tree();
         let told = |more: &str| at.iter().map(|(n, v)| format!("{n} = {v}")).chain((!more.is_empty()).then(|| more.to_string())).collect::<Vec<_>>().join(", ");
         match asked(&format!("{quantified}{}={}", text(&law.left, &call, &at), text(&law.right, &call, &at)), params) {
             Outcome::Fails(why) => {

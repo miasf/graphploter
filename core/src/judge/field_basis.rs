@@ -9,6 +9,7 @@
 //!
 //! 直した文は、元の文とちょうど同じ真偽。1 つでも実数を動く文字の入った等式は、そのままにする
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -167,14 +168,14 @@ fn split(a: &Expr, b: &Expr, names: &[String], params: &Params) -> Option<Formul
 }
 
 fn constant(r: Rad) -> Poly {
-    if r.is_zero() { Poly::new() } else { [(Vec::new(), r)].into_iter().collect() }
+    if r.is_zero() { Poly::new() } else { [(Vec::new(), r)].into_iter().collect_tree() }
 }
 
 fn times(a: &Poly, b: &Poly) -> Option<Poly> {
     let mut out = Poly::new();
     for (m, c) in a {
         for (n, d) in b {
-            let mut k: BTreeMap<String, u32> = m.iter().cloned().collect();
+            let mut k: BTreeMap<String, u32> = m.iter().cloned().collect_tree();
             n.iter().for_each(|(v, e)| *k.entry(v.clone()).or_default() += e);
             if k.values().sum::<u32>() > DEGREE {
                 return None;
@@ -194,8 +195,8 @@ fn read(e: &Expr, names: &[String], params: &Params) -> Option<Poly> {
         return Some(constant(Rad::of_term(&t)?));
     }
     match e {
-        Expr::Var(v) => Some([(vec![(v.clone(), 1)], Rad::rational(Rat::ONE))].into_iter().collect()),
-        Expr::Neg(a) => Some(read(a, names, params)?.into_iter().map(|(m, c)| (m, c.scale(&-Rat::ONE))).collect()),
+        Expr::Var(v) => Some([(vec![(v.clone(), 1)], Rad::rational(Rat::ONE))].into_iter().collect_tree()),
+        Expr::Neg(a) => Some(read(a, names, params)?.into_iter().map(|(m, c)| (m, c.scale(&-Rat::ONE))).collect_tree()),
         Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
             let (mut p, q) = (read(a, names, params)?, read(b, names, params)?);
             let sign = if *op == BinOp::Add { Rat::ONE } else { -Rat::ONE };
@@ -209,7 +210,7 @@ fn read(e: &Expr, names: &[String], params: &Params) -> Option<Poly> {
         Expr::Bin(BinOp::Mul, a, b) => times(&read(a, names, params)?, &read(b, names, params)?),
         Expr::Bin(BinOp::Div, a, b) if !names.iter().any(|n| b.uses_var(n)) => {
             let d = Rad::of_term(&crate::exact::term_of(b, params)?)?.inverse()?;
-            Some(read(a, names, params)?.into_iter().map(|(m, c)| (m, c.mul(&d))).collect())
+            Some(read(a, names, params)?.into_iter().map(|(m, c)| (m, c.mul(&d))).collect_tree())
         }
         Expr::Bin(BinOp::Pow, a, k) => {
             let Expr::Num(k) = **k else { return None };

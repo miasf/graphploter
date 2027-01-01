@@ -455,7 +455,7 @@ fn aligned(a: &LineSet, b: &LineSet) -> (LineSet, LineSet, bool) {
     let ends = |s: &LineSet, left: bool| s.spans.iter().flat_map(|s| [s.lo, s.hi]).filter(|x| x.is_finite()).map(|x| (x, left)).collect::<Vec<_>>();
     let mut all = ends(a, true);
     all.extend(ends(b, false));
-    all.sort_by(|p, q| p.0.total_cmp(&q.0));
+    all.sort_by(fieldnum::sorts::by_first);
     // (初め, 終わり, 代わりの値, 左の端がある, 右の端がある, 丸めた値がある)
     let mut groups: Vec<(f64, f64, f64, [bool; 2], bool)> = Vec::new();
     for (x, left) in all {

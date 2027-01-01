@@ -13,6 +13,7 @@
 //! 番号を直に使わない漸化式 $a_{n+1}=\frac1{1-a_n}$ は、前の項だけで次が決まる。続いた $r$ 項（使う前の項の数）が $p$ 進んだ所と同じなら、
 //! その先もずっと $a_{n+p}=a_n$
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 
@@ -228,7 +229,7 @@ impl<'a> System<'a> {
 
     /// 定数係数の線形の漸化式の組なら、状態の数（前の項の数の和と、足される数列の階数の和）と、いちばん長い前の項の数
     pub(super) fn states(&self) -> Option<(usize, i64)> {
-        let mut depth: BTreeMap<&str, i64> = self.rules.keys().map(|k| (k.as_str(), 1)).collect();
+        let mut depth: BTreeMap<&str, i64> = self.rules.keys().map(|k| (k.as_str(), 1)).collect_tree();
         let mut forced = 0;
         for r in self.rules.values() {
             let mut parts = Vec::new();

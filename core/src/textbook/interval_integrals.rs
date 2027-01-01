@@ -3,6 +3,7 @@
 //! 区間の積分は、全部の端で区切った小さな区間ごとの、関数の積（$f$・$fg$・$xf$）の積分の 1 次式にする。関数の無い項 $x^n$ は値を計算する。
 //! 条件の行を掃き出して、問いの式が 0 になれば真、数だけが残れば偽。ほかの文字が残れば、ここでは答えない。[`super::any_integrals`] から呼ぶ
 
+use fieldnum::trees::CollectTree as _;
 use super::any_integrals::{expanded, holes, FUNCTIONS};
 use super::chance::poly::{self, Frac, Poly};
 use crate::exact::num::Rat;
@@ -95,13 +96,13 @@ fn linear(l: &Line, ends: &[Rat]) -> Option<Poly> {
                         let value = (power(&p.to) - power(&p.from)) / Rat::from(i64::from(n) + 1);
                         let mut rest = m.clone();
                         rest.remove("hat_x");
-                        sum = sum.add(&Poly([(rest, d.clone() * value)].into_iter().collect()).mul(&Poly::var(ONE))?);
+                        sum = sum.add(&Poly([(rest, d.clone() * value)].into_iter().collect_tree()).mul(&Poly::var(ONE))?);
                         continue;
                     }
                     let (low, high, sign) = if p.from <= p.to { (&p.from, &p.to, d.clone()) } else { (&p.to, &p.from, -d.clone()) };
                     for (j, _) in ends.iter().enumerate().filter(|(_, e)| *e >= low && *e < high) {
                         let cell = Poly::var(&format!("hat_cell{j}"));
-                        sum = sum.add(&Poly([(m.clone(), sign.clone())].into_iter().collect()).mul(&cell)?);
+                        sum = sum.add(&Poly([(m.clone(), sign.clone())].into_iter().collect_tree()).mul(&cell)?);
                     }
                 }
                 sum

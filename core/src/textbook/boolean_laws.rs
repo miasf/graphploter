@@ -3,6 +3,7 @@
 //! 大文字だけの等式は、複素数（上線は共役）の式とも読める。0 と 1 のどの組でも成り立ち、数の式としては成り立たないときに、ブール代数の等式と読む。
 //! どちらの読みでも成り立つか、どちらでも成り立たない行は、今までの道で。⊕ のある行は、ブール代数の等式だけ
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{Read, Sheet};
@@ -97,7 +98,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let value = |v: &[Expr], at: &BTreeMap<String, bool>| v.iter().try_fold(false, |s, e| Some(s ^ truth(e, at, &inner)?));
     let mut bad = None;
     for code in 0..1u32 << names.len() {
-        let at: BTreeMap<String, bool> = names.iter().enumerate().map(|(k, n)| (n.clone(), code >> k & 1 == 1)).collect();
+        let at: BTreeMap<String, bool> = names.iter().enumerate().map(|(k, n)| (n.clone(), code >> k & 1 == 1)).collect_tree();
         if value(&l, &at)? != value(&r, &at)? {
             bad = bad.or(Some(at));
         }

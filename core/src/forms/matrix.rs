@@ -9,6 +9,7 @@
 //!   数だけの行列の行は、今までの道のまま
 //! - $[A,B]=A\wedge B-(-1)^{pq}B\wedge A$（$p,q$ は次数）。1 次どうしなら $A\wedge B+B\wedge A$
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
@@ -724,7 +725,7 @@ impl<'b, 'a> Reader<'b, 'a> {
             return Err(format!("{} の引数は {} 個です", crate::expand::screen_name(name), args.len()).into());
         }
         let names: Vec<String> = args.iter().map(|a| crate::views::unwritten(a)).collect();
-        let put: BTreeMap<String, String> = names.iter().cloned().zip(given.iter().cloned()).filter(|(a, g)| crate::views::unwritten(g) != *a).collect();
+        let put: BTreeMap<String, String> = names.iter().cloned().zip(given.iter().cloned()).filter(|(a, g)| crate::views::unwritten(g) != *a).collect_tree();
         if put.is_empty() {
             return Ok(Some((v, end + 1)));
         }

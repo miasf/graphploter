@@ -5,6 +5,7 @@
 //!   （$xy$・$x^a$）は指数の等式（[`Power`]）で、どちらも全部の元について決まる。ほかの演算は、数を入れて反例を探すだけ（真とは言わない）
 //! - 使う行の $2\oplus3$・$2\odot(3\oplus4)$ は、決めた式に書き直す（[`Ops::rewrite`]）
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use fieldnum::elimination::{rank, Grid};
@@ -246,7 +247,7 @@ impl Judge<'_> {
             Expr::Bin(BinOp::Div, a, b) => mix(self.product(a)?, &self.product(b)?, &Poly::constant(Rat::int(-1))),
             Expr::Bin(BinOp::Pow, a, k) => {
                 let r = Reader::new(&self.world);
-                let env: Env = ["a", "b"].iter().map(|n| (n.to_string(), Letter { value: Value::num(Poly::var(self.index(n))), arg: None })).collect();
+                let env: Env = ["a", "b"].iter().map(|n| (n.to_string(), Letter { value: Value::num(Poly::var(self.index(n))), arg: None })).collect_tree();
                 let k = r.eval(k, &env).ok().filter(|v| v.shape == Form::Num)?.items[0].clone();
                 // 指数はスカラーだけの式
                 k.vars().iter().all(|v| *v == self.index("a") || *v == self.index("b")).then_some(())?;
@@ -361,7 +362,7 @@ impl Judge<'_> {
 
 /// 法則の答えと、次元（全部の法則が決まったときだけ）と基底の文
 pub(crate) fn examine(ops: &Ops, params: &Params) -> (Vec<Found>, Option<(usize, String)>) {
-    let clean: Params = params.iter().filter(|p| !["a", "b", "x", "y", "z"].contains(&p.0.as_str()) && !p.0.starts_with(['x', 'y', 'z'])).map(|(n, v)| (n.clone(), *v)).collect();
+    let clean: Params = params.iter().filter(|p| !["a", "b", "x", "y", "z"].contains(&p.0.as_str()) && !p.0.starts_with(['x', 'y', 'z'])).map(|(n, v)| (n.clone(), *v)).collect_tree();
     let j = Judge { ops, world: World::new(Vec::new(), &clean), params: &clean };
     let n = ops.size;
     let [x, y, z] = ['x', 'y', 'z'].map(|c| letters(c, n));

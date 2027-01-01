@@ -273,7 +273,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let mut cuts: Vec<Term> = list.iter().flat_map(|r| [&r.0.lo, &r.0.hi]).flatten().map(|e| e.0.clone()).collect();
     cuts.extend(numbers(cond, s)?);
     let mut at: Vec<(f64, Term)> = cuts.into_iter().filter_map(|t| Some((crate::exact::ball::eval(&t, 80).ok()?.to_f64().0, t))).collect();
-    at.sort_by(|a, b| a.0.total_cmp(&b.0));
+    at.sort_by(fieldnum::sorts::by_first);
     at.dedup_by(|a, b| (a.0 - b.0).abs() < 1e-12);
     // 境目と、その間
     let mut points: Vec<Term> = at.iter().map(|a| a.1.clone()).collect();

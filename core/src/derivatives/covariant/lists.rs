@@ -1,5 +1,6 @@
 //! 番号の決まっていない式の行 $\Gamma^k_{ij}$・$R_{ij}$・$\nabla_iV^j$: 0 でない成分を全部並べる。番号が 2 つなら、行列の形でも。
 
+use fieldnum::trees::CollectTree as _;
 use super::{is_op, label, slots_to, split, var, Eval, R};
 use crate::derivatives::{answer, show, Answer};
 use crate::exact::boolean::name_latex;
@@ -24,7 +25,7 @@ impl Eval<'_> {
         let mut found: Vec<(String, String, String)> = Vec::new();
         let mut cells: Vec<String> = Vec::new();
         for at in self.all(order.len()) {
-            *self.index.borrow_mut() = order.iter().cloned().zip(at.iter().copied()).collect();
+            *self.index.borrow_mut() = order.iter().cloned().zip(at.iter().copied()).collect_tree();
             let v = self.side(s, a, b)?;
             if !v.is_scalar() {
                 return Err("添字の式の項は、成分（数）にしてください".into());

@@ -228,7 +228,7 @@ pub fn find(h: &Term, x: &str, domain: &[Need], budget: &Budget) -> Result<(Vec<
             edges.push((approx(&p).ok_or_else(unknown)?, p));
         }
     }
-    edges.sort_by(|a, b| a.0.total_cmp(&b.0));
+    edges.sort_by(fieldnum::sorts::by_first);
     edges.dedup_by(|a, b| (a.0 - b.0).abs() <= 1e-12 * (1.0 + b.0.abs()));
     if edges.iter().any(|e| !e.0.is_finite() || e.0.abs() > 1e5) || edges.windows(2).any(|w| w[1].0 - w[0].0 < 1e-5) {
         return Err(unknown());

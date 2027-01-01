@@ -424,7 +424,7 @@ impl Shape<'_> {
             })
         };
         let mut out: Vec<_> = (0..ts.len()).filter(|&i| d[i].is_finite() && lowest(i)).map(|i| (d[i], ts[i].clone())).collect();
-        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out.sort_by(fieldnum::sorts::by_first);
         out
     }
 }
@@ -630,7 +630,7 @@ fn real_roots(c: &[f64], size: f64, noise: f64) -> Option<Vec<(f64, bool)>> {
             out.push((x, false));
         }
     }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.sort_by(fieldnum::sorts::by_first);
     Some(out)
 }
 

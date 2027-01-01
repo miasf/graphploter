@@ -5,6 +5,7 @@
 //! 3. 無限個なら、式を重なりの無い形に直して読みやすくする。実数の解だけを見るときは、$x^2+y^2=0$ のような和を $x=y=0$ に直し、
 //!    それでも無限個なら、でたらめな有理数 $c$ で $x=c$ と切った所に実数の解があることを確かめる（孤立した点は、そういう座標を持たない）
 
+use fieldnum::trees::CollectTree as _;
 use super::germ::Cx;
 use crate::exact::algebraic::QRad;
 use crate::exact::mpoly::MPoly;
@@ -47,7 +48,7 @@ fn terms(p: &MPoly) -> Option<Terms<3>> {
 fn basis(sys: &[MPoly]) -> Option<Vec<MPoly>> {
     let n = sys.first()?.n;
     let g = reduced_basis::<3>(sys.iter().filter(|p| !p.is_zero()).map(terms).collect::<Option<_>>()?, &Budget::new(EFFORT), f64::INFINITY, LONGEST)?;
-    Some(g.into_iter().map(|t| MPoly { n, t: t.into_iter().map(|(m, c)| (m[..n].iter().map(|v| u32::from(*v)).collect(), Rat::from(c))).collect() }).collect())
+    Some(g.into_iter().map(|t| MPoly { n, t: t.into_iter().map(|(m, c)| (m[..n].iter().map(|v| u32::from(*v)).collect(), Rat::from(c))).collect_tree() }).collect())
 }
 
 fn only_one(g: &[MPoly]) -> bool {
@@ -92,7 +93,7 @@ fn coefficients(p: &MPoly, v: usize) -> Vec<MPoly> {
 }
 
 fn raised(p: &MPoly, v: usize, k: u32) -> MPoly {
-    MPoly { n: p.n, t: p.t.iter().map(|(e, c)| { let mut e = e.clone(); e[v] += k; (e, c.clone()) }).collect() }
+    MPoly { n: p.n, t: p.t.iter().map(|(e, c)| { let mut e = e.clone(); e[v] += k; (e, c.clone()) }).collect_tree() }
 }
 
 /// 割り切れるときの商
@@ -180,7 +181,7 @@ fn simplified(p: &MPoly, real: bool) -> Option<Vec<MPoly>> {
     }
     // y(x² + y²) = 0 は y = 0（x² + y² = 0 なら y = 0）、x² + y² = 0 は x = 0 かつ y = 0
     let powers: Vec<u32> = (0..p.n).map(|k| p.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
-    let rest = MPoly { n: p.n, t: p.t.iter().map(|(e, c)| (e.iter().zip(&powers).map(|(a, b)| a - b).collect(), c.clone())).collect() };
+    let rest = MPoly { n: p.n, t: p.t.iter().map(|(e, c)| (e.iter().zip(&powers).map(|(a, b)| a - b).collect(), c.clone())).collect_tree() };
     let alike = rest.t.len() > 1 && rest.t.iter().all(|(e, c)| e.iter().all(|k| k % 2 == 0) && *c > Rat::ZERO);
     if alike && powers.iter().any(|k| *k > 0) {
         // どの項も 0 になるとき、くくり出した文字のどれかが 0 になるか（定数の項があれば、残りは 0 にならない）

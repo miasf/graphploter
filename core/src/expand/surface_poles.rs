@@ -453,7 +453,7 @@ impl Expander<'_> {
             let (Some(prog), Some(Ok(db))) = (open(b), slopes.map(<[Program; 3]>::try_from)) else { continue };
             // |b| の小さい点と、散らばった点から
             let mut order: Vec<(f64, usize)> = starts.iter().enumerate().map(|(k, u)| (at(&prog, *u).abs(), k)).filter(|v| v.0.is_finite()).collect();
-            order.sort_by(|a, b| a.0.total_cmp(&b.0));
+            order.sort_by(fieldnum::sorts::by_first);
             let tries = order.iter().take(6).chain(order.iter().step_by((order.len() / 18).max(1)));
             let mut zeros: Vec<P3> = Vec::new();
             for (_, k) in tries {

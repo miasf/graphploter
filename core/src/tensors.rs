@@ -21,6 +21,7 @@
 //! 範囲の書いてある $T_{ijk}=\dots$ は今までの族（`textbook/index_rows.rs`）のままで、範囲を別の行・右辺から補うだけにする。
 //! 番号の文字は、その行の中だけの名前に替えて読む（虚数単位 $i$・スライダー $k$ と紛れず、行の外に漏れない）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -797,7 +798,7 @@ impl Page<'_> {
             if short && flat && self.opens(&g.line) {
                 way = Way::Table;
             }
-            out.push(Rule { places, body, ranges: ranges.into_iter().map(|(v, n)| (own(&v), n)).collect() });
+            out.push(Rule { places, body, ranges: ranges.into_iter().map(|(v, n)| (own(&v), n)).collect_tree() });
         }
         Some((out, way))
     }

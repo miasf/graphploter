@@ -312,7 +312,7 @@ pub(crate) fn curve(
         .enumerate()
         .map(|(i, x)| (x, if i < undefined { 0 } else if i < undefined_or_corner { 1 } else { 2 }))
         .collect();
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+    candidates.sort_by(fieldnum::sorts::by_first);
     candidates.dedup_by(|a, b| (a.0 as f32) == (b.0 as f32) && {
         b.1 = b.1.min(a.1);
         true

@@ -83,7 +83,7 @@ pub(crate) fn exact_values(m: &EMat) -> Option<Vec<Term>> {
             out.push((number(&t)?.0, t));
         }
     }
-    out.sort_by(|a, b| b.0.total_cmp(&a.0));
+    out.sort_by(fieldnum::sorts::by_first_down);
     Some(out.into_iter().map(|p| p.1).collect())
 }
 

@@ -8,6 +8,7 @@
 //! 文字 1 つの環を行の終わりに書いた行（`… in D`）は、今までどおり [`crate::textbook::hypercomplex`] が読む。
 //! $u=1+\varepsilon$ と決めた名前も、同じ計算に入れる。$\varepsilon$ をスライダーや式で決めている一覧は、ここでは読まない
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -128,7 +129,7 @@ impl Calc<'_, '_> {
 
     /// ε の入った部分
     fn tail(&self, a: &Element) -> Element {
-        a.iter().filter(|(k, _)| k.iter().any(|n| *n > 0)).map(|(k, t)| (k.clone(), t.clone())).collect()
+        a.iter().filter(|(k, _)| k.iter().any(|n| *n > 0)).map(|(k, t)| (k.clone(), t.clone())).collect_tree()
     }
 
     fn plus(&self, a: Element, b: &Element) -> Element {
@@ -153,7 +154,7 @@ impl Calc<'_, '_> {
                 }
             }
         }
-        out.into_iter().map(|(k, v)| (k, tidy(add(v)))).filter(|(_, t)| !zero(t)).collect()
+        out.into_iter().map(|(k, v)| (k, tidy(add(v)))).filter(|(_, t)| !zero(t)).collect_tree()
     }
 
     /// 1 変数の関数 `g`（[`U`] の式）の値
@@ -229,9 +230,9 @@ impl Calc<'_, '_> {
                 (None, Some(k)) => Element::from([((0..self.rules.0.len()).map(|j| usize::from(j == k)).collect(), Term::one())]),
                 _ => return Err(format!("{v} が決まっていません")),
             },
-            Expr::Neg(a) => go(a)?.into_iter().map(|(k, t)| (k, neg(t))).collect(),
+            Expr::Neg(a) => go(a)?.into_iter().map(|(k, t)| (k, neg(t))).collect_tree(),
             Expr::Bin(BinOp::Add, a, b) => self.plus(go(a)?, &go(b)?),
-            Expr::Bin(BinOp::Sub, a, b) => self.plus(go(a)?, &go(b)?.into_iter().map(|(k, t)| (k, neg(t))).collect()),
+            Expr::Bin(BinOp::Sub, a, b) => self.plus(go(a)?, &go(b)?.into_iter().map(|(k, t)| (k, neg(t))).collect_tree()),
             Expr::Bin(BinOp::Mul, a, b) => self.times(&go(a)?, &go(b)?),
             Expr::Bin(BinOp::Div, a, b) => self.times(&go(a)?, &self.inverse(&go(b)?)?),
             Expr::Bin(BinOp::Pow, a, k) => self.power(a, &go(k)?, env, depth)?,

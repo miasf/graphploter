@@ -264,7 +264,7 @@ fn numbers(line: &str) -> Option<(String, Vec<String>)> {
 
 /// 数の並びの $\bar L$・$\max L$・$\min L$・$\rho(L,M)$
 fn lists(now: &mut [String], rows: &mut [String]) -> bool {
-    let lists: BTreeMap<String, Vec<String>> = now.iter().filter_map(|l| numbers(l)).collect();
+    let lists: BTreeMap<String, Vec<String>> = now.iter().filter_map(|l| numbers(l)).collect_tree();
     if lists.is_empty() {
         return false;
     }
@@ -502,7 +502,7 @@ fn tables(now: &mut Vec<String>, rows: &mut [String], params: &Params) -> bool {
                     v.push((c.0[k], &c.1[k]));
                 }
             }
-            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v.sort_by(fieldnum::sorts::by_first);
             format!("{}=[{}]", letters[k], v.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(","))
         }).collect();
         let law = format!("p_({})({})= @cases({};0), {}", g.join(","), letters.join(","), cases.join(";"), values.join(", "));

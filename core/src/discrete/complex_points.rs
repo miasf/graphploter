@@ -7,6 +7,7 @@
 //! 等式は、$z=a+ib$ と置いて文字のまま比べる。不等式は、三角不等式 $\lvert\sum B_k\rvert\le\sum\lvert B_k\rvert$ と $\lvert\operatorname{Re}B\rvert\le\lvert B\rvert$ に
 //! 当てはまれば「真」。どちらでも決まらなければ、値を入れて反例を探す
 
+use fieldnum::trees::CollectTree as _;
 use super::complex_letters::{complex_text, same, value};
 use super::shown;
 use crate::eval::Params;
@@ -245,7 +246,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     let (mut good, mut broken) = (0, None);
     for k in 0..24 {
         let at = all.at(k);
-        if !crate::textbook::letter_conditions::allows(&at.iter().cloned().chain(row.params.iter().map(|(n, v)| (n.clone(), *v))).collect()) {
+        if !crate::textbook::letter_conditions::allows(&at.iter().cloned().chain(row.params.iter().map(|(n, v)| (n.clone(), *v))).collect_tree()) {
             continue;
         }
         let (Some(a), Some(b)) = (all.value(l, &at), all.value(r, &at)) else { continue };

@@ -1,6 +1,7 @@
 //! 式の一覧から、性質の行（写像の値どうしの等式）を読む（文書 35 の DT3）: 定義されている名前・等式の左右・文字の役（ベクトル・数・行列）・
 //! 引数の 1 次結合だけの恒等式（線型かを示すのに使う）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -524,7 +525,7 @@ impl Formal<'_> {
     fn scale(&self, s: Side, k: &Poly) -> Option<Side> {
         Some(match s {
             Side::Number(p) => Side::Number(p.mul(k)?),
-            Side::Letters(a) => Side::Letters(a.into_iter().map(|(l, p)| Some((l, p.mul(k)?))).collect::<Option<Arg>>()?.into_iter().filter(|p| !p.1.is_zero()).collect()),
+            Side::Letters(a) => Side::Letters(a.into_iter().map(|(l, p)| Some((l, p.mul(k)?))).collect::<Option<Arg>>()?.into_iter().filter(|p| !p.1.is_zero()).collect_tree()),
             Side::Calls(v) => Side::Calls(v.into_iter().map(|t| Some(Term { times: t.times.mul(k)?, args: t.args })).collect::<Option<_>>()?),
         })
     }

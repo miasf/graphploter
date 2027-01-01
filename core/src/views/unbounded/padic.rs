@@ -7,6 +7,7 @@
 //! - `@padicin(2) …`（$\text{in }\mathbb Q_2$）: 等比級数を $p$ 進の距離で足した和。ふつうの行 $\sum2^n=-1$ は実数の級数のまま（偽）で、
 //!   $p$ 進なら成り立つことだけを注に書く
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::tree::{held, Path, Tree};
@@ -227,7 +228,7 @@ fn poly(e: &Expr, of: &dyn Fn(&str) -> Option<Rat>) -> Option<Poly> {
         let mut out = Poly::new();
         for (j, x) in a {
             for (k, y) in b {
-                let mut m: BTreeMap<String, u32> = j.iter().cloned().collect();
+                let mut m: BTreeMap<String, u32> = j.iter().cloned().collect_tree();
                 k.iter().for_each(|(v, n)| *m.entry(v.clone()).or_default() += n);
                 out = add(out, Poly::from([(m.into_iter().collect(), x * y)]));
             }
@@ -334,7 +335,7 @@ impl Prover<'_> {
                     return Some(Self::constant(Rat::ZERO));
                 }
                 if let (1, Some((m, c))) = (f.len(), f.iter().next()) {
-                    let factors = m.iter().map(|(v, n)| (Poly::from([(vec![(v.clone(), 1)], Rat::ONE)]), i64::from(*n))).collect();
+                    let factors = m.iter().map(|(v, n)| (Poly::from([(vec![(v.clone(), 1)], Rat::ONE)]), i64::from(*n))).collect_tree();
                     return Some(Product { c: self.size(c)?, factors });
                 }
                 let (c, f) = primitive(f);
@@ -438,7 +439,7 @@ impl Prover<'_> {
                         let mut out = Poly::new();
                         for (a, x) in &r {
                             for (b, y) in f {
-                                let mut m: BTreeMap<String, u32> = a.iter().cloned().collect();
+                                let mut m: BTreeMap<String, u32> = a.iter().cloned().collect_tree();
                                 b.iter().for_each(|(v, n)| *m.entry(v.clone()).or_default() += n);
                                 *out.entry(m.into_iter().collect()).or_insert(Rat::ZERO) += x * y;
                             }
@@ -563,7 +564,7 @@ fn primitive(f: Poly) -> (Rat, Poly) {
     if f.values().next().is_some_and(|q| *q < Rat::ZERO) {
         c = -c;
     }
-    let f = f.into_iter().map(|(k, q)| (k, q / &c)).collect();
+    let f = f.into_iter().map(|(k, q)| (k, q / &c)).collect_tree();
     (c, f)
 }
 

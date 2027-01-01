@@ -8,6 +8,7 @@
 //!
 //! 反例は小さい整数で探し、無ければ、0 以上の実数の文として今までの判定で示す
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::{Read, Sheet};
@@ -238,7 +239,7 @@ fn decided(given: &[String], goal: &str, free: &[&str], sheet: &Sheet) -> Option
     loop {
         let value = |n: &str| free.iter().position(|m| *m == n).map(|k| at[k] as f64);
         if truth(&f, &value)? == false {
-            return Some((false, free.iter().map(|n| n.to_string()).zip(at.iter().copied()).collect()));
+            return Some((false, free.iter().map(|n| n.to_string()).zip(at.iter().copied()).collect_tree()));
         }
         let Some(k) = (0..at.len()).find(|&k| at[k] < most) else { break };
         at[k] += 1;

@@ -16,6 +16,7 @@
 //!
 //! 条件を満たす値によって変わるときは、整数の小さい組で反例を探し、見つからなければ答えない
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -127,7 +128,7 @@ impl Field {
             return Sum::new();
         }
         match self.axes {
-            Some(d) => (1..=d).map(|k| (format!("#{k}"), var(&format!("{n}#{k}")))).collect(),
+            Some(d) => (1..=d).map(|k| (format!("#{k}"), var(&format!("{n}#{k}")))).collect_tree(),
             None => Sum::from([(n.to_string(), num(1))]),
         }
     }
@@ -1031,14 +1032,14 @@ fn example(field: &Field, setting: &Setting, goal: &Frac) -> Option<String> {
         all.sort_by_key(|n| if n.starts_with("#c") { 0 } else if n.starts_with("#g") { 1 } else { 2 });
         if let Some(n) = all.first() {
             // $an+b=0$ の n を、残りの式から消す（$-b/a$ を入れて、分母を払う）
-            let part = |with: bool| Poly(p.0.iter().filter(|(k, _)| k.contains_key(n) == with).map(|(k, x)| (k.iter().filter(|e| e.0 != n).map(|(a, b)| (a.clone(), *b)).collect(), x.clone())).collect());
+            let part = |with: bool| Poly(p.0.iter().filter(|(k, _)| k.contains_key(n) == with).map(|(k, x)| (k.iter().filter(|e| e.0 != n).map(|(a, b)| (a.clone(), *b)).collect_tree(), x.clone())).collect_tree());
             let (a, b) = (part(true), part(false).scale(&-Rat::ONE));
             let put = |q: &Poly| -> Option<Poly> {
                 let most = q.0.keys().map(|k| k.get(n).copied().unwrap_or(0)).max().unwrap_or(0);
                 let mut out = Poly::num(Rat::ZERO);
                 for (k, x) in &q.0 {
                     let e = k.get(n).copied().unwrap_or(0);
-                    let mut term = Poly(BTreeMap::from([(k.iter().filter(|e| e.0 != n).map(|(a, b)| (a.clone(), *b)).collect(), x.clone())]));
+                    let mut term = Poly(BTreeMap::from([(k.iter().filter(|e| e.0 != n).map(|(a, b)| (a.clone(), *b)).collect_tree(), x.clone())]));
                     for _ in 0..e {
                         term = term.mul(&b)?;
                     }
@@ -1171,7 +1172,7 @@ fn completed(known: &mut BTreeMap<String, f64>, roots: &[Root], solved: &[(Strin
                 continue;
             }
             let (with, rest): (Vec<_>, Vec<_>) = p.0.iter().partition(|(k, _)| k.contains_key(n));
-            let part = |v: Vec<(&BTreeMap<String, u32>, &Rat)>| Poly(v.into_iter().map(|(k, c)| (k.iter().filter(|x| x.0 != n).map(|(a, b)| (a.clone(), *b)).collect(), c.clone())).collect());
+            let part = |v: Vec<(&BTreeMap<String, u32>, &Rat)>| Poly(v.into_iter().map(|(k, c)| (k.iter().filter(|x| x.0 != n).map(|(a, b)| (a.clone(), *b)).collect_tree(), c.clone())).collect_tree());
             if let (Some(a), Some(b)) = (at_point(&part(with), known), at_point(&part(rest), known)) {
                 if a.abs() < 1e-9 {
                     return false;

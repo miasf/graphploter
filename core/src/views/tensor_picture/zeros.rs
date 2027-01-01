@@ -169,7 +169,7 @@ pub(crate) fn zeros(p: &MPoly, names: &[String]) -> Option<Zeros> {
         if rest.deg() >= 1 {
             found.extend(real_roots_f64(&rest, &Budget::new(WORK)).ok()?.into_iter().map(|s| (s, format!("{} ≈ {}{}", shown[1], format_number(s), shown[0]))));
         }
-        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found.sort_by(fieldnum::sorts::by_first);
         lines.extend(found.into_iter().map(|(s, text)| Line { dir: [1.0 / s.hypot(1.0), s / s.hypot(1.0)], text }));
     }
     if q.deg() < i64::from(d) {

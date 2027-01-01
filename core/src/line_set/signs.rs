@@ -951,7 +951,7 @@ impl<'a> Solver<'a> {
             }
         }
         // 決まらなかった所を、続いたかたまりにまとめる
-        left.sort_by(|a, b| a.0.total_cmp(&b.0));
+        left.sort_by(fieldnum::sorts::by_first);
         let mut groups: Vec<(f64, f64)> = Vec::new();
         for (l, r) in left {
             match groups.last_mut() {

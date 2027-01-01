@@ -3,6 +3,7 @@
 //! - $F$ の最高次の部分を $F_D$ とすると、$\lambda^D$ の係数は $F_D(v)$。$F_D(v)=0$ の向きでは次数が落ち、根が減る
 //! - 重根になる向きは、$\lambda$ の式の判別式が 0 になる $v=(1,m)$ と $(0,1)$（2 つの座標・3 次以下のとき）
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 
 use num_complex::Complex64 as C;
@@ -81,7 +82,7 @@ fn slopes(c: &[Cx]) -> Option<Vec<Slope>> {
 fn family(f: &Pc, p: &[Cx], v: [Pc; 2]) -> Vec<Pc> {
     // 文字: λ, m
     let l = Poly::<Cx>::var(2, 0);
-    let wide = |q: &Pc| Poly { n: 2, t: q.t.iter().map(|(e, c)| (vec![0, e[0]], c.clone())).collect() };
+    let wide = |q: &Pc| Poly { n: 2, t: q.t.iter().map(|(e, c)| (vec![0, e[0]], c.clone())).collect_tree() };
     let at: Vec<Pc> = (0..2).map(|k| Poly::constant(2, p[k].clone()).add(&l.mul(&wide(&v[k])))).collect();
     let g = f.composed(&at, 2);
     let mut out = vec![Poly::zero(1); f.degree() as usize + 1];
@@ -94,7 +95,7 @@ fn family(f: &Pc, p: &[Cx], v: [Pc; 2]) -> Vec<Pc> {
 /// 次数が落ちる向きと、重根になる向きの文
 fn told_ways(f: &Pc, p: Option<&[Cx]>) -> Vec<String> {
     let d = f.degree();
-    let top = Poly { n: 2, t: f.t.iter().filter(|(e, _)| e.iter().sum::<u32>() == d).map(|(e, c)| (e.clone(), c.clone())).collect() };
+    let top = Poly { n: 2, t: f.t.iter().filter(|(e, _)| e.iter().sum::<u32>() == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree() };
     let one = Poly::constant(1, Cx::one());
     let m = Poly::<Cx>::var(1, 0);
     let upright = [Cx::zero(), Cx::one()];
@@ -185,7 +186,7 @@ fn told(set: &str, params: &Params) -> Option<(Option<String>, Option<String>, V
     if !open.borrow().is_empty() || settled {
         let exact: Vec<(u32, Cx)> = g.t.iter().map(|(e, c)| Some((e[0], c.exact()?))).collect::<Option<_>>()?;
         let v = crate::views::written(l);
-        let whole = Poly { n: 1, t: exact.iter().filter(|x| !x.1.is_zero()).map(|(k, c)| (vec![*k], c.clone())).collect() };
+        let whole = Poly { n: 1, t: exact.iter().filter(|x| !x.1.is_zero()).map(|(k, c)| (vec![*k], c.clone())).collect_tree() };
         if whole.degree() > 0 {
             listed = numbers::all_roots(&line(&whole)).map(|r| format!("⦃{}⦄", r.iter().map(engine).collect::<Vec<_>>().join(",")));
         }

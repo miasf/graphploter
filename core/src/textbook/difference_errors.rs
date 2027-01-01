@@ -4,6 +4,7 @@
 //! 誤差の次数より低い項が全部消えれば真（$f$ は必要な回数だけ微分できるものとする）。残れば、その導関数が 0 でない関数が反例。
 //! $\sin$・$\cos$・$e^x$ の $\frac{\sin(x+h)-\sin(x-h)}{2h}=\cos x+O(h^2)$ も、値の文字の間の関係を入れて同じように比べる
 
+use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
 use super::open_letters::inlined;
@@ -231,7 +232,7 @@ impl Page<'_> {
                     let c = if c.letters().is_empty() { c.eval(&|_| None)? } else { return None };
                     let a = self.read(a)?;
                     let by = Rat::ONE / c;
-                    Series { at: a.at.iter().map(|(j, p)| (j - k, p.scale(&by))).collect(), upto: if a.upto == i32::MAX { i32::MAX } else { a.upto - k } }
+                    Series { at: a.at.iter().map(|(j, p)| (j - k, p.scale(&by))).collect_tree(), upto: if a.upto == i32::MAX { i32::MAX } else { a.upto - k } }
                 }
                 BinOp::Pow => {
                     let n = self.plain(b)?;

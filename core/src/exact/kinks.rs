@@ -124,7 +124,7 @@ pub fn derivative(f: &Term, x: &str, budget: &Budget) -> Option<Kinked> {
     if points.is_empty() || points.len() > MAX {
         return None;
     }
-    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    points.sort_by(fieldnum::sorts::by_first);
     let n = points.len();
     let mut smooth = Vec::new();
     for k in 0..=n {

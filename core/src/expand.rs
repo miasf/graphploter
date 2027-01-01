@@ -26,6 +26,7 @@
 //! 定義は、ほかの行（式の一覧）から [`Defs::parse`] で作り、[`install`] で入れておく（`lib.rs` が `plot` の間だけ入れる）。
 //! 計算エンジンの式の文法は `parser.rs` の先頭の説明。展開した後の式には、新しい節を残さない（残れば内部エラー）
 
+use fieldnum::trees::CollectTree as _;
 use crate::eval::Params;
 use crate::parser::{definition_head, parse_system_with, BinOp, Expr, Rel};
 use crate::functions::Func;
@@ -1022,7 +1023,7 @@ impl Defs {
             .into_iter()
             .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
             .map(|(name, _, set)| (name, set))
-            .collect();
+            .collect_tree();
         let mut out = Defs { map, seqs, starts, rels, iff, arrows, lists, solved, factors, broken: BTreeMap::new(), set_lines, repeated, views, numbered, digits: Rc::new(crate::judge::literal::lost_digits(src)), sliders: params.clone() };
         out.open_capital_terms(params);
         out.broken = cycles::find(&out.map, &out.lists);
@@ -1076,7 +1077,7 @@ impl Defs {
                 };
                 (name.clone(), d)
             })
-            .collect();
+            .collect_tree();
         let mut seqs = self.seqs.clone();
         for rule in seqs.values_mut().flat_map(|s| s.rules.iter_mut()) {
             rule.body = rule.body.rewrite(&read);
@@ -2683,30 +2684,80 @@ fn current() -> Rc<Defs> {
 /// 今の行の途中で、ほかの行を 1 つ読んで図形を作る（文書 25 の `views::figure`）。種類の文・注記・定義の行の印・媒介変数の範囲などの
 /// 「行に 1 つの記録」を取っておいて空にし、終わったら戻す。使った定義とスライダーの記録（[`used`]・[`used_params`]）は、そのまま足していく
 pub(crate) fn isolated<T>(f: impl FnOnce() -> T) -> T {
-    let (kind, def, notes, excluded) = (KIND.take(), DEF_LINE.take(), NOTES.take(), EXCLUDED.take());
-    let (ranges, approx, numeric, stage) = (PARAM_RANGES.take(), APPROX.take(), NUMERIC.take(), SERIES_STAGE.take());
-    let (directional, orient, contour, trim) = (DIRECTIONAL.take(), ORIENT.take(), CONTOUR.take(), TRIM.take());
-    let (init, states, start, section) = (ODE_INIT.take(), ODE_STATES.take(), ODE_START.take(), ODE_SECTION.take());
-    let solved = ODE_SOLVED.replace((String::new(), f64::NAN));
-    let out = crate::claim::doubt::aside(f);
-    KIND.set(kind);
-    DEF_LINE.set(def);
-    NOTES.set(notes);
-    EXCLUDED.set(excluded);
-    PARAM_RANGES.set(ranges);
-    APPROX.set(approx);
-    NUMERIC.set(numeric);
-    SERIES_STAGE.set(stage);
-    DIRECTIONAL.set(directional);
-    ORIENT.set(orient);
-    CONTOUR.set(contour);
-    TRIM.set(trim);
-    ODE_INIT.set(init);
-    ODE_STATES.set(states);
-    ODE_START.set(start);
-    ODE_SECTION.set(section);
-    ODE_SOLVED.set(solved);
+    let outer = Isolated::set_aside();
+    let out = f();
+    outer.put_back();
     out
+}
+
+/// [`isolated`] が取っておく記録。[`isolated`] は呼ぶ所ごと（2027-01-01 に 754 か所）に写しができるので、出し入れは 1 つの関数にする
+struct Isolated {
+    kind: Option<String>,
+    def: Option<(String, Option<String>)>,
+    notes: Vec<String>,
+    excluded: Vec<(Expr, crate::eval::Program)>,
+    ranges: Vec<(String, f64, f64)>,
+    approx: bool,
+    numeric: bool,
+    stage: bool,
+    directional: Option<crate::directional::DirReport>,
+    orient: Option<Vec<Oriented>>,
+    contour: Option<crate::contour::Report>,
+    trim: bool,
+    init: Vec<String>,
+    states: Vec<String>,
+    start: (String, bool),
+    section: Option<crate::section::SectionSrc>,
+    solved: (String, f64),
+    marks: Vec<crate::claim::doubt::Doubt>,
+}
+
+impl Isolated {
+    #[inline(never)]
+    fn set_aside() -> Isolated {
+        Isolated {
+            kind: KIND.take(),
+            def: DEF_LINE.take(),
+            notes: NOTES.take(),
+            excluded: EXCLUDED.take(),
+            ranges: PARAM_RANGES.take(),
+            approx: APPROX.take(),
+            numeric: NUMERIC.take(),
+            stage: SERIES_STAGE.take(),
+            directional: DIRECTIONAL.take(),
+            orient: ORIENT.take(),
+            contour: CONTOUR.take(),
+            trim: TRIM.take(),
+            init: ODE_INIT.take(),
+            states: ODE_STATES.take(),
+            start: ODE_START.take(),
+            section: ODE_SECTION.take(),
+            solved: ODE_SOLVED.replace((String::new(), f64::NAN)),
+            marks: crate::claim::doubt::set_aside(),
+        }
+    }
+
+    #[inline(never)]
+    fn put_back(self) {
+        crate::claim::doubt::put_back(self.marks);
+        KIND.set(self.kind);
+        DEF_LINE.set(self.def);
+        NOTES.set(self.notes);
+        EXCLUDED.set(self.excluded);
+        PARAM_RANGES.set(self.ranges);
+        APPROX.set(self.approx);
+        NUMERIC.set(self.numeric);
+        SERIES_STAGE.set(self.stage);
+        DIRECTIONAL.set(self.directional);
+        ORIENT.set(self.orient);
+        CONTOUR.set(self.contour);
+        TRIM.set(self.trim);
+        ODE_INIT.set(self.init);
+        ODE_STATES.set(self.states);
+        ODE_START.set(self.start);
+        ODE_SECTION.set(self.section);
+        ODE_SOLVED.set(self.solved);
+    }
 }
 
 /// `f` の間に使った定義とスライダーを、別に集める（外の記録にも足す。漸化式の段を覚えるとき。`views/recursion.rs`）
@@ -14486,7 +14537,7 @@ impl<'a> Expander<'a> {
     /// 範囲が 4 つを超えたら「ほか」
     fn bad_ranges(name: &str, xs: &[f64], flags: &[bool], bad: &dyn Fn(f64) -> bool) -> String {
         let mut pts: Vec<(f64, bool)> = xs.iter().copied().zip(flags.iter().copied()).filter(|p| p.0.is_finite()).collect();
-        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        pts.sort_by(fieldnum::sorts::by_first);
         let edge = |a: f64, b: f64| {
             // a の側が描かない点、b の側が描く点
             let (mut a, mut b) = (a, b);

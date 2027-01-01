@@ -96,9 +96,14 @@ pub(crate) fn collect<T>(f: impl FnOnce() -> T) -> (T, Vec<Doubt>) {
     (out, MARKS.replace(before))
 }
 
-/// `f` の間の印を、外に残さない（値を使わない試し）
-pub(crate) fn aside<T>(f: impl FnOnce() -> T) -> T {
-    collect(f).0
+/// 付いている印を取っておいて空にする（[`put_back`] で戻す）
+pub(crate) fn set_aside() -> Vec<Doubt> {
+    MARKS.take()
+}
+
+/// [`set_aside`] で取っておいた印に戻す
+pub(crate) fn put_back(marks: Vec<Doubt>) {
+    MARKS.set(marks);
 }
 
 /// 値の途中で飛ぶ・折れる関数（調べた範囲の先で値が変わりうる）

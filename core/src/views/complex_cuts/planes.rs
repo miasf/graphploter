@@ -8,6 +8,7 @@
 //!
 //! 空と言うのは、0 でない定数・定まった符号の 2 次式（平方の和）・連立の厳密な解から分かるときだけ
 
+use fieldnum::trees::CollectTree as _;
 use std::cell::RefCell;
 
 use num_complex::Complex64 as C;
@@ -239,7 +240,7 @@ fn settle(p: &Pw, out: &mut System) {
     let exact: Option<Vec<(Vec<u32>, Cx)>> = p.t.iter().map(|(e, c)| Some((e.clone(), ratio(c)?))).collect();
     match exact {
         Some(v) => {
-            let q = Poly { n: p.n, t: v.into_iter().filter(|x| !x.1.is_zero()).collect() };
+            let q = Poly { n: p.n, t: v.into_iter().filter(|x| !x.1.is_zero()).collect_tree() };
             if !out.exact.contains(&q) {
                 out.exact.push(q);
             }
@@ -722,7 +723,7 @@ fn line_met(p: &Plane, g: &[Pw]) -> Option<Met> {
     if list.iter().any(|f| f.t.values().any(|c| c.is_zero().is_none())) {
         return None;
     }
-    let kept: Vec<Poly<Wave>> = list.iter().map(|f| Poly { n: 1, t: f.t.iter().filter(|x| x.1.is_zero() == Some(false)).map(|(e, c)| (e.clone(), c.clone())).collect() }).collect();
+    let kept: Vec<Poly<Wave>> = list.iter().map(|f| Poly { n: 1, t: f.t.iter().filter(|x| x.1.is_zero() == Some(false)).map(|(e, c)| (e.clone(), c.clone())).collect_tree() }).collect();
     let degree = kept[0].degree();
     let exact: Option<Vec<Line<Cx>>> = kept.iter().map(|f| {
         let q = Poly { n: 1, t: f.t.iter().map(|(e, c)| Some((e.clone(), c.exact()?))).collect::<Option<_>>()? };
