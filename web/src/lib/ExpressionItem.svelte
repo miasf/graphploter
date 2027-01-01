@@ -948,15 +948,18 @@
   /** 下の行の条件に使われている行（ω³ = 1 など）の説明と、その代わりに出さない真偽（ほかの条件だけで調べた答え） */
   const PREMISE = '条件の行（下の行が、この条件のもとでの真偽を答えます）'
   const WAITING = /^(?:成り立たない（偽）。反例: [^·]*（条件 [^·]*）|(?:上の|条件の)[^·]*だけからは決まりません（[^·]*）|成り立たない（偽）(?:（上線[^）]*）)?(?= · |$))/
+  /** 片側が数だけの条件 $\vec a\cdot\vec b=1$ の、上の行だけを条件にした反例。a·b = 2 の点も入るので、終わりの「 · 32 ms」まで */
+  const WAITING_VALUE = /^(?:成り立たない（偽）。上の[^。]*条件にすると、反例があります|いつも成り立つ式ではありません（文字を決める条件の式と読みました）。成り立たない例): .*?(?= · \d+ ms|$)/
   /** a⃗·b⃗=0・AB=BA の行は、いつも成り立つ式ではないのが当たり前なので、反例は添えるだけにする */
   const asPremise = (text: string) => {
     if (!premise) return text
-    const waited = text.replace(WAITING, PREMISE)
+    const waited = (/=\s*-?[\d.]+\s*$/.test(item.latex) ? text.replace(WAITING_VALUE, PREMISE) : text).replace(WAITING, PREMISE)
     if (!assumed || waited !== text) return waited
     return text.replace(/^真か偽か、この方法では決められません/, PREMISE)
       .replace(/^[A-Z]・?[^（]{0,12} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での(反例: [^）]*)）。[^·]*/, `${PREMISE}。いつも成り立つ式ではありません（$1） `)
       .replace(/^成り立たない（偽）。(反例: [^·]*?)(?=\s*(?:·|$))/, `${PREMISE}。いつも成り立つ式ではありません（$1）`)
   }
+
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
