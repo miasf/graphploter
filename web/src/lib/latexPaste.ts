@@ -48,9 +48,13 @@ const LAYOUT = new RegExp([
   String.raw`\\(?:[a-zA-Z]+|[^a-zA-Z])`,
 ].join('|'), 'g')
 
+/** 貼り付けた行の頭の式の番号「(2) y=…」「2. y=…」（2y・2.y と読まない）。打っている LaTeX ソースの (2) は積かもしれないので、貼り付けのときだけ */
+const NUMBERED = /^(?:[（(]\d{1,2}[)）]|\d{1,2}[.．])\s+(?=(?:[A-Za-z]|\\[A-Za-z]+|\$)[\s\S]*(?:[=<>≤≥]|\\(?:le|ge|ne|in)))(?!\\(?:times|cdot|pm|mp|le|ge|ne|in|to)(?![A-Za-z]))/
+const unnumbered = (source: string) => source.trim().replace(NUMBERED, '')
+
 /** 2 つ以上の式を貼り付けた文なら、行ごとの式（1 つずつ [`normalizeExternalLatex`] を通したもの）。1 つの式なら null */
 export function pastedRows(source: string): string[] | null {
-  const rows = separateFormulas(source)?.map((r) => normalizeExternalLatex(r, 'plain')).filter((r) => r !== '')
+  const rows = separateFormulas(source)?.map((r) => normalizeExternalLatex(unnumbered(r), 'plain')).filter((r) => r !== '')
   return rows && rows.length > 1 ? rows : null
 }
 
@@ -64,8 +68,7 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
   // 行に分けられない欄に 2 つ以上の式: つなげて 1 つの式にせず、連立（align と同じ）にする
   const several = pastedRows(source)
   if (several) return `\\begin{gathered}${several.map((r) => r.replace(/^\\begin\{(aligned|gathered|cases)\}([\s\S]*)\\end\{\1\}$/, '$2')).join('\\\\')}\\end{gathered}`
-  // 行の頭の式の番号「(2) y=…」「2. y=…」（2y や 2.y と読まない）
-  let latex = plainLatex(source.trim().replace(/^(?:[（(]\d{1,2}[)）]|\d{1,2}[.．])\s+(?=(?:[A-Za-z]|\\[A-Za-z]+|\$)[\s\S]*(?:[=<>≤≥]|\\(?:le|ge|ne|in)))(?!\\(?:times|cdot|pm|mp|le|ge|ne|in|to)(?![A-Za-z]))/, ''))
+  let latex = plainLatex(source.trim())
   const wrapped = MATH_WRAPPERS.some(([open]) => latex.startsWith(open)) || /^\\begin\s*\{/.test(latex)
   if (clipboard || wrapped) {
     // 明示的な LaTeX では % はコメント。通常の式にはアプリで使える剰余 %% がある。
@@ -133,6 +136,6 @@ export function clipboardLatex(data: DataTransfer | null, plain: string | null):
   const latex = data?.getData('application/x-latex') || data?.getData('text/x-latex') || data?.getData('text/latex')
   if (!latex && data?.getData('application/json')) return null
   const source = latex || data?.getData('text/plain') || plain
-  if (!source || (!latex && !/[^\x00-\x7f]|\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{|%%/.test(source))) return null
-  return normalizeExternalLatex(source, latex ? 'latex' : 'plain') || null
+  if (!source || (!latex && !NUMBERED.test(source.trim()) && !/[^\x00-\x7f]|\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{|%%/.test(source))) return null
+  return normalizeExternalLatex(unnumbered(source), latex ? 'latex' : 'plain') || null
 }

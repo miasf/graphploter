@@ -3,7 +3,7 @@
 // @ts-ignore node の型を入れていない
 import { readFileSync, writeFileSync } from 'node:fs'
 import { latexToSetText, latexToText } from './latex.ts'
-import { normalizeExternalLatex, pastedRows } from './latexPaste.ts'
+import { clipboardLatex, normalizeExternalLatex, pastedRows } from './latexPaste.ts'
 import { bareRow, canonicalSpelling } from './latexSpelling.ts'
 import { WAYS } from './spellingWays.ts'
 
@@ -94,7 +94,6 @@ for (const [other, usual] of [
   ['17≡2 (mod 5)', raw`17\equiv2\pmod5`],
   [raw`\sum_{\begin{subarray}{l}1\le i\le3\\1\le j\le3\end{subarray}}ij`, raw`\sum_{\substack{1\le i\le3\\1\le j\le3}}ij`],
   [raw`y=x\qquad(2)`, 'y=x'],
-  ['(2) y=x^2', 'y=x^2'],
   [raw`E\bigl[X^2\bigr]-E\bigl[X\bigr]^2`, raw`E[X^2]-E[X]^2`],
   [raw`\mathcal L^{-1}\Bigl[\frac1{s+1}\Bigr](t)`, raw`\mathcal L^{-1}\left[\frac1{s+1}\right](t)`],
   [raw`2\bigl[x+1\bigr]`, raw`2(x+1)`],
@@ -145,6 +144,9 @@ for (const [source, rows] of [
   ['$a>0$ のとき $a+1>0$', null],
   ['y=x^2', null],
 ] as [string, string[] | null][]) check(`行に分ける ${JSON.stringify(source)}`, pastedRows(source), rows)
+check('貼り付けた式の番号', ['(2) y=x^2', '2. y=x^2', '(2)(x+1)=y'].map((s) => clipboardLatex(null, s)), ['y=x^2', 'y=x^2', null])
+check('打っている LaTeX ソースの (2) は積', pasted('(2) y=x^2'), '(2)y=x^(2)')
+check('番号の付いた行', pastedRows('(1) y=x\n(2) y=2x'), ['y=x', 'y=2x'])
 check('1 つの欄に入れるときは連立', pasted('y=x^2\ny=2x+1'), 'y=x^(2),y=2x+1')
 check('文章の混ざった行は案内', text('$a>0$ のとき $a+1>0$').startsWith('読めない: 式を 1 つずつ、別の行に貼り付けてください'), true)
 
