@@ -97,3 +97,32 @@
 # 極形式の r は正の数
 文r > 0	z=re^(i theta) ; abs(z)=r
 偽	z=re^(i theta) ; abs(z)=-r
+# 座標と同じ文字の条件 |z|=1 を見ないで、偽と言わない
+非（偽）	abs(z)=1 ; abs(w)=1 ; abs(zw)<=1
+非（偽）	abs(z)=1 ; abs(w)=1 ; abs(z+w)<=2
+偽	abs(p)=3 ; abs(q)=2 ; abs(pq)<=5
+真	abs(p)=3 ; abs(q)=2 ; abs(pq)<=6
+# 決めていない関数の Δf を 0 とみなさない
+非（真）	@lap f(x,y)=0
+非（真）	@lap f=0 ; @lap g=0 ; @lap (fg)<=0
+真	@lap f=0 ; @lap (2f)=0
+# 座標と同じ名前の関数 t(x,y) を、時刻の座標と読まない
+非（真）	t(x,y)=x^(2)+y^(2) ; @lap t=0
+真	t(x,y)=x^(2)+y^(2) ; @lap t=4
+# 積分の文字・定義の文字の名前を替えても、答えは同じ
+真	F(x,y)=(-y,x) ; c(w)=( cos w, sin w) ; @int(w,0,2 pi)(F(c(w))*c'(w)) =2 pi
+非（真）	F(x,y)=(-y,x) ; c(w)=( cos w, sin w) ; @int(w,0,2 pi)(F(c(w))*c'(w)) =0
+真	F(x,y)=(-y,x) ; c(u)=( cos u, sin u) ; @int(u,0,2 pi)(F(c(u))*c'(u)) =2 pi
+非（偽）	x(b)=e^(2b) ; y(b)=e^(-b) ; @diff( b) (x(b)y(b))=x(b)y(b)
+# 行で決めた k は、差分の番号ではない
+真	k= sqrt(x^(2)+y^(2)) ; @lap ln k=0
+偽	k= sqrt(x^(2)+y^(2)) ; @lap ln k=1
+真	m= sqrt(x^(2)+y^(2)) ; @lap ln m=0
+# n∈ℕ の n を 1 つの値だけで確かめて、真と言わない
+偽	n∈ℕ ; @sum(k,1,n) ((1)/(k(k+1)))=((1)/(n+1))
+真	n∈ℕ ; @sum(k,1,n) ((1)/(k(k+1)))=((n)/(n+1))
+# 反例は、上の行の条件・後ろに書いた条件を満たすものだけ
+非（偽）	zw=0 ; z=0∨w=0
+非（偽）	z^(2)=w^(2) ; z=w∨z=-w
+非（偽）	n∈ℕ ; n!<n^(n),n>=2
+真	n!<n^(n),n>=2

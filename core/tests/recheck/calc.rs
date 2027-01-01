@@ -633,7 +633,12 @@ impl<'a> World<'a> {
         }
         let mut r = self.rng(n);
         let v = match self.sheet.kinds.get(n) {
-            Some(d) => self.sample(d, &mut r, &mut vec![])?,
+            Some(d) => {
+                self.deeper()?;
+                let v = self.sample(d, &mut r, &mut vec![]);
+                self.depth.set(self.depth.get() - 1);
+                v?
+            }
             None => self.default(n, &mut r)?,
         };
         if matches!(v, V::N(C(_, i), _) if i == 0.0) && !self.whole_letter(n) {
@@ -687,8 +692,10 @@ impl<'a> World<'a> {
                 return r;
             }
             Some(Def::Fun(p, _)) if p.len() == 1 => {
-                let x = self.get(&p[0], env)?;
-                return self.call(n, 0, vec![x], env);
+                self.deeper()?;
+                let r = self.get(&p[0], env).and_then(|x| self.call(n, 0, vec![x], env));
+                self.depth.set(self.depth.get() - 1);
+                return r;
             }
             Some(_) => return cannot("関数・数列の名前だけの使い方"),
             None => {}
@@ -840,7 +847,7 @@ impl<'a> World<'a> {
     }
 
     pub fn value(&self, e: &Ex, env: &mut Env) -> R<V> {
-        if self.left.get() == 0 {
+        if self.left.get() == 0 || env.len() > 200 {
             return Err(Er::Heavy);
         }
         self.left.set(self.left.get() - 1);
@@ -1739,10 +1746,14 @@ impl<'a> World<'a> {
 
     // ---- 集合 ----
     pub fn is_set(&self, e: &Ex, env: &Env) -> bool {
+        self.set_like(e, env, 0)
+    }
+    fn set_like(&self, e: &Ex, env: &Env, depth: usize) -> bool {
         match e {
             Ex::Interval(..) | Ex::Set(_) | Ex::Such(..) | Ex::Base(_) | Ex::Cup(..) | Ex::Cap(..) | Ex::Minus(..) | Ex::Mats(..) => true,
-            Ex::Cross(a, _) | Ex::Pow(a, _) => self.is_set(a, env),
-            Ex::Var(n) => !env.iter().any(|(m, _)| m == n) && matches!(self.sheet.defs.get(n), Some(Def::Val(d)) if self.is_set(d, env)),
+            Ex::Cross(a, _) | Ex::Pow(a, _) => self.set_like(a, env, depth),
+            // x=y, y=x のように、互いに決める行では止まる
+            Ex::Var(n) => depth < 20 && !env.iter().any(|(m, _)| m == n) && matches!(self.sheet.defs.get(n), Some(Def::Val(d)) if self.set_like(d, env, depth + 1)),
             _ => false,
         }
     }

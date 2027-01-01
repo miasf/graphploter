@@ -29,6 +29,8 @@ struct Given {
     above: Vec<String>,
     /// この行と、この行の使う名前を決めた上の行
     used: Vec<String>,
+    /// この行の文字を選んだ上の行 $n\in\mathbb N$
+    chosen: Vec<String>,
     read: String,
 }
 
@@ -39,9 +41,11 @@ thread_local! {
 /// 一覧を入れた後に、上の行を覚える（[`crate::generic::install`]）
 pub(crate) fn remember(src: &str, row: Option<&String>, read: Option<&String>) {
     let given = row.zip(read).and_then(|(row, read)| {
-        let above: Vec<String> = src.lines().map(str::trim).take_while(|l| *l != row.trim()).filter(|l| condition(l)).map(String::from).collect();
+        let above: Vec<String> = src.lines().map(str::trim).take_while(|l| *l != row.trim()).filter(|l| condition(l) || apart(l)).map(String::from).collect();
         let used = reached(src, row);
-        (!above.is_empty() || used.iter().any(|l| l.contains(['f', 'g', 'h', 'F', 'G']))).then(|| Given { above, used, read: read.clone() })
+        let own = Scan::new(row).map(|s| s.names()).unwrap_or_default();
+        let chosen: Vec<String> = src.lines().map(str::trim).take_while(|l| *l != row.trim()).filter(|l| l.split_once('∈').is_some_and(|(n, set)| own.iter().any(|o| o == n.trim()) && !set.contains(['∈', ';', '⇒']))).map(String::from).collect();
+        (!above.is_empty() || !chosen.is_empty() || used.iter().any(|l| l.contains(['f', 'g', 'h', 'F', 'G']))).then(|| Given { above, used, chosen, read: read.clone() })
     });
     GIVEN.with(|g| *g.borrow_mut() = given);
 }
@@ -70,7 +74,7 @@ fn head(l: &str) -> Option<String> {
 }
 
 /// 決めていない関数 $f,g,h,F,G$ の呼び出し $f(x)$・$F(x+y)$（かっこの中に文字がある）。$f(a+b)=fa+fb$ のように、呼び出しでない $f$ もあれば数
-fn unknown(l: &str, params: &Params) -> Option<String> {
+fn unknown(l: &str, truth: bool, params: &Params) -> Option<String> {
     if l.contains(['∪', '∩', '⊂', '⊆', '∖', '∅', '⦃']) {
         return None;
     }
@@ -79,9 +83,10 @@ fn unknown(l: &str, params: &Params) -> Option<String> {
     (0..s.len_tokens()).find_map(|k| match s.tok(k) {
         Some(Tok::Var(n)) if matches!(n.as_str(), "f" | "g" | "h" | "F" | "G") && s.tok(k + 1) == Some(&Tok::LParen) && !params.contains_key(n) && !crate::expand::is_defined(n) && s.uses(n).all(called) => {
             let end = s.close(k + 1)?;
-            let inside = (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(_)))) && !(k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Comma)));
-            inside.then(|| n.clone())
+            (k + 2..end).any(|j| matches!(s.tok(j), Some(Tok::Var(_)))).then(|| n.clone())
         }
+        // Δ(fg)・∇f の f は、引数を書かなくても関数（h は、極限のベクトルのことがある）
+        Some(Tok::Var(n)) if truth && matches!(n.as_str(), "f" | "g") && ["@grad", "@div", "@rot", "@lap"].iter().any(|w| l.contains(w)) && !params.contains_key(n) && !crate::expand::is_defined(n) => Some(n.clone()),
         _ => None,
     })
 }
@@ -106,6 +111,12 @@ fn told(read: &str) -> bool {
 /// 数の大小・等式だけの行か
 fn condition(l: &str) -> bool {
     l.contains(['=', '<', '>', '≤', '≥']) && !l.contains(['@', '⦃', '⟦', '[', ';', '⇒', '⇔', '∨', '¬', '∣', '…', '\'', '⊂', '⊆', '∈', '≠', '∼', '∀'])
+}
+
+/// 数の条件 $s-t\in\mathbb Z$・$j\ne k$ の行か
+fn apart(l: &str) -> bool {
+    let whole = l.split_once('∈').is_some_and(|(_, set)| matches!(set.trim(), "ℤ" | "ℕ"));
+    (whole || l.matches('≠').count() == 1) && !l.replacen(['∈', '≠'], "", 1).contains(['=', '<', '>', '≤', '≥', '@', '⦃', '⟦', '[', ';', ',', '⇒', '⇔', '∨', '∧', '¬', '∣', '…', '\'', '⊂', '⊆', '∈', '≠', '∼', '∀'])
 }
 
 /// これから読む行の控え（読む間に、ほかの行の読み込みで消えるので、先に取っておく）
@@ -151,6 +162,18 @@ fn values(kind: &str) -> Option<Vec<(String, f64)>> {
 
 /// 条件の行が、値 `at` で破れているか（値の無い文字があれば見ない）。値は画面に出す桁に丸めてあるので、その幅は見逃す
 fn broken(row: &str, at: &Params) -> bool {
+    if apart(row) {
+        let value = |t: &str| -> Option<f64> {
+            let e = crate::parser::parse_with(t, &crate::expand::names()).ok()?;
+            let mut names = Vec::new();
+            e.collect_vars(&mut names);
+            names.iter().all(|n| at.contains_key(n)).then(|| crate::discrete::letters::number(&e, at).map(|v| v.0))?
+        };
+        return match row.split_once('≠') {
+            Some((l, r)) => value(l).zip(value(r)).is_some_and(|(l, r)| l == r),
+            None => row.split_once('∈').and_then(|p| value(p.0)).is_some_and(|v| (v - v.round()).abs() > 1e-2),
+        };
+    }
     let Ok(chains) = crate::parser::parse_system_with(row, &crate::expand::names()) else { return false };
     chains.iter().any(|c| {
         let mut names = Vec::new();
@@ -158,8 +181,8 @@ fn broken(row: &str, at: &Params) -> bool {
         if names.is_empty() || !names.iter().all(|n| at.contains_key(n)) {
             return false;
         }
-        // $y=x^2$・$x+2y=2$ は、条件でなく図の行
-        if c.rels.contains(&Rel::Eq) && names.iter().any(|n| matches!(n.as_str(), "x" | "y" | "z")) {
+        // $y=x^2$・$x+2y=2$ は、条件でなく図の行（$|z|=1$ は条件）
+        if c.rels.contains(&Rel::Eq) && !row.contains("abs(") && names.iter().any(|n| matches!(n.as_str(), "x" | "y")) {
             return false;
         }
         let Some(v) = c.exprs.iter().map(|e| crate::discrete::letters::number(e, at).map(|v| v.0)).collect::<Option<Vec<_>>>() else { return false };
@@ -172,6 +195,16 @@ fn broken(row: &str, at: &Params) -> bool {
             }
         })
     })
+}
+
+/// 後ろに書いた条件 $n!<n^n,\ n\ge2$ の $n\ge2$（文字 1 つと数の大小）
+fn tail(row: &str) -> Vec<String> {
+    let parts = crate::views::set_of_sets::split(row, |c| c == ',');
+    if parts.len() < 2 || !condition(parts[0]) {
+        return Vec::new();
+    }
+    let bound = |p: &str| condition(p) && ["<=", ">=", "<", ">", "≤", "≥"].iter().find_map(|w| p.split_once(w)).is_some_and(|(l, r)| Scan::new(l).is_some_and(|s| s.len_tokens() == 1 && s.names().len() == 1) && r.trim().parse::<f64>().is_ok());
+    parts[1..].iter().filter(|p| bound(p)).map(|p| p.trim().to_string()).collect()
 }
 
 /// 結論が $\le$・$\ge$ の文で、反例の点でも左右が等しく、崩れていないか（途中で切った無限和は、等しい 2 つの値の小さい方になる）
@@ -222,6 +255,22 @@ pub(crate) fn within(rows: &[String], point: Vec<(String, Term)>, gap: f64, term
     (point, gap)
 }
 
+/// $n\in\mathbb N$ の n を、選んだ 1 つの値で確かめた「真」が、ほかの値では偽なら、その答え（$\sum_{k=1}^n\frac1{k(k+1)}=\frac1{n+1}$ は $n=1$ だけ）
+fn elsewhere(given: &Given, params: &Params) -> Option<String> {
+    let row = given.used[0].as_str();
+    if given.chosen.is_empty() || crate::views::set_of_sets::split(row, |c| matches!(c, ';' | ',')).len() > 1 {
+        return None;
+    }
+    let own = Scan::new(row)?.names();
+    let rows: Vec<String> = given.above.iter().filter(|l| Scan::new(l).is_some_and(|s| s.names().iter().any(|n| own.contains(n)))).filter(|l| !given.chosen.contains(l)).map(|l| format!("({l})")).collect();
+    let heads: String = given.chosen.iter().map(|l| format!("@forall({l}) ")).collect();
+    let text = if rows.is_empty() { format!("{heads}({row})") } else { format!("{heads}({}⇒({row}))", rows.join("∧")) };
+    crate::expand::isolated(|| {
+        let plot = crate::equation::compile_with(&text, params, &crate::equation::Space::standard()).ok()?;
+        Some(crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())).filter(|k| k.starts_with("成り立たない（偽）。反例: "))
+    })
+}
+
 /// 反例の値が上の行の条件を破っていれば、「偽」を「決められません」に替える
 pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params) -> Result<Plot, String> {
     let (Some(given), Ok(plot)) = (kept.0, &read) else { return read };
@@ -233,10 +282,19 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params) -
     // 「F は決めていないので、どの値でもと読みました」の注も見る
     let read_as = |f: &str| as_number(&kind, f) || crate::expand::noted(&|n| n.contains("どの値でもと読みました") && n.split([' ', '・']).any(|w| w == f));
     let sure = ["成り立つ（真）", "成り立たない（偽）"].iter().any(|w| kind.starts_with(w));
-    if let Some(f) = (sure && !told(&given.read)).then(|| given.used.iter().find_map(|l| unknown(l, params))).flatten().filter(|f| read_as(f)) {
+    if let Some(f) = (sure && !told(&given.read)).then(|| given.used.iter().find_map(|l| unknown(l, kind.starts_with("成り立つ"), params))).flatten().filter(|f| read_as(f)) {
         crate::expand::clear_notes();
         crate::expand::set_kind(format!("真か偽か、この方法では決められません（{f} は、決めていない関数です）"));
         return Ok(Plot::Multi(Vec::new()));
+    }
+    if kind.starts_with("成り立つ（真）") && crate::expand::noted(&|n| n.contains("選んだ元の今の値で調べました")) {
+        if let Some(other) = elsewhere(&given, params) {
+            crate::expand::clear_notes();
+            crate::expand::set_kind(other);
+            crate::expand::add_note("∀ が省かれていると読みました");
+            return Ok(Plot::Multi(Vec::new()));
+        }
+        return read;
     }
     if !["成り立たない（偽）", "一般には成り立たない（偽）", "いつでも成り立つ式ではありません（偽）"].iter().any(|w| kind.starts_with(w)) || !kind.contains("反例") {
         return read;
@@ -246,7 +304,7 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params) -
     case.retain(|(n, _)| given.used.iter().any(|l| Scan::new(l).is_some_and(|s| s.names().contains(n))) && !given.used[0].starts_with('{'));
     let mut at = params.clone();
     at.extend(case.iter().map(|(n, v)| (n.clone(), Complex64::new(*v, 0.0))));
-    if !crate::expand::isolated(|| given.above.iter().any(|l| broken(l, &at)) || stands(&given.used[0], &at)) {
+    if !crate::expand::isolated(|| given.above.iter().any(|l| broken(l, &at)) || tail(&given.used[0]).iter().any(|l| broken(l, &at)) || stands(&given.used[0], &at)) {
         return read;
     }
     crate::expand::clear_notes();
@@ -266,8 +324,8 @@ mod tests {
         assert!(!as_number("成り立つ（真）。どの関数 f でも、右辺を x で微分すると、被積分関数と同じ", "f"));
         assert!(!as_number("成り立たない（偽） ‖ 反例: 始域と終域が {1, 2}、f(1) = 1", "f"));
         let p = Params::new();
-        assert_eq!(unknown("f(-x)<=f(x)", &p).as_deref(), Some("f"));
-        assert_eq!((unknown("f(a+b)=fa+fb", &p), unknown("f(A)⊂B", &p), unknown("f(2)=3", &p)), (None, None, None));
+        assert_eq!(unknown("f(-x)<=f(x)", false, &p).as_deref(), Some("f"));
+        assert_eq!((unknown("f(a+b)=fa+fb", true, &p), unknown("f(A)⊂B", true, &p), unknown("f(2)=3", true, &p)), (None, None, None));
     }
 
     #[test]
@@ -283,6 +341,8 @@ mod tests {
     fn a_case_outside_the_condition() {
         let at = |v: f64| Params::from([("n".to_string(), Complex64::new(v, 0.0))]);
         assert!(broken("n>=2", &at(1.0)) && !broken("n>=2", &at(2.0)) && broken("n>2", &at(2.0)));
+        assert!(broken("n/2∈ℤ", &at(1.0)) && !broken("n/2∈ℤ", &at(4.0)) && broken("n≠1", &at(1.0)) && !broken("n≠1", &at(2.0)));
+        assert_eq!((tail("n!<n^(n),n>=2"), tail("a<b,c<d")), (vec!["n>=2".to_string()], Vec::new()));
         assert!(broken("n^(2)=4", &at(3.0)) && !broken("n^(2)=4", &at(-2.0)) && !broken("n+k=4", &at(3.0)));
     }
 }

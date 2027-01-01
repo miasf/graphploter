@@ -81,7 +81,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     };
     let whole = if given.is_empty() { format!("{heads}({t})") } else { format!("{heads}({}⇒({t}))", given.iter().map(|g| format!("({g})")).collect::<Vec<_>>().join("∧")) };
     let (truth, kind) = judged(&whole)?;
-    if !truth && unread {
+    // $|z|=1$・$z\bar z=1$ は、座標の文字の入った条件なので上の `rows` に入らない。見ないで偽と言わない
+    let sized = sheet.lines[..end].iter().map(|l| l.trim()).any(|l| l != t && l.contains('=') && ["abs(", "conj("].iter().any(|w| l.contains(w)) && Scan::new(l).is_some_and(|s| s.names().iter().any(|n| coordinate(n) && all.contains(n))));
+    if !truth && (unread || sized) {
         return None;
     }
     // 満たす値の無い条件からは、何でも出てしまう

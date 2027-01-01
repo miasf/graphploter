@@ -595,7 +595,7 @@ fn unwrap(sheet: &Sheet, given: &[Ex], claim: &Ex) -> (Sheet, Vec<Ex>, Ex) {
     let (mut sheet, mut given, mut claim) = (sheet.clone(), given.to_vec(), claim.clone());
     loop {
         match claim {
-            Ex::Quant(read::Quant::All, n, d, b) if !sheet.defs.contains_key(&n) && !sheet.kinds.contains_key(&n) && !given.iter().any(|g| g.mentions(&n)) && !sheet.defs.values().any(|x| matches!(x, Def::Val(e) | Def::Fun(_, e) | Def::Seq(_, _, e) if e.mentions(&n))) => {
+            Ex::Quant(read::Quant::All, n, d, b) if !d.as_ref().is_some_and(|d| d.mentions(&n)) && !sheet.defs.contains_key(&n) && !sheet.kinds.contains_key(&n) && !given.iter().any(|g| g.mentions(&n)) && !sheet.defs.values().any(|x| matches!(x, Def::Val(e) | Def::Fun(_, e) | Def::Seq(_, _, e) if e.mentions(&n))) => {
                 if let Some(d) = d {
                     sheet.kinds.insert(n, *d);
                 }

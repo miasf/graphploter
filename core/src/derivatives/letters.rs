@@ -227,6 +227,10 @@ pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let Some(s) = Scan::new(line) else { return Ok(None) };
+    // $x(b)=e^{2b}$ の下の $x(b)y(b)$ は、座標 x と b の積ではない
+    if s.names().iter().any(|n| matches!(n.as_str(), "x" | "y" | "z") && super::function(sheet, n).is_some_and(|f| f.0 != ["t"]) && s.uses(n).any(|k| s.tok(s.after_primes(k)) == Some(&Tok::LParen))) {
+        return Ok(None);
+    }
     let known = s.names().iter().any(|n| super::function(sheet, n).is_some());
     // 場合分けのある関数の、極限の極限（外の極限の文字は、内の極限では 0 でない一般の値）
     let nested = line.matches("@lim(").count() > 1 && s.names().iter().any(|n| super::function(sheet, n).is_some_and(|f| f.1.contains("@cases")));
