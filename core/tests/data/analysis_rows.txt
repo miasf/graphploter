@@ -1,0 +1,460 @@
+f(x)=px+q ; @int(x,a,b)(f(x)) =((b-a)/(2))(f(a)+f(b))
+f(x)=x^(2) ; @int(x,a,b)(f(x)) =((b-a)/(2))(f(a)+f(b))
+f(x)=px^(3)+qx^(2)+rx+s ; @int(x,a,b)(f(x)) =((b-a)/(6))(f(a)+4f(((a+b)/(2)))+f(b))
+f(x)=x^(4) ; @int(x,a,b)(f(x)) =((b-a)/(6))(f(a)+4f(((a+b)/(2)))+f(b))
+@int(x,a,b)(x^(3)) =((b-a)/(6))(a^(3)+4(((a+b)/(2)))^(3)+b^(3))
+f(x)=px^(3)+qx^(2)+rx+s ; @int(x,-1,1)(f(x)) =f(-((1)/(sqrt(3))))+f(((1)/(sqrt(3))))
+f(x)=x^(4) ; @int(x,-1,1)(f(x)) =f(-((1)/(sqrt(3))))+f(((1)/(sqrt(3))))
+f(x)=x^(5)+x^(4) ; @int(x,-1,1)(f(x)) =((5)/(9))f(- sqrt(((3)/(5))))+((8)/(9))f(0)+((5)/(9))f( sqrt(((3)/(5))))
+@int(x,a,b)(f(x)) =((b-a)/(2))(f(a)+f(b))
+f(x)=x^(2) ; @int(x,a,b)(f(x)) -((b-a)/(2))(f(a)+f(b))=-(((b-a)^(3))/(12))f''(a)
+f(x)=x^(2) ; @int(x,a,b)(f(x)) -((b-a)/(2))(f(a)+f(b))=(((b-a)^(3))/(12))f''(a)
+x_(n+1)=x_(n)-((x_(n)^(2)-2)/(2x_(n))) ; $x0=1 ; @lim(n,∞) x_(n)= sqrt(2)
+x_(n+1)=x_(n)-((x_(n)^(2)-2)/(2x_(n))) ; $x0=1 ; @lim(n,∞) x_(n)=((7)/(5))
+x_(n+1)=((1)/(2))(x_(n)+((a)/(x_(n)))) ; x_(n+1)- sqrt(a)=(((x_(n)- sqrt(a))^(2))/(2x_(n)))
+x_(n+1)=((1)/(2))(x_(n)+((a)/(x_(n)))) ; x_(n+1)- sqrt(a)=((x_(n)- sqrt(a))/(2x_(n)))
+f(x)=x^(2)-a ; x-((f(x))/(f'(x)))=((1)/(2))(x+((a)/(x)))
+f(x)=x^(2)-a ; x-((f(x))/(f'(x)))=((1)/(2))(x-((a)/(x)))
+@unique(x) cos x=x
+n>= @logbase(2) ((b-a)/({varepsilon}))⇒((b-a)/(2^(n)))<= {varepsilon}
+@forall(a) @forall(b) @forall({varepsilon}) a<b∧ {varepsilon} >0∧n>= @logbase(2) ((b-a)/({varepsilon}))⇒((b-a)/(2^(n)))<= {varepsilon}
+g(x)=x-((f(x))/(f'(x))) ; g'(x)=((f(x)f''(x))/((f'(x))^(2)))
+g(x)=x-((f(x))/(f'(x))) ; g'(x)=((f(x)f''(x))/(f'(x)))
+L(x)=y_0(((x-x_1)(x-x_2))/((x_0-x_1)(x_0-x_2)))+y_1(((x-x_0)(x-x_2))/((x_1-x_0)(x_1-x_2)))+y_2(((x-x_0)(x-x_1))/((x_2-x_0)(x_2-x_1))) ; L(x_1)=y_1
+L(x)=y_0(((x-x_1)(x-x_2))/((x_0-x_1)(x_0-x_2)))+y_1(((x-x_0)(x-x_2))/((x_1-x_0)(x_1-x_2)))+y_2(((x-x_0)(x-x_1))/((x_2-x_0)(x_2-x_1))) ; L(x_1)=y_2
+((x-b)/(a-b))+((x-a)/(b-a))=1
+@toward(h,0)((f(x+h)-f(x))/(h))=f'(x)+O(h)
+@toward(h,0)((f(x+h)-f(x))/(h))=f'(x)+O(h^(2))
+@toward(h,0)((f(x+h)-f(x-h))/(2h))=f'(x)+O(h^(2))
+@toward(h,0)((f(x+h)-f(x-h))/(2h))=f'(x)+O(h^(3))
+@toward(h,0)((f(x+h)-2f(x)+f(x-h))/(h^(2)))=f''(x)+O(h^(2))
+((f(x+h)-2f(x)+f(x-h))/(h^(2)))=f''(x)+O(h^(2))
+@toward(h,0)((sin (x+h)- sin (x-h))/(2h))=cos x+O(h^(2))
+@toward(h,0)((sin (x+h)- sin x)/(h))=cos x+O(h^(2))
+@lim(h,0) ((f(x+h)-2f(x)+f(x-h))/(h^(2)))=f''(x)
+@lim(h,0) ((f(x+h)-2f(x)+f(x-h))/(h^(2)))=2f''(x)
+y_(n+1)=y_(n)+h {lambda} y_(n) ; y_(n)=(1+h {lambda} )^(n)y_0
+y_(n+1)=y_(n)+h {lambda} y_(n) ; y_(n)=(1-h {lambda} )^(n)y_0
+k_1= {lambda} y ; k_2= {lambda} (y+((h)/(2))k_1) ; k_3= {lambda} (y+((h)/(2))k_2) ; k_4= {lambda} (y+hk_3) ; y+((h)/(6))(k_1+2k_2+2k_3+k_4)=(1+h {lambda} +(((h {lambda} )^(2))/(2))+(((h {lambda} )^(3))/(6))+(((h {lambda} )^(4))/(24)))y
+k_1= {lambda} y ; k_2= {lambda} (y+((h)/(2))k_1) ; k_3= {lambda} (y+((h)/(2))k_2) ; k_4= {lambda} (y+hk_3) ; y+((h)/(6))(k_1+2k_2+2k_3+k_4)=(1+h {lambda} +(((h {lambda} )^(2))/(2))+(((h {lambda} )^(3))/(6)))y
+@toward(h,0)e^(h)=1+h+((h^(2))/(2))+((h^(3))/(6))+((h^(4))/(24))+O(h^(5))
+@toward(h,0)e^(h)=1+h+((h^(2))/(2))+((h^(3))/(6))+((h^(4))/(24))+O(h^(6))
+@lim(n,∞) (1+(({lambda})/(n)))^(n)=e^({lambda})
+A= ⟦1,0;0,2⟧ ; @norm(A) @norm(A^(-1)) =2
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; A= ⟦3,0;0,1⟧ ; {kappa} (A)=3
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; A= ⟦3,0;0,1⟧ ; {kappa} (A)=4
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; {kappa} (A)>=1
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; {kappa} (cA)= {kappa} (A)
+@norm(AB) <= @norm(A) @norm(B)
+@norm(AB) = @norm(A) @norm(B)
+@norm(A) @norm(A^(-1)) >=1
+@norm(A+B) <= @norm(A) + @norm(B)
+f(x)=x^(2) ; @forall(x) @forall(y) @forall({lambda},0,1) f( {lambda} x+(1- {lambda} )y)<= {lambda} f(x)+(1- {lambda} )f(y)
+f(x)=x^(3) ; @forall(x) @forall(y) @forall({lambda},0,1) f( {lambda} x+(1- {lambda} )y)<= {lambda} f(x)+(1- {lambda} )f(y)
+f(x)=e^(x) ; @forall(x) @forall(y) @forall(t,0,1) f(tx+(1-t)y)<=tf(x)+(1-t)f(y)
+f(x)= abs(x) ; @forall(x) @forall(y) @forall(t,0,1) f(tx+(1-t)y)<=tf(x)+(1-t)f(y)
+f(x)= sin x ; @forall(x) @forall(y) @forall(t,0,1) f(tx+(1-t)y)<=tf(x)+(1-t)f(y)
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(t,0,1) log (ta+(1-t)b)>=t log a+(1-t) log b
+@forall(a∈(0,∞)) @forall(b∈(0,∞)) @forall(t,0,1) log (ta+(1-t)b)<=t log a+(1-t) log b
+C= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; @forall(p∈C) @forall(q∈C) @forall(t,0,1) tp+(1-t)q∈C
+C= ⦃(x,y)∣1<=x^(2)+y^(2)<=4⦄ ; @forall(p∈C) @forall(q∈C) @forall(t,0,1) tp+(1-t)q∈C
+e^(((a+b)/(2)))<=((e^(a)+e^(b))/(2))
+e^(((a+b)/(2)))>=((e^(a)+e^(b))/(2))
+log ((a+b)/(2))>=((log a+ log b)/(2))
+log ((a+b)/(2))<=((log a+ log b)/(2))
+(((1)/(n)) @sum(i,1,n) x_(i))^(2)<=((1)/(n)) @sum(i,1,n) x_(i)^(2)
+(((1)/(n)) @sum(i,1,n) x_(i))^(2)>=((1)/(n)) @sum(i,1,n) x_(i)^(2)
+exp (((1)/(n)) @sum(i,1,n) x_(i))<=((1)/(n)) @sum(i,1,n) e^(x_(i))
+exp (((1)/(n)) @sum(i,1,n) x_(i))>=((1)/(n)) @sum(i,1,n) e^(x_(i))
+@sum(i,1,n) {lambda}_(i)=1 ; {lambda}_(i)>=0 ; ( @sum(i,1,n) {lambda}_(i)x_(i))^(2)<= @sum(i,1,n) {lambda}_(i)x_(i)^(2)
+f(x)=x^(2) ; x_(n+1)=x_(n)- {eta} f'(x_(n)) ; x_(n)=(1-2 {eta} )^(n)x_0
+f(x)=x^(2) ; x_(n+1)=x_(n)- {eta} f'(x_(n)) ; x_(n)=(1- {eta} )^(n)x_0
+f(x)=x^(2) ; @forall(x) @forall({eta}∈(0,1)) f(x- {eta} f'(x))<=f(x)
+f(x)=x^(2) ; @forall(x) @forall({eta}∈(0,2)) f(x- {eta} f'(x))<=f(x)
+f(x,y)=x^(2)+2y^(2) ; @grad f(x,y)=(2x,4y)
+f(x,y)=x^(2)+2y^(2) ; @grad f(x,y)=(2x,2y)
+L(x,y, {lambda} )=xy- {lambda} (x+y-1) ; @grad L(((1)/(2)),((1)/(2)),((1)/(2)))=(0,0,0)
+L(x,y, {lambda} )=xy- {lambda} (x+y-1) ; @grad L(1,0,0)=(0,0,0)
+L(x,y, {lambda} )=xy- {lambda} (x+y-1) ; @grad L(((1)/(2)),((1)/(2)),((1)/(2)))=0
+@max(x,y; x+y=1) xy=((1)/(4))
+@max(x,y; x+y=1) xy=((1)/(2))
+@min(x,y; x^(2)+y^(2)=1) (x+y)=- sqrt(2)
+@max(x,y; x^(2)+y^(2)<=1) (x+y)=2
+@min(x∈[1,∞)) x^(2)=1
+@min(x∈[1,∞)) x^(2)=0
+max ⦃3x+2y∣x+y<=4,x+3y<=6,x>=0,y>=0⦄=12
+max ⦃3x+2y∣x+y<=4,x+3y<=6,x>=0,y>=0⦄=min ⦃4u+6v∣u+v>=3,u+3v>=2,u>=0,v>=0⦄
+max ⦃3x+2y∣x+y<=4,x+3y<=6,x>=0,y>=0⦄=min ⦃4u+6v∣u+v>=2,u+3v>=2,u>=0,v>=0⦄
+A= ⟦1,1;1,2;1,3⟧ ; b= ⟦1;2;2⟧ ; u=(A^(T)A)^(-1)A^(T)b ; A^(T)Au=A^(T)b
+A= ⟦1,1;1,2;1,3⟧ ; b= ⟦1;2;2⟧ ; u=(A^(T)A)^(-1)A^(T)b ; A^(T)(b-Au)=0
+A= ⟦1,1;1,2;1,3⟧ ; b= ⟦1;2;2⟧ ; u=(A^(T)A)^(-1)A^(T)b ; Au=b
+{hat_x} =(A^(T)A)^(-1)A^(T)b ; A^(T)A {hat_x} =A^(T)b
+{argmin}_(x∈ℝ)(x-1)^(2)=1
+{argmin}_(x∈ℝ)(x-1)^(2)=0
+{argmin}_(x)(x^(2)-4x)=2
+{argmax}_(x∈ℝ)(4x-x^(2))= @fracpart(2)
+{argmin}_(x∈[0,1])(x-3)^(2)=1
+{argmin}_(x∈ℝ)(x^(2)-1)^(2)=⦃-1,1⦄
+{argmin}_(x)f(x)= {argmax}_(x)(-f(x))
+{argmin}_(x)f(x)= {argmax}_(x)f(x)
+@choicemin(x) f(x)=- @choicemax(x) (-f(x))
+{argmin}_(c) @sum(i,1,n) (x_(i)-c)^(2)= conj(x)
+@diff(c) @sum(i,1,n) (x_(i)-c)^(2)=-2 @sum(i,1,n) (x_(i)-c)
+@bdiff(x) @norm(Ax-b) ^(2)=2A^(T)(Ax-b)
+@bdiff(x) @norm(Ax-b) ^(2)=A^(T)(Ax-b)
+f(x)=(x-a)^(2) ; {argmin}_(x)f(x)=a
+@sumset(v; v∈V) @deg (v)=2 abs(E)
+@sumset(v; v∈V) @deg (v)= abs(E)
+V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄,⦃1,4⦄,⦃1,3⦄⦄) ; @sumset(v; v∈V) abs( ⦃e∣(e∈E)∧(v∈e)⦄ )=2 abs(E)
+V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄,⦃1,4⦄,⦃1,3⦄⦄) ; @sumset(v; v∈V) abs( ⦃e∣(e∈E)∧(v∈e)⦄ )= abs(E)
+V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄⦄) ; @deg (v)= abs( ⦃e∣(e∈E)∧(v∈e)⦄ ) ; @sumset(v; v∈V) @deg (v)=2 abs(E)
+V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄⦄) ; abs(E)= abs(V)-1
+$V=8 ; $E=12 ; $F=6 ; V-E+F=2
+$V=8 ; $E=12 ; $F=7 ; V-E+F=2
+V-E+F=2 ; 3F<=2E ; E<=3V-6
+V-E+F=2 ; 3F<=2E ; E<=2V-4
+V-E+F=2∧3F<=2E⇒E<=3V-6
+V-E+F=2 ; 2F<=E ; E<=2V-4
+v-e+f=2 ; 3f<=2e ; e<=3v-6
+A= ⟦0,1,1;1,0,1;1,1,0⟧ ; @tr (A^(3))=6
+A= ⟦0,1,1;1,0,1;1,1,0⟧ ; @falling(A^(3),12) =3
+A= ⟦0,1,1;1,0,1;1,1,0⟧ ; @falling(A^(3),12) =2
+A= ⟦0,1,1;1,0,1;1,1,0⟧ ; ((1)/(6)) @tr (A^(3))=1
+A= ⟦0,1,1;1,0,1;1,1,0⟧ ; D= ⟦2,0,0;0,2,0;0,0,2⟧ ; L=D-A ; @det L=0
+@det ⟦2,-1;-1,2⟧ =3^(3-2)
+L= ⟦3,-1,-1,-1;-1,3,-1,-1;-1,-1,3,-1;-1,-1,-1,3⟧ ; L ⟦1;1;1;1⟧ =0
+@det ⟦3,-1,-1;-1,3,-1;-1,-1,3⟧ =4^(4-2)
+nCr(n,2) =((n(n-1))/(2))
+nCr(m,2) + nCr(n,2) +mn= nCr(m+n,2)
+nCr(m,2) + nCr(n,2) +m+n= nCr(m+n,2)
+@forall(m∈ℕ) @forall(n∈ℕ) mn<= floor((((m+n)^(2))/(4)))
+k(k-1)^(3)-k(k-1)(k-2)=(k-1)^(4)+(k-1)
+P(k)=k(k-1)(k-2) ; P(3)=6
+P(k)=k(k-1)(k-2) ; P(2)=1
+P(n,k)=(k-1)^(n)+(-1)^(n)(k-1) ; P(n,k)+P(n-1,k)=k(k-1)^(n-1)
+P(n,k)=(k-1)^(n)+(-1)^(n)(k-1) ; P(n,k)+P(n-1,k)=(k-1)^(n)
+a_(ij)=a_(ji) ; @sum(i,1,n) @sum(j,1,n) a_(ij)=2 @sumset(i; 1<=i<j<=n) a_(ij)+ @sum(i,1,n) a_(ii)
+V=(⦃1,2,3⦄) ; E=(⦃(1,2),(2,3),(3,1)⦄) ; @forall(u∈V) @forall(v∈V) u≠v⇒(u,v)∈E∨(v,u)∈E
+H(p)=-p @logbase(2) p-(1-p) @logbase(2) (1-p) ; H(((1)/(2)))=1
+H(p)=-p @logbase(2) p-(1-p) @logbase(2) (1-p) ; H(((1)/(4)))=1
+H(p)=-p @logbase(2) p-(1-p) @logbase(2) (1-p) ; @forall(p∈(0,1)) H(p)<=1
+H(p)=-p @logbase(2) p-(1-p) @logbase(2) (1-p) ; @forall(p∈(0,1)) H(p)<((9)/(10))
+H(p)=-p @logbase(2) p-(1-p) @logbase(2) (1-p) ; H(p)=H(1-p)
+@sum(i,1,n) p_(i)=1 ; p_(i)>0 ; - @sum(i,1,n) p_(i) @logbase(2) p_(i)<= @logbase(2) n
+@sum(i,1,n) p_(i)=1 ; p_(i)>0 ; - @sum(i,1,n) p_(i) @logbase(2) p_(i)>= @logbase(2) n
+@sum(i,1,n) p_(i)=1 ; @sum(i,1,n) q_(i)=1 ; p_(i)>0 ; q_(i)>0 ; @sum(i,1,n) p_(i) log ((p_(i))/(q_(i)))>=0
+@sum(i,1,n) p_(i)=1 ; @sum(i,1,n) q_(i)=1 ; p_(i)>0 ; q_(i)>0 ; @sum(i,1,n) p_(i) log ((p_(i))/(q_(i)))<=0
+@sum(i,1,n) p_(i)=1 ; @sum(i,1,n) q_(i)=1 ; @sum(i,1,n) p_(i) log ((p_(i))/(q_(i)))>=0
+@sum(i,1,n) p_(i)=1 ; @sum(i,1,n) q_(i)=1 ; - @sum(i,1,n) p_(i) log p_(i)<=- @sum(i,1,n) p_(i) log q_(i)
+I(X;Y)=H(X)-H(X∣Y)
+I(X;Y)=H(X)+H(Y)-H(X,Y)
+I(X;Y)=H(X)+H(Y)
+H(X,Y)=H(X)+H(Y∣X)
+H(X,Y)=H(X)+H(X∣Y)
+H(X,Y)<=H(X)+H(Y)
+H(X,Y)>=H(X)+H(Y)
+H(X∣Y)<=H(X)
+H(X∣Y)>=H(X)
+I(X;Y)>=0
+I(X;Y)=I(Y;X)
+D(P∥Q)>=0
+D(P∥Q)=D(Q∥P)
+D(p∥q)>=0
+X⟂Y ; H(X,Y)=H(X)+H(Y)
+H(X,Y)=H(X)+H(Y)
+I(X;X)=H(X)
+@sum(k,1,3) 2^(-k)+2^(-3)<=1
+{ell} =[1,2,3,3] ; @sum(i,1,4) 2^(- {ell}_(i))<=1
+{ell} =[1,1,3,3] ; @sum(i,1,4) 2^(- {ell}_(i))<=1
+p=[((1)/(2)),((1)/(4)),((1)/(8)),((1)/(8))] ; - @sum(i,1,4) p_(i) @logbase(2) p_(i)=((7)/(4))
+p=[((1)/(2)),((1)/(4)),((1)/(8)),((1)/(8))] ; - @sum(i,1,4) p_(i) @logbase(2) p_(i)=2
+3n^(2)+5n=O(n^(2))
+n^(3)=O(n^(2))
+n log n=O(n^(2))
+n^(2)= {Omega} (n log n)
+n= {Omega} (n log n)
+3n^(2)+5n= {Theta} (n^(2))
+3n^(2)+5n= {Theta} (n^(3))
+2^(n+1)=O(2^(n))
+2^(2n)=O(2^(n))
+log (n!)= {Theta} (n log n)
+n!=O(2^(n))
+n!=O(n^(n))
+@exists(C∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) 3n^(2)+5n<=Cn^(2)
+@exists(C∈(0,∞)) @exists(N∈ℕ) @forall(n∈ℤ∩[N,∞)) n^(3)<=Cn^(2)
+@exists(C∈(0,∞)) @exists(n_0∈ℕ) @forall(n∈ℤ∩[n_0,∞)) n log n<=Cn^(2)
+@logbase(2) n= {Theta} ( ln n)
+@sum(k,1,n) k= {Theta} (n^(2))
+@sum(k,1,n) ((1)/(k))= {Theta} ( log n)
+@sum(k,1,n) k=O(n)
+f(n)=O(g(n)), g(n)=O(h(n))⇒f(n)=O(h(n))
+f(n)=O(g(n))⇒g(n)=O(f(n))
+f(n)=O(g(n))⇔g(n)= {Omega} (f(n))
+T(n)=2T(((n)/(2)))+n ; T(1)=0 ; T(8)=24
+T(n)=2T(((n)/(2)))+n ; T(1)=0 ; T(8)=32
+T(n)=2T(((n)/(2)))+n ; T(1)=0 ; T(2^(k))=k2^(k)
+T(n)=2T(((n)/(2)))+n ; T(1)=0 ; T(2^(k))=(k+1)2^(k)
+T(n)=2T(((n)/(2)))+n ; T(1)=1 ; T(2^(k))=(k+1)2^(k)
+T(n)=2T(((n)/(2)))+n ; T(1)=0 ; T(n)=n @logbase(2) n
+T(n)=2T(((n)/(2)))+n ; T(1)=0 ; T(n)= {Theta} (n log n)
+T(n)=2T(((n)/(2)))+n ; T(1)=1 ; T(n)=O(n)
+T(n)=2T(((n)/(2)))+n ; T(n)=O(n log n)
+T(n)=T(((n)/(2)))+1 ; T(1)=1 ; T(n)= @logbase(2) n+1
+T(n)=T(n-1)+n ; T(0)=0 ; T(n)=((n(n+1))/(2))
+T(n)=2T(n-1)+1 ; T(0)=0 ; T(n)=2^(n)-1
+T(n)=2T(n-1)+1 ; T(0)=0 ; T(n)=2^(n)
+floor( @logbase(2) n)+1= ceil( @logbase(2) (n+1))
+floor( @logbase(2) n)+1= ceil( @logbase(2) n)
+@forall(n∈(ℕ∩[1,∞))) floor( @logbase(2) n)+1= ceil( @logbase(2) (n+1))
+2^(k-1)<=n<2^(k)⇒ floor( @logbase(2) n)+1=k
+2^(k-1)<=n<2^(k)⇒ floor( @logbase(2) n)=k
+$n=100 ; floor( @logbase(2) n)+1=7
+p∨(p∧q)⇔p
+p∨(p∧q)⇔q
+(p∧q)∨(¬p∧r)∨(q∧r)⇔(p∧q)∨(¬p∧r)
+p⊕q⇔(p∧¬q)∨(¬p∧q)
+p⊕q⇔(p∨q)∧(p∨¬q)
+conj(A*B) = conj(A) + conj(B)
+conj(A+B) = conj(A) * conj(B)
+A conj(B) + conj(A) B=A⊕B
+A+ conj(A) B=A+B
+AB+ conj(A) C+BC=AB+ conj(A) C
+AB+ conj(A) C+BC=AB+BC
+p⇒q⇔¬q⇒¬p
+(p⇒q)⇔(q⇒p)
+I(X;Y∣Z)=H(X∣Z)-H(X∣Y,Z)
+I(X;Y∣Z)=H(X)-H(X∣Y,Z)
+H(X∣Y,Z)<=H(X∣Y)
+H(X∣Y)<=H(X∣Y,Z)
+H(X,Y,Z)=H(X)+H(Y∣X)+H(Z∣X,Y)
+H(X,Y,Z)=H(X)+H(Y∣X)+H(Z∣X)
+X⟂Z∣Y ; I(X;Z)<=I(X;Y)
+I(X;Z)<=I(X;Y)
+H(f(X))<=H(X)
+H(f(X))=H(X)
+Y=f(X) ; H(Y)<=H(X)
+Y=f(X) ; H(Y∣X)=0
+Y=f(X) ; H(X∣Y)=0
+X⟂Y⇔I(X;Y)=0
+X⟂Y⇒H(X∣Y)=H(X)
+X⟂Y⇒H(X∣Y)=0
+X⟂Y ; H(X,Y∣Z)=H(X∣Z)+H(Y∣Z)
+H(P,Q)=H(P)+D(P∥Q)
+H(P,Q)=H(Q)+D(P∥Q)
+D(P∥Q)=0⇔P=Q
+D(P∥R)<=D(P∥Q)+D(Q∥R)
+H(U,V)>= max (H(U),H(V))
+H(X)+H(Y)-H(X,Y)>=0
+H(X∣Y)=H(Y∣X)
+I(X;Y)<=H(X)
+S(n)=3S(((n)/(3)))+2n ; S(1)=0 ; S(27)=162
+S(n)=3S(((n)/(3)))+2n ; S(1)=0 ; S(n)=2n @logbase(3) n
+S(n)=3S(((n)/(3)))+2n ; S(1)=0 ; S(n)=n @logbase(3) n
+T(n)=4T(((n)/(2)))+n ; T(1)=1 ; T(n)=2n^(2)-n
+T(n)=4T(((n)/(2)))+n ; T(1)=1 ; T(n)= {Theta} (n^(2))
+T(n)=4T(((n)/(2)))+n ; T(1)=1 ; T(n)= {Theta} (n^(2) log n)
+T(n)=3T(((n)/(2)))+n ; T(n)= {Theta} (n^(@logbase(2) 3))
+T(n)=3T(((n)/(2)))+n ; T(n)=O(n log n)
+T(n)=T( floor(((n)/(2))))+1 ; T(1)=1 ; T(n)=O( log n)
+T(n)=T(((n)/(3)))+T(((2n)/(3)))+n ; T(n)= {Theta} (n log n)
+T(n)=T(n-1)+n ; T(0)=0 ; T(n)= {Theta} (n^(2))
+T(n)=2T(n-1)+1 ; T(0)=0 ; T(n)=O(n^(3))
+T(n)=2T(((n)/(2)))+n^(2) ; T(n)= {Theta} (n^(2))
+T(n)=2T(((n)/(2)))+n log n ; T(n)= {Theta} (n log n)
+a_(n+1)=ra_(n) ; a_(n)=a_0r^(n)
+a_(n+1)=ra_(n) ; a_(n)=a_0r^(n+1)
+u_(n+1)=u_(n)+d ; u_(n)=u_0+nd
+y_(n+1)=((y_(n))/(1-h {lambda})) ; y_(n)=((y_0)/((1-h {lambda} )^(n)))
+x_(n+1)=x_(n)-((x_(n)^(2)-a)/(2x_(n))) ; x_(n+1)=((1)/(2))(x_(n)+((a)/(x_(n))))
+T(n)=T(n-1)+T(n-2) ; T(0)=0 ; T(1)=1 ; T(10)=55
+T(n)=T(n-1)+T(n-2) ; T(0)=0 ; T(1)=1 ; T(10)=56
+T(n)=2T(((n)/(2)))+n ; T(n)= {Omega} (n)
+@toward(h,0)((g(t+h)-g(t))/(h))=g'(t)+O(h)
+@toward(h,0)((-f(x+2h)+4f(x+h)-3f(x))/(2h))=f'(x)+O(h^(2))
+@toward(h,0)((-f(x+2h)+4f(x+h)-3f(x))/(2h))=f'(x)+O(h^(3))
+@toward(h,0)((-f(x+2h)+8f(x+h)-8f(x-h)+f(x-2h))/(12h))=f'(x)+O(h^(4))
+@toward(h,0)@int(t,x,x+h)(f(t))=((h)/(2))(f(x)+f(x+h))+O(h^(3))
+@toward(h,0)@int(t,x,x+h)(f(t))=((h)/(2))(f(x)+f(x+h))+O(h^(4))
+@toward(h,0)@int(t,x-h,x+h)(f(t))=((h)/(3))(f(x-h)+4f(x)+f(x+h))+O(h^(5))
+@toward(h,0)@int(t,x-h,x+h)(f(t))=((h)/(3))(f(x-h)+4f(x)+f(x+h))+O(h^(6))
+@toward(h,0)f(x+h)=f(x)+hf'(x)+((h^(2))/(2))f''(x)+O(h^(3))
+@toward(h,0)f(x+h)=f(x)+hf'(x)+h^(2)f''(x)+O(h^(3))
+@toward(h,0)f(x+h)=f(x)+hf'(x)+o(h)
+@toward(h,0)((cos (x+h)-2 cos x+ cos (x-h))/(h^(2)))=- cos x+O(h^(2))
+@sum(i,1,n) w_(i)=1 ; w_(i)>=0 ; ln ( @sum(i,1,n) w_(i)x_(i))>= @sum(i,1,n) w_(i) ln x_(i)
+@sum(i,1,n) w_(i)=1 ; w_(i)>=0 ; ln ( @sum(i,1,n) w_(i)x_(i))<= @sum(i,1,n) w_(i) ln x_(i)
+((1)/(n)) @sum(i,1,n) sqrt(x_(i))<= sqrt(((1)/(n)) @sum(i,1,n) x_(i))
+abs(((1)/(n)) @sum(i,1,n) x_(i))<=((1)/(n)) @sum(i,1,n) abs(x_(i))
+(((1)/(n)) @sum(i,1,n) x_(i))^(4)<=((1)/(n)) @sum(i,1,n) x_(i)^(4)
+(((1)/(n)) @sum(i,1,n) x_(i))^(3)<=((1)/(n)) @sum(i,1,n) x_(i)^(3)
+{argmax}_(theta ∈ℝ)L( theta )= {argmax}_(theta ∈ℝ) log L( theta )
+{argmin}_(x)f(x)= {argmin}_(x)(2f(x)+3)
+{argmin}_(x)f(x)= {argmin}_(x)(3-2f(x))
+@choicemax(x) f(x)=- @choicemin(x) (-f(x))
+@choicemax(x) f(x)= @choicemin(x) (-f(x))
+{argmin}_(x)(x^(2)-2bx+c)=b
+{argmin}_(x)(x^(2)-2bx+c)=-b
+{argmin}_(m) @sum(i,1,n) (y_(i)-m)^(2)=((1)/(n)) @sum(i,1,n) y_(i)
+{argmin}_(m) @sum(i,1,n) (y_(i)-m)^(2)= @sum(i,1,n) y_(i)
+@sum(i,1,n) p_(i)=1 ; @sum(i,1,n) (p_(i)-((1)/(n)))=0
+@sum(i,1,n) p_(i)=1 ; @sum(i,1,n) (p_(i)-((1)/(n)))=1
+@sumset(v; v∈V) d(v)=2 abs(E)
+V=(⦃a,b,c⦄) ; E=(⦃⦃a,b⦄,⦃b,c⦄⦄) ; @deg (b)=2
+V=(⦃a,b,c⦄) ; E=(⦃⦃a,b⦄,⦃b,c⦄⦄) ; @deg (a)=2
+V=(⦃1,2,3,4⦄) ; E=(⦃⦃1,2⦄,⦃1,3⦄,⦃1,4⦄⦄) ; @sumset(v; v∈V) @deg (v)^(2)=12
+a_(ij)=-a_(ji) ; @sum(i,1,n) @sum(j,1,n) a_(ij)=0
+V-E+F=2 ; 5F<=2E ; 3E<=5V-10
+@norm(Ax) <= @norm(A) @norm(x)
+@norm(Ax) = @norm(A) @norm(x)
+@norm(cA) = abs(c) @norm(A)
+@norm(cA) =c @norm(A)
+@norm(A) - @norm(B) <= @norm(A-B)
+@norm(A^(2)) <= @norm(A) ^(2)
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; {kappa} (AB)<= {kappa} (A) {kappa} (B)
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; {kappa} (AB)= {kappa} (A) {kappa} (B)
+{kappa} (A)= @norm(A) @norm(A^(-1)) ; {kappa} (A^(-1))= {kappa} (A)
+n log n= {Omega} (n)
+n= {Omega} (n^(2))
+@sum(k,1,n) k^(2)= {Theta} (n^(3))
+@sum(k,1,n) k^(2)= {Theta} (n^(2))
+f(n)=O(h(n)), g(n)=O(h(n))⇒f(n)+g(n)=O(h(n))
+f(n)=O(g(n)) ; g(n)=O(h(n)) ; f(n)=O(h(n))
+f(n)=O(g(n)) ; g(n)=O(h(n)) ; h(n)=O(f(n))
+f(n)= {Theta} (g(n))⇔g(n)= {Theta} (f(n))
+f(n)=o(g(n))⇒f(n)=O(g(n))
+f(n)=O(g(n))⇒f(n)=o(g(n))
+ceil( @logbase(2) n)= floor( @logbase(2) (n-1))+1
+floor( @logbase(10) n)+1= ceil( @logbase(10) (n+1))
+floor( @logbase(2) (2n))= floor( @logbase(2) n)+1
+floor( @logbase(2) (2n))=2 floor( @logbase(2) n)
+AB+ conj(A) conj(B) = conj(A⊕B)
+conj(ABC) = conj(A) + conj(B) + conj(C)
+conj(ABC) = conj(A) + conj(B)
+a+b=1 ; a^(2)+b^(2)>=((1)/(2))
+((a+b)/(2))<= sqrt(((a^(2)+b^(2))/(2)))
+((a+b)/(2))>= sqrt(((a^(2)+b^(2))/(2)))
+@lim(n,∞) ((1)/(n))(((e^(0)+e^(1))/(2))+ @sum(k,1,n-1) e^(k/n))=e-1
+f(x)=x^(3)-2 ; f(1)f(2)<0
+g(x)=((1)/(2))(x+((2)/(x))) ; g( sqrt(2))= sqrt(2)
+g(x)=((1)/(2))(x+((2)/(x))) ; g'( sqrt(2))=0
+g(x)= cos x ; @forall(x,0,1) abs(g'(x))<1
+g(x)=((1)/(2))(x+((a)/(x))) ; g'( sqrt(a))=0
+g(x)=((1)/(2))(x+((a)/(x))) ; g( sqrt(a))= sqrt(a)
+f(x)=e^(x) ; T=((h)/(2))(f(0)+f(h)) ; @toward(h,0)@int(x,0,h)(f(x)) -T=O(h^(3))
+@toward(h,0)@int(x,0,h)(f(x))=hf(0)+O(h^(2))
+@toward(h,0)@int(x,0,h)(f(x))=hf(((h)/(2)))+O(h^(3))
+@toward(h,0)@int(x,0,h)(f(x))=hf(((h)/(2)))+O(h^(4))
+@toward(h,0)e^(h {lambda})-(1+h {lambda} )=O(h^(2))
+@toward(h,0)e^(h {lambda})-(1+h {lambda} )=O(h^(3))
+@toward(h,0)((e^(x+h)-e^(x-h))/(2h))=e^(x)+O(h^(2))
+@toward(h,0)y(t+h)=y+hy'(t)+((h^(2))/(2))y''+O(h^(3))
+A= ⟦1,1;1,1.01⟧ ; @det A=0.01
+p(x)=f(a)+((f(b)-f(a))/(b-a))(x-a) ; p(b)=f(b)
+p(x)=f(a)+((f(b)-f(a))/(b-a))(x-a) ; @int(x,a,b)(p(x)) =((b-a)/(2))(f(a)+f(b))
+f(x)=x^(2)+2x ; {argmin}_(x∈ℝ)f(x)=-1
+@min(x∈ℝ) (x^(2)+2x)=-1
+f(x,y)=x^(2)+y^(2) ; @min(x,y; x+y=1) f(x,y)=((1)/(2))
+@max(x,y; x^(2)+y^(2)=1) xy=((1)/(2))
+f(x,y)=(x-1)^(2)+(y-2)^(2) ; {argmin}_((x,y))f(x,y)=(1,2)
+f(x)=((1)/(2))x^(T)Ax-b^(T)x ; @grad f(x)=((1)/(2))(A+A^(T))x-b
+A^(T)=A ; f(x)=((1)/(2))x^(T)Ax-b^(T)x ; @grad f(x)=Ax-b
+f(x)=((1)/(2))x^(T)Ax-b^(T)x ; @grad f(x)=Ax-b
+f(x)= @norm(Ax-b) ^(2) ; @grad f(x)=2A^(T)(Ax-b)
+f(x)= @norm(Ax-b) ^(2) ; @grad f(x)=2A(Ax-b)
+@bdiff(x) (b^(T)x)=b
+@bdiff(x) ( @norm(Ax-b) ^(2)+ {lambda} @norm(x) ^(2))=2A^(T)(Ax-b)+2 {lambda} x
+@bdiff(w) @norm(Xw-y) ^(2)=2X^(T)(Xw-y)
+f(x)=ax^(2)+bx+c ; a>0 ; f(-((b)/(2a)))=c-((b^(2))/(4a))
+f(x)=ax^(2)+bx+c ; f(-((b)/(2a)))=c+((b^(2))/(4a))
+x^(∗)=(1,1) ; f(x,y)=(1-x)^(2)+100(y-x^(2))^(2) ; @grad f(1,1)=(0,0)
+@forall(x) e^(x)>=1+x
+f(x)=x^(2) ; @forall(x) @forall(y) f(y)>=f(x)+f'(x)(y-x)
+@sum(k,1,n-1) k= nCr(n,2)
+A= ⟦0,1,0;1,0,1;0,1,0⟧ ; A^( 2)= ⟦1,0,1;0,2,0;1,0,1⟧
+A= ⟦0,1,0;1,0,1;0,1,0⟧ ; @falling(A^(2),22) =2
+A= ⟦0,1,0;1,0,1;0,1,0⟧ ; @submat(A^(2),2,2) =1
+A= ⟦0,1,0;1,0,1;0,1,0⟧ ; @sum(i,1,3) @sum(j,1,3) A_(ij)=4
+abs(E)=((1)/(2)) @sumset(v; v∈V) @deg (v)
+abs(E)= @sumset(v; v∈V) @deg (v)
+P(k)=k(k-1)^(n-1) ; P(2)=2
+v-e+f=2 ; 3f<=2e ; e<=3v-6
+3V=2E ; V-E+F=2 ; F=((V)/(2))+2
+3V=2E ; V-E+F=2 ; F=((V)/(2))+1
+H(X,Y)=H(Y)+H(X∣Y)
+@logbase(2) n=O( sqrt(n))
+n^(2)+O(n)=O(n^(2))
+max (f(n),g(n))= {Theta} (f(n)+g(n))
+O(n)+O(n^(2))=O(n^(2))
+n^(1.5)=o(n^(2))
+1.1^(n)= {Omega} (n^(100))
+T(n)=T(n-1)+1 ; T(1)=1 ; T(n)=n
+T(n)=7T(((n)/(2)))+n^(2) ; T(n)= {Theta} (n^(@logbase(2) 7))
+T(n)=2T(((n)/(2)))+1 ; T(1)=1 ; T(n)=2n-1
+T(n)=2T(((n)/(2)))+1 ; T(1)=1 ; T(n)=2n
+F_(n+2)=F_(n+1)+F_(n) ; $F0=0 ; $F1=1 ; F_10=55
+¬(p∨q)⇔¬p∧¬q
+p⊼q⇔¬(p∧q)
+(A+B)( conj(A) +C)=AC+ conj(A) B
+A⊕B=B⊕A
+A⊕A=0
+A⊕1= conj(A)
+A⊕B=A+B
+I(X;Y∣Z)>=0
+I(X;Y∣Z)<=I(X;Y)
+I(X;Y,Z)=I(X;Y)+I(X;Z∣Y)
+I(X;Y,Z)=I(X;Y)+I(X;Z)
+H(X+Y)<=H(X)+H(Y)
+X⟂Y∣Z ; I(X;Y∣Z)=0
+H(X,Y)>=H(X)
+2H(X,Y,Z)<=H(X,Y)+H(Y,Z)+H(X,Z)
+2H(X,Y,Z)>=H(X,Y)+H(Y,Z)+H(X,Z)
+H(X∣Y)+H(Y∣Z)>=H(X∣Z)
+T(n)=8T(((n)/(2)))+n^(3) ; T(n)= {Theta} (n^(3) log n)
+T(n)=T(((n)/(2)))+n ; T(n)= {Theta} (n)
+T(n)=T(((n)/(2)))+n ; T(n)= {Theta} (n log n)
+T(n)=3T(((n)/(4)))+n log n ; T(n)= {Theta} (n log n)
+C(n)=C(n-1)+2(n-1) ; C(1)=0 ; C(n)=n(n-1)
+C(n)=C(n-1)+2(n-1) ; C(1)=0 ; C(n)=n^(2)
+H(n)=2H(n-1)+1 ; H(1)=1 ; H(n)=2^(n)-1
+H(n)=2H(n-1)+1 ; H(1)=1 ; H(64)=2^(64)-1
+n^(3)+2n^(2)=O(n^(3))
+sqrt(n)= {Omega} ( log n)
+log n= {Omega} ( sqrt(n))
+f(n)= {Theta} (g(n))⇒f(n)=O(g(n))
+f(n)=O(g(n))⇒f(n)= {Theta} (g(n))
+f(n)=O(g(n))⇒f(n)^(2)=O(g(n)^(2))
+f(n)=O(g(n))⇒f(n)+g(n)= {Theta} (g(n))
+f(x)=ax^(2)+bx+c ; @int(x,-h,h)(f(x)) =((h)/(3))(f(-h)+4f(0)+f(h))
+f(x)=ax^(2)+bx+c ; @int(x,-h,h)(f(x)) =h(f(-h)+f(h))
+f(x)=ax+b ; @int(x,0,1)(f(x)) =f(((1)/(2)))
+f(x)=ax^(3)+b ; @int(x,0,1)(f(x)) =f(((1)/(2)))
+u_(n+1)=(1-k)u_(n) ; u_(n)=(1-k)^(n)u_0
+u_(n+1)=(1-k)u_(n) ; u_(n)=(1-kn)u_0
+x_(n+1)=x_(n)(2-ax_(n)) ; 1-ax_(n+1)=(1-ax_(n))^(2)
+x_(n+1)=x_(n)(2-ax_(n)) ; 1-ax_(n+1)=1-ax_(n)
+@toward(h,0)((u(x+h)-2u(x)+u(x-h))/(h^(2)))=u''(x)+O(h)
+@toward(h,0)((u(x+h)-2u(x)+u(x-h))/(h^(2)))=u''(x)+O(h^(3))
+@toward(h,0)((f(x)-f(x-h))/(h))=f'(x)+O(h)
+@norm(ABC) <= @norm(A) @norm(B) @norm(C)
+@norm(A+B) = @norm(A) + @norm(B)
+@norm(A^(-1)) >=((1)/(@norm(A)))
+@norm(A^(-1)) =((1)/(@norm(A)))
+@sum(i,1,n) {lambda}_(i)=1 ; {lambda}_(i)>=0 ; @sum(i,1,n) {lambda}_(i)x_(i)^(2)>=( @sum(i,1,n) {lambda}_(i)x_(i))^(2)
+@sum(i,1,n) {lambda}_(i)=1 ; {lambda}_(i)>=0 ; e^(@sum(i,1,n) {lambda}_(i)x_(i))<= @sum(i,1,n) {lambda}_(i)e^(x_(i))
+@sum(i,1,n) {lambda}_(i)=1 ; {lambda}_(i)>=0 ; e^(@sum(i,1,n) {lambda}_(i)x_(i))>= @sum(i,1,n) {lambda}_(i)e^(x_(i))
+@bdiff(x) (x^(T)Ax)=(A+A^(T))x
+@bdiff(x) (x^(T)Ax)=2Ax
+A^(T)=A ; @bdiff(x) (x^(T)Ax)=2Ax
+{argmin}_(t)(t^(2)-2at+3)=a
+{argmax}_(t)(2at-t^(2))=a
+V=(⦃1,2,3,4,5⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄,⦃4,5⦄,⦃5,1⦄⦄) ; @sumset(v; v∈V) @deg (v)=10
+V=(⦃1,2,3,4,5⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄,⦃3,4⦄,⦃4,5⦄,⦃5,1⦄⦄) ; @deg (1)=3
+V=(⦃1,2,3⦄) ; E=(⦃⦃1,2⦄,⦃2,3⦄⦄) ; abs(E)=((1)/(2)) @sumset(v; v∈V) @deg (v)
+V-E+F=2 ; 3F=2E ; E=3V-6
+V-E+F=2 ; 4F<=2E ; E<=2V-4
+conj(A⊕B) =AB+ conj(A) conj(B)
+conj(A) + conj(B) = conj(A+B+C)
+2^(k-1)<n<=2^(k)⇒ ceil( @logbase(2) n)=k
+2^(k-1)<n<=2^(k)⇒ floor( @logbase(2) n)=k
+p⊼q⇔¬(p∧q)
+p⊼q⇔¬(p∨q)

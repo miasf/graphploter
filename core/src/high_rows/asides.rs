@@ -95,10 +95,12 @@ pub(super) fn letters_only(source: &str, params: &Params) -> Option<(String, Str
     let whole = |n: &String| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n");
     // ギリシャ文字は {alpha} と書く
     let written = |n: &String| if n.len() > 1 && !n.starts_with('{') && n.bytes().all(|b| b.is_ascii_alphabetic()) { format!("{{{n}}}") } else { n.clone() };
-    let heads: String = free.iter().map(|n| format!("@forall({}∈{}) ", written(n), if whole(n) { "ℤ" } else { "ℝ" })).collect();
+    // $\varepsilon$ は正の数
+    let small = |n: &String| matches!(n.as_str(), "varepsilon" | "epsilon");
+    let heads: String = free.iter().map(|n| format!("@forall({}∈{}) ", written(n), if whole(n) { "ℤ" } else if small(n) { "(0,∞)" } else { "ℝ" })).collect();
     let said = |of: &dyn Fn(&&String) -> bool| free.iter().filter(of).map(|n| crate::views::choice::greek(n)).collect::<Vec<_>>().join("、");
-    let (real, integer) = (said(&|n| !whole(n)), said(&|n| whole(n)));
-    let what = [(real, "実数"), (integer, "整数")].into_iter().filter(|(n, _)| !n.is_empty()).map(|(n, k)| format!("どの{k} {n} でも")).collect::<Vec<_>>().join("、");
+    let (real, integer) = (said(&|n| !whole(n) && !small(n)), said(&|n| whole(n)));
+    let what = [(real, "実数"), (said(&|n| small(n)), "正の数"), (integer, "整数")].into_iter().filter(|(n, _)| !n.is_empty()).map(|(n, k)| format!("どの{k} {n} でも")).collect::<Vec<_>>().join("、");
     Some((format!("{heads}({source})"), format!("∀ が省かれていると読みました（{what}）")))
 }
 

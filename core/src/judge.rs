@@ -35,6 +35,7 @@ pub(crate) mod unfolds;
 pub(crate) mod regions;
 pub(crate) mod residues;
 mod calculus;
+mod common_logs;
 mod compact;
 mod constants;
 mod convex;
@@ -148,6 +149,10 @@ pub(crate) fn statement_row(source: &str, params: &Params) -> Option<Result<Plot
             crate::expand::add_note(&note);
         }
         return out;
+    }
+    // 底によらない常用対数の文は、自然対数の文で
+    if let Some(full) = common_logs::natural(source) {
+        return statement_row(&full, params);
     }
     // 番号だけに ∀ を付けた、決めていない数列の和の等式
     if let Some((t, at)) = crate::expand::isolated(|| crate::discrete::any_sequence::quantified(source, params)) {

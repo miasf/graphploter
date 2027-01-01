@@ -66,7 +66,8 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         }
         let ints: Vec<String> = whole(&free).into_iter().filter(|n| !sides.iter().any(|e| super::letters::differentiates(e, n))).collect();
         let shared = free.iter().all(|n| sides.iter().all(|e| letters(e).contains(n)));
-        if !shared || sides.iter().any(|e| uses_i(e, 0)) || !sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params)) {
+        // $\frac{x-b}{a-b}+\frac{x-a}{b-a}=1$ のように片側に無い文字があっても、等しいと示せれば公式
+        if !shared && free.len() < 3 || sides.iter().any(|e| uses_i(e, 0)) || !sides.windows(2).all(|p| super::letters::proved(&p[0], &p[1], &free, &ints, params)) {
             return None;
         }
         let names = free.iter().map(|n| format!("{}{}", if ints.contains(n) { "整数 " } else { "" }, crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");

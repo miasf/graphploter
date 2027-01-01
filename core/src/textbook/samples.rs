@@ -111,7 +111,7 @@ fn sides(line: &str) -> Option<(Expr, Expr)> {
 }
 
 /// つなげて書いた係数 `ax_(i)` を、`a x_(i)` に
-fn apart(t: &str) -> String {
+pub(super) fn apart(t: &str) -> String {
     let mut out = String::new();
     let mut rest = t;
     while let Some(at) = rest.find("_(") {

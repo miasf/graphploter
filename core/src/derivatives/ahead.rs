@@ -9,7 +9,7 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::unknown::read, super::kept::read];
+const STEPS: &[Step] = &[crate::textbook::information::read, crate::textbook::growth_laws::read, crate::textbook::bit_lengths::read, crate::textbook::log_conditions::read, crate::textbook::graph_counts::read, crate::textbook::boolean_laws::read, crate::textbook::matrix_norms::read, crate::textbook::extremum_laws::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, super::solutions::partial, super::solutions::read, super::any_function::read, super::any_field::read, super::matrix::early, super::unknown::read, super::kept::read, crate::textbook::recurrence_claims::read, crate::textbook::difference_errors::read, crate::textbook::symmetric_terms::read, crate::textbook::sum_inequalities::read, crate::textbook::open_letters::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read];
@@ -34,6 +34,18 @@ pub(super) fn tell(row: &str, names: Vec<String>) {
 /// 読む行を書き換える。一覧の行 `src` が変わったときだけ、その文を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     TOLD.with(|t| t.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
+    // 決めていない行列の 2 次式の勾配 $\nabla_x(x^{\mathsf T}Ax)=(A+A^{\mathsf T})x$ は、行列の文に直す段より先に
+    if rows.iter().any(|r| r.trim_start().starts_with("@bdiff(") || r.trim_start().starts_with("@grad ")) {
+        let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+        for row in rows.iter_mut() {
+            let sheet = Sheet::new(params, &lines, std::slice::from_ref(row));
+            let mut notes = Vec::new();
+            if let Some(new) = crate::textbook::quadratic_gradients::read(row, &sheet, &mut notes)? {
+                TOLD.with(|t| t.borrow_mut().push((new.trim().into(), notes, Vec::new())));
+                *row = new;
+            }
+        }
+    }
     if let Some(read) = super::functional::plain_heads(src, rows) {
         return Ok(Some(read));
     }

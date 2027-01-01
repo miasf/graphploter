@@ -7,6 +7,7 @@
 //
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
+import { informationBars } from './views/informationRows.ts'
 import { stirlingBraces } from './stirlingBraces.ts'
 import { propositionArrows } from './propositionArrows.ts'
 import { closedDerivative, partialOperandEnd } from './latexClosedDerivative.ts'
@@ -12530,7 +12531,7 @@ export function latexToText(latex: string): string {
   if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(latex))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(informationBars(latex)))))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
@@ -12777,7 +12778,7 @@ export function latexToSetText(latex: string): string {
   bracesAreSets = true
   try {
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(latex))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(informationBars(latex)))))
     const row = riemannSphere(planar)
     const text = sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark))
     setTextCache.set(latex, text)

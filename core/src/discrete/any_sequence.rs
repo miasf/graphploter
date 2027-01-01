@@ -43,7 +43,8 @@ fn pairs(e: &Expr, params: &Params) -> Expr {
         let Expr::Index { name, index } = x else { return None };
         let Expr::Bin(BinOp::Mul, i, j) = &**index else { return None };
         let letter = |e: &Expr| matches!(e, Expr::Var(v) if v.chars().count() == 1 && !params.contains_key(v));
-        (i != j && letter(i) && letter(j)).then(|| Expr::Index { name: name.clone(), index: Box::new(Expr::Tuple(vec![(**i).clone(), (**j).clone()])) })
+        // $a_{ii}$ も、$a_{i^2}$ でなく対角の成分
+        (letter(i) && letter(j)).then(|| Expr::Index { name: name.clone(), index: Box::new(Expr::Tuple(vec![(**i).clone(), (**j).clone()])) })
     })
 }
 
