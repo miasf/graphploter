@@ -4,6 +4,7 @@
 //! 値を替えて真と偽が入れ替わる対と、描き直した図のビットで見る。答えは手計算
 
 #[path = "common/rows.rs"]
+#[allow(dead_code)]
 mod rows;
 
 use graph_core::{definitions, eval_range, last_used_params, mesh, plot, MeshResult};
@@ -157,4 +158,45 @@ fn crossings_of_planes() {
     all("x=2,y=-1,z=0.5", [2.0, -1.0, 0.5]);
     all("x+y=3,x-y=1,z=x", [2.0, 1.0, 2.0]);
     assert!(points("x=2,y=5,z=0").is_empty());
+}
+
+/// カオスの軌道: 規則を 1 回だけ命令の列にして進めた点が、1 項ずつ展開した点とビットまで同じ（長さ 1,000 までは今までの道で進むので、
+/// 長い軌道の初めの 1,000 点と比べる）。丸めが 1 桁でも違えば、100 項ほど先で別の点になる
+#[test]
+fn long_orbits_have_the_same_bits() {
+    let maps: [(&str, &str, &str); 5] = [
+        // グモウスキー・ミラ写像
+        ("G(x)=a x+((2(1-a)x^(2))/(1+x^(2)))\nP_(n+1)=Q_(n)+G(P_(n))\nQ_(n+1)=G(P_(n+1))-P_(n)\nP_0=0.1\nQ_0=0.2", "(P_0,Q_0,", "a"),
+        // エノン写像
+        ("P_(n+1)=1-1.4P_(n)^(2)+Q_(n)\nQ_(n+1)=0.3P_(n)\nP_0=0.1\nQ_0=0.1", "(P_0,Q_0,", ""),
+        // 標準写像
+        ("P_(n+1)=P_(n)+1.1 sin (Q_(n))\nQ_(n+1)=Q_(n)+P_(n)+1.1 sin (Q_(n))\nP_0=0.3\nQ_0=0.5", "(P_0,Q_0,", ""),
+        // 平方根と符号の入ったホパロン写像（読めなければ今までの道）
+        ("P_(n+1)=Q_(n)-sign(P_(n)) sqrt (abs(P_(n)-1))\nQ_(n+1)=0.4-P_(n)\nP_0=0.1\nQ_0=0", "(P_0,Q_0,", ""),
+        // 3 乗の入った写像
+        ("P_(n+1)=Q_(n)\nQ_(n+1)=-0.2P_(n)+2.75Q_(n)-Q_(n)^(3)\nP_0=0.5\nQ_0=0.4", "(P_0,Q_0,", ""),
+    ];
+    for (defs, head, slider) in maps {
+        let points = |n: usize| {
+            let row = format!("@orbitpoints {head}{n})");
+            // 初項の行は、画面ではスライダーになる
+            let (rules, starts): (Vec<&str>, Vec<&str>) = defs.lines().partition(|l| l.contains('('));
+            let mut names: Vec<String> = starts.iter().map(|l| l.split_once('=').unwrap().0.replace('_', "")).collect();
+            let mut values: Vec<f64> = starts.iter().flat_map(|l| [l.split_once('=').unwrap().1.parse().unwrap(), 0.0]).collect();
+            if !slider.is_empty() {
+                names.push(slider.into());
+                values.extend([-0.8, 0.0]);
+            }
+            mesh::set_fixed_timing(true);
+            definitions(&format!("{}\n{row}", rules.join("\n")));
+            let view = [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0];
+            let m = plot(&row, &view, 40, 24, "", &[], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 1).ok().expect(&row);
+            m.positions().iter().map(|v| v.to_bits()).collect::<Vec<u32>>()
+        };
+        let (short, long) = (points(1000), points(3000));
+        assert!(short.len() > 1000 && long.len() > 2 * short.len(), "{defs}: {} {}", short.len(), long.len());
+        // 点 1 つずつの並びの初めの 900 点
+        let n = 900 * (short.len() / 1001);
+        assert!(short[..n] == long[..n], "{defs}");
+    }
 }

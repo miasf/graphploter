@@ -455,6 +455,11 @@ pub(crate) fn told_ahead(row: &str, notes: Vec<String>) {
     ahead::noted(row, notes);
 }
 
+/// 先に読んだ行の注を忘れる（[`ahead::forget`]）
+pub(crate) fn forget_told() {
+    ahead::forget();
+}
+
 /// 先に読んだ行の注と、その行が使った名前
 pub(crate) fn told_with(row: &str, notes: Vec<String>, names: Vec<String>) {
     ahead::told_with(row, notes, names);

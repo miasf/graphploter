@@ -43,6 +43,7 @@ pub(super) fn term(page: &Page, text: &str, letters: &[(&str, Term, Props)], mak
     if crate::plain_numbers::literal(text) {
         let answer = crate::expand::isolated(|| crate::exact::with_work_limit(super::WORK, || super::settled(text, letters, page.params)).0);
         crate::expand::set_used(Vec::new(), Vec::new());
+        crate::derivatives::forget_told();
         return answer;
     }
     let Some(request) = crate::timing::request_number() else { return make() };
@@ -56,6 +57,7 @@ pub(super) fn term(page: &Page, text: &str, letters: &[(&str, Term, Props)], mak
     });
     if let Some(k) = found {
         crate::expand::set_used(k.used, k.sliders);
+        crate::derivatives::forget_told();
         return k.answer;
     }
     let cuts = crate::timing::cuts();

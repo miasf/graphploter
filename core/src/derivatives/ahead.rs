@@ -91,6 +91,11 @@ pub(crate) fn told(rows: &[String]) -> Vec<Told> {
     TOLD.with(|t| t.borrow().iter().filter(|x| rows.iter().any(|r| r.trim() == x.0)).cloned().collect())
 }
 
+/// 先に読んだ行の注を忘れる。ほかの文を途中で入れると（[`crate::generic::install`]）[`open`] が忘れるので、入れる手間を省いた道でも同じにする
+pub(crate) fn forget() {
+    TOLD.with(|t| t.borrow_mut().clear());
+}
+
 /// 書き直した行 `row` が使った名前を覚える（[`super::names`]）
 pub(super) fn tell(row: &str, names: Vec<String>) {
     TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));

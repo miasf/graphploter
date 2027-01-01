@@ -404,6 +404,7 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let rows: Vec<String> = rows.iter().map(|r| r.trim().to_string()).collect();
     // 微分の変数が 2 つ以上なければ、作用素の行は無い（一覧の定義を読み直す前に見分ける）
     if variables(page, &rows).is_none() {
+        crate::derivatives::forget_told();
         return Ok(edit);
     }
     page.with("0", |_| {

@@ -75,9 +75,13 @@ function flatten(v, at, out) {
 /** 数の並びの中の、判定にかかった時間の場所（web/src/lib/relationText.ts の RELATION_MS・CONVEX_MS）。比べるときは 0 にする */
 const CLOCKS = { 'mesh.relation': 91, 'mesh.convex': 16 }
 const SKIP = new Set(['requestId', 'ms', 'timing'])
+/** 使った名前の並びは、順番に意味が無いので、そろえてから比べる */
+const NAMES = ['usedDefs', 'usedParams']
+/** 数で比べられない違い。無限大は、子のプロセスから JSON で返すと null になる */
+const OTHER = Number.MAX_VALUE
 function parts(reply) {
   const out = new Map()
-  for (const [k, v] of Object.entries(reply)) if (!SKIP.has(k)) flatten(v, k, out)
+  for (const [k, v] of Object.entries(reply)) if (!SKIP.has(k)) flatten(NAMES.includes(k) && Array.isArray(v) ? [...v].sort().join('、') : v, k, out)
   for (const [k, at] of Object.entries(CLOCKS)) if (out.get(k)?.length > at) out.get(k)[at] = 0
   return out
 }
@@ -92,9 +96,9 @@ function differ(a, b, size) {
     if (hash(x) === hash(y)) continue
     if (ArrayBuffer.isView(x) && ArrayBuffer.isView(y) && x.length === y.length && !/ndices/.test(k)) {
       let m = 0
-      for (let i = 0; i < x.length; i++) if (!Object.is(x[i], y[i])) m = Math.max(m, Number.isNaN(x[i]) !== Number.isNaN(y[i]) ? Infinity : Math.abs(x[i] - y[i]) || 0)
-      out.push({ key: k, by: m / size })
-    } else out.push({ key: k, by: Infinity, a: ArrayBuffer.isView(x) ? `長さ ${x.length}` : String(JSON.stringify(x)).slice(0, 120), b: ArrayBuffer.isView(y) ? `長さ ${y.length}` : String(JSON.stringify(y)).slice(0, 120) })
+      for (let i = 0; i < x.length; i++) if (!Object.is(x[i], y[i])) m = Math.max(m, Number.isNaN(x[i]) !== Number.isNaN(y[i]) ? OTHER : Math.abs(x[i] - y[i]) || 0)
+      out.push({ key: k, by: m === OTHER ? m : m / size })
+    } else out.push({ key: k, by: OTHER, a: ArrayBuffer.isView(x) ? `長さ ${x.length}` : String(JSON.stringify(x)).slice(0, 120), b: ArrayBuffer.isView(y) ? `長さ ${y.length}` : String(JSON.stringify(y)).slice(0, 120) })
   }
   return out
 }
