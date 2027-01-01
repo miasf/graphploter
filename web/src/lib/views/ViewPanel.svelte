@@ -137,7 +137,7 @@
         class:on={playing}
         disabled={bound || !item.visible}
         onclick={play}
-        aria-label={playing ? '止める' : `${scene.frames!.name}を進める`}
+        aria-label={playing ? '止める' : `▶ ${scene.frames!.name}`}
         title={playOnce(playing, shortNumber(times[lead], 4), shortNumber(times[count - 1], 4))}>{playing ? '❚❚' : '▶'}</button
       >
     </div>

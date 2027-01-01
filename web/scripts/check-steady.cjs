@@ -47,7 +47,7 @@ function tools() {
       for (const el of pressables()) {
         const r = el.getBoundingClientRect()
         const s = scroller(el)
-        res[id(el)] = { x: r.left, y: r.top + (s?.scrollTop ?? 0), w: r.width, name: nameOf(el), box: s ? id(s) : 0 }
+        res[id(el)] = { x: r.left, y: r.top + (s?.scrollTop ?? 0), sy: r.top, w: r.width, name: nameOf(el), box: s ? id(s) : 0 }
       }
       return res
     },
@@ -69,14 +69,14 @@ const settle = async (page, least = 120, most = 6000) => {
   await page.waitForTimeout(least)
   let last = ''
   for (let quiet = 0; quiet < 2 && Date.now() - t < most; ) {
-    const now = await page.evaluate(() => { const l = document.querySelector('.panel-body .list'); return `${l?.innerText.includes('計算中') ? 'busy' : ''}${l?.scrollHeight}|${l?.innerText.length}` })
+    const now = await page.evaluate(() => { const l = document.querySelector('.panel-body .list'); return `${window.__check.busy() || l?.innerText.includes('計算中') ? 'busy' : ''}${l?.scrollHeight}|${l?.innerText.length}` })
     quiet = now === last && !now.startsWith('busy') ? quiet + 1 : 0
     last = now
     await page.waitForTimeout(70)
   }
 }
-/** 前と後で、両方にある部品のうち動いたもの */
-const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].box && (Math.abs(a[k].x - b[k].x) > 1 || Math.abs(a[k].y - b[k].y) > 1)).map((k) => ({ id: k, name: a[k].name, dx: +(b[k].x - a[k].x).toFixed(1), dy: +(b[k].y - a[k].y).toFixed(1), y: a[k].y }))
+/** 前と後で、両方にある部品のうち動いたもの（右に寄せた値は、桁が変わると左の端だけが動く。右の端が同じなら数えない） */
+const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].box && (Math.abs(a[k].x - b[k].x) > 1 && Math.abs(a[k].x + a[k].w - b[k].x - b[k].w) > 1 || Math.abs(a[k].y - b[k].y) > 1)).map((k) => ({ id: k, name: a[k].name, dx: +(b[k].x - a[k].x).toFixed(1), dy: +(b[k].y - a[k].y).toFixed(1), y: a[k].y }))
 
 ;(async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] })
@@ -103,16 +103,20 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
     // 図は描かない（位置だけを見る。ソフトウェアの描画では、描くと数倍遅い）。--draw で描く
     await plain()
   }
+  /** 一覧を空にする（読み直すと、計算担当が WASM を読み込み直して 5 秒ほどかかるので、40 個に 1 回だけ） */
+  let opened = 0
+  const empty = async () => {
+    if (opened++ % 40 === 0) return opened > 1 ? fresh() : undefined
+    await page.evaluate(() => { document.querySelector('.settings-back')?.click(); window.__check.clear() }).catch(fresh)
+  }
   await fresh()
   const labels = await page.evaluate(() => [...document.querySelectorAll('details.samples button.chip')].map((b) => b.textContent.trim()))
   const picked = labels.map((l, i) => [l, i]).filter(([l]) => (!only || l.includes(only)) && (!listed || listed.has(l))).filter((_, n) => n % stride === 0).filter((_, n) => n % shards === shard)
   const results = []
   const pressed = new Set()
-  let used = false
   const open = async (i) => {
     // サンプルの行は今の一覧の下に足されるので、毎回、空のグラフから始める
-    if (used) await fresh()
-    used = true
+    await empty()
     await page.evaluate((i) => document.querySelectorAll('details.samples button.chip')[i].click(), i)
     await page.waitForTimeout(150)
     await ready()
@@ -156,8 +160,16 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
           for (const t of [...path].reverse()) second.push(await set(at(t)))
           const grow = new Map()
           const shake = new Map()
-          for (const p of first) for (const m of moved(start, p)) { const to = m.id === String(info.id) ? shake : grow; if (!to.has(m.id)) to.set(m.id, m) }
-          for (let k = 1; k < second.length; k++) for (const m of moved(second[k - 1], second[k])) if (!shake.has(m.id)) shake.set(m.id, { ...m, at: k })
+          for (const p of first) {
+            // つかんでいるスライダーは、画面の上の位置で見る（上の説明が伸びた分は、一覧を送って戻している）
+            const [a, b] = [start[info.id], p[info.id]]
+            if (a && b && Math.abs(a.sy - b.sy) > 1) shake.set(String(info.id), { id: String(info.id), name: `${a.name}（つかんでいる物）`, dx: 0, dy: +(b.sy - a.sy).toFixed(1), y: a.y })
+            for (const m of moved(start, p)) if (m.id !== String(info.id) && !grow.has(m.id)) grow.set(m.id, m)
+          }
+          for (let k = 1; k < second.length; k++) {
+            // 下へ動いただけ（遅い計算の結果が 2 往復目で届いて、初めて伸びた）なら「伸び」。上へ戻ったか、横へ動いたら「揺れ」
+            for (const m of moved(second[k - 1], second[k])) { const to = m.dy >= -1 && Math.abs(m.dx) <= 1 ? grow : shake; if (!to.has(m.id)) to.set(m.id, { ...m, at: k }) }
+          }
           await set(info.was)
           await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 77 })))
           const top = (m) => [...m.values()].sort((a, b) => a.y - b.y).slice(0, 3).map(({ name, dx, dy }) => ({ name, dx, dy }))
@@ -201,6 +213,7 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
       await fresh().catch(() => {})
     }
     done++
+    if (done % 5 === 0) save()
     if (done % 25 === 0) { console.log(`… ${done}/${picked.length}（${Math.round((Date.now() - t0) / 1000)} 秒）`); save() }
   }
   await browser.close()

@@ -9,7 +9,7 @@
   import { planeName, type FlatPlane } from '../flatSlice'
   import { nextVolumeStage, volumeBoxOk, volumeRequest, type SliceVolumeData } from '../sliceVolume'
   import {
-    changedCross, crossScene, crossText, draggedPlace, flatCross, gridStamp, HEAD_PX, LINE_PX, PLANE_COLORS, planeScene, readingArgs, readingText, snapCross,
+    changedCross, crossScene, crossText, draggedPlace, flatCross, gridStamp, HEAD_PX, LINE_PX, TOUCH_HEAD_PX, PLANE_COLORS, planeScene, readingArgs, readingText, snapCross,
     TRIPLE_BIG, TRIPLE_PLANES, TRIPLE_SIZE, TRIPLE_SIZES, tripleBig, tripleLayout, tripleSize, type P3, type Reading,
   } from '../tripleSlices'
   import SlicePane from './SlicePane.svelte'
@@ -70,7 +70,8 @@
   // 枠を引いて動かしている間は、手元の値で描く（離したときに書く）
   let dragged = $state<Record<string, number> | null>(null)
   const view = $derived({ ...rows[0]?.view, ...dragged })
-  const layout = $derived(tripleLayout(w, h, narrow, view, rows.length))
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  const layout = $derived(tripleLayout(w, h, narrow, view, rows.length, touch))
   const big = $derived(tripleBig(view))
   const size = $derived(tripleSize(view))
   let grab: { x: number; y: number; left: number; top: number } | null = null
@@ -189,7 +190,7 @@
       onpointerdown={(e) => e.stopPropagation()}
       onwheel={(e) => e.stopPropagation()}
     >
-      <div class="head" style:height="{HEAD_PX}px" title="ここを引くと枠が動きます" onpointerdown={grabDown} onpointermove={grabMove} onpointerup={grabUp} onpointercancel={grabUp}>
+      <div class="head" style:height="{touch ? TOUCH_HEAD_PX : HEAD_PX}px" title="ここを引くと枠が動きます" onpointerdown={grabDown} onpointermove={grabMove} onpointerup={grabUp} onpointercancel={grabUp}>
         {#each layout.planes.length === 1 ? TRIPLE_PLANES : layout.planes as p (p)}
           {@const one = layout.planes.length === 1}
           <button
@@ -281,6 +282,7 @@
   }
   .panes {
     display: flex;
+    justify-content: center;
     gap: 4px;
     padding: 0 3px;
   }

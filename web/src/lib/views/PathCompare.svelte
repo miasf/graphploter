@@ -127,7 +127,7 @@
   }
   .path {
     display: grid;
-    grid-template-columns: 14px 1em minmax(6em, 1fr) minmax(0, 1fr) 32px;
+    grid-template-columns: 14px 1em minmax(6em, 1fr) minmax(0, 1fr) minmax(32px, max-content);
     align-items: center;
     gap: 6px;
     min-height: 40px;

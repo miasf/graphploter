@@ -207,6 +207,11 @@
   .cut .say {
     color: var(--muted);
   }
+  .cut .say {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .cut .gap {
     flex: 1 1 0;
   }

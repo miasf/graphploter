@@ -55,9 +55,8 @@
     {/each}
     <span class="logs">
       {#each ['横', '縦'] as name, k (k)}
-        {#if canLog[k]}
-          <button type="button" class="log" class:on={log[k as 0 | 1]} aria-pressed={log[k as 0 | 1]} title="{name}を対数の目盛りにする" onclick={() => toggle(k as 0 | 1)}>{name} log</button>
-        {/if}
+        <!-- 0 以下の値があって対数にできない間も、場所は残す（スライダーで値の符号が変わると、ボタンの出入りで下の図と行が動いていた） -->
+        <button type="button" class="log" class:on={log[k as 0 | 1]} class:away={!canLog[k]} disabled={!canLog[k]} aria-pressed={log[k as 0 | 1]} title={log[k as 0 | 1] ? `${name}を等間隔の目盛りに戻す` : `${name}を対数の目盛りにする`} onclick={() => toggle(k as 0 | 1)}>{name} log</button>
       {/each}
     </span>
   </div>
@@ -124,6 +123,9 @@
     color: var(--muted);
     font-size: 11px;
     cursor: pointer;
+  }
+  .log.away {
+    visibility: hidden;
   }
   .log.on {
     background: #2d70b3;

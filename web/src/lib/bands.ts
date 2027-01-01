@@ -48,6 +48,8 @@ export function bandEdges(lo: number, hi: number, step: number): number[] {
   const a = Math.ceil(lo / step - eps)
   const b = Math.floor(hi / step + eps)
   if (b - a > 10000) return []
+  // ほぼ一定の値（速さ 1 の一様な流れなど）: 幅が丸め誤差ほどで、番号が 2⁵³ を超えると k + 1 が k のまま終わらない
+  if (!(Math.max(Math.abs(a), Math.abs(b)) < Number.MAX_SAFE_INTEGER)) return []
   const out: number[] = []
   // 倍数を掛けて作り、丸め誤差と −0 を取る
   for (let k = a; k <= b; k++) out.push(k === 0 ? 0 : Number((k * step).toPrecision(12)))

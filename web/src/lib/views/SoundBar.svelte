@@ -259,7 +259,7 @@
     display: flex;
     align-items: stretch;
     gap: 6px;
-    height: 32px;
+    min-height: 32px;
     margin: 2px 0;
   }
   button {

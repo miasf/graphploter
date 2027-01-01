@@ -1588,6 +1588,7 @@
 
   /** ▶ のコマを選ぶ（図は、できてある絵の数を差し替えるだけ。計算し直さない） */
   function setViewFrame(item: PlotItem, k: number) {
+    holdHeights()
     item.viewFrame = k
     viewerFor(item.id)?.setSceneFrame(item.id, k)
     // 商の行と類の行の貼る動きは一緒に進める（文書 27 の NQ2）
@@ -3509,7 +3510,7 @@
   }
   /**
    * 左下の深い拡大の表示: 幅・回数と、中心の座標（小数点以下は幅の位 + 3 桁。1 画素ほど）。中心の桁が多いとき（文書 3 の K4）は、
-   * 頭と終わりだけを出して桁数を添え（全部は「中心を写す」で）、重さを知らせる
+   * 頭と終わりだけを出して桁数を添え（全部は「中心をコピー」で）、重さを知らせる
    */
   const deepText = $derived.by(() => {
     if (!deepFrame || !deepSize) return null
@@ -3538,7 +3539,7 @@
   const DEEP_SHOWN_CHARS = 48
   /** 重さの知らせ（中心の桁が多い: 基準の軌道を何千ビットで計算する。文書 3 の K4。上限は付けない） */
   const deepHeavyText = $derived(deepText && deepText.digits >= DEEP_HEAVY_DIGITS ? `中心の桁が ${deepText.digits.toLocaleString()} 桁あります。描くのに時間がかかります` : '')
-  /** 「中心を写す」の結果（押した直後だけ「写しました」） */
+  /** 「中心をコピー」の結果（押した直後だけ「コピーしました」） */
   let deepCopied = $state(false)
   let deepCopiedTimer: ReturnType<typeof setTimeout> | undefined
   /** 中心の座標を全部の桁で写す（文書 3 の K4）。形は「re + im i（幅 …）」 */
@@ -8362,6 +8363,7 @@
 
   /** 定積分の近似の方法と分割数を変える（method が null なら近似を消す） */
   function setRiemann(item: PlotItem, method: RiemannMethod | null, n: number) {
+    holdHeights()
     item.riemann = method ? { method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined
     updateIntegral(item, 30)
   }
@@ -8430,6 +8432,7 @@
 
   /** 線積分の幕を広げる割合 μ を変える（IV5）。図の行の幕を組み立て直すだけで、計算し直さない（plot の依頼は 0 回） */
   function setIntegralUnroll(item: PlotItem, v: number) {
+    holdHeights()
     item.integralUnroll = Math.min(1, Math.max(0, v))
     for (const it of items) if (it.integralOf === item.id && it.curtain) viewerFor(it.id)?.setCurtain(it.id, item.integralUnroll)
   }
@@ -8466,6 +8469,7 @@
    * そのとき f · J にする）。その後は位置を混ぜるだけで、計算し直さない（plot の依頼は 0 回）
    */
   function setIntegralFlatten(item: PlotItem, v: number) {
+    holdHeights()
     const first = item.integralFlatten === undefined
     item.integralFlatten = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
     const view = integralItem(item)
@@ -8703,6 +8707,7 @@
 
   /** 積分の図の進み具合を変える（スライダー・再生） */
   function setIntegralProgress(item: PlotItem, v: number) {
+    holdHeights()
     item.integralProgress = Math.min(1, Math.max(0, v))
     // 複素積分の図（文書 6 の Z4）: 途中までの値の列はもうあるので、描き直すだけ（計算エンジンに頼まない）
     if (integralItem(item)?.auxComplex) {
@@ -8717,6 +8722,7 @@
 
   /** 累積関数の図の x₀ を変える（スライダー・再生。進み具合と同じ道で作り直す） */
   function setAccumAt(item: PlotItem, v: number) {
+    holdHeights()
     if (!Number.isFinite(v)) return
     item.accumAt = v
     updateIntegral(item, 0)
@@ -9268,6 +9274,7 @@
 
   /** 回数 t を変える（uniform だけ。計算し直さない） */
   function setIterateT(item: PlotItem, t: number) {
+    holdHeights()
     const max = item.iterateState?.max ?? 0
     item.fractal = savedFractal({ ...item.fractal, t: Math.min(max, Math.max(0, t)) })
     viewerFor(item.id)?.setStyle(item.id, item)
@@ -10059,6 +10066,7 @@
 
   /** 座標を使う入れ子の … の段 m を変える（文書 19 の D13。undefined なら極限。上限は付けない） */
   function setNestStage(item: PlotItem, m: number | undefined) {
+    holdHeights()
     const v = m === undefined || !Number.isFinite(m) || m < 0 ? undefined : Math.floor(m)
     if (v === undefined) playingNestStage = playingNestStage.filter((x) => x !== item.id)
     if (item.nestStage === v) return
@@ -11876,6 +11884,21 @@
     }
   }
 
+  // 画面の台本（scripts/check-phone.cjs・check-steady.cjs）用: 計算が残っているか・一覧を空にして初めの状態にする
+  if (import.meta.env.DEV)
+    (window as unknown as { __check: unknown }).__check = {
+      busy: () => running.size > 0 || again.size > 0 || fineNext.size > 0 || animating || performance.now() - lastPlotActivity < 350,
+      clear() {
+        for (const it of [...items]) removeItem(it)
+        folders = []
+        for (const c of [...coordSystems]) removeCoord(c.id)
+        prepareSampleSlice(undefined)
+        if (flat) setFlat(false)
+        applyView({ dims: 3, half: 5 })
+        pushItem(newItem(''))
+      },
+    }
+
   async function startBench(v: Viewer) {
     // ?bench=1&set=samples: サンプルを全部、ふつうに追加したときと同じ道で描いて測る（set=flow なら流れの絵だけ。文書 4 の B8）
     const set = new URLSearchParams(location.search).get('set')
@@ -12648,6 +12671,7 @@
 
   /** 表示しない座標の断面の値を変えたとき: その座標を使う式だけを計算し直す */
   function setSlice(k: number, value: number) {
+    holdHeights()
     space.slice[k] = value
     // 表示していない座標の速い道（SL5 の 5・D10）: 画素ごとの層の 1 次式の定数項だけを今の値にする。動かしている間に、その層だけで描ける式は頼まない
     const coarse = isCoarse()
@@ -15850,10 +15874,10 @@
         <div class="deep-center">中心 {deepText.re}<br />{deepText.im} i{#if deepText.long}<span class="deep-digits">（{deepText.digits.toLocaleString()} 桁）</span>{/if}</div>
         <div class="deep-progress">{deepProgressText}</div>
         {#if deepHeavyText}<div class="deep-heavy">{deepHeavyText}</div>{/if}
-        <!-- 押せるのは「中心を写す」だけ（いちばん下の行。上の行が増えても、枠の下端からの位置は変わらない） -->
+        <!-- 押せるのは「中心をコピー」だけ（いちばん下の行。上の行が増えても、枠の下端からの位置は変わらない） -->
         <div class="deep-foot">
           <span class="deep-note">深い拡大の間は、フラクタルの式だけを描きます</span>
-          <button class="deep-copy" title="中心の座標をすべての桁でコピーする（再生の中心の欄などに貼り付けられます）" onclick={copyDeepCenter}>{deepCopied ? '写しました' : '中心を写す'}</button>
+          <button class="deep-copy" title="中心の座標をすべての桁でコピーする（再生の中心の欄などに貼り付けられます）" onclick={copyDeepCenter}>{deepCopied ? 'コピーしました' : '中心をコピー'}</button>
         </div>
       </div>
     {/if}
@@ -17573,7 +17597,7 @@
   .deep-heavy {
     color: var(--warn, #b26a00);
   }
-  /* 説明と「中心を写す」（押せるのはこのボタンだけ。枠のほかの所の操作はグラフに通す）。ボタンの幅は文字が変わっても同じ */
+  /* 説明と「中心をコピー」（押せるのはこのボタンだけ。枠のほかの所の操作はグラフに通す）。ボタンの幅は文字が変わっても同じ */
   .deep-foot {
     display: flex;
     align-items: center;
@@ -17582,7 +17606,7 @@
   .deep-copy {
     pointer-events: auto;
     flex: none;
-    min-width: 6.5em;
+    min-width: 8.5em; /* 「コピーしました」が入る幅 */
     padding: 0 6px;
     font-size: 11px;
     line-height: 18px;

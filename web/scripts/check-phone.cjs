@@ -3,7 +3,7 @@
 //   xvfb-run -a node scripts/check-phone.cjs [--base http://localhost:5191] [--sizes 360x740,390x844,430x932] [--only 名前の一部]
 //     [--list 名前のファイル] [--stride N] [--shard I/M] [--out 結果.json] [--shots 絵の置き場] [--settings] [--min 44]
 //
-// サンプルごとにページを開き直し、幅は開いたまま替える。見るもの:
+// サンプルごとに一覧を空にし、幅は開いたまま替える。見るもの:
 //   はみ出し: 窓か、横に送れる祖先の外へ出た部品。切れた題のボタン（… で省いていないもの）。一覧が横に送れてしまうこと
 //   重なり:   押せるもの 2 つが、互いに 3 px より深く重なる所（枠の中どうし。浮いた札は、浮いた札どうし）
 //   大きさ:   押せる所（::before・::after で広げた当たり判定と、包む label を含む）の縦か横が --min 未満
@@ -147,6 +147,12 @@ function audit(MIN) {
     // 図は描かない（位置だけを見る。ソフトウェアの描画では、描くと数倍遅い）。--draw で描く
     await plain()
   }
+  /** 一覧を空にする（読み直すと、計算担当が WASM を読み込み直して 5 秒ほどかかるので、40 個に 1 回だけ） */
+  let opened = 0
+  const empty = async () => {
+    if (opened++ % 40 === 0) return opened > 1 ? fresh() : undefined
+    await page.evaluate(() => { document.querySelector('.settings-back')?.click(); window.__check.clear() }).catch(fresh)
+  }
   await fresh()
   const labels = await page.evaluate(() => [...document.querySelectorAll('details.samples button.chip')].map((b) => b.textContent.trim()))
   const picked = labels.map((l, i) => [l, i]).filter(([l, i]) => (!only || l.includes(only)) && (!listed || listed.has(l))).filter((_, n) => n % stride === 0).filter((_, n) => n % shards === shard)
@@ -162,7 +168,7 @@ function audit(MIN) {
       const now = await page.evaluate(() => {
         for (const b of document.querySelectorAll('.app button')) if (/止める$/.test(b.getAttribute('aria-label') ?? '') && b.textContent.includes('❚❚')) b.click()
         const list = document.querySelector('.panel-body .list')
-        return `${list?.innerText.includes('計算中') ? 'busy' : ''}${list?.scrollHeight}`
+        return `${window.__check.busy() || list?.innerText.includes('計算中') ? 'busy' : ''}${list?.scrollHeight}`
       })
       quiet = now === last && !now.startsWith('busy') ? quiet + 1 : 0
       last = now
@@ -200,7 +206,7 @@ function audit(MIN) {
     label = name
     try {
       // サンプルの行は今の一覧の下に足されるので、毎回、空のグラフから始める
-      if (done) await fresh()
+      await empty()
       await page.evaluate((i) => document.querySelectorAll('details.samples button.chip')[i].click(), i)
       await page.waitForTimeout(150)
       await ready()
