@@ -104,8 +104,8 @@ fn look(s: &Scan) -> Option<Look> {
                 if matches!(v.as_str(), "I" | "O" | "E") {
                     let beside = |j: usize| var(j).is_some_and(capital) && !turned(j);
                     let alone = !(k > 0 && (beside(k - 1) || s.tok(k - 1) == Some(&Tok::RParen) && (0..k - 1).any(|i| matches!(s.tok(i), Some(Tok::Caret)) && s.close(i + 1) == Some(k - 1))) || beside(k + 1) || s.tok(k + 1) == Some(&Tok::Caret) || var(k + 1).is_some_and(small));
-                    out.unit |= alone;
-                    out.fused |= !alone;
+                    out.unit |= alone && v != "O";
+                    out.fused |= !alone && v != "O";
                     out.sign |= alone;
                 } else if !out.capitals.contains(v) {
                     out.capitals.push(v.clone());
@@ -227,6 +227,10 @@ pub(crate) struct Case {
     size: String,
     /// 条件にした上の行の数
     rows: usize,
+    /// $AE=EA$ のように、E が単位行列とは書き方から分からない文か
+    alone: bool,
+    /// 単位行列を E と書いた文・零行列 O の文か
+    identity: bool,
     /// 宣言した行列の大きさ
     fixed: Option<usize>,
     /// 正定値の行列と、$L^\top L$ の L
@@ -259,7 +263,8 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
                 definite.extend(s.definite);
                 sizes.extend(s.sizes);
                 // 単位行列の字は、書いてある行に合わせる
-                normal.extend(s.rows.into_iter().map(|r| if unit { r } else { r.replace('I', "E") }));
+                // 聞いている文と同じ条件（SO(3) の det Q=1）も、上の行として残るように括弧に入れる
+                normal.extend(s.rows.into_iter().map(|r| format!("({})", if unit { r } else { r.replace('I', "E") })));
             }
             _ => normal.push(named(l)),
         }
@@ -278,8 +283,12 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     let spelled = if own.contains("@dim") { dimensions(own, "n")? } else { own.to_string() };
     let mine = look(&Scan::new(&spelled)?)?;
     // 関数を決める行 p(λ)=… の p
-    let function = |n: &str| lines.iter().any(|l| {
+    let function = |n: &str| lines.iter().filter(|l| l.trim() != own).any(|l| {
         let t: String = l.chars().filter(|c| !matches!(c, ' ' | '{' | '}')).collect();
+        // f(X)=X² の f
+        if (small(n) || greek(n)) && t.strip_prefix(n).filter(|r| r.starts_with('(')).is_some_and(|r| crate::views::set_of_sets::matching(r).is_some_and(|k| r[k + 1..].starts_with('='))) {
+            return true;
+        }
         t.strip_prefix(&format!("{n}(")).and_then(|r| r.split_once(")=")).is_some_and(|(a, _)| small(a) || greek(a))
     });
     let end = lines.iter().position(|l| l.trim() == own).unwrap_or(lines.len());
@@ -301,11 +310,15 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     // 単位行列 E・I、零行列 O を自分で決めてあれば、読まない。文字の値が決まっていても
     let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| l.trim() != own && !given.iter().any(|g| g.0 == l.trim()) && (crate::generic::left_name(l).as_deref() == Some(n) || l.contains('∈') && crate::generic::uses(l, n)));
     // 番号の付いた $A_{12}$ は、A を決めた行があれば、その成分
-    let entry = |n: &String| head(n).len() < n.len() && (settled(head(n)) || lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(head(n))));
+    let entry = |n: &String| head(n).len() < n.len() && (lines.iter().any(|l| l.trim_start().starts_with(&format!("{}_(", head(n)))) || settled(head(n)) || lines.iter().any(|l| crate::generic::left_name(l).as_deref() == Some(head(n))));
     if letters.iter().any(entry) {
         return None;
     }
     if letters.iter().map(String::as_str).chain(["I", "E", "O", "T"]).any(settled) {
+        return None;
+    }
+    // 条件の無い Sᵀ=S・QᵀQ=I は、S を決める条件の行
+    if given.is_empty() && mine.capitals.len() == 1 && crate::matrix_letters::assumes(own, &mine.capitals[0]) {
         return None;
     }
     let all = || given.iter().map(|g| &g.1).chain([&mine]);
@@ -340,14 +353,17 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
         let sides = crate::views::set_of_sets::split(row, |c| "=≠<>≤≥⇒⇔∧∨".contains(c));
         !row.contains(['@', '^']) && sides.iter().any(|t| t.trim().parse::<f64>().is_ok_and(|v| v != 0.0))
     };
-    if !(swapped || powers || eigen || bare || all().any(|l| l.sign)) || given.iter().any(|g| number(g.0) && g.1.vectors.is_empty() && !g.1.capitals.is_empty()) {
-        return None;
-    }
     // $V=IR$ の I は数の文字
-    if all().any(|l| l.fused) && !all().any(|l| l.unit) {
+    let units = all().any(|l| l.unit);
+    // $AE=EA$・$AE=A$ の E は、どの A でも成り立つときだけ単位行列と読む（[`told`]）。$\operatorname{tr}(EF)$ の E は行列の文字
+    let alone = all().any(|l| l.fused) && !units;
+    if alone && !(given.is_empty() && matrices.len() == 1 && matrices[0] != "F" && crate::generic::uses(own, "E") && !own.contains('@')) {
         return None;
     }
-    if matrices.is_empty() && !own.contains("^(T)") && !own.contains("e^(O)") {
+    if !(swapped || powers || eigen || bare || alone || all().any(|l| l.sign)) || given.iter().any(|g| number(g.0) && g.1.vectors.is_empty() && !g.1.capitals.is_empty()) {
+        return None;
+    }
+    if matrices.is_empty() && !units && !own.contains("^(T)") && !own.contains("e^(O)") {
         return None;
     }
     // E しか行列の印が無く、I もあるなら、E は行列の名前
@@ -417,7 +433,9 @@ pub(crate) fn case(lines: &[&str], own: &str, params: &Params) -> Option<Case> {
     }
     // 条件として読めない行が、同じ文字を使っていれば、偽とは言わない（$\vec e_1$ は、標準の基底と読む段が条件の行を書き直していることがある）
     let unread = vectors.iter().any(|v| v.starts_with("vec_e") && v.len() > 5) || lines[..end].iter().any(|l| *l != own && !above.iter().any(|a| a.0 == *l) && letters.iter().any(|n| crate::generic::uses(l, n)));
-    Some(Case { fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both })
+    // 条件の無い文でも、単位行列を E と書いた文はこの段が読む（ほかの段は、E をふつうの行列の文字と読む）
+    let identity = alone || (units && has("E") || has("O")) && !has("I");
+    Some(Case { alone, identity, fixed, roots, unread, given, goal, letters: Letters { matrices, vectors, numbers: numbers.into_iter().filter(|n| *n != size).collect(), tall: Vec::new() }, size, rows, both })
 }
 
 /// 行列にしか書かない形のある文か（数の文字の段 [`super::vector_rules`] が読まないように）
@@ -479,7 +497,7 @@ fn bounds(f: &Formula) -> Formula {
 
 /// 宣言の無い大文字の行を、この段が読むか（[`crate::matrix_letters::undeclared`] は、上の行の条件を見ない）
 pub(crate) fn takes(lines: &[&str], own: &str, params: &Params) -> bool {
-    case(lines, own, params).is_some_and(|c| c.rows > 0 || !c.letters.vectors.is_empty())
+    case(lines, own, params).is_some_and(|c| c.rows > 0 || c.identity || !c.letters.vectors.is_empty())
 }
 
 /// 宣言した行列の行に、等式の条件の行もあるとき。答えの文と注
@@ -495,7 +513,11 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if let Some(kind) = characteristic(line, sheet) {
         return Ok(Some(answer(Answer { kind, latex: String::new() })));
     }
-    Ok(case(&lines, line, sheet.params).and_then(|c| told(c, sheet.params, notes)))
+    let c = case(&lines, line, sheet.params).filter(|c| {
+        let letters = [c.letters.matrices.clone(), c.letters.vectors.clone(), c.letters.numbers.clone()].concat();
+        !super::foreign::foreign(line, &letters, sheet) && !super::vector_rules::parts(line, sheet)
+    });
+    Ok(c.and_then(|c| told(c, sheet.params, notes)))
 }
 
 /// ケーリー・ハミルトンの定理: $p(\lambda)=\det(\lambda E-A)$ の行の下の $p(A)=O$
@@ -639,6 +661,9 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
     if !c.letters.vectors.is_empty() {
         who.push(format!("どのベクトル {}", names(&c.letters.vectors)));
     }
+    if who.is_empty() {
+        who.push(c.fixed.map_or("どの大きさの単位行列".to_string(), |n| format!("{n} 次の単位行列")));
+    }
     let plain: Vec<String> = c.letters.numbers.iter().filter(|n| Some(*n) != counter.as_ref()).cloned().collect();
     if !plain.is_empty() {
         who.push(format!("どの数 {}", names(&plain)));
@@ -648,7 +673,7 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
     }
     let open = "真か偽か、この方法では決められません".to_string();
     let kind = match refuted(&c.given) {
-        Some(_) if c.unread => return None,
+        Some(_) if c.unread || c.alone => return None,
         Some((t, at)) => {
             // 零ベクトルだけが反例なら、固有ベクトルは 0 でないことを書いていないだけ
             let zero = t.at.iter().any(|(n, v)| c.letters.vectors.contains(n) && v.trim_start_matches("= (").trim_end_matches(')').split(", ").all(|x| x == "0"));
@@ -656,11 +681,14 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
             if zero && refuted(&c.given.iter().cloned().chain(some).collect::<Vec<_>>()).is_none() {
                 notes.push(format!("{} が零ベクトルのときは成り立ちません。{} ≠ 0 の行を上に足すと、その条件で調べます", names(&c.letters.vectors), names(&c.letters.vectors)));
                 open
-            } else if !c.both && c.rows == 0 && c.letters.vectors.is_empty() && !adjugate {
+            } else if !c.both && c.rows == 0 && c.letters.vectors.is_empty() && !adjugate && !c.identity {
                 return None;
             } else {
                 let mut list: Vec<String> = t.at.iter().map(|(n, v)| format!("{} {v}", crate::views::choice::greek(n.trim_start_matches("vec_")))).collect();
                 list.extend(counter.iter().zip(at).map(|(n, k)| format!("{n} = {k}")));
+                if list.is_empty() {
+                    list.push(format!("{} = {}", c.size, t.size));
+                }
                 if c.both {
                     format!("成り立たない（偽）。反例（{} 次の行列）: {}", t.size, list.join("、"))
                 } else {
@@ -670,7 +698,7 @@ fn told(mut c: Case, params: &Params, notes: &mut Vec<String>) -> Option<String>
         }
         None if proved() => format!("成り立つ（真）。{} でも（{}確かめました）", who.join("・"), if counter.is_some() { "積の順を保った計算と数学的帰納法で" } else { "積の順を保った計算で" }),
         // 条件の無い行は、ほかの道へ
-        None if c.rows == 0 => return None,
+        None if c.rows == 0 && (!c.identity || c.alone) => return None,
         None => open,
     };
     Some(answer(Answer { kind, latex: String::new() }))

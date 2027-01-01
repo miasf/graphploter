@@ -220,7 +220,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     }
     // ∀ の頭（範囲が実数の全体でなければ、偽は言わない）
     let (mut body, mut ranged) = (t, false);
-    while let Some(rest) = body.strip_prefix("@forall") {
+    while let Some(rest) = body.strip_prefix("@forall").filter(|r| r.starts_with('(')) {
         let close = matching(rest)?;
         ranged |= rest[..close].contains('∈') && !rest[..close].ends_with("∈ℝ");
         body = rest[close + 1..].trim_start();

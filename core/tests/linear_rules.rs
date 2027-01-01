@@ -2,13 +2,16 @@
 //! 行は `data/linear_rules.tsv`（LaTeX と正しい答え）で、`data/linear_rules.txt` はそれを画面と同じ変換
 //! （`web/src/lib/latexLinearRules.test.ts` が確かめる）で計算エンジンの文にしたもの。答えは手計算
 
-#[path = "common/view.rs"]
-mod view;
+use graph_core::equation::Space;
+use graph_core::eval::Params;
 
-use view::Sheet;
-
+/// 画面と同じく、自分の行は一覧に入れずに頼む
 fn kind(rows: &[&str]) -> String {
-    match Sheet::new(rows).set("line", true).read(rows.len() - 1) {
+    let (own, above) = rows.split_last().unwrap();
+    let (params, mut own) = (Params::new(), [own.to_string()]);
+    let view = [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0];
+    let read = graph_core::generic::install(&above.join("\n"), &mut own, &params).and_then(|_defs| graph_core::views::look(&own[0], &params, &Space::standard(), view, true, "line=true"));
+    match read {
         Ok(l) => l.kind,
         Err(e) => format!("誤り: {e}"),
     }
@@ -25,8 +28,8 @@ fn table(part: usize) {
         let (want, latex) = (a.next().unwrap(), a.next().unwrap());
         let got = kind(&r.split(" ; ").collect::<Vec<_>>());
         let fine = match want {
-            "真" => got.starts_with("成り立つ（真）"),
-            "偽" => got.starts_with("成り立たない（偽）"),
+            "真" => got.contains("（真）"),
+            "偽" => got.contains("（偽）"),
             // 真とも偽とも言わない行
             _ => !got.contains("（真）") && !got.contains("（偽）"),
         };

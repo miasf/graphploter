@@ -230,7 +230,7 @@ fn sized_vectors(line: &str) -> Vec<(String, String)> {
 }
 
 /// 宣言の文字だけの、対称・交代・直交を仮定する行 `A^(T)=A`・`A^(T)=-A`・`Q^(T)Q=I`・`QQ^(T)=I`
-fn assumes(line: &str, name: &str) -> bool {
+pub(crate) fn assumes(line: &str, name: &str) -> bool {
     let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
     let n = crate::generic::body::written(name);
     let turned = format!("{n}^(T)");

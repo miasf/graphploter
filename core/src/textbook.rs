@@ -213,6 +213,7 @@ pub(crate) mod set_sizes;
 pub(crate) mod angle_equations;
 pub(crate) mod above;
 pub(crate) mod dimension_rows;
+mod foreign;
 pub(crate) mod orthogonal_forms;
 pub(crate) mod matrix_rules;
 pub(crate) mod vector_heads;

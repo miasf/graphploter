@@ -660,6 +660,10 @@ impl Calc {
         for k in 0..f.len() {
             let turn: Vec<Factor> = f[k..].iter().chain(&f[..k]).cloned().collect();
             let v = turn.iter().try_fold(Val::unit(), |a, x| self.mul(&a, &Val::factor(x.clone())))?;
+            // tr(uvᵀ) = vᵀu
+            if !v.matrix {
+                return Some(v);
+            }
             let light = |v: &Val| v.words.keys().all(|(s, g)| s.is_empty() && order(g, f).is_lt());
             if v.is_zero() || light(&v) {
                 return self.trace(&v);
@@ -696,6 +700,14 @@ impl Calc {
                 out = self.mul(&out, &if f.inverse { self.inverse(&one)? } else { one })?;
             }
             return Some(out);
+        }
+        // det(I + uvᵀ) = 1 + vᵀu
+        if let (2, Some(_)) = (v.words.len(), v.words.get(&(Vec::new(), Vec::new())).filter(|c| **c == Rat::ONE)) {
+            let mut w = v.clone();
+            w.words.remove(&(Vec::new(), Vec::new()));
+            if w.words.keys().all(|(_, f)| f.iter().any(|f| matches!(f.base, Base::Vector(_)) && f.turned)) {
+                return Val::number(Rat::ONE).plus(&self.trace(&w)?);
+            }
         }
         for left in [true, false] {
             if let Some((f, rest)) = common(&v, left) {

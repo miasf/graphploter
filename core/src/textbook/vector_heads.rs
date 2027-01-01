@@ -130,7 +130,7 @@ fn bare(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     }
     let turned = t.contains("^(T)");
     let free: Vec<String> = names.into_iter().filter(|n| !sheet.params.contains_key(n) && !crate::expand::is_defined(n) && sheet.lines.iter().all(|l| crate::generic::left_name(l).as_deref() != Some(n)) && !matches!(n.as_str(), "I" | "E" | "O") && !(turned && n == "T")).collect();
-    let greek = |n: &String| crate::parser::is_greek_letter(n);
+    let greek = |n: &String| crate::parser::is_greek_letter(n) && n.starts_with(|c: char| c.is_ascii_lowercase());
     if free.is_empty() || !free.iter().all(|n| vector(n) || greek(n)) {
         return None;
     }
@@ -138,6 +138,10 @@ fn bare(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let equal = s.find_outside(|t| matches!(t, Tok::Rel(Rel::Eq)));
     let both = |at: usize| free.iter().all(|n| s.uses(n).any(|k| k < at) && s.uses(n).any(|k| k > at));
     // 固有方程式の等式 det(A−λE)=λ²−4λ+3 は、今までの道が読む
+    // $A\vec x=\vec x$ は、x を求める方程式
+    if arrow.is_none() && !["*", "abs(", "^(T)", "@norm(", "@dot("].iter().any(|w| t.contains(w)) {
+        return None;
+    }
     let order = s.find_outside(|t| matches!(t, Tok::Rel(r) if *r != Rel::Eq));
     if arrow.is_none() && !(equal.or(order).is_some_and(both) && free.iter().any(|n| vector(n))) {
         return None;

@@ -78,6 +78,14 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     if range(t) {
         return None;
     }
+    if super::foreign::foreign(t, &own, sheet) {
+        return None;
+    }
+    // 初めて出る文字を決める行 r=θ
+    let fresh = crate::generic::left_name(t).filter(|n| !sheet.lines.iter().any(|l| l.trim() != row && crate::generic::uses(l, n)));
+    if fresh.is_some() {
+        return None;
+    }
     let end = sheet.lines.iter().position(|l| l.trim() == row).unwrap_or(sheet.lines.len());
     // 宣言のある文字は、宣言の道で読む
     let declared = |n: &str| sheet.lines.iter().any(|l| l.split_once('∈').is_some_and(|(h, _)| !h.contains('@') && h.split(',').any(|m| crate::views::unwritten(m.trim()) == n)));
