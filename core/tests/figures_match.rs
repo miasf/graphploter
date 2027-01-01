@@ -384,3 +384,42 @@ fn steps_reach_their_ends() {
     }
     assert!(f.distance(2.0, 1.5) > 0.4);
 }
+
+/// 整数ごとの段と直線 y = x: 表示範囲の縁の整数も落とさない
+#[test]
+fn every_integer_step_meets_the_diagonal() {
+    for src in ["y=x,y=floor(x)", "y=floor(x),y=x", "y=x,y=round(x)"] {
+        let p = draw(src, 4.5, true).points();
+        assert_eq!(p.len(), 9, "{src}: {p:?}");
+        assert!(p.iter().all(|q| (q[0] - q[0].round()).abs() < 1e-5), "{src}: {p:?}");
+    }
+    assert_eq!(draw("y=x,y=floor(x)", 5.0, true).points().len(), 11);
+}
+
+/// 値が跳ぶ式との交点は、跳びの所の値まで見て決める
+#[test]
+fn crossings_at_jumps_use_the_value_there() {
+    for half in [5.0, 10.0, 11.0] {
+        for (src, want) in [
+            // x/2 − 2 = n, n ≤ x < n + 1 の解は n = −4 だけ。(−2, −3) は段の開いた端、(−3, −3.5) は段の間
+            ("y=0.5x-2,y=floor(x)", vec![[-4.0, -4.0]]),
+            ("y=floor(x),y=0.5x-2", vec![[-4.0, -4.0]]),
+            ("y=0.5x-2.3,y=floor(x)", vec![[-3.4, -4.0]]),
+            ("y=floor(x),y=1-x", vec![]),
+            ("y= sign (x),y=x/3", vec![[-3.0, -1.0], [0.0, 0.0], [3.0, 1.0]]),
+            // x = 1 で 1 から 2 へ跳ぶ（1 では 2）: 高さ 1.5 は右の枝の x = 1.5 と左の枝の −√1.5、高さ 1 は −1 と 2
+            ("y= sign (x),y=0", vec![[0.0, 0.0]]),
+            // x²/4 = n: x = 2 では ⌊2⌋ = 2 ≠ 1
+            ("y=x^(2)/4,y=floor(x)", vec![[0.0, 0.0], [8f64.sqrt(), 2.0], [12f64.sqrt(), 3.0], [4.0, 4.0]]),
+            ("y= @cases(x^(2), x<1; 3-x),y=1.5", vec![[-(1.5f64.sqrt()), 1.5], [1.5, 1.5]]),
+            ("y= @cases(x^(2), x<1; 3-x),y=1", vec![[-1.0, 1.0], [2.0, 1.0]]),
+            ("y= @cases(x^(2), x<1; 3-x),y=2", vec![[-(2f64.sqrt()), 2.0], [1.0, 2.0]]),
+        ] {
+            let p = draw(src, half, true).points();
+            assert_eq!(p.len(), want.len(), "{src} ±{half}: {p:?}");
+            for (q, w) in p.iter().zip(&want) {
+                assert!((q[0] - w[0]).hypot(q[1] - w[1]) < 1e-3, "{src} ±{half}: {q:?} ≠ {w:?}");
+            }
+        }
+    }
+}

@@ -6,6 +6,7 @@
 use super::{newton_onto_in, values_of};
 use crate::eval::{OpView, Program};
 use crate::functions::Func;
+use crate::mesh::Domain;
 use crate::parser::BinOp;
 
 /// 極のありうる式か（変数で割る・負の累乗・tan・Γ など）
@@ -18,6 +19,69 @@ pub(super) fn has_poles(f: &Program) -> bool {
         OpView::Call(Func::Tan | Func::Sec | Func::Csc | Func::Cot | Func::Gamma, _) => true,
         _ => false,
     })
+}
+
+/// 値が跳びうる式か
+pub(super) fn may_jump(f: &Program) -> bool {
+    f.has_stairs() || f.branch_sites() > 0 || f.view().0.iter().any(|op| matches!(op, OpView::Call(Func::Piece | Func::Heaviside | Func::Sign | Func::Floor | Func::Ceil | Func::Round | Func::Mod, _)))
+}
+
+/// 値が跳ぶ式 `f` が、点 p で本当に 0 か。p のすぐそばのいちばん短い小数の点（跳びの所ちょうど）での値を、1 マス `h` 先の値と比べる。
+/// $y=\lfloor x\rfloor$ と $y=\frac x2-2$ の $(-2,-3)$ は、左から近づくと 0 だが、$x=-2$ では $\lfloor x\rfloor=-2$ なので交点でない
+pub(super) fn holds(f: &Program, p: [f64; 3], h: f64) -> bool {
+    let q = nearest_short(p, h);
+    let around = values_of(f)(&[[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].map(|d| [q[0] + h * d[0], q[1] + h * d[1], q[2]]));
+    let size = around.into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    values_of(f)(&[q])[0].abs() <= 1e-3 * size
+}
+
+/// 曲線 `f1` = 0 の線分 a → b の上で、`f2` の符号が入れ替わる所ちょうど（跳びなら、その位置）
+pub(super) fn jump_between(f1: &Program, f2: &Program, [mut a, mut b]: [[f64; 3]; 2], h: f64) -> Option<[f64; 3]> {
+    let below = values_of(f2)(&[a])[0] < 0.0;
+    for _ in 0..40 {
+        let m = [0, 1, 2].map(|c| 0.5 * (a[c] + b[c]));
+        let v = values_of(f2)(&[m])[0];
+        if v.is_nan() {
+            return None;
+        }
+        if (v < 0.0) == below { a = m } else { b = m }
+    }
+    // 弦の上の点なので、曲線の上へ寄せてから、短い小数にする
+    newton_onto_in(&[f1], &[b], h, 2)[0].map(|p| nearest_short(p, h))
+}
+
+/// 曲線 `f1` = 0 が表示範囲の縁にちょうど乗る点（折れ線の端の頂点は縁から 10⁻⁶ ほど内側なので、縁の上だけの解 (5, 5) を見ない）
+pub(super) fn on_border(f1: &Program, points: &[[f64; 3]], dom: Domain, h: f64) -> Vec<[f64; 3]> {
+    let mut out: Vec<[f64; 3]> = Vec::new();
+    for p in points {
+        for (c, edge) in [(0, dom.lo[0]), (0, dom.hi[0]), (1, dom.lo[1]), (1, dom.hi[1])] {
+            if (p[c] - edge).abs() > 1e-3 * h {
+                continue;
+            }
+            let mut q = *p;
+            q[c] = edge;
+            let o = 1 - c;
+            for _ in 0..4 {
+                let d = 1e-5 * h;
+                let at = |s: f64| std::array::from_fn(|k| if k == o { q[k] + s } else { q[k] });
+                let v = values_of(f1)(&[at(0.0), at(d), at(-d)]);
+                let step = v[0] * 2.0 * d / (v[1] - v[2]);
+                if step.is_finite() && step.abs() <= h {
+                    q[o] -= step;
+                }
+            }
+            let q = nearest_short(q, h);
+            if !out.contains(&q) {
+                out.push(q);
+            }
+        }
+    }
+    out
+}
+
+/// 点 p から 10⁻⁵ マスの中の、いちばん短い小数の点
+fn nearest_short(p: [f64; 3], h: f64) -> [f64; 3] {
+    [0, 1, 2].map(|c| if c < 2 { crate::boundary::outline::shortest(p[c] - 1e-5 * h, p[c] + 1e-5 * h) } else { p[c] })
 }
 
 /// 曲線 `f1` = 0 の線分 a → b（両端で `f2` の符号が違う）のあたりの、`f2` = 0 の点。値が小さくならない所（極・跳び）は None。
@@ -61,7 +125,7 @@ fn close_in(on: &dyn Fn(f64) -> Option<([f64; 3], f64)>, w: &[(f64, f64)], first
 /// 点 p のすぐそばの、いちばん短い小数の点
 fn shorten(f1: &Program, f2: &Program, p: [f64; 3], h: f64) -> [f64; 3] {
     // 差が丸めに埋もれる幅（10⁻⁸ ほど）の中では、どの点でも 0 に見える。いちばん短い小数の点でも 0 なら、それを答えにする
-    let short = [0, 1, 2].map(|c| if c < 2 { crate::boundary::outline::shortest(p[c] - 1e-5 * h, p[c] + 1e-5 * h) } else { p[c] });
+    let short = nearest_short(p, h);
     let same = |f: &Program| values_of(f)(&[short])[0].abs() <= values_of(f)(&[p])[0].abs().max(1e-15 * (short[0].abs() + short[1].abs()));
     if same(f1) && same(f2) { short } else { p }
 }

@@ -658,9 +658,11 @@ fn onto_curve(eq: &Program, pts: &[[f64; 3]], h: f64) -> (Vec<[f64; 3]>, Vec<f64
 /// 2D 表示の、2 本の式 F_1 = F_2 = 0 の交点（縦の座標は 0）。`implicit_curve_2d(F_1)` の線分の上で F_2 の符号が変わる所を探し、
 /// 横・奥の座標だけを動かすニュートン法で寄せる
 ///
-/// 線分を作る 1 本目は、極の無い式を選ぶ。極（tan x）のある曲線は、極と曲線が同じ 1 マスに入る所で線分が抜け、その上の交点も抜ける
+/// 線分を作る 1 本目は、極と跳びの無い式を選ぶ。極（tan x）のある曲線は、極と曲線が同じ 1 マスに入る所で線分が抜け、その上の交点も抜ける。
+/// 跳ぶ式（sign x）の曲線では、跳びの所だけの値の点 (0, 0) が線分にならない
 pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f64; 3]> {
-    let (f1, f2) = if high_contact::has_poles(f1) && !high_contact::has_poles(f2) { (f2, f1) } else { (f1, f2) };
+    let broken = |f: &Program| if high_contact::has_poles(f) { 2 } else { i32::from(high_contact::may_jump(f)) };
+    let (f1, f2) = if broken(f1) > broken(f2) { (f2, f1) } else { (f1, f2) };
     // 2 本目に極があれば、線分を細かく見る（交点と極が 1 本の線分に入ると、両端の符号が同じになる）
     let parts = if high_contact::has_poles(f2) { 8 } else { 1 };
     let curve = mesh::implicit_curve_2d(f1, dom, n);
@@ -700,7 +702,14 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     let crossing = crossing.into_iter();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
     let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
-    distinct_inside(crossing.chain(touching), dom, 2, DISTINCT * h)
+    let found = crossing.chain(touching);
+    // 値が跳ぶ式（⌊x⌋・場合分け）では、跳びの端の、値を含まない側の点も入る。逆に、跳びの所ちょうどの値だけで成り立つ点（sign 0 = 0）は入らない
+    if high_contact::may_jump(f1) || high_contact::may_jump(f2) {
+        let at_jumps = ends.iter().filter_map(|[a, b]| high_contact::jump_between(f1, f2, [points[*a], points[*b]], h));
+        let at_border = high_contact::on_border(f1, &points, dom, h);
+        return distinct_inside(found.chain(at_jumps).chain(at_border).filter(|p| high_contact::holds(f1, *p, h) && high_contact::holds(f2, *p, h)), dom, 2, DISTINCT * h);
+    }
+    distinct_inside(found, dom, 2, DISTINCT * h)
 }
 
 /// 曲線 F₁ = 0 の切れ目をまたいで F₂ の符号が変わる所の種。F₁ がちょうど 0 になる格子点（`(x + i y)³ − 1` の Re の (1, 0)。
@@ -842,7 +851,8 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
         // 交わっていない点まで接点になる。片側で符号が逆なら横切る交点で、上の道が見つける
         // （曲線がそこまで無い側は見ない）
         let apart = [at - reach / 1.5, at + reach / 1.5].map(value).into_iter().filter(|w| w.is_finite()).collect::<Vec<f64>>();
-        if apart.iter().any(|w| *w < -10.0 * v.abs()) || v.abs() > 1e-4 * apart.iter().copied().fold(0.0, f64::max) {
+        // 値が跳ぶ式では、跳びの片側の値がここに出るので、呼ぶ側（跳びの所ちょうどの値）で決める
+        if !high_contact::may_jump(f2) && (apart.iter().any(|w| *w < -10.0 * v.abs()) || v.abs() > 1e-4 * apart.iter().copied().fold(0.0, f64::max)) {
             continue;
         }
         let rad = 1e-6 * h;
@@ -851,7 +861,7 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
             Range::Known(i) => i.lo <= 0.0 && 0.0 <= i.hi,
             Range::Unknown => v.abs() <= 1e-9 * around,
         };
-        if ok {
+        if ok || high_contact::may_jump(f2) {
             out.push([q[0], q[1], 0.0]);
         }
     }
