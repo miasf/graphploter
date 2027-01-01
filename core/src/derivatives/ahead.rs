@@ -216,7 +216,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
         // 直した行の、元の文は一覧から外す（自分の主張を、条件の行と読まない）
         let first = own;
         let mut lines = std::borrow::Cow::Borrowed(&lines);
-        let mut swap = |lines: &mut std::borrow::Cow<Vec<String>>, now: &str| {
+        let swap = |lines: &mut std::borrow::Cow<Vec<String>>, now: &str| {
             if now != first && lines.contains(&first) {
                 lines.to_mut().iter_mut().filter(|l| **l == first).for_each(|l| *l = now.to_string());
             }

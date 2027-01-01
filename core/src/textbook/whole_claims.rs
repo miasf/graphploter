@@ -438,7 +438,12 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     let linked = ranged_inside && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n)));
     let inner = ranged_inside && words(row);
     // 個数・イデアルから直した文（turned_row）の文字は、どれも整数
-    if letters.is_empty() || !(turned_row || solved || letters.iter().any(typed) || !bare.is_empty() || (inner || linked || words(row) && !row.contains('@') && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))) || !row.contains('@') && arithmetic(&f) && (words(row) || above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))))) && letters.iter().all(|n| number(n))) {
+    // $a=qb+r$ の下の $\gcd(a,b)=\gcd(b,r)$: 整数の言葉のある文の文字は、等式の行でつながる文字も整数
+    let tied = words(row) && !row.contains('@') && above.iter().any(|l| {
+        let used = crate::generic::Scan::new(l).map(|s| s.names()).unwrap_or_default();
+        l.contains('=') && !l.contains(['@', '_', '(', '⦃', '⟦', ';', '⇒', '⇔']) && used.len() > 1 && used.iter().all(|n| number(n)) && letters.iter().any(|n| used.contains(n))
+    });
+    if letters.is_empty() || !(turned_row || solved || tied && letters.iter().all(|n| number(n)) || letters.iter().any(typed) || !bare.is_empty() || (inner || linked || words(row) && !row.contains('@') && above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))) || !row.contains('@') && arithmetic(&f) && (words(row) || above.iter().any(|l| words(l) && letters.iter().any(|n| crate::generic::uses(l, n))))) && letters.iter().all(|n| number(n))) {
         return None;
     }
     let rounded = (row.contains("floor(") || row.contains("ceil(")) && !words(row);

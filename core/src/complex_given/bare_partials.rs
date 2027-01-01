@@ -79,6 +79,15 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
         let inner = Scan::new(body)?.names();
         (name.chars().count() == 1 && !inner.iter().any(|n| n == "z") && inner.iter().any(|n| all.iter().any(|f| f.name == *n && f.args == ["x", "y"]))).then(|| (name.to_string(), body.trim().to_string()))
     }).collect();
+    // $u_xu_y$ の、前の因子との間の積の印（並べた括弧のままだと、値の組・関数の値と読む段がある）
+    let times = |k: usize| {
+        let product = match k.checked_sub(1).and_then(|j| s.tok(j)) {
+            Some(Tok::Var(_) | Tok::Num(_)) => true,
+            Some(Tok::RParen) => (0..k).find(|&o| s.close(o) == Some(k - 1)).is_some_and(|o| !matches!(o.checked_sub(1).and_then(|j| s.tok(j)), Some(Tok::Op(_) | Tok::Func(_)))),
+            _ => false,
+        };
+        if product { "*" } else { "" }
+    };
     let (mut out, mut from) = (String::new(), 0);
     for k in 0..s.len_tokens() {
         let Some(Tok::Var(v)) = s.tok(k) else { continue };
@@ -95,6 +104,7 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
         // 決めていない文字のある関数は、添字の微分も同じ形に
         if let Some((f, by, end)) = all.iter().find(|f| f.name == *v && f.open).and_then(|f| subscripts(&s, k, f).map(|(by, end)| (f, by, end))) {
             out.push_str(&s.chars(from, s.start(k)));
+            out.push_str(times(k));
             out.push_str(&by.iter().fold(call(f), |inner, x| format!("(@diff({}) ({inner}))", written(x))));
             from = s.end(end);
             continue;
@@ -110,6 +120,7 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
             format!("(@diff({}) ({}))", written(by), call(f))
         };
         out.push_str(&s.chars(from, s.start(k)));
+        out.push_str(times(k));
         out.push_str(&new);
         from = s.end(k);
     }

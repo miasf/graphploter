@@ -9,12 +9,13 @@ use crate::eval::Params;
 /// 読む行の長さの上限（長い並びの行は、字句に分けずに帰る）
 const LONGEST: usize = 2_000;
 
-/// 番号の無い、累乗のある式 $A^n\vec v=\lambda^n\vec v$・$z^{ab}=z^az^b$ か（右上の文字は、番号でなく累乗の指数）
+/// 番号の無い、累乗のある式 $A^n\vec v=\lambda^n\vec v$・$z^{ab}=z^az^b$ か（右上の文字は、番号でなく累乗の指数）。
+/// ギリシャ文字の番号 $T^{\mu\nu}$・共変微分・リー微分・右下の番号のある式は、テンソルの式
 fn powers(own: &str) -> bool {
-    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && !own.contains("@d") && own.match_indices("^(").any(|(k, _)| {
-        let inner: String = own[k + 2..].chars().take_while(|c| *c != ')').filter(|c| !c.is_whitespace()).collect();
-        !inner.is_empty() && inner != "T" && inner.chars().all(|c| c.is_ascii_lowercase())
-    })
+    let tensor = own.contains("_(") || own.contains(['∇', '∂', '∧', '⊗']) || ["@d", "@bdiff", "{cal_"].iter().any(|w| own.contains(w));
+    let raised: Vec<&str> = own.match_indices("^(").map(|(k, _)| own[k + 2..].split(')').next().unwrap_or_default().trim()).collect();
+    let short = |t: &str| !t.is_empty() && t.split_whitespace().all(|w| w.chars().all(|c| c.is_ascii_lowercase()) && crate::views::choice::greek(w) == w);
+    !tensor && raised.iter().any(|t| short(t)) && !raised.iter().any(|t| t.split_whitespace().any(|w| crate::views::choice::greek(w) != w))
 }
 
 /// 上の行の条件の下での、番号も微分も無い行列の式 $\det(B-\lambda E)=\det(A-\lambda E)$ か（E・I は単位行列。行列の段が読む）
