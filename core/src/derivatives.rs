@@ -63,7 +63,7 @@ use crate::textbook::{Read, Sheet};
 
 mod bare;
 pub(crate) mod numbered;
-mod ahead;
+pub(crate) mod ahead;
 mod alike;
 mod any_field;
 mod any_order;

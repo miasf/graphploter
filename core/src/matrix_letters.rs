@@ -247,6 +247,22 @@ fn assumes(line: &str, name: &str) -> bool {
     shapes.contains(&t)
 }
 
+/// 宣言の行の、正方行列ごとの大きさと、群に入る条件（成分が実数のときだけ）
+pub(crate) fn conditions(line: &str) -> Option<Vec<(String, Vec<String>)>> {
+    // O(3) だけの行も
+    let line = line.trim();
+    let v = read(line).or_else(|| read(&format!("{line},Z∈M_9(ℝ)")).map(|mut v| {
+        v.pop();
+        v
+    }))?;
+    v.iter().map(|l| {
+        let size = l.space.trim_start_matches("M_").trim_start_matches("ℝ^").trim_end_matches("(ℝ)").trim_matches(['(', ')']);
+        let (r, c) = size.split_once([',', '×']).unwrap_or((size, size));
+        let rows = l.group.map_or(Vec::new(), |g| g.conditions(&l.name, r)).into_iter().map(|t| t.replace(&format!("I_{r}"), "I")).collect();
+        (l.field == 'ℝ' && r == c).then(|| (r.to_string(), rows))
+    }).collect()
+}
+
 /// 文か（等号・大小・論理の記号がある）
 fn states(s: &Scan) -> bool {
     s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('≠' | '⇒' | '⇔' | '∧' | '∨' | '¬' | '∈' | '∉' | '≽' | '≻' | '≼' | '≺'))) || matches!(s.tok(0), Some(Tok::Op(o)) if matches!(o.as_str(), "forall" | "exists"))
@@ -405,6 +421,13 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
             continue;
         }
         if read(own).is_some() || !states(&s) || own.contains('∣') {
+            continue;
+        }
+        // 等式の条件 AB=BA・A²=A もある文（textbook/matrix_rules.rs）
+        let only = lines.iter().any(|l| l.trim() != own && !l.contains('∈') && !letters.iter().any(|x| assumes(l, &x.name)));
+        if let Some((text, notes)) = only.then(|| crate::textbook::matrix_rules::under(&lines, own, params)).flatten() {
+            crate::derivatives::ahead::note(&text, notes);
+            *row = text;
             continue;
         }
         let own = &curves.iter().try_fold(own.clone(), |t, c| undeclared::applied(&t, c)).unwrap_or_else(|| own.clone());

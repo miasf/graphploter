@@ -119,9 +119,14 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
             free.push(v.clone());
         }
     }
-    if free.is_empty() || free.len() > 4 {
+    // 上の行を条件にする行は、textbook/matrix_rules.rs
+    if free.is_empty() || free.len() > 4 || crate::textbook::matrix_rules::takes(lines, own, params) {
         return None;
     }
+    // 条件として読めない行が、同じ文字を使っている（textbook/matrix_rules.rs が読まなかった）
+    let plain = |l: &str| crate::textbook::matrix_rules::premises::said(l).is_some_and(|s| s.rows.is_empty() && s.definite.is_empty());
+    let condition = |l: &str| left_name(l).is_none() && l.contains(['=', '≠', '<', '>', '≤', '≥', '∈', 'は', '≻']) && !l.contains(['⟦', '@']) && !plain(l);
+    let unread = others().find(|l| condition(l) && free.iter().any(|n| crate::generic::uses(l, n)));
     // 仮定の行 QᵀQ = I・Sᵀ = S と、その下の行（`views/expansion/isotropy.rs`）
     if lines.iter().copied().chain([own]).any(|l| free.iter().any(|n| super::assumes(l, n))) {
         return None;
@@ -172,8 +177,15 @@ fn stated(lines: &[&str], own: &str, params: &Params) -> Option<(String, String)
     };
     let space = if size.len() == 1 && size.chars().all(|c| c.is_ascii_digit()) { format!("M_{size}(ℝ)") } else { format!("M_({size})(ℝ)") };
     let heads: String = free.iter().map(|n| format!("@forall({n}∈{space}) ")).collect();
-    if !shared && !(words && used.is_empty() && always(own, &free, &size, params)) {
+    let proved = || always(own, &free, &size, params);
+    if !shared && !(words && used.is_empty() && proved()) {
         return None;
+    }
+    // 数と読んだ答えも、条件を見ない反例も出さない
+    if unread.is_some() && !proved() {
+        let text = crate::derivatives::answer(crate::derivatives::Answer { kind: "真か偽か、この方法では決められません".into(), latex: String::new() });
+        crate::derivatives::ahead::note(&text, vec!["上の行に、行列の条件として読めないものがあります".into()]);
+        return Some((text, String::new()));
     }
     Some((format!("{heads}{own}"), format!("{} は、{size} 次の正方行列と読みました（積の順を保って計算します）", free.join("・"))))
 }

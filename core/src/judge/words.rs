@@ -15,6 +15,8 @@
 //!
 //! 偽と言うのは、小さい整数の行列（2 次か、書いてある大きさ）を入れて、仮定が成り立ち、結論が崩れた組を見つけたときだけ。どちらでもなければ None
 
+mod roots;
+
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -220,6 +222,16 @@ struct Rules {
     list: Vec<(Vec<Factor>, Val)>,
     /// 正則と分かっている式
     regular: Vec<Val>,
+    /// 0 でないと分かっている数
+    nonzero: Vec<Scalar>,
+    /// 仮定から出た、数の等式（= 0）
+    scalars: Vec<Val>,
+    /// 0 でないと分かっているベクトル
+    apart: Vec<Factor>,
+    /// 値の分かっている数
+    known: Vec<(Scalar, Rat)>,
+    /// 縦長かもしれない行列の文字（$(A^{\mathsf T}A)^{-1}$ を $A^{-1}A^{-\mathsf T}$ に分けない）
+    tall: Vec<String>,
 }
 
 /// 計算の場: 行列の大きさ（文字か数）と規則
@@ -232,6 +244,14 @@ struct Calc {
 impl Calc {
     fn new(size: Val) -> Calc {
         Calc { size, rules: Rules::default(), left: Cell::new(STEPS) }
+    }
+
+    /// ベクトルの規則を除いた計算の場
+    fn square(&self) -> Calc {
+        let mut out = Calc::new(self.size.clone());
+        out.rules = self.rules.clone();
+        out.rules.list.retain(|r| r.0.iter().all(|f| !matches!(f.base, Base::Vector(_))));
+        out
     }
 
     fn step(&self) -> Option<()> {
@@ -287,7 +307,93 @@ impl Calc {
                 out.put((scalars, factors), c * d);
             }
         }
+        // 行ベクトルと列ベクトルの積は数
+        let open = |v: &Val, turned: bool| v.words.keys().any(|(_, f)| f.iter().any(|f| matches!(f.base, Base::Vector(_)) && f.turned == turned));
+        if out.matrix && out.words.keys().all(|(_, f)| f.is_empty()) && open(a, true) && open(b, false) {
+            out.matrix = false;
+        }
         (out.words.len() <= WORDS).then_some(out)
+    }
+
+    /// 値の分かっている数の因子に、値を入れる
+    fn valued(&self, v: &Val) -> Option<Val> {
+        if self.rules.known.is_empty() {
+            return Some(v.clone());
+        }
+        let mut out = Val::zero(v.matrix);
+        for ((s, f), c) in &v.words {
+            let (mut c, mut rest) = (c.clone(), Vec::new());
+            for (s, k) in s {
+                match self.rules.known.iter().find(|x| x.0 == *s) {
+                    Some((_, x)) if *k > 0 => (0..*k).for_each(|_| c *= x.clone()),
+                    Some((_, x)) if *x != Rat::ZERO => (0..-*k).for_each(|_| c = c.clone() / x.clone()),
+                    _ => rest.push((s.clone(), *k)),
+                }
+            }
+            if c != Rat::ZERO {
+                out.put((rest, f.clone()), c);
+            }
+        }
+        Some(out)
+    }
+
+    /// 数の等式 $cS+d=0$ から、S の値。$\lvert u\rvert=1$ なら $u^{\mathsf T}u=1$
+    fn learn(&mut self, v: &Val) {
+        let flat = v.words.get(&(Vec::new(), Vec::new())).cloned().unwrap_or(Rat::ZERO);
+        let rest: Vec<(&Key, &Rat)> = v.words.iter().filter(|((s, _), _)| !s.is_empty()).collect();
+        let [((s, f), c)] = rest.as_slice() else { return };
+        let ([(s, 1)], true) = (s.as_slice(), f.is_empty()) else { return };
+        let value = rat(-1) * flat / (*c).clone();
+        let mut put = |s: &Scalar, x: Rat| if !self.rules.known.iter().any(|k| k.0 == *s) { self.rules.known.push((s.clone(), x)) };
+        match s {
+            Scalar::Trace(_) | Scalar::Det(_) => put(s, value),
+            Scalar::Call(n, x) if n == "sqrt" => {
+                if let Some(((t, _), c)) = x.single() {
+                    if let [(t @ Scalar::Trace(_), 1)] = t.as_slice() {
+                        put(t, value.clone() * value.clone() / c.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn tall(&self, w: &[Factor]) -> bool {
+        !self.rules.tall.is_empty() && w.iter().any(|f| matches!(&f.base, Base::Letter(n) if self.rules.tall.contains(n)))
+    }
+
+    /// 規則で $ax=\mu x$ となる μ
+    fn eigen(&self, a: &Val, x: &Factor) -> Option<Val> {
+        let v = self.mul(a, &Val::factor(x.clone()))?;
+        v.words.keys().all(|(_, f)| f.len() == 1 && f[0] == *x).then(|| Val { matrix: false, words: v.words.into_iter().map(|((s, _), c)| ((s, Vec::new()), c)).collect() })
+    }
+
+    /// 0 でないと分かっている数の積か
+    fn nonzero(&self, s: &[(Scalar, i32)]) -> bool {
+        s.iter().all(|(s, _)| self.rules.nonzero.contains(s) || matches!(s, Scalar::Call(f, _) if f == "exp"))
+    }
+
+    /// 語の終わりの $(W)^{-1}W$・$W(W)^{-1}$（W は縦長の行列の入った語）を消す
+    fn closed(&self, word: &mut Vec<Factor>) {
+        if self.rules.tall.is_empty() {
+            return;
+        }
+        let own = |f: &Factor| match &f.base {
+            Base::Sum(v) if f.inverse && !f.turned => v.single().filter(|((s, _), c)| s.is_empty() && **c == Rat::ONE).map(|((_, w), _)| w.clone()),
+            _ => None,
+        };
+        let n = word.len();
+        for k in 0..n {
+            let Some(w) = own(&word[k]) else { continue };
+            if k + 1 + w.len() == n && word[k + 1..] == w[..] {
+                word.truncate(k);
+                return;
+            }
+            if k + 1 == n && k >= w.len() && word[k - w.len()..k] == w[..] {
+                word.truncate(k - w.len());
+                return;
+            }
+        }
     }
 
     fn commute(&self, a: &Val, b: &Val) -> bool {
@@ -318,6 +424,14 @@ impl Calc {
                 self.push(word, scalars, f)?;
                 self.push(word, scalars, e)?;
             }
+            // 固有ベクトル: ax = μx なら eᵃx = e^μ x
+            (Some(Factor { base: Base::Exp(a), .. }), Base::Vector(_)) if !f.turned && !self.rules.list.is_empty() && self.eigen(a, &f).is_some() => {
+                let value = self.call("exp", &self.eigen(a, &f)?)?;
+                word.pop();
+                let ((s, _), _) = value.single()?;
+                s.iter().for_each(|(x, k)| gather(scalars, x.clone(), *k));
+                self.push(word, scalars, f)?;
+            }
             // xᵀ…y は 1 × 1 なので、数の因子へ
             (_, Base::Vector(_)) if !f.turned && word.iter().any(|g| matches!(g.base, Base::Vector(_)) && g.turned) => {
                 let at = word.iter().rposition(|g| matches!(g.base, Base::Vector(_)) && g.turned)?;
@@ -325,7 +439,18 @@ impl Calc {
                 ring.push(f);
                 gather(scalars, Scalar::Trace(spun(&ring)), 1);
             }
-            _ => word.push(f),
+            // A adj A = adj A A = (det A) I
+            (Some(g), _) if adjoint(g, &f) || adjoint(&f, g) => {
+                let g = word.pop()?;
+                let of = if matches!(f.base, Base::Adj(_)) { g } else { f };
+                let d = self.det(&Val::factor(Factor { turned: false, ..of }))?;
+                let ((s, _), _) = d.single()?;
+                s.iter().for_each(|(x, k)| gather(scalars, x.clone(), *k));
+            }
+            _ => {
+                word.push(f);
+                self.closed(word);
+            }
         }
         Some(())
     }
@@ -354,6 +479,28 @@ impl Calc {
                     break;
                 }
                 sum = sum.plus(&term)?;
+            }
+        }
+        // v² = μv なら e^v = I + (e^μ − 1)/μ · v、v² = −s²I なら cos s · I + sin s / s · v
+        if !self.rules.list.is_empty() {
+            let square = self.mul(&v, &v)?;
+            let number = |s: Vec<(Scalar, i32)>, c: Rat| Val::word(false, s, Vec::new(), c);
+            let ((s, f), c) = v.words.iter().next()?;
+            let same = square.words.iter().find(|((_, g), _)| g == f);
+            if let Some(((t, _), d)) = same.filter(|_| !f.is_empty()) {
+                let mut by = t.clone();
+                s.iter().for_each(|(x, k)| gather(&mut by, x.clone(), -k));
+                let by = number(by, d.clone() / c.clone());
+                if self.raw(&by, &v)? == square {
+                    let over = self.mul(&self.call("exp", &by)?.minus(&Val::number(Rat::ONE))?, &self.inverse(&by)?)?;
+                    return Val::unit().plus(&self.mul(&over, &v)?);
+                }
+            }
+            if let Some(((t, g), d)) = square.single().filter(|((t, g), d)| g.is_empty() && **d == -Rat::ONE && t.iter().all(|x| x.1 % 2 == 0)) {
+                let _ = (g, d);
+                let angle = number(t.iter().map(|(x, k)| (x.clone(), k / 2)).collect(), Rat::ONE);
+                let over = self.mul(&self.call("sin", &angle)?, &self.inverse(&angle)?)?;
+                return self.mul(&self.call("cos", &angle)?, &Val::unit())?.plus(&self.mul(&over, &v)?);
             }
         }
         // e^{P⁻¹XP} = P⁻¹ e^X P
@@ -400,6 +547,10 @@ impl Calc {
                 };
                 word = self.mul(&word, &one)?;
             }
+            // xᵀAy の転置は数
+            if out.is_zero() && !word.is_zero() {
+                out.matrix = word.matrix;
+            }
             out = out.plus(&word)?;
         }
         self.reduce(&out)
@@ -422,6 +573,12 @@ impl Calc {
         }
         if let Some(((s, f), c)) = v.single() {
             let mut out = Val::word(true, s.iter().map(|(s, k)| (s.clone(), -k)).collect(), Vec::new(), Rat::ONE / c.clone());
+            // 縦長の行列の入った $A^{\mathsf T}A$ の逆行列は、分けない
+            if self.tall(f) {
+                let whole = f.len() > 1 && !f.iter().any(|f| matches!(f.base, Base::Vector(_)));
+                let one = Val::word(true, Vec::new(), f.clone(), Rat::ONE);
+                return whole.then(|| self.raw(&out, &Val::factor(Factor { base: Base::Sum(one), turned: false, inverse: true }))).flatten();
+            }
             for f in f.iter().rev() {
                 let one = match &f.base {
                     Base::Vector(_) => return None,
@@ -493,6 +650,9 @@ impl Calc {
 
     /// 語 1 つのトレース
     fn ring(&self, f: &[Factor]) -> Option<Val> {
+        if self.tall(f) {
+            return None;
+        }
         if f.is_empty() {
             return Some(self.size.clone());
         }
@@ -519,6 +679,9 @@ impl Calc {
         }
         if v.is_zero() {
             return Some(Val::zero(false));
+        }
+        if v.words.keys().any(|(_, f)| self.tall(f)) {
+            return None;
         }
         if let Some(((s, f), c)) = v.single() {
             let mut out = self.raised(&Val::word(false, s.clone(), Vec::new(), c.clone()), &self.size)?;
@@ -579,7 +742,7 @@ impl Calc {
         if v.is_zero() {
             return Some(Val::zero(false));
         }
-        if !v.matrix {
+        if !v.matrix || v.words.keys().any(|(_, f)| self.tall(f)) {
             return None;
         }
         for left in [true, false] {
@@ -738,6 +901,17 @@ impl Calc {
 
     // ---- 仮定 ----
 
+    /// 列ベクトルの等式 $w=0$ の、平方 $w^{\mathsf T}w$（1 つのベクトルの数の倍のとき）
+    fn measured(&self, d: &Val) -> Option<Val> {
+        let word = &d.words.keys().next()?.1;
+        if !d.words.keys().all(|k| k.1 == *word) || word.last().is_none_or(|f| !matches!(f.base, Base::Vector(_)) || f.turned) {
+            return None;
+        }
+        let w = Val::word(true, Vec::new(), word.clone(), Rat::ONE);
+        let square = self.raw(&self.turned(&w)?, d)?;
+        square.words.keys().all(|k| k.1.is_empty()).then_some(Val { matrix: false, words: square.words })
+    }
+
     /// 正則と分かっていれば、覚える
     fn known_regular(&mut self, v: &Val) {
         if let Some(((s, f), _)) = v.single() {
@@ -773,16 +947,32 @@ impl Calc {
                     d = rest;
                 }
             }
-            if d.is_zero() || !d.matrix {
+            if d.is_zero() {
+                continue;
+            }
+            // 0 = 1 は矛盾なので、数の等式として残す
+            if !d.matrix {
+                if !self.rules.scalars.contains(&d) && self.rules.scalars.len() < RULES {
+                    self.rules.scalars.push(d);
+                }
                 continue;
             }
             let lead = d.words.keys().max_by(|a, b| order(&a.1, &b.1))?.clone();
             let same = d.words.keys().filter(|k| k.1 == lead.1).count();
-            if !lead.0.is_empty() || same > 1 || weight(&lead.1) > 60 {
+            // $\lambda w=\dots$ も、λ ≠ 0 と分かっていれば
+            if same > 1 || weight(&lead.1) > 60 || !lead.0.is_empty() && !self.nonzero(&lead.0) {
+                // (λ−μ)x = 0 の、x との内積
+                if let Some(v) = self.measured(&d).filter(|v| !self.rules.scalars.contains(v) && self.rules.scalars.len() < RULES) {
+                    self.rules.scalars.push(v);
+                }
                 continue;
             }
             let c = d.words.remove(&lead)?;
-            let to = d.times_number(&(rat(-1) / c));
+            let mut to = d.times_number(&(rat(-1) / c));
+            if !lead.0.is_empty() {
+                let by = Val::word(false, lead.0.iter().map(|(s, k)| (s.clone(), -k)).collect(), Vec::new(), Rat::ONE);
+                to = self.raw(&by, &to)?;
+            }
             let from = lead.1;
             // 全部の行列が 0 になる仮定は、使わない
             if from.is_empty() {
@@ -814,6 +1004,8 @@ impl Calc {
                     }
                 }
             }
+            // XY + aX + bY + c = O なら (X + b)(Y + a) = (ab − c)I。右辺が 0 でなければ、X + b と Y + a は交換する
+            waiting.extend(swapped(&whole));
             // 転置した等式
             let whole = Val::word(true, Vec::new(), from.clone(), Rat::ONE).minus(&to)?;
             if let Some(t) = self.turned(&whole) {
@@ -821,6 +1013,13 @@ impl Calc {
             }
             // 正則な文字の逆行列で挟んだ等式
             for r in self.rules.regular.clone() {
+                // 列ベクトルの等式は、左からだけ
+                if from.last().is_some_and(|f| matches!(f.base, Base::Vector(_)) && !f.turned) {
+                    if let Some(i) = self.inverse(&r).filter(|_| r.single().is_some_and(|((_, f), _)| f.len() == 1 && from.first() == f.first())) {
+                        waiting.extend(self.raw(&i, &whole));
+                    }
+                    continue;
+                }
                 let used = r.single().is_some_and(|((_, f), _)| from.iter().any(|g| f.first().is_some_and(|h| g.base == h.base)));
                 // 端に r⁻¹ のある語があれば、r を掛けて払った等式も
                 if let Some(((_, f), _)) = r.single().filter(|((_, f), _)| f.len() == 1) {
@@ -868,6 +1067,28 @@ impl Calc {
     }
 }
 
+/// $XY+aX+bY+cI=O$（X・Y は文字、$ab\ne c$）なら $YX+aX+bY+cI=O$
+fn swapped(v: &Val) -> Option<Val> {
+    let (key, one) = v.words.iter().find(|((s, f), _)| s.is_empty() && f.len() == 2 && f[0] != f[1] && f.iter().all(|f| matches!(f.base, Base::Letter(_))))?;
+    let (key, one) = (key.clone(), one.clone());
+    let (x, y) = (key.1[0].clone(), key.1[1].clone());
+    let at = |f: &[Factor]| v.words.get(&(Vec::new(), f.to_vec())).cloned().unwrap_or(Rat::ZERO) / one.clone();
+    let (a, b, c) = (at(&[x.clone()]), at(&[y.clone()]), at(&[]));
+    let known = 1 + [&a, &b, &c].iter().filter(|c| ***c != Rat::ZERO).count();
+    if known != v.words.len() || v.words.len() < 3 || a * b == c {
+        return None;
+    }
+    let mut out = v.clone();
+    out.words.remove(&key);
+    out.words.insert((Vec::new(), vec![y, x]), one);
+    Some(out)
+}
+
+/// `a` が文字 1 つの行列で、`b` がその余因子行列か
+fn adjoint(a: &Factor, b: &Factor) -> bool {
+    !a.inverse && !b.inverse && matches!(a.base, Base::Letter(_)) && matches!(&b.base, Base::Adj(v) if !b.turned && *v == Val::factor(a.clone()))
+}
+
 fn gather(scalars: &mut Vec<(Scalar, i32)>, s: Scalar, k: i32) {
     match scalars.iter().position(|x| x.0 == s) {
         Some(i) => {
@@ -910,6 +1131,8 @@ pub(crate) struct Letters {
     pub matrices: Vec<String>,
     pub vectors: Vec<String>,
     pub numbers: Vec<String>,
+    /// 縦長かもしれない行列（`matrices` にも入れる）
+    pub tall: Vec<String>,
 }
 
 impl Letters {
@@ -980,6 +1203,11 @@ impl Reader<'_> {
             Expr::Call(Func::Exp, a) if a.len() == 1 => self.exponential(&a[0]),
             Expr::Call(Func::Abs, a) if a.len() == 1 => {
                 let a = self.val(&a[0])?;
+                if a.matrix && !a.is_zero() {
+                    // |v| は大きさ、|A| は行列式
+                    let vector = a.words.keys().all(|(_, f)| f.last().is_some_and(|f| matches!(f.base, Base::Vector(_)) && !f.turned));
+                    return if vector { c.call("sqrt", &c.mul(&c.turned(&a)?, &a)?) } else { c.det(&a) };
+                }
                 if let Some(k) = a.constant() {
                     return Some(Val::number(if k < Rat::ZERO { rat(-1) * k } else { k }));
                 }
@@ -1063,7 +1291,7 @@ enum Claim {
 fn claim(r: &mut Reader, f: &Formula) -> Option<Claim> {
     let gap = |r: &mut Reader, a: &Expr, b: &Expr| -> Option<Val> {
         let (a, b) = (r.val(a)?, r.val(b)?);
-        a.minus(&b)
+        r.calc.valued(&a.minus(&b)?)
     };
     Some(match f {
         Formula::Chain(Chain { exprs, rels, .. }) if !rels.is_empty() => {
@@ -1199,6 +1427,7 @@ impl Proof<'_> {
     /// 仮定から作った規則と、数の仮定
     fn ground(&self) -> Option<(Calc, Vec<(Val, Option<Rel>)>)> {
         let mut calc = Calc::new(self.size.clone());
+        calc.rules.tall = self.letters.tall.clone();
         // 正則と分かる仮定（det A ≠ 0 など）を先に、行列の等式を後に。仮定を読むたびに、前の規則で計算し直す
         for round in 0..3 {
             for (g, not) in &self.given {
@@ -1223,14 +1452,27 @@ impl Proof<'_> {
                             }
                             calc.assume(v)?
                         }
+                        None if v.matrix => {
+                            if let Some(((s, f), _)) = v.single().filter(|((_, f), _)| f.len() == 1 && matches!(f[0].base, Base::Vector(_))) {
+                                if s.is_empty() && !calc.rules.apart.contains(&f[0]) {
+                                    calc.rules.apart.push(f[0].clone());
+                                }
+                            }
+                        }
                         // det A ≠ 0
                         None if !v.matrix => {
                             for ((s, _), _) in v.single() .map(|x| vec![x]).unwrap_or_default() {
                                 s.iter().for_each(|(s, _)| if let Scalar::Det(a) = s { calc.known_regular(a) });
+                                for (s, _) in s {
+                                    if !calc.rules.nonzero.contains(s) {
+                                        calc.rules.nonzero.push(s.clone());
+                                    }
+                                }
                             }
                         }
                         // det A = 1・tr(AᵀA) = 0
                         Some(Rel::Eq) => {
+                            calc.learn(&v);
                             let rest: Vec<(&Key, &Rat)> = v.words.iter().filter(|((s, _), _)| !s.is_empty()).collect();
                             if let [((s, _), _)] = rest.as_slice() {
                                 let flat = v.words.len() == 1;
@@ -1261,7 +1503,10 @@ impl Proof<'_> {
         }
         // 数の等式: 仮定そのものと、行列の仮定の両辺のトレース・行列式・階数
         let mut numbers = Vec::new();
-        let plain = Calc::new(self.size.clone());
+        let mut plain = Calc::new(self.size.clone());
+        plain.rules.tall = self.letters.tall.clone();
+        numbers.extend(calc.rules.scalars.iter().map(|v| (v.clone(), Some(Rel::Eq))));
+        self.along(&calc, &plain, &mut numbers);
         for (g, not) in &self.given {
             for own in [&calc, &plain] {
                 own.left.set(STEPS);
@@ -1290,8 +1535,83 @@ impl Proof<'_> {
                 }
             }
         }
+        plain.left.set(STEPS);
+        // 1/d = d は、d を掛けて払う
+        for (v, _) in numbers.iter_mut().filter(|(_, r)| matches!(r, Some(Rel::Eq) | None)) {
+            let low: Vec<(Scalar, i32)> = v.words.keys().flat_map(|k| k.0.iter().filter(|s| s.1 < 0 && !matches!(s.0, Scalar::Sum(_))).cloned()).fold(Vec::new(), |mut all, (s, k)| {
+                match all.iter_mut().find(|x: &&mut (Scalar, i32)| x.0 == s) {
+                    Some(x) => x.1 = x.1.max(-k),
+                    None => all.push((s, -k)),
+                }
+                all
+            });
+            if !low.is_empty() {
+                if let Some(w) = plain.raw(v, &Val::word(false, low, Vec::new(), Rat::ONE)) {
+                    *v = w;
+                }
+            }
+        }
+        // 0 でない数 s の s·w = 0 は w = 0
+        let mut nonzero = calc.rules.nonzero.clone();
+        nonzero.extend(numbers.iter().filter(|(_, r)| r.is_none()).filter_map(|(v, _)| v.single().and_then(|((s, _), _)| (s.len() == 1).then(|| s[0].0.clone()))));
+        for (v, _) in numbers.iter_mut().filter(|(_, r)| *r == Some(Rel::Eq)) {
+            for s in &nonzero {
+                while v.words.keys().all(|(t, _)| t.iter().any(|x| x.0 == *s && x.1 > 0)) && !v.is_zero() {
+                    let Some(w) = plain.raw(v, &Val::word(false, vec![(s.clone(), -1)], Vec::new(), Rat::ONE)) else { break };
+                    *v = w;
+                }
+            }
+        }
+
         calc.left.set(STEPS);
         Some((calc, numbers))
+    }
+
+    /// 0 でないベクトル x の仮定から: $\lvert x\rvert^2\ne0$、$Mx=0$ なら $\det M=0$
+    fn along(&self, calc: &Calc, plain: &Calc, numbers: &mut Vec<(Val, Option<Rel>)>) {
+        let column = |f: &[Factor]| f.last().is_some_and(|f| matches!(f.base, Base::Vector(_)) && !f.turned);
+        let mut vectors: Vec<(Val, Option<Rel>)> = Vec::new();
+        for (g, not) in &self.given {
+            plain.left.set(STEPS);
+            if let Some(c) = self.reads(plain, g) {
+                let mut all = Vec::new();
+                facts(&c, !not, &mut all);
+                vectors.extend(all.into_iter().filter(|(v, _)| !v.is_zero() && v.words.keys().all(|(_, f)| column(f))));
+            }
+        }
+        // ベクトルの等式 w = 0 は、どのベクトル x との内積 xᵀw も 0。w = a − b なら |a|² = |b|²（行列だけの規則で計算する）
+        let square = calc.square();
+        for (v, _) in vectors.iter().filter(|(_, r)| *r == Some(Rel::Eq)) {
+            for x in &self.letters.vectors {
+                plain.left.set(STEPS);
+                let x = Val::factor(Factor { base: Base::Vector(x.clone()), turned: true, inverse: false });
+                numbers.extend(plain.mul(&x, v).filter(|v| !v.matrix && !v.is_zero()).map(|v| (v, Some(Rel::Eq))));
+            }
+            square.left.set(STEPS);
+            let pair = (|| {
+                let (k, c) = v.words.iter().next()?;
+                let a = Val { matrix: true, words: BTreeMap::from([(k.clone(), c.clone())]) };
+                let b = v.clone().minus(&a)?;
+                let of = |v: &Val| square.mul(&square.turned(v)?, v);
+                of(&a)?.minus(&of(&b)?)
+            })();
+            numbers.extend(pair.filter(|v| !v.matrix && !v.is_zero()).map(|v| (v, Some(Rel::Eq))));
+        }
+        for (v, _) in vectors.iter().filter(|(_, r)| r.is_none()) {
+            plain.left.set(STEPS);
+            if let Some(square) = plain.turned(v).and_then(|t| plain.mul(&t, v)) {
+                numbers.push((Val { matrix: false, ..square }, None));
+            }
+            let Some(x) = v.single().and_then(|((s, f), _)| (s.is_empty() && f.len() == 1).then(|| f[0].clone())) else { continue };
+            for (w, _) in vectors.iter().filter(|(_, r)| *r == Some(Rel::Eq)) {
+                if w.words.keys().all(|(_, f)| f.last() == Some(&x)) {
+                    let m = Val { matrix: true, words: w.words.iter().map(|((s, f), c)| ((s.clone(), f[..f.len() - 1].to_vec()), c.clone())).collect() };
+                    if let Some(d) = plain.det(&m).filter(|d| !d.is_zero()) {
+                        numbers.push((d, Some(Rel::Eq)));
+                    }
+                }
+            }
+        }
     }
 
     /// 結論 f が、仮定から出るか
@@ -1301,7 +1621,10 @@ impl Proof<'_> {
         }
         let with = |g: &Formula, not: bool, f: &Formula| {
             let mut given = self.given.clone();
-            given.push((g.clone(), not));
+            match g {
+                Formula::And(v) if !not => given.extend(v.iter().map(|g| (g.clone(), false))),
+                g => given.push((g.clone(), not)),
+            }
             Proof { given, size: self.size.clone(), ..*self }.holds(f, depth + 1)
         };
         match f {
@@ -1328,7 +1651,7 @@ impl Proof<'_> {
         }
         let Some((calc, numbers)) = self.ground() else { return false };
         let Some(goal) = self.reads(&calc, f) else { return false };
-        if settled(&calc, &goal) {
+        if settled(&calc, &goal) || roots::holds(self, f) {
             return true;
         }
         // 規則で 0 = I になる仮定は、成り立たない仮定
@@ -1338,7 +1661,7 @@ impl Proof<'_> {
     /// 残ったトレース・行列式・階数を実数の文字に置いた文で
     fn real(&self, calc: &Calc, goal: &Claim, numbers: Vec<(Val, Option<Rel>)>) -> Option<bool> {
         let mut reals = Reals::default();
-        let goal = reals.formula(goal)?;
+        let goal = reals.formula(&measured(calc, goal))?;
         let mut all: Vec<Formula> = Vec::new();
         for (v, r) in numbers {
             let Some(e) = reals.expr(&v) else { continue };
@@ -1350,6 +1673,8 @@ impl Proof<'_> {
                 all.push(f);
             }
         }
+        // 行列だけの規則（$Qv=\lambda v$ のようなベクトルの規則を使わない計算。$v^{\mathsf T}Q^{\mathsf T}Qv=v^{\mathsf T}v$）
+        let square = calc.square();
         // それぞれの性質
         let mut k = 0;
         let le = |a: Expr, b: Expr| Formula::Chain(Chain { exprs: vec![a, b], rels: vec![Rel::Le], pos: vec![0, 0] });
@@ -1359,7 +1684,36 @@ impl Proof<'_> {
             let own = Expr::Var(n);
             k += 1;
             match &s {
-                Scalar::Trace(w) if squared(calc, w).is_some() => all.push(le(Expr::Num(0.0), own)),
+                Scalar::Trace(w) => {
+                    if let Some(half) = squared(calc, w) {
+                        // $x^{\mathsf T}L^{\mathsf T}$ と出たら、$Lx$ に
+                        let front = half.single().is_some_and(|((_, f), _)| f.first().is_some_and(|f| matches!(f.base, Base::Vector(_)) && f.turned));
+                        let half = if front { calc.turned(&half).unwrap_or(half) } else { half };
+                        all.push(le(Expr::Num(0.0), own.clone()));
+                        // 正則な L の tr(LᵀL)・0 でない x の |Lx|² は 0 でない
+                        let whole = half.single().is_some_and(|((_, f), _)| {
+                            let (last, rest) = f.split_last().expect("語");
+                            let plain = |f: &Factor| calc.regular(f) || calc.regular(&Factor { turned: false, ..f.clone() });
+                            rest.iter().all(plain) && (plain(last) || matches!(last.base, Base::Vector(_)) && !last.turned && calc.rules.apart.contains(last))
+                        });
+                        if whole {
+                            all.push(Formula::Ne(own.clone(), Expr::Num(0.0)));
+                        }
+                    }
+                    // xᵀAy = yᵀAᵀx を、仮定の規則で計算し直したもの
+                    if w.iter().any(|f| matches!(f.base, Base::Vector(_))) {
+                        for (way, calc) in rows(w).into_iter().flat_map(|w| [(w.clone(), calc), (w, &square)]) {
+                            calc.left.set(STEPS);
+                            let again = way.words.keys().next().and_then(|(_, f)| f.iter().try_fold(Val::unit(), |a, x| calc.mul(&a, &Val::factor(x.clone()))));
+                            for v in [again, calc.turned(&way)].into_iter().flatten().filter(|v| !v.matrix || v.is_zero()) {
+                                let Some(e) = reals.expr(&v) else { continue };
+                                if e != own {
+                                    all.push(compared(Expr::Bin(BinOp::Sub, Box::new(own.clone()), Box::new(e)), Rel::Eq));
+                                }
+                            }
+                        }
+                    }
+                }
                 Scalar::Call(f, _) if f == "exp" => all.push(Formula::Chain(Chain { exprs: vec![Expr::Num(0.0), own], rels: vec![Rel::Lt], pos: vec![0, 0] })),
                 Scalar::Det(v) if v.single().is_some_and(|((_, f), _)| f.iter().all(|f| calc.regular(f))) => all.push(Formula::Ne(own, Expr::Num(0.0))),
                 Scalar::Raised(a, _) if a.constant() == Some(rat(-1)) => all.push(Formula::Chain(Chain { exprs: vec![Expr::Bin(BinOp::Pow, Box::new(own), Box::new(Expr::Num(2.0))), Expr::Num(1.0)], rels: vec![Rel::Eq], pos: vec![0, 0] })),
@@ -1368,6 +1722,12 @@ impl Proof<'_> {
                     all.push(le(Expr::Num(0.0), own.clone()));
                     let n = size(&mut reals)?;
                     all.push(le(own.clone(), n.clone()));
+                    // P² = cP（c ≠ 0）なら rank P = tr P / c。I − P・I + P も
+                    if let Some(c) = calc.mul(v, v).and_then(|s| multiple(&s, v)).filter(|c| *c != Rat::ZERO) {
+                        if let Some(t) = calc.trace(&v.times_number(&(Rat::ONE / c))).and_then(|t| reals.expr(&t)) {
+                            all.push(compared(Expr::Bin(BinOp::Sub, Box::new(own.clone()), Box::new(t)), Rel::Eq));
+                        }
+                    }
                     let mut add = |v: &Val| -> Option<Expr> { calc.rank(v).and_then(|r| reals.expr(&r)) };
                     if let Some(((_, f), _)) = v.single() {
                         // rank(XY) ≤ rank X, rank Y、シルベスターの不等式
@@ -1379,15 +1739,15 @@ impl Proof<'_> {
                             let sum = Expr::Bin(BinOp::Add, Box::new(x), Box::new(y));
                             all.push(le(sum, Expr::Bin(BinOp::Add, Box::new(own.clone()), Box::new(n.clone()))));
                         }
-                        // P² = P なら rank P = tr P
-                        let p = Val::word(true, Vec::new(), f.clone(), Rat::ONE);
-                        if calc.mul(&p, &p).as_ref() == Some(&p) {
-                            let t = calc.trace(&p).and_then(|t| reals.expr(&t))?;
-                            all.push(compared(Expr::Bin(BinOp::Sub, Box::new(own), Box::new(t)), Rel::Eq));
-                        }
                     } else {
                         // rank(X + Y) ≤ rank X + rank Y
                         let parts: Vec<Expr> = v.words.keys().map(|(_, f)| add(&Val::word(true, Vec::new(), f.clone(), Rat::ONE))).collect::<Option<_>>()?;
+                        // rank X ≤ rank(X + Y) + rank Y
+                        if let [x, y] = parts.as_slice() {
+                            for (x, y) in [(x, y), (y, x)] {
+                                all.push(le(x.clone(), Expr::Bin(BinOp::Add, Box::new(own.clone()), Box::new(y.clone()))));
+                            }
+                        }
                         let sum = parts.into_iter().reduce(|a, b| Expr::Bin(BinOp::Add, Box::new(a), Box::new(b)))?;
                         all.push(le(own, sum));
                     }
@@ -1397,6 +1757,9 @@ impl Proof<'_> {
         }
         if reals.names.is_empty() {
             return Some(false);
+        }
+        if forced(&all, &goal) {
+            return Some(true);
         }
         let body = if all.is_empty() { goal } else { Formula::Implies(Box::new(if all.len() == 1 { all.swap_remove(0) } else { Formula::And(all) }), Box::new(goal)) };
         let whole = reals.names.iter().rev().fold(body, |f, (_, n)| Formula::Quant { exists: false, var: n.clone(), range: Some(Box::new(SetE::Numbers('ℝ'))), body: Box::new(f) });
@@ -1431,6 +1794,48 @@ impl Proof<'_> {
     }
 }
 
+/// 結論の等式（「または」でつないでもよい）が、条件の等式と $\ne$ から文字を消す計算で出るか
+fn forced(given: &[Formula], goal: &Formula) -> bool {
+    use crate::textbook::chance::poly::{read, Frac, Poly};
+    fn gap(f: &Formula) -> Option<Poly> {
+        let e = match f {
+            Formula::Chain(c) if c.rels == [Rel::Eq] => Expr::Bin(BinOp::Sub, Box::new(c.exprs[0].clone()), Box::new(c.exprs[1].clone())),
+            Formula::Ne(a, b) => Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())),
+            _ => return None,
+        };
+        let f = read(&e, &|n| Some(Frac::of(Poly::var(n))))?;
+        f.1.letters().is_empty().then_some(f.0)
+    }
+    let goals: Vec<&Formula> = match goal {
+        Formula::Or(v) => v.iter().collect(),
+        Formula::And(v) => return v.iter().all(|g| forced(given, g)),
+        g @ Formula::Chain(_) => vec![g],
+        _ => return false,
+    };
+    let goals = goals.into_iter().map(|g| match g {
+        Formula::And(v) if v.len() == 1 => gap(&v[0]),
+        g @ Formula::Chain(_) => gap(g),
+        _ => None,
+    }).collect::<Option<Vec<_>>>();
+    let Some(product) = goals.and_then(|v| v.iter().try_fold(Poly::num(Rat::ONE), |a, b| a.mul(b))) else { return false };
+    let one = Poly::num(Rat::ONE);
+    let mut ps: Vec<Poly> = Vec::new();
+    for (k, f) in given.iter().enumerate() {
+        let Some(p) = gap(f) else { continue };
+        match f {
+            Formula::Ne(..) => ps.extend(p.mul(&Poly::var(&format!("u{k}"))).map(|p| p.sub(&one))),
+            _ => ps.push(p),
+        }
+    }
+    let Some(last) = product.mul(&Poly::var("t")).map(|p| p.sub(&one)) else { return false };
+    ps.push(last);
+    ps.retain(|p| !p.is_zero());
+    let mut names: Vec<String> = ps.iter().flat_map(Poly::letters).collect();
+    names.sort();
+    names.dedup();
+    names.len() <= 14 && crate::textbook::given_equations::apart::<14>(&ps, &names) == Some(true)
+}
+
 /// 仮定の中の「文字 = その文字の無い式」で、文字を消した文。無ければ None
 fn replaced(a: &Formula, b: &Formula, letters: &Letters) -> Option<Formula> {
     let given: Vec<&Formula> = if let Formula::And(v) = a { v.iter().collect() } else { vec![a] };
@@ -1454,6 +1859,38 @@ fn replaced(a: &Formula, b: &Formula, letters: &Letters) -> Option<Formula> {
         1 => Formula::Implies(Box::new(rest.into_iter().next()?), Box::new(b)),
         _ => Formula::Implies(Box::new(Formula::And(rest)), Box::new(b)),
     })
+}
+
+/// `a = c b` の c
+fn multiple(a: &Val, b: &Val) -> Option<Rat> {
+    let (k, x) = b.words.iter().next()?;
+    let c = a.words.get(k)?.clone() / x.clone();
+    (b.times_number(&c).words == a.words).then_some(c)
+}
+
+/// 輪 $x^{\mathsf T}Ay$ を、列ベクトルの後で切った語（切り方が 1 つのとき）
+fn rows(w: &[Factor]) -> Vec<Val> {
+    let first: Vec<usize> = (0..w.len()).filter(|k| matches!(w[*k].base, Base::Vector(_)) && w[*k].turned).collect();
+    let [k] = first.as_slice() else { return Vec::new() };
+    vec![Val::word(true, Vec::new(), w[*k..].iter().chain(&w[..*k]).cloned().collect(), Rat::ONE)]
+}
+
+/// 列ベクトルの等式 $w=0$ の結論を、数の等式 $\lvert w\rvert^2=0$ に
+fn measured(calc: &Calc, c: &Claim) -> Claim {
+    let all = |v: &[Claim]| v.iter().map(|c| measured(calc, c)).collect();
+    match c {
+        Claim::Both(v) => Claim::Both(all(v)),
+        Claim::Either(v) => Claim::Either(all(v)),
+        Claim::Not(a) => Claim::Not(Box::new(measured(calc, a))),
+        Claim::Given(a, b) => Claim::Given(Box::new(measured(calc, a)), Box::new(measured(calc, b))),
+        Claim::Compare(v, r @ (Some(Rel::Eq) | None)) if v.matrix && !v.is_zero() && v.words.keys().all(|(_, f)| f.last().is_some_and(|f| matches!(f.base, Base::Vector(_)) && !f.turned)) => {
+            match calc.turned(v).and_then(|t| calc.mul(&t, v)).filter(|s| !s.matrix || s.is_zero()) {
+                Some(s) => Claim::Compare(Val { matrix: false, ..s }, *r),
+                None => c.clone(),
+            }
+        }
+        c => c.clone(),
+    }
 }
 
 /// $W^{\mathsf T}W$ の輪なら、W
@@ -1819,7 +2256,7 @@ impl Point<'_> {
 }
 
 /// 入れてみる 2 次の行列（簡単なものから）
-const POOL: [[f64; 4]; 22] = [
+const POOL: [[f64; 4]; 29] = [
     [1.0, 0.0, 0.0, 1.0],
     [0.0, 1.0, 0.0, 0.0],
     [0.0, 0.0, 1.0, 0.0],
@@ -1842,6 +2279,13 @@ const POOL: [[f64; 4]; 22] = [
     [0.0, 1.0, -2.0, 3.0],
     [1.0, 1.0, -1.0, 1.0],
     [1.0, -1.0, 1.0, -1.0],
+    [1.0, 0.0, 1.0, 0.0],
+    [1.0, 1.0, 0.0, 2.0],
+    [0.0, -1.0, 0.0, 0.0],
+    [2.0, 0.0, 0.0, 0.0],
+    [3.0, 0.0, 0.0, 0.0],
+    [3.0, 0.0, 0.0, 3.0],
+    [1.0, -1.0, 0.0, 1.0],
 ];
 /// 入れてみる 3 次の行列（2 次のものを広げたものの後に）
 const LARGER: [[f64; 9]; 5] = [
@@ -1895,6 +2339,11 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option
     let pool = if n <= 3 || fixed { POOL.len() } else { 5 };
     let sizes: Vec<usize> = matrices.iter().map(|x| match kind(x) { 0 => own + pool, 1 => 9, _ => NUMBERS.len() }).collect();
     let value = |x: &str, k: usize| -> Mat {
+        // 縦長の行列は、終わりの列を除いたもの
+        if letters.tall.iter().any(|t| t == x) {
+            let p = POOL[k.saturating_sub(own)];
+            return (0..n).map(|i| (0..n - 1).map(|j| if i < 2 && j < 2 { p[2 * i + j] } else if i == j { 1.0 } else { 0.0 }).collect()).collect();
+        }
         match kind(x) {
             0 if k < own && n == 3 => LARGER[k].chunks(3).map(<[f64]>::to_vec).collect(),
             0 if k < own => (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(j == i + 1))).collect()).collect(),
@@ -1923,7 +2372,7 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option
                 }
                 tried += 1;
                 if tried > TRIES {
-                    return None;
+                    return pruned(c, &matrices, &sizes, &kind, &value, n).map(|at| shown(&matrices, &at, &kind, &value));
                 }
                 let find = |x: &str| matrices.iter().position(|m| m.as_str() == x);
                 let p = Point {
@@ -1948,12 +2397,71 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option
             break;
         }
     }
-    let at = out?;
+    Some(shown(&matrices, &out?, &kind, &value))
+}
+
+/// 組の数が多いとき: 仮定の等式を、その文字が全部決まった所で確かめながら、1 文字ずつ決める
+fn pruned(c: &Claim, letters: &[&String], sizes: &[usize], kind: &dyn Fn(&str) -> u8, value: &dyn Fn(&str, usize) -> Mat, n: usize) -> Option<Vec<usize>> {
+    fn parts<'a>(c: &'a Claim, out: &mut Vec<&'a Claim>) {
+        match c {
+            Claim::Both(v) => v.iter().for_each(|c| parts(c, out)),
+            c => out.push(c),
+        }
+    }
+    let Claim::Given(given, _) = c else { return None };
+    let mut all = Vec::new();
+    parts(given, &mut all);
+    // 仮定ごとの、最後に決まる文字
+    let last: Vec<usize> = all.iter().map(|g| {
+        let hit = Cell::new(0);
+        let mut see = |i: Item| {
+            let name = match i {
+                Item::Factor(Factor { base: Base::Letter(n) | Base::Vector(n), .. }) | Item::Scalar(Scalar::Letter(n)) => n,
+                _ => return,
+            };
+            hit.set(hit.get().max(letters.iter().position(|l| *l == name).unwrap_or(0)));
+        };
+        fn walk(c: &Claim, see: &mut dyn FnMut(Item)) {
+            match c {
+                Claim::Both(v) | Claim::Either(v) => v.iter().for_each(|c| walk(c, see)),
+                Claim::Not(a) => walk(a, see),
+                Claim::Given(a, b) => {
+                    walk(a, see);
+                    walk(b, see);
+                }
+                Claim::Compare(v, _) => v.visit(see),
+            }
+        }
+        walk(g, &mut see);
+        hit.get()
+    }).collect();
+    let mut left = TRIES * 2;
+    let mut stack: Vec<Vec<usize>> = vec![Vec::new()];
+    while let Some(at) = stack.pop() {
+        left = left.checked_sub(1)?;
+        let find = |x: &str| letters.iter().position(|m| m.as_str() == x).filter(|k| *k < at.len());
+        let p = Point { n, matrices: &|x| find(x).map(|k| value(x, at[k])), numbers: &|x| letters.iter().position(|m| m.as_str() == x).map_or(Some(n as f64), |k| at.get(k).map(|v| NUMBERS[*v])) };
+        if !at.is_empty() && all.iter().zip(&last).any(|(g, l)| *l + 1 == at.len() && p.truth(g) != Some(true)) {
+            continue;
+        }
+        if at.len() == letters.len() {
+            if p.truth(c) == Some(false) {
+                return Some(at);
+            }
+            continue;
+        }
+        let _ = kind;
+        stack.extend((0..sizes[at.len()]).rev().map(|k| at.iter().copied().chain([k]).collect()));
+    }
+    None
+}
+
+/// 反例の値の文
+fn shown(matrices: &[&String], at: &[usize], kind: &dyn Fn(&str) -> u8, value: &dyn Fn(&str, usize) -> Mat) -> Vec<(String, String)> {
     let num = |v: f64| crate::critical::num_text(v);
-    Some(
         matrices
             .iter()
-            .zip(at)
+            .zip(at.iter().copied())
             .map(|(x, k)| {
                 let v = value(x, k);
                 let text = match kind(x) {
@@ -1963,8 +2471,7 @@ fn counterexample(c: &Claim, letters: &Letters, n: usize, fixed: bool) -> Option
                 };
                 ((*x).clone(), text)
             })
-            .collect(),
-    )
+            .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -1985,6 +2492,22 @@ pub(crate) struct Told {
 pub(crate) enum Size {
     Letter(String),
     Fixed(usize),
+}
+
+/// この段が読める文か
+pub(crate) fn readable(f: &Formula, letters: &Letters, size: &Size) -> bool {
+    let (own, mut letters) = match size {
+        Size::Letter(n) => (Val::scalar(Scalar::Letter(n.clone())), {
+            let mut l = letters.clone();
+            l.numbers.push(n.clone());
+            l
+        }),
+        Size::Fixed(n) => (Val::number(rat(*n as i64)), letters.clone()),
+    };
+    let mut calc = Calc::new(own.clone());
+    calc.rules.tall = letters.tall.clone();
+    let body = opened(f, &mut letters, &own);
+    claim(&mut Reader { calc: &calc, letters: &letters, bound: Vec::new() }, &body).is_some()
 }
 
 /// 文の、行列の文字についての ∀ を外した中身 `body` の真偽
@@ -2008,7 +2531,8 @@ pub(crate) fn told(body: &Formula, letters: &Letters, size: &Size, params: &crat
     });
     let partial = inverted.get();
     if refute {
-        let calc = Calc::new(own.clone());
+        let mut calc = Calc::new(own.clone());
+        calc.rules.tall = letters.tall.clone();
         let body = opened(body, &mut letters, &own);
         // 大きさの文字は、反例の大きさ
         let mut only = letters.clone();

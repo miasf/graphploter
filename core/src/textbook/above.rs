@@ -1,9 +1,9 @@
-//! 上の行を条件にした主張: $\vec a\cdot\vec b=0$ の下の $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+\lvert\vec b\rvert^2$、$AB=BA$ の下の $(A+B)^2=A^2+2AB+B^2$、
+//! 上の行を条件にした主張: $\vec a\cdot\vec b=0$ の下の $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+\lvert\vec b\rvert^2$、
 //! $a\equiv2\pmod3$ の下の $a^2\equiv1\pmod3$、$a>0,\ b>0,\ ab=4$ の下の $a+b\ge4$。
 //!
 //! 値を決めていない文字でつながる上の行を「かつ」で結び、「上の行 ⇒ この行」の文にして、いつもの判定に渡す。
 //! - ベクトル・整数・実数の文字は、省いた ∀ の読み（`judge/unsaid.rs`）のまま
-//! - 大文字の文字だけの行は、転置・単位行列・$AB=BA$ などがあるときだけ、正方行列と読む（注に書く）
+//! - 行列の文字の行は、先に [`super::matrix_rules`] が読む
 //! - 四則だけの等式・三角関数は、先に [`super::given_equations`]・[`super::angle_equations`] が読む
 //!
 //! 片側が数だけの等式 $a\equiv2\pmod3$ と、名前を決める形の $r=\theta$・$c=a+b$ は、次の行の条件や定義のつもりかもしれないので、真のときだけ答える。$a>0$ のような 1 文字の範囲は読まない
@@ -38,6 +38,10 @@ fn upright(row: &str) -> String {
 
 /// 読んでよい主張の行なら、その決めていない文字
 fn claim(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
+    // 番号の付いた $\vec e_1,\vec e_2$ を、同じ $\vec e$ と読まない（vector_rules.rs が読む）
+    if row.contains("}_") && row.contains("{vec_") {
+        return None;
+    }
     let plain = ["@norm(", "@tr ", "@tr(", "@det ", "@det(", "@rank "].iter().fold(row.to_string(), |t, w| t.replace(w, "("));
     // u_(xx)・∂ は偏微分（textbook/motions.rs）
     if plain.contains("_(") || plain.contains('∂') {
@@ -121,19 +125,9 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     let count = if given.len() == 1 { "上の行を条件にしました".to_string() } else { format!("上の {} 行を条件にしました", given.len()) };
     let both = format!("{}⇒{t}", given.join("∧"));
 
-    // 行列
+    // 大文字の入った文は matrix_rules.rs・vector_rules.rs
     if letters.iter().any(|n| matrix(n)) {
-        let names: Vec<&String> = letters.iter().filter(|n| matrix(n) && !matches!(n.as_str(), "I" | "O")).collect();
-        let scalars: Vec<&String> = letters.iter().filter(|n| !matrix(n)).collect();
-        let squeezed: String = both.chars().filter(|c| !c.is_whitespace()).collect();
-        let swapped = names.iter().any(|a| names.iter().any(|b| a != b && squeezed.split(['∧', '⇒']).any(|p| p == format!("{a}{b}={b}{a}"))));
-        let sign = swapped || ["^(T)", "@det", "@tr", "@rank"].iter().any(|w| squeezed.contains(w)) || letters.iter().any(|n| n == "I" || n == "O");
-        if !sign || names.is_empty() || names.len() > 4 || names.iter().any(|n| matches!(n.as_str(), "E" | "N")) || scalars.iter().any(|n| vector(n)) || alone(&both) {
-            return None;
-        }
-        let heads: String = names.iter().map(|n| format!("@forall({n}∈M_(n)(ℝ)) ")).chain(scalars.iter().map(|n| format!("@forall({}∈ℝ) ", crate::generic::body::written(n)))).collect();
-        notes.push(format!("{count}。{} は、どの大きさの正方行列でもと読みました", names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join("・")));
-        return Some(format!("{heads}({both})"));
+        return None;
     }
 
     // ベクトルと数
@@ -163,12 +157,6 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
             answer(Answer { kind: "真か偽か、この方法では決められません".into(), latex: String::new() })
         }),
     }
-}
-
-/// 両辺のどちらかが、0 でない数だけか（$A+B=3$ の A・B は数）
-fn alone(text: &str) -> bool {
-    let parts = text.split(['⇒', '∧']).map(crate::views::set_of_sets::bare);
-    parts.into_iter().any(|p| crate::views::set_of_sets::split(p, |c| c == '=').iter().any(|s| s.trim().parse::<f64>().is_ok_and(|v| v != 0.0)) && !p.contains("@det") && !p.contains("@tr") && !p.contains("@rank"))
 }
 
 /// 左辺が 1 文字で、右辺にその文字の無い等式か
