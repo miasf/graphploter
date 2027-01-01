@@ -11879,7 +11879,7 @@
   async function startBench(v: Viewer) {
     // ?bench=1&set=samples: サンプルを全部、ふつうに追加したときと同じ道で描いて測る（set=flow なら流れの絵だけ。文書 4 の B8）
     const set = new URLSearchParams(location.search).get('set')
-    if (set === 'samples' || set === 'flow') {
+    if (set === 'samples' || set === 'flow' || set === 'frames') {
       const { runSampleSweep, flowBenchGroups } = await import('./lib/bench')
       const stopAll = () => {
         for (const key of Object.keys(playing)) playing[Number(key)] = []
@@ -11890,8 +11890,7 @@
         stopTiltPlay()
         animationChanged()
       }
-      await runSampleSweep(
-        {
+      const host: import('./lib/bench').SweepHost = {
           viewer: v,
           idle: benchIdle,
           stopAll,
@@ -11913,10 +11912,34 @@
             pushItem(newItem(''))
             await addSample(s, 'fit')
           },
-        },
-        set === 'flow' ? flowBenchGroups(SAMPLE_GROUPS) : SAMPLE_GROUPS,
-        (text) => (benchText = text),
-      )
+      }
+      // set=frames: スライダー・回転・拡大の 1 コマを、計算・転送・描画に分けて測る（docs/perf/frames.md）
+      if (set === 'frames') {
+        const { runFrames } = await import('./lib/benchFrames')
+        await runFrames(
+          {
+            ...host,
+            sliders: () => items.flatMap((it) => (it.param && !it.error && !it.slider.complex && it.slider.min < it.slider.max ? [{ id: it.id, name: it.param.name, value: it.param.re, min: it.slider.min, max: it.slider.max }] : [])),
+            grab(on) {
+              pointerOnControl = on
+              if (on) v.setBusy(true)
+              else refine()
+            },
+            setSlider(id, value) {
+              const it = items.find((x) => x.id === id)
+              if (it) setParam(it, value, 0)
+            },
+            turns: () => space.dims > 3,
+            turn: (deg) => setRotation(GLOBAL_GROUP, space.rotation.map((a, k) => (k === 2 ? a + deg : a)), space.center),
+            busy: () => running.size > 0 || again.size > 0 || soonTimers.size > 0,
+            flat: () => flat,
+          },
+          SAMPLE_GROUPS,
+          (text) => (benchText = text),
+        )
+        return
+      }
+      await runSampleSweep(host, set === 'flow' ? flowBenchGroups(SAMPLE_GROUPS) : SAMPLE_GROUPS, (text) => (benchText = text))
       return
     }
     // ?bench=1&set=catalog: 式・概念集の一括の試し（tools/catalog-check/run.cjs が開く）。window.__catalog の load で、
