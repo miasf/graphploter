@@ -42,7 +42,7 @@ check('集合の中のコロン', latexToSetText('\\left\\{x:x>0\\right\\}'), '�
 // 名前を付けた文の引数の波括弧は集合
 check('集合の引数', latexToSetText('\\operatorname{Max}\\left(\\left\\{1,2,5\\right\\},5\\right)'), '{Max} (⦃1,2,5⦄,5)')
 check('1 要素の集合の引数', latexToSetText('\\operatorname{Max}\\left(\\left\\{1\\right\\},1\\right)'), '{Max} (⦃1⦄,1)')
-check('立体の名前', latexToSetText('\\mathrm{Max}\\left(1,\\left\\{1,2\\right\\}\\right)'), 'Max (1,⦃1,2⦄)')
+check('立体の名前', latexToSetText('\\mathrm{Max}\\left(1,\\left\\{1,2\\right\\}\\right)'), '{Max} (1,⦃1,2⦄)')
 check('max は今までどおり', latexToSetText('\\max\\left\\{1,2\\right\\}'), 'max (1,2)')
 
 // 範囲のすぐ後ろに続けた名前（数式欄は \, を入れない）
@@ -68,7 +68,7 @@ for (const [latex, text] of [
   ['\\forall x>0,\\ x+1>0', '@forall(x∈(0,∞)) x+1>0'],
   ['\\forall x>0,\\ y>0\\Rightarrow x+y>0', '@forall(x∈(0,∞)) y>0⇒x+y>0'],
 ]) check(latex, latexToSetText(latex).replace(/\s+/g, ' ').trim(), text)
-check('否定', latexToSetText('\\forall a\\in\\mathbb R\\lnot\\mathrm{Cont}\\left(f,a\\right)').replace(/\s+/g, ' ').trim(), '@forall(a) ¬ Cont (f,a)')
+check('否定', latexToSetText('\\forall a\\in\\mathbb R\\lnot\\mathrm{Cont}\\left(f,a\\right)').replace(/\s+/g, ' ').trim(), '@forall(a) ¬ {Cont} (f,a)')
 
 const names: [string, string | null][] = [
   ['P(x):⇔x>1', 'P'], ['{Cont} (f,a):⇔x>1', 'Cont'], ['P:⇔x>1', 'P'], ['P_1(x):⇔x>1', 'P1'], ['{連続} (f,{alpha}):⇔x>1', '連続'],

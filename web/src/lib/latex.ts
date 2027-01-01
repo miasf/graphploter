@@ -41,7 +41,7 @@ import { parityConditions } from './parityWords.ts'
 import { ENGINE_NAMES } from './autoNames.ts'
 import { normalizeExternalLatex } from './latexPaste.ts'
 import { bracedModulus, congruenceModulus, plainLatex, turningGroup } from './latexDecor.ts'
-import { bareRow, canonicalSpelling } from './latexSpelling.ts'
+import { bareRow, canonicalSpelling, hasLooseWrapper, stackedRows } from './latexSpelling.ts'
 import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 import { residueSums } from './residueRange.ts'
@@ -6928,6 +6928,7 @@ function coefficientOf(inner: Token[], rest: Token[]): { v: Token; n: Token[] }[
   const term = rest.slice(0, end)
   const head = term[0]
   const series = SERIES_HEADS.has(head ?? '') || (head === '\\left' && term[1] === '(') || (head === 'e' && term[1] === '^') ||
+    /^(?:\\exponentialE|\\mathrm\{e\})\^/.test(term.slice(0, 5).join('')) ||
     ((/^[A-Za-z]$/.test(head ?? '') || greekEngineName(head ?? '') !== null) && (term[1] === '(' || (term[1] === '\\left' && term[2] === '(')) && !parts.some((p) => p.v === head))
   return series && parts.every((p) => term.includes(p.v)) ? parts : null
 }
@@ -12596,7 +12597,11 @@ function boundaryView(
 }
 
 /** 行の全体の書き方を 1 つの形に（latexSpelling.ts）: 囲みの $…$・文の終わりの「.」・\\leqslant・全角の字など */
-const oneSpelling = (source: string) => bareRow(canonicalSpelling(plainLatex(source)))
+const oneSpelling = (source: string) => {
+  const latex = stackedRows(bareRow(canonicalSpelling(plainLatex(source))))
+  if (hasLooseWrapper(latex)) throw new LatexError('1 つの行に、式が 2 つ以上あるか、文章が混ざっています。式を 1 つずつ、別の行に貼り付けてください')
+  return latex === source ? latex : canonicalSpelling(latex)
+}
 
 /** LaTeX を計算エンジン用の式の文字列に変換する。変換できなければ LatexError を投げる */
 export function latexToText(source: string): string {

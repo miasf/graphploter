@@ -475,6 +475,8 @@
     /** 条件の行のうち、単独では「どの値でも」の主張と読まれる行か（a⃗·b⃗=0。views/premiseRows.ts） */
     assumed?: boolean
     onAddSlider: (name: string, range?: RangeSlider, as?: 'slider') => void
+    /** 2 つ以上の式を貼り付けたとき、2 つ目からの式を下の行に足す */
+    onPasteRows?: (rows: string[]) => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
     /** 「明示の形に書き直す」・読み方の候補を押したとき（LaTeX。複数行は改行で区切る。文書 19 の D7・D6） */
@@ -765,6 +767,7 @@
     premise = false,
     assumed = false,
     onAddSlider,
+    onPasteRows,
     onSplitRow,
     onRewriteEllipsis,
     onCriticalStart,
@@ -2161,6 +2164,7 @@
           else onBlurRow?.()
         }}
         {onEnter}
+        {onPasteRows}
       />
       {#if parts && !item.vertical && !spaceRow}
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>

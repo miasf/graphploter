@@ -87,7 +87,7 @@ if (engine && found.length) {
     const c = l.split('\t')
     return [c[0], c.slice(1, 5)]
   }))
-  const verdict = ([end, kind]) => (end !== '答えた' ? end : /^[^‖]*(?:は真|が真|真です|成り立ちます|正しい)/.test(kind) ? '真' : /^[^‖]*(?:は偽|偽です|成り立ちません)/.test(kind) ? '偽' : '図や値')
+  const verdict = ([end, kind]) => (end !== '答えた' ? end : /^[^‖]*（真）/.test(kind) ? '真' : /^[^‖]*（偽）/.test(kind) ? '偽' : /決められません|確かめられません/.test(kind) ? '決められない' : '図や値')
   for (const f of found) {
     if (f.unread) continue
     const [x, y] = [got.get(`${f.how}|${f.x}`), got.get(`${f.how}|${f.y}`)]

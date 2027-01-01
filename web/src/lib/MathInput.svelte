@@ -5,7 +5,7 @@
   import { fenceBareDelimiters } from './latex'
   import { bracedModulus, isDecorated, plainLatex } from './latexDecor'
   import { fieldMenu } from './fieldMenu'
-  import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste'
+  import { clipboardLatex, clipboardRows, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { pointsFromTable } from './pointInput'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
@@ -24,6 +24,8 @@
     onFocusChange?: (focused: boolean) => void
     /** エンター（改行）が押されたとき（その下に新しい式を足すのに使う） */
     onEnter?: () => void
+    /** 2 つ以上の式を貼り付けたとき、2 つ目からの式を受け取る（下に行を足す）。無ければ、1 つの欄に連立として入る */
+    onPasteRows?: (rows: string[]) => void
     /** 表示されたらすぐ入力を始める（新しく足した式など） */
     autofocus?: boolean
   }
@@ -36,6 +38,7 @@
     keyboardToggle = true,
     onFocusChange,
     onEnter,
+    onPasteRows,
     autofocus = false,
   }: Props = $props()
 
@@ -636,6 +639,17 @@
     updateMatrix()
   }
 
+  /** 貼り付ける式と、下の行に足す式 */
+  function pastedLatex(data: DataTransfer | null, plain: string | null): { latex: string; rest: string[] } | null {
+    // 数の表（表計算のコピー・CSV）なら点の並びに（文書 25）。小さな欄（スライダーの範囲など）では、ふつうの貼り付け
+    const points = small ? null : pointsFromTable(data?.getData('text/plain') || plain || '')
+    if (points !== null) return { latex: points, rest: [] }
+    const rows = clipboardRows(data, plain)
+    if (rows && onPasteRows) return { latex: rows[0], rest: rows.slice(1) }
+    const latex = rows ? normalizeExternalLatex(data?.getData('text/plain') || plain || '', 'plain') : clipboardLatex(data, plain)
+    return latex === null ? null : { latex, rest: [] }
+  }
+
   function handlePaste(e: ClipboardEvent) {
     if (replayingPaste || e.defaultPrevented || !el.isSelectionEditable) return
     if (rejectOversizedPaste(e, e.clipboardData, null)) {
@@ -643,15 +657,15 @@
       return
     }
     if (el.mode !== 'math') return
-    // 数の表（表計算のコピー・CSV）なら点の並びに（文書 25）。小さな欄（スライダーの範囲など）では、ふつうの貼り付け
-    const latex = (small ? null : pointsFromTable(e.clipboardData?.getData('text/plain') ?? '')) ?? clipboardLatex(e.clipboardData, null)
-    if (latex === null) return
+    const pasted = pastedLatex(e.clipboardData, null)
+    if (pasted === null) return
     const [origin] = e.composedPath()
     const target = origin === el ? el.shadowRoot?.activeElement : origin
     if (!target) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    pasteNormalized(target, latex)
+    pasteNormalized(target, pasted.latex)
+    if (pasted.rest.length) onPasteRows?.(pasted.rest)
   }
 
   function handleBeforeInput(e: InputEvent) {
@@ -661,10 +675,13 @@
       if (e.defaultPrevented || !el.isSelectionEditable) return
       if (rejectOversizedPaste(e, e.dataTransfer, e.data) || el.mode !== 'math') return
       const target = el.shadowRoot?.activeElement
-      const latex = (small ? null : pointsFromTable(e.dataTransfer?.getData('text/plain') || e.data || '')) ?? clipboardLatex(e.dataTransfer, e.data)
-      if (!target || latex === null) return
+      const pasted = pastedLatex(e.dataTransfer, e.data)
+      if (!target || pasted === null) return
       e.preventDefault()
-      queueMicrotask(() => pasteNormalized(target, latex))
+      queueMicrotask(() => {
+        pasteNormalized(target, pasted.latex)
+        if (pasted.rest.length) onPasteRows?.(pasted.rest)
+      })
       return
     }
     const [from, to] = el.selection.ranges[0] ?? [0, 0]

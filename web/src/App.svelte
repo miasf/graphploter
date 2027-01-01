@@ -7510,6 +7510,17 @@
     setLatex(item, w.row)
   }
 
+  /** 2 つ以上の式を貼り付けた行の下に、2 つ目からの式を 1 行ずつ足す（lib/latexRows.ts） */
+  function addPastedRows(item: PlotItem, rows: string[]) {
+    // 末尾の入力欄に貼ったときは、貼った式がもう一覧の行になっている
+    const at = items.findIndex((it) => it.id === item.id)
+    const k = at < 0 ? items.length : at + 1
+    rows.forEach((line, j) => {
+      items.splice(k + j, 0, typedItem(line, { folder: item.folder }))
+      schedule(items[k + j], 0)
+    })
+  }
+
   function splitRow(item: PlotItem) {
     const split = splitDefinitions(item.latex)
     if (!split) return
@@ -15776,6 +15787,7 @@
             onZoomSettings={flat && item.param && zoomOf(item.param.name) ? () => openZoomSettings(item.param!.name) : undefined}
             onSlope={() => addSlopePath(item)}
             onAddSlider={(name, range, as) => addSlider(item, name, range, as)}
+            onPasteRows={(rows) => addPastedRows(item, rows)}
             onSplitRow={() => splitRow(item)}
             onRewriteEllipsis={(latex) => rewriteEllipsis(item, latex)}
             onCriticalStart={(latex) => setCriticalStart(item, latex)}

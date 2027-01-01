@@ -1,6 +1,8 @@
 // 外部の LaTeX を、数式欄と計算エンジンで扱える形にそろえる。
 import { parseMatrix } from './matrixEdit.ts'
 import { plainLatex } from './latexDecor.ts'
+import { separateFormulas } from './latexRows.ts'
+import { bareRow, canonicalSpelling, stackedRows } from './latexSpelling.ts'
 
 const MATH_WRAPPERS = [
   ['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$'],
@@ -46,7 +48,22 @@ const LAYOUT = new RegExp([
   String.raw`\\(?:[a-zA-Z]+|[^a-zA-Z])`,
 ].join('|'), 'g')
 
+/** 2 つ以上の式を貼り付けた文なら、行ごとの式（1 つずつ [`normalizeExternalLatex`] を通したもの）。1 つの式なら null */
+export function pastedRows(source: string): string[] | null {
+  const rows = separateFormulas(source)?.map((r) => normalizeExternalLatex(r, 'plain')).filter((r) => r !== '')
+  return rows && rows.length > 1 ? rows : null
+}
+
+/** クリップボードの文が 2 つ以上の式なら、行ごとの式 */
+export function clipboardRows(data: DataTransfer | null, plain: string | null): string[] | null {
+  if (data?.getData('application/json+mathlive')) return null
+  return pastedRows(data?.getData('application/x-latex') || data?.getData('text/x-latex') || data?.getData('text/latex') || data?.getData('text/plain') || plain || '')
+}
+
 export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'plain'): string {
+  // 行に分けられない欄に 2 つ以上の式: つなげて 1 つの式にせず、連立（align と同じ）にする
+  const several = pastedRows(source)
+  if (several) return `\\begin{gathered}${several.map((r) => r.replace(/^\\begin\{(aligned|gathered|cases)\}([\s\S]*)\\end\{\1\}$/, '$2')).join('\\\\')}\\end{gathered}`
   let latex = plainLatex(source.trim())
   const wrapped = MATH_WRAPPERS.some(([open]) => latex.startsWith(open)) || /^\\begin\s*\{/.test(latex)
   if (clipboard || wrapped) {
@@ -91,7 +108,7 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
     }
   }
   // array を括弧で囲んだ行列と、縦線で囲んだ行列式。
-  return latex.replace(
+  latex = latex.replace(
     /\\left\s*([([|]|\\lbrack|\\lvert)\s*\\begin\s*\{array\}\s*\{[lcr| ]+\}((?:(?!\\(?:begin|end)\s*\{array\})[\s\S])*)\\end\s*\{array\}\s*\\right\s*([)\]|]|\\rbrack|\\rvert)/g,
     (original, open, body, close) => {
       const pair = open.replace('\\lbrack', '[').replace('\\lvert', '|') + close.replace('\\rbrack', ']').replace('\\rvert', '|')
@@ -99,7 +116,13 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
       return env ? '\\begin{' + env + '}' + body + '\\end{' + env + '}' : original
     },
   )
+  return stackedRows(FOREIGN.test(latex) ? canonicalSpelling(latex) : clipboard ? bareEnd(latex) : latex)
 }
+
+/** 数式欄（MathLive）が別の字・別の命令に変えてしまう書き方。貼り付けるときに、先にそろえる（分数の大きさなどの見た目だけの違いは、貼ったまま残す） */
+const FOREIGN = /[^\x00-\x7f]/
+/** 式の全体を貼ったときの、文の終わりの「.」。途中に挿す部分式（関係の記号が無い）は、そのまま */
+const bareEnd = (latex: string) => (/[=<>]|\\(?:le|ge|ne|in|to)(?![A-Za-z])/.test(latex) ? bareRow(latex) : latex)
 
 /** LaTeX と判断できる場合だけ MathLive の自動判定を上書きする。 */
 export function clipboardLatex(data: DataTransfer | null, plain: string | null): string | null {
@@ -107,6 +130,6 @@ export function clipboardLatex(data: DataTransfer | null, plain: string | null):
   const latex = data?.getData('application/x-latex') || data?.getData('text/x-latex') || data?.getData('text/latex')
   if (!latex && data?.getData('application/json')) return null
   const source = latex || data?.getData('text/plain') || plain
-  if (!source || (!latex && !/\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{|%%/.test(source))) return null
+  if (!source || (!latex && !/[^\x00-\x7f]|\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{|%%/.test(source))) return null
   return normalizeExternalLatex(source, latex ? 'latex' : 'plain') || null
 }
