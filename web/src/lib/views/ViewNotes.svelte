@@ -7,6 +7,7 @@
   import 'mathlive/static.css'
   import { IMAGE_ON } from '../imagePane'
   import { holdHeight } from '../holdHeight'
+  import { steadyHeight } from '../steadyHeight'
   import type { PlotItem } from '../types'
   import type { SceneAction } from './scene'
   import { edgeNoteGhost, closedNoteGhost, exteriorNoteGhost, mixNoteGhost } from '../kindReserve'
@@ -95,6 +96,8 @@
 {/if}
 {#if scene || (zoom && !item.param && !item.error)}
   {#if scene && !item.error}
+    <!-- 注の行数・凡例の段の数は、スライダーの値で変わる。下のボタンが動かないように、注だけで高さを保つ -->
+    <div class="notes" use:steadyHeight={`${item.param ? item.param.name : item.latex}|${!!item.showSettings}`}>
     {#each scene.notes.filter((n) => !(item.multiLimit && inPathTable(n))) as note, n (n)}
       {@const parts = pieces(note)}
       {@const ghost = edgeRow ? edgeNoteGhost(note) : wedgeRow ? exteriorNoteGhost(note) : scene.feature === 'closed_forms' && item.usedParams.length > 0 ? closedNoteGhost(note) : mixRow ? mixNoteGhost(note) : scene.feature === 'motion' ? motionNoteGhost(note) : undefined}
@@ -111,27 +114,33 @@
         {/each}
       </p>
     {/if}
+    </div>
   {/if}
   {#if rules.length > 0}
     <ChoiceBar {item} defined={definedElsewhere(rules)} plane={!definedElsewhere(rules) && !rules.some((a) => a.label === '真ん中')} onView={(v) => { for (const [k, x] of Object.entries(v)) onAction({ label: '', set: [k, String(x)] }) }} />
   {/if}
   {#if actions.length > 0 || zoom}
     <p class="actions">
+      {#each actions as a, n (n)}
+        <!-- 押した瞬間に入力欄からフォーカスが外れると配置が動いて押せなくなるので、フォーカスは動かさない（誤りのボタンと同じ） -->
+        <button type="button" class="action" disabled={'set' in a && a.set[0] === IMAGE_ON && item.view?.[IMAGE_ON] === true} onmousedown={(e) => e.preventDefault()} onclick={() => onAction(a)}>{a.label}</button>
+      {/each}
+      <!-- スライダーの値で出入りするので、ほかのボタンの後ろに（前に置くと、ほかのボタンが押しのけられる） -->
       {#if zoom}
         <button type="button" class="action zoom" disabled={!zoom.action} onmousedown={(e) => e.preventDefault()} onclick={() => zoom.action && onAction(zoom.action)}>
           {zoom.back ? '元の範囲に戻す' : item.near?.text.startsWith('図は') ? '図のある所へ移る' : '図に合わせて拡大'}
         </button>
       {/if}
-      {#each actions as a, n (n)}
-        <!-- 押した瞬間に入力欄からフォーカスが外れると配置が動いて押せなくなるので、フォーカスは動かさない（誤りのボタンと同じ） -->
-        <button type="button" class="action" disabled={'set' in a && a.set[0] === IMAGE_ON && item.view?.[IMAGE_ON] === true} onmousedown={(e) => e.preventDefault()} onclick={() => onAction(a)}>{a.label}</button>
-      {/each}
     </p>
   {/if}
 {/if}
 </div>
 
 <style>
+  .notes {
+    /* 中の余白も高さに入れる */
+    display: flow-root;
+  }
   /* 見えない写しを同じ場所に重ね、長いほうの高さにする */
   .note.gone {
     visibility: hidden;

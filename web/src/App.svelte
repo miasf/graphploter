@@ -1587,6 +1587,7 @@
 
   /** ▶ のコマを選ぶ（図は、できてある絵の数を差し替えるだけ。計算し直さない） */
   function setViewFrame(item: PlotItem, k: number) {
+    holdHeights()
     item.viewFrame = k
     viewerFor(item.id)?.setSceneFrame(item.id, k)
     // 商の行と類の行の貼る動きは一緒に進める（文書 27 の NQ2）
@@ -8358,6 +8359,7 @@
 
   /** 定積分の近似の方法と分割数を変える（method が null なら近似を消す） */
   function setRiemann(item: PlotItem, method: RiemannMethod | null, n: number) {
+    holdHeights()
     item.riemann = method ? { method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined
     updateIntegral(item, 30)
   }
@@ -8426,6 +8428,7 @@
 
   /** 線積分の幕を広げる割合 μ を変える（IV5）。図の行の幕を組み立て直すだけで、計算し直さない（plot の依頼は 0 回） */
   function setIntegralUnroll(item: PlotItem, v: number) {
+    holdHeights()
     item.integralUnroll = Math.min(1, Math.max(0, v))
     for (const it of items) if (it.integralOf === item.id && it.curtain) viewerFor(it.id)?.setCurtain(it.id, item.integralUnroll)
   }
@@ -8462,6 +8465,7 @@
    * そのとき f · J にする）。その後は位置を混ぜるだけで、計算し直さない（plot の依頼は 0 回）
    */
   function setIntegralFlatten(item: PlotItem, v: number) {
+    holdHeights()
     const first = item.integralFlatten === undefined
     item.integralFlatten = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
     const view = integralItem(item)
@@ -8699,6 +8703,7 @@
 
   /** 積分の図の進み具合を変える（スライダー・再生） */
   function setIntegralProgress(item: PlotItem, v: number) {
+    holdHeights()
     item.integralProgress = Math.min(1, Math.max(0, v))
     // 複素積分の図（文書 6 の Z4）: 途中までの値の列はもうあるので、描き直すだけ（計算エンジンに頼まない）
     if (integralItem(item)?.auxComplex) {
@@ -8713,6 +8718,7 @@
 
   /** 累積関数の図の x₀ を変える（スライダー・再生。進み具合と同じ道で作り直す） */
   function setAccumAt(item: PlotItem, v: number) {
+    holdHeights()
     if (!Number.isFinite(v)) return
     item.accumAt = v
     updateIntegral(item, 0)
@@ -9264,6 +9270,7 @@
 
   /** 回数 t を変える（uniform だけ。計算し直さない） */
   function setIterateT(item: PlotItem, t: number) {
+    holdHeights()
     const max = item.iterateState?.max ?? 0
     item.fractal = savedFractal({ ...item.fractal, t: Math.min(max, Math.max(0, t)) })
     viewerFor(item.id)?.setStyle(item.id, item)
@@ -10055,6 +10062,7 @@
 
   /** 座標を使う入れ子の … の段 m を変える（文書 19 の D13。undefined なら極限。上限は付けない） */
   function setNestStage(item: PlotItem, m: number | undefined) {
+    holdHeights()
     const v = m === undefined || !Number.isFinite(m) || m < 0 ? undefined : Math.floor(m)
     if (v === undefined) playingNestStage = playingNestStage.filter((x) => x !== item.id)
     if (item.nestStage === v) return
@@ -12659,6 +12667,7 @@
 
   /** 表示しない座標の断面の値を変えたとき: その座標を使う式だけを計算し直す */
   function setSlice(k: number, value: number) {
+    holdHeights()
     space.slice[k] = value
     // 表示していない座標の速い道（SL5 の 5・D10）: 画素ごとの層の 1 次式の定数項だけを今の値にする。動かしている間に、その層だけで描ける式は頼まない
     const coarse = isCoarse()

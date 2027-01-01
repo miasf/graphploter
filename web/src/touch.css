@@ -100,7 +100,16 @@
       row-gap: 0;
     }
     .app.app .folder .folder-name {
-      flex: 1 1 calc(100% - 180px);
+      flex: 1 1 60px;
+    }
+    /* ここで段を替える。個数の文が「（エラー 1）」で長くなっても、ボタンの場所は変わらない */
+    .app.app .folder::after {
+      content: '';
+      order: 1;
+      flex: 0 0 100%;
+    }
+    .app.app .folder .folder-btn {
+      order: 2;
     }
     .app.app .folder .folder-count + .folder-btn {
       margin-left: auto;

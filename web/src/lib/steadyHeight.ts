@@ -9,7 +9,7 @@
 type Box = { el: Element; hold: () => void; free: () => void }
 const boxes = new Set<Box>()
 
-/** スライダーの値が変わる直前に呼ぶ（つかんで動かす・再生・図の点のドラッグ）。まだ留めていない欄を、今の高さで留める */
+/** スライダーの値が変わる直前に呼ぶ（再生・図の点のドラッグ。つかんで動かすときは watchGrip が呼ぶ）。まだ留めていない欄を、今の高さで留める */
 export function holdHeights(): void {
   for (const b of boxes) b.hold()
 }
@@ -40,6 +40,8 @@ function watchGrip(): void {
     grip = el && list ? { el, top: el.getBoundingClientRect().top, list } : null
   }
   const up = () => (grip = null)
+  // どのスライダーでも、値が変わる前に留める（積分の進み具合・持ち上げ・分割数・断面の値など、パラメータでないスライダーも。▶ は App の値を入れる所）
+  addEventListener('input', (ev) => { if (ev.target instanceof HTMLInputElement && ev.target.type === 'range') holdHeights() }, true)
   // 利用者が一覧を送ったときは、送った先の高さを基準にする
   const moved = () => {
     if (grip) grip.top = grip.el.getBoundingClientRect().top

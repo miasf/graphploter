@@ -2167,6 +2167,8 @@
         <button class="link" onclick={onToggleVertical}>縦に並べる</button>
       {/if}
     {/if}
+    <!-- 見せ方の帯は、行の種類で出入りする。スライダーで種類が変わっても（平面が直線に落ちるなど）、下の行が動かないように高さを保つ -->
+    <div class="outcome" use:steadyHeight={steadyKey}>
     <!-- 複素の時間・経路の図のボタン: 押すと下の欄（初期値・展開の帯・▶）が出入りするので、式のすぐ下に（押した所が動かない） -->
     {#if !draft && motion}<MotionButton {item} {motion} {onView} />{/if}
     {#if !draft}<ViewAbove {item} {onView} ask={onAskView} field={fieldProps} />{/if}
@@ -2186,6 +2188,7 @@
     {#if (viewChoices || complexButton) && item.visible && item.scene?.feature !== 'kernel'}
       <ViewStrip group={viewChoices} complex={complexButton ? !!item.complexCoords : undefined} onComplex={onComplexCoords} shadow={complexButton && onComplexShadow ? !!item.complexShadow : undefined} onShadow={onComplexShadow} onPick={pickView} coords={cutCoords} range={cutRange} ranged={hidden.mode === 'slice' ? !!hidden.shell : hidden.mode !== 'field' && hidden.mode !== 'fog'} onSlice={(k, v) => onCut?.(k, v)} playing={playingCuts} onPlay={onPlayCut} onHome={(k) => onHomeCut?.(k)} onSpan={(k, span) => onSpan?.(k, span)} />
     {/if}
+    </div>
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
       <div class="region">
@@ -2948,7 +2951,8 @@
       <PreimageLimitPanel result={item.preimageLimit} body={limitBodyMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
     {/if}
     </div>
-    {#if scaleHere && !multiSource && !hiddenView}{@render valueColors()}{/if}
+    <!-- 色の帯も、値の色の無い形（平面が直線に落ちるなど）で消えるので、高さを保つ -->
+    <div class="outcome" use:steadyHeight={steadyKey}>{#if scaleHere && !multiSource && !hiddenView}{@render valueColors()}{/if}</div>
     {#snippet valueColors()}
       <ValueColors
         name={scaleName}
@@ -3226,8 +3230,8 @@
       {#if lesson}<LessonButton {item} {lesson} {onView} />{/if}
       <!-- (0, 1) の「点｜区間」（文書 26 の D5）: 式の形で決まるので、選んでも・計算の結果でも出入りしない（群・空間の行 (G, m) には出さない） -->
       {#if !spaceRow}<PairChoice {item} {onView} />{/if}
-      <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: 高さは行の絵が届いた時から変わらない。出入りする説明の欄より上 -->
-      <ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} />
+      <!-- 分野ごとの見方の ▶・小さなグラフ・機能だけの欄（文書 25）: グラフの数は番号のスライダーで変わることがあるので、高さを保つ。出入りする説明の欄より上 -->
+      <div class="outcome" use:steadyHeight={steadyKey}><ViewPanel {item} {onView} ask={onAskView} field={fieldProps} onFrame={onViewFrame} onCursor={onViewCursor} /></div>
       {@render fieldLineRows(fieldLines('frames'), true)}
     {/if}
     <!-- 計算の結果で出入りする説明・値・表は、全部この中に置く。スライダーを動かしている間、欄の高さが縮まない（steadyHeight.ts） -->
@@ -3282,7 +3286,8 @@
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(shown)}
         {#if m}<Scripts text={m[1]} /><span class="ms">{m[2]} ms</span><Scripts text={m[3]} />{:else}<Scripts text={shown} />{/if}
       {/snippet}
-      <p class="info" class:kind-reserve={!!infoGhosts} class:two={viewCoords.length > 0} class:loose={!!item.linearLoose}>
+      <!-- この文の段の数が変わっても、下の注のボタン（元の点を見る など）が動かないように、ここだけでも高さを保つ -->
+      <p class="info" use:steadyHeight={steadyKey} class:kind-reserve={!!infoGhosts} class:two={viewCoords.length > 0} class:loose={!!item.linearLoose}>
         {#if infoGhosts}
           <!-- 種類の文を一番長いものに替えた見えない写しを同じ升に重ね、説明の高さを取る（kindReserve.ts） -->
           {#each infoGhosts as g, k (k)}<span class="kind-ghost" aria-hidden="true">{@render infoText(g)}</span>{/each}
