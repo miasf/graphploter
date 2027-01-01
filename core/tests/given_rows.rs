@@ -128,6 +128,17 @@ fn rows_that_only_define_are_left_alone() {
     }
 }
 
+/// 置換・点の入った積、行列の分解の行は、数の式・成分の方程式と読まない
+#[test]
+fn permutations_and_factorizations_keep_their_reading() {
+    for line in ["{tau} =(1 2 3) ; v=(1,3,5) ; v* {tau} v=20", "A= ⟦2,1;1,3⟧ ; A=QR", "A= ⟦0,1;4,5⟧ ; PA=LU ; @det P=-1", "A= ⟦3,1;1,3⟧ ; B= ⟦0,1;1,1⟧ ; C_(ij)=A_(ik)B_(kj) ; C-AB=O"] {
+        let got = told(line);
+        assert!(!got.contains("どの行列") && !got.contains("（偽）") && !got.contains("決まりません"), "{line}: {got}");
+    }
+    let got = told("{vec_a} =(k,2) ; {vec_b} =(2,-1) ; {vec_a} * {vec_b} =0 ; k=2");
+    assert!(!got.contains("（偽）"), "{got}");
+}
+
 /// 行列・確率・群の大文字を、集合と読まない
 #[test]
 fn capitals_of_other_fields_are_not_sets() {

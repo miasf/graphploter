@@ -144,9 +144,10 @@ fn sets_that_are_defined_keep_their_own_reading() {
     assert!(kind(&["A=⦃1,2⦄", "B=⦃1,2⦄", "A∪B=A∩B"]).starts_with("成り立つ（真）"));
     // ほかの行で決めた番号つきの集合
     assert!(!kind(&["E_0=⦃0⦄, E_(n+1)=E_(n)∪(E_(n)+2)", "abs(E_5)=6"]).contains("（偽）"));
-    // 片方だけ決まっていれば、もう片方の定義を待つ
-    let e = Sheet::new(&["A=⦃1,2⦄", "A∪B=B∪A"]).set("line", true).error(1);
-    assert!(e.contains('B') && e.contains("定義"), "{e}");
+    // 片方だけ決まっていれば、もう片方は「どの集合でも」（textbook/given_rows）。B によって変わる文は、真偽を言わない
+    assert!(kind(&["A=⦃1,2⦄", "A∪B=B∪A"]).starts_with("成り立つ（真）"));
+    let k = kind(&["A=⦃1,2⦄", "A∪B=A"]);
+    assert!(!k.contains("（真）") && !k.contains("（偽）"), "{k}");
     // 決まっていない集合 1 つの包含・C の定義は、文にしない
     for row in ["A⊆B", "C=A∪B", "x∈A"] {
         assert!(Sheet::new(&[row]).set("line", true).error(0).contains("定義"), "{row}");
