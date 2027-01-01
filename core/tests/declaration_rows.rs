@@ -71,7 +71,7 @@ fn declarations_say_what_they_fix() {
         ("A は対称行列", "A は対称行列（種類を決める行）"),
         ("f は連続関数", "f は連続関数（種類を決める行）"),
         ("X∼N( mu , sigma ^(2))", "X は分布 N(μ, σ²) に従う確率変数（種類を決める行）"),
-        ("{alpha}∈[0,2pi]", "α の範囲の宣言（0 ≤ α ≤ 2π）"),
+        ("theta ∈(0, pi )", "θ の範囲の宣言（0 < θ < π）"),
         ("u,v∈V", "u・v は V の元（種類を決める行）"),
     ] {
         for line in [row.to_string(), format!("y=x^(2) ; {row}"), format!("$t=2 ; {row}")] {
