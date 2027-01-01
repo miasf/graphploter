@@ -74,22 +74,27 @@ fn many_terms_are_sliced_and_resumed() {
     mesh::set_fixed_timing(false);
     timing::forget_all();
     timing::set_work_slice(50.0);
-    // 10¹² 項（1 回では終わらない）: 途中の値と知らせ
-    let src = "@sum(k,1,10^(12)) ((1)/(k^(2)))";
+    // 滑らかな項の和・閉じた形のある積は、区切らずにすぐ答える
+    for (src, want) in [("@sum(k,1,10^(12)) ((1)/(k^(2)))", std::f64::consts::PI.powi(2) / 6.0 - 1e-12), ("@prod(k,2,3*10^(7)) (1-((1)/(k^(2))))", 0.5 + 0.5 / 3e7)] {
+        let r = run(src);
+        assert!(r.unfinished().is_empty() && (scalar(&r) - want).abs() < 1e-14, "{src}: {}", scalar(&r));
+    }
+    // 速く振動する項 10¹² 個（1 回では終わらない）: 途中の値と知らせ
+    let src = "@sum(k,1,10^(12)) (((sin(k))^(2))/(k^(2)))";
     let r = run(src);
     assert!(r.unfinished().starts_with("k ≤ "), "{}", r.unfinished());
     assert!(r.kind().contains("（途中の値（k ≤ "), "{}", r.kind());
     let v = scalar(&r);
-    assert!(v > 1.6 && v < std::f64::consts::PI.powi(2) / 6.0, "{v}");
+    assert!(v > 1.07 && v < (std::f64::consts::PI - 1.0) / 2.0, "{v}");
     // 続けると先へ進む（途中の値が増える）
     let r2 = run(src);
     assert!(scalar(&r2) > v, "{} ≤ {v}", scalar(&r2));
     // 同じ Σ を 1 つの行で 2 回使っても、同じ頼みの中では進めない（2 つの途中の値がそろう）
-    let twice = run("@sum(k,1,10^(12)) ((1)/(k^(2)))-@sum(k,1,10^(12)) ((1)/(k^(2)))");
+    let twice = run("@sum(k,1,10^(12)) (((sin(k))^(2))/(k^(2)))-@sum(k,1,10^(12)) (((sin(k))^(2))/(k^(2)))");
     assert_eq!(scalar(&twice), 0.0);
 
     // 10⁸ 項: 続けると知らせが消え、1 回で計算した値とビットまで同じ（Π も）
-    for src in ["@sum(k,1,10^(8)) ((1)/(k^(2)))", "@prod(k,2,3*10^(7)) (1-((1)/(k^(2))))"] {
+    for src in ["@sum(k,1,10^(8)) (((sin(k))^(2))/(k^(2)))", "@prod(k,2,3*10^(7)) (1-(((sin(k))^(2))/(k^(2))))"] {
         let (first, last, calls) = until_done(src, 20.0);
         assert!(calls > 2, "{src}: {calls} 回");
         assert!(!first.unfinished().is_empty() && first.kind().contains("途中の値"), "{src}: {}", first.kind());

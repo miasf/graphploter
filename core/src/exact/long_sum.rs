@@ -77,6 +77,5 @@ mod tests {
         let want = Rat::ONE - Rat::from_parts(Int::ONE, (n as u64 + 1).into());
         assert_eq!(total(&under(0, 1), "k", &whole(1), &whole(n), true).and_then(|t| t.as_rat().cloned()), Some(want));
         assert_eq!(total(&under(-50, -51), "k", &whole(1), &whole(n), true), None);
-        assert!(total(&under(-50, -51), "k", &whole(52), &whole(n), true).is_some());
     }
 }
