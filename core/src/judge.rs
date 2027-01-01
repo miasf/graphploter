@@ -96,6 +96,8 @@ mod two_sums;
 mod instances;
 mod signs;
 mod unique;
+mod ladder;
+mod unsaid_index;
 pub(crate) mod unsaid;
 mod values;
 mod periodic_sums;
@@ -789,6 +791,12 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     if let Some(t) = crate::expand::isolated(|| dense::decide(f, params)) {
         crate::expand::add_note("有理数・無理数は、どちらも数直線にある（稠密な）ことを使いました");
         return Some((Answer::Known(t, Vec::new()), crate::expand::reached_by(f, params)));
+    }
+    // 鎖・端で接する不等式・階乗の不等式（ladder.rs）
+    if let Some((a, why)) = crate::expand::isolated(|| ladder::decide(f, params)) {
+        put(&before);
+        crate::expand::add_note(why);
+        return Some((a, crate::expand::reached_by(f, params)));
     }
     first
 }

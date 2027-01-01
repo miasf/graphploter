@@ -6,8 +6,10 @@
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
+// | a+1/a≥2 | a>0（文字の範囲・数列の条件・媒介変数の行は rangeRows.ts） |
 
 import { perText } from '../perText.ts'
+import { isRangePremise, rangeRowsFor } from './rangeRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -38,10 +40,16 @@ const equated = perText((source): readonly string[] | null => {
 })
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || isRangePremise(source))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const more = rangeRowsFor(rows, at, values)
+  return [...new Set([...equationsFor(rows, at, values), ...more])].sort((a, b) => a - b)
+}
+
+/** 等式・事象の関係・名前を決めた行 */
+function equationsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
   let text = tight(own)

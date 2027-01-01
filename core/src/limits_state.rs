@@ -16,6 +16,7 @@
 
 pub(crate) mod cases;
 mod complex_ends;
+pub(crate) mod convergence_words;
 pub(crate) mod each_letter;
 mod families;
 mod growth;

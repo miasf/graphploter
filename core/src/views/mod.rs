@@ -82,6 +82,7 @@ pub mod families;
 pub(crate) mod form_pictures;
 pub(crate) mod forms;
 pub(crate) mod lagrange;
+mod ranged_claims;
 pub(crate) mod identities;
 pub(crate) mod leibniz;
 mod nth_derivatives;

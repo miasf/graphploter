@@ -691,6 +691,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     let given = rows.first().cloned();
     let out = install_rows(src, rows, params)?;
+    crate::second_reading::remember(src, given.clone(), rows.first());
     crate::consistent::remember(src, given, rows.first());
     Ok(out)
 }

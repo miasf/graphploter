@@ -52,6 +52,19 @@ impl Orbit<'_> {
         rising && self.beyond(c, &self.start, way, true) && self.beyond(&self.at(&self.start), &self.start, way, false) && !self.beyond(&self.at(c), c, way, true) && (self.beyond(c, &self.at(c), way, false))
     }
 
+    /// 初めの項と `c` の間のどの x でも、$f(x)$ が $x$ と `c` の間にあるか（$f$ が増加でなくてもよい。$\frac12(x+\frac2x)$ と $c=\sqrt2$）
+    fn squeezed(&self, c: &Expr, way: f64) -> bool {
+        let x = Expr::Var(X.into());
+        let gap = |a: &Expr, b: &Expr| Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
+        if !self.beyond(c, &self.start, way, true) {
+            return false;
+        }
+        let (lo, hi) = if way > 0.0 { (&self.start, c) } else { (c, &self.start) };
+        let (ahead, inside) = if way > 0.0 { (gap(&self.f, &x), gap(c, &self.f)) } else { (gap(&x, &self.f), gap(&self.f, c)) };
+        let own = |e: (bool, bool)| if way > 0.0 { e.0 } else { e.1 };
+        [ahead, inside].iter().all(|g| super::ladder::positive_on(g, X, lo, hi, self.params).is_some_and(own))
+    }
+
     /// 項が `way` の側へ、ちょうど単調に動くか。行き先の少し先に限りを取る
     fn moves(&self, way: f64) -> bool {
         if !self.beyond(&self.at(&self.start), &self.start, way, true) {
@@ -70,6 +83,18 @@ impl Orbit<'_> {
         // 傾きが 1 の行き先（$a-a^2$ の 0）は、少し先へ進むと離れていくので、行き先そのものを限りに
         let whole = (1..=12).map(|q| Expr::Bin(BinOp::Div, Box::new(Expr::Num((now * f64::from(q)).round())), Box::new(Expr::Num(f64::from(q)))));
         if whole.filter(|c| value(c, self.params).is_some_and(|v| (v - now).abs() < 0.01 * (1.0 + v.abs()))).any(|c| self.trapped(&c, way)) {
+            return true;
+        }
+        // 行き先が平方根のとき
+        let square = now * now;
+        let roots = (1..=12).map(|q| (f64::from(q), (square * f64::from(q)).round())).filter(|(q, p)| *p > 0.0 && (p / q - square).abs() < 1e-9 * (1.0 + square));
+        let whole = (1..=12).map(|q| (f64::from(q), (now * f64::from(q)).round())).filter(|(q, p)| (p / q - now).abs() < 1e-6 * (1.0 + now.abs()));
+        let ratio = |(q, p): (f64, f64)| Expr::Bin(BinOp::Div, Box::new(Expr::Num(p)), Box::new(Expr::Num(q)));
+        let found = whole.map(ratio).chain(roots.map(|r| {
+            let root = Expr::Call(crate::functions::Func::Sqrt, vec![ratio(r)]);
+            if now < 0.0 { Expr::Neg(Box::new(root)) } else { root }
+        })).take(3).any(|c| self.squeezed(&c, way));
+        if found {
             return true;
         }
         [1e-3, 1e-2, 0.1, 1.0].iter().any(|room| self.trapped(&Expr::Num(now + way * room * (1.0 + now.abs())), way))

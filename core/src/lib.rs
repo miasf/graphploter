@@ -37,6 +37,7 @@ pub mod boundary;
 pub mod branch;
 pub mod claim;
 /// 複素解析の、行どうしで決まる書き方（級数の係数・調和共役・リーマン球面・℘）
+mod second_reading;
 mod complex_rows;
 pub mod coords;
 pub mod convergence;

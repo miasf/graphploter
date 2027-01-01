@@ -51,8 +51,23 @@ function listed(text: string): string | null {
   return last === undefined ? `\\forall ${m[1]}\\in\\mathbb{Z}_{\\ge ${from}}` : `\\forall ${m[1]}\\in\\{${from},\\ldots,${last}\\}`
 }
 
+/** 前に ∀n を書き、残りの文字の範囲を後ろに書いた `\forall n\in\mathbb N\ (1+x)^n\ge1+nx\ (x\ge-1)` */
+function afterForall(latex: string): string | null {
+  const head = new RegExp(String.raw`^\s*(\\forall\s*${INDEX}\s*\\in\s*${WHOLE})((?:\\[,;:! ]|\\q?quad(?![A-Za-z])|~|,|\s)+)`).exec(latex)
+  const parts = head === null ? null : split(latex)
+  if (head === null || parts === null) return null
+  const inside = parts[1].replace(/^(?:\\[,;! ]|\s)+|(?:\\[,;! ]|\s)+$/g, '')
+  const gap = new RegExp(`${GAP}$`).exec(parts[0])
+  const body = parts[0].slice(head[0].length, gap?.index ?? parts[0].length).trim()
+  const one = /^([a-z])\s*(?:\\(?:[lg]eq?|neq?|[lg]t)(?![A-Za-z])|[<>])\s*-?[\d.]+$/.exec(inside)
+  if (one === null || gap === null || gap[0] === '' || /\\(?:forall|exists|Rightarrow|implies|iff|lim|text)(?![A-Za-z])/.test(body) || !/[=<>]|\\[lg]eq?(?![A-Za-z])/.test(body) || !new RegExp(`(?<![A-Za-z\\\\])${one[1]}(?![A-Za-z])`).test(body)) return null
+  return `${head[1]},\\ \\forall ${inside},\\ ${body}`
+}
+
 export function trailingRange(latex: string): string {
   if (!/\)\s*[.。]?\s*$/.test(latex) || !/\\(?:mathbb|N|Z|l?dots|cdots)(?![a-z])/.test(latex)) return latex
+  const moved = afterForall(latex)
+  if (moved !== null) return moved
   const parts = split(latex)
   if (parts === null) return latex
   const inside = parts[1]
@@ -66,7 +81,9 @@ export function trailingRange(latex: string): string {
   const list = listed(inside)
   if (list !== null) return `${list},\\ ${body}`
   const range = /^(?:\\forall(?![A-Za-z])\s*)?((?:[A-Za-z]|\\[a-z]+)(?:_\w)?\s*(?:\\in(?![A-Za-z])|\\(?:[lg]eq?|neq?)(?![A-Za-z])|[<>]).+)$/s
-  const all = items(inside.replace(/^(?:\\[,;! ]|\s)+/, ''))
+  // 条件と並べた n=1,2,\dots は、1 つの範囲に
+  const whole = inside.replace(/([i-nN])\s*=\s*(\d+)(?:\s*(?:\\[,;! ])*\s*,\s*(?:\\[,;! ])*\s*\d+)+\s*,\s*(?:\\[,;! ])*\s*\\(?:l|c)?dots[cbmio]?(?![A-Za-z])/g, '$1\\in\\mathbb{Z}_{\\ge $2}')
+  const all = items(whole.replace(/^(?:\\[,;! ]|\s)+/, ''))
   // n,m\in\mathbb N の n は、次の範囲と同じ
   const heads: string[] = []
   let waiting: string[] = []
