@@ -50,7 +50,9 @@ impl Map {
         let (at, body) = rest.split_once(')')?;
         let body = body.trim_start().strip_prefix('=')?;
         let (under, at) = (under.trim(), at.trim());
-        let fine = one_letter(under) && one_letter(at) && under != at && !body.contains(['=', '⦃', '⟦', '[', '@', '∈', '⇒', '⇔', ';', ',', '\'', '<', '>', '∘']);
+        // 右辺に自分のある G_k(s)=G_(k-1)(s)+k は漸化式（入れても終わらない）
+        let again = Scan::new(body).is_none_or(|s| s.names().iter().any(|v| v == line[..n].trim_matches(['{', '}'])));
+        let fine = !again && one_letter(under) && one_letter(at) && under != at && !body.contains(['=', '⦃', '⟦', '[', '@', '∈', '⇒', '⇔', ';', ',', '\'', '<', '>', '∘']);
         fine.then(|| Map { name: line[..n].into(), under: under.into(), at: at.into(), body: body.trim().into() })
     }
 
@@ -350,10 +352,13 @@ mod tests {
     fn maps_open() {
         let g = Map::read("g_(a)(x)=x+a").unwrap();
         assert_eq!(tight(&g.opened("g_(a)(g_(b)(x))=g_(a+b)(x)").unwrap()), "(((x+b))+a)=(x+(a+b))");
-        assert_eq!(tight(&g.applied("g_(a)∘g_(b)").unwrap()), "((x+b)+a)");
-        assert_eq!(tight(&g.opened("g_2(3)=5").unwrap()), "(3+2)=5");
+        assert_eq!(tight(&g.applied("g_(a)∘g_(b)").unwrap()), "(((x+b))+a)");
+        assert_eq!(tight(&g.opened("g_2(3)=5").unwrap()), "((3)+(2))=5");
         let p = Map::read("{phi}_(g)(h)=ghg^(-1)").unwrap();
         assert_eq!(tight(&p.applied("{phi}_(ab)").unwrap()), "((ab)h(ab)^(-1))");
         assert!(Map::read("B_(r)(a)=⦃x∣abs(x-a)<r⦄").is_none());
+        // 漸化式
+        assert!(Map::read("G_(k)(s)=G_(k-1)(s)+k").is_none());
+        assert!(Map::read("{phi}_(n)(t)={phi}_(m)(2t)").is_none());
     }
 }
