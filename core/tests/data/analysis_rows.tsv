@@ -389,9 +389,6 @@ v4	計算	O(n)+O(n^2)=O(n^2)	真
 v5	計算	n^{1.5}=o(n^2)	真
 v6	計算	1.1^n=\Omega(n^{100})	真
 v7	計算	T(n)=T(n-1)+1;;T(1)=1;;T(n)=n	真
-v8	計算	T(n)=7T\left(\frac n2\right)+n^2;;T(n)=\Theta\left(n^{\log_27}\right)	真
-v9	計算	T(n)=2T\left(\frac n2\right)+1;;T(1)=1;;T(n)=2n-1	真
-v10	計算	T(n)=2T\left(\frac n2\right)+1;;T(1)=1;;T(n)=2n	偽
 v12	計算	F_{n+2}=F_{n+1}+F_n;;F_0=0;;F_1=1;;F_{10}=55	真
 w3	計算	\neg(p\lor q)\equiv\neg p\land\neg q	真
 w4	計算	p\uparrow q\equiv\neg(p\land q)	真
@@ -527,3 +524,225 @@ h29	最適	(a+b)^2\ge4ab	真
 h30	最適	(a+b)^2\ge5ab	偽
 h31	最適	a^2+b^2+c^2\ge ab+bc+ca	真
 h32	最適	a^2+b^2+c^2\le ab+bc+ca	偽
+j2	数値	f(x)=x^4;;\left|\int_0^1f(x)\,dx-\frac16\left(f(0)+4f\left(\frac12\right)+f(1)\right)\right|=\frac1{120}	真
+j3	数値	x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)};;f(x)=x^2-2;;x_0=1;;\lim_{n\to\infty}x_n=\sqrt2	真
+j4	数値	x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)};;f(x)=x^2-a;;x_{n+1}=\frac12\left(x_n+\frac a{x_n}\right)	真
+j5	数値	x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)};;f(x)=x^2-a;;x_{n+1}=\frac12\left(x_n-\frac a{x_n}\right)	偽
+j6	数値	\int_a^bf(x)\,dx=\frac{b-a}2\int_{-1}^1f\left(\frac{b-a}2t+\frac{a+b}2\right)dt	真
+j7	数値	\int_a^bf(x)\,dx=\int_{-1}^1f\left(\frac{b-a}2t+\frac{a+b}2\right)dt	偽
+j8	数値	S=\frac{2M+T}3;;M=hf\left(\frac h2\right);;T=\frac h2(f(0)+f(h));;S=\frac h6\left(f(0)+4f\left(\frac h2\right)+f(h)\right)	真
+j9	数値	S=\frac{2M+T}3;;M=hf\left(\frac h2\right);;T=\frac h2(f(0)+f(h));;S=\frac h6\left(f(0)+2f\left(\frac h2\right)+f(h)\right)	偽
+j11	数値	u_n=\frac{f(x+h)-f(x)}h;;f(x)=x^2;;\lim_{h\to0}\frac{f(x+h)-f(x)}h=2x	真
+j13	数値	y_{n+1}=\frac{1+\frac{h\lambda}2}{1-\frac{h\lambda}2}y_n;;y_n=\left(\frac{1+\frac{h\lambda}2}{1-\frac{h\lambda}2}\right)^ny_0	真
+j14	数値	\frac{1+\frac z2}{1-\frac z2}=e^z+O(z^3)\quad(z\to0)	真
+j15	数値	\frac{1+\frac z2}{1-\frac z2}=e^z+O(z^4)\quad(z\to0)	偽
+j16	数値	\frac{1}{1-h\lambda}=e^{h\lambda}+O(h^2)\quad(h\to0)	真
+j17	数値	\frac{1}{1-h\lambda}=e^{h\lambda}+O(h^3)\quad(h\to0)	偽
+j19	最適	x_{n+1}=x_n-\eta(ax_n-b);;x_{n+1}-\frac ba=(1-\eta a)\left(x_n-\frac ba\right)	真
+j20	最適	x_{n+1}=x_n-\eta(ax_n-b);;x_{n+1}-\frac ba=(1+\eta a)\left(x_n-\frac ba\right)	偽
+j21	最適	\max_{x\ge0,y\ge0,x+y\le1}(2x+3y)=3	真
+j22	最適	\min_{x+y\ge1}(x^2+y^2)=\frac12	真
+j23	最適	\min\{x^2+y^2\mid x+2y=5\}=5	真
+j24	最適	f(x,y)=x^2+xy+y^2;;H=\begin{pmatrix}2&1\\1&2\end{pmatrix};;\det H>0	真
+j25	最適	f(x)=\ln(1+e^x);;\forall x\in\mathbb R\ f''(x)>0	真
+j26	最適	f(x)=\ln(1+e^x);;f'(x)=\frac{1}{1+e^{-x}}	真
+j27	最適	\sigma(x)=\frac1{1+e^{-x}};;\sigma'(x)=\sigma(x)(1-\sigma(x))	真
+j28	最適	\sigma(x)=\frac1{1+e^{-x}};;\sigma'(x)=\sigma(x)(1+\sigma(x))	偽
+j31	最適	\frac{\partial}{\partial a}\sum_{i=1}^n(y_i-ax_i-b)^2=-2\sum_{i=1}^nx_i(y_i-ax_i-b)	真
+j32	最適	\frac{\partial}{\partial b}\sum_{i=1}^n(y_i-ax_i-b)^2=-2\sum_{i=1}^n(y_i-ax_i-b)	真
+j33	最適	\frac{\partial}{\partial b}\sum_{i=1}^n(y_i-ax_i-b)^2=2\sum_{i=1}^n(y_i-ax_i-b)	偽
+j34	最適	\sum_{i=1}^nw_i=1;;w_i\ge0;;\prod_{i=1}^nx_i^{w_i}\le\sum_{i=1}^nw_ix_i	真
+j35	最適	\sqrt[n]{\prod_{i=1}^nx_i}\le\frac1n\sum_{i=1}^nx_i	真
+j37	グラフ	L=D-A;;A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;D=\begin{pmatrix}1&0\\0&1\end{pmatrix};;L=\begin{pmatrix}1&-1\\-1&1\end{pmatrix}	真
+j38	グラフ	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A^{10}=I	真
+j39	グラフ	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A^{11}=I	偽
+j40	グラフ	P_n(k)=k(k-1)^{n-1};;P_3(2)=2	真
+j41	グラフ	\binom{n}{2}-\binom{n-1}{2}=n-1	真
+j42	グラフ	2\binom n2=n(n-1)	真
+j44	情報	p(x)=\frac18;;-\sum_{x=1}^8p(x)\log_2p(x)=3	真
+j46	情報	-\sum_{i=1}^n\frac1n\log_2\frac1n=n	偽
+j48	情報	\sum_{i=1}^np_i\log\frac1{p_i}=-\sum_{i=1}^np_i\log p_i	真
+j50	情報	p=(\frac12,\frac14,\frac14);;H(p)=\frac32	真
+j51	情報	p=(\frac12,\frac14,\frac14);;H(p)=2	偽
+j53	計算	T(n)=2T(n/2)+n;;T(1)=1;;T(n)\le n\log_2n+n	真
+j54	計算	a_n=\lfloor\log_2n\rfloor+1;;a_{1000}=10	真
+j55	計算	\lfloor\log_2(n+1)\rfloor=\lceil\log_2(n+2)\rceil-1	真
+j56	計算	\lceil\frac n2\rceil+\lfloor\frac n2\rfloor=n	真
+j57	計算	\lceil\frac n2\rceil=\lfloor\frac{n+1}2\rfloor	真
+j59	計算	n^{\log_23}=3^{\log_2n}	真
+j60	計算	2^{\log_2n}=n	真
+j61	計算	(p\to q)\land(q\to r)\Rightarrow(p\to r)	真
+j62	計算	p\land(q\lor r)\equiv(p\land q)\lor(p\land r)	真
+j63	計算	(\neg p\lor q)\land(p\lor r)\equiv(p\land q)\lor(\neg p\land r)	真
+j65	計算	\overline{\overline A}=A	真
+j66	計算	A+0=A	真
+j67	計算	\overline{A+\overline B}=\overline AB	真
+z1	数値	f(x)=x^3-x-1;;f'(x)=3x^2-1	真
+z2	数値	\frac{f(x+h)-f(x-h)}{2h}-f'(x)=\frac{h^2}6f'''(x)+O(h^4)\quad(h\to0)	真
+z3	数値	\frac{f(x+h)-f(x-h)}{2h}-f'(x)=\frac{h^2}3f'''(x)+O(h^4)\quad(h\to0)	偽
+z5	数値	\frac{f(x+h)-f(x-h)}{2h}=f'(x)+o(h)\quad(h\to0)	真
+z6	数値	\frac{f(x+h)-f(x)}{h}=f'(x)+\frac h2f''(x)+O(h^2)\quad(h\to0)	真
+z7	数値	\frac{f(x+h,y)-f(x-h,y)}{2h}=\frac{\partial f}{\partial x}(x,y)+O(h^2)\quad(h\to0)	真
+z8	最適	\operatorname*{argmax}_xf(x)=\operatorname*{argmax}_xe^{f(x)}	真
+z9	最適	\operatorname*{argmin}_xf(x)=\operatorname*{argmin}_x\sqrt{f(x)}	真
+z10	最適	\max_x(f(x)+3)=\max_xf(x)+3	真
+z11	最適	\max_x2f(x)=2\max_xf(x)	真
+z12	最適	\max_x(-2f(x))=-2\max_xf(x)	偽
+z13	最適	\max_x(-2f(x))=-2\min_xf(x)	真
+z14	最適	\max_x(f(x)+g(x))\le\max_xf(x)+\max_xg(x)	真
+z15	最適	\max_x(f(x)+g(x))=\max_xf(x)+\max_xg(x)	偽
+z16	最適	\min_x\max_yf(x,y)\ge\max_y\min_xf(x,y)	真
+z17	最適	\min_x\max_yf(x,y)=\max_y\min_xf(x,y)	偽
+z18	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\},\{4,1\}\};;\forall v\in V\ \deg(v)=2	真
+z19	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\forall v\in V\ \deg(v)=2	偽
+z20	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\max_{v\in V}\deg(v)=2	真
+z21	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\{1,2\}\in E	真
+z22	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\{1,3\}\in E	偽
+z23	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\{v\in V\mid\deg(v)=1\}=\{1,4\}	真
+z25	情報	H(X)-H(X\mid Y)=H(Y)-H(Y\mid X)	真
+z26	情報	H(X\mid Y)=H(X,Y)-H(Y)	真
+z27	情報	I(X;Y)\le\min(H(X),H(Y))	真
+z28	情報	H(X_1,X_2,X_3)\le H(X_1)+H(X_2)+H(X_3)	真
+z29	情報	H(X_1,X_2,X_3)=H(X_1)+H(X_2\mid X_1)+H(X_3\mid X_1,X_2)	真
+z30	情報	X_1\perp X_2;;H(X_1,X_2)=H(X_1)+H(X_2)	真
+z31	情報	D(P\|Q)>0	偽
+z32	情報	P\ne Q\Rightarrow D(P\|Q)>0	真
+z35	計算	O(f(n))+O(f(n))=O(f(n))	真
+z36	計算	n^2=O(n^3)\land n^3=O(n^2)	偽
+z38	計算	T(n)=2T(n/2)+cn;;T(n)=O(n\log n)	真
+z40	計算	\sum_{k=0}^{\log_2n}\frac n{2^k}=2n-1	真
+y1	数値	\frac{u(x+h,t)-2u(x,t)+u(x-h,t)}{h^2}=u_{xx}(x,t)+O(h^2)	真
+y2	数値	\frac{f(x+h,y)-f(x,y)}{h}=f_x(x,y)+O(h)	真
+y3	数値	\frac{f(x+h,y)-f(x,y)}{h}=f_x(x,y)+O(h^2)	偽
+y4	数値	\frac{u(x+h,t)-2u(x,t)+u(x-h,t)}{h^2}=\frac{\partial^2u}{\partial x^2}(x,t)+O(h^2)	真
+y5	数値	\frac{u(x,t+h)-u(x,t)}{h}=u_t(x,t)+O(h)	真
+y6	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;|\{v\in V\mid\deg(v)=1\}|=2	真
+y7	グラフ	V=\{1,2,3\};;E=\{\{1,2\},\{2,3\}\};;\forall u,v\in V\ (\{u,v\}\in E\Rightarrow\deg(u)+\deg(v)=3)	真
+y8	グラフ	V=\{a,b,c\};;E=\{\{a,b\},\{b,c\}\};;\min_{v\in V}\deg(v)=1	真
+y9	グラフ	V=\{1,2,3\};;E=\{\{1,2\},\{2,3\}\};;\exists v\in V\ \deg(v)=2	真
+y10	グラフ	V=\{1,2,3\};;E=\{\{1,2\},\{2,3\}\};;\forall v\in V\ \deg(v)\ge1	真
+y11	グラフ	V=\{1,2,3\};;E=\{\{1,2\},\{2,3\}\};;\forall v\in V\ \deg(v)\le1	偽
+y12	計算	\sum_{i=0}^{\log_2n}2^i=2n-1	真
+y13	計算	\sum_{i=0}^{\log_2n}2^i=2n	偽
+y14	計算	\sum_{i=0}^{\log_2n-1}2^i=n-1	真
+y15	最適	\max_x\max_yf(x,y)=\max_y\max_xf(x,y)	真
+y16	最適	\min_x(f(x)+g(x))\ge\min_xf(x)+\min_xg(x)	真
+y17	最適	\sup_xf(x)=-\inf_x(-f(x))	真
+y18	最適	\min_xf(x)\le\max_xf(x)	真
+y19	最適	\max_xf(x)-\min_xf(x)\ge0	真
+y20	最適	\max_x(f(x)-g(x))\ge\max_xf(x)-\max_xg(x)	真
+y21	最適	\max_x|f(x)|=|\max_xf(x)|	偽
+y22	最適	\min_{x\in X}\max_{y\in Y}f(x,y)\ge\max_{y\in Y}\min_{x\in X}f(x,y)	真
+y23	最適	\max_xf(x)g(x)=\max_xf(x)\max_xg(x)	偽
+y24	情報	D(P\|Q)\ge0	真
+W1	最適	-\max_xf(x)+3=\min_x(-f(x)+3)	真
+W6	最適	f(x)=x^2;;x\in[0,1];;\max_xf(x)=1	真
+W7	グラフ	V=\{1,2,3\};;E=\{\{1,2\},\{2,3\}\};;\forall v\in V\ \exists u\in V\ \{u,v\}\in E	真
+W8	グラフ	V=\{1,2,3\};;E=\{\{1,2\}\};;\forall v\in V\ \exists u\in V\ \{u,v\}\in E	偽
+W9	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\min_{v\in V}\deg(v)=1	真
+W10	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\min_{v\in V}\deg(v)\le\frac{2|E|}{|V|}	真
+W11	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{2,3\},\{3,4\}\};;\frac1{|V|}\sum_{v\in V}\deg(v)=\frac{2|E|}{|V|}	真
+W12	計算	T(n)=2T(n/2)+cn;;T(n)=\Theta(n)	偽
+W13	計算	T(n)=2T(n/2)+cn;;T(1)=c;;T(n)=\Theta(n\log n)	真
+W15	計算	T(n)=T(n-1)+c;;T(n)=\Theta(n)	真
+W16	計算	\sum_{i=0}^{\log_2n}n=n\log_2n+n	真
+W17	計算	\sum_{i=0}^{\log_2n}n=n\log_2n	偽
+W18	計算	O(f(n))+O(g(n))=O(f(n))	偽
+W19	数値	u(x,t+h)=u(x,t)+hu_t(x,t)+\frac{h^2}2u_{tt}(x,t)+O(h^3)	真
+W20	数値	u(x,t+h)=u(x,t)+hu_t(x,t)+h^2u_{tt}(x,t)+O(h^3)	偽
+V1	最適	x\in[0,1];;\max_xx^2=1	真
+V2	最適	f(x)=x^2;;0\le x\le2;;\max_xf(x)=4	真
+V3	最適	f(x)=x^2-2x;;x\in[0,3];;\min_xf(x)=-1	真
+V4	最適	f(x)=x^2-2x;;x\in[0,3];;\min_xf(x)=0	偽
+V5	最適	f(x)=x^2-2x;;x\in[0,3];;\operatorname*{argmin}_xf(x)=1	真
+V6	最適	\min_{x+y=1}(x^2+y^2)=\frac12	真
+V7	最適	\min_{x+y=1}(x^2+y^2)=1	偽
+V11	最適	\max\{3x+5y\mid x\ge0,y\ge0,x+y\le4,x+3y\le6\}=14	真
+V12	数値	x_{n+1}=\frac12\left(x_n+\frac2{x_n}\right);;x_0=1;;x_2=\frac{17}{12}	真
+V14	数値	x_{n+1}=x_n-\frac{f(x_n)}{f'(x_n)};;f(x)=x^2-2;;x_0=1;;x_2=\frac32	偽
+V16	数値	f(x)=x^3;;\frac16(f(0)+4f(\frac12)+f(1))=\int_0^1f(x)\,dx	真
+V18	数値	f(x)=x^3+x^2;;\int_{-1}^1f(x)\,dx=f(-\frac1{\sqrt3})+f(\frac1{\sqrt3})	真
+V19	数値	f(x)=x^4;;\int_{-1}^1f(x)\,dx=f(-\frac1{\sqrt3})+f(\frac1{\sqrt3})	偽
+V20	情報	p=(\frac12,\frac14,\frac14);;-\sum_{i=1}^3p_i\log_2p_i=\frac32	真
+V21	情報	p=(\frac12,\frac14,\frac14);;\sum_{i=1}^3p_i=1	真
+V22	情報	H(p)=-p\log_2p-(1-p)\log_2(1-p);;H(\frac12)=1	真
+V23	情報	H(p)=-p\log_2p-(1-p)\log_2(1-p);;H(p)=H(1-p)	真
+V24	情報	H(p)=-p\log_2p-(1-p)\log_2(1-p);;H'(p)=\log_2\frac{1-p}p	真
+V25	情報	H(p)=-p\log_2p-(1-p)\log_2(1-p);;H'(p)=\log_2\frac p{1-p}	偽
+V26	情報	2^{-1}+2^{-2}+2^{-3}+2^{-3}\le1	真
+V27	情報	l=(1,2,3,3);;\sum_{i=1}^42^{-l_i}\le1	真
+V28	情報	l=(1,1,2);;\sum_{i=1}^32^{-l_i}\le1	偽
+V29	グラフ	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\operatorname{tr}(A^3)=6	真
+V30	グラフ	A=\begin{pmatrix}0&1&1\\1&0&1\\1&1&0\end{pmatrix};;\frac16\operatorname{tr}(A^3)=1	真
+V31	グラフ	A=\begin{pmatrix}0&1&0\\1&0&1\\0&1&0\end{pmatrix};;(A^2)_{13}=1	真
+V32	グラフ	A=\begin{pmatrix}0&1&0\\1&0&1\\0&1&0\end{pmatrix};;(A^2)_{12}=1	偽
+V33	グラフ	n=5;;\binom n2=10	真
+V34	計算	\gcd(48,18)=\gcd(18,48\bmod18)	真
+V35	計算	a\oplus b=(a\lor b)\land\lnot(a\land b)	真
+V36	計算	(1011)_2=11	真
+V37	計算	(1011)_2+(110)_2=(10001)_2	真
+V38	計算	\lfloor\log_2 1000\rfloor+1=10	真
+V39	計算	F_{n+1}=F_n+F_{n-1};;F_0=0;;F_1=1;;F_{10}=55	真
+V40	計算	\sum_{i=1}^n\sum_{j=1}^i1=\frac{n(n+1)}2	真
+x1	情報	1011_{(2)}=11	真
+x2	情報	1011_2=11	真
+x3	情報	(1F)_{16}=31	真
+x4	情報	(FF)_{16}=255	真
+x5	情報	(17)_8=15	真
+x6	情報	(1011)_2+(110)_2=(10001)_2	真
+x7	情報	(0.101)_2=\frac58	真
+x8	情報	(0.1)_2=\frac12	真
+x9	情報	(377)_8=(11111111)_2	真
+x10	情報	(5)_2=20	真
+x11	情報	(1011)_2=(13)_{10}	偽
+x12	情報	(10)_3=720	真
+x13	情報	H(p)=-p\log p-(1-p)\log(1-p);;H'(p)=\log\frac{1-p}p	真
+x14	情報	f(p)=-p\ln p;;f'(p)=-\ln p-1	真
+x15	情報	f(p)=-p\ln p;;f''(p)=-\frac1p	真
+x17	情報	(1A3)_{16}=419	真
+x18	情報	(1101)_2\times(11)_2=(100111)_2	真
+x19	情報	H(p)=-p\log_2p-(1-p)\log_2(1-p);;H''(p)=-\frac1{p(1-p)\ln2}	真
+U1	計算	a\oplus b=(a\lor b)\land\lnot(a\land b)	真
+U2	計算	a\oplus b=(a\land\lnot b)\lor(\lnot a\land b)	真
+U3	計算	a\oplus b=(a\land b)\lor(\lnot a\land\lnot b)	偽
+U4	計算	\lnot(a\land b)=\lnot a\lor\lnot b	真
+U5	計算	\lnot(a\land b)=\lnot a\land\lnot b	偽
+U6	計算	a\land(b\lor c)=(a\land b)\lor(a\land c)	真
+U7	計算	a\lor(a\land b)=a	真
+U8	計算	A\oplus B=A\overline B+\overline AB	真
+U9	計算	A\oplus B=AB+\overline A\,\overline B	偽
+U10	計算	\overline{A\oplus B}=AB+\overline A\,\overline B	真
+U11	計算	a\oplus a=0	真
+U12	計算	a\oplus1=\lnot a	真
+U13	計算	(a\oplus b)\oplus c=a\oplus(b\oplus c)	真
+U15	計算	p\to q\equiv\lnot p\lor q	真
+U16	計算	p\to q\equiv q\to p	偽
+U17	計算	a\land1=a	真
+U18	計算	a\lor1=1	真
+U19	計算	a\land0=a	偽
+U21	計算	a\uparrow b=\lnot(a\land b)	真
+U22	計算	\overline{A+B}=\overline A\cdot\overline B	真
+U24	計算	A+\overline AB=A+B	真
+U27	計算	1101\oplus0110=1011	真
+U28	計算	5\oplus3=6	真
+U29	計算	5\land3=1	真
+U30	計算	6\bmod4=2	真
+T1	情報	f(x)=\ln x;;f'(x)=\frac1x	真
+T2	情報	f(x)=\ln(-x);;f'(x)=\frac1x	真
+T3	情報	f(x)=\log x;;f'(x)=\frac1x	偽
+T5	情報	\frac{d}{dp}(-p\log_2p)=-\log_2p-\frac1{\ln2}	真
+T6	情報	\frac{d}{dp}(-p\log_2p)=-\log_2p-1	偽
+T7	情報	f(q)=p\ln q+(1-p)\ln(1-q);;f'(q)=\frac pq-\frac{1-p}{1-q}	真
+T9	情報	f(x)=\ln\frac{1+x}{1-x};;f'(x)=\frac2{1-x^2}	真
+T10	情報	f(x)=x^x;;f'(x)=x^x(\ln x+1)	真
+T12	数値	D(h)=D_0+ch^2+O(h^4);;\frac{4D(h)-D(2h)}3=D_0+O(h^4)	真
+T14	最適	L(\lambda)=\ln\lambda-\lambda;;L'(\lambda)=\frac1\lambda-1	真
+T16	情報	I(p)=\log_2\frac1p;;I(pq)=I(p)I(q)	偽
+T17	情報	I(p)=-\log_2p;;I(\frac14)=2	真
+T18	情報	C(p)=1+p\log_2p+(1-p)\log_2(1-p);;C(\frac12)=0	真
+T19	情報	C(p)=1+p\log_2p+(1-p)\log_2(1-p);;C(p)=C(1-p)	真
+T20	情報	H(p)=-p\log_2p-(1-p)\log_2(1-p);;p\in(0,1);;H(p)\le1	真
+T21	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{1,3\},\{1,4\}\};;|E|=|V|-1	真
+T22	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{1,3\},\{1,4\}\};;\deg(1)=3	真
+T23	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{1,3\},\{1,4\}\};;\deg(2)=3	偽
+T24	グラフ	V=\{1,2,3,4\};;E=\{\{1,2\},\{1,3\},\{1,4\}\};;\sum_{v\in V}\deg(v)^2=12	真

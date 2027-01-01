@@ -29,7 +29,21 @@ const SIZES: [&str; 3] = ["r", "R", "rho"];
 /// 整数の文字
 const NUMBERS: [&str; 5] = ["n", "k", "m", "j", "l"];
 
+/// 番号の入らない項の和 $\sum_{i=1}^n\frac1n\log_2\frac1n$ は、項の数（端が 1 から番号の文字まで）の倍
+pub(super) fn constant_sums(e: &Expr) -> Expr {
+    e.rewrite(&|x| {
+        let Expr::Binder { op, var, args, body } = x else { return None };
+        let [Expr::Num(lo), hi @ Expr::Var(n)] = args.as_slice() else { return None };
+        // 空の和にならない: 番号の文字は自然数で、下の端は 1
+        (op == "sum" && *lo == 1.0 && NUMBERS.contains(&n.as_str()) && !body.uses_var(var)).then(|| crate::diff::mul(hi.clone(), constant_sums(body)))
+    })
+}
+
 pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
+    let opened: Vec<Expr> = sides.iter().map(constant_sums).collect();
+    if opened != sides {
+        return identity(row, &opened);
+    }
     let params = row.params;
     let definition = |e: &Expr| match e {
         Expr::Apply { primes: 0, args, .. } => args.iter().all(|a| matches!(a, Expr::Var(_))),

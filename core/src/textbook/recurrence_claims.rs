@@ -145,13 +145,22 @@ fn names(sheet: &Sheet) -> Vec<String> {
     sheet.functions().keys().cloned().collect()
 }
 
+/// 文字の式の字: つなげて書いた係数を分け、ギリシャ文字の直後の括弧を積に（$\eta(ax_n-b)$ はディリクレのイータ関数でない）
+fn lettered(t: &str, names: &[String]) -> String {
+    let mut out = apart(t);
+    for g in ["alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "lambda", "mu", "rho", "sigma", "tau", "omega", "phi", "kappa"].iter().filter(|g| !names.iter().any(|n| n == *g)) {
+        out = out.replace(&format!("{{{g}}} ("), &format!("{{{g}}} *(")).replace(&format!("{{{g}}}("), &format!("{{{g}}}*("));
+    }
+    out
+}
+
 fn rules(sheet: &Sheet, names: &[String]) -> Vec<Rule> {
     sheet
         .lines
         .iter()
         .filter_map(|l| {
             let (left, right) = sides(l)?;
-            let left = crate::parser::parse_with(&apart(left), names).ok()?;
+            let left = crate::parser::parse_with(&lettered(left, names), names).ok()?;
             let (name, a, called) = call(&left)?;
             let mut vars = Vec::new();
             a.collect_vars(&mut vars);
@@ -161,7 +170,7 @@ fn rules(sheet: &Sheet, names: &[String]) -> Vec<Rule> {
             }
             let (c, d) = line_in(a, var)?;
             let d = small(&d).filter(|_| c == Rat::ONE)?;
-            let right = crate::parser::parse_with(&apart(right), names).ok()?;
+            let right = crate::parser::parse_with(&lettered(right, names), names).ok()?;
             let back = put(&right, var, &bin(BinOp::Sub, Expr::Var(var.clone()), num(d)));
             let used = calls(&back, name);
             (!used.is_empty() && used.iter().all(|a| step(a, var).is_some())).then(|| Rule { name: name.into(), called, var: var.clone(), body: back, row: l.trim().into() })
@@ -681,8 +690,34 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         own && first && rules.iter().filter(|o| o.name == r.name && o.row != t).count() <= 1
     })?;
     let done = |kind: String| Some(answer(Answer { kind, latex: String::new() }));
-    let parse = |x: &str| crate::parser::parse_with(&apart(x), &names).ok().and_then(|e| inlined(&e, sheet, Some(&rule.name)));
-    let body = inlined(&rule.body, sheet, Some(&rule.name))?;
+    let settled: Vec<(String, Expr)> = sheet
+        .others
+        .iter()
+        .map(|l| l.trim())
+        .filter(|l| *l != t)
+        .filter_map(|l| {
+            let (a, b) = sides(l)?;
+            let n = crate::views::set_of_sets::name_of(a).filter(|n| !sheet.params.contains_key(n))?;
+            Some((n, crate::parser::parse_with(&lettered(b, &names), &names).ok()?))
+        })
+        .collect();
+    let hidden = std::cell::Cell::new(false);
+    let filled = |e: Expr| -> Expr {
+        let mut e = e;
+        for _ in 0..4 {
+            e = e.substitute(&|n| {
+                let by = settled.iter().find(|s| s.0 == n)?.1.clone();
+                hidden.set(hidden.get() || by.uses_var(&rule.var));
+                Some(by)
+            });
+        }
+        e
+    };
+    let parse = |x: &str| crate::parser::parse_with(&lettered(x, &names), &names).ok().map(&filled).and_then(|e| inlined(&e, sheet, Some(&rule.name)));
+    let body = inlined(&filled(rule.body.clone()), sheet, Some(&rule.name))?;
+    if hidden.get() {
+        return None;
+    }
     let rule = &Rule { name: rule.name.clone(), called: rule.called, var: rule.var.clone(), body, row: rule.row.clone() };
     let mut page = Page { rule, given: BTreeMap::new(), rows: Vec::new(), sheet, memo: RefCell::default(), put: BTreeMap::new() };
     // 初めの項: スライダー y_0=1 と、行 T(1)=0。同じ番号は上の行
@@ -734,7 +769,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             if let Some((l, r)) = text.split_once('∈').filter(|(_, r)| marked(r).is_some()) {
                 (l.trim(), r.trim())
             } else {
-                return valued(text, &page, &parse).or_else(|| larger(text, &page, &parse, notes));
+                return valued(text, &page, &parse).or_else(|| larger(text, &page, &parse, notes)).or_else(|| bounded(text, &mut page, &parse));
             }
         }
     };
@@ -742,7 +777,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         let l = parse(left)?;
         let (_, a, _) = call(&l).filter(|c| c.0 == rule.name)?;
         (*a == Expr::Var(n.into())).then_some(())?;
-        let (g, why) = growth(&page)?;
+        let (g, why) = growth(&page).or_else(|| constants(&page, notes))?;
         notes.push(format!("{why}から {}({n}) = Θ({})", rule.name, g.shown(n)));
         if let Some(kind) = g.against(mark, of, n) {
             return done(kind);
@@ -784,7 +819,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 return match v {
                     Verdict::True => {
                         let low = page.given.keys().next().map_or(String::new(), |k| format!("。初めの項 {} も合います", called(k)));
-                        done(format!("成り立つ（真）。書いた式は漸化式を満たします{low}（{n} についての帰納法）"))
+                        // 割る漸化式で項が決まるのは、割り切れる番号だけ
+                        let powers = calls(&rule.body, &rule.name).iter().find_map(|a| if let Some(Step::Part(c, _)) = step(a, n) { small(&(Rat::ONE / c)) } else { None });
+                        let over = powers.map_or(String::new(), |b| format!("{n} = {b}^k（k = 0, 1, 2, …）のどれでも、"));
+                        done(format!("成り立つ（真）。{over}書いた式は漸化式を満たします{low}（{} についての帰納法）", if powers.is_some() { "k" } else { n }))
                     }
                     Verdict::False(why) => done(format!("成り立たない（偽）。反例: {why}")),
                 };
@@ -793,6 +831,42 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }
     }
     once(&page, &l, &r, &all)
+}
+
+/// 値を決めていない正の定数のある漸化式 $T(n)=2T(n/2)+cn$ の増え方: 定数を $\frac12,1,3$ にして、どれでも同じ増え方のときだけ
+/// （呼び出しの係数や引数にある文字は、増え方を変えるので読まない）
+fn constants(page: &Page, notes: &mut Vec<String>) -> Option<(Growth, &'static str)> {
+    let (rule, n) = (page.rule, page.rule.var.as_str());
+    let mut letters = Vec::new();
+    rule.body.collect_vars(&mut letters);
+    page.given.values().for_each(|e| e.collect_vars(&mut letters));
+    letters.sort();
+    letters.dedup();
+    letters.retain(|v| v != n && !page.sheet.params.contains_key(v));
+    if letters.is_empty() || calls(&rule.body, &rule.name).iter().any(|a| letters.iter().any(|v| a.uses_var(v))) {
+        return None;
+    }
+    let with = |e: &Expr, c: f64| e.substitute(&|v| letters.iter().any(|l| l == v).then_some(Expr::Num(c)));
+    // 係数の和
+    let weight = |body: &Expr| -> Option<f64> {
+        let all = |k: i64| replaced(body, &rule.name, &|_| Some(num(k))).and_then(|e| crate::discrete::complex_letters::value(&put(&e, n, &num(64)), page.sheet.params)).map(|v| v.0.re);
+        Some(all(1)? - all(0)?)
+    };
+    let mut out: Option<((Growth, &'static str), String, f64)> = None;
+    for c in [0.5, 1.0, 3.0] {
+        let body = with(&rule.body, c);
+        let w = weight(&body)?;
+        let one = Rule { name: rule.name.clone(), called: rule.called, var: rule.var.clone(), body, row: rule.row.clone() };
+        let given = page.given.iter().map(|(k, e)| (*k, with(e, c))).collect();
+        let now = growth(&Page { rule: &one, given, rows: Vec::new(), sheet: page.sheet, memo: RefCell::default(), put: BTreeMap::new() })?;
+        let text = now.0.text(n);
+        if let Some((_, t, v)) = &out {
+            (*t == text && (v - w).abs() < 1e-9).then_some(())?;
+        }
+        out = Some((now, text, w));
+    }
+    notes.push(format!("{} は正の定数と読みました", letters.iter().map(|v| crate::expand::screen_name(v)).collect::<Vec<_>>().join("・")));
+    out.map(|o| o.0)
 }
 
 /// 右辺が `O(…)`・`{Theta}(…)`・`{Omega}(…)`・`o(…)` だけなら、印と中身
@@ -869,6 +943,30 @@ fn larger(t: &str, page: &Page, parse: &dyn Fn(&str) -> Option<Expr>, notes: &mu
     let name = format!("{}_{}", crate::expand::screen_name(&rule.name), crate::expand::screen_name(v));
     notes.push(format!("漸化式を 1 回入れました。前の項 {name} などの文字は、どの正の数でもと読みました"));
     Some(answer(Answer { kind, latex: String::new() }))
+}
+
+/// 一般項との大小 $T(n)\le n\log_2n+n$: 右辺がちょうど一般項なら真、計算した項が越えれば偽
+fn bounded(t: &str, page: &mut Page, parse: &dyn Fn(&str) -> Option<Expr>) -> Option<String> {
+    let cuts = outside(t, |c| "=<>≤≥≠∈,⇒⇔∧∨".contains(c));
+    let (at, end, less) = match cuts.as_slice() {
+        [(k, c @ ('≤' | '≥'))] => (*k, k + c.len_utf8(), *c == '≤'),
+        [(k, c @ ('<' | '>')), (j, '=')] if *j == k + 1 => (*k, k + 2, *c == '<'),
+        _ => return None,
+    };
+    let (l, r) = (parse(t[..at].trim())?, parse(t[end..].trim())?);
+    let (_, index, _) = call(&l).filter(|c| c.0 == page.rule.name)?;
+    (calls(&r, &page.rule.name).is_empty() && *index == Expr::Var(page.rule.var.clone()) && page.open(&[&r]).is_empty()).then_some(())?;
+    let n = page.rule.var.clone();
+    let done = |kind: String| Some(answer(Answer { kind, latex: String::new() }));
+    let low = *page.given.keys().next()?;
+    for k in low..low + 130 {
+        let (Some(p), Some(q)) = (page.term(k), crate::discrete::complex_letters::value(&put(&r, &n, &num(k)), page.sheet.params)) else { continue };
+        let p = p.to_f64().value();
+        if q.0.im == 0.0 && if less { p - q.0.re } else { q.0.re - p } > 1e-6 * (1.0 + p.abs()) {
+            return done(format!("成り立たない（偽）。反例: {n} = {k} のとき、漸化式から {p}・右辺 {:.4}", q.0.re));
+        }
+    }
+    matches!(closed(page, index, &r, &[]), Some(Verdict::True)).then(|| done("成り立つ（真）。右辺は漸化式の一般項なので、等号で成り立ちます（番号についての帰納法）".into()))?
 }
 
 /// 主張 $T(at)=r$ が、漸化式と初めの項から出るか

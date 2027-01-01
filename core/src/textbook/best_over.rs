@@ -64,6 +64,13 @@ fn over_named(line: &str, sheet: &Sheet) -> String {
         let made = (|| {
             let (set, body) = tail.split_once(')')?;
             let set = set.trim();
+            // 範囲の無い文字 $\max_xf(x)$ は、上の行 $x\in[0,1]$・$0\le x\le1$ の範囲で
+            if !set.contains(['∈', ';']) {
+                let mut rows = sheet.others.iter().filter_map(|l| super::ranged_letters::range(l.trim())).filter(|r| crate::generic::written(&r.0) == set);
+                if let (Some((_, over)), None) = (rows.next(), rows.next()) {
+                    return Some((format!("{head}{}", over.strip_prefix("@forall(")?.trim_end()), body));
+                }
+            }
             set_row(set, sheet)?;
             let body = body.trim_start();
             // 名前を式に開いた後の形 @choicemax(D) (xy): 文字は、集合の行の点から

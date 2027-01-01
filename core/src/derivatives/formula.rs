@@ -33,7 +33,8 @@ pub(super) fn verdict(calc: &Calc, sides: &[Term], letters: &[String]) -> String
     }
     let everywhere = if letters.is_empty() { String::new() } else { format!("どの {} でも等しい", letters.join(", ")) };
     let left = super::show::words(&calc.latex(&calc.neat(&sides[0]))).map(|l| format!("（左辺を計算すると {l}）")).unwrap_or_default();
-    format!("成り立つ（真）。{everywhere}{left}")
+    let real = if calc.positive.get() { "（対数の中が正の所で）" } else { "" };
+    format!("成り立つ（真）。{everywhere}{real}{left}")
 }
 
 /// 行の文を計算して、答えの印の文にする。`opaque` は式の決まっていない関数、`what` は式だけの行の説明の頭

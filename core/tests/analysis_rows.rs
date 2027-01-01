@@ -30,7 +30,7 @@ fn check(part: &str, least: usize) {
         }
         seen += 1;
         let got = kind(rows[k]);
-        let truth = if got.contains("（偽）") { "偽" } else if got.contains("（真）") { "真" } else { "？" };
+        let truth = if got.contains("（偽）") || got.contains("恒等式としては偽") { "偽" } else if got.contains("（真）") { "真" } else { "？" };
         if truth != cells[3] {
             bad.push(format!("{} [{}] {}\n    {got}", cells[0], cells[3], rows[k]));
         }

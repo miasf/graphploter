@@ -32,6 +32,10 @@ fn side(t: &str) -> Option<Side> {
     let (head, place, most) = HEADS.into_iter().find(|h| t.starts_with(h.0))?;
     let end = head.len() - 1 + matching(&t[head.len() - 1..])?;
     let body = t[end + 1..].trim();
+    // $-\max_xf(x)+3$ は $(-\max_xf(x))+3$（`extremum_pairs.rs` が読む）
+    if minus && outside(body, |c| matches!(c, '+' | '-')).iter().any(|x| x.0 > 0) {
+        return None;
+    }
     (!body.is_empty()).then(|| Side { minus, place, most, over: t[head.len()..end].chars().filter(|c| !c.is_whitespace()).collect(), body: body.into() })
 }
 

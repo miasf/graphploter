@@ -51,6 +51,8 @@ pub(super) struct Calc<'a> {
     fresh: RefCell<usize>,
     /// 積分を計算せずに、印のまま持つ（汎関数の微分は、積分の中で微分してから）
     held: std::cell::Cell<bool>,
+    /// 対数の中が正の所だけで決めたか
+    pub positive: std::cell::Cell<bool>,
 }
 
 type R<T> = Result<T, String>;
@@ -83,9 +85,21 @@ fn tame(t: &Term, v: &str) -> bool {
     }
 }
 
+/// 常用対数を、自然対数の比に
+fn common(t: &Term) -> Term {
+    use crate::functions::Func;
+    match t {
+        Term::Add(v) => add(v.iter().map(common).collect()),
+        Term::Mul(v) => mul(v.iter().map(common).collect()),
+        Term::Pow(b, e) => pow(common(b), common(e)),
+        Term::Fn(Func::Log10, v) if v.len() == 1 => mul(vec![Term::Fn(Func::Ln, vec![common(&v[0])]), pow(Term::Fn(Func::Ln, vec![Term::int(10)]), Term::int(-1))]),
+        t => t.clone(),
+    }
+}
+
 impl<'a> Calc<'a> {
     pub fn new(params: &'a Params, opaque: BTreeSet<String>) -> Self {
-        Calc { params, defs: crate::expand::current_defs(), opaque, marks: Default::default(), depth: RefCell::new(0), fresh: RefCell::new(0), held: Default::default() }
+        Calc { params, defs: crate::expand::current_defs(), opaque, marks: Default::default(), depth: RefCell::new(0), fresh: RefCell::new(0), held: Default::default(), positive: Default::default() }
     }
 
     pub fn hold(&self, on: bool) {
@@ -826,12 +840,22 @@ impl<'a> Calc<'a> {
             return Verdict::True;
         }
         if !self.marked(t) {
-            return match vanish::decide(t, &Assumptions::new(), &[], self.params) {
+            // 対数が実数にならない点（$\log_2p$ の $p=-\frac53$）は、反例にしない
+            let mut inside = Vec::new();
+            let natural = common(t);
+            let t = &natural;
+            vanish::logs(t, &mut inside);
+            let real: Vec<Term> = inside.iter().filter(|u| !u.is_number()).map(|u| Term::Fn(crate::functions::Func::Ln, vec![u.clone()])).collect();
+            return match vanish::decide(t, &Assumptions::new(), &real, self.params) {
                 Zero::Always(_) => Verdict::True,
                 Zero::Never(p, d) => Verdict::False(format!("{}左 − 右 = {}", if p.is_empty() { "どの点でも、".into() } else { at_text(&p) }, crate::critical::num_text(d))),
                 // 差が純虚数（−2πi など）
-                Zero::Unknown => match vanish::decide(&crate::exact::commands::expand(&mul(vec![Term::Atom(crate::exact::term::Atom::I), t.clone()])), &Assumptions::new(), &[], self.params) {
+                Zero::Unknown => match vanish::decide(&crate::exact::commands::expand(&mul(vec![Term::Atom(crate::exact::term::Atom::I), t.clone()])), &Assumptions::new(), &real, self.params) {
                     Zero::Never(p, d) => Verdict::False(format!("{}左 − 右 = {}i", if p.is_empty() { String::new() } else { at_text(&p) }, crate::critical::num_text(-d))),
+                    _ if self.positive_logs(t, &inside) => {
+                        self.positive.set(true);
+                        Verdict::True
+                    }
                     _ => Verdict::Unknown,
                 },
             };
@@ -845,6 +869,42 @@ impl<'a> Calc<'a> {
             }
         }
         Verdict::Unknown
+    }
+
+    /// 対数の中がどれも正の所では 0 か: 積でない中身を正の文字と置き、$\ln\frac{1-p}p=\ln(1-p)-\ln p$ と開いて比べる
+    fn positive_logs(&self, t: &Term, inside: &[Term]) -> bool {
+        let base: Vec<&Term> = inside.iter().filter(|u| !u.is_number() && !matches!(u, Term::Mul(_) | Term::Pow(..))).collect();
+        if base.is_empty() {
+            return false;
+        }
+        let name = |k: usize| format!("#log{k}");
+        let a = base.iter().enumerate().fold(Assumptions::new(), |a, (k, _)| a.with(&name(k), crate::exact::assume::Props::POSITIVE));
+        let letter = |u: &Term| base.iter().position(|b| *b == u).map_or_else(|| u.clone(), |k| Term::Sym(name(k).into()));
+        let part = |u: &Term| match u {
+            Term::Pow(b, e) => pow(letter(b), (**e).clone()),
+            u => letter(u),
+        };
+        let open = |u: &Term| match u {
+            Term::Mul(v) => mul(v.iter().map(part).collect()),
+            u => part(u),
+        };
+        fn logs(t: &Term, by: &dyn Fn(&Term) -> Term) -> Term {
+            let go = |t: &Term| logs(t, by);
+            match t {
+                Term::Add(v) => add(v.iter().map(go).collect()),
+                Term::Mul(v) => mul(v.iter().map(go).collect()),
+                Term::Pow(b, e) => pow(go(b), go(e)),
+                Term::Fn(crate::functions::Func::Ln, v) if v.len() == 1 => by(&v[0]),
+                t => t.clone(),
+            }
+        }
+        let wide = logs(t, &|u| crate::exact::assume::expand_log(&Term::Fn(crate::functions::Func::Ln, vec![open(u)]), &a));
+        // $\ln$ の文字を、値の文字に
+        let plain = logs(&wide, &|u| match u {
+            Term::Sym(n) if n.starts_with("#log") => Term::Sym(format!("#value{}", &n[4..]).into()),
+            u => Term::Fn(crate::functions::Func::Ln, vec![u.clone()]),
+        });
+        self.zero(&plain)
     }
 
     /// 式に出てくる、決まっていない関数の名前と引数の数

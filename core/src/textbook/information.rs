@@ -494,6 +494,16 @@ fn compared(claim: &Claim, dists: &[String]) -> Result<bool, Option<String>> {
     if dists.len() > 3 {
         return Err(None);
     }
+    // 分布がどれも等しいとき、$D(P\|Q)>0$ の両辺は等しい
+    if claim.sign == Sign::Gt {
+        let mut all = Form::new();
+        for (k, c) in &claim.form {
+            all = add(&all, &one(if k.contains('|') { "same" } else { k }), c);
+        }
+        if all.is_empty() {
+            return Err(Some(format!("{} のとき、両辺は等しくなります", dists.join(" = "))));
+        }
+    }
     // 反例: 2 点の上の分布 (k/8, 1−k/8)
     let tops = [4i32, 1, 2, 6, 7];
     let total = tops.len().pow(dists.len() as u32);
@@ -627,7 +637,14 @@ fn stated(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             return done("成り立つ（真）。D ≥ 0 で、等号は 2 つの分布が等しいときだけです（log が狭義に凹だから）".into());
         }
         if !givens.is_empty() {
-            return None;
+            // $P\ne Q\Rightarrow D(P\|Q)>0$
+            let c = divergence(claims[0], &mut dists)?;
+            let [p, q] = dists.as_slice() else { return None };
+            let given: String = givens.concat().chars().filter(|c| !c.is_whitespace()).collect();
+            let plain = c.sign == Sign::Gt && c.form == add(&one(&format!("{p}|{p}")), &one(&format!("{p}|{q}")), &-Rat::ONE);
+            (plain && (given == format!("{p}≠{q}") || given == format!("{q}≠{p}"))).then_some(())?;
+            notes.push("P・Q は、同じ有限集合の上のどの確率分布でもと読みました".into());
+            return done("成り立つ（真）。D ≥ 0 で、等号は 2 つの分布が等しいときだけです（log が狭義に凹だから）".into());
         }
         let c = divergence(t, &mut dists)?;
         if dists.iter().any(|d| told(sheet, t, d)) {

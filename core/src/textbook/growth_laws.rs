@@ -53,7 +53,11 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         return Ok(None);
     }
     let fact = |l: &str| toward(l).and_then(|(_, b)| claim(b)).is_some() || l.starts_with("@lim(");
-    Ok(guarded(laws(t, sheet, notes), t, sheet, &fact).or_else(|| single(t, sheet, notes)))
+    Ok(guarded(laws(t, sheet, notes), t, sheet, &fact).or_else(|| {
+        let new = single(t, sheet, notes)?;
+        // $O(f(n))+O(f(n))=O(f(n))$ は、書き直した $f(n)+f(n)=O(f(n))$ をもう一度
+        laws(&new, sheet, notes).or(Some(new))
+    }))
 }
 
 /// 中身の決まった式 1 つの主張

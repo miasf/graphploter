@@ -272,7 +272,7 @@ fn fits(p: assume::Props, v: &Term) -> bool {
 }
 
 /// 対数の中身
-fn logs(t: &Term, out: &mut Vec<Term>) {
+pub(crate) fn logs(t: &Term, out: &mut Vec<Term>) {
     match t {
         Term::Fn(f, v) => {
             if *f == crate::functions::Func::Ln {
