@@ -49,7 +49,9 @@ fn sums_of_named_sets() {
         ("{count} (A+B)=6", false),
         ("n(A+B)=5", true),
         ("A-B=⦃-3,-2,-1,0,1⦄", true),
-        ("A-B= @fracpart(1)", false),
+        // 元どうしの差の集合ではないが、差集合 A∖B と読むと成り立つ（second_reading/usual.rs。読みを注に書く）
+        ("A-B= @fracpart(1)", true),
+        ("A-B= @fracpart(2)", false),
         ("2A=B", false),
         ("A+1=B", true),
     ]);

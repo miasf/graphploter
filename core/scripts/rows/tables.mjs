@@ -80,7 +80,10 @@ const TABLES = {
   'qa_random_seeds.tsv': grouped(WIDE),
   'sample_facts.tsv': plain(SETS),
   'step_conflicts.tsv': plain(SHEET),
+  'strict_pairs.tsv': numbered(`${SHEET} 値`, sliders),
   'sample_facts_sets.tsv': plain(SETS),
+  // 答え・行（LaTeX）・今の答え・直さない理由。数を決めた行は、画面と同じくスライダーの値にする
+  'strict_left.tsv': (c) => [{ want: c[0], latex: c[1], how: `${SHEET} 値`, given: sliders }],
   'sample_facts_ways.tsv': plain(SETS),
   'set_pairs_rest.tsv': (c) => [{ want: /^[真偽]$/.test(c[2]) ? c[2] : `文${c[2]}`, rows: semi(c[3]), given: named, how: c[1] === '新' ? SETS : 'view=5' }],
   'sets_and_maps.tsv': numbered(WIDE),

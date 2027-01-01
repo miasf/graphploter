@@ -470,6 +470,10 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     if own.contains(['⟦', '⦃', ';', '…', '∣', '⇔', '¬']) || own.contains("@exists") || !own.contains('=') {
         return None;
     }
+    // 矢印で決めた写像 f: ℝ → ℝ, f(x) = x³ は、式を決めていない関数ではない
+    if sheet.lines.iter().filter_map(|l| l.trim_start().strip_prefix("@arrow")).any(|l| l.split('=').next().is_some_and(|n| crate::generic::uses(own, n.trim()))) {
+        return None;
+    }
     // $(\forall x,y\ f(x+y)=f(x)+f(y))\Rightarrow f(0)=0$
     let end = sheet.lines.iter().position(|l| l.trim() == own).unwrap_or(sheet.lines.len());
     let mut lines: Vec<String> = sheet.lines[..end].iter().map(|l| l.trim().to_string()).filter(|l| l != own).collect();

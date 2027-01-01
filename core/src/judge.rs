@@ -2186,7 +2186,7 @@ impl Search<'_> {
                     }
                     let before = algebra::used();
                     // 数だけになった等式・不等式は、値の差の符号で
-                    near::reset();
+                    near::reset(&c);
                     let first = crate::expand::isolated(|| numbers(&h, self.params));
                     // 積分・極限の展開は重いので、近似の値になると分かった辺を、もう一度は展開しない
                     let rough = near::rough();
@@ -2251,7 +2251,7 @@ impl Search<'_> {
                 })
                 .collect();
             let (h, _, names) = put(f, 0, &values)?;
-            near::reset();
+            near::reset(&values);
             // 数だけになるので、すぐ決まる（決まらない形なら、ほかの道へ）
             let truth = crate::expand::isolated(|| numbers(&h, self.params)).or_else(|| attempt(&h, self.params, TRY_WORK, &[true])?.truth)?;
             self.tried += 1;

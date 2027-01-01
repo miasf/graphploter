@@ -37,8 +37,10 @@ pub mod bound;
 pub mod boundary;
 pub mod branch;
 pub mod claim;
-/// 複素解析の、行どうしで決まる書き方（級数の係数・調和共役・リーマン球面・℘）
+/// ほかの段が決められなかった行だけに掛ける証明の段
+mod late;
 mod second_reading;
+/// 複素解析の、行どうしで決まる書き方（級数の係数・調和共役・リーマン球面・℘）
 mod complex_given;
 mod complex_rows;
 pub mod coords;

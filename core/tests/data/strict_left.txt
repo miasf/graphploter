@@ -1,0 +1,112 @@
+(T_(h)f)(x)=f(x+h) ; (T_1(T_4f))(x)=(T_4f)(x)
+F(x,y,z)=(x^(2),y^(2),z^(2)) ; @div F=x+y+z
+P∈SO_2(ℝ) ; P^(T)=P
+S(u,v)=(u,v,u^(2)+v^(2)) ; E=1+4v^(2)
+S(x)= @int(t,0,x)(((1)/(t))) ; @forall(x∈(0,∞)) S'(x)=((1)/(x))
+X(x,y)=(y,0) ; Y(x,y)=(0,x) ; DY(x,y)X(x,y)-DX(x,y)Y(x,y)=(x,-y)
+X=[1,2,3,4] ; conj(x) =((1)/(4)) @sum(i,1,4) X_(i) ; conj(x) =2
+X=[1,2,3,4] ; m=((1)/(4)) @sum(i,1,4) X_(i) ; ((1)/(4)) @sum(i,1,4) (X_(i)-m)^(2)=((5)/(3))
+@lap a_(n)=a_(n)-a_(n-1)
+cos (n+1)x- cos (n-1)x=2 sin nx sin x
+@forall(A∈ℝ^(2×2)) @forall(B∈ℝ^(2×2)) (AB)^(-1)=B^(-1)A^(-1)
+@forall(A∈ℝ^(2×2)) AA^(-1)=I
+@forall(a) @lim(x,∞) ((ax^(2)+1)/(x^(2)+1))*((1)/(a))=1
+((1)/(pi)) @int(t,0,pi)(cos (x sin t)) =J_1(x)
+@diff(y) (x^(2)y+y^(3))=2xy
+@diff(x) arctan x=((1)/(1-x^(2)))
+@diff(x) @int(t,0,x^(2))(sin t) = sin x^(2)
+@diff(x) erf (x)=((1)/(sqrt(pi)))e^(-x^(2))
+@lim(h,0) (((x+h)^(3)-x^(3))/(h))=3x
+@min(x∈ℝ) e^(x)=0
+erf (x)=((1)/(sqrt(pi))) @int(t,0,x)(e^(-t^(2)))
+sin (n+1)*x= sin ((n+1)x)
+sin ^(2)x+ cos ^(2)x=2
+@sum(k,0,n-1) sin ( theta +k phi )=((sin ((n phi)/(2)) sin ( theta +((n phi)/(2))))/(sin ((phi)/(2))))
+@sum(k,1,∞) ((mu (k))/(k^(2)))=((pi ^(2))/(6))
+@sum(n,1,∞) nx^(n)=((1)/((1-x)^(2)))
+@sum(n,1,∞) (((-1)^(n)x^(n))/(n))= ln (1+x)
+ax^(2)+bx+c=0⇔x=((b± sqrt(b^(2)-4ac))/(2a))
+f(0)=1 ; f'(x)=f(x) ; f''(x)=-f(x)
+f(x)=2x+1 ; g(x)=x^(2) ; (f∘g)(x)=(g∘f)(x)
+f(x)= @cases(ax+b, (x<1); x^(2), (x>=1)) ; a=3 ; b=-2 ; f'(1)=2
+f(x)= @cases(x, (x<=1); 3, (x>1)) ; @lim(x,1) f(x)=1
+f(x)= @cases(x+1, (x<0); x^(2)+1, (x>=0)) ; f'(0)=0
+f(x)= @cases(x+1, (x<0); x^(2)+1, (x>=0)) ; f'(0)=1
+f(x)= sin x ; @lim(h,0) ((f(x+h)-f(x))/(h))= sin x
+f(x)=x ; g(x)=e^(x) ; @int(t,0,x)(f(t)g(x-t)) =e^(x)-x
+f(x)=x^(2) ; f'(x)=3x
+f(x)=x abs(x) ; f''(0)=0
+f(x)= abs(x) ; f'(0)=0
+f(x)= abs(x) ; f'(0)=1
+@arrow f=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2))⦄ ; @forall(a) @forall(b) f(a)=f(b)⇒a=b
+q∈ℚ ; q^(2)≠4
+u(x,t)=((2)/(cosh ^(2)(x-4t))) ; @forall(x) @forall(t) u_(t)+uu_(x)+u_(xxx)=0
+u(x,y)=e^(x) cos y ; @diff(x,2) u - @diff(y,2) u =0
+u(x,y)=x^(3)-2xy^(2) ; @diff(x,2) u + @diff(y,2) u =0
+x^(3)+1=(x+1)(x^(2)+x+1)
+y=e^(-x) sin x ; y''+2y'+y=0
+y=e^(2x) ; y'=3y
+y_0=1 ; h=((1)/(10)) ; y_(n+1)=y_(n)+hy_(n) ; y_10=(((11)/(10)))^(9)
+(-8)^(((1)/(3)))=-2
+(T_(h)f)(x)=f(x+h) ; (T_1(T_4f))(x)=(T_5f)(x)
+6x^(2)y=(x+y)^(3)-(x-y)^(3)-2y^(3)
+B_4=15
+F(x)= @int(t,0,x)(sign (t)) ; @forall(x) F(x)= abs(x)
+F(x,y)=(2xy,x^(2)+3y^(2)) ; @mapexists(any;ℝ^(2);ℝ @grad phi =F)
+H_(n)(x)=(-1)^(n)e^(x^(2)) @diff(x,n) e^(-x^(2)) ; @int(x,-∞,∞)(H_2(x)^(2)e^(-x^(2))) =8 sqrt(pi)
+I= @int(x,0,1)(x) ; I=((1)/(2))
+J(x)= @sum(k,0,∞) (((-1)^(k))/((k!)^(2)))(((x)/(2)))^(2k) ; J(0)=1
+J(x)= @sum(k,0,∞) (((-1)^(k))/((k!)^(2)))(((x)/(2)))^(2k) ; @forall(x) xJ''(x)+J'(x)+xJ(x)=0
+J_0(x)= @sum(k,0,∞) (((-1)^(k))/((k!)^(2)))(((x)/(2)))^(2k) ; J_0(0)=1
+K(t)= ln @int(x,0,∞)(e^(tx)e^(-x)) ; K''(0)=1
+S(u,v)=(u,v,u^(2)+v^(2)) ; E=1+4u^(2)
+S(u,v)=(u,v,u^(2)+v^(2)) ; F=4uv
+T_(n)=((1)/(n))(((f(0)+f(1))/(2))+ @sum(k,1,n-1) f(((k)/(n)))) ; f(x)=x^(2) ; @forall(n∈ℕ) T_(n)=((1)/(3))+((1)/(6n^(2)))
+X=[1,2,3,4] ; conj(x) =((1)/(4)) @sum(i,1,4) X_(i) ; conj(x) =((5)/(2))
+X=[1,2,3,4] ; m=((1)/(4)) @sum(i,1,4) X_(i) ; ((1)/(4)) @sum(i,1,4) (X_(i)-m)^(2)=((5)/(4))
+X∼U(0,1) ; Y∼U(0,1) ; @prob(@cases(1,X^(2)+Y^(2)<1;0)) =((pi)/(4))
+@forall(n∈ℕ) floor( @logbase(2) n)+1>= @logbase(2) (n+1)
+@forall(p∈(0,1)) @forall(q∈(0,1)) p ln ((p)/(q))+(1-p) ln ((1-p)/(1-q))>=0
+@forall(p∈{vec_H}) @forall(q∈{vec_H}) abs(p)=1∧ abs(q)=1⇒ abs(pq)=1
+@forall(x∈(0,∞)) @int(t,0,x)(((sin t)/(t))) >0
+@forall(pi∈⦃1,2,3⦄) pi <=3
+((1)/(pi)) @int(t,0,pi)(cos (x sin t)) =J_0(x)
+@diff(t) @fracpart(((t)/(t^(2)+1))) =((1-t^(2))/((t^(2)+1)^(2)))
+((f(x)^(2)-f(a)^(2))/(f(x)-f(a)))=f(x)+f(a)
+@int(x)(((1)/(sqrt(a^(2)-x^(2))))) = arcsin ((x)/(a))+C
+@int(x,0,1)(x^(-x)) = @sum(n,1,∞) n^(-n)
+@int(x,0,∞)(e^(- floor(x))) =((e)/(e-1))
+@prod(k,0,n-1) (1+x^(2^(k)))=((1-x^(2^(n)))/(1-x))
+sin ^(2)x+ cos ^(2)x=1
+@sumset(n; ⊤) 2^(-n)=2
+@sum(i,0,2) @prodset(j; j≠i) ((x-j)/(i-j))=1
+@sum(k,0,n-1) sin ( theta +k phi )=((sin ((n phi)/(2)) sin ( theta +(((n-1) phi)/(2))))/(sin ((phi)/(2))))
+@sum(k,1,∞) ((mu (k))/(k^(2)))=((6)/(pi ^(2)))
+@sum(n,1,∞) @sup(x∈ℝ) abs(((sin nx)/(n^(2))))=((pi ^(2))/(6))
+⦃x∣(x∈(0,∞))∧(x^(x)=1)⦄=⦃1⦄
+a=3 ; b=4 ; c=5 ; s=((a+b+c)/(2)) ; sqrt(s(s-a)(s-b)(s-c))=6
+a sin theta +b cos theta = sqrt(a^(2)+b^(2)) sin ( theta + {alpha} )
+a_(n+1)=2a_(n) ; a_1=1 ; a_5=16
+c(t)=( cos t, sin t) ; ((1)/(2)) @int({auto},0,2 pi)((x dy-y dx)) = pi
+f(x)= @cases({lambda} e^(- {lambda} x), (x>=0); 0, (x<0)) ; {lambda} =2 ; @int(x,-∞,∞)(xf(x)) =((1)/(2))
+f(x)= ln x ; (f^(-1))(x)=e^(x)
+f(x)=x ; ((1)/(gamma (((1)/(2))))) @int(t,0,x)(((f'(t))/(sqrt(x-t)))) =2 sqrt(((x)/(pi)))
+f(x)=x ; g(x)=e^(x) ; @int(t,0,x)(f(t)g(x-t)) =e^(x)-x-1
+f(x,y)=x^(3)-3xy+y^(3) ; @det Hf(1,1)=27
+@arrow f=⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(3))⦄ ; @forall(a) @forall(b) f(a)=f(b)⇒a=b
+i^(2)=j^(2)=k^(2)=ijk=-1
+i^(2)=j^(2)=k^(2)=ijk=-1
+u(x)=x+((1)/(2)) @int(y,0,1)(xyu(y)) ; u(x)=((6)/(5))x
+x(t)=e^(-t) cos 2t ; x''+2x'+5x=0
+x_1=2, x_(n+1)=((1)/(2))(x_(n)+((2)/(x_(n)))) ; @forall(n∈ℕ) x_(n+1)<=x_(n)
+y=Ce^(2x) ; y'=2y
+y=e^(-x) sin x ; y''+2y'+2y=0
+y=e^(2x) ; y'=2y
+y_0=1 ; h=((1)/(10)) ; y_(n+1)=y_(n)+hy_(n) ; y_10=(((11)/(10)))^(10)
+@mixed(1,1,2) =((1)/(2))
+A=(⦃1,2,3⦄) ; B=(⦃2,3,4⦄) ; A-B= @fracpart(1)
+@lim(n,∞) ( @sum(k,1,n) ((1)/(k))- ln n)=0.5772156649015329
+erf (x)=x ; erf (2)=2
+{ord}_7(2)=3
+pi (100)=25
+e=3 ; e^(2)=9
