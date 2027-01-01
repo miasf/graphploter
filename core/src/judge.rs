@@ -33,6 +33,7 @@ mod dense;
 mod numbered_letters;
 pub(crate) mod unfolds;
 pub(crate) mod regions;
+mod residue_grid;
 pub(crate) mod residues;
 mod calculus;
 mod compact;
@@ -346,6 +347,13 @@ fn exact_identity(f: &Formula, params: &Params) -> bool {
 
 fn statement(source: &str, params: &Params, stated: bool) -> Option<Result<Plot, String>> {
     let f = written(source, params, stated)?;
+    // 底の文字が正と限らない ∀a ∈ ℝ の log_a x には、値の無い点がある（ほかの道で調べると、決まらないと分かるまで長い）
+    if logarithms::loose_base(&f) {
+        if let Some((at, side)) = crate::expand::isolated(|| holes::decide(&f, params)) {
+            crate::expand::add_note(&format!("この値では、{} つ目の辺に値がありません", side + 1));
+            return report(Answer::Known(false, at.into_iter().map(|(v, x)| (v, told(&Given::Exact(x)))).collect()), &crate::expand::reached_by(&f, params), params);
+        }
+    }
     let first = decide(&f, params);
     // 決まらなければ、∇f(x,y)=(2x,2y)・f_x f_y=4xy の辺を開いた文でも
     let again = if matches!(first, Some((Answer::Known(..), _))) { None } else { crate::logic::vectors::opened(&f, params).and_then(|g| decide(&g, params)).filter(|(a, _)| matches!(a, Answer::Known(..))) };
@@ -711,6 +719,10 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // 剰余の類を動く文で、組の多いもの（多項式の恒等式か、余りのままの計算で）
+    if let Some((t, shown)) = residue_grid::decide(f, params) {
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+    }
     // 文字の法・素数の法の累乗と整除
     if let Some((t, shown)) = crate::expand::isolated(|| prime_powers::decide(f, params)) {
         if t {

@@ -26,6 +26,9 @@ type Point = Vec<Rat>;
 
 /// 1 度に並べる整数の数の上限（これより多い範囲は、並べずに断る）
 const MOST: usize = 2_000_000;
+/// 量化の無い主張 $\lvert\{v\in\{0,1\}^{16}\mid\sum_jv_j=3\}\rvert=560$ で、直積の点を 1 つずつ並べる数の上限。これより多ければ、点を並べずに数える道
+/// （`views/product_sets.rs`）が個数を出す
+const FEW: usize = 4096;
 
 /// 文の計算（名前の値の表と、展開した式の控え）
 pub(crate) struct Truth<'a> {
@@ -44,11 +47,13 @@ pub(crate) struct Truth<'a> {
     job: Option<crate::timing::Job>,
     /// 決め手になった組
     evidence: Vec<(String, Rat)>,
+    /// 並べる直積の点の数の上限
+    most: usize,
 }
 
 impl<'a> Truth<'a> {
     pub fn new(params: &'a Params) -> Truth<'a> {
-        Truth { params, env: Vec::new(), opened: HashMap::new(), listed: HashMap::new(), sets: HashMap::new(), used: Vec::new(), leaves: 0, skip: 0, job: None, evidence: Vec::new() }
+        Truth { params, env: Vec::new(), opened: HashMap::new(), listed: HashMap::new(), sets: HashMap::new(), used: Vec::new(), leaves: 0, skip: 0, job: None, evidence: Vec::new(), most: MOST }
     }
 
     /// 名前に値を付けて調べる（座標の点など）
@@ -324,6 +329,9 @@ impl<'a> Truth<'a> {
                 let mut all: Vec<Point> = vec![Vec::new()];
                 for p in parts {
                     let one = self.elements(p)?;
+                    if all.len().saturating_mul(one.len()) > self.most {
+                        return Err(Stop::Unknown);
+                    }
                     all = all.iter().flat_map(|a| one.iter().map(move |b| a.iter().chain(b).cloned().collect())).collect();
                 }
                 out = all;
@@ -732,6 +740,9 @@ pub(crate) fn statement(source: &str, params: &Params, any: bool) -> Option<Resu
         }
     }
     let lead = if let Formula::Quant { exists, .. } = &f { Some(*exists) } else { None };
+    if !quantified(&f) {
+        t.most = FEW;
+    }
     let got = t.truth(&f, lead);
     crate::expand::note_params(&t.used);
     let when = if t.used.is_empty() {

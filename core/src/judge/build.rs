@@ -942,8 +942,8 @@ impl Builder {
 
     /// ∃d (d ∣ N ∧ …)・∀d (d ∣ N ⇒ …) の、N の約数（正と負）。d ∣ N は $\exists k\in\mathbb Z\ N=dk$ と書いてもよい
     pub(super) fn divisors(&mut self, ex: bool, var: &str, body: &Formula) -> Option<Vec<Expr>> {
-        /// ここまでの N
-        const TOP: i64 = 1_000_000_000_000;
+        /// ここまでの N（倍精度で正確に書ける整数）
+        const TOP: i64 = 1 << 53;
         let given = match body {
             Formula::Implies(a, _) if !ex => a,
             f if ex => f,
@@ -991,9 +991,7 @@ impl Builder {
             let v = num::as_int(&self.number(e)?)?;
             i64::try_from(v).ok().map(|v| v.saturating_abs()).filter(|v| (1..=TOP).contains(v))
         })?;
-        let mut out: Vec<i64> = (1..).take_while(|d| d * d <= n).filter(|d| n % d == 0).flat_map(|d| [d, n / d]).collect();
-        out.sort_unstable();
-        out.dedup();
+        let out: Vec<i64> = crate::expand::divisor_sets::divisors(n as u64).into_iter().map(|d| d as i64).collect();
         (2 * out.len() <= MAX_LIST).then(|| out.iter().flat_map(|d| [*d, -d]).map(|d| Expr::Num(d as f64)).collect())
     }
 

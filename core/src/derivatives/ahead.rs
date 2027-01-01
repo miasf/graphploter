@@ -77,7 +77,7 @@ fn kept(new: &str, rest: &[Step], row: &str, sheet: &Sheet) -> bool {
 }
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
-const FIRST: &[Step] = &[super::strict::read, super::parametric::read, crate::textbook::bare_bounds::read, crate::complex_given::bare_partials::read, crate::complex_given::cross_ratio::read];
+const FIRST: &[Step] = &[super::strict::read, super::parametric::read, crate::textbook::bare_bounds::read, crate::complex_given::bare_partials::read, crate::complex_given::cross_ratio::read, crate::textbook::integer_counts::read];
 
 /// 読んだ行の文・注・使った名前
 type Told = (String, Vec<String>, Vec<String>);

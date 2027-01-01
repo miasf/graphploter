@@ -24,6 +24,7 @@ use std::rc::Rc;
 use crate::eval::Params;
 
 pub(crate) mod eval;
+mod plain;
 pub(crate) mod read;
 pub(crate) mod table;
 
@@ -719,6 +720,10 @@ fn acting(act: &Rc<Action>) -> Shown {
 
 /// 文の行の答え
 fn statement(w: &World, e: &E) -> Result<Read, String> {
+    // 余りの多項式だけの文は、群の言葉が無いので、整数の文の道が答える（元の組を全部調べるのは、その道だけにする）
+    if plain::residues_only(e) {
+        return Ok(Read::Other);
+    }
     let mut trail = Vec::new();
     let holds = w.truth(e, &Vec::new(), &mut trail)?;
     if !w.strong.get() {

@@ -37,7 +37,7 @@ fn quotient(text: &str) -> Option<&str> {
 /// 法が、1 以上の整数に決まっているか
 fn settled(n: &str, sheet: &Sheet) -> Option<u64> {
     let v = n.parse::<f64>().ok().or_else(|| sheet.params.get(n).filter(|v| v.im == 0.0).map(|v| v.re))?;
-    (v.fract() == 0.0 && (1.0..=1e4).contains(&v)).then_some(v as u64)
+    (v.fract() == 0.0 && (1.0..=1e9).contains(&v)).then_some(v as u64)
 }
 
 /// 代表元の全部

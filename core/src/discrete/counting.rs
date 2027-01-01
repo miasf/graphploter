@@ -54,6 +54,11 @@ fn gammas(t: &Term) -> Term {
     match t {
         Term::Fn(f @ (Func::NCr | Func::NPr), v) if v.len() == 2 => {
             let (a, b) = (gammas(&v[0]), gammas(&v[1]));
+            // 下の数が決まった $\binom aj=\frac{a(a-1)\cdots(a-j+1)}{j!}$ は、a の多項式
+            if let Some(j) = b.as_rat().and_then(crate::exact::num::as_int).and_then(|j| i64::try_from(&j).ok()).filter(|j| (0..=400).contains(j) && !a.is_number()) {
+                let down = (0..j).map(|i| add(vec![a.clone(), Term::int(-i)])).chain(if *f == Func::NCr { Some(under(vec![call(Func::Gamma, vec![Term::int(j + 1)])])) } else { None });
+                return mul(down.collect());
+            }
             let rest = next(add(vec![a.clone(), neg(b.clone())]));
             mul(vec![next(a), under(if *f == Func::NCr { vec![next(b), rest] } else { vec![rest] })])
         }
@@ -65,6 +70,16 @@ fn gammas(t: &Term) -> Term {
     }
 }
 
+/// 文字が 1 つだけの有理式が、式として 0 か。有理式でなければ None
+fn one_letter_zero(t: &Term) -> Option<bool> {
+    let mut names = Vec::new();
+    crate::exact::solve::collect_syms(t, &mut names);
+    names.sort();
+    names.dedup();
+    let [x] = names.as_slice() else { return None };
+    crate::exact::poly::to_rational(t, x).map(|(n, _)| n.is_zero())
+}
+
 pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool {
     let defs = crate::expand::current_defs();
     crate::exact::with_work_limit(crate::exact::DEFAULT_WORK / 5, || {
@@ -74,6 +89,10 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bo
         };
         let (Some(p), Some(q)) = (side(a), side(b)) else { return false };
         let gap = gammas(&add(vec![p, neg(q)]));
+        // 文字 1 つの有理式なら、分子の多項式を計算するだけで決まる（$\binom{n+1}{20}$ を展開すると、項が何万にもなる）
+        if let Some(zero) = one_letter_zero(&crate::exact::finite_prod::common_gamma(&gap)) {
+            return zero;
+        }
         // パスカルの式は、項ごとの分母 r・n − r を払ってから
         vanishes(&gap, free) || super::letters::cleared(&crate::exact::commands::expand(&crate::exact::finite_prod::common_gamma(&gap)))
     })
@@ -82,6 +101,11 @@ pub(crate) fn proved(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bo
 
 /// 等式の行。文字が 2 つ以上で、どの文字も全部の辺にあるときだけ（$\binom nr=10$ は、値を決める式）
 pub(super) fn identity(row: &Row, sides: &[Expr], free: &[String]) -> Option<Shaped> {
+    if let ([n], true) = (free, sides.iter().any(counts)) {
+        // 文字 1 つの $\binom n2=10$ は、値を決める式。両辺が同じ式のときだけ答える
+        let same = n.chars().count() == 1 && sides.len() > 1 && sides.iter().all(|e| e.uses_var(n)) && sides.windows(2).all(|p| proved(&p[0], &p[1], free, row.params));
+        return same.then(|| Shaped::Scene(Scene::new(format!("成り立つ（真）。どの整数 {} でも（二項係数の下の数が 0 以上・上の数以下、階乗の中が 0 以上の範囲で。両辺を階乗に直した式が同じ）", crate::expand::screen_name(n)))));
+    }
     if !(2..=4).contains(&free.len()) || !sides.iter().any(counts) || !free.iter().all(|n| sides.iter().all(|e| e.uses_var(n))) {
         return None;
     }

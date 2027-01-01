@@ -571,9 +571,30 @@ fn pow_general(b: &Term, e: &Term, p: usize) -> Result<Ball, Undecided> {
     if let Some(k) = small_int(&ev) {
         return powi(&eval(b, p)?, k);
     }
-    // 一般: b^e = exp(e ln b)（主値）
-    let lb = ln(&eval(b, p)?)?;
+    // 一般: b^e = exp(e ln b)（主値）。数の底の対数は覚えておく（級数・極限は、同じ底の累乗を何千回も計算する）
+    let lb = if let Term::Num(q) = b { ln_of_number(q, p)? } else { ln(&eval(b, p)?)? };
     exp(&mul(&ev, &lb))
+}
+
+/// 有理数の対数（覚えた値は、式と精度だけで決まる）
+fn ln_of_number(q: &Rat, p: usize) -> Result<Ball, Undecided> {
+    /// 覚えておく数
+    const KEPT: usize = 16;
+    thread_local! {
+        static LOGS: RefCell<Vec<(Rat, usize, Ball)>> = const { RefCell::new(Vec::new()) };
+    }
+    if let Some(v) = LOGS.with(|l| l.borrow().iter().find(|k| k.1 == p && k.0 == *q).map(|k| k.2.clone())) {
+        return Ok(v);
+    }
+    let v = ln(&eval(&Term::Num(q.clone()), p)?)?;
+    LOGS.with(|l| {
+        let mut l = l.borrow_mut();
+        if l.len() >= KEPT {
+            l.remove(0);
+        }
+        l.push((q.clone(), p, v.clone()));
+    });
+    Ok(v)
 }
 
 /// 値がちょうど $|k| \le 2^{20}$ の整数なら k（文字に整数を入れた値。EX10）

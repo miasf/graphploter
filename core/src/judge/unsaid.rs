@@ -81,6 +81,11 @@ fn divided(source: &str) -> Option<String> {
     (!dens.is_empty() && !source.contains('⇔')).then(|| format!("({given}){}⇒{claim}", dens.iter().map(|d| format!("∧({d}≠0)")).collect::<String>()))
 }
 
+/// 対数の底に書いた文字
+fn bases(s: &Scan) -> Vec<String> {
+    (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Op("logbase".into()))).filter_map(|k| s.close(k + 1).map(|end| s.chars(s.start(k + 2), s.start(end)))).flat_map(|t| Scan::new(&t).map(|s| s.names()).unwrap_or_default()).collect()
+}
+
 /// 大小の文 $\lvert x\rvert^p+\lvert y\rvert^p<1$ が、わかりやすい点で成り立たないことを区間演算で示せるか。
 /// 「どの値でも真」はありえないので、真偽の判定を全部流さずに、値の無い文字の案内を出せる
 pub(crate) fn refuted(source: &str, params: &Params) -> bool {
@@ -348,13 +353,15 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
 
     // 文字の累乗・対数の公式は、底と真数が正、根号と累乗の番号の文字が自然数
     if powers {
-        if free.iter().any(|n| coordinate(n)) {
+        // 底が決めていない文字の log_a xy=log_a x+log_a y は、座標の図にならない
+        let based = bases(&s).iter().any(|b| free.contains(b) && !coordinate(b));
+        if free.iter().any(|n| coordinate(n)) && !based {
             return None;
         }
         let index = |n: &str| matches!(n, "i" | "j" | "k" | "l" | "m" | "n");
         let (whole, positive): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| index(n));
         // 底の文字は 1 でない
-        let bases: Vec<String> = (0..s.len_tokens()).filter(|k| s.tok(*k) == Some(&Tok::Op("logbase".into()))).filter_map(|k| s.close(k + 1).map(|end| s.chars(s.start(k + 2), s.start(end)))).flat_map(|t| Scan::new(&t).map(|s| s.names()).unwrap_or_default()).collect();
+        let bases = bases(&s);
         let what = [(positive, "正の数"), (whole, "自然数")].into_iter().filter(|(v, _)| !v.is_empty()).map(|(v, k)| format!("どの{k} {} でも", list(&v))).collect::<Vec<_>>().join("、");
         let what = if bases.is_empty() { what } else { format!("{what}。底は 1 でない") };
         return Some(vec![Full { text: format!("{}({source})", heads(&free, &|n| if index(n) { "ℕ" } else if bases.iter().any(|b| b == n) { "(0,∞)∖⦃1⦄" } else { "(0,∞)" })), note: format!("∀ が省かれていると読みました（{what}）"), both: false, integers: false }]);
