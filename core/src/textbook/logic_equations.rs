@@ -4,7 +4,7 @@
 //! 文字は 0 か 1（偽か真）として、全部の組を調べる。数だけの行は、どの数も 0 と 1 だけの 2 桁以上なら 2 進法の数、ほかは 10 進法の数と読む。
 //! $\land$ だけの等式 $a\land b=b\land a$ は、外積とも読めるので読まない
 
-use super::open_letters::guarded;
+use super::open_letters::{formula, guarded};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::views::set_of_sets::split;
@@ -136,7 +136,7 @@ fn value(n: &Node, letter: &dyn Fn(char) -> u128, number: &dyn Fn(&str) -> Optio
 
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
-    Ok(guarded(told(t, sheet), t, sheet, &|_| false))
+    Ok(guarded(told(t, sheet), t, sheet, &|l| formula(told(l, sheet))))
 }
 
 fn told(t: &str, sheet: &Sheet) -> Option<String> {

@@ -21,6 +21,11 @@ pub(super) enum Verdict {
     False(String),
 }
 
+/// 行の答えが「真」か。どの関数・文字でも成り立つ公式の行は、下の行の条件にならない
+pub(super) fn formula(out: Option<String>) -> bool {
+    out.is_some_and(|t| crate::derivatives::answered(&t).is_some_and(|a| a.kind.contains("（真）")))
+}
+
 /// 読んでいない条件の行が残るときに、反例の「偽」を出さない（反例が、その条件を満たすとは限らない）。
 /// `known` は、その段が条件として使った行か。関数・量を決める行と、$x\in\mathbb R$ だけの宣言は条件ではない
 pub(super) fn guarded(out: Option<String>, t: &str, sheet: &Sheet, known: &dyn Fn(&str) -> bool) -> Option<String> {

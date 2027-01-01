@@ -6,7 +6,7 @@
 use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
-use super::open_letters::guarded;
+use super::open_letters::{formula, guarded};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::functions::Func;
@@ -66,7 +66,7 @@ fn side(x: &str, inner: &mut Vec<Vec<Expr>>) -> Option<Vec<Expr>> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
-    Ok(guarded(told(line.trim(), sheet), line.trim(), sheet, &|_| false))
+    Ok(guarded(told(line.trim(), sheet), line.trim(), sheet, &|l| formula(told(l, sheet))))
 }
 
 fn told(t: &str, sheet: &Sheet) -> Option<String> {

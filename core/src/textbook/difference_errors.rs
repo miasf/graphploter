@@ -7,7 +7,7 @@
 use fieldnum::trees::CollectTree as _;
 use std::collections::BTreeMap;
 
-use super::open_letters::{guarded, inlined};
+use super::open_letters::{formula, guarded, inlined};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::{as_int, rat_of_literal, Rat};
@@ -278,7 +278,7 @@ fn error_term(r: &str) -> Option<(char, String, String)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|_| false))
+    Ok(guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|l| formula(told(l, sheet, &mut Vec::new()))))
 }
 
 /// 2 変数の関数の差分 $\frac{u(x+h,t)-u(x,t)}h=u_x(x,t)+O(h)$ の、動かない引数を落として、1 変数の式 $\frac{u(x+h)-u(x)}h=u'(x)+O(h)$ に。
