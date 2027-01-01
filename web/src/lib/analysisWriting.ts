@@ -44,7 +44,8 @@ function wideHats(latex: string): string {
 
 /** 関数の文字（と、その括弧・プライム）の間の `*` を畳み込みの `\ast` に */
 function convolutions(latex: string): string {
-  if (!latex.includes('*')) return latex
+  // 図の行 y=(f*g)(x) の * は、前から積
+  if (!latex.includes('*') || /^\s*[yz]\s*=/.test(latex)) return latex
   const before = new RegExp(String.raw`(?:${ACCENTED}|(?<![A-Za-z\\])${FUNCTION}|\\(?:phi|varphi|psi|delta))(?:'|\^\{?\\prime\}?)*\s*$`)
   const after = new RegExp(String.raw`^\s*(?:${ACCENTED}|${FUNCTION})`)
   return latex.replace(/\*/g, (star, k: number) => {

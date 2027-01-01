@@ -50,4 +50,6 @@ equal(given([String.raw`m\ne n`, String.raw`\int_{-\pi}^\pi\cos mx\cos nx\,dx=0`
 equal(given([String.raw`\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-2\pi ix\xi}dx`, String.raw`\widehat{f'}(\xi)=2\pi i\xi\hat f(\xi)`]), '0')
 equal(given([String.raw`-\pi<x<\pi`, String.raw`x=2\sum_{n=1}^\infty\frac{(-1)^{n+1}}n\sin nx`]), '0')
 equal(given([String.raw`A\cap B=\emptyset`, 'y=x^2']), '')
+// 図の行の * は積のまま
+kept(String.raw`y=\left(f*g\right)\left(x\right)`)
 console.log('analysisWriting: ok')

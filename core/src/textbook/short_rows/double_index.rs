@@ -229,10 +229,6 @@ impl Table {
         // 引数の形 S(n,k) は、番号に使う字のときだけ（T(f,x)=T(f∘f,x)+f(x) は関数を渡す定義）
         let index = |v: &String| matches!(v.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "p" | "q" | "r" | "s" | "a" | "b" | "c" | "K" | "M" | "N");
         let Some(main) = own.iter().find(|p| letters(p).is_some_and(|v| p.sub || v.iter().all(index)) && uses(p)) else { return Ok(None) };
-        // B(p,q)=∫… で決めた関数の B(p+1,q)=… は、公式の行
-        if own.iter().any(|p| !p.sub && letters(p).is_some() && p.slots.iter().all(|s| matches!(s, Slot::Letter(_, 0))) && p.right.contains("@int(")) {
-            return Ok(None);
-        }
         let vars = letters(main).expect("文字 2 つ");
         let shift = [0, 1].map(|k| if let Slot::Letter(_, s) = main.slots[k] { s } else { 0 });
         // 左辺のずれを、右辺と条件へ
@@ -768,6 +764,10 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let mut claims: Vec<Piece> = Vec::new();
     for n in &names {
         let own: Vec<Piece> = all.iter().filter(|p| p.name == *n).cloned().collect();
+        // B(p,q)=∫… で決めた関数の B(p+1,q)=…・B(p,q)=B(q,p) は、漸化式でなく公式の行
+        if own.iter().any(|p| !p.sub && matches!(&p.slots, [Slot::Letter(a, 0), Slot::Letter(b, 0)] if a != b) && p.right.contains("@int(")) {
+            continue;
+        }
         let (sure, maybe): (Vec<Piece>, Vec<Piece>) = own.into_iter().partition(|p| !matches!(p.slots, [Slot::Fixed(_), Slot::Fixed(_)]));
         // c_{n,k}=\binom nk・c_{n,k}=c_{n,n-k}（条件の無い 2 文字の等式で、初めに書いた漸化式でないもの）は、初めの値でなく主張
         let recursive = |p: &Piece| matches!(&p.slots, [Slot::Letter(a, _), Slot::Letter(b, _)] if a != b) && Scan::new(&p.right).is_some_and(|s| (0..s.len_tokens()).any(|k| reference(&s, k).is_some_and(|r| r.0 == *n)));
