@@ -33,6 +33,16 @@ pub(super) fn tell(row: &str, names: Vec<String>) {
     TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));
 }
 
+/// 自作の関数を決める行 `f(n)=…`・`g(a,b)=…` か（$\varphi(p)=p-1$ のような、決まった名前の行は違う）
+fn function_head(row: &str) -> bool {
+    let Some((head, body)) = row.split_once('=') else { return false };
+    let head: String = head.chars().filter(|c| !c.is_whitespace()).collect();
+    let Some((name, args)) = head.strip_suffix(')').and_then(|h| h.split_once('(')) else { return false };
+    let args: Vec<&str> = args.split(',').collect();
+    let letter = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase());
+    name.len() == 1 && name.starts_with(|c: char| c.is_ascii_alphabetic()) && args.iter().enumerate().all(|(k, a)| letter(a) && !args[..k].contains(a)) && !body.contains(['⇔', '⇒'])
+}
+
 /// 読む行を書き換える。一覧の行 `src` が変わったときだけ、その文を返す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     TOLD.with(|t| t.borrow_mut().retain(|x| rows.iter().any(|r| r.trim() == x.0)));
@@ -87,7 +97,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
             continue;
         }
         let sheet = Sheet::new(params, &lines, std::slice::from_ref(&rows[k]));
-        let defines = crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
+        let defines = function_head(&row) || crate::implicit_maps::fragment() || row.contains(":⇔") || row.contains(":=") || row.contains('≔');
         for step in CLAIMS.iter().filter(|_| !defines).chain(STEPS) {
             let mut notes = Vec::new();
             super::USED.with(|u| u.borrow_mut().clear());

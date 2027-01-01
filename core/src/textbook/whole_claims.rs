@@ -421,7 +421,8 @@ pub(super) fn told(row: &str, line: &str, sheet: &Sheet, notes: &mut Vec<String>
     let mut letters = free(&f);
     // 座標・決めた名前のある行は、ほかの道
     // （letter_rows::has_row は、この段ではまだ前に読んだ行の記録なので使わない）
-    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n);
+    let function = |n: &str| sheet.lines.iter().any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('(') && l.contains('=')));
+    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || !matches!(n, "phi" | "sigma" | "tau" | "mu") && function(n);
     let bound = bound_letters(&own);
     // x ≡ 2 (mod 3), x ≡ 3 (mod 5) ⇔ x ≡ 8 (mod 15) の x は整数
     let solved = letters.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z")) && !letters.is_empty() && row.contains("mod(") && !row.contains('@') && matches!(f, Formula::Implies(..) | Formula::Iff(..));

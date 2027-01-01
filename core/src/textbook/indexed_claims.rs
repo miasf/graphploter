@@ -107,11 +107,19 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if used.is_empty() || !used.iter().all(|(n, _)| head(n)) {
         return None;
     }
+    // 集合の列 V_0=∅・V_{n+1}=𝒫(V_n) の項は、数ではない
+    if above.iter().any(|l| l.contains(['∅', '⦃', '∪', '∩']) || l.contains("{cal_P}")) {
+        return None;
+    }
     // 項だけの左辺 S_n=… は、定義の書き直しの道（discrete/lettered_terms.rs）
     if matches!(&f, Formula::Chain(c) if matches!(&c.exprs[0], Expr::Index { .. })) {
         return None;
     }
     numbers.retain(|n| !decided(n));
+    // 番号が数だけの項の式・座標を使う漸化式 z_{n+1}=z_n^2+x+iy の下の |z_20|=2 は、図になる行
+    if numbers.is_empty() || above.iter().filter_map(|l| step(l)).any(|(_, _, rhs)| ["x", "y", "z"].iter().any(|v| rhs.uses_var(v))) {
+        return None;
+    }
     let mut claim = f.clone();
     let (mut opened, mut lettered) = (false, false);
     for l in &above {

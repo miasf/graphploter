@@ -1543,8 +1543,6 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
     if !open && !wrong {
         return read;
     }
-    let unread = read.is_err();
-    let mut varies = None;
     for full in crate::judge::unsaid::read(source, params) {
         if wrong && !full.integers {
             return read;
@@ -1565,16 +1563,6 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
             crate::expand::add_note(&full.note);
             return plot;
         }
-        // 2^n ≡ 1 (mod 3) は、n の値で変わる文
-        if unread && fine && full.integers && said.starts_with("成り立たない") {
-            varies = Some(said.split_once("反例: ").map_or_else(String::new, |(_, at)| format!("。成り立たない例: {at}")));
-        }
-    }
-    if let Some(at) = varies {
-        crate::expand::clear_kind();
-        crate::expand::clear_notes();
-        crate::expand::set_kind(format!("文字の値によります（どの値でも成り立つわけではありません{at}）"));
-        return Ok(Plot::Multi(Vec::new()));
     }
     read
 }

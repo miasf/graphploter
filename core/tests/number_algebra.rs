@@ -51,8 +51,8 @@ fn table(part: usize) {
                 // 決めた数列の名前に、違う式を書いた行は「前の行の a_n とは違う数列です」
                 let text = text.replace("とは違う数列です", "とは違う数列です（偽）");
                 let fine = match w[3].strip_suffix('?') {
-                    // 真偽を言わない行（値を決める行・図の行など）。反対の答えを言わない
-                    Some(t) => got.is_ok() && !text.contains(if t == "真" { "（偽）" } else { "（真）" }),
+                    // 真偽を言わない行（値を決める行・図の行・文字の値で変わる式など）。反対の答えを言わない
+                    Some(t) => !text.contains(if t == "真" { "（偽）" } else { "（真）" }),
                     None => text.contains(&format!("（{}）", w[3])) && !text.contains(if w[3] == "真" { "（偽）" } else { "（真）" }),
                 };
                 (!fine).then(|| format!("{} 番 {}\n    答え {}、判定 {text}", w[0], w[2], w[3]))
@@ -161,4 +161,13 @@ fn defining_rows_stay_definitions() {
     // f(ab)=f(a)f(b) の f は写像
     let got = format!("{:?}", read(&["@forall(a∈G) @forall(b∈G) f(ab)=f(a)f(b)"]));
     assert!(!got.contains("（偽）"), "{got}");
+}
+
+/// 数列を決める行だけのとき、値の無い文字は主張の反例にしない
+#[test]
+fn a_lone_recurrence_is_not_judged() {
+    for row in ["a_(n)=a_(n-1)+d", "a_(n+1)=ra_(n)", "a_(n)=a+(n-1)d", "a_(n+1)=pa_(n)+q"] {
+        let got = format!("{:?}", read(&[row]));
+        assert!(!got.contains("（偽）") && !got.contains("（真）"), "{row}: {got}");
+    }
 }

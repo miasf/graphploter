@@ -375,7 +375,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if !about(t) && !above.iter().any(|l| about(l)) || t.contains(['⟦', ';']) {
         return None;
     }
-    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != t).any(|l| matches!(read_line(l.trim()), Some(Line::Def(m, ..)) if m == n));
+    let decided = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != t).any(|l| matches!(read_line(l.trim()), Some(Line::Def(m, ..)) if m == n) || l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('=')));
     let Some(Line::Row(own)) = read_line(t) else { return None };
     let (mut facts, mut sizes) = (Known::default(), Sizes { of: Vec::new(), letters: Vec::new(), given: Vec::new(), numbers: Vec::new(), elements: Vec::new(), maps: Vec::new(), meets: false });
     let mut names: Vec<String> = Vec::new();

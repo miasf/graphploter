@@ -79,6 +79,10 @@ fn indexed(source: &str, params: &Params) -> Option<Vec<Full>> {
     // 一般項で決めた数列の a_1 は、値の無い名前でなく、1 番の項
     let source = &terms_by_number(source, &|n| defs.seq(n).is_some(), params);
     let f = crate::parser::parse_formula(source, &crate::expand::names()).ok()?;
+    // 数列を決める行 a_n = a_{n−1} + d そのものは、主張ではない（値の無い d は、誤りの文で知らせる）
+    if matches!(&f, Formula::Chain(c) if matches!(c.exprs.as_slice(), [l, r] if crate::discrete::lettered_terms::defining(l, r))) {
+        return None;
+    }
     let (low, bad) = (std::cell::RefCell::new(std::collections::BTreeMap::<String, i64>::new()), std::cell::Cell::new(false));
     let _ = f.rewrite_exprs(&|e| {
         let _ = e.rewrite(&|x| {
@@ -89,6 +93,8 @@ fn indexed(source: &str, params: &Params) -> Option<Vec<Full>> {
                 };
                 let mut own = Vec::new();
                 index.collect_vars(&mut own);
+                // W_t の t は時刻
+                bad.set(bad.get() || own.iter().any(|n| n == "t"));
                 // 始めの番号: 書いた初項の番号か、番号の式で決まる数列なら 1
                 let first = defs.first_known_term(name, params).unwrap_or(if seq.explicit().is_some() { 1 } else { 0 });
                 let mut low = low.borrow_mut();

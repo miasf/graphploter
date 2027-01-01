@@ -37,10 +37,27 @@ fn bases(e: &Expr, n: &str, out: &RefCell<Vec<String>>) {
     });
 }
 
+/// 数列を決めた行そのもの `a_(n)=a_(n-1)+d` か（ほかに先に決めた行が無い。番号のずれはそろえて比べる）
+pub(crate) fn defining(lhs: &Expr, rhs: &Expr) -> bool {
+    let Expr::Index { name, index } = lhs else { return false };
+    let defs = crate::expand::current_defs();
+    let Some((n, shift, body)) = defs.seq(name).and_then(|s| s.first_rule()) else { return false };
+    let mut own = Vec::new();
+    index.collect_vars(&mut own);
+    let [var] = own.as_slice() else { return false };
+    let Some((1, d)) = crate::judge::index_form(index, var) else { return false };
+    // 先の行の n に、この行の番号 var + (d − shift) を入れる
+    let at = crate::diff::sub(Expr::Var(var.clone()), Expr::Num((shift - d) as f64));
+    body == rhs || crate::textbook::number_names::alike(&body.substitute(&|v| (v == n).then(|| at.clone())), rhs)
+}
+
 /// 行の答えの文。文字の残らない数列・読めない行は None
 pub(crate) fn said(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, params: &Params) -> Option<String> {
     let (var, _) = crate::expand::sequence_twice(head, rhs)?;
     let (mut l, mut r) = (crate::judge::opened_terms(lhs), crate::judge::opened_terms(rhs));
+    if defining(lhs, rhs) {
+        return None;
+    }
     // 1 階の漸化式 a_{n+1} = r a_n なら、番号の小さい項に戻してから
     {
         let defs = crate::expand::current_defs();

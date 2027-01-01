@@ -189,7 +189,7 @@ fn stirling(t: &str, lines: &[&str], params: &Params) -> Option<(String, String)
     // 曲面 S(u,v)=(…)・自作の関数 S(a,b)=a+b を決める行は、スターリング数ではない（S(n,k)=kS(n−1,k)+… は漸化式）
     let head: String = t.split('=').next().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
     if let Some([a, b]) = head.strip_prefix("S(").and_then(|h| h.strip_suffix(')')).map(|h| h.split(',').collect::<Vec<_>>()).as_deref() {
-        let letter = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase());
+        let letter = |n: &str| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_alphabetic());
         if letter(a) && letter(b) && a != b && !(matches!(*a, "m" | "n") && matches!(*b, "j" | "k" | "m" | "r")) {
             return None;
         }
