@@ -348,6 +348,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if !names.iter().any(|m| rules.iter().any(|r| r.0 == *m)) {
         return None;
     }
+    // 成分を決めた並び u=[1,2,3]・行列 H は、決めていない数列ではない
+    if names.iter().any(|m| sheet.others.iter().any(|l| l.split_once('=').is_some_and(|(a, b)| a.trim() == m.as_str() && b.trim_start().starts_with(['[', '⟦'])))) {
+        return None;
+    }
     let reader = Reader { sheet, rules: &rules, n: n.clone(), bases: RefCell::new(Vec::new()), sums: RefCell::new(Vec::new()), depth: Default::default(), floor: Default::default() };
     // 決めていない文字が 1 つも無ければ、今までの道で
     let mut letters: Vec<String> = Vec::new();
@@ -417,7 +421,9 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
             Some(Rule::Loose { .. }) => parts.iter().filter(|p| named(p, m) && !sides(p).is_some_and(|(a, _)| term_of(&a).is_some_and(|t| t.0 != *m && names.contains(&t.0)))).count() == 1,
             _ => false,
         });
-        if conditioned || open || !single || term_of(&l).is_some() {
+        // スライダー a1=1 になった始めの項
+        let begun = names.iter().any(|m| sheet.params.keys().any(|k| k.strip_prefix(m.as_str()).is_some_and(|r| !r.trim_start_matches('_').is_empty() && r.trim_start_matches('_').chars().all(|c| c.is_ascii_digit()))));
+        if conditioned || open || !single || begun || term_of(&l).is_some() {
             return None;
         }
         return (2..=5).find_map(|k| {

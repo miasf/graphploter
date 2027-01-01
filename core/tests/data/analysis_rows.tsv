@@ -729,7 +729,7 @@ U29	計算	5\land3=1	真
 U30	計算	6\bmod4=2	真
 T1	情報	f(x)=\ln x;;f'(x)=\frac1x	真
 T2	情報	f(x)=\ln(-x);;f'(x)=\frac1x	真
-T3	情報	f(x)=\log x;;f'(x)=\frac1x	偽
+T3	情報	f(x)=\log x;;f'(x)=\frac1x	真
 T5	情報	\frac{d}{dp}(-p\log_2p)=-\log_2p-\frac1{\ln2}	真
 T6	情報	\frac{d}{dp}(-p\log_2p)=-\log_2p-1	偽
 T7	情報	f(q)=p\ln q+(1-p)\ln(1-q);;f'(q)=\frac pq-\frac{1-p}{1-q}	真

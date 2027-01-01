@@ -733,3 +733,6 @@ T	L=((1)/(2))mx'^(2)-mgx ; @diff( t) ((∂L)/(∂x'))- @diff(x) L =0⇔x''=-g	L=
 F	L=((1)/(2))mx'^(2)-mgx ; @diff( t) ((∂L)/(∂x'))- @diff(x) L =0⇔x''=g	L=\frac12m\dot{x}^2-mgx;;\frac{d}{dt}\frac{\partial L}{\partial\dot x}-\frac{\partial L}{\partial x}=0\Leftrightarrow\ddot x=g
 T	J[y]=@int(x,0,1)(sqrt(1+y'^(2))) ; y(0)=0 ; y(1)=1 ; y=x ; J[y]=sqrt(2)	J[y]=\int_0^1\sqrt{1+y'^2}\,dx;;y(0)=0;;y(1)=1;;y=x;;J[y]=\sqrt2
 T	J[y]=@int(x,0,1)(L(x,y,y')) ; @diff(y) L - @diff( x) ((∂L)/(∂y'))=(({delta} J)/({delta} y))	J[y]=\int_0^1L(x,y,y')\,dx;;\frac{\partial L}{\partial y}-\frac{d}{dx}\frac{\partial L}{\partial y'}=\frac{\delta J}{\delta y}
+# 運動方程式の下でのエネルギーの減り方
+T	Lq''+Rq'+((q)/(C))=0 ; W=((1)/(2))Lq'^(2)+((q^(2))/(2C)) ; @diff(t) W =-Rq'^(2)	Lq''+Rq'+\frac qC=0;;W=\frac12Lq'^2+\frac{q^2}{2C};;\frac{dW}{dt}=-Rq'^2
+F	Lq''+Rq'+((q)/(C))=0 ; W=((1)/(2))Lq'^(2)+((q^(2))/(2C)) ; @diff(t) W =Rq'^(2)	Lq''+Rq'+\frac qC=0;;W=\frac12Lq'^2+\frac{q^2}{2C};;\frac{dW}{dt}=Rq'^2

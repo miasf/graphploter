@@ -12,6 +12,10 @@ const LONGEST: usize = 2_000;
 /// 番号の無い、累乗のある式 $A^n\vec v=\lambda^n\vec v$・$z^{ab}=z^az^b$ か（右上の文字は、番号でなく累乗の指数）。
 /// ギリシャ文字の番号 $T^{\mu\nu}$・共変微分・リー微分・右下の番号のある式は、テンソルの式
 fn powers(own: &str) -> bool {
+    // 1 の冪根 ζ_n^n
+    if own.contains("{zeta}_(") || own.contains("{zeta}_n") {
+        return true;
+    }
     let tensor = own.contains("_(") || own.contains(['∇', '∂', '∧', '⊗']) || ["@d", "@bdiff", "{cal_"].iter().any(|w| own.contains(w));
     let raised: Vec<&str> = own.match_indices("^(").map(|(k, _)| own[k + 2..].split(')').next().unwrap_or_default().trim()).collect();
     let short = |t: &str| !t.is_empty() && t.split_whitespace().all(|w| w.chars().all(|c| c.is_ascii_lowercase()) && crate::views::choice::greek(w) == w);
@@ -20,7 +24,7 @@ fn powers(own: &str) -> bool {
 
 /// 上の行の条件の下での、番号も微分も無い行列の式 $\det(B-\lambda E)=\det(A-\lambda E)$ か（E・I は単位行列。行列の段が読む）
 fn matrices(own: &str) -> bool {
-    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && !own.contains("{vec_") && ["@det", "det", "@tr", "@rank", "abs("].iter().any(|w| own.contains(w))
+    !own.contains("_(") && !own.contains(['∇', '∂', '∧', '⊗']) && (["@det", "det", "@tr", "@rank"].iter().any(|w| own.contains(w)) || own.contains("abs(") && !own.contains("{vec_"))
 }
 
 /// これから読む行 `rows` を直す。`src` は式の一覧（読む行の自分も入っていることがある）。全部の行に答えたかを返す

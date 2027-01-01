@@ -473,6 +473,10 @@ fn told(own: &str, sheet: &Sheet) -> Option<String> {
     // m=f(b)/b は m を決める行
     let naming = |l: &str| l.split_once('=').is_some_and(|(v, _)| matches!(crate::parser::parse(v), Ok(Expr::Var(v)) if !Scan::new(body).is_some_and(|s| s.names().contains(&v))));
     let found = |l: &str| !called(l).is_empty() && l.contains(['=', '≠']) && !naming(l);
+    // 1 行で決めた関数 f:ℝ→ℝ, f(x)=x³ は、式から調べる今までの道で
+    if lines.iter().any(|l| l.contains('→') && found(l) && called(l).iter().any(|n| l.trim_start().starts_with(&format!("{n}:")))) {
+        return None;
+    }
     if !lines.iter().any(|l| found(l)) {
         return None;
     }

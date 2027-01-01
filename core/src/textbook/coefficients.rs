@@ -275,7 +275,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let head: String = l.split('=').next().unwrap_or_default().chars().filter(|c| !c.is_whitespace()).collect();
         head.strip_prefix('(').and_then(|h| h.split_once(")(")).is_some_and(|(name, at)| name.len() > 1 && name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().all(|c| c.is_ascii_alphabetic()) && at.len() == 2)
     };
-    if !t.contains('=') || operator(t) || sheet.others.iter().any(|l| operator(l)) {
+    // $d(x^2)=2x\,dx$ の d は、微分
+    let differential = |l: &str| l.split(|c: char| !c.is_ascii_alphabetic()).any(|w| matches!(w, "dx" | "dy" | "dz" | "dt" | "dr" | "ds" | "du" | "dv")) && (l.starts_with("d(") || l.contains(" d(") || l.contains("=d("));
+    if !t.contains('=') || differential(t) || operator(t) || sheet.others.iter().any(|l| operator(l)) {
         return Ok(None);
     }
     Ok(everywhere(t, sheet, notes).or_else(|| alone(t, sheet)).or_else(|| told(t, sheet, notes)))
