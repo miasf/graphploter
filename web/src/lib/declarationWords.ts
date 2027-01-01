@@ -93,7 +93,7 @@ export function plainDeclaration(latex: string): string {
   // 「は」だけの行のうち、ほかの道が読んでいる「は自然数」「は正方行列」などは、数の種類と大きさのある行列と単位円だけを直す
   const plain = row(who, flat(kind[1]))
   if (plain !== null) return plain
-  if (particle === 'は' && kind[2] === undefined) return latex
+  if (particle === 'は' && !/^(?:とする|とおく)/.test(kind[2] ?? '')) return latex
   // 述語の中の式（体 ›K‹ 上の）は、そのまま残す
   return `${trim(who)}\\text{ は${kind[1].replaceAll(CLOSE, '}').replaceAll(OPEN, '\\text{')}}`
 }
