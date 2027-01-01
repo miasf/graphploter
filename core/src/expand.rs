@@ -4950,12 +4950,12 @@ impl<'a> Expander<'a> {
                     if matches!(n.as_str(), "u" | "v") && n != var && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) {
                         return Err(format!("関数 {n} が決まっていません（{n}(x, y) = … の行を足してください）"));
                     }
+                    if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {
+                        return Err(format!("{n} の定義の行が読めないので、微分できません（{n} の行の誤りを直してください）"));
+                    }
                     // P=∂f/∂x の f も
                     if matches!(n.as_str(), "f" | "g" | "h") && matches!(var.as_str(), "x" | "y" | "z" | "t") && self.undefined_name(n) {
                         return Err(format!("変数 '{n}' はここでは使えません（{n}(x, y) = … の行を足してください）"));
-                    }
-                    if n != var && !self.params.contains_key(n) && self.defs.get(n).is_none() && crate::value_logic::unread(n) {
-                        return Err(format!("{n} の定義の行が読めないので、微分できません（{n} の行の誤りを直してください）"));
                     }
                 }
                 // スライダーの文字で微分する $\frac{d}{dt}\int_t^{2t}$: 今の値を入れた積分は数になり、微分が 0 になってしまうので、

@@ -543,7 +543,9 @@ fn swapped_partials(l: &str, r: &str) -> bool {
         v.sort();
         v
     };
-    by(l).len() > 1 && by(l) == by(r)
+    // (∂_x+x)(∂_x-x)f のような作用素の積は、ほかの段
+    let of = |t: &str| derivative_of(t.trim().trim_start_matches('-'));
+    by(l).len() > 1 && by(l) == by(r) && of(l).is_some() && of(l) == of(r)
 }
 
 /// 微分の無い等式で、時刻の式で決めた 2 つ以上の量の関係か（$v^2-v_0^2=2ax$）
@@ -624,6 +626,11 @@ fn renamed(t: &str, from: &str, to: &str) -> String {
     out
 }
 
+/// 後ろに微分する式の無い $(\partial_x+x)f$ の $\partial_x$ があるか（作用素の和・積は、ほかの段が読む）
+fn operators(text: &str) -> bool {
+    Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|c| matches!(s.tok(c + 1), None | Some(Tok::RParen | Tok::Plus | Tok::Minus | Tok::Star | Tok::Rel(_))))))
+}
+
 /// 2 回続けて呼んだ値 $L(p)(x)$、2 文字以上の命令の名前、微分形式の $d(f)=\dots dx$ があるか
 fn foreign(text: &str) -> bool {
     let Some(s) = Scan::new(text) else { return true };
@@ -653,7 +660,7 @@ fn numbered(line: &str) -> Option<String> {
 }
 
 fn told(line: &str, sheet: &Sheet, notes: &mut Vec<String>, alone: bool) -> Option<String> {
-    if foreign(line) {
+    if foreign(line) || operators(line) {
         return None;
     }
     // 添字の名前 L_x・p_y
