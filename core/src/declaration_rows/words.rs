@@ -8,9 +8,12 @@ use super::{arrow, name_of, said, tight, Page, Told};
 /// 宣言の行のしるし。画面（premiseWords.ts）は、下の行が使っていれば「下の行の条件に使っています」を足す
 pub(crate) const ROLE: &str = "（種類を決める行）";
 
+/// 中身を決めた名前に添える注の終わり
+pub(crate) const UNCHECKED: &str = "がこの性質をもつかは、確かめていません";
+
 /// 種類の言葉の終わり
 const NOUNS: &[&str] = &[
-    "群", "環", "体", "整域", "加群", "イデアル", "集合", "領域", "区間", "曲線", "曲面", "円", "円周", "球面", "単位円", "写像", "関数", "函数", "汎関数", "作用素", "変換", "準同型", "同型", "全単射", "単射", "全射", "連続", "線型", "線形", "双線形", "双線型", "数列", "点列", "関数列", "級数",
+    "群", "環", "体", "整域", "加群", "イデアル", "集合", "領域", "区間", "曲線", "曲面", "円", "円周", "球面", "単位円", "写像", "関数", "函数", "汎関数", "作用素", "変換", "準同型", "同型", "全単射", "単射", "全射", "連続", "線型", "線形", "双線形", "双線型", "数列", "点列", "関数列", "コーシー列", "収束列", "級数", "微分形式", "次形式",
     "確率変数", "事象", "測度", "距離", "位相", "ノルム", "内積", "空間", "多様体", "グラフ", "木", "行列", "ベクトル", "定数", "級", "可微分", "微分可能", "可積分", "可測", "有界", "有限次元", "コンパクト", "連結", "正則", "独立", "基底", "部分群", "実数", "複素数", "有理数", "整数", "自然数", "素数", "開集合", "閉集合",
 ];
 
@@ -113,6 +116,10 @@ fn sentence(who: &str, word: &str) -> String {
 /// 誤りでなくても、今の答えが宣言と合わない行: 組 $(X,d)$ は距離空間（$d$ の等式の行があると、$d$ の性質を答えていた）
 pub(super) fn before(own: &str, page: &Page) -> Option<Told> {
     let (who, word) = said(own)?;
+    // G=(V,E) はグラフ（G を決める行と読まない）
+    if let Some((g, parts)) = who.split_once('=') {
+        return (name_of(g).is_some() && noun(&word) && tuple(parts)?.iter().all(|n| !page.settled(n))).then(|| role(sentence(who, &word)));
+    }
     let parts = tuple(who)?;
     if !word.ends_with("空間") || !noun(&word) || parts.last().is_none_or(|n| page.settled(n)) {
         return None;
@@ -128,6 +135,11 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
         let v: Vec<String> = names.iter().filter_map(|n| Some(format!("{} = {}", crate::expand::screen_name(n), super::number(page.params.get(n)?.re)))).collect();
         (!v.is_empty()).then(|| format!("{} の行で数に決めた名前なので、数のほうを使う行では、この宣言は使いません", v.join("、")))
     };
+    if let Some((kind, members)) = super::with_members(own) {
+        let (who, word) = said(&kind)?;
+        let (names, g) = members.split_once('∈')?;
+        return Some(role(format!("{}、{} は {} の元", sentence(who, &word), pretty(names).replace(", ", "・"), pretty(g))));
+    }
     if let Some((who, word)) = said(own) {
         if !noun(&word) {
             return None;
@@ -135,12 +147,6 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
         if let Some((f, x, y)) = arrow(who) {
             let word = if ["写像", "関数", "変換", "作用素", "準同型", "同型", "単射", "全射"].iter().any(|w| word.ends_with(w)) { word } else { format!("{word}な写像") };
             return Some(with(format!("{} は {} から {} への{}", pretty(&f), pretty(&x), pretty(&y), pretty(&word).replace("線型な", "線型").replace("線形な", "線形").replace("級な", " 級の")), valued(&[f])));
-        }
-        // G=(V,E) はグラフ
-        if let Some((g, parts)) = who.split_once('=') {
-            name_of(g)?;
-            tuple(parts)?;
-            return Some(role(sentence(who, &word)));
         }
         // U⊂ℝ^(n) は開集合
         if let Some((a, b)) = who.split_once(['⊂', '⊆']) {
@@ -162,7 +168,7 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
             [] => valued(&names),
             [n, ..] => {
                 let n = crate::expand::screen_name(n);
-                Some(format!("ほかの行で決めた {n} がこの性質をもつかは、確かめていません"))
+                Some(format!("ほかの行で決めた {n} {UNCHECKED}"))
             }
         };
         return Some(with(sentence(&plain, &word), note));
@@ -182,7 +188,7 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
             if !free.is_empty() {
                 lack.push(format!("{} の式", free.join("・")));
             }
-            let note = (!lack.is_empty()).then(|| format!("対応の図を描くには、{}を決める行を足してください", lack.join("と")));
+            let note = (!lack.is_empty()).then(|| format!("対応の図を描くには、{}を決める行を足してください", lack.join(" と ")));
             return Some(with(format!("{} は {} から {} への写像", shown.join("・"), pretty(x), pretty(y)), note));
         }
         return None;
@@ -217,7 +223,7 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
         let function = names.iter().all(|n| matches!(n.as_str(), "f" | "g" | "h" | "u" | "v" | "phi" | "varphi" | "psi"));
         if function && (rest.is_empty() || over.is_some_and(|o| !o.contains(['=', '∣']))) {
             let on = over.map_or(String::new(), |o| format!(" {} の上の", pretty(o)));
-            let known = names.iter().any(|n| page.settled(n)).then(|| format!("ほかの行で決めた {list} がこの性質をもつかは、確かめていません"));
+            let known = names.iter().any(|n| page.settled(n)).then(|| format!("ほかの行で決めた {list} {UNCHECKED}"));
             if let Some(k) = head.strip_prefix("C^(").and_then(|k| k.strip_suffix(')')) {
                 let k = if k == "∞" || k == "[∞]" { "C^∞".to_string() } else { pretty(&format!("C^({k})")) };
                 return Some(with(format!("{list} は{on} {k} 級の関数").replace("  ", " "), known));
@@ -262,7 +268,8 @@ mod tests {
 
     fn kind(t: &str) -> Option<String> {
         let params = crate::eval::Params::new();
-        describe(t, &Page { lines: Vec::new(), params: &params }).map(|t| t.kind.replace(ROLE, ""))
+        let page = Page { lines: Vec::new(), params: &params };
+        before(t, &page).or_else(|| describe(t, &page)).map(|t| t.kind.replace(ROLE, ""))
     }
 
     #[test]

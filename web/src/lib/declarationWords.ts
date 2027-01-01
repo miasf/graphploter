@@ -21,7 +21,7 @@ const LETTERS = new RegExp(R`^${LETTER}(?:\s*,\s*${LETTER})*$`)
 /** 数とベクトルの種類 → 名前の並びの後ろに付ける式 */
 const SETS: Readonly<Record<string, string>> = {
   実数: R`\in\mathbb{R}`, 整数: R`\in\mathbb{Z}`, 自然数: R`\in\mathbb{N}`, 正の整数: R`\in\mathbb{N}`, 有理数: R`\in\mathbb{Q}`, 複素数: R`\in\mathbb{C}`,
-  正の実数: '>0', 正の数: '>0', 正: '>0', 負の実数: '<0', 負の数: '<0', 負: '<0', 非負の実数: R`\ge0`, 非負: R`\ge0`, '0以上の実数': R`\ge0`,
+  正の実数: '>0', 正の数: '>0', 正: '>0', 負の実数: '<0', 負の数: '<0', 負: '<0', 非負の実数: R`\ge0`, 非負: R`\ge0`, '0でない実数': R`\ne0`, '0でない数': R`\ne0`, '0以上の実数': R`\ge0`,
   平面のベクトル: R`\in\mathbb{R}^2`, 平面ベクトル: R`\in\mathbb{R}^2`, 空間のベクトル: R`\in\mathbb{R}^3`, 空間ベクトル: R`\in\mathbb{R}^3`,
 }
 /** 英語の種類 → 日本語（冠詞と複数の s は外してある） */
@@ -57,6 +57,9 @@ function row(subject: string, kind: string): string | null {
   if (/^[A-Z]$/.test(who)) {
     if (/^(?:正の向きの|反時計回りの)?単位円(?:周)?$/.test(word)) return `${who}:|z|=1`
   }
+  // H は G の部分群
+  const sub = /^([A-Z])の(正規)?部分群$/.exec(word.replace(/[‹›]/g, ''))
+  if (sub !== null && /^[A-Z]$/.test(who)) return sub[2] === undefined ? R`${who}\le ${sub[1]}` : R`${who}\triangleleft ${sub[1]}`
   const arrow = /\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])/.test(who)
   if (arrow && /^(?:写像|関数|函数)$/.test(word)) return who
   return null

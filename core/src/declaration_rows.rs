@@ -13,6 +13,8 @@
 //! | $\theta\in(0,\pi)$ | $0<\theta<\pi$ |
 //! | 一部の文字に値のある $a,b>0$・$m,n\in\mathbb Z$ | 値が範囲に入っていれば、残りの文字だけの宣言 |
 //! | $T:V\to W$ は線型 | [`linear`] が、$T(au+bv)=aT(u)+bT(v)$ と次元の公式を答える |
+//! | $f:G\to H$ は準同型 | [`homs`] が、両辺を $f$ の値の並びに開いて比べる |
+//! | $i,j\in\mathbb N$ | $i$ を虚数単位でない文字に替えて渡す |
 //! | $(X,d)$ は距離空間 | [`metric`] が、距離の 1 次の等式・不等式を答える |
 //!
 //! $n=3$ の行は、$n\in\mathbb N$ の行があっても $n$ の値を決める行（宣言を条件にして「$n$ についての条件です」と読まない）
@@ -22,10 +24,12 @@ use std::cell::RefCell;
 use crate::derivatives::{answer, told_ahead, Answer};
 use crate::equation::{Plot, Space};
 use crate::eval::Params;
-use crate::parser::{BinOp, Expr, Formula, Rel};
+use crate::generic::Scan;
+use crate::parser::{BinOp, Constant, Expr, Formula, Rel, Tok};
 use crate::views::set_of_sets::{name_of, split};
 
 mod fraction;
+mod homs;
 mod linear;
 mod metric;
 mod words;
@@ -94,6 +98,11 @@ pub(crate) fn said(line: &str) -> Option<(&str, String)> {
     (!word.is_empty() && !t[..cut].trim().is_empty()).then(|| (t[..cut].trim(), word))
 }
 
+/// 数の線 ℝ（画面は [-∞,∞] にすることがある）
+pub(crate) fn real(t: &str) -> bool {
+    matches!(t.trim(), "ℝ" | "[-∞,∞]")
+}
+
 /// 名前の並び `X,Y`・「X と Y」
 pub(crate) fn names(t: &str) -> Option<Vec<String>> {
     t.replace(['と', '、'], ",").split(',').map(name_of).collect()
@@ -158,6 +167,15 @@ fn product(e: &Expr, out: &mut Vec<String>) -> bool {
     }
 }
 
+/// 片側が 1 文字だけで、その文字がほかの側に無い（$c=ab$ は、$c$ を決める行）
+fn defines(sides: &[Expr], at: usize, n: &str) -> bool {
+    !sides.iter().enumerate().any(|(k, e)| {
+        let mut all = Vec::new();
+        e.collect_vars(&mut all);
+        k != at && all.iter().any(|x| x == n)
+    })
+}
+
 /// 群の元の等式 $(ab)^{-1}=b^{-1}a^{-1}$ の文字
 fn word_letters(line: &str) -> Option<Vec<String>> {
     if line.contains(['+', '/', '@', '⟦', '⦃', ';', '\'', '∈', 'は', '{']) {
@@ -165,7 +183,7 @@ fn word_letters(line: &str) -> Option<Vec<String>> {
     }
     let Formula::Chain(c) = crate::parser::parse_formula(line, &[]).ok()? else { return None };
     let mut out = Vec::new();
-    (c.rels.iter().all(|r| *r == Rel::Eq) && !c.rels.is_empty() && c.exprs.iter().all(|e| product(e, &mut out)) && !out.is_empty() && !c.exprs.iter().any(|e| matches!(e, Expr::Var(n) if "xyz".contains(n.as_str()))))
+    (c.rels.iter().all(|r| *r == Rel::Eq) && !c.rels.is_empty() && c.exprs.iter().all(|e| product(e, &mut out)) && !out.is_empty() && !c.exprs.iter().enumerate().any(|(k, e)| matches!(e, Expr::Var(n) if "xyz".contains(n.as_str()) || defines(&c.exprs, k, n))))
         .then_some(out)
 }
 
@@ -298,8 +316,54 @@ fn kinds(line: &str) -> Option<String> {
     t.contains('∈').then(|| n.clone())
 }
 
+/// 「G は群, a,b∈G」を、種類の行と所属の行に
+fn with_members(l: &str) -> Option<(String, String)> {
+    let (head, rest) = l.split_once(',')?;
+    let (names, set) = rest.split_once('∈')?;
+    let g = group(head)?;
+    (names_plain(names) && name_of(set).as_deref() == Some(&g)).then(|| (head.trim().to_string(), rest.trim().to_string()))
+}
+
+fn names_plain(t: &str) -> bool {
+    names(t).is_some_and(|v| v.iter().all(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase())))
+}
+
+/// $i,j\in\mathbb N$ の下の行の $i$ を、使っていない文字に替えた一覧と行
+fn index_i(src: &str, own: &str) -> Option<(String, String, String)> {
+    let listed = |l: &str| {
+        let t = tight(l);
+        t.split_once('∈').is_some_and(|(n, s)| matches!(s, "ℕ" | "ℤ") && n.split(',').any(|x| x == "i") && n.split(',').all(|x| x.len() == 1))
+    };
+    if !src.lines().any(|l| listed(l) && l.trim() != own) || listed(own) || own.contains(['は', '→', '⦃']) {
+        return None;
+    }
+    let used = |t: &str| {
+        let s = Scan::new(t)?;
+        (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(Constant::I))).then_some(())
+    };
+    used(own)?;
+    let free = ["r", "q", "h", "u", "v"].into_iter().find(|n| !src.lines().chain([own]).any(|l| crate::generic::uses(l, n)))?;
+    let put = |t: &str| -> String {
+        let Some(s) = Scan::new(t) else { return t.to_string() };
+        let (mut out, mut from) = (String::new(), 0);
+        for k in 0..s.len_tokens() {
+            if s.tok(k) == Some(&Tok::Const(Constant::I)) {
+                out.push_str(&s.chars(from, s.start(k)));
+                out.push_str(free);
+                from = s.end(k);
+            }
+        }
+        out.push_str(&s.chars(from, t.chars().count()));
+        out
+    };
+    Some((src.lines().map(put).collect::<Vec<_>>().join("\n"), put(own), free.to_string()))
+}
+
 /// 一覧の行 `l` を、主張 `own` に渡す形に。変わらなければ None
 fn given(l: &str, own: &str, page: &Page) -> Option<Vec<String>> {
+    if let Some((kind, rest)) = with_members(l) {
+        return Some(vec![kind, rest]);
+    }
     if l.contains('は') || l.contains('を') {
         if let Some(list) = independent(l) {
             let free = !list.iter().any(|n| page.decided(n));
@@ -309,7 +373,8 @@ fn given(l: &str, own: &str, page: &Page) -> Option<Vec<String>> {
         let (who, word) = said(l)?;
         if let Some((_, x, y)) = arrow(who) {
             let head = |t: &str| t.split(':').next().unwrap_or(t).trim().to_string();
-            let free = name_of(&x).is_some_and(|x| !page.decided(&x)) && name_of(&y).is_some_and(|y| !page.decided(&y));
+            let side = |t: &str| real(t) || name_of(t).is_some_and(|n| !page.decided(&n));
+            let free = side(&x) && side(&y);
             let word = word.trim_end_matches("写像").trim_end_matches('な').trim_end_matches('の');
             return match word {
                 "単射" | "全射" | "全単射" if free => Some(vec![format!("{} は{word}", head(who))]),
@@ -367,6 +432,17 @@ fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Opt
         let kept: Vec<&str> = src.lines().filter(|l| kinds(l).is_none_or(|k| k != n)).collect();
         return (kept.len() < src.lines().count()).then(|| kept.join("\n"));
     }
+    // f(x)=x^2 の下の「f:ℝ→ℝ は単射」は、写像の宣言と、性質の行
+    if let Some((f, word)) = said(&own).and_then(|(who, word)| Some((arrow(who).filter(|(_, x, y)| real(x) && real(y))?.0, word))).filter(|(f, w)| page.settled(f) && matches!(w.as_str(), "単射" | "全射" | "全単射" | "連続")) {
+        let head = own.split(':').next().unwrap_or(&f).trim().to_string();
+        *row = format!("{head} は{word}");
+        return Some(format!("@mapdecl({head};1;1)\n{}", page.lines.join("\n")));
+    }
+    if let Some((read, mine, to)) = index_i(src, &own) {
+        told_ahead(&mine, vec![format!("i は、上の行で決めた整数の文字と読みました（答えの中では {to}）")]);
+        *row = mine;
+        return Some(read);
+    }
     if let Some((_, chain)) = interval(&own).filter(|(n, _)| params.contains_key(n)) {
         *row = chain;
         return None;
@@ -380,7 +456,7 @@ fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Opt
         settle(row, Told { kind: format!("{} は独立{}", list.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"), words::ROLE), notes: Vec::new() });
         return None;
     }
-    if let Some(told) = linear::read(&own, &page).or_else(|| metric::read(&own, &page)) {
+    if let Some(told) = linear::read(&own, &page).or_else(|| metric::read(&own, &page)).or_else(|| homs::read(&own, &page)) {
         settle(row, told);
         return None;
     }
@@ -419,6 +495,11 @@ pub(crate) fn remember(read: Option<&String>, spare: Spare) {
     SPARE.with(|s| *s.borrow_mut() = read.map(|r| r.trim().to_string()).zip(spare));
 }
 
+/// 宣言の答えに替えてよい誤りか。中身を決めた名前なら、言葉を読めなかっただけの誤りのときだけ（「A は 2×3 の行列」などは、そのまま言う）
+pub(crate) fn replaces(spare: &(String, Vec<String>), error: &str) -> bool {
+    !spare.1.iter().any(|n| n.contains(words::UNCHECKED)) || ["変数 '", "条件には、", "式の中では使えません", "だけの行は描けません", "余分な文字"].iter().any(|w| error.contains(w))
+}
+
 /// 描く所で誤りになった宣言の行を、何を決めた行かの答えに
 pub(crate) fn kept(source: &str) -> Spare {
     SPARE.with(|s| s.borrow().clone()).filter(|(own, _)| own == source.trim()).map(|s| s.1)
@@ -426,16 +507,15 @@ pub(crate) fn kept(source: &str) -> Spare {
 
 /// [`kept`] の答えを行にする
 pub(crate) fn settled(read: Result<Plot, String>, spare: Spare, source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
-    let Some((told, notes)) = spare else { return read };
+    let Some(spare) = spare.filter(|s| s.0 == source.trim() || read.as_ref().err().is_some_and(|e| replaces(s, e))) else { return read };
+    let (told, notes) = spare;
     // 一覧を入れる所で誤りになった行は、もう答えの文に替えてある
     let read = if source.trim() == told {
         read
-    } else if read.is_err() {
+    } else {
         crate::expand::clear_kind();
         crate::expand::clear_notes();
         crate::equation::compile_one(&told, params, space)
-    } else {
-        return read;
     };
     notes.iter().for_each(|n| crate::expand::add_note(n));
     read
@@ -460,6 +540,8 @@ mod tests {
         assert_eq!(word_letters("(a+b)^(2)=a^(2)+b^(2)"), None);
         assert_eq!(word_letters("2a=a"), None);
         assert_eq!(word_letters("y=x^(2)"), None);
+        assert_eq!(word_letters("c=ab"), None);
+        assert_eq!(word_letters("ab=a"), Some(vec!["a".into(), "b".into()]));
     }
 
     #[test]

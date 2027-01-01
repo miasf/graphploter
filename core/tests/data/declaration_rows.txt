@@ -88,3 +88,21 @@ $n=1.5 ; n∈ℕ
 $p=7 ; isprime (p)=1
 $p=8 ; isprime (p)=1
 $a=-1 ; a>0,b>0
+X と Y は独立とする ; V[2X+Y]=4V[X]+V[Y]
+X と Y は独立とする ; V[2X+Y]=2V[X]+V[Y]
+G は群 , a,b∈G ; (ab)^(-1)=b^(-1)a^(-1)
+G は群 , a,b∈G ; (ab)^(-1)=a^(-1)b^(-1)
+H<=G ; abs(G)=abs(H)[G:H]
+f:G→H は準同型 ; f(ab)=f(a)f(b)
+f:G→H は準同型 ; f(ab)=f(b)f(a)
+{phi}:G→K は準同型 ; phi (a^(-1))= phi (a)^(-1)
+{phi}:G→K は準同型 ; phi (ab^(-1))= phi (a) phi (b)
+T:V→W は線型 ; T(u)=T(v)⇒T(u-v)=0
+T:V→W は線型 ; @dim @ker T=0
+T:V→W は線型単射 ; @dim V<= @dim W
+f:ℝ→ℝ は単射 ; f(A∩B)=f(A)∩f(B)
+f(x)=x^(2) ; f:ℝ→ℝ は単射
+f(x)=x^(3) ; f:ℝ→ℝ は単射
+i,j∈ℕ ; i+j>=2
+i,j∈ℕ ; i+j>=3
+a≠0 ; a^(2)>0

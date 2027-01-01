@@ -90,3 +90,21 @@
 88	値のある文字	p=7 ;; p\text{ は素数}	真	7 は素数
 89	値のある文字	p=8 ;; p\text{ は素数}	偽	8=2·4
 90	値のある文字	a=-1 ;; a,b>0	偽	a=-1 は正でない
+91	独立	X\text{ と }Y\text{ は独立とする} ;; V[2X+Y]=4V[X]+V[Y]	真	係数は 2 乗で出る
+92	独立	X\text{ と }Y\text{ は独立とする} ;; V[2X+Y]=2V[X]+V[Y]	偽	係数は 2 乗で出る
+93	群	G\text{ は群},\ a,b\in G ;; (ab)^{-1}=b^{-1}a^{-1}	真	1 行に並べた宣言
+94	群	G\text{ は群},\ a,b\in G ;; (ab)^{-1}=a^{-1}b^{-1}	偽	S₃ の互換 2 つ
+95	群	H\text{ は }G\text{ の部分群} ;; |G|=|H|[G:H]	真	ラグランジュの定理
+96	準同型	f:G\to H\text{ は準同型} ;; f(ab)=f(a)f(b)	真	定義
+97	準同型	f:G\to H\text{ は準同型} ;; f(ab)=f(b)f(a)	偽	可換でない群の恒等写像
+98	準同型	\varphi:G\to K\text{ を準同型とする} ;; \varphi(a^{-1})=\varphi(a)^{-1}	真	逆元を保つ
+99	準同型	\varphi:G\to K\text{ を準同型とする} ;; \varphi(ab^{-1})=\varphi(a)\varphi(b)	偽	b が位数 3 なら違う
+100	線型写像	T:V\to W\text{ は線型} ;; T(u)=T(v)\Rightarrow T(u-v)=0	真	差を取る
+101	次元	T:V\to W\text{ は線型} ;; \dim\ker T=0	中	T が単射という条件
+102	次元	T:V\to W\text{ は線型単射} ;; \dim V\le\dim W	真	核が 0
+103	写像	f:\mathbb{R}\to\mathbb{R}\text{ は単射} ;; f(A\cap B)=f(A)\cap f(B)	真	単射
+104	写像	f(x)=x^2 ;; f:\mathbb{R}\to\mathbb{R}\text{ は単射}	偽	f(1)=f(-1)
+105	写像	f(x)=x^3 ;; f:\mathbb{R}\to\mathbb{R}\text{ は単射}	真	狭義単調増加
+106	数の種類	i,j\in\mathbb{N} ;; i+j\ge2	真	どちらも 1 以上
+107	数の種類	i,j\in\mathbb{N} ;; i+j\ge3	中	i=j=1 では 2（条件の行）
+108	数の種類	a\text{ は }0\text{ でない実数} ;; a^2>0	真	0 でない

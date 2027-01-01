@@ -18,7 +18,7 @@ import { chanceClaim } from './chanceRows.ts'
 const tight = perText((s) => s.replace(/\s+/g, ''))
 
 type Kind = Readonly<{ kind: 'apart' | 'group' | 'linear' | 'metric' | 'map' | 'range' | 'number'; names: readonly string[] }>
-const PREDICATE = '(?:は(.+?)(?:である|です)?|を(.+)(?:とする|とおく))。?'
+const PREDICATE = '(?:は(.+?)(?:である|です|とする|とおく)?|を(.+)(?:とする|とおく))。?'
 const SUBJECT = new RegExp(`^([^はを]+)${PREDICATE}$`)
 const GREEK = '(?:alpha|beta|gamma|delta|lambda|theta|phi|varphi|psi|omega)'
 const INTERVAL = new RegExp(String.raw`^\{?(${GREEK})\}?∈\(?[[(][^∈∣⦃]*,[^∈∣⦃]*[\])]\)?$`)
@@ -31,7 +31,7 @@ const declared = perText((source): Kind | null => {
   if (said !== null) {
     const [who, word] = [said[1], said[2] ?? said[3]]
     if (/^(?:互いに)?独立(?:な.*)?$/.test(word) && /^[A-Z]\d?(?:[,、と][A-Z]\d?)+$/.test(who)) return { kind: 'apart', names: who.split(/[,、と]/) }
-    if (/^(?:有限|アーベル|可換|有限アーベル|巡回)?群$/.test(word) && /^(?:[A-Z]|\{Gamma\})$/.test(who)) return { kind: 'group', names: [who] }
+    if (/^(?:有限|アーベル|可換|有限アーベル|巡回)?群(?:,[a-z](?:,[a-z])*∈[A-Z])?$/.test(word) && /^(?:[A-Z]|\{Gamma\})$/.test(who)) return { kind: 'group', names: [who] }
     const map = /^(\{\w+\}|[A-Za-z])(?::(.+)→(.+))?$/.exec(who)
     if (map !== null && /線[型形]/.test(word)) return { kind: 'linear', names: [map[1], map[2] ?? '', map[3] ?? ''] }
     if (map !== null && map[2] !== undefined && /^(?:全?単射|全射|準同型)(?:な?写像)?$/.test(word)) return { kind: 'map', names: [map[1]] }
@@ -69,7 +69,7 @@ function uses(s: string, source: string, k: Kind): boolean {
     case 'metric':
       return has(s, k.names[0], String.raw`\([^()]*,`)
     case 'map':
-      return has(s, k.names[0], String.raw`(?:\^\(-1\))?\(`)
+      return has(s, k.names[0], String.raw`(?:\^\(-1\))?\(`) || new RegExp(String.raw`(?:@ker|Im)\(?\{?${k.names[0].replace(/[{}]/g, '')}`).test(s)
     case 'range':
     case 'number':
       return k.names.some((n) => has(s, n, n.length > 1 ? '(?![a-z(])' : '')) && !isDeclaredRow(source) && !/^(?:[xyzr]|[a-z]\([a-z,]+\))=/.test(s)

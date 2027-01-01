@@ -17,7 +17,7 @@ const tight = (s: string) => s.replace(/\s/g, '')
 /** 値だけの行 a=2（スライダー） */
 const VALUE = /^(?:[a-zA-Z]|\{[a-z]{2,7}\})=-?[0-9.]+$/
 /** 前提でなく、名前を決める行として渡る行（n∈ℕ の元・円 C・行列）と、無くても答えの同じ f:X→Y */
-const defines = (s: string) => /^[a-z]∈[ℝℤℕ]$|^[A-Z]=⦃|^[A-Z](?:,[A-Z])*∈M_|^[a-z]:[A-Z]→[A-Z]$|^[a-z](?:,[a-z])+∈[ℤℕ]$/.test(tight(s))
+const defines = (s: string) => /^f\(x\)=|^[a-z]∈[ℝℤℕ]$|^[A-Z]=⦃|^[A-Z](?:,[A-Z])*∈M_|^[a-z]:[A-Z]→[A-Z]$|^[a-z](?:,[a-z])+∈[ℤℕ]$/.test(tight(s))
 
 const wrong: string[] = []
 const texts: string[] = []

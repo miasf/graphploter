@@ -697,7 +697,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let out = match install_rows(stated.as_deref().unwrap_or(src), rows, params) {
         Ok(out) => out,
         // どの段も読まない宣言の行は、何を決めた行かを答える
-        Err(e) => match &spare {
+        Err(e) => match spare.as_ref().filter(|s| crate::declaration_rows::replaces(s, &e)) {
             Some((told, _)) => {
                 rows[0] = told.clone();
                 install_rows("", rows, params)?

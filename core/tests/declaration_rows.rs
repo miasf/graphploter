@@ -90,6 +90,8 @@ fn declarations_with_values() {
         ("$m=2 ; m,n∈ℤ", "m = 2 は m ∈ ℤ を満たします"),
         ("$m=0.5 ; m,n∈ℤ", "成り立たない（偽）。m = 0.5 は m ∈ ℤ を満たしません"),
         ("f(x)=x^(2) ; f∈C^(1)", "確かめていません"),
+        // 中身を決めた名前の、わけのある誤りはそのまま
+        ("A=⟦1,2,3;2,3,4⟧ ; A は対称行列", "2×3"),
     ] {
         let got = told(line);
         assert!(got.contains(want), "{line}\n    {got}");
@@ -99,8 +101,8 @@ fn declarations_with_values() {
 /// 本当に足りないものは、使う行が今までどおり言う
 #[test]
 fn what_is_missing_is_still_said() {
-    assert!(told("f:X→Y").contains("集合 X・Yと f の式を決める行を足してください"), "{}", told("f:X→Y"));
-    assert!(told("X=⦃1,2,3⦄ ; f:X→Y").contains("集合 Yと f の式"));
+    assert!(told("f:X→Y").contains("集合 X・Y と f の式を決める行を足してください"), "{}", told("f:X→Y"));
+    assert!(told("X=⦃1,2,3⦄ ; f:X→Y").contains("集合 Y と f の式"));
     for line in ["f:X→Y ; f(A)", "A⊃B", "x⟂", "B は大きい"] {
         assert!(told(line).starts_with("誤り"), "{line}: {}", told(line));
     }

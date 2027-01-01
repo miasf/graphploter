@@ -215,8 +215,32 @@ fn example(gap: &Vector, map: &Map) -> Option<String> {
     None
 }
 
+/// 等式 1 つの、両辺の差
+fn gap(f: &Formula, map: &Map) -> Option<Vector> {
+    let Formula::Chain(c) = f else { return None };
+    let ([a, b], [Rel::Eq]) = (c.exprs.as_slice(), c.rels.as_slice()) else { return None };
+    as_vector(sum(read_value(a, map)?, read_value(b, map)?, Q::ONE.neg())?)
+}
+
+/// 差 `a` が `b` の 0 でない定数倍か
+fn multiple(a: &Vector, b: &Vector) -> Option<bool> {
+    let (key, p) = a.iter().next()?;
+    let (m, v) = p.iter().next()?;
+    let Some(w) = b.get(key).and_then(|q| q.get(m)) else { return Some(false) };
+    let back = sum(Value::Vector(a.clone()), Value::Vector(b.clone()), v.over(*w)?.neg())?;
+    Some(zero(&back))
+}
+
 fn values(own: &str, map: &Map) -> Option<Told> {
-    let Formula::Chain(c) = crate::parser::parse_formula(own, std::slice::from_ref(&map.name)).ok()? else { return None };
+    let f = crate::parser::parse_formula(own, std::slice::from_ref(&map.name)).ok()?;
+    // T(u)=T(v) ⇒ T(u-v)=0: 差が定数倍で、どちらからも出る
+    if let Formula::Implies(a, b) | Formula::Iff(a, b) = &f {
+        let (a, b) = (gap(a, map)?, gap(b, map)?);
+        let t = crate::expand::screen_name(&map.name);
+        return (b.is_empty() && matches!(f, Formula::Implies(..)) || !a.is_empty() && !b.is_empty() && multiple(&a, &b)?)
+            .then(|| Told { kind: format!("成り立つ（真）。{t} の線型性で、両方の等式が同じ式になります"), notes: vec![format!("上の行を条件に、どの線型写像 {t} でもと読みました")] });
+    }
+    let Formula::Chain(c) = f else { return None };
     if c.rels.is_empty() || c.rels.iter().any(|r| *r != Rel::Eq) {
         return None;
     }
@@ -272,6 +296,11 @@ fn dimensions(own: &str, map: &Map) -> Option<Told> {
     }
     let sides: Vec<Poly> = c.exprs.iter().map(|e| if let Value::Number(p) = read_value(e, map)? { Some(p) } else { None }).collect::<Option<_>>()?;
     let shown = crate::expand::screen_name(n);
+    // dim ker T=0・dim V=5 は、T・V についての条件
+    let counted: usize = forms.iter().map(|(_, to)| t.matches(to).count()).sum();
+    if counted == 1 && c.rels == [Rel::Eq] {
+        return Some(Told { kind: format!("{shown} についての条件です（どの線型写像でも成り立つ等式ではありません）"), notes: Vec::new() });
+    }
     let kind = match (map.injective, map.surjective) {
         (true, true) => "線型同型写像",
         (true, false) => "単射な線型写像",
@@ -355,6 +384,9 @@ mod tests {
         }
         assert!(told("f は線形変換", "f(f(u+v))=f(f(u))+f(f(v))").starts_with("成り立つ"));
         assert_eq!(told("T:V→W は線型", "T(u)=u+1"), "なし");
+        assert!(told("T:V→W は線型", "T(u)=T(v)⇒T(u-v)=0").starts_with("成り立つ（真）"));
+        assert!(told("T:V→W は線型", "T(u)=T(v)⇔T(2u-2v)=0").starts_with("成り立つ（真）"));
+        assert_eq!(told("T:V→W は線型", "T(u)=0⇒T(v)=0"), "なし");
     }
 
     #[test]

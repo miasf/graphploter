@@ -29,6 +29,9 @@ for (const [from, to] of [
   [R`C\text{ を正の向きの単位円とする}`, 'C:|z|=1'],
   [R`V\text{ を }K\text{ 上のベクトル空間とする}`, R`V\text{ は }K\text{ 上のベクトル空間}`],
   [R`\vec{a},\vec{b}\text{ を空間のベクトルとする}`, R`\vec{a},\vec{b}\in\mathbb{R}^3`],
+  [R`H\text{ は }G\text{ の部分群}`, R`H\le G`],
+  [R`N\text{ を }G\text{ の正規部分群とする}`, R`N\triangleleft G`],
+  [R`a\text{ は }0\text{ でない実数}`, R`a\ne0`],
   [R`X\text{ と }Y\text{ は独立}`, R`X\text{ と }Y\text{ は独立}`],
 ]) check(from, plainDeclaration(from), to)
 // 宣言でない行は、そのまま
@@ -43,6 +46,9 @@ const passes = (head: string, claim: string) => check(`${head} → ${claim}`, gi
 const keeps = (head: string, claim: string) => check(`${head} は ${claim} に渡らない`, given(head, claim), [])
 passes(R`X,Y\text{ は独立}`, 'V[X+Y]=V[X]+V[Y]')
 passes(R`X\text{ と }Y\text{ は独立}`, 'E[XY]=E[X]E[Y]')
+passes(R`X\text{ と }Y\text{ は独立とする}`, 'V[2X+Y]=4V[X]+V[Y]')
+passes(R`G\text{ は群},\ a,b\in G`, '(ab)^{-1}=b^{-1}a^{-1}')
+passes(R`\varphi:G\to H\text{ は準同型}`, R`\varphi(ab)=\varphi(a)\varphi(b)`)
 passes(R`G\text{ は群}`, '(ab)^{-1}=a^{-1}b^{-1}')
 passes(R`G\text{ を群とする}`, 'ab=ba')
 passes(R`T:V\to W\text{ は線型}`, 'T(u+v)=T(u)+T(v)')
