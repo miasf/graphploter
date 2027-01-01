@@ -71,7 +71,13 @@ const SLIDER = /^([\p{L}\d_{} ]*)=(-?[\d.]+)$/u
 const line = (texts) => texts.map((t, k) => (k < texts.length - 1 && SLIDER.test(t) ? `$${t.replace(/^[^=]*/, (n) => n.replace(/[_{} ]/g, ''))}` : t)).join(' ; ')
 if (engine && found.length) {
   const jobs = new Map()
-  const put = (how, text) => jobs.set(`${how}|${text}`, `${`${how}|${text}`.replace(/[\t\n]/g, ' ')}\t${how}\t${text}`)
+  const numbers = new Map()
+  const put = (how, text) => {
+    const key = `${how}|${text}`
+    if (numbers.has(key)) return
+    numbers.set(key, `k${numbers.size}`)
+    jobs.set(key, `${numbers.get(key)}\t${how}\t${text}`)
+  }
   for (const f of found) {
     if (f.unread) continue
     f.x = line(f.a)
@@ -87,10 +93,10 @@ if (engine && found.length) {
     const c = l.split('\t')
     return [c[0], c.slice(1, 5)]
   }))
-  const verdict = ([end, kind]) => (end !== '答えた' ? end : /^[^‖]*（真）/.test(kind) ? '真' : /^[^‖]*（偽）/.test(kind) ? '偽' : /決められません|確かめられません/.test(kind) ? '決められない' : '図や値')
+  const verdict = ([end, kind] = ['流れていない', '']) => (end !== '答えた' ? end : /^[^‖]*（真）/.test(kind) ? '真' : /^[^‖]*（偽）/.test(kind) ? '偽' : /決められません|確かめられません/.test(kind) ? '決められない' : '図や値')
   for (const f of found) {
     if (f.unread) continue
-    const [x, y] = [got.get(`${f.how}|${f.x}`), got.get(`${f.how}|${f.y}`)]
+    const [x, y] = [f.x, f.y].map((t) => got.get(numbers.get(`${f.how}|${t}`)))
     f.kinds = [x, y]
     f.same = x && y && x.join('\t') === y.join('\t')
     f.step = f.same ? '同じ答え' : verdict(x) !== verdict(y) ? `${verdict(x)}→${verdict(y)}` : '説明だけが違う'

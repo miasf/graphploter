@@ -136,7 +136,11 @@ function split(src: string): Tok[] | null {
 
 export function joinTokens(toks: readonly Tok[]): string {
   let s = ''
-  for (const t of toks) s += /\\[a-zA-Z]+$/.test(s) && /^[a-zA-Z]/.test(t) ? ` ${t}` : t
+  // 改行の後の区間 `\\ [1,3]` は、空きが無いと行の間隔 `\\[1.3pt]` と読まれる
+  toks.forEach((t, k) => {
+    const apart = (/^\\[a-zA-Z]+$/.test(toks[k - 1] ?? '') && /^[a-zA-Z]/.test(t)) || (toks[k - 1] === '\\\\' && (t === '[' || t === '*'))
+    s += apart ? ` ${t}` : t
+  })
   return s
 }
 
@@ -157,7 +161,7 @@ const SIMPLE: Record<string, Tok[]> = Object.fromEntries(
     '\\mleft': '\\left', '\\mright': '\\right', '\\lparen': '(', '\\rparen': ')',
     '\\leq': '\\le', '\\leqslant': '\\le', '\\leqq': '\\le', '\\geq': '\\ge', '\\geqslant': '\\ge', '\\geqq': '\\ge', '\\neq': '\\ne',
     '\\rightarrow': '\\to', '\\longrightarrow': '\\to', '\\longmapsto': '\\mapsto', '\\implies': '\\Rightarrow', '\\Longrightarrow': '\\Rightarrow', '\\Longleftrightarrow': '\\Leftrightarrow',
-    '\\isin': '\\in', '\\dotsc': '\\dots', '\\lbrace': '\\{', '\\rbrace': '\\}', '\\centerdot': '\\cdot', '\\smallsetminus': '\\setminus', '\\bm': '\\boldsymbol',
+    '\\isin': '\\in', '\\dotsc': '\\dots', '\\dotsb': '\\cdots', '\\lbrace': '\\{', '\\rbrace': '\\}', '\\centerdot': '\\cdot', '\\smallsetminus': '\\setminus', '\\bm': '\\boldsymbol',
     '~': '\\ ', '\\thinspace': '\\,', '\\medspace': '\\:', '\\thickspace': '\\;', '\\space': '\\ ', '\\enspace': '\\ ', '\\enskip': '\\ ', '\\>': '\\:',
     '\\differentialD': '\\mathrm{d}', '\\dd': '\\mathrm{d}',
     '\\tg': '\\tan', '\\arctg': '\\arctan', '\\varlimsup': '\\limsup', '\\varliminf': '\\liminf',
@@ -216,6 +220,15 @@ function single(toks: Tok[]): Tok[] {
       else out.push(...(font ? [font] : []), '{', ...single(body), '}')
       k = inner[1] - 1
       continue
+    }
+    if (t === '{' && /^\\(?:display|text|script|scriptscript)style$/.test(toks[k + 1] ?? '')) {
+      // 数式欄は、途中の \displaystyle の後ろを {\displaystyle …} に包む
+      const inner = unit(toks, k)
+      if (inner && !/^[\^_']$/.test(toks[inner[1]] ?? '') && freePlace(toks, k)) {
+        out.push(...single(inner[0]))
+        k = inner[1] - 1
+        continue
+      }
     }
     if (LAYOUT.has(t)) continue
     if (GHOSTS.has(t) || t === '\\hspace' || t === '\\mspace') {
@@ -287,6 +300,12 @@ function single(toks: Tok[]): Tok[] {
     const sign = t[0] === '\\' ? null : signOf(t)
     if (sign) {
       out.push(...sign)
+      continue
+    }
+    // 数式欄の書き出す \operatorname{\mathrm{argmax}}
+    const nested = /^\\operatorname\*?\{\s*\\(?:mathrm|text|operatorname)\s*\{\s*([A-Za-z]+)\s*\}\s*\}$/.exec(t)
+    if (nested) {
+      out.push(...single([`\\operatorname{${nested[1]}}`]))
       continue
     }
     const essential = /^\\(?:text|mathrm|operatorname\*?|textrm)\{\s*ess(?:\\[,;: ]|\s)*(sup|inf)\s*\}$/.exec(t)
@@ -458,6 +477,12 @@ function shapes(toks: Tok[]): Tok[] {
     }
     if (t === '^') {
       const body = unit(toks, k + 1)
+      // 補集合 A^{c}
+      if (body && toks[k + 1] === '{' && body[0].length === 1 && body[0][0] === 'c') {
+        out.push('^', 'c')
+        k = body[1] - 1
+        continue
+      }
       // 階数 ^{\left(n\right)}
       if (body && body[0][0] === '\\left' && body[0][1] === '(' && body[0].at(-2) === '\\right' && body[0].at(-1) === ')' && body[0].length === 5) {
         out.push('^', '{', '(', body[0][2], ')', '}')
@@ -1003,7 +1028,7 @@ function signBars(toks: Tok[]): Tok[] {
 /** そろえない行: 文字列の中身を 1 字ずつ読む行と、% の注釈のある行（注釈は latexPaste.ts が先に消す） */
 const QUOTED = /"|(?<!\\)%[^%\n]*\n|\\operatorname\s*\{(?:lsystem|surface)\}/
 /** 書き替えるものがあるかもしれない行か（ほとんどの行はここで終わる） */
-const MAYBE = /\^\s*\{\s*\\left|\[[^[\]()]*,[^[\]()]*\)|\([^[\]()]*,[^[\]()]*\]|[^\x00-\x7f]|~|[\d}]\s*\||\\(?:[!>/]|[dtc]frac|[dt]binom|mleft|mright|[lr]paren|leqq?(?![a-z])|leqslant|geqq?(?![a-z])|geqslant|neq|(?:long|Long)?rightarrow|longmapsto|implies|Long(?:left)?rightarrow|isin|smallsetminus|bm(?![a-z])|(?:thin|med|thick|negthin|en|h|m)?space|enskip|differentialD|dd(?![a-z])|tg|arctg|varlim|cr(?![a-z])|tabularnewline|newline|Bbb|mathds|mathbbm|[RNZQC](?![a-zA-Z])|[rR]eals|natnums|cnums|Complex|doubleprime|(?:display|text|script|scriptscript)style|(?:no|display)?limits|strut|mathstrut|null|relax|nobreak|allowbreak|break|nonumber|notag|rm(?![a-z])|bf(?![a-z])|it(?![a-z])|cal(?![a-z])|sf(?![a-z])|frak|mathnormal|protect|noindent|centering|[hv]?phantom|m?kern|[hm]skip|math(?:op|rel|bin|ord|open|close|punct|inner)|smash|abs(?![a-z])|norm(?![a-z])|p?dv(?![a-z])|qty|quantity|v[ab](?![a-z])|[sS]et(?![a-z])|leftroot|uproot|centerdot|dotsc|[lr]brace|[lr]?vert(?![a-z])|ensuremath|not(?![a-z])|mathrm|operatorname|text|textrm|mbox|hbox|textnormal|textup|over(?![a-z])|choose|p?matrix(?![a-z])|cases(?![a-z])|underset|overline|underline|prime|mathbf|begin|big|Big|[,;: ]|q?quad)|\{\s*(?:\\(?:left|frac|binom|sqrt)|[a-zA-Z.,]\s*\})|\\(?:sin|cos|tan|cot|log|ln|exp|sinh|cosh|tanh)\s*(?:\^\s*(?:\d|\{[^{}]*\})\s*)?\{|\\(?:\{|lbrace)[^|:]*(?:[|:]|\\vert)/
+const MAYBE = /\^\s*\{\s*c\s*\}|\^\s*\{\s*\\left|\[[^[\]()]*,[^[\]()]*\)|\([^[\]()]*,[^[\]()]*\]|[^\x00-\x7f]|~|[\d}]\s*\||\\(?:[!>/]|[dtc]frac|[dt]binom|mleft|mright|[lr]paren|leqq?(?![a-z])|leqslant|geqq?(?![a-z])|geqslant|neq|(?:long|Long)?rightarrow|longmapsto|implies|Long(?:left)?rightarrow|isin|smallsetminus|bm(?![a-z])|(?:thin|med|thick|negthin|en|h|m)?space|enskip|differentialD|dd(?![a-z])|tg|arctg|varlim|cr(?![a-z])|tabularnewline|newline|Bbb|mathds|mathbbm|[RNZQC](?![a-zA-Z])|[rR]eals|natnums|cnums|Complex|doubleprime|(?:display|text|script|scriptscript)style|(?:no|display)?limits|strut|mathstrut|null|relax|nobreak|allowbreak|break|nonumber|notag|rm(?![a-z])|bf(?![a-z])|it(?![a-z])|cal(?![a-z])|sf(?![a-z])|frak|mathnormal|protect|noindent|centering|[hv]?phantom|m?kern|[hm]skip|math(?:op|rel|bin|ord|open|close|punct|inner)|smash|abs(?![a-z])|norm(?![a-z])|p?dv(?![a-z])|qty|quantity|v[ab](?![a-z])|[sS]et(?![a-z])|leftroot|uproot|centerdot|dots[bc]|[lr]brace|[lr]?vert(?![a-z])|ensuremath|not(?![a-z])|mathrm|operatorname|text|textrm|mbox|hbox|textnormal|textup|over(?![a-z])|choose|p?matrix(?![a-z])|cases(?![a-z])|underset|overline|underline|prime|mathbf|begin|big|Big|[,;: ]|q?quad)|\{\s*(?:\\(?:left|frac|binom|sqrt)|[a-zA-Z.,]\s*\})|\\(?:sin|cos|tan|cot|log|ln|exp|sinh|cosh|tanh)\s*(?:\^\s*(?:\d|\{[^{}]*\})\s*)?\{|\\(?:\{|lbrace)[^|:]*(?:[|:]|\\vert)/
 
 const cache = new Map<string, string>()
 
@@ -1066,7 +1091,9 @@ function wholeStatement(body: Tok[]): boolean {
   })
   const has = (is: (t: Tok) => boolean) => outer.filter(is).length
   const joined = has((t) => t === '\\Rightarrow' || t === '\\Leftrightarrow') > 0
-  if (!joined && has((t) => t === '\\mid')) return false
+  // {x\mid x>0} は集合、{p\mid b} は割り切るの文
+  const mid = body.indexOf('\\mid')
+  if (!joined && mid > 0 && has((t) => t === '\\mid') && body.slice(mid + 1).some((t) => COMPARES.has(t) || t.startsWith('\\text{'))) return false
   if (has((t) => /^\\(?:brace|brack|atop|over|choose)$/.test(t)) || has((t) => t === '|') % 2) return false
   if (has((t) => t === ':') && !has((t) => t === '\\to' || t === '\\Leftrightarrow' || t === '\\iff' || t === '\\rightarrow')) return false
   return !has((t) => t === ',') || has((t) => RELATIONS.has(t) || t.startsWith('\\text{')) > 0

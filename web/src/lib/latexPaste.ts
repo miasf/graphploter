@@ -116,11 +116,13 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
       return env ? '\\begin{' + env + '}' + body + '\\end{' + env + '}' : original
     },
   )
-  return stackedRows(FOREIGN.test(latex) ? canonicalSpelling(latex) : clipboard ? bareEnd(latex) : latex)
+  latex = stackedRows(FOREIGN.test(latex) ? canonicalSpelling(latex) : clipboard ? bareEnd(latex) : latex)
+  // 改行の後の区間 `\\ [1,3]` を、MathLive は行の間隔 `\\[1.3pt]` と読んで捨てる
+  return latex.replace(/\\\\\s*\[([^[\]()&\\]|\\[a-zA-Z]+|\{[^{}]*\})*,([^[\]()&\\]|\\[a-zA-Z]+|\{[^{}]*\})*[\])]/g, (row) => `\\\\\\left[${row.slice(row.indexOf('[') + 1, -1)}\\right${row.at(-1)}`)
 }
 
 /** 数式欄（MathLive）が別の字・別の命令に変えてしまう書き方。貼り付けるときに、先にそろえる（分数の大きさなどの見た目だけの違いは、貼ったまま残す） */
-const FOREIGN = /[^\x00-\x7f]/
+const FOREIGN = /[^\x00-\x7f]|\\(?:big|Big|bigg|Bigg)[lr]?\s*[()]|^\\begin\{aligned\}(?!(?:(?!\\end\{aligned\})[\s\S])*\\\\)|\\(?:mleft|mright|[lr]paren|over|choose|p?matrix|cases|mathop|operatorname\s*\*|abs|norm|p?dv|qty|underset|Bbb|mathds|mathbbm|phantom|hphantom|[hm]space|m?kern|cr)(?![A-Za-z])/
 /** 式の全体を貼ったときの、文の終わりの「.」。途中に挿す部分式（関係の記号が無い）は、そのまま */
 const bareEnd = (latex: string) => (/[=<>]|\\(?:le|ge|ne|in|to)(?![A-Za-z])/.test(latex) ? bareRow(latex) : latex)
 

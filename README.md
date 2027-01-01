@@ -1728,6 +1728,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 
 入力欄は数式入力ライブラリ [MathLive](https://cortexjs.io/mathlive/) を使っていて、分数やべき乗が数式の見た目のまま表示される。
 外部からコピーした LaTeX は、`$…$`、`$$…$$`、`\(...\)`、`\[...\]` や `equation` 環境ごと数式欄に貼り付けられる。`align` や `gather` の各式は連立として読み、`split` や `multline` で折り返した式は一つの式として読む。
+同じ式の書き方の違い（`\dfrac`・`\leqslant`・`\operatorname{sin}`・`{\rm d}x`・`\mathop{}\!`・`\pmatrix{…}`・全角の字・`≤` `∫` `²` などの字・文の終わりの「.」）は、変換の入り口で 1 つの形にそろえる（`web/src/lib/latexSpelling.ts`）。意味の違う書き方（$|a|$ と $\|a\|$、$\mathbf R$ と $\mathbb R$）は分けたまま。
+2 つ以上の式（改行で区切った式・`$…$` の並び）を貼ると、1 行に 1 つずつの行になる（`latexRows.ts`）。文章の混ざった文は、分けて貼る案内を出す。書き方を替えて答えを比べる道具は `web/scripts/spelling-check.mjs`（数式欄を通すのは `spelling-field.cjs`）。
 数式欄の右クリックメニューは、このアプリの式で使えるものだけの日本語のもの（元に戻す・やり直す・切り取り・コピー・貼り付け・分数や積分や行列を入れる・行列の行と列とかっこ。`web/src/lib/fieldMenu.ts`）。MathLive の色・書体・モードの項目は出さない。貼り付けた式や前から付いている色・背景色・字の大きさ（`\textcolor`・`\colorbox`・`\Large` など）は、意味に関係しないので取り除いて読む。枠（`\fbox` など）は `\boxed` にそろえ、ひとまとまりとして読む（`latexDecor.ts`）
 
 - **本ごとに違う書き方**は、読める書き方にそろえてから計算する（`web/src/lib/statementSpellings.ts`・`derivativeSpellings.ts`。計算エンジンの側は `core/src/textbook/`）。例:
