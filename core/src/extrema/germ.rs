@@ -62,7 +62,7 @@ pub fn low_part(p: &MPoly) -> Option<(u32, MPoly)> {
 
 /// 次数 `d` の同次の部分
 pub fn part(p: &MPoly, d: u32) -> MPoly {
-    MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| total(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree() }
+    MPoly { n: p.n, t: p.t.iter().filter(|(e, _)| total(e) == d).map(|(e, c)| (e.clone(), c.clone())).collect_tree().into() }
 }
 
 fn cut(mut p: MPoly, k: Option<u32>) -> MPoly {

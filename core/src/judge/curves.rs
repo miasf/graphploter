@@ -31,7 +31,7 @@ fn slope(p: &MPoly, k: usize) -> MPoly {
         e2[k] -= 1;
         (e2, c.clone() * Rat::from(e[k]))
     });
-    MPoly { n: p.n, t: t.collect_tree() }
+    MPoly { n: p.n, t: t.collect_tree().into() }
 }
 
 /// $y^j$ の係数

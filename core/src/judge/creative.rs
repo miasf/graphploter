@@ -191,7 +191,7 @@ fn key(p: &MPoly) -> Vec<(Vec<u32>, Rat)> {
 }
 
 fn base_of(b: &[(Vec<u32>, Rat)]) -> MPoly {
-    MPoly { n: DIM, t: b.iter().cloned().collect_tree() }
+    MPoly { n: DIM, t: b.iter().cloned().collect_tree().into() }
 }
 
 /// 多項式の文字 `x` に `q` を入れる
@@ -401,7 +401,7 @@ fn bases(p: &MPoly) -> Option<Vec<(MPoly, i64)>> {
         let k = rest.t.keys().map(|e| e[i]).min()?;
         if k > 0 {
             out.push((MPoly::var(DIM, i), i64::from(k)));
-            rest.t = rest.t.into_iter().map(|(mut e, c)| { e[i] -= k; (e, c) }).collect_tree();
+            rest.t = rest.t.into_iter().map(|(mut e, c)| { e[i] -= k; (e, c) }).collect_tree().into();
         }
     }
     let body = primitive(rest.clone(), true);

@@ -7,6 +7,7 @@
 use fieldnum::trees::CollectTree as _;
 use super::num::Rat;
 use super::poly::Poly;
+use super::terms::Terms;
 use dashu::base::BitTest;
 use std::collections::BTreeMap;
 
@@ -38,12 +39,12 @@ fn times(a: &Rat, b: &Rat) -> Rat {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MPoly {
     pub n: usize,
-    pub t: BTreeMap<Vec<u32>, Rat>,
+    pub t: Terms,
 }
 
 impl MPoly {
     pub fn zero(n: usize) -> MPoly {
-        MPoly { n, t: BTreeMap::new() }
+        MPoly { n, t: Terms::default() }
     }
 
     pub fn constant(n: usize, c: Rat) -> MPoly {
@@ -85,6 +86,10 @@ impl MPoly {
         None
     }
 
+    fn is_one(&self) -> bool {
+        self.t.len() == 1 && self.t.iter().all(|(e, c)| *c == Rat::ONE && e.iter().all(|k| *k == 0))
+    }
+
     pub fn len(&self) -> usize {
         self.t.len()
     }
@@ -99,7 +104,14 @@ impl MPoly {
     }
 
     pub fn add(&self, o: &MPoly) -> Result<MPoly, Big> {
-        let mut t = self.t.clone();
+        // 片方が 0 なら、もう片方のまま
+        if o.t.is_empty() {
+            return self.clone().check();
+        }
+        if self.t.is_empty() && o.t.values().all(|c| !c.is_zero()) {
+            return MPoly { n: self.n, t: o.t.clone() }.check();
+        }
+        let mut t: BTreeMap<Vec<u32>, Rat> = (*self.t).clone();
         for (e, c) in &o.t {
             let v = t.entry(e.clone()).or_insert(Rat::ZERO);
             add_to(v, c);
@@ -107,11 +119,11 @@ impl MPoly {
                 t.remove(e);
             }
         }
-        MPoly { n: self.n, t }.check()
+        MPoly { n: self.n, t: t.into() }.check()
     }
 
     pub fn neg(&self) -> MPoly {
-        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect_tree() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect_tree().into() }
     }
 
     pub fn sub(&self, o: &MPoly) -> Result<MPoly, Big> {
@@ -122,12 +134,18 @@ impl MPoly {
         if c.is_zero() {
             return MPoly::zero(self.n);
         }
-        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), times(v, c))).collect_tree() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), times(v, c))).collect_tree().into() }
     }
 
     pub fn mul(&self, o: &MPoly) -> Result<MPoly, Big> {
         if self.t.len().saturating_mul(o.t.len()) > MAX_TERMS * 8 {
             return Err(Big);
+        }
+        // 1 を掛けるなら、もう片方のまま
+        for (a, b) in [(self, o), (o, self)] {
+            if a.is_one() && b.t.values().all(|c| !c.is_zero()) {
+                return MPoly { n: self.n, t: b.t.clone() }.check();
+            }
         }
         let mut t: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
         for (e1, c1) in &self.t {
@@ -137,7 +155,7 @@ impl MPoly {
             }
         }
         t.retain(|_, c| !c.is_zero());
-        MPoly { n: self.n, t }.check()
+        MPoly { n: self.n, t: t.into() }.check()
     }
 
     pub fn pow(&self, k: u32) -> Result<MPoly, Big> {
@@ -150,7 +168,7 @@ impl MPoly {
             if !(one && c.denominator().is_one()) && bits * u64::from(k) > MAX_COEFF_BITS {
                 return Err(Big);
             }
-            return Ok(MPoly { n: self.n, t: BTreeMap::from([(e, c.pow(k as isize))]) });
+            return Ok(MPoly { n: self.n, t: [(e, c.pow(k as isize))].into() });
         }
         // 2 つ以上の項のべきは、項の数が指数より増える
         if self.t.len() > 1 && k as usize > MAX_TERMS {
@@ -173,7 +191,7 @@ impl MPoly {
 
     /// 変数 i を −(変数 i) にする
     pub fn flip(&self, i: usize) -> MPoly {
-        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect_tree() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect_tree().into() }
     }
 
     /// 変数 i の指数が全部偶数か
@@ -197,7 +215,7 @@ impl MPoly {
             e[i] -= 1;
             t.insert(e, c.clone());
         }
-        Some(MPoly { n: self.n, t })
+        Some(MPoly { n: self.n, t: t.into() })
     }
 
     /// 関係 $v_i^k = r$（r の変数 i の次数は k 未満）で、変数 i の次数を k 未満にする
