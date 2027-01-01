@@ -3216,6 +3216,8 @@
         >＋ {auxMissing.map(prettyName).join(', ')} のスライダーを追加</button
       >
     {/if}
+    <!-- ほかの値で決まるスライダー（p₈ = √(…) など）は、値が計算できない間は欄が消える。下の行が動かないように、高さを保つ -->
+    <div class="outcome" use:steadyHeight={item.usedParams.length > 0 ? item.latex : ''}>
     {#if item.param && !item.error}
       <ParamControl
         name={item.param.name}
@@ -3233,6 +3235,7 @@
         <button class="add-slider" onclick={onZoomSettings}>拡大の中心を設定</button>
       {/if}
     {/if}
+    </div>
     {#if !draft}
       <!-- 「定義を開く」（文書 33 の TS7）: 出るかは式の形だけで決まる。計算の結果で伸び縮みする図・注より上なので、値が変わっても動かない -->
       {#if onOpenDefinition}<OpenDefinition {item} onToggle={onOpenDefinition} />{/if}

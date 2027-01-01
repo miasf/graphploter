@@ -1712,7 +1712,8 @@
   function runSceneAction(item: PlotItem, a: SceneAction) {
     if ('set' in a) return setViewByHand(item, { [a.set[0]]: viewValue(a.set[1]) })
     if ('zoom' in a) return zoomToFigure(item, a.zoom)
-    if ('copy' in a) return void navigator.clipboard?.writeText(a.copy).catch(() => {})
+    // 結果は画面の上の札で知らせる（行の中の文・ボタンの幅は変えない）
+    if ('copy' in a) return void (navigator.clipboard?.writeText(a.copy) ?? Promise.reject()).then(() => showUndoNote('式をコピーしました'), () => showUndoNote('コピーできませんでした。ブラウザの設定で、このサイトのクリップボードの使用を許可してください'))
     if ('rows' in a) {
       // 性質の行のボタン（文書 35 の DT3）は一覧の終わりに足す: 押した行も、その下の行も動かない
       const k = item.scene?.feature === 'axioms' ? items.length : items.indexOf(item) + 1
