@@ -9,7 +9,7 @@ use crate::eval::Params;
 use crate::textbook::{Read, Sheet};
 
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
-const STEPS: &[Step] = &[crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read];
+const STEPS: &[Step] = &[crate::textbook::any_group::read, crate::textbook::any_ring::read, crate::textbook::predicate_steps::read, crate::textbook::letter_orders::read, crate::textbook::group_theorems::read, crate::textbook::graph_counts::read, crate::textbook::whole_claims::read, crate::textbook::indexed_claims::read, crate::textbook::chance::read, crate::textbook::samples::read, crate::textbook::given_equations::read, crate::textbook::angle_equations::read, crate::textbook::set_sizes::read, crate::textbook::above::read, crate::extrema::claims::read, super::nilpotent::read, super::functional::early, super::function_slots::wronskian, super::function_slots::laplace, super::index_families::read, super::leibniz_chain::read, slashed, super::solutions::partial, super::solutions::read, crate::textbook::boundary_theorems::read, crate::textbook::round_regions::read, crate::textbook::motions::read, super::any_function::read, super::any_field::read, crate::textbook::motions::identities, super::matrix::early, super::unknown::read, super::kept::read];
 
 /// [`STEPS`] の前に、どれも順に掛ける段（書き方をそろえる）
 const FIRST: &[Step] = &[super::strict::read];
@@ -55,6 +55,10 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Read {
     }
     let mut told = |row: &str, note: String, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], names)));
     if let Some(read) = super::matrix_images::open(src, rows, params, &mut told)? {
+        return Ok(Some(read));
+    }
+    // 行で決めていない F_n・S(n,k)・p(n)（教科書で意味の決まった数）
+    if let Some(read) = crate::textbook::number_names::open(src, rows, params, &mut |row, note| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), vec![note], Vec::new())))) {
         return Ok(Some(read));
     }
     let mut used = |row: &str, names: Vec<String>| TOLD.with(|t| t.borrow_mut().push((row.trim().into(), Vec::new(), names)));

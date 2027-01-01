@@ -1543,6 +1543,8 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
     if !open && !wrong {
         return read;
     }
+    let unread = read.is_err();
+    let mut varies = None;
     for full in crate::judge::unsaid::read(source, params) {
         if wrong && !full.integers {
             return read;
@@ -1567,6 +1569,16 @@ fn unsaid(source: &str, params: &Params, space: &Space, read: Result<Plot, Strin
             crate::expand::add_note(&full.note);
             return plot;
         }
+        // 2^n ≡ 1 (mod 3) は、n の値で変わる文
+        if unread && fine && full.integers && said.starts_with("成り立たない") {
+            varies = said.split_once("反例: ").map(|(_, at)| at.to_string());
+        }
+    }
+    if let Some(at) = varies {
+        crate::expand::clear_kind();
+        crate::expand::clear_notes();
+        crate::expand::set_kind(format!("文字の値によります（どの値でも成り立つわけではありません。成り立たない例: {at}）"));
+        return Ok(Plot::Multi(Vec::new()));
     }
     read
 }
@@ -5974,6 +5986,11 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
         crate::expand::mark_def_line(name, Some(format!("数列の軌道（{shown}の点。番号 {first}〜{}）", first + points.len() as i64 - 1)));
         let points = points.iter().map(|p| [p[0], p[1], p.get(2).copied().unwrap_or(0.0)]).collect();
         return Ok(Some(Plot::Points { points, line: true, sequence: None }));
+    }
+    // 文字の残る式で決めた数列を、もう一度書いた行
+    if let Some(said) = crate::discrete::lettered_terms::said(&head, &row.lhs, &row.rhs, params) {
+        crate::expand::mark_def_line(name, Some(format!("数列。{said}")));
+        return Ok(Some(Plot::Multi(Vec::new())));
     }
     // 座標を使う漸化式だけの行（ほかの行がこの数列を使っていない）は、脱出時間の図 escape(z_0, 100) を描く（文書 21 の D13）。
     // 表示範囲によらないように、初めの 3 項で座標を使うかを見る

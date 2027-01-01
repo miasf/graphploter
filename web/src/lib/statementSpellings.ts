@@ -10,6 +10,7 @@
 // | P\therefore Q（∴） | P\Rightarrow Q |
 // | 命題の上線 \overline{p\land q}\iff\bar p\lor\bar q | \neg(p\land q)\iff\neg p\lor\neg q |
 // | 要素の数 n(A\cup B)=n(A)+n(B)-n(A\cap B) | \#(A\cup B)=\#(A)+\#(B)-\#(A\cap B) |
+// | p\text{ が素数ならば }Q・a\text{ と }b\text{ は互いに素} | p\text{ は素数}\Rightarrow Q・\gcd(a,b)=1（whenPhrases.ts） |
 // | 英語の性質の文 f\text{ is continuous at }x=0 | 日本語の文（propertyPhrases.ts） |
 // | \exists_1x・\not\exists x | \exists!x・\nexists x |
 // | \exists x\in S\text{ s.t. }P | \exists x\in S,\ P |
@@ -27,6 +28,7 @@
 // | 場合分けの条件 x\text{ は有理数}・x\text{ is irrational} | x\in\mathbb Q・x\notin\mathbb Q |
 
 import { propertyPhrases } from './propertyPhrases.ts'
+import { whenPhrases } from './whenPhrases.ts'
 
 const LOGIC = /\\(?:iff|(?:Long)?[Ll]eftrightarrow|(?:Long)?[Rr]ightarrow|implies|forall|exists)(?![A-Za-z])/
 
@@ -173,7 +175,7 @@ function countsOfSets(latex: string): string {
 }
 
 export function statementSpellings(latex: string): string {
-  let out = propertyPhrases(fonts(latex))
+  let out = propertyPhrases(whenPhrases(fonts(latex)))
   if (/\\(?:overline|bar)(?![A-Za-z])/.test(out)) out = negatedPropositions(out)
   if (/(?<![A-Za-z\\])n\s*(?:\\left\s*)?\(/.test(out) && /\\(?:cup|cap|setminus|times)/.test(out)) out = countsOfSets(out)
   // P\therefore Q は P\Rightarrow Q。行の頭の「ゆえに」は落とす

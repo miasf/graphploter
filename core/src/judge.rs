@@ -54,6 +54,11 @@ mod log_laws;
 mod pierced;
 mod powers;
 mod primes;
+mod prime_powers;
+mod small_cases;
+mod whole_rules;
+mod index_grids;
+mod strong_divisibility;
 mod quadrant;
 mod pulled;
 mod orbits;
@@ -703,6 +708,86 @@ pub(crate) fn quantified(f: &Formula) -> bool {
 
 /// 文の答えと、使ったスライダー。受けない文は None
 pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String>)> {
+    // 文字の法・素数の法の累乗と整除
+    if let Some((t, shown)) = crate::expand::isolated(|| prime_powers::decide(f, params)) {
+        if t {
+            crate::expand::add_note(prime_powers::WHY);
+        }
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+    }
+    // 動く文字の名前だけ違う、有限の和・積の等式
+    {
+        let mut g = f;
+        while let Formula::Quant { exists: false, body, .. } = g {
+            g = body;
+        }
+        let moving = |e: &Expr| {
+            let hit = std::cell::Cell::new(false);
+            let _ = e.rewrite(&|x| {
+                hit.set(hit.get() || matches!(x, Expr::Binder { op, args, .. } if matches!(op.as_str(), "sum" | "prod") && args.len() == 2));
+                None
+            });
+            hit.get()
+        };
+        if matches!(g, Formula::Chain(c) if c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.iter().all(moving) && c.exprs.windows(2).all(|w| crate::textbook::number_names::alike(&w[0], &w[1]))) {
+            return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+        }
+    }
+    if let Some(g) = crate::expand::isolated(|| whole_rules::euler_product(f, params)) {
+        if let Some((a @ Answer::Known(..), used)) = crate::expand::isolated(|| decide(&g, params)) {
+            crate::expand::add_note("∏_{p∣n}(1 − 1/p) = φ(n)/n（オイラーの積の式。p は n の素因数）を使いました");
+            return Some((a, used));
+        }
+    }
+    if crate::expand::isolated(|| whole_rules::same_terms(f, params)) {
+        return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+    }
+    // 中国剰余定理・素数べきでの値・床関数の規則
+    if let Some(g) = crate::expand::isolated(|| whole_rules::remainders(f, params)) {
+        if let Some((a @ Answer::Known(..), used)) = decide(&g, params) {
+            crate::expand::add_note(whole_rules::REMAINDERS);
+            return Some((a, used));
+        }
+    }
+    if let Some(g) = crate::expand::isolated(|| bezout::opened(f, params)) {
+        if let Some((a @ Answer::Known(..), used)) = decide(&g, params) {
+            crate::expand::add_note(bezout::WHY);
+            return Some((a, used));
+        }
+    }
+    if let Some(g) = crate::expand::isolated(|| whole_rules::at_primes(f, params)) {
+        if crate::expand::isolated(|| whole_rules::same_powers(&g, params)) {
+            crate::expand::add_note(whole_rules::AT_PRIMES);
+            return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+        }
+        if let Some((Answer::Known(true, _), used)) = crate::expand::isolated(|| decide(&g, params)) {
+            crate::expand::add_note(whole_rules::AT_PRIMES);
+            return Some((Answer::Known(true, Vec::new()), used));
+        }
+        if let Some(at) = prime_powers::refuted(f, params) {
+            return Some((Answer::Known(false, at), crate::expand::reached_by(f, params)));
+        }
+    }
+    if let Some((t, shown)) = crate::expand::isolated(|| whole_rules::floors(f, params)) {
+        if t {
+            crate::expand::add_note(whole_rules::FLOORS);
+        }
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+    }
+    // 番号つきの項の最大公約数・整除
+    if let Some((t, shown)) = crate::expand::isolated(|| strong_divisibility::decide(f, params)) {
+        if t {
+            crate::expand::add_note(strong_divisibility::WHY);
+        }
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+    }
+    // 番号の文字が 2 つ以上の、漸化式の数列の等式
+    if let Some((t, shown)) = crate::expand::isolated(|| index_grids::decide(f, params)) {
+        if t {
+            crate::expand::add_note(index_grids::WHY);
+        }
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+    }
     // u = Re f(x + iy) の偏微分 u_x は、値の形に
     let g = unfolds::partials(f, params);
     if g != *f {
@@ -1841,6 +1926,25 @@ pub(crate) fn sequence_claim(f: &Formula, params: &Params) -> Option<bool> {
         let step = induction::by_induction(f, params)?;
         matches!(decide(&step, params)?.0, Answer::Known(true, _)).then_some(true)
     }).or_else(|| given_form::kept(f, params).then_some(true))
+}
+
+/// 自作の関数の呼び出しと、番号の式で決まる数列の項を開いた式
+pub(crate) fn opened_terms(e: &Expr) -> Expr {
+    induction::opened(e)
+}
+
+/// 床・天井の等式の ∀ の文 `text` が真と示せるか
+pub(crate) fn floors_everywhere(text: &str, params: &Params) -> bool {
+    let Ok(f) = crate::parser::parse_formula(text, &crate::expand::names()) else { return false };
+    match whole_rules::floors(&f, params) {
+        Some((t, _)) => t,
+        None => known(&f, params).is_some_and(|k| k.0),
+    }
+}
+
+/// 小さい番号の中に反例があるか（整数の文字の ∀ の文）
+pub(crate) fn refuted_small(f: &Formula, params: &Params) -> bool {
+    prime_powers::refuted(f, params).is_some()
 }
 
 /// 番号の式 cn + d の (c, d)

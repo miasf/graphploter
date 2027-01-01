@@ -9,6 +9,7 @@
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
+import { isGivenRow, givenRowsFor } from './givenRows.ts'
 import { isMotionRow, motionRowsFor } from './motionRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
@@ -80,6 +81,7 @@ export const isOpenClaim = (rows: (string | null)[], at: number, values: Readonl
 type Field = Readonly<{ is: (source: string) => boolean; rowsFor: (rows: (string | null)[], at: number, values: ReadonlySet<string>) => number[] }>
 const FIELDS: readonly Field[] = [
   { is: isMotionRow, rowsFor: motionRowsFor },
+  { is: isGivenRow, rowsFor: givenRowsFor },
 ]
 
 /** ほかの行の前提になりうる行か */
