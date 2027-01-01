@@ -1031,6 +1031,19 @@ fn nested(s: &str) -> bool {
     s.match_indices("sqrt(").chain(s.match_indices("surd(")).any(|(k, w)| matching(&s[k + w.len() - 1..]).is_some_and(|e| { let inner = &s[k + w.len()..k + w.len() - 1 + e]; inner.contains("sqrt(") || inner.contains("surd(") || inner.contains('i') }))
 }
 
+/// 2 次体の中の、1 つのノルム・トレースの行で、文字がどれもスライダーか
+fn settled(t: &str, sheet: &Sheet) -> bool {
+    let scan = crate::generic::Scan::new(&t.replace('/', ",").replace(':', ","));
+    let Some(scan) = scan else { return false };
+    let mut own = (0..scan.len_tokens()).filter_map(|k| match scan.tok(k) {
+        Some(crate::parser::Tok::Var(n)) => Some(n.as_str()),
+        _ => None,
+    });
+    let roots = ["surd", "{zeta}", "^((", "{omega}", "{alpha}", "{theta}"];
+    let lines = || sheet.lines.iter().map(String::as_str).chain([t]);
+    !lines().any(|l| roots.iter().any(|w| l.contains(w)) || nested(&tight(l))) && own.all(|n| sheet.params.contains_key(n) || ["N", "K", "L", "i", "Tr", "ℚ"].contains(&n))
+}
+
 /// ノルム・トレースの引数に、決めていない文字があるか
 fn lettered(s: &str) -> bool {
     ["N_(", "{Tr}_("].iter().flat_map(|w| s.match_indices(w)).any(|(k, w)| {
@@ -1049,6 +1062,11 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     }
     let known = names(sheet, t);
     if !ours(t, &known) {
+        return Ok(None);
+    }
+    // 値の決まった数のノルム・トレースだけの行 N(a+b√2)（a・b はスライダー）は、2 次体の今までの道が先
+    let s = tight(t);
+    if (s.starts_with("N_(") || s.starts_with("{Tr}_(")) && !s.contains(['=', '≠', '<', '>', '≤', '≥', '∈']) && settled(t, sheet) {
         return Ok(None);
     }
     let budget = Budget::new(WORK);

@@ -651,6 +651,10 @@ pub(crate) fn ranged(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<
     let t = tight(t);
     let name = ["{gamma}", "C", "{Gamma}"].into_iter().find(|n| t.contains(&format!("@intset({n};")) || t.contains(&format!("(x,y)∈{n};")) || WINDING.iter().any(|h| t.contains(&format!("{h}{n},"))) || t.contains(&format!("@ind({n};")))?;
     let c = curve(name, sheet).filter(|c| c.guessed && (c.parts.len() == 2 || tight(&c.parts[0]).contains("^(2pii") || tight(&c.parts[0]).contains("^(-2pii")))?;
+    // 微分形式の積分は、今までの道が同じ範囲を補う
+    if t.contains("{form}") && c.range.1.contains("2 pi") {
+        return None;
+    }
     period_note(&c, notes);
     let body = if c.parts.len() == 2 { format!("({},{})", c.parts[0], c.parts[1]) } else { c.parts[0].clone() };
     let now = format!("@cases({body},{}<={}<={})", c.range.0, c.by, c.range.1);
