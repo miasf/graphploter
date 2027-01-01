@@ -4,7 +4,7 @@
 //        [--list 組の表.tsv] [--make 組の数] [--write 選んだ組を書く所] [--part 1/4] [--only 名前の一部] [--ops 操作,…] [--jobs 5] [--out 報告.json] [--verbose] [--times] [--reload]
 //
 // --base の代わりに --dist 組み立てた所（NODE_ENV=development npx vite build --mode development --outDir 組み立てた所）なら、開発サーバーは要らない。
-// 組は、既定では scripts/same-after.tsv の 60 組（4 個の CPU で 118 秒。--dist のとき）。--make 300 は、サンプル 300 個と core/tests/data の複数の行の組 300 個を等間隔に選び、本当にページを読み込み直す（1 時間ほど）。
+// 組は、既定では scripts/same-after.tsv の 60 組（4 個の CPU で 106 秒。--dist のとき）。--make 300 は、サンプル 300 個と core/tests/data の複数の行の組 300 個を等間隔に選び、本当にページを読み込み直す（1 時間ほど）。
 // 開発サーバー（vite。window.__check がある）は別に立てておく。画面の無い所でも動く（画面なしの Chromium で流す）。
 //
 // 見る所は 3 段に分ける:
@@ -124,7 +124,7 @@ async function pageLook(limit = 25000) {
       last = now
     } else last = ''
     if (performance.now() - t0 > limit) return { ...read(), late: true, ms: limit }
-    await wait(50)
+    await wait(25)
   }
 }
 
@@ -142,6 +142,7 @@ async function pageAct([kind, k, value]) {
     field.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }))
   }
   switch (kind) {
+    case 'stop': check.stop(); break
     case 'clear':
       check.stop()
       if (check.blank) check.blank()
@@ -290,7 +291,12 @@ async function one(page, g, seed) {
     if (r === '題が無い') return [{ op: '開く', level: '時間', text: '題が無い' }]
     await act(page, 'open')
   } else await act(page, 'type', g.rows)
-  const first = await look(page)
+  let first = await look(page)
+  if (g.sample) {
+    // 図が届いてから始まる ▶（ε のつまみなど）も止める
+    await act(page, 'stop')
+    first = await look(page)
+  }
   if (first.late) return [{ op: '開く', level: '時間', text: '計算が終わらない' }]
   const maths = first.rows.map((r, k) => ({ ...r, k })).filter((r) => r.latex !== '')
   const n = maths.length
