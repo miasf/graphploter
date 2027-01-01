@@ -7,16 +7,19 @@
 //!
 //! ことがあった。段ごとに直すのでなく、ここで 1 回だけ、字句だけを見て外す。
 //!
-//! | 外すもの | 条件 |
+//! | 始めから外すもの（[`kept`]） | 条件 |
 //! |---|---|
 //! | スライダーの値 | その名前が、一覧か描く行に出てきて、**どれも束縛された所**（∀・∃・∫・Σ・lim の中、集合の中、`f(x)=` の引数） |
-//! | 1 文字のスライダーの値 | その名前が、どこにも出てこない（[`SIZES`] を除く）。読む段が、中で使う文字に同じ字を選んでも、値が入らない |
 //! | `名前=式` の行 | その名前が、ほかの行では束縛された所だけに出てくる |
-//! | `名前=式`・`名前(文字)=式` の行 | その名前が、ほかのどの行にも出てこず、式の中に決めていない文字も無い（[`IMPLIED`] の名前・面や曲線の行を除く） |
 //! | 空の行・括弧の閉じていない行 | いつも（その行の誤りは、その行を描くときに出る） |
+//!
+//! どの行にも名前の出てこない `名前=式`・`名前(文字)=式` の行は、始めからは外さない。行列 $A$ と成分 $a_{1j}$、三角形の角 $\angle A$、曲面 $X(u,v)$ と $K=0$、
+//! 群 $G$ と $\langle2\rangle$ のように、名前を書かずに使う機能がたくさんあるため。全部の行で読んで**答えが決まらなかったときだけ**、
+//! 右辺だけで決まる行（[`IMPLIED`] の名前を除く）を外して読み直し、真か偽に決まれば、それを答える（[`settled`]）
 //!
 //! 束縛された所は狭めに取る。迷う所は「自由に出てくる」と見て、何も外さない。条件の行・宣言・漸化式・言葉の行は、いつも残す
 
+use crate::equation::{Plot, Space};
 use crate::eval::Params;
 use crate::parser::{written_tokens, Rel, Tok};
 use std::cell::{Cell, RefCell};
@@ -26,8 +29,6 @@ use std::rc::Rc;
 /// 名前を書かずに使う機能のある名前の、頭の 1 文字（計量 $g$・確率 $P$・頂点と辺 $V,E$・微分 $d$・単位行列 $I$・群 $G$・体 $K$・枠 $W$・母数 $k,m$・
 /// 曲率を測る面と曲線 $X,S,c$ など）と、座標・媒介変数
 const IMPLIED: &str = "gPVEdeiIOCDJGKWSXHNFTnkmftruvwxz";
-/// 出てこなくても使うことのあるスライダー（大きさ $n$・時刻 $t$・母数 $k,m$・次元 $d$）
-const SIZES: &str = "ntkmd";
 /// 引数のある行（1 変数の数の関数）で、同じく残す名前
 const IMPLIED_FUNCTIONS: &str = "fxyzrPpEVFHT";
 /// `x(t)=…` を、括弧の無い `x` でも使う名前（位置）
@@ -64,6 +65,10 @@ thread_local! {
     static HIDDEN: RefCell<Option<(String, Vec<String>)>> = const { RefCell::new(None) };
     static OFF: Cell<bool> = const { Cell::new(false) };
     static LEVEL: Cell<usize> = const { Cell::new(0) };
+    /// 読んでいる行: 外すと変わるかもしれない行があるときだけ（[`settled`]）
+    static GIVEN: RefCell<Option<Given>> = const { RefCell::new(None) };
+    /// 読み直している間
+    static INSIDE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// 一覧を入れている間（中で、書き直した一覧をもう 1 度入れる段がある）
@@ -88,6 +93,15 @@ pub(crate) fn entered(fresh: impl FnOnce()) -> Level {
 #[doc(hidden)]
 pub fn set_whole(on: bool) {
     OFF.with(|o| o.set(on));
+}
+
+/// 読んでいる行: 一覧・使わない行を外した一覧・書いたままの文・書き直した後の文
+#[derive(Clone)]
+struct Given {
+    src: String,
+    fewer: String,
+    row: String,
+    read: String,
 }
 
 /// `open` で開く括弧の、閉じる所
@@ -144,6 +158,10 @@ fn scopes(t: &[&Tok]) -> Vec<(String, usize, usize)> {
         match x {
             Tok::Op(op) if t.get(k + 1) == Some(&&Tok::LParen) => {
                 let (Some(name), Some(shut)) = (var(t.get(k + 2)), closing(t, k + 1)) else { continue };
+                // ∫x dP・∫W dW の大文字は、積分の変数でなく、測度・確率過程の名前
+                if op == "int" && name.starts_with(|c: char| c.is_uppercase()) {
+                    continue;
+                }
                 let head = (name.clone(), k + 2, k + 3);
                 match (op.as_str(), t.get(k + 3)) {
                     ("forall" | "exists" | "unique", Some(Tok::RParen | Tok::Sym('∈'))) => out.extend([head, (name, shut, until(t, shut + 1, |_| false))]),
@@ -177,14 +195,19 @@ fn scopes(t: &[&Tok]) -> Vec<(String, usize, usize)> {
                     at += 1;
                 }
                 let whole = if first == k + 2 { t.get(at) == Some(&&Tok::RParen) && at + 1 == bar } else { at == bar || t.get(at) == Some(&&Tok::Sym('∈')) };
+                // 条件に出てこない成分 ⦃(a,y)∣0≤y≤1⦄ の a は、外の文字
+                let inside = |v: &str, a: usize, b: usize| t[a..b].iter().any(|x| matches!(x, Tok::Var(n) if n == v));
                 if whole {
-                    out.extend(names.into_iter().map(|n| (n, k, end)));
+                    out.extend(names.into_iter().filter(|n| inside(n, bar + 1, end)).map(|n| (n, k, end)));
                 }
                 // ⦃式∣k∈ℤ, …⦄
                 let mut from = bar + 1;
                 while from < end {
                     if let (Some(v), Some(Tok::Sym('∈'))) = (var(t.get(from)), t.get(from + 1)) {
-                        out.push((v, k, end));
+                        // 左の式に出てくる名前だけ（⦃T∣X∈T⦄ の X は、外の文字）
+                        if inside(&v, k + 1, bar) {
+                            out.push((v, k, end));
+                        }
                     }
                     from = until(t, from, |x| matches!(x, Tok::Comma | Tok::Sym('∧'))) + 1;
                 }
@@ -311,8 +334,13 @@ fn fact(line: &str, own: bool) -> Rc<Fact> {
     new
 }
 
-/// 一覧 `src` から関係の無い行を外した一覧と、外すスライダーの名前
+/// 一覧 `src` から、いつも関係の無い行を外した一覧と、外すスライダーの名前
 pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<String>, Vec<String>) {
+    chosen(src, rows, params, false)
+}
+
+/// [`kept`]。`unused`: どの行にも名前の出てこない行も外す
+fn chosen(src: &str, rows: &[String], params: &Params, unused: bool) -> (Option<String>, Vec<String>) {
     if OFF.with(Cell::get) || rows.is_empty() {
         return (None, Vec::new());
     }
@@ -339,16 +367,15 @@ pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<Strin
             }
             // A=(行列) と A=LU のように、2 行で決めている名前は残す
             let alone = || lines.iter().filter(|(.., o)| o.head.as_ref().is_some_and(|h| h.0 == *name)).all(|(.., o)| o.closed);
-            bound && !called || !bound && f.closed && !implied(name, *called) && alone()
+            bound && !called || unused && !bound && f.closed && !implied(name, *called) && alone()
         });
         let Some((k, _)) = drop else { break };
         keep[k] = false;
     }
     let left: Vec<&Rc<Fact>> = lines.iter().zip(&keep).filter(|((_, mine, _), k)| **k && !mine).map(|((.., f), _)| f).chain(&own).collect();
-    let apart = |n: &str| n.len() == 1 && !SIZES.contains(n);
     let hidden = params
         .keys()
-        .filter(|n| (apart(n) || left.iter().any(|f| f.bound.contains(*n))) && !left.iter().any(|f| f.free.contains(*n) || f.head.as_ref().is_some_and(|h| h.0 == **n) || soft(f, n, &lines, &own)))
+        .filter(|n| left.iter().any(|f| f.bound.contains(*n)) && !left.iter().any(|f| f.free.contains(*n) || f.head.as_ref().is_some_and(|h| h.0 == **n) || soft(f, n, &lines, &own)))
         .cloned()
         .collect();
     let src = keep.contains(&false).then(|| lines.iter().zip(&keep).filter(|(_, k)| **k).map(|((l, ..), _)| *l).collect::<Vec<_>>().join("\n"));
@@ -380,8 +407,15 @@ pub(crate) fn without(params: &Params, hidden: &[String]) -> Params {
     params.iter().filter(|(n, _)| !hidden.contains(n)).map(|(n, v)| (n.clone(), *v)).collect()
 }
 
-/// 一覧を入れた後に、外したスライダーの名前を覚える（[`crate::generic::install`]）。`row` は書き直した後の描く行
-pub(crate) fn remember(row: Option<&String>, hidden: Vec<String>) {
+/// 一覧を入れた後に、外したスライダーの名前を覚える（[`crate::generic::install`]）。`given` は書いたままの描く行、`row` は書き直した後の描く行
+pub(crate) fn remember(src: &str, given: Option<String>, row: Option<&String>, hidden: Vec<String>, params: &Params) {
+    if !INSIDE.with(Cell::get) {
+        let again = given.zip(row).and_then(|(g, r)| {
+            let fewer = chosen(src, std::slice::from_ref(&g), params, true).0?;
+            Some(Given { src: src.into(), fewer, row: g, read: r.clone() })
+        });
+        GIVEN.with(|g| *g.borrow_mut() = again);
+    }
     HIDDEN.with(|h| *h.borrow_mut() = row.filter(|_| !hidden.is_empty()).map(|r| (r.clone(), hidden)));
 }
 
@@ -393,6 +427,43 @@ pub fn seen<'a>(row: &str, params: &'a Params) -> std::borrow::Cow<'a, Params> {
     })
 }
 
+/// これから読む行の控え（読む間に、ほかの行の読み込みで消えるので、先に取っておく）
+pub(crate) struct Kept(Option<Given>);
+
+pub(crate) fn given(source: &str) -> Kept {
+    Kept(if INSIDE.with(Cell::get) { None } else { GIVEN.with(|g| g.borrow().clone().filter(|g| g.read == source)) })
+}
+
+/// 答えの決まらなかった行を、使わない行を外して読み直す。真か偽に決まらなければ、元の答えのまま
+pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
+    let Some(given) = kept.0 else { return read };
+    let kind = |plot: &Plot| crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
+    if read.as_ref().is_ok_and(|p| !kind(p).contains("決められません") && !kind(p).contains("だけでは決まりません")) {
+        return read;
+    }
+    INSIDE.with(|i| i.set(true));
+    let (found, ..) = crate::expand::recorded(|| {
+        let found = crate::expand::isolated(|| {
+            let mut own = [given.row.clone()];
+            let _defs = crate::generic::install(&given.fewer, &mut own, params).ok()?;
+            let plot = crate::equation::compile_with(&own[0], params, space).ok()?;
+            let k = kind(&plot);
+            let sure = ["成り立つ（真）", "成り立たない（偽）", "一般には成り立たない（偽）"].iter().any(|w| k.starts_with(w));
+            sure.then(|| (k, crate::expand::notes(), plot))
+        });
+        // 段ごとの「今の行」の記録を、この行のものに戻す
+        let mut own = [given.row.clone()];
+        crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
+        found
+    });
+    INSIDE.with(|i| i.set(false));
+    let Some((k, notes, plot)) = found else { return read };
+    crate::expand::clear_notes();
+    crate::expand::set_kind(k);
+    notes.iter().for_each(|n| crate::expand::add_note(n));
+    Ok(plot)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,7 +471,7 @@ mod tests {
     fn left(src: &[&str], row: &str, sliders: &[&str]) -> (Vec<String>, Vec<String>) {
         let params: Params = sliders.iter().map(|n| (n.to_string(), 2.0.into())).collect();
         let text = src.join("\n");
-        let (kept, hidden) = kept(&text, &[row.to_string()], &params);
+        let (kept, hidden) = chosen(&text, &[row.to_string()], &params, true);
         (kept.unwrap_or(text).lines().map(String::from).collect(), hidden)
     }
 
@@ -427,8 +498,12 @@ mod tests {
         assert!(hidden(&["x(t)=cos t"], "x(0)=1", "t"));
         // 描く行の頭
         assert!(!hidden(&[], "f(a)=3", "a"));
-        // 出てこない名前。大きさを決める n などは、そのまま
-        assert!(hidden(&[], "y=x", "b") && !hidden(&[], "y=x", "n") && !hidden(&[], "y=x", "a1"));
+        // 出てこない名前は、そのまま（大きさを決める n など）
+        assert!(!hidden(&[], "y=x", "n"));
+        // 条件の無い成分・左に出てこない名前・測度の名前
+        assert!(!hidden(&[], "⦃(a,y)∣0<=y<=1⦄", "a") && hidden(&[], "⦃(a,y)∣0<=y<=a⦄", "a"));
+        assert!(!hidden(&[], "⦃s∣s>0∧a∈B⦄", "a"));
+        assert!(!hidden(&[], "@int(W,0,1)(2W)", "W"));
     }
 
     #[test]
@@ -439,6 +514,13 @@ mod tests {
         assert_eq!(of("point=(a,1)"), ["(a,1)"]);
         assert_eq!(of("@A seed=7"), ["A", "7"]);
         assert_eq!(of("(k,2)"), ["(k,2)"]);
+    }
+
+    #[test]
+    fn unused_rows_stay_at_first() {
+        let first = |src: &str| kept(src, &["A∩B=B∩A".into()], &Params::new()).0;
+        assert_eq!(first("q=3\nQ= ⟦1,2;3,4⟧"), None);
+        assert_eq!(first("q=3\n\ny=((").as_deref(), Some("q=3"));
     }
 
     #[test]

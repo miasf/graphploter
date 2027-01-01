@@ -690,7 +690,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     let given = rows.first().cloned();
-    // 関係の無い行と、束縛された文字と同じ名前のスライダーは、どの段にも見せない（unrelated_rows.rs）
+    // 束縛された文字と同じ名前のスライダーと行・読めない行は、どの段にも見せない（unrelated_rows.rs）
     let (left, hidden) = crate::unrelated_rows::kept(src, rows, params);
     let src = left.as_deref().unwrap_or(src);
     let fewer = (!hidden.is_empty()).then(|| crate::unrelated_rows::without(params, &hidden));
@@ -701,8 +701,8 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     crate::views::any_letters::remember(src, rows);
     let out = install_rows(src, rows, params)?;
     crate::second_reading::remember(src, given.clone(), rows.first());
-    crate::consistent::remember(src, given, rows.first());
-    crate::unrelated_rows::remember(rows.first(), hidden);
+    crate::consistent::remember(src, given.clone(), rows.first());
+    crate::unrelated_rows::remember(src, given, rows.first(), hidden, params);
     Ok(out)
 }
 

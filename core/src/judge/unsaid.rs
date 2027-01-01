@@ -250,7 +250,7 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     }
     // 合同式の a′・b′ は、別の文字
     let mut own = [source.to_string()];
-    let primes = crate::textbook::omitted_all::unprimed(&mut own);
+    let primes = crate::textbook::omitted_all::unprimed(&mut own, params);
     if !primes.is_empty() {
         let mut out = full(&own[0], params)?;
         out.iter_mut().for_each(|f| f.note = format!("{}。{}", f.note, crate::textbook::omitted_all::primes_note(&primes)));
