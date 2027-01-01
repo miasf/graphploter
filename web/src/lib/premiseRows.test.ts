@@ -39,10 +39,10 @@ for (const [rows, want, values] of [
   [[R`a+b=1`, R`ab\le\frac14`], '0'],
   [[R`a>0`, R`b>0`, R`ab=4`, R`a+b\ge4`], '0,1,2'],
   [[R`a+b=3`, R`ab=2`, R`a^2+b^2=5`], '0,1'],
-  // 点・集合の文字、値や宣言のある文字には渡さない
+  // 点・集合の文字、値のある文字には渡さない
   [[R`A+B=C`, R`(A+B)^2=C^2`], '0'],
-  [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], ''],
-  [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], ''],
+  [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], '0,1'],
+  [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], '0'],
   [[R`a>b`, R`a+1>b+1`], '', ['a']],
   [[R`x>y`, R`x+1>y+1`], ''],
   // 複素数の条件と、文字の決め方（complexPremises.ts）
@@ -78,7 +78,7 @@ for (const [rows, want, values] of [
   [[R`A\subset B`, R`C\cup D=D`], ''],
   [[R`A\text{ は閉集合}`, R`B\subset A`, R`\overline B\subset A`], '0,1'],
   [[R`A\text{ は開集合}`, R`B\text{ は開集合}`, R`A\cap B\text{ は開集合}`], '0,1'],
-  [[R`A\text{ は閉集合}`, R`A=\{1\}`, R`A\cup B=B`], ''],
+  [[R`A\text{ は閉集合}`, R`A=\{1\}`, R`A\cup B=B`], '0,1'],
   [[R`A\cap B=\emptyset`, R`\chi_{A\cup B}=\chi_A+\chi_B`], '0'],
   [[R`R\subset S`, R`R\circ T\subset S\circ T`], '0'],
   [[R`R=R^{-1}`, R`(R\circ R)^{-1}=R\circ R`], '0'],
