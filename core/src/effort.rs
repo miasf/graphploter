@@ -16,7 +16,7 @@
 use std::cell::{Cell, RefCell};
 
 /// 1 回の読みの仕事の量（1 がおよそ 1 万分の 1 ミリ秒。答えの表の 2 万 9 千行とサンプルの行で、いちばん重い行の 2 倍ほど）
-pub const MOST: u64 = 120_000_000;
+pub const MOST: u64 = 100_000_000;
 
 /// 断る行に出す文
 pub const TOO_BIG: &str = "計算が大きすぎます。答えは決められません（数・べき・入れ子を小さくするか、途中の式に名前を付けて行を分けてください）";
@@ -101,6 +101,12 @@ pub(crate) fn within<T>(row: &[&dyn std::fmt::Debug], f: impl FnOnce() -> Result
         return out;
     }
     let key = key();
+    refuse(key);
+    Err(TOO_BIG.into())
+}
+
+/// 断ったものを覚え、覚えた答えの世代を進める
+fn refuse(key: u64) {
     REFUSED.with(|r| {
         let mut r = r.borrow_mut();
         if r.len() >= KEPT {
@@ -109,7 +115,37 @@ pub(crate) fn within<T>(row: &[&dyn std::fmt::Debug], f: impl FnOnce() -> Result
         r.push(key);
     });
     AGE.with(|a| a.set(a.get() + 1));
-    Err(TOO_BIG.into())
+}
+
+/// 無くてもよい段（反例探し・図に添える説明）を、量 `most` までで試す。超えたら None で、行の残りの段はそのまま続く。
+/// `row` は段の名前と、答えを決める文・値。超えたものは覚えておいて、次からは試さない（断るたびに [`age`] が進むと、続きから進む仕事がいつも始めに戻る）
+pub(crate) fn portion<T>(row: &[&dyn std::fmt::Debug], most: u64, f: impl FnOnce() -> Option<T>) -> Option<T> {
+    struct Back(u64);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            LIMIT.with(|l| l.set(self.0));
+        }
+    }
+    let Some(spent) = SPENT.with(Cell::get) else { return f() };
+    let whole = LIMIT.with(Cell::get);
+    if spent.saturating_add(most) >= whole {
+        return f();
+    }
+    let key = crate::timing::fingerprint(&[&row, &most]);
+    if REFUSED.with(|r| r.borrow().contains(&key)) {
+        return None;
+    }
+    LIMIT.with(|l| l.set(spent + most));
+    let back = Back(whole);
+    let out = f();
+    let late = over();
+    drop(back);
+    if late {
+        // 途中で切れた「決まらなかった」を、残りの段が使わない
+        refuse(key);
+        return None;
+    }
+    out
 }
 
 /// 終わった読みの仕事の量の合計。前後の差を見る（調べるため・テスト用）

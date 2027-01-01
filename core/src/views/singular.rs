@@ -127,6 +127,9 @@ pub(crate) fn remember(given: &[String], rows: &[String]) {
     MEMORY.with(|m| m.borrow_mut().rows = rows.iter().zip(given).map(|(r, g)| (r.trim().to_string(), g.trim().to_string())).collect());
 }
 
+/// 特異点の説明に使う仕事の量（[`crate::effort`]）。$(x^2+y^2-1)^{128}=0$ は、展開すると 8 千項になる
+const STUDY_WORK: u64 = 30_000_000;
+
 /// 4 次元が要る誤りになる、宣言した複素数の曲線と球面の行を、立体射影の絡み目に
 pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Space) -> Option<crate::equation::Plot> {
     let given = MEMORY.with(|m| m.borrow().rows.iter().find(|(r, _)| r == source.trim()).map(|r| r.1.clone()))?;
@@ -134,7 +137,7 @@ pub(crate) fn alone(source: &str, params: &Params, space: &crate::equation::Spac
     let settings = super::settings();
     let row = Row { source, params, space, view, flat, coarse, draw: true, settings: &settings };
     around::forget();
-    let found = crate::expand::isolated(|| study(&row, &given));
+    let found = crate::effort::portion(&[&"特異点", &source, &given, params], STUDY_WORK, || crate::expand::isolated(|| study(&row, &given)));
     let s = match crate::expand::isolated(|| around::alone(&row)) {
         Some(s) => s,
         None => match found? {
@@ -168,7 +171,7 @@ pub(super) fn attach(row: &Row, feature: &'static str, shaped: Shaped) -> (&'sta
         return (feature, shaped);
     }
     around::forget();
-    let found = crate::expand::isolated(|| study(row, &given));
+    let found = crate::effort::portion(&[&"特異点", &row.source, &given, row.params], STUDY_WORK, || crate::expand::isolated(|| study(row, &given)));
     if plain {
         return match found {
             Some(Found::Own(_) | Found::Fewer(..)) => merged(&given, found, feature, shaped),

@@ -417,6 +417,9 @@ fn alike(test: &Formula, given: &[(String, Expr)], params: &Params) -> bool {
     never(test, &same)
 }
 
+/// 例・反例を探す仕事の量（[`crate::effort`]）
+const SEARCH_WORK: u64 = 12_000_000;
+
 /// 頭の量化に点を入れて、例（∃）・反例（∀）を探す
 fn search(f: &Formula, params: &Params) -> Option<Seen> {
     let h = heads(f)?;
@@ -636,7 +639,8 @@ fn decided(f: &Formula, params: &Params) -> Option<Found> {
     if let Some(h) = &head {
         // 決まっていても、例（真の ∃）・反例（偽の ∀）は言う
         if ready.is_none_or(|t| t == h.exists) {
-            match search(f, params) {
+            // 点を入れて比べるだけの探しは、示す段より先に力を使い切らない
+            match crate::effort::portion(&[&"例を探す", f, params], SEARCH_WORK, || search(f, params)) {
                 Some(Seen::At(found)) => return Some(found),
                 Some(Seen::Never) => return Some(Found::known(!h.exists, Vec::new())),
                 _ => {}
