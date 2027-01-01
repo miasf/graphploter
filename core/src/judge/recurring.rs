@@ -119,8 +119,8 @@ impl<'a> System<'a> {
             None if self.defs.coordinate_start(name, k).is_some() => self.defs.coordinate_start(name, k).and_then(|e| self.value(&e.clone(), "", 0)),
             None => {
                 let r = self.rules.get(name)?;
-                // 前の項だけを使う漸化式なら、番号は小さくなる
-                (k > -1000).then(|| self.value(&r.body, &r.var, k - r.left)).flatten()
+                // 前の項だけを使う漸化式なら、番号は小さくなる。初項が無ければここで止める（深くさかのぼると、スタックが足りなくなる）
+                (k > -100).then(|| self.value(&r.body, &r.var, k - r.left)).flatten()
             }
         };
         self.terms.borrow_mut().insert(key, v.clone());
