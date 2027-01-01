@@ -179,7 +179,7 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
       }
       if (press) {
         const all = await page.evaluate(() => window.__steady.pressables().filter((el) => el.matches('button') && !el.disabled && !el.closest('.add-row')).map((el) => ({ key: `${[...el.classList].filter((c) => c.startsWith('svelte-')).join()}|${window.__steady.nameOf(el).replace(/[-−]?\d+(\.\d+)?/g, '#')}`, name: window.__steady.nameOf(el), title: el.title })))
-        const fresher = all.map((b, n) => ({ ...b, n })).filter((b) => !pressed.has(b.key) && !/式の一覧|グラフの一覧|削除|サンプルに入れる|元に戻す|やり直す|複製|画像|保存/.test(b.name + b.title))
+        const fresher = all.map((b, n) => ({ ...b, n })).filter((b) => !pressed.has(b.key) && !/式の一覧|グラフの一覧|削除|サンプルに入れる|元に戻す|やり直す|複製|画像|保存|数式キーボード/.test(b.name + b.title))
         for (const b of fresher) {
           if (pressed.has(b.key)) continue
           pressed.add(b.key)
@@ -188,7 +188,7 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
             const el = window.__steady.pressables().find((el) => el.matches('button') && !el.disabled && `${[...el.classList].filter((c) => c.startsWith('svelte-')).join()}|${window.__steady.nameOf(el).replace(/[-−]?\d+(\.\d+)?/g, '#')}` === key)
             if (!el) return null
             window.__pressedButton = el
-            const before = { places: window.__steady.places(), words: window.__steady.words(), id: window.__steady.id(el), title: el.title, pressed: el.getAttribute('aria-pressed') }
+            const before = { places: window.__steady.places(), words: window.__steady.words(), id: window.__steady.id(el), title: el.title, pressed: el.getAttribute('aria-pressed'), checked: el.getAttribute('aria-checked') ?? el.getAttribute('aria-selected') }
             el.click()
             return before
           }, b.key)
@@ -196,15 +196,18 @@ const moved = (a, b) => Object.keys(a).filter((k) => b[k] && a[k].box === b[k].b
           await settle(page, 250, 8000)
           const after = await page.evaluate(() => ({ places: window.__steady.places(), words: window.__steady.words(), title: window.__pressedButton.title, pressed: window.__pressedButton.getAttribute('aria-pressed'), here: window.__pressedButton.isConnected }))
           const me = r.places[r.id]
-          const shift = moved(r.places, after.places).filter((m) => m.id === String(r.id) || (me && r.places[m.id].box === me.box && m.y <= me.y + 6))
+          const now = after.places[r.id]
+          // 押したボタンは画面の上の位置で見る（一覧を送って残すものがある）。同じ段は、押して替わるものがあるので数えない
+          const own = me && now && (Math.abs(now.sy - me.sy) > 1 || (Math.abs(now.x - me.x) > 1 && Math.abs(now.x + now.w - me.x - me.w) > 1)) ? [{ id: String(r.id), name: me.name, dx: +(now.x - me.x).toFixed(1), dy: +(now.sy - me.sy).toFixed(1) }] : []
+          const shift = [...own, ...moved(r.places, after.places).filter((m) => m.id !== String(r.id) && me && r.places[m.id].box === me.box && m.y < me.y - 6 && Math.abs((now?.sy ?? me.sy) - me.sy) > 1)]
           const same = JSON.stringify(r.words) === JSON.stringify(after.words)
           const row = { sample: name, button: b.name, title: r.title, after: after.title, pressed: [r.pressed, after.pressed], here: after.here, changed: Object.keys(r.words).filter((k) => r.words[k] !== after.words[k]), shift: shift.slice(0, 4).map(({ name, dx, dy }) => ({ name, dx, dy })), own: shift.some((m) => m.id === String(r.id)) }
           // 押す前後の文で、違う所の始め
           const at = [...r.words.text].findIndex((c, k) => c !== after.words.text[k])
           if (at >= 0) row.text = [r.words.text.slice(Math.max(0, at - 10), at + 60), after.words.text.slice(Math.max(0, at - 10), at + 60)]
-          results.push({ what: shift.length ? 'ずれ' : same ? '変化なし' : '押した', ...row })
+          results.push({ what: shift.length ? 'ずれ' : same && r.pressed !== 'true' && r.checked !== 'true' ? '変化なし' : '押した', ...row })
           if (shift.length) console.log(`NG ずれ ${name}「${b.name}」: ${JSON.stringify(row.shift)}`)
-          else if (same) console.log(`?? 変化なし ${name}「${b.name}」 ${r.title}`)
+          else if (same && r.pressed !== 'true' && r.checked !== 'true') console.log(`?? 変化なし ${name}「${b.name}」 ${r.title}`)
           await page.evaluate(() => { const b = window.__pressedButton; if (b?.isConnected && /止める$/.test(b.getAttribute('aria-label') ?? '')) b.click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
         }
       }

@@ -108,7 +108,7 @@
   import { BANDS_DEFAULT } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { chainGhosts, conditionGhosts, edgeValueGhosts, exteriorGhosts, spaceGhosts, kindGhosts, kindText, groupGhosts, truthGhosts } from './kindReserve'
-  import { steadyHeight } from './steadyHeight'
+  import { keepUnderFinger, steadyHeight } from './steadyHeight'
   import { exactGhosts, keepTallest, nextExactReserve, nextValueReserve, type ExactReserve, type ShownText, type ValueReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
@@ -1104,15 +1104,17 @@
   }
 
   /** 成分を1つ足す（次の座標の成分。値は 0）。次元が足りなければ増やす */
-  function addPart() {
+  function addPart(e: MouseEvent & { currentTarget: HTMLElement }) {
     if (!parts || parts.length >= MAX_DIMS) return
+    void keepUnderFinger(e.currentTarget, tick)
     if (parts.length + 1 > dims) onSetDims(parts.length + 1)
     onInput(joinTuple([...parts, '0']))
   }
 
   /** 最後の成分を消す（次元はそのまま） */
-  function removePart() {
+  function removePart(e: MouseEvent & { currentTarget: HTMLElement }) {
     if (!parts || parts.length <= 2) return
+    void keepUnderFinger(e.currentTarget, tick)
     onInput(joinTuple(parts.slice(0, -1)))
   }
 
@@ -1890,7 +1892,7 @@
   <p class="shown-row">
     <output class="shown" aria-live="polite">
       {#if shown.relation}<span class="rel">{shown.relation}</span>{/if}
-      <button type="button" class="shown-text" title={valueCopied ? 'コピーしました' : '押すと桁の数が変わります（長押しでコピー）'}
+      <button type="button" class="shown-text" title={valueCopied ? 'コピーしました' : `押すと、値の桁を ${valueDigits ? '10 → 17 → 50' : '10 → 17'} 桁の順に切り替えます（整数のような短い値は同じ表示のまま。長押しでコピー）`}
         onpointerdown={() => valuePressStart(shown.text)} onpointerup={valuePressEnd} onpointerleave={valuePressEnd} onpointercancel={valuePressEnd}
         onclick={valueToggle}>{valueCopied ? 'コピーしました' : shown.text}</button>
     </output>

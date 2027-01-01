@@ -57,6 +57,19 @@ function watchGrip(): void {
 }
 let watching = false
 
+/**
+ * 押すと自分より上の段が増減するボタン（成分を追加・消す）: 段が変わった後に、ボタンが動いた分だけ一覧を送って、指の下に残す。
+ * 一覧の終わりで送れないときは、動いたまま。done は画面が書き換わった後（Svelte の tick）
+ */
+export async function keepUnderFinger(button: Element, done: () => Promise<void>): Promise<void> {
+  const list = scrollerOf(button)
+  const top = button.getBoundingClientRect().top
+  await done()
+  if (!list || !button.isConnected) return
+  const shift = button.getBoundingClientRect().top - top
+  if (Math.abs(shift) > 0.5) list.scrollTop += shift
+}
+
 /** つかんでいるスライダーが動いた分だけ、一覧を送って戻す（描く前なので、動いて見えない） */
 function keepGrip(): void {
   if (!grip) return
