@@ -3994,13 +3994,20 @@
    * 変わったのに前の答えが残ることのないように、計算が落ち着くたびに今の並びと比べ、違う行を計算し直す
    */
   const sheetCheck = new SheetCheck()
+  /** 行の計算に渡すもののうち、並びで変わるもの: ほかの行の文と、この行か渡す行に出る文字のスライダーの名前（d_1 と d_6。値は見ない） */
+  function sheetContext(it: PlotItem): string {
+    const rows = currentDefinitions(it)
+    const text = `${rows}\n${engineTextOf(it.latex, it.view) ?? ''}`
+    const names = Object.keys(currentParams(it)).filter((n) => text.includes(n.replace(/\d+$/, '')))
+    return `${rows}\n${names.sort().join()}`
+  }
   let sheetTimer: ReturnType<typeof setTimeout> | undefined
   function checkSheet() {
     sheetTimer = undefined
     // 動かしている間・計算の残っている間は待つ（計算が終わるたびに、もう一度来る）
     if (!loaded || pendingPlot.size + running.size + again.size + fineNext.size > 0 || shapeChanging()) return
     const rows = items.filter((it) => !isAux(it) && !it.stale && it.note === undefined)
-    const late = new Set(sheetCheck.changed(rows.map((it) => ({ id: it.id, latex: it.latex, context: () => currentDefinitions(it) }))))
+    const late = new Set(sheetCheck.changed(rows.map((it) => ({ id: it.id, latex: it.latex, context: () => sheetContext(it) }))))
     for (const it of rows) if (late.has(it.id)) schedule(it, 0)
   }
   const checkSheetSoon = () => (sheetTimer ??= setTimeout(checkSheet, 0))
@@ -5737,7 +5744,7 @@
 
   async function replotNow(item: PlotItem, full = false) {
     if (!viewer) return
-    if (!isAux(item) && !shapeChanging()) sheetCheck.note(item.id, currentDefinitions(item))
+    if (!isAux(item) && !shapeChanging()) sheetCheck.note(item.id, sheetContext(item))
     // 出す場所（文書 18 の PP1）: 頭で 1 回決め、頼みと結果の両方で同じ Viewer を使う（途中で出す場所が変わったら、返事を元の Viewer に渡さない）
     const where = movePlace(item)
     if (where === 'off') return offPane(item)
@@ -11974,7 +11981,7 @@
       },
       /** 何も書いていない初めのグラフに戻す（見方・座標系・設定も） */
       blank() {
-        if (blankState) this.open(JSON.parse(JSON.stringify(blankState)))
+        if (blankState) (this as unknown as { open(s: SavedState): void }).open(JSON.parse(JSON.stringify(blankState)))
       },
       settleUndo: () => flushUndo(),
       /** 行ごとの答え（計算の結果として画面に出すもの） */

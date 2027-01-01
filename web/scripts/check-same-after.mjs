@@ -61,7 +61,7 @@ async function make(n) {
   // 途中で止めても両方が見られるように、交互に
   return sheets.flatMap((g, k) => [g, ...samples.slice(k, k + 1)])
 }
-/** 表の 1 行: サンプル<TAB>題 か 行<TAB>LaTeX ;; LaTeX … */
+/** 表の 1 行: サンプル<TAB>題 か 印<TAB>LaTeX ;; LaTeX …。印の終わりが「真」「偽」なら、終わりの行の初めの答えも見る */
 const read = (path) =>
   readFileSync(path, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => {
     const [kind, text] = l.split('\t')
@@ -245,6 +245,20 @@ function compare(want, got) {
   return out
 }
 
+/** いちばん古い版の保存データの形: あとから増えた項目（persist.ts の「古い保存データには無い」）を全部落とし、座標の範囲は数で持つ */
+const oldest = (s) => ({
+  version: 1,
+  items: s.items.map(({ latex, color, visible, opacity, grid, lineWidth, ranges, vertical, slider }) => ({
+    latex, color, visible, opacity, grid, lineWidth, ranges, vertical, slider: { min: slider.min, max: slider.max, complex: slider.complex, stack: slider.stack },
+  })),
+  domain: s.domain,
+  resolution: s.resolution,
+  implicitResolution: s.implicitResolution,
+  perspective: s.perspective,
+  dark: s.dark,
+  space: { dims: s.space.dims, axes: s.space.axes, slice: s.space.slice, rotation: s.space.rotation, center: s.space.center, perspective: 0, ranges: s.space.slice.map((_, k) => (k > 2 ? [-1, 1] : null)) },
+})
+
 // ---- 1 組 ----
 
 async function ready(page) {
@@ -278,6 +292,9 @@ async function one(page, g, seed) {
   const maths = first.rows.map((r, k) => ({ ...r, k })).filter((r) => r.latex !== '')
   const n = maths.length
   if (n === 0) return [{ op: '開く', level: '時間', text: '行が無い' }]
+  const truth = /(真|偽)$/.exec(g.at ?? '')?.[1]
+  const said = answer(maths[n - 1]).verdict
+  if (truth && !said.includes(truth)) found.push({ op: '初めの答え', level: '値', text: `${truth} のはず: ${said || maths[n - 1].error || maths[n - 1].kind}` })
   const pick = maths[seed % n].k
   const back = async (op) => note(op, compare(first, await look(page)))
 
@@ -379,6 +396,13 @@ async function one(page, g, seed) {
       await ready(page)
       note('共有リンクで開く', compare(first, await look(page)))
     }
+  }
+  if (want('古い形')) {
+    // 読み方は版で増えるので答えは比べない。行が消えない・式とスライダーの値が同じ・開けないことがない、だけを見る
+    await page.evaluate((s) => window.__check.open(s), oldest(first.state))
+    const old = await look(page)
+    const kept = (r) => [r.latex, r.param]
+    note('前の版の形で開く', gap(first.rows.filter((r) => r.latex).map(kept), old.rows.filter((r) => r.latex).map(kept)).map((d) => ['図', `行 ${d}`]))
   }
   return found
 }
