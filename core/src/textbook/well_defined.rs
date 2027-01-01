@@ -731,6 +731,14 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !(line.contains('⇒') || well) || crate::parser::relation_head(line).is_some() {
         return Ok(None);
     }
+    // 一覧の行 c=2 で値を決めた文字は、その数に
+    let given: Vec<(String, String)> = sheet.lines.iter().filter_map(|l| {
+        let (n, v) = l.split_once('=')?;
+        let v = v.trim();
+        (v.parse::<f64>().is_ok()).then_some((letter(n)?, format!("({v})")))
+    }).collect();
+    let filled = if given.is_empty() { None } else { renamed(line, &given) };
+    let line = filled.as_deref().unwrap_or(line);
     let heads = || sheet.lines.iter().filter(|l| l.contains('⇔')).filter_map(|l| crate::parser::relation_head(&l.replacen(":⇔", "⇔", 1)));
     if let Some((sign, l, r, cond)) = heads().find(|h| h.1.len() == 2 && "∼≋≃≅".contains(h.0.as_str()) && line.contains(h.0.as_str())) {
         let clear = |t: &str| crate::generic::Scan::new(t).is_some_and(|s| s.names().iter().all(|n| !sheet.params.contains_key(n) && !crate::expand::is_defined(n)));

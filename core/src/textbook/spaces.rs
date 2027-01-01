@@ -865,6 +865,10 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !has(line) && !above.iter().any(|l| has(l)) {
         return Ok(None);
     }
+    // 球面 Sⁿ を、集合 S の直積と読まない
+    if known(line, sheet, &mut Vec::new())?.is_some() {
+        return Ok(None);
+    }
     let mut page = Page::default();
     for (f, x, y) in sheet.lines.iter().filter_map(|l| declared(l)) {
         if page.map.is_some() {

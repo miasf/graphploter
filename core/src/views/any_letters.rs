@@ -93,6 +93,11 @@ pub(crate) fn worded(line: &str, sheet: &crate::textbook::Sheet, notes: &mut Vec
             }
         }
     }
+    // 連結・コンパクトなどの条件は、ここでは使えない（textbook/spaces.rs が読む）。見ないで偽と言わない
+    let unused = |l: &&str| ["コンパクト", "連結", "ハウスドルフ"].iter().any(|w| l.contains(w)) && !l.contains(['⇒', '⇔']);
+    if found.as_ref().is_some_and(|f| f.truth == Some(false)) && above.iter().any(unused) {
+        return Ok(None);
+    }
     Ok(found.map(|found| {
         let kind = match found.truth {
             Some(true) => format!("成り立つ（真）。{}成り立ちます", found.every),
