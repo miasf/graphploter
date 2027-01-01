@@ -23,6 +23,10 @@ fn sides(src: &str) -> Vec<(&'static str, String)> {
         let mut found = src.lines().filter_map(|l| {
             let (left, right) = l.split_once('=')?;
             let names = (left.trim() == name && !right.contains(['=', '<', '>', '≤', '≥', '≠', '∣', '∈'])).then(|| crate::generic::Scan::new(right))??.names();
+            // 円柱座標の z=z
+            if name == "z" && right.trim() == "z" {
+                return Some("z".to_string());
+            }
             (!names.is_empty() && !names.iter().any(|n| COORDINATES.contains(&n.as_str()))).then(|| right.trim().to_string())
         });
         // 同じ座標の行が 2 本あれば、どちらか決められない
@@ -55,7 +59,8 @@ fn jacobian(line: &str, sides: &[(&'static str, String)], params: &Params) -> Op
         let Some((top, vars)) = parts.split_first() else { continue };
         let Some(items) = top.trim().strip_prefix('(').and_then(|t| t.strip_suffix(')')).map(|t| split(t, |c| c == ',')) else { continue };
         let opened: Vec<Option<String>> = items.iter().map(|t| right(t, vars)).collect();
-        if vars.iter().any(|v| COORDINATES.contains(&v.trim())) || opened.iter().any(Option::is_none) {
+        let same = sides.iter().any(|s| s.0 == "z" && s.1 == "z");
+        if vars.iter().any(|v| COORDINATES.contains(&v.trim()) && !(same && v.trim() == "z")) || opened.iter().any(Option::is_none) {
             continue;
         }
         let new = format!("(({}),{})", opened.into_iter().flatten().collect::<Vec<_>>().join(","), vars.join(","));
