@@ -306,6 +306,9 @@ export async function requestSliceVolume(req: PlotRequest, n: number, stale: () 
   return { requestId, ok: true, n, channels: out.channels, z0: 0, z1: n, data: out.data, ms: performance.now() - t0 }
 }
 
+/** 返事を待っている依頼の数（画面の台本用） */
+export const plotsWaiting = () => pending.size
+
 /** 計算担当が全部空く（返事を待っている依頼が無くなる）まで待つ（ためた格子の次の段は、空いているときだけ頼む。SL5 の 1） */
 export function whenIdle(): Promise<void> {
   return new Promise((resolve) => {

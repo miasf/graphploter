@@ -5,7 +5,7 @@
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
-  import { requestExact } from './lib/exactClient'
+  import { exactBusy, requestExact } from './lib/exactClient'
   import { CONSTANT_KIND, isValueText, shownKind } from './lib/valueRow'
   import { complexEvalSource } from './lib/complexEval'
   import { barredMeans } from './lib/barredMeans'
@@ -21,7 +21,7 @@
   import { convergePick, planeValues, complexRowAsk, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, lastUsedParams, linearKeysNow, missingOf, newtonPick, pickOnto, quotientMove, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm, knotCutRows, regionScene, ndFiberValues, ndOrigins } from './lib/evalExpr'
   import { cutAcrossRows, knotKey, type KnotRow } from './lib/knotLinks'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
-  import { evalValueOff } from './lib/valueClient'
+  import { evalValueOff, valuesBusy } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
   import { engineRows, keepsExact, sumRows, type SumRow } from './lib/views/riemannRows'
@@ -104,7 +104,7 @@
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
   import { readersThrough } from './lib/readsThrough'
   import { computedDefinition } from './lib/exactRows'
-  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, plotsWaiting, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { tapPatch } from './lib/views/tapFlip'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -598,6 +598,7 @@
    */
   function scheduleExact(item: PlotItem, source: string, isDefinition: boolean) {
     clearTimeout(exactTimers.get(item.id))
+    exactTimers.delete(item.id)
     // 複素数の図の行（complexRow.ts）は、f(x + iy) の式の形を出さない（値は押した点で出す）
     if (!exactValues || isDefinition || (item.complexZ && item.complexRow) || multiShown(item)) {
       item.exact = undefined
@@ -619,6 +620,7 @@
     exactTimers.set(
       item.id,
       setTimeout(async () => {
+        exactTimers.delete(item.id)
         item.exactKey = key
         const slow = setTimeout(() => {
           // 座標の関係の図の行（x² + y² + z² = 1 など）は、厳密値が無いことが多い。出してから消すと、下の行が動く
@@ -660,7 +662,10 @@
     partners[item.id] = old && old.latex === p.latex ? { ...old, name: p.name, stale: true } : { name: p.name, latex: p.latex, stale: true }
     partnerJobs.set(
       item.id,
-      setTimeout(() => runPartner(item), 400),
+      setTimeout(() => {
+        partnerJobs.delete(item.id)
+        runPartner(item)
+      }, 400),
     )
   }
 
@@ -11888,6 +11893,18 @@
   if (import.meta.env.DEV)
     (window as unknown as { __check: unknown }).__check = {
       busy: () => running.size > 0 || again.size > 0 || fineNext.size > 0 || animating || performance.now() - lastPlotActivity < 350,
+      /** 待っている計算が 1 つも無い（scripts/check-same-after.mjs） */
+      idle: () => pendingPlot.size + running.size + again.size + fineNext.size + exactTimers.size + partnerJobs.size + plotsWaiting() === 0 && !exactBusy() && !valuesBusy() && !animating,
+      loaded: () => loaded && undoLog !== null,
+      stop: () => stopAllPlaying(),
+      state: () => snapshot(),
+      settleUndo: () => flushUndo(),
+      /** 行ごとの答え（計算の結果として画面に出すもの） */
+      rows: () => listed().map((it) => $state.snapshot({
+        id: it.id, latex: it.latex, visible: it.visible, error: it.error, info: it.info, kind: it.kind, paramNote: it.paramNote,
+        notes: it.scene?.notes, value: it.value, exact: it.exact && { kind: it.exact.kind, latex: 'latex' in it.exact ? it.exact.latex : undefined },
+        limit: it.limit, param: it.param && [it.param.name, it.param.re, it.param.im], stale: it.stale, defs: currentDefinitions(it),
+      })),
       clear() {
         for (const it of [...items]) removeItem(it)
         folders = []

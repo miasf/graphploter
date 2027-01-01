@@ -140,6 +140,9 @@ function pump() {
   ensureWorker().postMessage({ id, job: p.job, budget: BUDGET })
 }
 
+/** 計算中・待っている依頼があるか（画面の台本用） */
+export const exactBusy = () => running !== null || queue.length > 0
+
 /** 行の厳密値を頼む。同じ行の新しい依頼で置き換えられたら null */
 export function requestExact(itemId: number, job: ExactJob): Promise<ExactState | null> {
   const key = JSON.stringify([job.source, job.defs, job.names, job.values, job.written])
