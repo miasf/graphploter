@@ -481,11 +481,17 @@ fn read(own: &str, lines: &[String], params: &Params) -> Option<(String, Vec<Str
     Some((kind, notes))
 }
 
-/// 一般逆行列の文の行を、答えに替える
-pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) {
+/// 一般逆行列の文の行を、答えに替える。いつも成り立つ公式の行 $AA^+A=A$ は条件にならないので、一覧から外した文を返す
+pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<String> {
     if crate::implicit_maps::fragment() || !rows.iter().any(|r| r.contains(MARK)) && !src.contains(MARK) {
-        return;
+        return None;
     }
+    // A⁺=(AᵀA)⁻¹Aᵀ は、A⁺ を決める行（列が一次独立なときの式）
+    let decides = |l: &str| l.split_once('=').is_some_and(|(x, _)| tight(x).strip_suffix(MARK).is_some_and(single));
+    let law = |l: &str| l.contains(MARK) && !decides(l) && !rows.iter().any(|r| r.trim() == l.trim()) && read(l.trim(), &[], params).is_some_and(|(kind, _)| kind.contains("（真）"));
+    let kept: Vec<&str> = src.lines().filter(|l| !law(l)).collect();
+    let changed = (kept.len() < src.lines().count()).then(|| kept.join("\n"));
+    let src = changed.as_deref().unwrap_or(src);
     let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     for row in rows.iter_mut() {
         let own = row.trim().to_string();
@@ -497,6 +503,7 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) {
             told_with(row, notes, Vec::new());
         }
     }
+    changed
 }
 
 #[cfg(test)]

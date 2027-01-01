@@ -33,6 +33,7 @@ for (const [rows, want] of [
   [[R`R(x,y):\Leftrightarrow3\mid x-y`, R`R(7,1)`, R`PR=5`], '0'],
   [[R`A(1,2),B(4,6)`, R`\vec a=\overrightarrow{AB}`, R`|\vec a|=5`], '0,1'],
   [[R`A=(1,2),\ B=(4,6)`, R`AB=5`], '0'],
+  [[R`A(1,2),B(4,6)`, R`\det(A-B)=\det A`], ''],
   // 平行の条件
   [[R`\vec a\parallel\vec b`, R`\exists k\ \vec b=k\vec a`], '0'],
   [[R`\vec a\parallel\vec b`, R`\exists k\ \vec d=k\vec c`], ''],

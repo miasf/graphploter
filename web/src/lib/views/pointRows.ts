@@ -40,6 +40,8 @@ export const isPointRow = (source: string | null) => source !== null && !source.
 export function pointRowsFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || isPointRow(own)) return []
+  // 行列の文の A は、点の A とは別
+  if (/@(?:det|tr|rank)|\^\((?:T|\+|-1)\)|\[[^\]]*,/.test(own.replace(/\s+/g, ''))) return []
   // {vec_a}={vec_AB} と決めた {vec_a} を使う行も
   const by = rows.flatMap((r) => {
     const m = r === null ? null : /^\s*(\{vec_[a-z]\}|[a-z])\s*=(.+)$/.exec(r)
