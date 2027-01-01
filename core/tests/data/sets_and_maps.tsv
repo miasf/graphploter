@@ -321,7 +321,7 @@
 680	位相・平面	\overline{\{(x,y,z)\mid x^2+y^2+z^2<1\}}=\{(x,y,z)\mid x^2+y^2+z^2\le1\}	真	
 681	位相・平面	\partial\{x^2+y^2<1\}=\{x^2+y^2\le1\}	偽	
 685	位相・距離	d(x,y)=|x^3-y^3|;;d(x,z)\le d(x,y)+d(y,z)	真	
-686	位相・距離	d(x,y)=|x-2y|;;d(x,y)=d(y,x)	偽	
+686	位相・距離	d(x,y)=|x-2y|;;d(x,y)=d(y,x)	偽?	関数の定義の図
 687	位相・距離	d(x,y)=2|x-y|;;d(x,z)\le d(x,y)+d(y,z)	真	
 688	位相・距離	\rho(x,y)=(x-y)^2;;\rho(x,z)\le\rho(x,y)+\rho(y,z)	偽	
 689	位相・距離	\rho(x,y)=(x-y)^2;;\rho(x,z)\le2(\rho(x,y)+\rho(y,z))	真	
@@ -347,7 +347,7 @@
 711	写像・定義	\varphi:S\to T;;\varphi\text{ は単射}\Leftrightarrow\forall a,b\in S\,(a=b\Rightarrow\varphi(a)=\varphi(b))	偽	右はいつも真
 712	写像・定義	f:X\to Y;;f\text{ は全単射}\Leftrightarrow\forall y\in Y\,\exists!x\in X\;f(x)=y	真	
 713	写像・定義	f:X\to Y;;\neg(f\text{ は全射})\Leftrightarrow\exists y\in Y\,\forall x\in X\;f(x)\ne y	真	
-714	写像・定義	f\circ g=g\circ f	偽	
+714	写像・定義	f\circ g=g\circ f	偽?	条件の行かもしれない
 715	写像・定義	(h\circ g\circ f)^{-1}=f^{-1}\circ g^{-1}\circ h^{-1}	真	
 716	写像・定義	(f^{-1})^{-1}=f	真	
 717	写像・定義	f:X\to Y;;g:Y\to Z;;f\text{ は単射};;g\text{ は単射};;g\circ f\text{ は単射}	真	
@@ -781,3 +781,6 @@
 1483	部分の文	f:X\to Y;;g:Y\to Z;;g\circ f\text{ は全単射}\Rightarrow\neg(g\circ f\text{ は全単射})	偽	
 1484	部分の文	f:X\to Y;;g:Y\to Z;;f\text{ は全射}\lor g\text{ は全射}\Rightarrow g\circ f\text{ は全射}	偽	
 1485	部分の文	R\text{ は対称的}\lor R\text{ は推移的}\Rightarrow R\text{ は推移的}	偽	
+1486	決めていない関係	\forall x\,xRx	偽?	R の定義を待つ行
+1487	写像	\forall x\,(g\circ f)^{-1}(x)=f^{-1}(g^{-1}(x))	真	前は e^{e^x} の逆関数の値の無い所で、偽と言っていた
+1488	写像	\forall x\,(g\circ f)^{-1}(x)=g^{-1}(f^{-1}(x))	偽	

@@ -3,7 +3,7 @@
 //! | 行 | 読み |
 //! |---|---|
 //! | $(\forall\varepsilon>0\ \lvert a-b\rvert<\varepsilon)\Rightarrow a=b$ | 括弧の中だけの ∀ があり、外に文字 $a,b$ が残る |
-//! | $d(x,z)\le d(x,y)+d(y,z)$（$d(x,y)=\lvert x-y\rvert$ の下。$d(x,y)=d(y,x)$ も） | 決めた 2 変数の関数 1 つに、座標の文字を入れ替えて入れた文。領域の式ではない |
+//! | $d(x,z)\le d(x,y)+d(y,z)$（$d(x,y)=\lvert x-y\rvert$ の下） | 決めた 2 変数の関数 1 つに、座標の文字を入れ替えて入れた文。領域の式ではない |
 //! | $f(x_1)=f(x_2)\Rightarrow x_1=x_2$（$f(x)=\dots$ の下） | 番号つきの文字を、決めた関数に入れた「ならば」の文 |
 //! | $(a,b)\sim(a,b)$（$(a,b)\sim(c,d)\Leftrightarrow\dots$ の下） | 決めた関係の、両側に同じ文字のある文 |
 //!
@@ -21,7 +21,7 @@ pub(crate) fn unprimed(rows: &mut [String]) -> Vec<(String, char)> {
         return made;
     }
     let all: String = rows.concat();
-    for r in rows.iter_mut().filter(|r| r.contains('\'') && (r.contains("mod(") || r.contains('∣') || r.contains("%%"))) {
+    for r in rows.iter_mut().filter(|r| r.contains('\'') && (r.contains("mod(") || r.contains("%%") || r.contains('∣') && !r.contains('⦃'))) {
         let c: Vec<char> = r.chars().collect();
         let mut out = String::new();
         let mut k = 0;
@@ -56,16 +56,17 @@ pub(crate) fn primes_note(made: &[(String, char)]) -> String {
     format!("{} と書いて調べました", made.iter().map(|(p, l)| format!("{} を {l}", p.replace('\'', "′"))).collect::<Vec<_>>().join("、"))
 }
 
-/// 2 変数の関数を決めた行 `d(x,y)=…` の、関数の名前
+/// 2 変数の関数を決めた行 `d(x,y)=…` の、関数の名前。右辺にも同じ名前のある $D(u,v)=-D(v,u)$ は、性質の行
 fn binary(line: &str) -> Option<String> {
-    let (head, _) = line.split_once('=')?;
+    let (head, right) = line.split_once('=')?;
     let (name, args) = head.trim().strip_suffix(')')?.split_once('(')?;
     let args: Vec<&str> = args.split(',').map(str::trim).collect();
-    let plain = |t: &str| t.chars().count() == 1 && t.chars().all(|c| c.is_ascii_lowercase());
-    (args.len() == 2 && args.iter().all(|a| plain(a)) && name.trim().chars().all(char::is_alphanumeric) && !name.trim().is_empty()).then(|| name.trim().to_string())
+    // ベクトルの u_1v_2 − u_2v_1・p 進の距離 |x−y|_p は、ほかの段
+    let plain = |t: &str| matches!(t, "x" | "y" | "z" | "a" | "b" | "c" | "s" | "t") && !right.contains(['_', '@']);
+    (args.len() == 2 && args.iter().all(|a| plain(a)) && name.trim().chars().all(char::is_alphanumeric) && !name.trim().is_empty() && !right.contains(&format!("{}(", name.trim()))).then(|| name.trim().to_string())
 }
 
-/// $d(x,z)\le d(x,y)+d(y,z)$・$d(x,y)=d(y,x)$ の、動かす文字
+/// 3 文字以上の $d(x,z)\le d(x,y)+d(y,z)$ の、動かす文字（$d(x,y)=d(y,x)$ は、恒等式の道が読む）
 fn metric(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
     let d = sheet.lines.iter().filter(|l| l.trim() != row).find_map(|l| binary(l).filter(|d| row.contains(d.as_str())))?;
     let s = Scan::new(row)?;
@@ -85,7 +86,7 @@ fn metric(row: &str, sheet: &Sheet) -> Option<Vec<String>> {
     let mut letters: Vec<String> = pairs.iter().flat_map(|(a, b)| [a.clone(), b.clone()]).collect();
     letters.sort();
     letters.dedup();
-    (rest && pairs.len() > 1 && letters.iter().all(|n| !sheet.params.contains_key(n))).then_some(letters)
+    (rest && pairs.len() > 1 && letters.len() > 2 && letters.iter().all(|n| !sheet.params.contains_key(n))).then_some(letters)
 }
 
 /// 決めていない、動かす文字（座標も。大文字・決めた名前があれば None）

@@ -847,6 +847,8 @@ pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
     };
     let maps: Vec<(String, usize, usize)> = r.maps.iter().map(|(n, a, b)| (crate::expand::pretty_name(n), place(*a, &r), place(*b, &r))).collect();
     let vars: Vec<usize> = r.vars.iter().map(|v| place(*v, &r)).collect();
+    // 決めていない R の ∀x xRx は、R の定義を待つ行
+    let open = !r.rels.is_empty() && !row.contains(['⇒', '⇔', '的']) && !row.contains("関係") && !row.contains("順序");
     let related = r.related.map(|s| place(s, &r));
     let rels: Vec<(String, usize, usize)> = r.rels.iter().map(|(n, a, b)| (n.clone(), place(*a, &r), place(*b, &r))).collect();
     let named: Vec<(String, usize)> = r.named.iter().map(|(n, s)| (n.clone(), place(*s, &r))).collect();
@@ -875,10 +877,10 @@ pub(super) fn claim(row: &str, sheet: &Sheet) -> Option<Made> {
         (true, true) => "どの同値関係 ∼ でも".to_string(),
         _ => String::new(),
     };
-    Some(Made { claim: Claim { given, goal, vars, maps, spaces, related, rels }, short: !logic && !t_busy(row) || !words, notes, every })
+    Some(Made { claim: Claim { given, goal, vars, maps, spaces, related, rels }, short: !logic && !t_busy(row) || !words || open, notes, every })
 }
 
-/// 両側とも合成・逆のある等式は、条件のつもりでない公式
+/// 両側とも合成・逆のある、逆写像の等式は、条件のつもりでない公式（$f\circ g=g\circ f$ は、条件のことが多い）
 fn t_busy(row: &str) -> bool {
-    row.split_once('=').is_some_and(|(l, r)| [l, r].iter().all(|s| s.contains('∘') || s.contains("^(-1)")))
+    (row.contains("^(-1)") || row.matches('∘').count() > 2) && row.split_once('=').is_some_and(|(l, r)| [l, r].iter().all(|s| s.contains('∘') || s.contains("^(-1)")))
 }

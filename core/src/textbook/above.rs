@@ -68,7 +68,7 @@ fn range(row: &str) -> bool {
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // 合同式の a′・b′ は、どの行でも同じ、別の文字に
     let mut all: Vec<String> = std::iter::once(line.trim().to_string()).chain(sheet.lines.iter().map(|l| l.trim().to_string())).collect();
-    let primes = super::omitted_all::unprimed(&mut all);
+    let primes = if line.contains('\'') { super::omitted_all::unprimed(&mut all) } else { Vec::new() };
     let row = all.remove(0);
     let out = told(&upright(&row), &row, &all, sheet, notes);
     if out.is_some() && !primes.is_empty() {

@@ -49,6 +49,16 @@ fn outward(list: Vec<Form>) -> Form {
     Form::Or(list)
 }
 
+/// 中に ∃ があるか
+fn grows(f: &Form) -> bool {
+    match f {
+        Form::Each(all, _, a) => !all || grows(a),
+        Form::And(l) | Form::Or(l) => l.iter().any(grows),
+        Form::Not(a) => grows(a),
+        _ => false,
+    }
+}
+
 /// 変数 v が出てくるか（束縛の頭も）
 fn mentions(f: &Form, v: usize) -> bool {
     fn of(t: &Term, v: usize) -> bool {
@@ -316,7 +326,10 @@ impl Search<'_> {
             // ∀ を、出てきた項の組ごとに 1 つずつ当てはめる
             let mut new = Vec::new();
             let terms: Vec<(Term, usize)> = b.facts.terms.iter().cloned().zip(b.facts.same.iter().copied()).collect();
-            for (v, body, used) in &mut b.each {
+            // 中に ∃ のある文は、当てはめるたびに新しい元が増えるので、ほかが全部終わってから
+            let opens = b.each.iter().any(|(v, body, used)| !grows(body) && terms.iter().any(|(t, g)| depth(t) < DEEP && self.sort(t) == self.sorts[*v] && !used.iter().any(|u| terms.iter().any(|s| s.0 == *u && s.1 == *g))));
+            let late = !opens && b.ors.is_empty();
+            for (v, body, used) in b.each.iter_mut().filter(|e| late || !grows(&e.1)) {
                 let mut groups: Vec<usize> = used.iter().filter_map(|u| terms.iter().find(|t| t.0 == *u)).map(|t| t.1).collect();
                 for (t, g) in &terms {
                     if depth(t) < DEEP && self.sort(t) == self.sorts[*v] && !groups.contains(g) {
