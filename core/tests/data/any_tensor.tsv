@@ -141,7 +141,7 @@
 公式でない行	条件	a_(mn)=a_(m)a_(n)
 公式でない行	条件	{varepsilon}_(ijk)A_(jk)=0
 公式でない行	条件	@bdiff(mu) (R^(mu nu)-g^(mu nu)R)=0
-公式でない行	条件	ds^(2)=dx^(2)+dy^(2) ; @bdiff(i) X_(j)+ @bdiff(j) X_(i)=0
+公式でない行	条件	ds^(2)=dr^(2)+A(r)d theta ^(2) ; @bdiff(i) V^(i)=0
 場の演算	真	@falling({vec_a} × {vec_b},i) = {varepsilon}_(ijk)a_(j)b_(k)
 場の演算	偽	@falling({vec_a} × {vec_b},i) = {varepsilon}_(ijk)a_(k)b_(j)
 場の演算	真	@falling(u⊗v,ij) =u_(i)v_(j)
@@ -414,6 +414,21 @@
 曲面	真	X(u,v)=(u,v,uv) ; N=((X_(u)×X_(v))/(abs(X_(u)×X_(v)))) ; N*X_(u)=0
 曲面	真	z=x^(2)-y^(2) ; K=-((4)/((1+4x^(2)+4y^(2))^(2)))
 曲面	真	f(x,y)=e^(x) cos y ; K(0,0)=-((1)/(4))
+曲面	真	X(u,v)=( cos u sin v, sin u sin v, cos v) ; K=1
+曲面	偽	X(u,v)=( cos u sin v, sin u sin v, cos v) ; K=2
+曲面	偽	X(u,v)=( cos u sin v, sin u sin v, cos v) ; K=-1
+曲面	真	X(u,v)=( cos u sin v, sin u sin v, cos v) ; H=1
+曲面	真	X(u,v)=( cos u sin v, sin u sin v, cos v) ; H=-1
+曲面	偽	X(u,v)=( cos u sin v, sin u sin v, cos v) ; H=2
+曲面	真	X(u,v)=(u cos v,u sin v,v) ; H=0
+曲面	偽	X(u,v)=(u cos v,u sin v,v) ; H=1
+曲面	偽	X(u,v)=(u cos v,u sin v,v) ; K=0
+曲面	真	S(u,v)=( cos u, sin u,v) ; H=((1)/(2))
+曲面	偽	S(u,v)=( cos u, sin u,v) ; H=1
+曲面	真	S(u,v)=( cos u, sin u,v) ; K=0
+曲面	偽	S(u,v)=( cos u, sin u,v) ; K=1
+曲面	真	X(u,v)=(a cos u sin v,a sin u sin v,a cos v) ; K=((1)/(a^(2)))
+曲面	偽	X(u,v)=(a cos u sin v,a sin u sin v,a cos v) ; K=((1)/(a))
 直交座標	真	T_((ij))=((1)/(2))(T_(ij)+T_(ji))
 直交座標	偽	T_((ij))=((1)/(2))(T_(ij)-T_(ji))
 直交座標	真	T_(@gauss(ij))=((1)/(2))(T_(ij)-T_(ji))
@@ -516,3 +531,172 @@
 計量と曲率	真	T_(i)^(i)=g^(ij)T_(ij)
 計量と曲率	真	R_(ijkl)R^(ijkl)=R_(ijkl)R^(klij)
 計量と曲率	真	( @div X)= @bdiff(i) X^(i)
+直交座標	真	{varepsilon}_(ijk) @diff(j) @diff(k) phi =0
+直交座標	真	{varepsilon}_(ijk) @diff(i) (u_(j)v_(k))=v_(k) {varepsilon}_(kij) @diff(i) u_(j)-u_(j) {varepsilon}_(jik) @diff(i) v_(k)
+直交座標	偽	{varepsilon}_(ijk) @diff(i) (u_(j)v_(k))=v_(k) {varepsilon}_(kij) @diff(i) u_(j)+u_(j) {varepsilon}_(jik) @diff(i) v_(k)
+直交座標	真	@diff(i) (x_(i)x_(j))=4x_(j)
+直交座標	偽	@diff(i) (x_(i)x_(j))=2x_(j)
+直交座標	偽	@diff(i) @diff(i) (x_(j)x_(j))=2
+上の行の条件	真	r^(2)=x_(k)x_(k) ; @diff(i) r=((x_(i))/(r))
+上の行の条件	真	r= sqrt(x_(k)x_(k)) ; @diff(i) r=((x_(i))/(r))
+上の行の条件	偽	r= sqrt(x_(k)x_(k)) ; @diff(i) r=x_(i)
+上の行の条件	真	r= sqrt(x_(k)x_(k)) ; @diff(i) @diff(i) ((1)/(r))=0
+上の行の条件	偽	r= sqrt(x_(k)x_(k)) ; @diff(i) @diff(i) r=0
+上の行の条件	真	r= sqrt(x_(k)x_(k)) ; @diff(i) @diff(i) r=((2)/(r))
+上の行の条件	真	r= sqrt(x_(k)x_(k)) ; @diff(i) (((x_(i))/(r^(3))))=0
+上の行の条件	偽	r= sqrt(x_(k)x_(k)) ; @diff(i) (((x_(i))/(r^(2))))=0
+上の行の条件	真	r= sqrt(x_(k)x_(k)) ; @diff(i) @diff(j) r=((@cdiff(ij))/(r))-((x_(i)x_(j))/(r^(3)))
+上の行の条件	偽	r= sqrt(x_(k)x_(k)) ; @diff(i) @diff(j) r=((@cdiff(ij))/(r))+((x_(i)x_(j))/(r^(3)))
+上の行の条件	真	I_(ij)=m(x_(k)x_(k) @cdiff(ij) -x_(i)x_(j)) ; I_(ii)=2mx_(k)x_(k)
+上の行の条件	偽	I_(ij)=m(x_(k)x_(k) @cdiff(ij) -x_(i)x_(j)) ; I_(ii)=3mx_(k)x_(k)
+上の行の条件	真	I_(ij)=m(x_(k)x_(k) @cdiff(ij) -x_(i)x_(j)) ; I_(ij)x_(j)=0
+上の行の条件	真	L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)x_(i)=0
+上の行の条件	真	L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)p_(i)=0
+上の行の条件	偽	L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)x_(i)=x_(i)p_(i)
+上の行の条件	真	L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)L_(i)=x_(j)x_(j)p_(k)p_(k)-(x_(j)p_(j))^(2)
+上の行の条件	偽	L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)L_(i)=x_(j)x_(j)p_(k)p_(k)+(x_(j)p_(j))^(2)
+上の行の条件	真	T_(ij)= {varepsilon}_0(E_(i)E_(j)-((1)/(2)) @cdiff(ij) E_(k)E_(k)) ; T_(ii)=-(({varepsilon}_0)/(2))E_(k)E_(k)
+上の行の条件	偽	T_(ij)= {varepsilon}_0(E_(i)E_(j)-((1)/(2)) @cdiff(ij) E_(k)E_(k)) ; T_(ii)=0
+上の行の条件	真	T^(mu nu)=F^(mu {alpha})F^(nu)_({alpha})-((1)/(4)) {eta} ^(mu nu)F_({alpha} {beta})F^({alpha} {beta}) ; T^(mu)_(mu)=0
+上の行の条件	偽	T^(mu nu)=F^(mu {alpha})F^(nu)_({alpha})-((1)/(2)) {eta} ^(mu nu)F_({alpha} {beta})F^({alpha} {beta}) ; T^(mu)_(mu)=0
+上の行の条件	真	F_(mu nu)=-F_(nu mu) ; T^(mu nu)=F^(mu {alpha})F^(nu)_({alpha})-((1)/(4)) {eta} ^(mu nu)F_({alpha} {beta})F^({alpha} {beta}) ; T^(mu nu)=T^(nu mu)
+上の行の条件	真	D_(ij)=((1)/(2))( @diff(i) v_(j)+ @diff(j) v_(i)) ; D_(kk)= @diff(k) v_(k)
+上の行の条件	真	{sigma}_(ij)=-p @cdiff(ij) +2 mu D_(ij) ; D_(kk)=0 ; {sigma}_(kk)=-3p
+上の行の条件	偽	{sigma}_(ij)=-p @cdiff(ij) +2 mu D_(ij) ; D_(kk)=0 ; {sigma}_(kk)=3p
+上の行の条件	真	@diff(i) v_(i)=0 ; @diff(i) @diff(j) (v_(i)v_(j))= @diff(i) v_(j) @diff(j) v_(i)
+上の行の条件	偽	@diff(i) v_(i)=0 ; @diff(i) @diff(j) (v_(i)v_(j))=0
+微分形式	偽	{cal_L}_(X)( {alpha} ∧ {beta} )= {cal_L}_(X) {alpha} ∧ {beta} - {alpha} ∧ {cal_L}_(X) {beta}
+微分形式	真	{cal_L}_([X,Y]) {omega} = {cal_L}_(X) {cal_L}_(Y) {omega} - {cal_L}_(Y) {cal_L}_(X) {omega}
+微分形式	偽	{cal_L}_([X,Y]) {omega} = {cal_L}_(Y) {cal_L}_(X) {omega} - {cal_L}_(X) {cal_L}_(Y) {omega}
+微分形式	真	{iota}_([X,Y]) {omega} = {cal_L}_(X) {iota}_(Y) {omega} - {iota}_(Y) {cal_L}_(X) {omega}
+微分形式	偽	{iota}_([X,Y]) {omega} = {cal_L}_(X) {iota}_(Y) {omega} + {iota}_(Y) {cal_L}_(X) {omega}
+微分形式	偽	{cal_L}_(fX) {omega} =f {cal_L}_(X) {omega}
+微分形式	真	{cal_L}_(X)Y=- {cal_L}_(Y)X
+微分形式	偽	{cal_L}_(X)Y= {cal_L}_(Y)X
+微分形式	真	[fX,gY]=fg[X,Y]+f(Xg)Y-g(Yf)X
+微分形式	偽	[fX,gY]=fg[X,Y]
+微分形式	偽	[X,[Y,Z]]=[[X,Y],Z]
+計量と曲率	真	{cal_L}_(X)g_(ij)= @bdiff(i) X_(j)+ @bdiff(j) X_(i)
+計量と曲率	偽	@bdiff(i) (fV^(i))=f @bdiff(i) V^(i)
+計量と曲率	真	@bdiff(i) @bdiff(j) V^(j)- @bdiff(j) @bdiff(i) V^(j)=-R_(ij)V^(j)
+計量と曲率	偽	@bdiff(i) @bdiff(j) V^(j)- @bdiff(j) @bdiff(i) V^(j)=R_(ij)V^(j)
+計量と曲率	真	@bdiff(i) @backdiff(i) f=((1)/(sqrt(g))) @diff(i) ( sqrt(g)g^(ij) @diff(j) f)
+計量と曲率	真	{Gamma}_(ij)^(i)= @diff(j) ln sqrt(g)
+計量と曲率	偽	{Gamma}_(ij)^(i)= @diff(j) ln g
+計量と曲率	真	@bdiff(k) @cdiff(ij) =0
+計量と曲率	真	G_(ij)=R_(ij)-((1)/(2))Rg_(ij) ; @backdiff(i) G_(ij)=0
+計量と曲率	偽	G_(ij)=R_(ij)-Rg_(ij) ; @backdiff(i) G_(ij)=0
+計量と曲率	次元	G_(ij)=R_(ij)-((1)/(2))Rg_(ij) ; g^(ij)G_(ij)=-R
+計量と曲率	次元	R_(ij)=((1)/(2))Rg_(ij)
+微分形式	真	d( {alpha} ∧d {alpha} )=d {alpha} ∧d {alpha}
+微分形式	真	d(f dg)=df∧dg
+微分形式	偽	d(f dg)=dg∧df
+微分形式	真	d(f dg∧dh)=df∧dg∧dh
+微分形式	真	theta ∈ {Omega} ^(1)(M) ; theta ∧ theta =0
+微分形式	真	{alpha} ∈ {Omega} ^(1)(M) ; {beta} ∈ {Omega} ^(1)(M) ; {alpha} ∧ {beta} =- {beta} ∧ {alpha}
+微分形式	偽	{alpha} ∈ {Omega} ^(1)(M) ; {beta} ∈ {Omega} ^(1)(M) ; {alpha} ∧ {beta} = {beta} ∧ {alpha}
+微分形式	真	{alpha} ∈ {Omega} ^(2)(M) ; {alpha} ∧ {beta} = {beta} ∧ {alpha}
+微分形式	真	phi ^(∗)( {alpha} ∧ {beta} )= phi ^(∗) {alpha} ∧ phi ^(∗) {beta}
+微分形式	偽	phi ^(∗)( {alpha} ∧ {beta} )= phi ^(∗) {beta} ∧ phi ^(∗) {alpha}
+直交座標	真	( phi ∘ psi )^(∗) {omega} = psi ^(∗) phi ^(∗) {omega}
+直交座標	偽	( phi ∘ psi )^(∗) {omega} = phi ^(∗) psi ^(∗) {omega}
+微分形式	真	F=dA ; A'=A+d {chi} ; F'=dA' ; F'=F
+微分形式	真	d {omega} =0 ; {cal_L}_(X) {omega} =d {iota}_(X) {omega}
+微分形式	偽	d {omega} =0 ; {cal_L}_(X) {omega} = {iota}_(X)d {omega}
+微分形式	真	{omega} =d {alpha} ; d {omega} =0
+微分形式	真	{iota}_(X)( {alpha} ∧ {beta} )= {iota}_(X) {alpha} ∧ {beta} +(-1)^(p) {alpha} ∧ {iota}_(X) {beta}
+微分形式	真	{alpha} ∈ {Omega} ^(p)(M) ; {iota}_(X)( {alpha} ∧ {beta} )= {iota}_(X) {alpha} ∧ {beta} +(-1)^(p) {alpha} ∧ {iota}_(X) {beta}
+微分形式	偽	{alpha} ∈ {Omega} ^(p)(M) ; {iota}_(X)( {alpha} ∧ {beta} )= {iota}_(X) {alpha} ∧ {beta} -(-1)^(p) {alpha} ∧ {iota}_(X) {beta}
+上の行の条件	真	A_(ij)=S_(ij)+ {Omega}_(ij) ; S_(ij)=S_(ji) ; {Omega}_(ij)=- {Omega}_(ji) ; S_(ij)=((1)/(2))(A_(ij)+A_(ji))
+上の行の条件	偽	A_(ij)=S_(ij)+ {Omega}_(ij) ; S_(ij)=S_(ji) ; {Omega}_(ij)=- {Omega}_(ji) ; S_(ij)=((1)/(2))(A_(ij)-A_(ji))
+上の行の条件	真	Q_(ij)=3x_(i)x_(j)-r^(2) @cdiff(ij) ; r^(2)=x_(k)x_(k) ; Q_(ii)=0
+上の行の条件	偽	Q_(ij)=x_(i)x_(j)-r^(2) @cdiff(ij) ; r^(2)=x_(k)x_(k) ; Q_(ii)=0
+上の行の条件	真	a_(ik)a_(jk)= @cdiff(ij) ; T'_(ij)=a_(ik)a_(jl)T_(kl) ; T'_(ii)=T_(ii)
+上の行の条件	偽	a_(ik)a_(jk)= @cdiff(ij) ; T'_(ij)=a_(ik)a_(jl)T_(kl) ; T'_(ij)=T_(ij)
+上の行の条件	真	a_(ik)a_(jk)= @cdiff(ij) ; T'_(ij)=a_(ik)a_(jl)T_(kl) ; T'_(ij)T'_(ij)=T_(ij)T_(ij)
+微分形式	偽	{cal_L}_(fX) {omega} =2f {cal_L}_(X) {omega}
+微分形式	真	{cal_L}_(fX) {omega} =f {cal_L}_(X) {omega}+df∧{iota}_(X){omega}
+微分形式	偽	{cal_L}_(fX) {omega} =f {cal_L}_(X) {omega}-df∧{iota}_(X){omega}
+微分形式	偽	{cal_L}_(hX) {beta} =h {cal_L}_(X) {beta}
+微分形式	偽	{cal_L}_(X) (f{beta}) =f {cal_L}_(X) {beta}
+計量と曲率	偽	@bdiff(X) (fY) =f @bdiff(X) Y
+直交座標	真	@diff(i) r=((x_(i))/(r))
+直交座標	偽	@diff(i) r=x_(i)
+直交座標	真	@diff(i) @diff(i) ((1)/(r))=0
+微分形式	真	{alpha} ∈ {Omega} ^(p)(M) ; {beta} ∈ {Omega} ^(q)(M) ; {alpha} ∧ {beta} =(-1)^(pq) {beta} ∧ {alpha}
+微分形式	真	{alpha} ∈ {Omega} ^(q)(M) ; {beta} ∈ {Omega} ^(p)(M) ; d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} +(-1)^(q) {alpha} ∧d {beta}
+微分形式	偽	{alpha} ∈ {Omega} ^(q)(M) ; {beta} ∈ {Omega} ^(p)(M) ; d( {alpha} ∧ {beta} )=d {alpha} ∧ {beta} +(-1)^(p) {alpha} ∧d {beta}
+微分形式	真	{alpha},{beta} ∈ {Omega} ^(1)(M) ; {alpha} ∧ {beta} =- {beta} ∧ {alpha}
+直交座標	偽	@diff(i) @diff(j) r=((@cdiff(ij))/(r))
+計量と曲率	真	@bdiff(X) {omega} =@bdiff(X) {omega}
+微分形式	真	{cal_L}_(X)(fT)=(Xf)T+f{cal_L}_(X)T
+微分形式	偽	{cal_L}_(fX)T=f{cal_L}_(X)T
+計量と曲率	真	@bdiff(fX)T=f@bdiff(X)T
+上の行の条件	真	r^(2)=x_(k)x_(k) ; Q_(ij)=3x_(i)x_(j)-r^(2) @cdiff(ij) ; Q_(ii)=0
+上の行の条件	真	r^(2)=x_(k)x_(k) ; Q_(ij)=x_(i)x_(j)-((1)/(3))r^(2)@cdiff(ij) ; Q_(ii)=0
+上の行の条件	真	r= sqrt(x_(k)x_(k)) ; Q_(ij)=3x_(i)x_(j)-r^(2)@cdiff(ij) ; Q_(ij)=Q_(ji)
+上の行の条件	真	n_(i)=((x_(i))/(r)) ; n_(i)n_(i)=1
+上の行の条件	真	n_(i)=((x_(i))/(r)) ; @diff(i)n_(j)=((1)/(r))(@cdiff(ij)-n_(i)n_(j))
+上の行の条件	偽	n_(i)=((x_(i))/(r)) ; @diff(i)n_(i)=((3)/(r))
+直交座標	真	@diff(i)(f x_(i))=3f+x_(i)@diff(i)f
+微分形式	偽	{alpha} ∧⋆ {beta} =- {beta} ∧⋆ {alpha}
+直交座標	真	d⋆df= @lap f⋆1
+上の行の条件	偽	F=dA ; d⋆F=0
+上の行の条件	真	F=dA ; J=d⋆F ; dJ=0
+微分形式	真	{iota}_(X+Y) {omega} = {iota}_(X) {omega} + {iota}_(Y) {omega}
+微分形式	真	{cal_L}_(X+Y) {omega} = {cal_L}_(X) {omega} + {cal_L}_(Y) {omega}
+微分形式	真	{cal_L}_(X)f=Xf
+微分形式	真	{cal_L}_(X)f= {iota}_(X)df
+微分形式	真	{cal_L}_(X)df=d(Xf)
+微分形式	真	(d {omega} )(X,Y)=X {omega} (Y)-Y {omega} (X)- {omega} ([X,Y])
+微分形式	偽	(d {omega} )(X,Y)=X {omega} (Y)-Y {omega} (X)+ {omega} ([X,Y])
+微分形式	偽	(d {omega} )(X,Y)=X {omega} (Y)-Y {omega} (X)
+計量と曲率	真	Xg(Y,Z)=g( @bdiff(X) Y,Z)+g(Y, @bdiff(X) Z)
+計量と曲率	偽	Xg(Y,Z)=g( @bdiff(X) Y,Z)-g(Y, @bdiff(X) Z)
+計量と曲率	真	X @dot(Y,Z) = @dot(@bdiff(X) Y,Z) + @dot(Y,@bdiff(X) Z)
+計量と曲率	偽	R(X,Y)Z= @bdiff(X) @bdiff(Y) Z- @bdiff(Y) @bdiff(X) Z
+計量と曲率	偽	R(X,Y)Z= @bdiff(X) @bdiff(Y) Z- @bdiff(Y) @bdiff(X) Z+ @bdiff([X,Y]) Z
+直交座標	真	R(X,Y)Z=-R(Y,X)Z
+直交座標	偽	R(X,Y)Z=R(Y,X)Z
+計量と曲率	真	@bdiff(X) (fY)=(Xf)Y+f @bdiff(X) Y
+計量と曲率	偽	@bdiff(X) (fY)=f @bdiff(X) Y
+計量と曲率	偽	@bdiff(fX) Y=f @bdiff(X) Y+(Xf)Y
+計量と曲率	真	2g( @bdiff(X) Y,Z)=Xg(Y,Z)+Yg(Z,X)-Zg(X,Y)+g([X,Y],Z)-g([Y,Z],X)+g([Z,X],Y)
+計量と曲率	偽	2g( @bdiff(X) Y,Z)=Xg(Y,Z)+Yg(Z,X)-Zg(X,Y)
+計量と曲率	偽	2g( @bdiff(X) Y,Z)=Xg(Y,Z)+Yg(Z,X)+Zg(X,Y)+g([X,Y],Z)-g([Y,Z],X)+g([Z,X],Y)
+計量と曲率	真	g_(ij)g^(jk)= @cdiff(ki)
+計量と曲率	次元	g_(ij)g^(ij)=3
+計量と曲率	真	g_(ij)g^(ij)=n
+直交座標	次元	@cdiff(ii) =4
+直交座標	真	@cdiff(ii) =n
+計量と曲率	真	@diff(k) g=gg^(ij) @diff(k) g_(ij)
+計量と曲率	偽	@diff(k) g=g^(ij) @diff(k) g_(ij)
+計量と曲率	偽	@bdiff(i) V^(i)= @diff(i) V^(i)
+計量と曲率	真	@bdiff(mu) F^(mu nu)=J^(nu) ; F^(mu nu)=-F^(nu mu) ; @bdiff(nu) J^(nu)=0
+計量と曲率	真	@bdiff(i) (A^(i)B^(j))=B^(j) @bdiff(i) A^(i)+A^(i) @bdiff(i) B^(j)
+計量と曲率	真	@bdiff(i) f= @diff(i) f
+計量と曲率	真	@bdiff(i) {omega}_(j)- @bdiff(j) {omega}_(i)= @diff(i) {omega}_(j)- @diff(j) {omega}_(i)
+計量と曲率	偽	@bdiff(i) {omega}_(j)+ @bdiff(j) {omega}_(i)= @diff(i) {omega}_(j)+ @diff(j) {omega}_(i)
+直交座標	真	R_(ijkl)R^(ijkl)=R_(klij)R^(klij)
+直交座標	真	R_(jil)^(i)=R_(jl)
+上の行の条件	真	T^(mu nu)=( rho +p)u^(mu)u^(nu)+p {eta} ^(mu nu) ; {u_mu} u^(mu)=-1 ; {T_mu} ^(mu)=3p- rho
+微分形式	真	theta ∈ {Omega} ^(1)(M) ; {omega} =-d theta ; d {omega} =0
+計量と曲率	真	@diff(k) g=2g{Gamma}_(ik)^(i)
+計量と曲率	偽	@diff(k) g=g{Gamma}_(ik)^(i)
+直交座標	真	{T_mu}^(mu)={T_nu}^(nu)
+上の行の条件	真	{F_mu}^(nu)=@diff(mu)A^(nu) ; {F_mu}^(mu)=@diff(mu)A^(mu)
+直交座標	条件	r= sqrt(x_(k)x_(k))
+直交座標	条件	r^(2)=x_(k)x_(k)
+直交座標	条件	x_(i)x_(i)=r^(2)
+上の行の条件	真	x_(i)x_(i)=r^(2) ; @diff(i) r=((x_(i))/(r))
+直交座標	偽	@diff(i) ((1)/(r))=((x_(i))/(r^(3)))
+直交座標	真	@diff(i) ((1)/(r))=-((x_(i))/(r^(3)))
+上の行の条件	真	{p_mu} =m {u_mu} ; {u_mu} u^(mu)=-1 ; {p_mu} p^(mu)=-m^(2)
+上の行の条件	偽	{p_mu} =m {u_mu} ; {u_mu} u^(mu)=-1 ; {p_mu} p^(mu)=m^(2)
+直交座標	次元	@cdiff(mu mu)=4
+直交座標	真	@cdiff(mu mu)=n
+直交座標	真	@cdiff(mu nu)@cdiff(nu {lambda})=@cdiff(mu {lambda})
+直交座標	真	@cdiff(ii)=n
+直交座標	真	@cdiff(ij)@cdiff(ij)=n
+上の行の条件	真	{p_mu} =2 {u_mu} ; {u_mu} u^(mu)=-1 ; {p_mu} p^(mu)=-4
+上の行の条件	真	{p_mu} =c {u_mu} ; {u_mu} u^(mu)=-1 ; {p_mu} p^(mu)=-c^(2)

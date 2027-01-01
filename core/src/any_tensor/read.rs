@@ -807,6 +807,14 @@ impl Reader<'_> {
                 let (more, rest) = self.slots()?;
                 rest.plain().then_some(())?;
                 slots.extend(more);
+            } else if let Some(Tok::High(t)) = self.peek() {
+                // T^μ_ν は {T_nu}^(mu) で届く。上の番号を先に
+                let t = t.trim();
+                if greek(t) || t.chars().count() == 1 && t.chars().all(|c| c.is_ascii_lowercase()) {
+                    let (more, rest) = self.slots()?;
+                    rest.plain().then_some(())?;
+                    slots.splice(0..0, more);
+                }
             }
             return Some(Node::Sym(base.into(), slots));
         }

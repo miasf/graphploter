@@ -5,8 +5,9 @@
 //! | $h(x,y)=xy$ の下の $K=-\frac1{(1+x^2+y^2)^2}$・$H=\dots$（右辺に曲面の文字がある） | 曲面の曲率がその式か（どの点でも） |
 //! | $K=\frac{h_{xx}h_{yy}-h_{xy}^2}{(1+h_x^2+h_y^2)^2}$ の下の $K(0,0)=-1$ | 上の行の式の、その点の値 |
 //! | $K(0,0)=-1$・$EG-F^2=1+x^2+y^2$（$h(x,y)$ は数。$z=xy$ の行でもよい） | グラフ $(x,y,h(x,y))$ の量 |
+//! | $X(u,v)=(\cos u\sin v,\sin u\sin v,\cos v)$ の下の $K=1$・$H=0$ | 曲面の曲率がその定数か。$H$ の符号は法線の向きで変わるので、大きさで比べる |
 //!
-//! $K=1$ のように右辺が数だけの行は、定数を決める行とも読めるので、そのまま
+//! グラフ $h(x,y)$ の下や、ほかの行が $K$ を使う一覧の $K=1$ は、定数を決める行のまま
 
 use super::curves::{formula, Quantity};
 use super::*;
@@ -114,10 +115,17 @@ pub(super) fn read(sheet: &mut Sheet, t: &str) -> Option<String> {
     let moves = |r: &str| args.iter().any(|a| crate::generic::uses(r, a)) || crate::generic::uses(r, &name);
     // K=…（右辺に曲面の文字）
     if let Some((n, r)) = named(t) {
-        if !moves(r) || own(sheet, n).is_some() || sheet.page.function(n).is_some() {
+        // 右辺が定数なら、媒介変数の曲面の下で、K を使うほかの行が無いときだけ
+        let asked = moves(r) || !graph && !sheet.page.lines.iter().any(|l| l.trim() != t.trim() && crate::generic::uses(l, n));
+        if !asked || own(sheet, n).is_some_and(|o| o != r) || sheet.page.function(n).is_some() {
             return None;
         }
         let (by, word) = formula(sheet, quantity(n)?, &name, None)?;
+        if n == "H" && !graph && r != "0" {
+            sheet.by(format!("平均曲率 {n}: {word}"));
+            sheet.note("平均曲率 H の符号は法線の向きで変わるので、大きさで比べました");
+            return Some(format!("abs({by})=abs({r})"));
+        }
         sheet.by(format!("{}曲率 {n}: {word}", if n == "K" { "ガウス" } else { "平均" }));
         return Some(format!("{by}={r}"));
     }

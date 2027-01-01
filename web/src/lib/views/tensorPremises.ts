@@ -5,6 +5,8 @@
 // | S_(ij)A_(ij)=0 | S_(ij)=S_(ji)・A_(ij)=-A_(ji) |
 // | {sigma}_(kk)=(3{lambda}+2 mu){varepsilon}_(kk) | {sigma}_(ij)={lambda}{varepsilon}_(kk)@cdiff(ij)+2 mu{varepsilon}_(ij) |
 // | dF=0 | F=dA |
+// | @diff(i) r=((x_(i))/(r)) | r= sqrt(x_(k)x_(k)) |
+// | {alpha}∧{beta}=-{beta}∧{alpha} | {alpha}∈{Omega}^(1)(M)・{beta}∈{Omega}^(1)(M) |
 // | B_(ii)=A_(ii) | R_(ik)R_(jk)=@cdiff(ij)・B_(ij)=R_(ik)R_(jl)A_(kl) |
 //
 // 名前を決める行としては渡らないので（premiseRows.ts と同じ）、公式の行にだけ、名前でつながる上の行を渡す
@@ -19,13 +21,17 @@ const MARK = new RegExp(
     String.raw`@(?:bdiff|backdiff|cdiff)\(`,
     String.raw`@diff\(\s*(?:[i-n]|\{?(?:alpha|beta|mu|nu|lambda|rho|sigma)\}?)\s*\)`,
     String.raw`\{cal_L\}_\(|\{iota(?:_[A-Z])?\}|\{i_[A-Z]\}|⌟|⊗`,
+    // α∧β（ギリシャ文字の名前どうしの ∧ は、形式の外積）
+    String.raw`\{?(?:alpha|beta|gamma|omega|eta|theta|sigma|tau)\}?\s*∧\s*\{?(?:alpha|beta|gamma|omega|eta|theta|sigma|tau)\}?`,
     String.raw`(?<![A-Za-z{@_])d\s*(?:\{\w+\}|[A-Z](?![a-z])|\()`,
   ].join('|'),
 )
 const claim = perText((source) => !/[⦃⟦∈∣<>≤≥≠…\n]/.test(source) && source.includes('=') && MARK.test(source))
+/** 原点からの距離を決める行 r=√(x_kx_k)・r²=x_kx_k・x_kx_k=r² */
+const distance = /^\s*r\s*(?:\^\(2\))?\s*=\s*(?:sqrt\()?\s*x_\(([a-z])\)\s*x_\(\1\)|^\s*x_\(([a-z])\)\s*x_\(\2\)\s*=\s*r\s*\^\(2\)\s*$/
 /** 条件になる行: 公式の形の行・次数の宣言・境界の無い範囲・番号の数字で区別した数 I_1=…・K=… */
 // 群の名前 G=S_3 は、番号の付いた数ではない
-const premise = perText((source) => !source.includes('\n') && !/^\s*[A-Z]\s*=\s*[A-Z]_\d+\s*$/.test(source) && (claim(source) || /^\s*∂\(?[A-Z]\)?\s*=\s*∅\s*$/.test(source) || /∈\s*\{Omega\}/.test(source) || (/^\s*(?:[A-Z](?:_\d)?|\{\w+\}_\d)\s*=[^=⦃⟦[;]+$/.test(source) && /\{\w+\}_\d|@tr|@det|[A-Z]_\d/.test(source))))
+const premise = perText((source) => !source.includes('\n') && !/^\s*[A-Z]\s*=\s*[A-Z]_\d+\s*$/.test(source) && (claim(source) || /^\s*∂\(?[A-Z]\)?\s*=\s*∅\s*$/.test(source) || /∈\s*\{(?:Omega|Lambda)\}/.test(source) || distance.test(source) || (/^\s*(?:[A-Z](?:_\d)?|\{\w+\}_\d)\s*=[^=⦃⟦[;]+$/.test(source) && /\{\w+\}_\d|@tr|@det|[A-Z]_\d/.test(source))))
 
 /** 行に出る名前（番号の文字と命令の名前は除く） */
 const names = perText((source): readonly string[] => {

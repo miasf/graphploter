@@ -26,6 +26,7 @@ for (const [latex, want] of [
   [R`\nabla_{[X,Y]}Z`, '@bdiff([X,Y]) Z'],
   [R`\nabla_{fX+gY}Z`, '@bdiff(fX+gY) Z'],
   [R`T'_{ij}=R_{ik}R_{jl}T_{kl}`, "T'_(ij)=R_(ik)R_(jl)T_(kl)"],
+  [R`p_\mu=mu_\mu`, '{p_mu} =m {u_mu}'],
   // 今までの読み
   [R`\nabla_xf`, '@bdiff(x) f'],
   [R`\nabla^2f`, '@lap f'],
@@ -43,6 +44,11 @@ for (const [rows, want] of [
   [[R`R_{ik}R_{jk}=\delta_{ij}`, R`B_{ij}=R_{ik}R_{jl}A_{kl}`, R`B_{ii}=A_{ii}`], '0,1'],
   [[R`R^{\mathsf T}R=I`, R`B=RAR^{\mathsf T}`, R`\operatorname{tr}B=\operatorname{tr}A`], '0,1'],
   [[R`d\omega=0`, R`\mathcal{L}_X\omega=d(\iota_X\omega)`], '0'],
+  [[R`r=\sqrt{x_kx_k}`, R`\partial_ir=\frac{x_i}{r}`], '0'],
+  [[R`r^2=x_kx_k`, R`\partial_i\partial_i\frac{1}{r}=0`], '0'],
+  [[R`\alpha\in\Omega^1(M)`, R`\beta\in\Omega^1(M)`, R`\alpha\wedge\beta=-\beta\wedge\alpha`], '0,1'],
+  // 極座標の行・円の行は、距離を決める行でない
+  [[R`r^2=4`, R`\partial_ir=\frac{x_i}{r}`], ''],
   // 名前でつながらない行・集合の行は渡さない
   [[R`S_{ij}=S_{ji}`, R`T_{ij}=T_{(ij)}+T_{[ij]}`], ''],
   [[R`A=\{1,2\}`, R`A_{ij}B_{ji}=B_{ij}A_{ji}`], ''],
