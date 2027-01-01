@@ -28,7 +28,7 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
 }
 
 /// 濃度・順序数の文か（$\aleph_0<2^{\aleph_0}$ を分割の端、$\omega\in\omega+1$ を選んだ元の宣言と、引き受けさせない。`views::claimed_by` から）
-pub(super) fn owns(line: &str, params: &crate::eval::Params, lines: &[&str]) -> bool {
+pub(crate) fn owns(line: &str, params: &crate::eval::Params, lines: &[&str]) -> bool {
     line.starts_with("{aleph}_") && !line.contains(['…', '⋯']) && !line.contains("_(n)") || line.contains("{omega}") && ordinals::ours(line, params, lines)
 }
 

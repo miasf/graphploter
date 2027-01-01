@@ -783,3 +783,7 @@ R は対称的 ∨R は推移的 ⇒R は推移的
 @forall(x) xRx
 @forall(x) (g∘f)^(-1)(x)=f^(-1)(g^(-1)(x))
 @forall(x) (g∘f)^(-1)(x)=g^(-1)(f^(-1)(x))
+1+ {omega} ≠ {omega} +1
+{omega} *2≠2* {omega}
+1+ {omega} ≠ {omega}
+{omega} + {omega} ≠ {omega} *2

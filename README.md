@@ -1791,7 +1791,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **写像の定義の文**（`core/src/textbook/first_order.rs`）: 「$g\circ f$ が単射 ⇒ $f$ が単射」・$(g\circ f)^{-1}=f^{-1}\circ g^{-1}$・$[a]\cap[b]\ne\emptyset\Rightarrow[a]=[b]$・「$R$ は推移的 ⇔ $R\circ R\subset R$」を 1 階の論理の文に開き、偽は元が 3 個までの反例、真は矛盾を導く証明で答える。集合の族 $\bigcap_iA_i\subset\bigcup_iA_i$ は `family_laws.rs`、特性関数 $\chi_{A\cap B}=\chi_A\chi_B$ は `characteristic.rs`
   - **閉包・境界を正確な集合に直す**（`core/src/textbook/closures.rs`）: $S=\{(-1)^n(1+\frac1n)\}$ の $\overline S\setminus S=\{-1,1\}$、$\partial\{xy>0\}=\{xy=0\}$
   - **省いた ∀**（`core/src/textbook/omitted_all.rs`）: $d(x,z)\le d(x,y)+d(y,z)$・$(\forall\varepsilon>0\ |a-b|<\varepsilon)\Rightarrow a=b$・$f(x_1)=f(x_2)\Rightarrow x_1=x_2$。$\to$ を「ならば」に使った文と $\forall yP(x,y)$ は `web/src/lib/statementArrows.ts`
-  - 答えの表は `core/tests/data/sets_and_maps.tsv`（785 行。`?` の 34 行はまだ決められない。テストは `core/tests/sets_and_maps.rs`）
+  - 答えの表は `core/tests/data/sets_and_maps.tsv`（789 行。`?` の 34 行はまだ決められない。テストは `core/tests/sets_and_maps.rs`）
     - 閉包・内部・境界（`topology.rs`）: $\overline{A\cup B}=\overline A\cup\overline B$・$\partial(\partial A)=\partial A$・$A\subseteq B\Rightarrow\overline A\subseteq\overline B$。点ごとに、どの集合とどの内部に入るかの型を全部調べる。反例は $\mathbb R$ の部分集合。
       上線だけの文は、補集合として成り立てば補集合、閉包としてだけ成り立てば閉包と読み、どちらで読んだかを注に書く。$\partial A=\emptyset\Leftrightarrow A=\emptyset\lor A=\mathbb R$ は $\mathbb R$ の連結性から
     - 像と逆像（`maps.rs`）: $f(A\cap B)=f(A)\cap f(B)$・$f^{-1}(Y\setminus B)=X\setminus f^{-1}(B)$・$(g\circ f)^{-1}(C)=f^{-1}(g^{-1}(C))$。「$f$ は単射」の行や「$f$ が単射 $\Rightarrow\dots$」の仮定も使う

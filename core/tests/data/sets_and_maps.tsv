@@ -784,3 +784,7 @@
 1486	決めていない関係	\forall x\,xRx	偽?	R の定義を待つ行
 1487	写像	\forall x\,(g\circ f)^{-1}(x)=f^{-1}(g^{-1}(x))	真	前は e^{e^x} の逆関数の値の無い所で、偽と言っていた
 1488	写像	\forall x\,(g\circ f)^{-1}(x)=g^{-1}(f^{-1}(x))	偽	
+1491	順序数	1+\omega\ne\omega+1	真	1+ω = ω。前は、数の文字の等式を否定して偽と言っていた
+1492	順序数	\omega\cdot2\ne2\cdot\omega	真	2·ω = ω
+1493	順序数	1+\omega\ne\omega	偽	
+1494	順序数	\omega+\omega\ne\omega\cdot2	偽	
