@@ -44,7 +44,7 @@ function pairs(s: string): [number, number][] {
 }
 const sized = (l: string, r: string) => (s: string) => outside(s, (p) => {
   const marks = new Map(pairs(p).flatMap(([a, b]) => [[a, l], [b, r]] as [number, string][]))
-  return [...p].map((c, k) => (marks.get(k) ?? '') + c).join('')
+  return p.split('').map((c, k) => (marks.get(k) ?? '') + c).join('')
 })
 
 const wide = (s: string) => s.replace(/[!-~]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0))

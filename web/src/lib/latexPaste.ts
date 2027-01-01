@@ -64,7 +64,8 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
   // 行に分けられない欄に 2 つ以上の式: つなげて 1 つの式にせず、連立（align と同じ）にする
   const several = pastedRows(source)
   if (several) return `\\begin{gathered}${several.map((r) => r.replace(/^\\begin\{(aligned|gathered|cases)\}([\s\S]*)\\end\{\1\}$/, '$2')).join('\\\\')}\\end{gathered}`
-  let latex = plainLatex(source.trim())
+  // 行の頭の式の番号「(2) y=…」「2. y=…」（2y や 2.y と読まない）
+  let latex = plainLatex(source.trim().replace(/^(?:[（(]\d{1,2}[)）]|\d{1,2}[.．])\s+(?=(?:[A-Za-z]|\\[A-Za-z]+|\$)[\s\S]*(?:[=<>≤≥]|\\(?:le|ge|ne|in)))(?!\\(?:times|cdot|pm|mp|le|ge|ne|in|to)(?![A-Za-z]))/, ''))
   const wrapped = MATH_WRAPPERS.some(([open]) => latex.startsWith(open)) || /^\\begin\s*\{/.test(latex)
   if (clipboard || wrapped) {
     // 明示的な LaTeX では % はコメント。通常の式にはアプリで使える剰余 %% がある。

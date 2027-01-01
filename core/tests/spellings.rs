@@ -11,8 +11,13 @@ use view::Sheet;
 
 fn kind(line: &str) -> String {
     graph_core::mesh::set_fixed_timing(true);
-    let rows: Vec<&str> = line.split(" ; ").collect();
-    let sheet = Sheet::new(&rows).set("line", true);
+    // `$a=5` はスライダー
+    let (sliders, rows): (Vec<&str>, Vec<&str>) = line.split(" ; ").partition(|r| r.starts_with('$'));
+    let mut sheet = Sheet::new(&rows).set("line", true);
+    for s in sliders {
+        let (name, value) = s[1..].split_once('=').expect("スライダーの形");
+        sheet = sheet.param(name, value.parse().expect("スライダーの値"));
+    }
     // 画面と同じく、上の行から順に読む
     for k in 0..rows.len() - 1 {
         let _ = sheet.read(k);
