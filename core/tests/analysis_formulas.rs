@@ -148,3 +148,18 @@ fn undecided_logarithms_are_not_false() {
     let k = kind("log ((1+x)/(1-x))=2(x+((x^(3))/(3))+((x^(5))/(5))+…), abs(x)<1");
     assert!(said(&k) != 'F' && k.contains("自然対数"), "{k}");
 }
+
+/// 遠い項が計算できない漸化式の行は、誤りのまま（定義の式を「どの n でも成り立つ」と言わない）
+#[test]
+fn a_recurrence_is_not_a_claim() {
+    use graph_core::eval::Params;
+    let params: Params = [("r", 3.99), ("x1", 0.2)].into_iter().map(|(n, v)| (n.to_string(), num_complex::Complex64::new(v, 0.0))).collect();
+    let row = "x_(n+1)=rx_(n)(1-x_(n))";
+    let mut own = [row.to_string()];
+    let _defs = graph_core::generic::install(row, &mut own, &params).expect("一覧");
+    let far = [20_000.0, 20_100.0, -1.0, 1.0, -1.0, 1.0];
+    match graph_core::views::look(&own[0], &params, &graph_core::equation::Space::standard(), far, true, "line=true") {
+        Ok(l) => assert!(!l.kind.contains("（真）"), "{}", l.kind),
+        Err(e) => assert!(e.contains("初項の丸め"), "{e}"),
+    }
+}

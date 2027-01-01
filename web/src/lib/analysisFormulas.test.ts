@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { premiseRowsFor } from './views/premiseRows.ts'
 import { rowText, withLineMark } from './views/lineMark.ts'
 
-const table = readFileSync(new URL('../../../core/tests/data/analysis_formulas.tsv', import.meta.url), 'utf8')
+const table: string = readFileSync(new URL('../../../core/tests/data/analysis_formulas.tsv', import.meta.url), 'utf8')
 const tight = (s: string) => s.replace(/\s+/g, ' ').trim()
 let bad = 0
 let count = 0
