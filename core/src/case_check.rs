@@ -187,7 +187,7 @@ fn stands(row: &str, at: &Params) -> bool {
     }
     let Ok(chains) = crate::parser::parse_system_with(claim, &crate::expand::names()) else { return false };
     let [c] = chains.as_slice() else { return false };
-    if !c.rels.iter().all(|r| matches!(r, Rel::Le | Rel::Ge)) || c.rels.is_empty() {
+    if !claim.contains('∞') || !c.rels.iter().all(|r| matches!(r, Rel::Le | Rel::Ge)) || c.rels.is_empty() {
         return false;
     }
     let Some(v) = c.exprs.iter().map(|e| crate::discrete::letters::number(e, at).map(|v| v.0)).collect::<Option<Vec<_>>>() else { return false };

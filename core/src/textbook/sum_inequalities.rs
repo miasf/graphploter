@@ -507,6 +507,30 @@ fn means(e: &Expr, names: &BTreeSet<String>, count: &str) -> Expr {
     })
 }
 
+/// 番号の付いた文字 $x_i$ の番号が、どれも、囲んでいる Σ・Π の番号の文字か（$\sum_{k=1}^nx_i$ の $x_i$ は、1 つの数）
+fn numbered(e: &Expr, around: &[String]) -> bool {
+    let fine = std::cell::Cell::new(true);
+    let _ = e.rewrite(&|x| match x {
+        Expr::Binder { op, var, body, .. } if op == "sum" || op == "prod" => {
+            let inside: Vec<String> = around.iter().cloned().chain([var.clone()]).collect();
+            fine.set(fine.get() && numbered(body, &inside));
+            Some(Expr::Num(0.0))
+        }
+        Expr::Index { index, .. } => {
+            // 束縛していない i は、虚数単位の字句
+            let held = match &**index {
+                Expr::Var(v) => around.contains(v),
+                Expr::Const(_) => false,
+                _ => true,
+            };
+            fine.set(fine.get() && held);
+            None
+        }
+        _ => None,
+    });
+    fine.get()
+}
+
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if !t.contains("@sum(") && !t.contains("@prod(") || t.contains(['⦃', '⟦', '[', ';', '⇒', '⇔', '∧', '∨', '…']) || t.contains("@forall") || t.contains("@exists") {
         return None;
@@ -549,6 +573,9 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         }))
     };
     let (l, r) = (side(&rest[..at])?, side(&rest[end..])?);
+    if !numbered(&l, &[]) || !numbered(&r, &[]) {
+        return None;
+    }
     let (mut names, mut counts) = (BTreeSet::new(), BTreeSet::new());
     found(&l, &mut names, &mut counts);
     found(&r, &mut names, &mut counts);

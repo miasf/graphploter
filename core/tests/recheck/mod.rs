@@ -44,16 +44,27 @@ const OPEN: &[&str] = &["f", "g", "h", "F", "G", "psi"];
 /// 名前のうち、関数として使っているもの
 fn functions(rows: &[&str]) -> Result<Names, String> {
     let mut funcs = HashSet::new();
-    for r in rows {
+    let mut given = HashSet::new();
+    let field = rows.iter().any(|r| ["@grad", "@div", "@rot", "@lap"].iter().any(|w| r.contains(w)));
+    for (at, r) in rows.iter().enumerate() {
         let t = lex(r)?;
+        if let (Some(Tok::Name(n)), Some(Tok::Sym('=' | '∈' | ','))) = (t.first(), t.get(1)) {
+            given.insert(n.clone());
+        }
         for k in 0..t.len() {
+            if let (Tok::Name(n), Some(Tok::Sym('∈'))) = (&t[k], t.get(k + 1)) {
+                given.insert(n.clone());
+            }
             let Tok::Name(n) = &t[k] else { continue };
             let open = |j: usize| t.get(j) == Some(&Tok::Sym('('));
             if t.get(k + 1) == Some(&Tok::Prime) || (OPEN.contains(&n.as_str()) && open(k + 1)) {
                 funcs.insert(n.clone());
             }
             // 行の頭の f(x,y)=…
-            if k == 0 && open(1) {
+            if field && matches!(n.as_str(), "f" | "g" | "h") {
+                funcs.insert(n.clone());
+            }
+            if k == 0 && open(1) && at + 1 < rows.len() {
                 let mut j = 2;
                 let mut ps = vec![];
                 while let (Some(Tok::Name(p)), Some(Tok::Sym(c))) = (t.get(j), t.get(j + 1)) {
@@ -73,13 +84,14 @@ fn functions(rows: &[&str]) -> Result<Names, String> {
             // 番号のある関数・関数の偏導関数は読まない
             if t.get(k + 1) == Some(&Tok::Sym('_')) && open(k + 2) {
                 let e = (k + 2..t.len()).find(|j| t[*j] == Tok::Sym(')'));
-                if e.is_some_and(|e| open(e + 1)) && (OPEN.contains(&n.as_str()) || funcs.contains(n)) {
+                let by = |e: usize| (k + 3..e).all(|j| matches!(&t[j], Tok::Name(x) if matches!(x.as_str(), "x" | "y" | "z" | "t" | "u" | "v" | "r" | "s")));
+                if e.is_some_and(|e| open(e + 1) && !by(e)) && (OPEN.contains(&n.as_str()) || funcs.contains(n)) {
                     return Err("番号のある関数・偏導関数".into());
                 }
             }
         }
     }
-    Ok(Names { funcs })
+    Ok(Names { funcs, given })
 }
 
 fn calls(e: &Ex, n: &str) -> bool {
@@ -413,16 +425,20 @@ pub fn open(line: &str) -> Result<(Sheet, Vec<Ex>, Ex), String> {
         });
         e.each(&mut |e| {
             complex |= match e {
-                Ex::Base('ℂ') | Ex::Mats(_, _, 'ℂ') | Ex::Circle(..) => true,
-                Ex::Fun(f, _) => matches!(*f, "conj" | "Re" | "Im" | "arg" | "cis" | "adjoint"),
+                Ex::Base('ℂ') | Ex::Mats(_, _, 'ℂ') | Ex::Circle(..) | Ex::Res(..) => true,
+                Ex::Fun(f, _) => matches!(*f, "conj" | "Re" | "Im" | "arg" | "cis" | "adjoint" | "root"),
                 Ex::Var(n) => n == "i" && !tied.contains(n),
                 _ => false,
             }
         });
     }
     sheet.complex = complex;
+    sheet.field = rows.iter().any(|r| ["@grad", "@div", "@rot", "@lap"].iter().any(|w| r.contains(w)));
+    sheet.solid = above.iter().chain([&claim]).any(|e| e.mentions("z"));
+    // f(x,y,z) の z は引数の名前なので、行の文でも見る
+    sheet.solid |= rows.iter().any(|r| lex(r).is_ok_and(|t| t.contains(&Tok::Name("z".into()))));
     sheet.space = 2;
-    let mut given = sort(above, &mut sheet)?;
+    let given = sort(above, &mut sheet)?;
     // どの x でも成り立つ恒等式の条件・どの番号でも成り立つ条件は、値をいくつか入れた条件に開く
     let mut open = vec![];
     for (k, g) in given.iter().enumerate() {

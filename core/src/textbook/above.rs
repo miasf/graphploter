@@ -187,7 +187,9 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
     let open = constant(t) || names_a_letter(t);
     // 実数・整数では満たす値の無い条件からは、何でも出てしまう
     let found = judged(&both);
-    if found.as_ref().is_some_and(|f| f.0) && judged(&format!("{}⇒0=1", given.join("∧").replace("@norm(", "abs("))).is_some_and(|f| f.0) {
+    // 主張の文字も残して聞く: $10^a=2$ の a は実数だが、主張 $10^{a+n}=5$ と並べると整数と読まれ、満たす値が無くなる
+    let nothing = |claim: &str| judged(&format!("{}⇒{claim}", given.join("∧")).replace("@norm(", "abs(")).is_some_and(|f| f.0);
+    if found.as_ref().is_some_and(|f| f.0) && (nothing("0=1") || nothing(&format!("({t})∧0=1"))) {
         return None;
     }
     // $b^2=ac$ の下の $\frac ba=\frac cb$ の a=b=0 のように、主張に値の無い所は反例でない

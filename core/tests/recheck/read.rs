@@ -71,6 +71,12 @@ pub enum Ex {
     /// 円の上の複素線積分（文字・条件・中身）
     Circle(String, B, B),
     Diff(String, usize, B),
+    /// 留数（文字・点・中身）
+    Res(String, B, B),
+    /// 偏導関数 f_(xy)（関数・微分する文字・引数。無ければ関数を決めたときの文字）
+    Partial(String, Vec<String>, Vec<Ex>),
+    /// ∇f・∇·F・∇×F・Δf
+    Nabla(&'static str, B),
     /// 極限（文字・行き先・側・中身）
     Lim(String, B, i8, B),
     /// 最大・最小（最大か・束縛・範囲・中身）
@@ -96,7 +102,7 @@ pub enum Ex {
 
 const WORDS: &[&str] = &[
     "arcsin", "arccos", "arctan", "arcsinh", "arccosh", "arctanh", "arsinh", "arcosh", "artanh", "asin", "acos", "atan", "sinh", "cosh", "tanh", "sech", "csch", "coth", "sin", "cos", "tan", "sec", "csc", "cot", "log", "ln", "exp", "sqrt", "surd", "abs", "conj", "gcd", "lcm", "max", "min", "mod", "floor",
-    "ceil", "round", "sgn", "sign", "erf", "nCr", "nPr", "Re", "Im", "arg", "varepsilon", "epsilon", "lambda", "omega", "alpha", "beta", "gamma", "delta", "theta", "sigma", "kappa", "zeta", "iota", "phi", "psi", "chi", "rho", "tau", "eta", "xi", "nu", "mu", "pi", "in", "dirac", "heaviside", "fib", "cis", "sinc", "jacobi", "isprime", "elliptic", "bessel", "legendre", "airy", "hermite", "chebyshev", "laguerre", "lambert", "disc", "prime",
+    "ceil", "round", "sgn", "sign", "erf", "nCr", "nPr", "Re", "Im", "arg", "varepsilon", "epsilon", "lambda", "omega", "alpha", "beta", "gamma", "delta", "theta", "sigma", "kappa", "zeta", "iota", "phi", "psi", "chi", "rho", "tau", "eta", "xi", "nu", "mu", "pi", "in", "dirac", "heaviside", "fib", "cis", "sinc", "jacobi", "isprime", "elliptic", "bessel", "legendre", "airy", "hermite", "chebyshev", "laguerre", "lambert", "disc", "prime", "stirling",
     "cl", "at",
 ];
 
@@ -109,7 +115,7 @@ const PAREN: &[&str] = &["sqrt", "surd", "abs", "conj", "gcd", "lcm", "max", "mi
 /// 中身を決めていなければ、決まった意味で読む関数（かっこが続くときだけ）
 const KNOWN: &[&str] = &["gamma", "zeta", "phi", "mu", "tau", "sigma", "omega"];
 /// この道具が意味を知らない名前
-const STRANGE: &[&str] = &["wp", "adj", "ord", "Log", "Arg", "vec", "Cov", "Var", "count", "polys", "Exp", "scalars", "argmin", "argmax", "erf", "sinc", "log", "Gal", "Aut", "End", "Hom", "Dec", "Inc", "jacobi", "isprime", "elliptic", "bessel", "legendre", "airy", "hermite", "chebyshev", "laguerre", "lambert", "disc", "prime"];
+const STRANGE: &[&str] = &["wp", "adj", "ord", "Log", "Arg", "vec", "Cov", "Var", "count", "polys", "Exp", "scalars", "argmin", "argmax", "erf", "sinc", "log", "Gal", "Aut", "End", "Hom", "Dec", "Inc", "jacobi", "isprime", "elliptic", "bessel", "legendre", "airy", "hermite", "chebyshev", "laguerre", "lambert", "disc", "prime", "stirling"];
 
 pub type R<T> = Result<T, String>;
 
@@ -185,6 +191,8 @@ pub fn lex(s: &str) -> R<Vec<Tok>> {
 #[derive(Default, Clone)]
 pub struct Names {
     pub funcs: HashSet<String>,
+    /// 行の中で、値か集合を決めた名前
+    pub given: HashSet<String>,
 }
 
 pub struct Reader<'a> {
@@ -455,7 +463,12 @@ impl Reader<'_> {
                 let b = self.signed()?;
                 a = Ex::Cross(Box::new(a), Box::new(b));
             } else if self.eat('/') {
+                let bare = !self.sym('(');
                 let b = self.signed()?;
+                // x^2/4kt は、分母が 4 か 4kt か
+                if bare && matches!(self.t.get(self.k), Some(Tok::Name(_))) {
+                    return no("割り算の後ろの並べた積");
+                }
                 a = Ex::Div(Box::new(a), Box::new(b));
             } else if self.starts() {
                 let b = self.power()?;
@@ -737,7 +750,7 @@ impl Reader<'_> {
 
     fn named(&mut self, n: String) -> R<Ex> {
         let free = !self.bound.contains(&n);
-        if STRANGE.contains(&n.as_str()) || ["bar_", "cal_", "d_", "one_"].iter().any(|p| n.starts_with(p)) || n.strip_prefix("vec_").is_some_and(|v| v.len() > 1) {
+        if STRANGE.contains(&n.as_str()) || ["bar_", "cal_", "d_", "one_"].iter().any(|p| n.starts_with(p)) || n.strip_prefix("vec_").is_some_and(|v| v.len() > 1) || n.ends_with("_theta") || n.ends_with("_phi") {
             return no(format!("名前 {n}"));
         }
         if let Some(f) = ONE.iter().find(|f| **f == n) {
@@ -780,6 +793,17 @@ impl Reader<'_> {
             if let Some(f) = KNOWN.iter().find(|f| **f == n) {
                 return Ok(Ex::Fun(f, self.args()?));
             }
+            // B(p,q)・ρ(X,Y): 決めていない名前の後ろの組は、関数の値
+            if !self.names.given.contains(&n) && n.chars().next().is_some_and(|c| c.is_uppercase()) || n == "rho" {
+                let mut d = 0;
+                let pair = self.t[self.k..].iter().find_map(|t| {
+                    d += matches!(t, Tok::Sym('(')) as i32 - matches!(t, Tok::Sym(')')) as i32;
+                    (d == 0 || d == 1 && *t == Tok::Sym(',')).then_some(d == 1)
+                });
+                if pair == Some(true) {
+                    return no(format!("{n}( , ) の意味"));
+                }
+            }
             // y(0)・a(x): かっこの中が 1 つの字句だけなら、掛け算でなく関数の値
             if matches!(self.t.get(self.k + 1), Some(Tok::Num(_) | Tok::Name(_))) && self.t.get(self.k + 2) == Some(&Tok::Sym(')')) || matches!(n.as_str(), "O" | "o") {
                 return no(format!("{n}( ) の意味"));
@@ -801,8 +825,16 @@ impl Reader<'_> {
             if self.sym('(') && self.names.funcs.contains(&format!("{n}_")) {
                 return no("添字のある関数");
             }
-            if free && (self.sym('(') || n == "zeta") {
-                return no("番号のある関数・1 の累乗根");
+            if free && n == "zeta" && subs.len() == 1 {
+                return Ok(Ex::Fun("root", subs));
+            }
+            let by: Vec<String> = text.chars().map(String::from).collect();
+            if free && self.names.funcs.contains(&n) && !by.is_empty() && by.iter().all(|c| matches!(c.as_str(), "x" | "y" | "z" | "t" | "u" | "v" | "r" | "s")) && !text.contains(',') {
+                let args = if self.sym('(') { self.args()? } else { vec![] };
+                return Ok(Ex::Partial(n, by, args));
+            }
+            if free && self.sym('(') {
+                return no("番号のある関数");
             }
             if let [Ex::Num(k)] = subs[..] {
                 return self.maybe_call(format!("{n}_{k}"), 0);
@@ -960,6 +992,32 @@ impl Reader<'_> {
                 let body = self.bind(&n, |s| s.body())?;
                 Ok(Ex::Diff(n, k, Box::new(body)))
             }
+            "res" => {
+                self.need('(')?;
+                let n = self.name()?;
+                self.need(',')?;
+                let a = self.sum()?;
+                self.need(')')?;
+                let body = self.bind(&n, |s| s.body())?;
+                Ok(Ex::Res(n, Box::new(a), Box::new(body)))
+            }
+            "grad" | "div" | "rot" | "lap" => {
+                let k = ["grad", "div", "rot", "lap"].into_iter().find(|k| *k == c).unwrap();
+                // ∇fg は 2 通りに読める: かっこか、1 つの名前だけ
+                let body = if self.sym('(') {
+                    let mut a = self.args()?;
+                    if a.len() != 1 {
+                        return no("∇ の引数");
+                    }
+                    a.pop().unwrap()
+                } else {
+                    self.power()?
+                };
+                if matches!(self.t.get(self.k), Some(Tok::Name(_))) || self.sym('(') {
+                    return no("∇ の掛かる所の切れ目");
+                }
+                Ok(Ex::Nabla(k, Box::new(body)))
+            }
             "lim" | "toward" => {
                 self.need('(')?;
                 let n = self.name()?;
@@ -1092,9 +1150,9 @@ impl Ex {
         f(self);
         match self {
             Ex::Num(_) | Ex::Inf | Ex::Var(_) | Ex::Base(_) => {}
-            Ex::Sub(_, v, _) | Ex::Call(_, _, v) | Ex::Fun(_, v) | Ex::Tuple(v) | Ex::Set(v) => v.iter().for_each(|e| e.each(f)),
-            Ex::Neg(a) | Ex::Fact(a) | Ex::Not(a) | Ex::Diff(_, _, a) => a.each(f),
-            Ex::Add(a, b) | Ex::Take(a, b) | Ex::Mul(a, b) | Ex::Dot(a, b) | Ex::Cross(a, b) | Ex::Div(a, b) | Ex::Pow(a, b) | Ex::And(a, b) | Ex::Or(a, b) | Ex::Imp(a, b) | Ex::Iff(a, b) | Ex::Such(a, b) | Ex::Cup(a, b) | Ex::Cap(a, b) | Ex::Minus(a, b) | Ex::Mats(a, b, _) | Ex::Interval(_, a, b, _) | Ex::Over(_, _, a, b) | Ex::Circle(_, a, b) | Ex::Lim(_, a, _, b) | Ex::Best(_, _, a, b) => {
+            Ex::Sub(_, v, _) | Ex::Call(_, _, v) | Ex::Partial(_, _, v) | Ex::Fun(_, v) | Ex::Tuple(v) | Ex::Set(v) => v.iter().for_each(|e| e.each(f)),
+            Ex::Neg(a) | Ex::Fact(a) | Ex::Not(a) | Ex::Diff(_, _, a) | Ex::Nabla(_, a) => a.each(f),
+            Ex::Add(a, b) | Ex::Take(a, b) | Ex::Mul(a, b) | Ex::Dot(a, b) | Ex::Cross(a, b) | Ex::Div(a, b) | Ex::Pow(a, b) | Ex::And(a, b) | Ex::Or(a, b) | Ex::Imp(a, b) | Ex::Iff(a, b) | Ex::Such(a, b) | Ex::Cup(a, b) | Ex::Cap(a, b) | Ex::Minus(a, b) | Ex::Mats(a, b, _) | Ex::Interval(_, a, b, _) | Ex::Over(_, _, a, b) | Ex::Circle(_, a, b) | Ex::Res(_, a, b) | Ex::Lim(_, a, _, b) | Ex::Best(_, _, a, b) => {
                 a.each(f);
                 b.each(f);
             }
@@ -1124,7 +1182,7 @@ impl Ex {
     }
     pub fn mentions(&self, n: &str) -> bool {
         let mut y = false;
-        self.each(&mut |e| y |= matches!(e, Ex::Var(v) | Ex::Call(v, ..) | Ex::Sub(v, ..) if v == n));
+        self.each(&mut |e| y |= matches!(e, Ex::Var(v) | Ex::Call(v, ..) | Ex::Partial(v, ..) | Ex::Sub(v, ..) if v == n));
         y
     }
 }

@@ -107,6 +107,10 @@ pub struct Sheet {
     pub space: usize,
     /// 決めていない集合の文字
     pub sets: Vec<String>,
+    /// 座標 z まで使う一覧か
+    pub solid: bool,
+    /// ∇ のある一覧か（決めていない f は 2 変数の関数）
+    pub field: bool,
 }
 
 pub struct World<'a> {
@@ -213,7 +217,7 @@ fn through(a: N, f: impl Fn(C) -> C) -> R<N> {
     }
     let mut e = if whole(z) && a.1 == 0.0 && (a.0 == C(0.0, 0.0) || a.0 == one() || z.mul(z) == a.0) { 0.0 } else { 4.0 * EPS * z.abs() };
     // 引数が割り切れない数なら、入力そのものの丸めも見る
-    let d = if a.1 > 0.0 { a.1 } else if whole(a.0) { 0.0 } else { EPS * a.0.abs() };
+    let d = if a.1 > 0.0 { a.1.max(2.0 * EPS * a.0.abs()) } else if whole(a.0) { 0.0 } else { EPS * a.0.abs() };
     if d > 0.0 && a.0.finite() {
         let mut steps = vec![C(d, 0.0), C(-d, 0.0)];
         if a.0 .1 != 0.0 {
@@ -745,6 +749,9 @@ impl<'a> World<'a> {
             }
             Some(_) => cannot("関数でない名前の呼び出し"),
             None => {
+                if let [V::N(x, e), V::N(y, g)] = args[..] {
+                    return self.two(f, (x, e), (y, g));
+                }
                 let [V::N(x, e)] = args[..] else { return cannot("決めていない多変数の関数") };
                 let mut r = self.rng(f);
                 let pick = |r: &mut Rng| [1.0, 2.0, -1.0, 3.0, 0.5, -2.0][r.below(6)];
@@ -753,6 +760,22 @@ impl<'a> World<'a> {
                 Ok(V::N(y.0, y.1))
             }
         }
+    }
+
+    /// 決めていない 2 変数の関数の候補
+    fn two(&self, f: &str, x: N, y: N) -> R<V> {
+        let mut r = self.rng(f);
+        let (k, a) = (r.below(6), [1.0, 2.0, -1.0, 3.0][r.below(4)]);
+        let c = (C(a, 0.0), 0.0);
+        let v = match k {
+            0 => mul(mul(x, x), y),
+            1 => through(add(x, mul(c, y)), sin)?,
+            2 => mul(through(x, C::exp)?, through(mul(c, y), cos)?),
+            3 => add(mul(x, mul(x, x)), mul(c, mul(y, y))),
+            4 => add(mul(c, mul(x, y)), y),
+            _ => div((one(), 0.0), add(add(mul(x, x), mul(y, y)), (one(), 0.0)))?,
+        };
+        Ok(V::N(v.0, v.1))
     }
 
     /// 導関数: 6 次の中心差分を 2 つの幅で。幅の差を見積もりにする
@@ -827,7 +850,9 @@ impl<'a> World<'a> {
             Ex::Var(n) => self.get(n, env)?,
             Ex::Sub(n, subs, text) => self.indexed(n, subs, text, env)?,
             Ex::Call(f, p, a) => {
-                let a = if a.is_empty() {
+                let a = if a.is_empty() && self.sheet.field && *p == 0 {
+                    self.params_of(f)?.iter().map(|x| self.get(x, env)).collect::<R<_>>()?
+                } else if a.is_empty() {
                     let x = match self.sheet.defs.get(f) {
                         Some(Def::Fun(p, _)) if p.len() == 1 => p[0].clone(),
                         Some(Def::Val(b)) if *p > 0 => self.letter(b).into(),
@@ -924,6 +949,17 @@ impl<'a> World<'a> {
                 }
                 self.diff(n, *k, (x, ex), body, env)?
             }
+            Ex::Res(n, a, body) => self.residue(n, a, body, env)?,
+            Ex::Partial(f, by, a) => {
+                let p = self.params_of(f)?;
+                let at: Vec<V> = if a.is_empty() { p.iter().map(|x| self.get(x, env)).collect::<R<_>>()? } else { a.iter().map(|a| self.value(a, env)).collect::<R<_>>()? };
+                let which: Vec<usize> = by.iter().map(|b| p.iter().position(|q| q == b).ok_or(Er::Cannot("偏微分の文字".into()))).collect::<R<_>>()?;
+                if at.len() != p.len() || which.len() > 3 {
+                    return cannot("偏導関数の引数");
+                }
+                self.partial(f, &which, at, env)?
+            }
+            Ex::Nabla(k, body) => self.nabla(k, body, env)?,
             Ex::Lim(n, a, side, body) => self.limit(n, a, *side, body, env)?,
             Ex::Best(top, n, d, body) => self.best(*top, n, d, body, env)?,
             _ if truth(e) => V::B(self.truth(e, env)?),
@@ -942,6 +978,148 @@ impl<'a> World<'a> {
             return cannot("5 階より高い微分");
         }
         self.slope(x, |s, t| s.diff(n, k - 1, (t, x.1), body, env))
+    }
+
+    /// 関数を決めたときの文字。決めていない関数は (x, y)
+    fn params_of(&self, f: &str) -> R<Vec<String>> {
+        Ok(match self.sheet.defs.get(f) {
+            Some(Def::Fun(p, _)) => p.clone(),
+            None => vec!["x".into(), "y".into()],
+            _ => return cannot("偏微分する関数"),
+        })
+    }
+    fn partial(&self, f: &str, by: &[usize], at: Vec<V>, env: &mut Env) -> R<V> {
+        let Some((k, rest)) = by.split_last() else { return self.call(f, 0, at, env) };
+        let V::N(x, e) = at[*k] else { return cannot("偏微分の点") };
+        self.slope((x, e), |s, t| {
+            let mut a = at.clone();
+            a[*k] = V::N(t, e);
+            s.partial(f, rest, a, env)
+        })
+    }
+
+    /// 座標 x, y（z もある一覧では z まで）での ∇
+    fn nabla(&self, k: &str, body: &Ex, env: &mut Env) -> R<V> {
+        // ∇f(a,b) は、∇f の点 (a,b) での値。∇f(n) は差分
+        if let Ex::Call(f, 0, a) = body {
+            if !a.is_empty() && !a.iter().all(|a| matches!(a, Ex::Var(x) if matches!(x.as_str(), "x" | "y" | "z"))) {
+                let n = self.params_of(f)?.len();
+                let at: Vec<V> = a.iter().map(|a| self.value(a, env)).collect::<R<_>>()?;
+                let at = match &at[..] {
+                    [V::M(r, 1, v)] if *r == n => v.iter().map(|x| V::N(x.0, x.1)).collect(),
+                    _ => at,
+                };
+                if k != "grad" || at.len() != n || n < 2 {
+                    return cannot("∇ の点");
+                }
+                let v = (0..n).map(|i| if let V::N(z, e) = self.partial(f, &[i], at.clone(), env)? { Ok((z, e)) } else { cannot("∇ の成分") }).collect::<R<Vec<N>>>()?;
+                return Ok(V::M(n, 1, v));
+            }
+        }
+        // 決めていない場・位置ベクトルの長さ r は、座標の関数のつもり
+        let mut odd = false;
+        body.each(&mut |e| odd |= matches!(e, Ex::Var(n) if !self.sheet.defs.contains_key(n) && !self.sheet.fixed.contains_key(n) && (n.starts_with("vec_") || matches!(n.as_str(), "r" | "rho" | "u" | "v" | "w") || n.chars().all(char::is_uppercase))));
+        if odd {
+            return cannot("決めていない場の ∇");
+        }
+        let here = |s: &Self, by: &[usize], env: &mut Env| -> R<V> { s.along(by, body, env) };
+        let first = here(self, &[], env)?;
+        let n = match (&first, k) {
+            (V::M(r, 1, _), "div" | "rot") => *r,
+            (V::N(..), "grad" | "lap") => if self.sheet.solid { 3 } else { 2 },
+            (V::M(..), "lap") => if self.sheet.solid { 3 } else { 2 },
+            _ => return cannot("∇ の相手"),
+        };
+        let part = |v: V, i: usize| match v {
+            V::M(_, 1, v) if i < v.len() => Ok(v[i]),
+            V::N(z, e) => Ok((z, e)),
+            _ => cannot("∇ の成分"),
+        };
+        match k {
+            "grad" => {
+                let v = (0..n).map(|i| part(here(self, &[i], env)?, 0)).collect::<R<Vec<N>>>()?;
+                Ok(V::M(n, 1, v))
+            }
+            "lap" => {
+                let mut s = here(self, &[0, 0], env)?;
+                for i in 1..n {
+                    s = self.plus(&s, &here(self, &[i, i], env)?, false)?;
+                }
+                Ok(s)
+            }
+            "div" => {
+                let mut s: N = (C(0.0, 0.0), 0.0);
+                for i in 0..n {
+                    s = add(s, part(here(self, &[i], env)?, i)?);
+                }
+                Ok(V::N(s.0, s.1))
+            }
+            _ => {
+                let d = (0..n).map(|i| here(self, &[i], env)).collect::<R<Vec<V>>>()?;
+                let c = |i: usize, j: usize| -> R<N> { Ok(sub(part(d[i].clone(), j)?, part(d[j].clone(), i)?)) };
+                if n == 2 {
+                    let z = c(0, 1)?;
+                    return Ok(V::N(z.0, z.1));
+                }
+                if n != 3 {
+                    return cannot("回転の次元");
+                }
+                Ok(V::M(3, 1, vec![c(1, 2)?, c(2, 0)?, c(0, 1)?]))
+            }
+        }
+    }
+    /// 中身を、座標の番号 by について順に微分した値
+    fn along(&self, by: &[usize], body: &Ex, env: &mut Env) -> R<V> {
+        let Some((k, rest)) = by.split_last() else {
+            // 関数の名前だけなら、座標での値
+            if let Ex::Call(f, 0, a) | Ex::Partial(f, _, a) = body {
+                if a.is_empty() && matches!(body, Ex::Call(..)) {
+                    let p = self.params_of(f)?;
+                    let at = p.iter().map(|x| self.get(x, env)).collect::<R<Vec<V>>>()?;
+                    return self.call(f, 0, at, env);
+                }
+            }
+            return self.value(body, env);
+        };
+        let name = ["x", "y", "z"][*k];
+        let V::N(x, e) = self.get(name, env)? else { return cannot("座標") };
+        self.slope((x, e), |s, t| {
+            env.push((name.into(), V::N(t, e)));
+            let r = s.along(rest, body, env);
+            env.pop();
+            r
+        })
+    }
+
+    /// 点のまわりの小さい円で積分した留数。半径を変えて同じなら、中にほかの極は無い
+    fn residue(&self, z: &str, a: &Ex, body: &Ex, env: &mut Env) -> R<V> {
+        let (a, _) = self.number(a, env)?;
+        if !a.finite() {
+            return cannot("無限遠点の留数");
+        }
+        // 関数の名前だけの中身
+        let run = |r: f64, env: &mut Env| -> R<N> {
+            let n = 64;
+            let mut s: N = (C(0.0, 0.0), 0.0);
+            for k in 0..n {
+                let t = std::f64::consts::TAU * (k as f64 + 0.31) / n as f64;
+                let u = C(r * t.cos(), r * t.sin());
+                let at = V::N(a.add(u), 0.0);
+                let y = match body {
+                    Ex::Call(f, 0, v) if v.is_empty() => self.call(f, 0, vec![at], env)?,
+                    _ => self.with(z, at, body, env)?,
+                };
+                let V::N(y, e) = y else { return cannot("留数の中身") };
+                s = add(s, mul((y, e), (C(u.0 / n as f64, u.1 / n as f64), EPS * r)));
+            }
+            Ok(s)
+        };
+        let (p, q) = (run(0.07, env)?, run(0.004, env)?);
+        let d = p.0.sub(q.0).abs().max(run(0.02, env)?.0.sub(q.0).abs());
+        if d > 1e-6 * (1.0 + p.0.abs()) {
+            return cannot("留数が落ち着かない");
+        }
+        Ok(V::N(p.0, p.1 + 3.0 * d))
     }
 
     fn indexed(&self, n: &str, subs: &[Ex], text: &str, env: &mut Env) -> R<V> {
@@ -1215,6 +1393,14 @@ impl<'a> World<'a> {
                     return Ok(num((1..x.0 .0 as i64).fold(1.0, |s, k| s * k as f64)));
                 }
                 V::N(r.0, r.1 + 1e-13 * r.0.abs())
+            }
+            ("root", [_]) => {
+                let n = ints()?[0];
+                if n < 1 {
+                    return Err(Er::Undef);
+                }
+                let t = std::f64::consts::TAU / n as f64;
+                V::N(C(t.cos(), t.sin()), 3e-16)
             }
             ("zeta", [x]) => {
                 let x = plain(x)?;
