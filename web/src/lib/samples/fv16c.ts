@@ -299,7 +299,7 @@ export const FV16C_TOPOLOGY: Sample[] = [
         options: { color: RED, lineWidth: 6, ...rng(TWO_PI) },
       },
       {
-        latex: String.raw`\left(\left(1+0.52\cos\left(\pi s\right)\right)\cos t+1.6,\left(1+0.52\cos\left(\pi s\right)\right)\sin t,0.52\sin\left(\pi s\right)\right)`,
+        latex: String.raw`\left(\left(1+0.52\cos\left(\pi s\right)\right)\cos t+1.55,\left(1+0.52\cos\left(\pi s\right)\right)\sin t,0.52\sin\left(\pi s\right)\right)`,
         options: { color: RED, lineWidth: 6, ...rng(TWO_PI) },
       },
     ],

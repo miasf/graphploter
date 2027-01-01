@@ -695,7 +695,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         play: 'b',
         view: { dims: 3, half: 1.5 },
         items: [
-          { latex: 'b=0.1', param: 'b', options: { slider: { min: 0, max: 6.29, complex: false, stack: false } } },
+          { latex: 'b=0.1', param: 'b', options: { slider: { min: 0, max: 18.85, complex: false, stack: false } } },
           { latex: String.raw`(\cos t,\sin t)`, options: { color: '#888888', lineWidth: 2, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
           { latex: String.raw`(\cos(t/3),\sin(t/3))`, options: { color: '#c74440', lineWidth: 7, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
           { latex: String.raw`(\cos((t+2\pi)/3),\sin((t+2\pi)/3))`, options: { color: '#2d70b3', lineWidth: 7, ranges: { t: ['0', 'b'], u: TWO_PI, v: TWO_PI } } },
@@ -4005,7 +4005,7 @@ export const OLD_SAMPLE_GROUPS: SampleGroup[] = withViewSamples([
         view: { dims: 3, half: 6 },
         items: [
           {
-            latex: String.raw`(2\sinh u\cos v-2\sinh(3u)\cos(3v)/3,2\sinh u\sin v-2\sinh(3u)\sin(3v)/3,2\cosh(2u)\cos(2v))`,
+            latex: String.raw`(2\sinh u\cos v-2\sinh(3u)\cos(3v)/3,2\sinh u\sin v+2\sinh(3u)\sin(3v)/3,2\cosh(2u)\cos(2v))`,
             options: { color: '#b5651d', opacity: 0.9, ranges: { u: ['-0.9', '0.9'], v: TWO_PI } },
           },
         ],

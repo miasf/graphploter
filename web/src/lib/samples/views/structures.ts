@@ -220,7 +220,7 @@ export const SAMPLES: ViewSamples = {
         { latex: String.raw`f\left(x\right)=\operatorname{mod}\left(x+k-1,3\right)+1`, options: { visible: false } },
         { latex: String.raw`f:\left(X,D\right)\to\left(X,T\right)`, options: { color: BLUE } },
         { latex: String.raw`\forall U\in T\ f^{-1}\left(U\right)\in D` },
-        { latex: String.raw`\forall U\in D\ f^{-1}\left(U\right)\in T` },
+        { latex: String.raw`\forall U\in D\ \left\{f\left(x\right)\mid x\in U\right\}\in T` },
       ],
     },
     {

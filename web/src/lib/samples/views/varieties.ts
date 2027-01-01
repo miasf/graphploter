@@ -30,7 +30,7 @@ export const SAMPLES: ViewSamples = {
       label: '複素曲線と球面の交わりの本数（z² + w² = 1 と半径 q の球面）',
       openFolder: true,
       items: [
-        knob('q', 1.5, 1, 3, 0.05),
+        knob('q', 1.5, 0.8, 3, 0.05),
         { latex: R`\left\{\left(z,w\right)\in\mathbb C^2\mid z^2+w^2=1,\left|z\right|^2+\left|w\right|^2=q^2\right\}`, options: { color: PURPLE, lineWidth: 4 } },
       ],
       view: { dims: 4, half: 4, perspective: 0 },
