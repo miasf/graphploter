@@ -54,7 +54,7 @@ fn told(line: &str, sheet: &Sheet) -> Option<String> {
     let call = |f: &Function| format!("{}({})", written(&f.name), f.args.iter().map(|a| written(a)).collect::<Vec<_>>().join(","));
     // 微分に続く略した名前が、決めていない文字のある関数のときだけ、ほかの所の略した名前も補う
     let bare = |k: usize| !matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Sub | Tok::Prime)) && !(matches!(k.checked_sub(1).and_then(|j| s.tok(j)), Some(Tok::LParen)) && s.tok(k + 1) == Some(&Tok::RParen));
-    let fill = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|e| matches!(s.tok(e + 1), Some(Tok::Var(v)) if bare(e + 1) && all.iter().any(|f| f.open && f.name == *v))));
+    let fill = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Op(o)) if o == "diff") && s.close(k + 1).is_some_and(|e| matches!(s.tok(e + 1), Some(Tok::Var(v)) if bare(e + 1) && all.iter().any(|f| f.open && f.name == *v && matches!(s.tok(k + 2), Some(Tok::Var(by)) if f.args.contains(by))))));
     // f(z)=u(x,y)+iv(x,y) の f'(z) は、z=x+iy の x での微分
     let parts: Vec<(String, String)> = sheet.lines.iter().filter(|l| l.trim() != line).filter_map(|l| {
         let (head, body) = l.split_once('=')?;
