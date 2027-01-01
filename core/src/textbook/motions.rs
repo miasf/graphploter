@@ -703,6 +703,11 @@ fn told(line: &str, sheet: &Sheet, notes: &mut Vec<String>, alone: bool) -> Opti
 }
 
 /// 等式を確かめる。決められなければ None
+/// 分数でない $df$・$dx$ のある文か
+fn total(text: &str) -> bool {
+    Scan::new(text).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Var("d".into())) && matches!(s.tok(k + 1), Some(Tok::Var(_)))))
+}
+
 pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
     let Ask { row: line, before, claims, poisson, .. } = ask;
     let poisson = *poisson || !claims.iter().any(|c| c.contains('⦃')) && sheet.lines.iter().any(|l| l.contains('⦃') && l.contains('\'') && brackets(l.trim(), sheet));
@@ -732,6 +737,10 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
         }
     }
     let claims: Vec<String> = claims.iter().map(|c| fractions(&material(c, flow)?, &mut slots)).collect::<Option<_>>()?;
+    // 全微分 df=f_xdx+f_ydy の d は、数の文字ではない
+    if claims.iter().any(|c| total(c)) && !lines.iter().any(|l| definition(l).is_some_and(|d| d.0 == "d")) && !sheet.params.contains_key("d") {
+        return None;
+    }
 
     // 使う名前でつながる行
     let heads: Vec<Option<(String, Vec<String>, String)>> = lines.iter().map(|l| definition(l).filter(|d| !l.contains(['⦃', '∣', '⟦', '∈', '…', '@']) || l.contains("@diff(") || space(l) || (l.contains("@int(") || l.contains("@cases(")) && !d.2.contains('∣'))).collect();

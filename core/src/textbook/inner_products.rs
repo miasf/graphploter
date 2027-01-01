@@ -746,8 +746,13 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         let sides = split(l, |c| c == '=');
         if sides.len() > 2 && !l.contains(['<', '>', '≤', '≥', '≠']) { sides.windows(2).map(|w| format!("{}={}", w[0], w[1])).collect() } else { vec![l.clone()] }
     }).collect();
+    // この段で読めない条件の行（$\vec a\times\vec b=\vec0$）。条件を満たさない反例で「偽」と言わない
+    let mut unread = false;
     for l in &lines {
-        let Some(c) = ["@norm(", "@dot(", "@lpnorm(", "vec_", "⟂"].iter().any(|w| l.contains(w)).then(|| claim(l)).flatten() else { continue };
+        let Some(c) = ["@norm(", "@dot(", "@lpnorm(", "vec_", "⟂"].iter().any(|w| l.contains(w)).then(|| claim(l)).flatten() else {
+            unread |= l.contains(['=', '≠', '<', '>', '≤', '≥', '⟂', '∥']) && !l.contains(['∈', '⦃']) && vectors.iter().any(|n| crate::generic::uses(l, n));
+            continue;
+        };
         let (mut v, mut s, mut more) = (Vec::new(), Vec::new(), false);
         letters(&c.left, &mut v, &mut s, &mut more);
         letters(&c.right, &mut v, &mut s, &mut more);
@@ -872,7 +877,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         met = true;
         // 等号の分かれ目の「<」は、0 でない組で
         if claims.holds(&p) == Some(false) {
-            if one_sided && given.is_empty() {
+            if unread || one_sided && given.is_empty() {
                 return None;
             }
             let point = v.iter().map(|(n, c)| format!("{} = ({}, {})", crate::expand::screen_name(n), c[0], c[1])).chain(s.iter().map(|(n, c)| format!("{} = {c}", crate::expand::screen_name(n)))).collect::<Vec<_>>().join("、");

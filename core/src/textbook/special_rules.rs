@@ -822,6 +822,45 @@ fn bilinear(t: &str) -> bool {
     }))
 }
 
+/// 特殊関数と同じ字の名前を、自分で別のものに決めているか: $J(x)=\sum\dots$（番号の無い $J$）・$K(t)=\ln\int\dots$ の行そのものと、
+/// $P_n(x)=x^n$ の行の下の $P_2(3)=9$。ほかの行で決めた名前は、その行が教科書の公式として成り立つときだけ、特殊関数と読む
+fn own_letter(t: &str, sheet: &Sheet) -> bool {
+    const NUMBERED: [&str; 6] = ["J", "P", "H", "T", "U", "L"];
+    const PLAIN: [&str; 3] = ["K", "E", "B"];
+    if let Some((name, numbered, args)) = head(t) {
+        let axis = args.iter().any(|a| matches!(a.as_str(), "x" | "y" | "z" | "t" | "u" | "v"));
+        if NUMBERED.contains(&name.as_str()) && !numbered || matches!(name.as_str(), "K" | "E") && axis {
+            return true;
+        }
+    }
+    let scan = crate::generic::Scan::new(t);
+    let used = |letter: &str| scan.as_ref().is_some_and(|s| s.names().iter().any(|n| family(n) == letter));
+    NUMBERED.iter().chain(&PLAIN).filter(|n| used(n)).any(|n| sheet.lines.iter().filter(|l| l.trim() != t && head(l).is_some_and(|h| h.0 == *n)).any(|l| !textbook(l.trim(), sheet)))
+}
+
+/// 名前を決める行 `J(x)=…`・`P_(n)(x)=…`・`P_(0)(x)=…` の、字・番号があるか・引数（引数は文字だけ）
+fn head(line: &str) -> Option<(String, bool, Vec<String>)> {
+    let left: String = line.split_once('=')?.0.chars().filter(|c| !c.is_whitespace()).collect();
+    let letter = left.chars().next().filter(char::is_ascii_uppercase)?;
+    let (index, args) = left[1..].strip_suffix(')')?.rsplit_once('(')?;
+    let args: Vec<String> = args.split(',').map(String::from).collect();
+    let word = |t: &str| !t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric());
+    let plain = index.is_empty() || index.strip_prefix('_').is_some_and(|i| word(i.strip_prefix('(').and_then(|i| i.strip_suffix(')')).unwrap_or(i)));
+    (plain && args.iter().all(|a| word(a) && a.starts_with(|c: char| c.is_ascii_lowercase()))).then(|| (letter.to_string(), !index.is_empty(), args))
+}
+
+/// 番号を除いた名前（P_n・P_2 の P）
+fn family(name: &str) -> &str {
+    name.split('_').next().unwrap_or(name).trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+/// 1 つだけで見て、特殊関数の公式として成り立つ行か
+fn textbook(row: &str, sheet: &Sheet) -> bool {
+    let none: Vec<String> = Vec::new();
+    let alone = Sheet::new(sheet.params, &none, &[]);
+    crate::derivatives::with_definitions(&alone, || decided(row, &alone, &mut Vec::new())).and_then(|s| crate::derivatives::answered(&s)).is_some_and(|a| a.kind.starts_with("成り立つ（真）"))
+}
+
 fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let tail = t.rsplit_once(',').filter(|(_, c)| c.split_once('≠').is_some_and(|(a, b)| index_letter(a.trim()) && index_letter(b.trim())));
     let condition = tail.map(|p| p.1.trim().to_string());
@@ -838,6 +877,9 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // J_0・P_{n} は、番号を除いた文字で
     let own = own.map(|n| if n.starts_with(['J', 'P', 'H', 'T', 'U', 'L']) && n[1..].chars().all(|c| c.is_ascii_digit() || c == '_' || c == 'n' || c == 'm') { n[..1].to_string() } else { n });
     if own.as_ref().is_some_and(|n| sheet.lines.iter().filter(|l| l.trim() != t).filter_map(|l| crate::parser::definition_head(l)).all(|h| h.0 != *n) && !matches!(n.as_str(), "J" | "P" | "H" | "T" | "U" | "L" | "B" | "K" | "E" | "gamma" | "Gamma" | "zeta" | "eta" | "beta" | "psi" | "erf" | "erfc" | "Si")) {
+        return None;
+    }
+    if own_letter(t, sheet) {
         return None;
     }
     // 値を決めた文字（n=3 の行）のある式は、今までの道で
