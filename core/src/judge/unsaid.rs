@@ -83,6 +83,10 @@ fn indexed(source: &str, params: &Params) -> Option<Vec<Full>> {
     if matches!(&f, Formula::Chain(c) if matches!(c.exprs.as_slice(), [l, r] if crate::discrete::lettered_terms::defining(l, r))) {
         return None;
     }
+    // 名前を決める行 c = det K_n も
+    if matches!(&f, Formula::Chain(c) if matches!(c.exprs.as_slice(), [Expr::Var(v), r] if c.rels == [crate::parser::Rel::Eq] && !params.contains_key(v) && !r.uses_var(v))) {
+        return None;
+    }
     let (low, bad) = (std::cell::RefCell::new(std::collections::BTreeMap::<String, i64>::new()), std::cell::Cell::new(false));
     let _ = f.rewrite_exprs(&|e| {
         let _ = e.rewrite(&|x| {
