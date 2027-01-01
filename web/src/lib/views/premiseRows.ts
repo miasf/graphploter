@@ -9,6 +9,7 @@
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
 
 import { perText } from '../perText.ts'
+import { conditionRowsFor, mayCondition } from './conditionRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -78,10 +79,17 @@ export const isOpenClaim = (rows: (string | null)[], at: number, values: Readonl
 }
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || stated(source) !== null || mayCondition(source))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const near = linkedRowsFor(rows, at, values)
+  const more = conditionRowsFor(rows, at, values).filter((k) => !near.includes(k))
+  return more.length === 0 ? near : [...near, ...more].sort((a, b) => a - b)
+}
+
+/** 確率の前提・四則の等式・ベクトルや行列の条件（高校の式の残りは conditionRows.ts） */
+function linkedRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠∣⟂]/.test(own)) return []
   let text = tight(own)

@@ -55,6 +55,14 @@
 //! | [`chance`] | どの事象・どの確率変数でも成り立つ公式 $P(A\cup B)=\dots$・$V[aX+b]=a^2V[X]$ と、母数が文字の分布の平均・分散 |
 //! | [`claim_lists`] | 所属と包含をコンマで並べた $2\in A,\ 4\notin A$（「かつ」の文） |
 //! | [`index_bounds`] | 番号を動く上限・下限の等式 $\sup_{n\in\mathbb N}a_n=1$・$\sup_na_n=1$（集合の形に） |
+//! | [`function_laws`] | 式を決めていない関数の等式を条件にした主張: $f(x+y)=f(x)+f(y)$ の下の $f(0)=0$、$P(x)=(x-a)Q(x)+R$ の下の $P(a)=R$ |
+//! | [`angle_ranges`] | 象限の条件のある三角関数の値: $\sin\theta=\frac35,\ \frac\pi2<\theta<\pi$ の下の $\cos\theta=-\frac45$ |
+//! | [`exponent_equations`] | 指数・対数の等式を条件にした等式: $2^a=5^b=10$ の下の $\frac1a+\frac1b=1$ |
+//! | [`sequence_letters`] | 初項・公差などの文字を決めていない数列の等式: $a_n=a+(n-1)d$ の下の $a_{n+1}-a_n=d$・$\sum_{k=1}^na_k$ |
+//! | [`quantified_above`] | 係数の条件の下の、$x$ についての主張: $a>0,\ b^2-4ac<0$ の下の $\forall x\ ax^2+bx+c>0$ |
+//! | [`induction_axiom`]・[`multinomials`] | 中身を決めていない $P(n)$ の数学的帰納法の原理・多項定理 |
+//! | [`vector_points`] | 内分・重心の位置ベクトルの等式 |
+//! | [`coefficients`] | 恒等式の係数の比較: $\frac1{x(x+1)}=\frac Ax+\frac B{x+1}$ の $A,B$ と、恒等式の行を条件にした $\alpha+\beta=-\frac ba$ |
 //! | [`contracted`] | 範囲を省いた縮約 $\max_kP_kQ_{kj}$・$\bigvee_k(R_{ik}\land S_{kj})$ と、番号 $j$ の残った行 |
 //! | [`best_over`] | 集合の上の最大の短い書き方 $\max_Df$ と、最大を取る点の集合の等式 $\operatorname{argmax}_{(x,y)\in D}f=\{P_1,\dots,P_k\}$（∀ の文にして調べる） |
 //! | [`components`] | 範囲を省いた成分の番号 $\max_ix_i$・$\sum x_i$・$\exists i$（$x\in\{0,1\}^n$ なら $1\le i\le n$）と、直積の上の最大 |
@@ -169,6 +177,15 @@ mod memberships;
 mod map_values;
 mod map_words;
 pub(crate) mod named_subscripts;
+mod angle_ranges;
+pub(crate) mod coefficients;
+pub(crate) mod exponent_equations;
+pub(crate) mod function_laws;
+pub(crate) mod induction_axiom;
+pub(crate) mod multinomials;
+pub(crate) mod quantified_above;
+pub(crate) mod sequence_letters;
+pub(crate) mod vector_points;
 mod pair_classes;
 mod partitions;
 mod paths;

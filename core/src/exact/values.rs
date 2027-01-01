@@ -105,7 +105,7 @@ fn table_angles() -> Vec<Rat> {
     out
 }
 
-fn pi_times(r: Rat) -> Term {
+pub(crate) fn pi_times(r: Rat) -> Term {
     mul(vec![Term::Num(r), Term::Atom(Atom::Pi)])
 }
 

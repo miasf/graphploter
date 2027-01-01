@@ -67,6 +67,8 @@ mod quadratic_balls;
 mod near;
 mod sandwich;
 mod sequences;
+mod solution_sets;
+mod two_points;
 mod stirling;
 
 mod families;
@@ -734,6 +736,10 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
             return Some((a, crate::expand::reached_by(f, params)));
         }
     }
+    if let Some((t, shown)) = crate::expand::isolated(|| two_points::decide(f, params)) {
+        crate::expand::add_note(two_points::WHY);
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
+    }
     let before = crate::expand::notes();
     let first = decided(f, params);
     if matches!(first, Some((Answer::Known(..), _))) {
@@ -776,6 +782,11 @@ pub(crate) fn decide(f: &Formula, params: &Params) -> Option<(Answer, Vec<String
     if sure && crate::expand::isolated(|| rolle::shown(f, params)) {
         crate::expand::add_note(rolle::WHY);
         return Some((Answer::Known(true, Vec::new()), crate::expand::reached_by(f, params)));
+    }
+    // 方程式と、その解を並べた文
+    if let Some((t, shown)) = crate::expand::isolated(|| solution_sets::decide(f, params)) {
+        crate::expand::add_note(solution_sets::WHY);
+        return Some((Answer::Known(t, shown), crate::expand::reached_by(f, params)));
     }
     // 積分の中の |x − y| は、x の符号で分けて
     if let Some(parts) = unfolds::signs(f) {

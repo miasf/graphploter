@@ -5,6 +5,10 @@
 //! 2. 加法定理で開き、残った角ごとに $s=\sin,\ c=\cos$（半角があれば半角の）と $s^2+c^2=1$ を置く。$\sqrt3$ などは $w^2=3$
 //! 3. あとは [`super::given_equations`] と同じ（等式から文字を消して、いつも成り立つか・決して成り立たないかを見る）
 //!
+//! 座標 $x$ は、決めていない文字のある行でだけ角と読む（$\cos\alpha=\frac35,\ \sin\alpha=\frac45$ の下の $3\sin x+4\cos x=5\sin(x+\alpha)$）。
+//! 主張に無い $x$ のある条件の行 $a\sin x+b\cos x=r\sin(x+\alpha)$ は、どの $x$ でもの等式として、$\sin x,\cos x$ の係数を比べる。
+//! 範囲の条件 $0<\theta<\pi$ のある行は [`super::angle_ranges`]
+//!
 //! 条件が角の 1 次の等式だけのときは、$\tan$ の半角が有理数の点で反例を厳密に探す。条件を満たす値によって変わるときは、そう答える
 
 use std::cell::RefCell;
@@ -94,8 +98,12 @@ fn equations(row: &str, sheet: &Sheet) -> Option<Vec<Sides>> {
     let sides: Vec<Expr> = split(row, |c| c == '=').iter().map(|s| parse(s).ok()).collect::<Option<_>>()?;
     let mut names = Vec::new();
     sides.iter().for_each(|e| e.collect_vars(&mut names));
-    let fine = |n: &String| (letter(n) || n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase() && !matches!(c, 'E' | 'I' | 'J'))) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n);
+    let fine = |n: &String| (letter(n) || coordinate(n) || n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase() && !matches!(c, 'E' | 'I' | 'J'))) && !sheet.params.contains_key(n) && !crate::expand::is_defined(n);
     (sides.len() > 1 && !names.is_empty() && names.iter().all(fine)).then(|| sides.windows(2).map(|w| (w[0].clone(), w[1].clone())).collect())
+}
+
+fn coordinate(n: &str) -> bool {
+    matches!(n, "x" | "y" | "z")
 }
 
 fn names(e: &[Sides]) -> Vec<String> {
@@ -131,6 +139,8 @@ struct Table {
     unit: BTreeMap<String, i64>,
     /// 平方根を置いた文字 `#r3`
     roots: RefCell<Vec<i64>>,
+    /// 文字の式の平方根 `#q0` の中身
+    squares: RefCell<Vec<Poly>>,
     values: RefCell<Vec<Frac>>,
 }
 
@@ -196,6 +206,19 @@ impl Table {
             }
             Expr::Call(Func::Sqrt, v) => match v.as_slice() {
                 [Expr::Num(n)] if *n > 1.0 && n.fract() == 0.0 && *n < 1e6 && n.sqrt().fract() != 0.0 => keep(Frac::of(self.root(*n as i64))),
+                // √(a²+b²)
+                [inner] => {
+                    let f = fraction(inner, &|n| (!n.starts_with('#')).then(|| Frac::of(Poly::var(n)))).filter(|f| !f.0.letters().is_empty())?;
+                    let by = f.1.eval(&|_| None).filter(|_| f.1.letters().is_empty())?;
+                    let p = f.0.scale(&(Rat::ONE / by));
+                    let mut all = self.squares.borrow_mut();
+                    let k = all.iter().position(|q| *q == p).unwrap_or_else(|| {
+                        all.push(p);
+                        all.len() - 1
+                    });
+                    drop(all);
+                    keep(Frac::of(Poly::var(&format!("#q{k}"))))
+                }
                 _ => None,
             },
             _ => None,
@@ -229,14 +252,24 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let body = bare(body);
     let arrow = split(body, |c| c == '⇒');
     let (written, own) = match arrow.as_slice() {
-        [p, q] => (split(bare(p), |c| c == '∧').into_iter().map(|s| bare(s).to_string()).collect::<Vec<_>>(), bare(q)),
+        [p, q] => (split(bare(p), |c| c == '∧' || c == ',').into_iter().map(|s| bare(s).to_string()).collect::<Vec<_>>(), bare(q)),
         [q] if body.len() == t.len() => (Vec::new(), *q),
         _ => return None,
     };
     let implied = !written.is_empty();
     let own = equations(own, sheet)?;
     let [(left, right)] = own.as_slice() else { return None };
-    let source: Vec<Vec<Sides>> = if implied { written.iter().map(|w| equations(w, sheet)).collect::<Option<_>>()? } else { sheet.lines[..end].iter().filter_map(|l| equations(l.trim(), sheet)).collect() };
+    // 座標だけの行は、図の行
+    let own_names = names(&own);
+    if own_names.iter().all(|n| coordinate(n)) || [left, right].iter().any(|e| places(e).1.iter().any(|n| coordinate(n))) {
+        return None;
+    }
+    let bounds = |s: &str| s.contains(['<', '>', '≤', '≥', '∈']) && !s.contains('@');
+    let conditions: Vec<String> = if implied { written.clone() } else { sheet.lines[..end].iter().map(|l| l.trim().to_string()).collect() };
+    let conditions: Vec<&String> = conditions.iter().filter(|s| bounds(s)).collect();
+    let written: Vec<&String> = written.iter().filter(|s| !bounds(s)).collect();
+    let usable = |s: &Vec<Sides>| names(s).iter().any(|n| !coordinate(n)) && !s.iter().any(|(l, r)| [l, r].iter().any(|e| places(e).1.iter().any(|n| coordinate(n))));
+    let source: Vec<Vec<Sides>> = if implied { written.iter().map(|w| equations(w, sheet)).collect::<Option<_>>()? } else { sheet.lines[..end].iter().filter_map(|l| equations(l.trim(), sheet)).filter(usable).collect() };
     // 文字でつながる行
     let mut letters = names(&own);
     let mut used = vec![implied; source.len()];
@@ -310,19 +343,43 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
             return None;
         }
     }
-    let table = Table { solved, unit: unit.into_inner(), roots: RefCell::new(Vec::new()), values: RefCell::new(Vec::new()) };
+    let table = Table { solved, unit: unit.into_inner(), roots: RefCell::new(Vec::new()), squares: RefCell::new(Vec::new()), values: RefCell::new(Vec::new()) };
     let difference = |(l, r): &Sides| {
         let d = table.frac(l)?.sub(&table.frac(r)?)?;
         Some(Frac(folded(&d.0)?, d.1))
     };
     let mut own = difference(&own[0])?;
-    let mut given: Vec<Frac> = rest.iter().map(|s| difference(s)).collect::<Option<Vec<_>>>()?.into_iter().filter(|f| !f.0.is_zero()).collect();
+    // 主張に無い座標のある条件は、どの x でもの等式
+    let each = |s: &&Sides| -> Option<Vec<Frac>> {
+        let d = difference(s)?;
+        let free: Vec<String> = names(std::slice::from_ref(*s)).into_iter().filter(|n| coordinate(n) && !own_names.contains(n)).collect();
+        if free.is_empty() {
+            return Some(vec![d]);
+        }
+        let inside = |n: &str| free.iter().any(|x| n == format!("#s{x}") || n == format!("#c{x}"));
+        if d.1.letters().iter().any(|n| inside(n)) {
+            return None;
+        }
+        let mut parts: BTreeMap<Vec<(String, u32)>, Poly> = BTreeMap::new();
+        for (k, c) in &d.0 .0 {
+            let (turning, still): (Vec<_>, Vec<_>) = k.iter().map(|(n, e)| (n.clone(), *e)).partition(|(n, _)| inside(n));
+            let one = Poly(BTreeMap::from([(still.into_iter().collect(), c.clone())]));
+            let p = parts.entry(turning).or_insert_with(|| Poly::num(Rat::ZERO));
+            *p = p.add(&one);
+        }
+        Some(parts.into_values().map(Frac::of).collect())
+    };
+    let mut given: Vec<Frac> = rest.iter().map(each).collect::<Option<Vec<_>>>()?.into_iter().flatten().filter(|f| !f.0.is_zero()).collect();
     let one = Poly::num(Rat::ONE);
     let circles: Vec<Poly> = table.unit.keys().map(|n| {
         let (s, c) = (Poly::var(&format!("#s{n}")), Poly::var(&format!("#c{n}")));
         Some(s.mul(&s)?.add(&c.mul(&c)?).sub(&one))
     }).collect::<Option<_>>()?;
-    let roots: Vec<Poly> = table.roots.borrow().iter().map(|n| Some(Poly::var(&format!("#r{n}")).mul(&Poly::var(&format!("#r{n}")))?.sub(&Poly::num(rat(*n))))).collect::<Option<_>>()?;
+    let mut roots: Vec<Poly> = table.roots.borrow().iter().map(|n| Some(Poly::var(&format!("#r{n}")).mul(&Poly::var(&format!("#r{n}")))?.sub(&Poly::num(rat(*n))))).collect::<Option<_>>()?;
+    for (k, p) in table.squares.borrow().iter().enumerate() {
+        let q = Poly::var(&format!("#q{k}"));
+        roots.push(q.mul(&q)?.sub(p));
+    }
     // 辺の文字 a（1 次で入る）は、正弦定理 $\frac a{\sin A}=\frac b{\sin B}$ などで先に消す。割る数は、分母が 0 でないことから 0 でないと分かるものだけ
     let mut gone: Vec<(String, Frac)> = Vec::new();
     while let Some((k, n, by)) = [true, false].iter().find_map(|plain| given.iter().enumerate().find_map(|(k, f)| {
@@ -382,7 +439,62 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     if let Some(at) = false_at {
         return Some(answer(Answer { kind: format!("成り立たない（偽）。反例: {at}"), latex: String::new() }));
     }
-    let (forced, never) = decide(&given)?;
+    let (forced, mut never) = decide(&given)?;
+    // 主張の中の x は、どの値でも: sin x・cos x の係数が同時に 0 になることが無ければ、偽
+    let turning: Vec<&String> = own_names.iter().filter(|n| coordinate(n)).collect();
+    if !forced && !turning.is_empty() {
+        let inside = |n: &str| turning.iter().any(|x| n == format!("#s{x}") || n == format!("#c{x}"));
+        if own.1.letters().iter().any(|n| inside(n)) {
+            return None;
+        }
+        let mut parts: BTreeMap<Vec<(String, u32)>, Poly> = BTreeMap::new();
+        for (k, c) in &own.0 .0 {
+            let (moving, still): (Vec<_>, Vec<_>) = k.iter().map(|(n, e)| (n.clone(), *e)).partition(|(n, _)| inside(n));
+            let p = parts.entry(moving).or_insert_with(|| Poly::num(Rat::ZERO));
+            *p = p.add(&Poly(BTreeMap::from([(still.into_iter().collect(), c.clone())])));
+        }
+        let mut ps: Vec<Poly> = parts.into_values().chain(given.iter().map(|f| f.0.clone())).chain(roots.iter().cloned()).collect();
+        ps.extend(circles.iter().filter(|p| !p.letters().iter().any(|n| inside(n))).cloned());
+        for (k, d) in given.iter().chain([&own]).map(|f| &f.1).filter(|d| !d.letters().is_empty()).enumerate() {
+            ps.push(d.mul(&Poly::var(&format!("#u{k}")))?.sub(&one));
+        }
+        let mut names: Vec<String> = ps.iter().flat_map(|p| p.letters()).collect();
+        names.sort();
+        names.dedup();
+        never = Some(if names.len() <= 8 { apart::<8>(&ps, &names)? } else if names.len() <= 12 { apart::<12>(&ps, &names)? } else { return None });
+    }
+    let count_all = conditions.len() + rows;
+    let within = || {
+        if forced || !table.solved.is_empty() || !gone.is_empty() {
+            return None;
+        }
+        let limits: Vec<(String, super::angle_ranges::Limit)> = conditions.iter().filter_map(|row| table.unit.keys().find_map(|n| {
+            use super::angle_ranges::{between, Limit};
+            let found = between(row, n, sheet).or_else(|| {
+                let text = row.replace("<=", "≤").replace(">=", "≥");
+                let sides = split(&text, |c| "<>≤≥".contains(c));
+                let [a, b] = sides.as_slice() else { return None };
+                let (a, b) = (parse(a).ok()?, parse(b).ok()?);
+                let mut v = names(&[(a.clone(), b.clone())]);
+                (v.len() == 1 && v.remove(0) == *n).then_some(())?;
+                Some(Limit::Sign(table.frac(&a)?.sub(&table.frac(&b)?)?, text.contains(['>', '≥']), text.contains(['≤', '≥'])))
+            })?;
+            Some((n.clone(), found))
+        })).collect();
+        super::angle_ranges::settle(&own, &given, &circles, &roots, &table.unit, &limits)
+    };
+    if let Some(t) = within().filter(|_| !never.unwrap_or(false)) {
+        use super::coefficients::Truth;
+        let list = letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
+        let all = if implied { "条件".to_string() } else { format!("上の {count_all} つの条件") };
+        let kind = match t {
+            Truth::True => format!("成り立つ（真）。{all}を満たす、どの {list} でも（sin と cos の連立方程式を解き、範囲に入る値だけを調べました）"),
+            Truth::False => format!("成り立たない（偽）。{all}を満たす {list} では、決して成り立ちません（sin と cos の連立方程式を解き、範囲に入る値だけを調べました）"),
+            Truth::Depends => format!("{all}だけからは決まりません（満たす値によって変わります）"),
+            Truth::Clash => format!("{all}を同時に満たす {list} の値がありません"),
+        };
+        return Some(answer(Answer { kind, latex: String::new() }));
+    }
     let count = if implied { "条件の等式".to_string() } else if rows == 1 { "上の行の等式".to_string() } else { format!("上の {rows} つの等式") };
     let list = letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
     // 片側が数なら、条件を満たす値では決して成り立たないか
@@ -395,7 +507,7 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
         (true, false) => format!("成り立つ（真）。{count}を満たし、両辺が決まるどの {list} でも（加法定理で開き、等式から文字を消して確かめました）"),
         _ if ranged => return None,
         (false, true) => format!("成り立たない（偽）。{count}を満たす {list} では、決して成り立ちません"),
-        (false, false) if implied => return None,
+        (false, false) if implied || letters.iter().any(|n| coordinate(n)) => return None,
         (false, false) => format!("{count}だけからは決まりません（満たす値によって変わります）"),
     };
     Some(answer(Answer { kind, latex: String::new() }))
