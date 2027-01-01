@@ -107,6 +107,15 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      - name: メモリの備え（スワップ）を足す
+        # 計算エンジン本体の組み立て中に、実行機が止められたことがある（2027-01-02）。rust-test の段と同じ備え
+        run: |
+          sudo fallocate -l 16G /swap-build || sudo dd if=/dev/zero of=/swap-build bs=1M count=16384
+          sudo chmod 600 /swap-build
+          sudo mkswap /swap-build
+          sudo swapon /swap-build
+          free -g
+
       - name: 型の検査と画面のテスト
         # 公開しないので WASM は手元の確かめ用の --fast（LTO なし。接着コードと型は release と同じ）。check と test は WASM の型と中身を使う
         working-directory: web
