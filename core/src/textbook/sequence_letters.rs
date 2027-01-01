@@ -313,6 +313,12 @@ fn rules(lines: &[&str]) -> Vec<(String, Rule)> {
     out
 }
 
+/// 数の集合でない集合の元 $g\in G$ と書いた文字が、`asked` の中にあるか（積の順を替えられないことがある）
+pub(crate) fn elements(lines: &[&str], asked: &dyn Fn(&String) -> bool) -> bool {
+    let numbers = |s: &str| matches!(s.trim(), "ℝ" | "ℕ" | "ℤ" | "ℚ" | "ℂ");
+    lines.iter().any(|l| l.split_once('∈').is_some_and(|(a, s)| !numbers(s) && !s.contains(['(', '[', '⦃', '∩']) && crate::generic::Scan::new(a).is_some_and(|s| s.names().iter().any(asked))))
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let t = line.trim();
     if !t.contains('=') || !t.contains('_') && !t.contains("@sum(") || !sheet.lines.iter().any(|l| l.contains("_(")) {
@@ -412,6 +418,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let parts: Vec<&str> = lines.iter().flat_map(|l| split(l, |c| c == ',')).collect();
     let used = |l: &&str| sides(l).is_some_and(|(a, b)| [&a, &b].iter().any(|e| terms(e).iter().any(|t| names.contains(&t.0))));
     let conditioned = parts.iter().any(|l| !used(l) && l.contains(['=', '<', '>', '≤', '≥', '∈']) && crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|m| letters.contains(m))));
+    // $g,a\in G$ の文字は、積の順を替えられないことがある
+    if elements(&lines, &|m| letters.contains(m) || names.contains(m)) {
+        return None;
+    }
     let at = |k: Option<i64>, more: i64| vec![(n.clone(), match k {
         Some(k) => num(k),
         None => Frac(Poly::var(&n).add(&Poly::num(Rat::from(more))), Poly::num(Rat::ONE)),

@@ -1513,6 +1513,11 @@ impl Builder {
             if n > limit {
                 return Err(No::Unknown);
             }
+            // 項の多い式のべきは、掛ける項の組の数を仕事に数える（sin を重ねた列 F_{n+1}=sin F_n+F_n^2 は、段ごとに項が何倍にもなる）
+            let terms = x.num.t.len();
+            if terms > 64 && n > 1 && !super::algebra::afford(terms.saturating_pow(n as u32).min(20_000).saturating_mul(terms) * n as usize / 64) {
+                return Err(No::Big);
+            }
             let y = match x.constant() {
                 Some(c) => Fr::rat(power(&c, n as usize)),
                 None => x.pow(n as u32)?,

@@ -471,6 +471,8 @@ fn remember_member(line: &str, sheet: &Sheet) -> Option<()> {
     (!right.is_empty() && plain(&c) && outside(right, |c| "=,<>≤≥∈∣".contains(c)).is_empty()).then_some(())?;
     // 前の番号の式から作れる段は、式のまま比べる（[`super::own_rules`]）
     if let Some((truth, why)) = super::own_rules::staged(line, sheet) {
+        // T_2(x)=0 は、x を求める方程式のことがある
+        let Some(truth) = truth else { return None };
         let shown = format!("{}_{k}", crate::expand::screen_name(&c.name));
         let text = if truth { format!("番号の式で決まる {shown} と、どの {} でも同じ: 成り立つ（真）", c.args.iter().map(|a| crate::expand::screen_name(a)).collect::<Vec<_>>().join("・")) } else { format!("番号の式で決まる {shown} とは違うので、成り立たない（偽）。反例: {why}。この一覧では {shown} だけを、この行の式に決め直して使います") };
         MEMBERS.with(|m| m.borrow_mut().push(Member { head, shown, each: String::new(), text: String::new(), answer: Some((slider_key(sheet.params), Some(text))) }));

@@ -694,6 +694,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         own && first && rules.iter().filter(|o| o.name == r.name && o.row != t).count() <= 1
     })?;
     let done = |kind: String| Some(answer(Answer { kind, latex: String::new() }));
+    // $g,a\in G$, $a_{n+1}=ga_n$ は、積の順を替えられない
+    let used = crate::generic::Scan::new(&rule.row).map(|s| s.names()).unwrap_or_default();
+    if super::sequence_letters::elements(&sheet.lines.iter().map(|l| l.trim()).collect::<Vec<_>>(), &|m| used.contains(m)) {
+        return None;
+    }
     let settled: Vec<(String, Expr)> = sheet
         .others
         .iter()

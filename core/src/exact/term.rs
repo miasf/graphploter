@@ -388,7 +388,13 @@ pub fn rational_power(b: &Rat, e: &Rat) -> Term {
         if k.unsigned_abs() > 100_000 {
             return Term::Pow(Box::new(Term::Num(b.clone())), Box::new(Term::Num(e.clone())));
         }
-        spend(k.unsigned_abs() / 64 + 1);
+        // 2 乗をくり返す漸化式 a_{n+1}=a_n^2+1 は、番号ごとに桁が 2 倍になる。大きすぎる数は、べきのまま
+        let bits = (dashu::base::BitTest::bit_len(b.numerator()) + dashu::base::BitTest::bit_len(b.denominator())) as u64 * k.unsigned_abs();
+        if bits > 1 << 22 {
+            spend(1 << 20);
+            return Term::Pow(Box::new(Term::Num(b.clone())), Box::new(Term::Num(e.clone())));
+        }
+        spend(k.unsigned_abs() / 64 + bits / 4096 + 1);
         return Term::Num(b.pow(k as isize));
     }
     if b.is_zero() {

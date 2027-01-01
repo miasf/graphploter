@@ -47,12 +47,12 @@ fn rows_under_rules_that_use_themselves_get_the_right_answer() {
     let got = all(&rows, |r| slid(r));
     let wrong: Vec<String> = want.iter().zip(&got).filter_map(|(w, got)| {
         let w: Vec<&str> = w.split('\t').collect();
-        let (yes, no) = (got[1].contains("（真）"), got[1].contains("（偽）"));
+        let (yes, no) = (got[1].contains("（真）"), got[1].contains("（偽）") || got[1].contains("とは違う数列です"));
         // 文の初めの答え（「成り立たない（偽）。反例: …では成り立つ（真）」）
         let first = |a: &str, b: &str| got[1].find(a).is_some_and(|k| got[1].find(b).is_none_or(|j| k < j));
         let fine = got[0] != "止まった" && match w[3] {
             "真" => first("（真）", "（偽）"),
-            "偽" => first("（偽）", "（真）"),
+            "偽" => first("（偽）", "（真）") || no && !yes,
             "真?" => !no,
             "偽?" => !yes,
             // 値の行: 厳密値か、計算した値

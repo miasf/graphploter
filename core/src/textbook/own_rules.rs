@@ -619,9 +619,10 @@ impl<'a> System<'a> {
         let other = |l: &str| {
             let Some(s) = Scan::new(l) else { return false };
             let index: Vec<&String> = self.rules.iter().flatten().map(|r| &r.var).collect();
+            let bound = s.bound(&|_| false);
             (0..s.len_tokens()).any(|k| match s.tok(k) {
                 Some(Tok::Const(Constant::I)) => !index_i(l),
-                Some(Tok::Var(v)) => self.free(v) && crate::equation::coord_index(v).is_none() && !index.contains(&v) && !self.sheet.params.contains_key(v) && !self.names.iter().any(|n| n.base == *v) && self.defined(v).is_none() && !self.sheet.functions().contains_key(v) && !self.rules.iter().flatten().any(|r| r.args.contains(v)) && crate::expand::split_subscript(v).is_none(),
+                Some(Tok::Var(v)) => self.free(v) && !bound.contains(v) && crate::equation::coord_index(v).is_none() && !index.contains(&v) && !self.sheet.params.contains_key(v) && !self.names.iter().any(|n| n.base == *v) && self.defined(v).is_none() && !self.sheet.functions().contains_key(v) && !self.rules.iter().flatten().any(|r| r.args.contains(v)) && crate::expand::split_subscript(v).is_none(),
                 _ => false,
             })
         };
@@ -1304,6 +1305,10 @@ fn judged(me: &mut System, l: &str, r: &str, named: bool) -> Option<Verdict> {
                 if !held || tried(me, first + 2 + back + me.settled.get().max(6))? != Ok(true) {
                     return None;
                 }
+                // f(x)=f(x-1)+1, f(0)=0 の x が実数なら、整数の間の値は決まらない
+                if me.names[j].called && !matches!(v.as_str(), "n" | "k" | "m" | "i" | "j" | "l" | "N" | "M" | "K" | OWN_I) {
+                    return None;
+                }
                 let shown = if v == OWN_I { "i".into() } else { crate::expand::screen_name(&v) };
                 return verdict(true, format!("始めの {} で合い、書いた式は決まりの式を満たします（{shown} についての帰納法）", me.told(j, &first)));
             }
@@ -1474,7 +1479,9 @@ fn followed(t: &str, sheet: &Sheet) -> Option<String> {
             if let Some((h, _)) = Scan::new(t).and_then(|s| head(&s)).filter(|(h, _)| h.var.is_none() && h.args.is_empty() && !h.called && !me.turned) {
                 let j = me.names.iter().position(|n| n.base == h.base && !n.called);
                 let claim = me.parsed(r, false).is_some_and(|e| !me.calls(&e).is_empty());
-                if !claim && !j.and_then(|j| me.strict(j, h.at)).is_some_and(|v| matches!(v, Val::Many(..))) {
+                // 点・行列、値の決まっていない文字の入った項、負の番号から始まる列は、今までの道では比べられない
+                let beyond = me.given.keys().any(|k| k.1 < 0) || me.undrawn(t) || j.and_then(|j| me.strict(j, h.at)).is_some_and(|v| matches!(v, Val::Many(..)) || !v.letters().is_empty());
+                if !claim && !beyond {
                     return None;
                 }
             }
@@ -1509,8 +1516,9 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     Ok(guarded(out, t, sheet, &known))
 }
 
-/// 段を決める行 `F_3(x)=…` が、決まりの式から作った段と同じか（同じ・違いの例）。決められなければ None
-pub(super) fn staged(line: &str, sheet: &Sheet) -> Option<(bool, String)> {
+/// 段を決める行 `F_3(x)=…` が、決まりの式から作った段と同じか（同じ・違いの例）。決められなければ None。
+/// $T_2(x)=0$・$T_3(x)=T_2(x)$ は x を求める方程式なので、違っても真偽を言わない（真偽が None）
+pub(super) fn staged(line: &str, sheet: &Sheet) -> Option<(Option<bool>, String)> {
     let t = line.trim();
     plain_row(t).then_some(())?;
     let (l, r) = sides(t)?;
@@ -1520,7 +1528,14 @@ pub(super) fn staged(line: &str, sheet: &Sheet) -> Option<(bool, String)> {
         let (h, _) = head(&Scan::new(t)?)?;
         let j = me.names.iter().position(|n| n.base == h.base && !n.called)?;
         (h.var.is_none() && me.strict(j, h.at).is_some()).then_some(())?;
-        judged(&mut me, l, r, true).map(|v| (v.truth, v.why))
+        let stage = me.strict(j, h.at)?;
+        let right = me.parsed(r, false)?;
+        let solves = !stage.letters().is_empty() && (!h.args.iter().any(|a| right.uses_var(a)) || !me.calls(&right).is_empty());
+        if solves {
+            let same = me.strictly(&right).and_then(|q| me.strictly(&me.parsed(l, false)?)?.same(&q)) == Some(true);
+            return Some((same.then_some(true), String::new()));
+        }
+        judged(&mut me, l, r, true).map(|v| (Some(v.truth), v.why))
     }).1
 }
 
@@ -1615,8 +1630,12 @@ mod tests {
         assert_eq!(truth(b, "(x-1)B_(n)(x)=x^(n+1)-1"), Some(true));
         let others: Vec<String> = ["P_0(x)=1", "P_1(x)=x", "(n+1)P_(n+1)(x)=(2n+1)xP_(n)(x)-nP_(n-1)(x)"].map(String::from).to_vec();
         let params = Params::new();
-        let of = |own: &str| staged(own, &Sheet::new(&params, &others, &[own.to_string()])).map(|v| v.0);
+        let of = |own: &str| staged(own, &Sheet::new(&params, &others, &[own.to_string()])).and_then(|v| v.0);
         assert_eq!(of("P_2(x)=((3x^(2)-1)/(2))"), Some(true));
         assert_eq!(of("P_2(x)=((3x^(2)+1)/(2))"), Some(false));
+        assert_eq!(of("P_2(x)=0"), None);
+        // 実数の引数では、整数の間の値は決まらない
+        assert_eq!(truth(&["f(0)=0", "f(x)=f(x-1)+1"], "f(x)=x"), None);
+        assert_eq!(truth(&["f(0)=0", "f(n)=f(n-1)+1"], "f(n)=n"), Some(true));
     }
 }

@@ -69,6 +69,7 @@ const TABLES = {
   'linear_rules.tsv': (c) => [{ want: c[0], latex: c[1], how: 'line view=10' }],
   'number_algebra.tsv': numbered(`${WIDE} all`, sliders),
   'orders_limits_and_sets.tsv': numbered(`${WIDE} 値`, sliders),
+  'own_rules.tsv': numbered(`${SHEET} value 値`, sliders),
   'property_words.tsv': (c) => [c[2], c[3]].filter(Boolean).map((row) => ({ want: c[0], rows: [...cut('␞')(c[1]), row], how: SHEET })),
   'qa_algebra.tsv': grouped(SETS),
   'qa_algebra_ways.tsv': grouped(SETS),

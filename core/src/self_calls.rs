@@ -25,6 +25,10 @@ fn read(line: &str) -> Option<(String, bool, Vec<String>)> {
     let mut partial = false;
     if s.tok(1) == Some(&Tok::Sub) {
         k = s.close(2).map_or(3, |e| e + 1);
+        // a_{-1}=0 は、始めの値の行
+        if !(2..k).any(|j| matches!(s.tok(j), Some(Tok::Var(_) | Tok::Const(_)))) {
+            return None;
+        }
         // 番号が文字 1 つか、そのずれなら、その行だけで全部の番号が決まる
         partial = (2..k).any(|j| matches!((s.tok(j), s.tok(j + 1)), (Some(Tok::Num(_)), Some(Tok::Var(_) | Tok::LParen))));
     }
@@ -120,6 +124,7 @@ mod tests {
         assert_eq!(found(&["f(x)=g(x)+1", "g(x)=f(x)-1", "h(x)=f(x)"]), ["f", "g"]);
         assert_eq!(found(&["f(0)=1", "f(n)=g(n-1)", "g(n)=f(n-1)+1"]), ["f", "g"]);
         assert_eq!(found(&["a_(n+1)=2a_(n)+1"]), ["a"]);
+        assert_eq!(found(&["a_(-1)=0", "a_(n)=a_(n-1)+1"]), ["a"]);
         assert_eq!(found(&["F_(k)(x)=F_(k-1)(x)+k"]), ["F"]);
         assert_eq!(found(&["{phi}=1+((1)/({phi}))"]), ["phi"]);
         // 引数の文字と、同じ頭の下の行（主張）

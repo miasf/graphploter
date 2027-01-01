@@ -58,6 +58,14 @@ pub(crate) fn said(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, p
     if defining(lhs, rhs) {
         return None;
     }
+    // $g\in G$ の文字は、積の順を替えられないことがある
+    {
+        let mut used = Vec::new();
+        [&l, &r].into_iter().for_each(|e| e.collect_vars(&mut used));
+        if crate::textbook::sequence_letters::elements(&crate::expand::current_defs().views.lines(), &|m| used.contains(m)) {
+            return None;
+        }
+    }
     // 1 階の漸化式 a_{n+1} = r a_n なら、番号の小さい項に戻してから
     {
         let defs = crate::expand::current_defs();
