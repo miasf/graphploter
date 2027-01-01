@@ -149,7 +149,7 @@ export function same(rows) {
     for (const side of ['left', 'right']) {
       const sum = terms(c[side])
       if (sum) put('項の順番', glue(c, side === 'left' ? `${sum.reverse().join('+')}${c.op}${c.right}` : `${c.left}${c.op}${sum.reverse().join('+')}`))
-      const product = !/\(\d+( \d+)+\)/.test(c[side]) && !/\^\(T\)|[∧]|vec_H|∈ *G\b|[A-Zd]/.test(all) && factors(c[side], calls)
+      const product = !/\(\d+( \d+)+\)/.test(c[side]) && !/\^\(T\)|[∧]|vec_H|∈ *G\b|[⊗∘]|\^\(-1\)\(|[A-Zd]/.test(all) && factors(c[side], calls)
       if (product) put('因数の順番', glue(c, side === 'left' ? `${product.reverse().join('*')}${c.op}${c.right}` : `${c.left}${c.op}${product.reverse().join('*')}`))
     }
   }

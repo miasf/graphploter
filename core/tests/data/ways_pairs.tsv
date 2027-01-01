@@ -89,6 +89,12 @@
 偽	f(b)=0 ; f'(b)=0 ; f''(b)=@lim(x,b) ((f(x))/((x-b)^(2)))
 真	c_(n+1)=3c_(n) ; $c1=3 ; (3^(n))=(c_(n))
 真	k=@rank ⟦I_(k),O;O,O⟧
+真	y(t)=@int(s,0,t)(sinh (t-s)g(s)) ; g(t)=-y+y''
+偽	y(t)=@int(s,0,t)(sinh (t-s)g(s)) ; y''+y=g(t)
+偽	A @falling(u,n) =u_(n+1) ; B @falling(u,1) =0, B @falling(u,n) =u_(n-1),n>=2 ; v=B(A(v))
+真	A @falling(u,n) =u_(n+1) ; B @falling(u,1) =0, B @falling(u,n) =u_(n-1),n>=2 ; v=A(B(v))
+真	B_1=(0,3) ; B_2=(1,5) ; ((@bigcap(k; 1<=k<=2) B_(k)))=(((1,3)))
+偽	⦃a,b⦄=⦃a,c⦄⇒ (b)≠(c)
 # core/scripts/rows/ways.mjs が見つけた行（真偽が逆になっていた行は全部、読めなかった行は書き換えごとに選んで）
 真	((1)/(a))F(ax+b)+C=@int(x)(f(ax+b))
 真	(@int(x)(f(ax+b)))=(((1)/(a))F(ax+b)+C)
@@ -146,6 +152,9 @@
 真	s=(1 2 3) ; e=s^(3)
 真	a_1=p ; a_2=q ; a_(n+2)=2a_(n+1)-a_(n) ; (p+(n-1)(q-p))=(a_(n))
 偽	f(a)=0 ; f'(a)=0 ; f''(a)=@lim(x,a) ((f(x))/((x-a)^(2)))
+偽	R @falling(u,n) =u_(n+1) ; Q @falling(u,1) =0, Q @falling(u,n) =u_(n-1),n>=2 ; v=Q(R(v))
+真	y(t)=((1)/({omega})) @int(s,0,t)(sin ( {omega} (t-s))f(s)) ; f(t)={omega} ^(2)y+y''
+真	y(t)= @int(s,0,t)(sin (t-s)g(s)) ; g(t)=y+y''
 偽	((((f)/(g)))')-(((f'g+fg')/(g^(2))))=0
 偽	P_(n)(x)=((1)/(2^(n)n!)) @diff(x,n) (x^(2)-1)^(n) ; (P_2(x))-(((1)/(2))(3x^(2)+1))=0
 偽	(@max(x,0,1) (1/(1+10^(12)(x-1/3)^(2))))-(1.04)=0
@@ -165,14 +174,14 @@
 偽	(⦃x∣{count} (⦃t∣(t∈[0,2])∧(t^(2)=x)⦄) =1⦄)=((0,4])
 偽	(@bigcup(k; k∈ℤ) [2k,2k+1])=(ℝ)
 偽	A= ⟦0,1;1,0⟧ ; I=A^(11)
-偽	- @int(t)(f(t))=@int(x)(f( sin x) cos x)
-偽	f(n)=O(g(n))⇒ O(f(n))=g(n)
-偽	e^(z)+O(z^(4))=@toward(z,0)((1+((z)/(2)))/(1-((z)/(2))))
-偽	Q= ⟦1,1;0,1⟧ ; W= ⟦Q,I;O,Q⟧ ; O=(W-I)^(2)
-偽	a^(2)+db^(2)=N_(ℚ( sqrt(d))/ℚ)(a+b sqrt(d))
-偽	A= ⟦a,b;c,d⟧ ; O=A^(2)-(a+d)A-(ad-bc)E
-偽	x^(2)+1 (ℤ @gauss(x) )=(x-1)(x+1)
-偽	@forall(y) y=@unique(x) x^(2)
+偽	@int(t)(f(t))=@int(x)(f(e^(x)))
+偽	((h)/(3))(f(x-h)+4f(x)+f(x+h))+O(h^(6))=@toward(h,0)@int(t,x-h,x+h)(f(t))
+偽	2f=(f^(2))'
+偽	@forall(a∈ℤ/6ℤ) a≠0⇒ 1=@exists(b∈ℤ/6ℤ) ab
+偽	a_0=P ; a_(n+1)=(1+r)a_(n) ; P(1+rn)=a_(n)
+偽	A= ⟦1,0;0,2⟧ ; B= ⟦-1,0;0,-2⟧ ; X= ⟦3,1;0,5⟧ ; O=AX+XB
+偽	X=[-2,2,7,8] ; Y=[4,-2,1,6] ; ((2)/(7))=((@sum(i,1,4) (X_(i)- conj(X) )(Y_(i)- conj(Y) ))/(@sum(i,1,4) (X_(i)- conj(X) )^(2)))
+偽	S(a)=(0,a_1,a_2,…) ; e_2=S(e_2)
 偽	h(x)=x^(2)+3x ; L_(i)= {varepsilon}_(ijk)x_(j)p_(k) ; L_(i)x_(i)=x_(i)p_(i)
 偽	h(x)=x^(2)+3x ; a,b∈G ; {ord} (ab)= {ord} (a) {ord} (b)
 偽	h(x)=x^(2)+3x ; x,y∈G ; x^(2)=y^(2) ; x=y
@@ -204,19 +213,19 @@
 真	p∈ {vec_P} ; p>2 ; (mod((a^(((p-1)/(2))))-( legendreSymbol (a,p)),p))-(0)=0
 真	$a1=1 ; a_(n+1)= sqrt(a_(n)+2) ; (a_(n))-(a_(n+1))<=0
 真	(@int(x)(((f'(x))/(f(x)^(2)))))-(-((1)/(f(x)))+C)=0
-真	({pi}_1(S^(3)))-(0)=0
-真	mod((a)-(b),n)=0,mod(( b)-(c),n)=0⇒ (mod((a)-(c),n))-(0)=0
-真	R=ℤ/16ℤ ; ((3)+(7))-((1) in R)=0
-真	∼ は同値関係 ; a∼b ; (@gauss(a))-(@gauss(b))=0
+真	({zeta}_(n)^(n))-(1)=0
+真	gcd (a,b)=1⇒ (gcd (a^(2),b^(2)))-(1)=0
+真	R=ℤ/11ℤ ; ((8,3))-((8) in R)=0
+真	R は同値関係 ⇒ (R∘R)-(R)=0
 真	L(x,y, {lambda} )=xy- {lambda} (x+y-1) ; (@grad L(((1)/(2)),((1)/(2)),((1)/(2))))=(0)
 真	(@toward(h,0)((cos (x+h)-2 cos x+ cos (x-h))/(h^(2))))=(- cos x+O(h^(2)))
 真	(@bigcap(n; 1<=n<=∞) [-((1)/(n)),1+((1)/(n))])=([0,1])
 真	f(x)=x e^(-x) ; (f([0,∞)))=([0,1/e])
 真	(@bigcup(r; r∈(0,1)) ⦃(x,y)∣x^(2)+y^(2)<=r^(2)⦄)=(⦃(x,y)∣x^(2)+y^(2)<1⦄)
-真	S= ⦃(x,y,z)∣((x,y,z)∈⦃0,1⦄^(3)×[0,1]×[0,2])∧(@sumset(i; ⊤) x_(i)+y+z=7)⦄ ; (S)=(∅)
-真	K_(n)=((K_(n-1))/(4))∪((K_(n-1)+3)/(4)), K_0=[0,1] ; (K_1)=(([0,((1)/(4))]∪[((3)/(4)),1]))
-真	(abs(A∩B))>=(abs(A)+ abs(B)- abs( {Omega} ))
-真	(@unique(x) e^(x))=(1)
+真	F_(n)(x)=x^(n) ; (F_(n)(1))=(1)
+真	A= ⦃(x,y)∣x^(2)+y^(2)<=4⦄ ; B= ⦃(x,y)∣x^(2)+y^(2)<=9⦄ ; (A⊖B)=(∅)
+真	S= ⦃(((-1)^(n)n)/(n+1))∣n∈ℕ⦄ ; (conj(S)∖S)=(⦃-1,1⦄)
+真	(@unique(n∈ℕ) n^(2))=(9)
 真	g(x)=x^(2)+3x ; h(x,y)=xy ; H=-((xy)/((1+x^(2)+y^(2))^(3/2)))
 真	h(x)=x^(2)+3x ; Ax= {lambda} x ; A^(3)x= {lambda} ^(3)x
 真	h(x)=x^(2)+3x ; r_(i)=x_(i) ; @diff(i) (x_(j)x_(j))=2x_(i)
@@ -227,9 +236,9 @@
 真	h(x)=x^(2)+3x ; (a,b)∼(c,d)⇔a+d=b+c ; @forall(a∈ℕ) @forall(b∈ℕ) @forall(c∈ℕ) @forall(d∈ℕ) @forall(e∈ℕ) @forall(f∈ℕ) (a,b)∼(c,d)∧(c,d)∼(e,f)⇒(a,b)∼(e,f)
 真	g(x)=x^(2)+3x ; h(x,y)=xy ; K=((h_(xx)h_(yy)-h_(xy)^(2))/((1+h_(x)^(2)+h_(y)^(2))^(2))) ; K(0,0)=-1
 真	A∈M_2(ℝ) ; I=⟦I,O;-A,I⟧ ⟦I,O;A,I⟧
-真	isprime (q)=1 ; 0=mod((b^(q))-(b),q)
-真	f''(x)+O(h^(2))=@toward(h,0)((f(x+h)-2f(x)+f(x-h))/(h^(2)))
-真	C(n)=C(n-1)+2(n-1) ; C(1)=0 ; n(n-1)=C(n)
+真	isprime (p)=1 ; 0=mod((a^(p))-(a),p)
+真	f'(x)+O(h)=@toward(h,0)((f(x+h)-f(x))/(h))
+真	T(n)=8T(((n)/(2)))+n^(3) ; {Theta} (n^(3) log n)=T(n)
 真	a= ⟦1,2,3⟧ ; I=⟦I,O;a,1⟧ ⟦I,O;-a,1⟧
 真	A= ⟦1,1;i,0⟧ ; (Q,R)= {qr} (A) ; A=QR
 真	p,q∈ {vec_P} ; p≠q ; p(p-1)(q-1)=phi (p^(2)q)

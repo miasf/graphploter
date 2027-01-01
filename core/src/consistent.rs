@@ -148,7 +148,10 @@ pub(crate) fn verdict(kind: &str) -> Option<bool> {
 
 /// 文字 2 つの `b≠c` だけの文か
 fn letters_apart(text: &str) -> bool {
-    let letter = |t: &str| t.trim().chars().count() == 1 && t.trim().chars().all(char::is_alphabetic);
+    let letter = |t: &str| {
+        let t = crate::views::set_of_sets::bare(t);
+        t.chars().count() == 1 && t.chars().all(char::is_alphabetic)
+    };
     text.split_once('≠').is_some_and(|(a, b)| letter(a) && letter(b))
 }
 
@@ -292,6 +295,7 @@ mod tests {
         assert_eq!(say("P=1⇒Q=1", &[("P=1", true), ("Q=1", false)]), Some(false));
         assert_eq!(say("P=1⇒Q=1", &[("P=1", false), ("Q=1", false)]), None);
         assert_eq!(say("P=1⇒b≠c", &[("b≠c", true), ("P=1", true)]), None);
+        assert_eq!(say("P=1⇒(b)≠(c)", &[("(b)≠(c)", true), ("P=1", true)]), None);
         assert_eq!(say("P=1⇔Q=1", &[("P=1", false), ("Q=1", false)]), None);
         assert_eq!(say("P=1⇔Q=1", &[("P=1", true), ("Q=1", false)]), Some(false));
     }

@@ -332,11 +332,17 @@ fn backward(c: &Claim, src: &str) -> bool {
         return true;
     }
     // 自分の名前を、決めた作用素の中で使う a=S(T(a))
+    // 番号で決めた作用素 (Qu)_n=… の v=Q(R(v)) も: 入れ子の呼び出しの中に自分の名前があれば、定義ではない
+    let nested = called(&c.right) && c.right.split_once('(').is_some_and(|(_, a)| a.contains('('));
+    if nested && bare_name(&c.left) && mentions(&c.right, &c.left) {
+        return true;
+    }
     if bare_name(&c.left) && mentions(&c.right, &c.left) && others().filter_map(|l| l.split_once('(')).any(|(head, _)| bare_name(head) && squeezed.starts_with(&format!("{}(", head.trim()))) {
         return true;
     }
     // ほかの「名前だけの右辺」（4=M_12・1/2=h_12・ℤ=A）は、左に置くと定義の行になる
-    if head_like(&c.right) {
+    // （「仮定 ⇒ 0=n」の結論は、定義にならない）
+    if c.head.is_empty() && head_like(&c.right) {
         return false;
     }
     // 不定積分 @int(x)(…)
@@ -443,18 +449,14 @@ pub(crate) fn ordered(src: &str) -> Option<String> {
 
 fn open_once(src: &str, row: &str) -> Option<(String, String, &'static str)> {
     let claim = Claim::read(row)?;
-    let mut plain = Claim { left: unwrapped(&claim.left).into(), right: unwrapped(&claim.right).into(), ..claim.clone() };
-    // 両側をくくってあり、片側が二重なら、もう片側のかっこも、くくっただけのもの。(0) はイデアルと書かないので、相手のかっこも
+    // 両側をくくってあり、片側が二重なら、もう片側のかっこも、くくっただけのもの。(0) はイデアルと書かないので、相手のかっこも。1 組ずつ一緒に外す
     let wrapped = |t: &str| stripped_once(t) != t;
-    if wrapped(&claim.left) && wrapped(&claim.right) && (claim.left == "(0)" || claim.right == "(0)") && !claim.left.contains("∩") {
-        (plain.left, plain.right) = (stripped_once(&claim.left).into(), stripped_once(&claim.right).into());
-    } else if wrapped(&claim.left) && wrapped(&claim.right) {
-        if plain.left != claim.left && plain.right == claim.right {
-            plain.right = stripped_once(&plain.right).into();
-        } else if plain.right != claim.right && plain.left == claim.left {
-            plain.left = stripped_once(&plain.left).into();
-        }
+    let zero = (claim.left == "(0)" || claim.right == "(0)") && !claim.left.contains('∩');
+    let (mut left, mut right) = (claim.left.as_str(), claim.right.as_str());
+    while wrapped(left) && wrapped(right) && (zero || unwrapped(left) != left || unwrapped(right) != right) {
+        (left, right) = (stripped_once(left), stripped_once(right));
     }
+    let mut plain = Claim { left: unwrapped(left).into(), right: unwrapped(right).into(), ..claim.clone() };
     // (L_21)=(2)・(…)=(a_(n)): 番号の付いた名前
     let indexed = |t: &str| t.split_once('_').is_some_and(|(n, k)| n.len() == 1 && n.chars().all(|c| c.is_ascii_alphabetic()) && (k.chars().all(|c| c.is_ascii_digit()) || k.starts_with('(') && closing(k) == Some(k.len() - 1)));
     // (M)=(⟦…⟧)・(C(p))=(C(1-p)): 決めた名前・関数の値は、イデアルでなくその値
@@ -481,7 +483,9 @@ fn open_once(src: &str, row: &str) -> Option<(String, String, &'static str)> {
             (now, why) = (m, MOVED);
         }
     }
-    if backward(&now, src) {
+    // 自分の行 f(t)=y''+y は、f を決める行に数えない
+    let rest = src.lines().filter(|l| l.trim() != row.trim()).collect::<Vec<_>>().join("\n");
+    if backward(&now, &rest) {
         (now, why) = (now.turned(), TURNED);
     }
     let text = if now == claim { row.to_string() } else { now.text() };
@@ -672,7 +676,9 @@ pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>) {
 pub(crate) struct Kept(Option<Given>, f64);
 
 /// ふつうの読みにこれ（ミリ秒）より長くかかった行は、読み直さない（書き直すたびに、同じだけかかる）
-const SLOW_MS: f64 = 400.0;
+const SLOW_MS: f64 = 250.0;
+/// 読み直しを始めてよいのは、読み始めてからここまで（1 行の判定が 1 秒を超えないように）
+const LAST_MS: f64 = 600.0;
 
 pub(crate) fn kept(source: &str) -> Kept {
     Kept(if INSIDE.with(Cell::get) || crate::second_reading::busy() { None } else { GIVEN.with(|g| g.borrow().clone().filter(|g| g.read == source)) }, crate::timing::now_ms())
@@ -749,7 +755,8 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     }
     INSIDE.with(|i| i.set(true));
     let (found, ..) = crate::expand::recorded(|| {
-        let found = alternatives(&given.row, &given.src).into_iter().find_map(|(new, why)| answer(&followed(&given.src, &given.row, &new), &new, params, space).filter(|a| usable(&given.row, &a.0)).map(|a| (a, why)));
+        let early = |_: &(String, &'static str)| crate::mesh::fixed_timing() || crate::timing::now_ms() - kept.1 < LAST_MS;
+        let found = alternatives(&given.row, &given.src).into_iter().take_while(early).find_map(|(new, why)| answer(&followed(&given.src, &given.row, &new), &new, params, space).filter(|a| usable(&given.row, &a.0)).map(|a| (a, why)));
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
         crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
@@ -799,8 +806,13 @@ mod tests {
         assert_eq!(of("", "((((6)/(7))))=((((2)/(7)))(((3)/(7))))"), some("(((6)/(7)))=(((2)/(7)))(((3)/(7)))"));
         assert_eq!(of("", "((((2)/(5))))-(-1)=0"), some("(((2)/(5)))=-1"));
         assert_eq!(of("", "(A∩B)=((1,2))"), some("A∩B=(1,2)"));
+        assert_eq!(of("", "((A∩B))=(((1,2)))"), some("A∩B=(1,2)"));
+        assert_eq!(of("", "((((5)/(7))))=((((7)/(5))))"), some("(((5)/(7)))=(((7)/(5)))"));
         assert_eq!(of("", "((((p)/(q)))(((q)/(p))))=((-1)^(k))"), some("(((p)/(q)))(((q)/(p)))=(-1)^(k)"));
         assert_eq!(of("y(t)=sin t", "f(t)=y''+y"), some("y''+y=f(t)"));
+        assert_eq!(of("y(t)=sin t\nf(t)=y+y''", "f(t)=y+y''"), some("y+y''=f(t)"));
+        assert_eq!(of("", "a+b=3⇒ 0=n"), some("a+b=3⇒ n=0"));
+        assert_eq!(of("", "v=Q(R(v))"), some("Q(R(v))=v"));
         assert_eq!(of("", "f(x)=g'(x)"), None);
         assert_eq!(of("", "(6)=(2)"), None);
         assert_eq!(of("", "(@int(x,0,1)(y))=(2)"), some("@int(x,0,1)(y) =2"));
