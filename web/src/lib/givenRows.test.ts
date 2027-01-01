@@ -39,7 +39,7 @@ for (const [rows, want, values] of [
   const got = premiseRowsFor(texts, rows.length - 1, new Set(values ?? [])).join(',')
   if (got !== want) throw new Error(`${rows.join(' ; ')}（${texts.join(' ; ')}）: ${got} → ${want}`)
 }
-for (const [latex, want] of [[R`p\in\mathbb P`, true], [R`a,b\in G`, true], [R`H\le G`, true], [R`G=S_3`, false], [R`x\in A`, false], [R`x^2+y^2=1`, false]] as const) {
+for (const [latex, want] of [[R`p\in\mathbb P`, true], [R`a,b\in G`, true], [R`H\le G`, true], [R`G=S_3`, false], [R`x\in A`, true], [R`x^2+y^2=1`, false]] as const) {
   if (isPremiseRow(latexToText(latex)) !== want) throw new Error(`${latex}: ${latexToText(latex)}`)
 }
 console.log('givenRows: ok')

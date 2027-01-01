@@ -1,5 +1,6 @@
 // 極限・級数・微積分の公式の表（core/tests/data/analysis_formulas.tsv）: 3 列目の LaTeX を打つと、2 列目の計算エンジンの文が届くか。
 // 前の行のうち、定義でない条件の行（a_n→α・a>0・x=a(t−sin t)）は、views/premiseRows.ts が渡すものだけが 2 列目にある
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
 import { premiseRowsFor } from './views/premiseRows.ts'
 import { rowText, withLineMark } from './views/lineMark.ts'
@@ -12,8 +13,8 @@ for (const line of table.split('\n')) {
   if (line === '' || line.startsWith('#')) continue
   const [, engine, latex] = line.split('\t')
   count++
-  const rows = latex.split(';;').map((t) => rowText(t.trim(), withLineMark(undefined, '', t.trim())))
-  const want = engine.split(' ; ').filter((r) => !r.startsWith('$'))
+  const rows = latex.split(';;').map((t: string) => rowText(t.trim(), withLineMark(undefined, '', t.trim())))
+  const want = engine.split(' ; ').filter((r: string) => !r.startsWith('$'))
   // 最後の行の文
   if (tight(rows.at(-1)!) !== tight(want.at(-1)!)) {
     bad++

@@ -1,4 +1,5 @@
 // 解析の書き方（analysisWriting.ts）と、測度・ノルム・変換の公式の前提の行（views/analysisPremises.ts）
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { strict as assert } from 'node:assert'
 import { analysisWriting } from './analysisWriting.ts'
 import { latexToText } from './latex.ts'

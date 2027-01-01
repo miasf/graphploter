@@ -68,7 +68,9 @@ export function rangeRowsFor(rows: (string | null)[], at: number, values: Readon
   const out: number[] = []
   const above = (f: (row: string) => boolean) => rows.slice(0, at).forEach((r, k) => r !== null && !r.includes('\n') && !out.includes(k) && f(r) && out.push(k))
   // 文字の範囲。範囲だけの行どうしには渡さない
-  if (/[=<>≤≥≠]/.test(s) && rangeLetters(own) === null) {
+  // グラフの行 y=ax は主張ではない
+  const graph = /^[yz](?:\([xyz,]+\))?=[^=<>≤≥≠]*$/.test(s) && !s.includes('@')
+  if (!graph && /[=<>≤≥≠]/.test(s) && rangeLetters(own) === null) {
     const used = letters(own)
     above((r) => {
       const by = rangeLetters(r)
