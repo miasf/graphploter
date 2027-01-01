@@ -52,7 +52,7 @@ fn degrees(t: &str, by: &str) -> String {
 }
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
-    if !row.contains(['=', '<', '>', '≤', '≥', '∣']) || !row.contains(['V', 'E', 'K']) || row.contains(['⦃', '⟦', '∩', '∪', '⇒']) {
+    if !row.contains(['=', '<', '>', '≤', '≥', '∣']) || !row.contains(['V', 'E', 'F', 'K']) || row.contains(['⦃', '⟦', '∩', '∪', '⇒']) {
         return None;
     }
     let own = |n: &str| sheet.params.contains_key(n) || crate::expand::is_defined(n) || sheet.lines.iter().filter(|l| l.trim() != row).any(|l| l.trim().strip_prefix(n).is_some_and(|r| r.trim_start().starts_with('=')));
@@ -89,31 +89,50 @@ fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     // e・v・f は、辺・頂点・面の数。e は指数関数の底と紛れるので q に
-    let mut t: String = summed.replace("(2e)", "(2q)").chars().filter(|c| !c.is_whitespace()).collect();
-    t = t.replace("abs(E)", "q").replace("abs(V)", "p").replace("abs(F)", "r");
-    if tree || plane {
-        t = t.replace('E', "q").replace('V', "p").replace('F', "r");
-    }
-    if t.contains(['V', 'E', 'F', '@']) {
-        return None;
+    let counted = |l: &str| -> Option<String> {
+        let mut t: String = l.replace("(2e)", "(2q)").chars().filter(|c| !c.is_whitespace()).collect();
+        t = t.replace("abs(E)", "q").replace("abs(V)", "p").replace("abs(F)", "r");
+        if tree || plane {
+            t = t.replace('E', "q").replace('V', "p").replace('F', "r");
+        }
+        (!t.contains(['V', 'E', 'F', '@'])).then_some(t)
+    };
+    let mut t = counted(&summed)?;
+    // 上の行の、頂点・辺・面の数の条件 |V|=5
+    let relation = |l: &str| l.contains(['=', '<', '>', '≤', '≥', '≠']) && !l.contains(['は', '⦃', '⟦', '⇒', '⇔', '∈']);
+    let mut given: Vec<String> = Vec::new();
+    for l in sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != row && relation(l) && ["abs(V)", "abs(E)", "abs(F)"].iter().any(|w| l.replace(' ', "").contains(w))) {
+        given.push(counted(&degrees(l, "(2e)"))?);
     }
     // 条件の等式で、1 つの文字を消す
     let (heads, why) = if tree {
         t = t.replace('q', "(p-1)");
+        given.iter_mut().for_each(|g| *g = g.replace('q', "(p-1)"));
         ("@forall(p∈ℕ) ", "木の辺の数は |V| − 1")
     } else if plane {
-        if !t.contains('r') {
+        if !t.contains('r') && !given.iter().any(|g| g.contains('r')) {
             return None;
         }
         t = t.replace('r', "(q-p+2)");
+        given.iter_mut().for_each(|g| *g = g.replace('r', "(q-p+2)"));
         // 連結なグラフでは q ≥ p − 1
-        ("@forall(p∈ℕ) @forall(q∈ℕ) q>=p-1⇒", "連結な平面グラフの面の数は |E| − |V| + 2（オイラーの公式）")
+        given.insert(0, "q>=p-1".into());
+        ("@forall(p∈ℕ) @forall(q∈ℕ) ", "連結な平面グラフの面の数は |E| − |V| + 2（オイラーの公式）")
     } else {
         ("@forall(p∈ℕ) @forall(q∈ℕ) ", "次数の和は、どの辺も両端で 1 回ずつ数えるので 2|E|（握手の補題）")
     };
-    let f = parse_formula(&format!("{heads}({t})"), &[]).ok()?;
-    let (truth, at) = crate::expand::isolated(|| crate::judge::known(&f, sheet.params))?;
-    notes.push(format!("V・E はグラフの頂点・辺の集合と読みました。{why}"));
+    let judged = |claim: &str| -> Option<(bool, Vec<(String, String)>)> {
+        let claim = if given.is_empty() { format!("({claim})") } else { format!("({}⇒({claim}))", given.iter().map(|g| format!("({g})")).collect::<Vec<_>>().join("∧")) };
+        let f = parse_formula(&format!("{heads}{claim}"), &[]).ok()?;
+        crate::expand::isolated(|| crate::judge::known(&f, sheet.params))
+    };
+    let (truth, at) = judged(&t)?;
+    // 満たす数の無い条件からは、何でも出てしまう
+    let rows = given.len() - usize::from(plane);
+    if truth && rows > 0 && judged("0=1")?.0 {
+        return None;
+    }
+    notes.push(format!("V・E はグラフの頂点・辺の集合と読みました。{why}{}", if rows == 0 { String::new() } else { format!("。上の {rows} 行を条件にしました") }));
     let shown: Vec<String> = at.iter().filter_map(|(n, v)| Some(format!("{} {v}", match n.as_str() { "p" => "|V|", "q" => "|E|", _ => return None }))).collect();
     let kind = if truth { "成り立つ（真）".to_string() } else { format!("成り立たない（偽）{}", if shown.is_empty() { String::new() } else { format!("。反例: {}", shown.join("、")) }) };
     Some(answer(Answer { kind, latex: String::new() }))

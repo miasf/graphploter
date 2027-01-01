@@ -38,6 +38,7 @@ for (const [rows, want, values] of [
   [[R`a\mid b`, R`b\mid c`, R`a\mid c`], '0,1'],
   [[R`\gcd(a,b)=1`, R`a\mid bc`, R`a\mid c`], '0,1'],
   [[R`a>b`, R`c>0`, R`ac>bc`], '0,1'],
+  [[R`n=qd+r`, R`0\le r<d`, R`\left\lfloor\frac nd\right\rfloor=q`], '0,1'],
   [[R`a+b=1`, R`ab\le\frac14`], '0'],
   [[R`a>0`, R`b>0`, R`ab=4`, R`a+b\ge4`], '0,1,2'],
   [[R`a+b=3`, R`ab=2`, R`a^2+b^2=5`], '0,1'],

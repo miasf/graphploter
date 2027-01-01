@@ -53,9 +53,14 @@ fn limits(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// 決まっていない文字そのものを微分しているか（∂u/∂x・u'）。u は決めていない関数で、動かない文字ではない
+/// 決まっていない文字そのものを微分しているか（∂u/∂x・u'）。u は決めていない関数で、動かない文字ではない。
+/// 引数を書かずに使った 2 変数以上の関数 $\partial u/\partial r$（$u(r,\theta)$ の行がある）も、定数と読むと 0 になる
 fn differentiated(s: &Scan, sheet: &Sheet) -> bool {
-    let open = |k: usize| matches!(s.tok(k), Some(Tok::Var(v)) if crate::equation::coord_index(v).is_none() && !taken(sheet, v));
+    let open = |k: usize| {
+        let Some(Tok::Var(v)) = s.tok(k) else { return false };
+        let bare = || !matches!(s.tok(k + 1), Some(Tok::LParen | Tok::Prime | Tok::Sub)) && super::function(sheet, v).is_some_and(|f| f.0.len() > 1 && f.0.iter().any(|a| a != "t" && crate::equation::coord_index(a).is_none()));
+        crate::equation::coord_index(v).is_none() && !taken(sheet, v) || bare()
+    };
     (0..s.len_tokens()).any(|k| match s.tok(k) {
         Some(Tok::Op(o)) if matches!(o.as_str(), "diff" | "pdiff" | "bdiff" | "dirv" | "ddir") => s.close(k + 1).is_some_and(|e| open(e + 1)),
         Some(Tok::Op(o)) if matches!(o.as_str(), "grad" | "lap" | "div" | "curl") => open(k + 1),

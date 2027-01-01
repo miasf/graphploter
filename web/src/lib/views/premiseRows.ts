@@ -78,7 +78,7 @@ const stated = perText((source): readonly string[] | null => {
   const words = /gcd|lcm|mod\(/.test(s)
   if (!/[=≠<>≤≥∣⟂]/.test(s) || /[@⦃⟦[;∈∉…'ʹ⇒⇔∨¬∪∩∅⊂⊆_]/.test(s.replace(VECTOR, '')) || (!words && s.includes(',')) || VALUE.test(s)) return null
   const greek = new RegExp(`\\{?(?:${GREEK})\\}?(?![a-z])`, 'g')
-  const plain = s.replace(/gcd|lcm|mod|abs|sqrt/g, ' ').replace(/\^\(T\)/g, ' ')
+  const plain = s.replace(/gcd|lcm|mod|abs|sqrt|floor/g, ' ').replace(/\^\(T\)/g, ' ')
   const rest = plain.replace(VECTOR, ' ').replace(greek, ' ')
   if (/[xyzwei{}]|[fghu]\(/.test(rest) || /[a-z]{4}/.test(rest)) return null
   const out = new Set([...(plain.match(VECTOR) ?? []), ...(plain.replace(VECTOR, ' ').match(greek) ?? []).map((g) => g.replace(/[{}]/g, '')), ...(rest.match(/[A-Za-z]/g) ?? [])])

@@ -115,9 +115,10 @@ pub(crate) fn said(head: &crate::expand::SequenceHead, lhs: &Expr, rhs: &Expr, p
     let all = Formula::Quant { exists: false, var: var.clone(), range: Some(Box::new(SetE::Numbers('ℕ'))), body: Box::new(claim) };
     Some(match crate::expand::isolated(|| crate::judge::known(&all, params)) {
         Some((true, _)) => format!("前の行の {name} で、どの番号でも成り立つ（真）"),
+        Some((false, at)) if at.is_empty() => format!("前の行の {name} で成り立つかは、この方法では決められません"),
         Some((false, at)) => {
             let at: Vec<String> = at.iter().map(|(n, v)| format!("{} {v}", crate::expand::screen_name(n))).collect();
-            format!("前の行の {name} では成り立たない（偽）{}。ほかの行の {name} には、前の行を使います", if at.is_empty() { String::new() } else { format!("（反例: {}）", at.join("、")) })
+            format!("前の行の {name} では成り立たない（偽）（反例: {}）。ほかの行の {name} には、前の行を使います", at.join("、"))
         }
         None => format!("前の行の {name} で成り立つかは、この方法では決められません"),
     })

@@ -725,6 +725,7 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
             return Ok(out);
         }
     };
+    crate::unchecked::remember(src, given.as_ref(), rows.first());
     crate::rephrased::remember(src, given.clone(), rows.first());
     crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::late::remember(src, given.clone(), rows.first());

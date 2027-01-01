@@ -485,6 +485,11 @@ pub(crate) fn general_laws(line: &str, sheet: &Sheet) -> Option<String> {
     [any_function::read as fn(&str, &Sheet, &mut Vec<String>) -> Read, any_field::read].into_iter().find_map(|step| step(line, sheet, &mut Vec::new()).ok().flatten())
 }
 
+/// 行を答えに替える段（[`ahead`]）が残した、行 `row` の注（無ければ、段の答えではない）
+pub(crate) fn told_ahead_of(row: &str) -> Vec<(String, Vec<String>, Vec<String>)> {
+    ahead::told(std::slice::from_ref(&row.to_string()))
+}
+
 pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())

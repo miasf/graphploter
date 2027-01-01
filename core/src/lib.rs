@@ -46,6 +46,8 @@ mod first_sight;
 mod second_reading;
 /// 書き直して読み直す段
 mod rephrased;
+/// いつもの道の真偽を、条件・文字の種類と照らす段
+mod unchecked;
 /// 複素解析の、行どうしで決まる書き方（級数の係数・調和共役・リーマン球面・℘）
 mod complex_given;
 mod complex_rows;

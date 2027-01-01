@@ -1496,8 +1496,11 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let given = crate::second_reading::kept(source);
     let phrased = crate::rephrased::kept(source);
+    let seen = crate::unchecked::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
+    // 上の行の条件・文字の種類を確かめていない真偽は、言い切らない（unchecked.rs）。いつもの道の答えだけを見るので、証明・読み直しの段より前に
+    let read = crate::unchecked::settled(read, seen, params, space);
     // どの段も決められなかった行の証明と、図になる行の真偽の注（late.rs）
     let read = crate::late::settled(read, source, params, space);
     // 教科書の約束（log は自然対数・F は f の原始関数）で読むと成り立つ公式（second_reading.rs）
