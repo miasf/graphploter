@@ -6,8 +6,10 @@
 // | (a-m)^2+(b-m)^2=(a-b)^2/2 | m=(a+b)/2（a・b の値が決まっていない式） |
 // | {alpha}^(2)+{beta}^(2)=5 | {alpha}+{beta}=3・{alpha}{beta}=2（上の行の、値の決まっていない文字の等式。core/src/textbook/given_equations.rs） |
 // | sin(A+B)=sin C | A+B+C=pi（core/src/textbook/angle_equations.rs） |
+// | abs(zw)=1 | abs(z)=abs(w)=1（複素数の条件。complexPremises.ts） |
 
 import { perText } from '../perText.ts'
+import { complexPremisesFor, isComplexPremise } from './complexPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -38,10 +40,16 @@ const equated = perText((source): readonly string[] | null => {
 })
 
 /** ほかの行の前提になりうる行か */
-export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null)
+export const isPremiseRow = (source: string | null) => source !== null && !source.includes('\n') && (relation(tight(source)) || named(source) !== null || equated(source) !== null || isComplexPremise(source))
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  const plain = plainRowsFor(rows, at, values)
+  const complex = complexPremisesFor(rows, at, values)
+  return complex.length === 0 ? plain : [...new Set([...plain, ...complex])].sort((a, b) => a - b)
+}
+
+function plainRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n') || !/[=<>≤≥≠]/.test(own)) return []
   let text = tight(own)

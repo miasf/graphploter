@@ -75,6 +75,17 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;
     }
+    // $\bar\omega=\omega$ の ω は、実数の文字でない
+    let barred = std::cell::Cell::new(false);
+    sides.iter().for_each(|e| {
+        let _ = e.rewrite(&|x| {
+            barred.set(barred.get() || matches!(x, Expr::Call(Func::Conj | Func::Re | Func::Im, a) if matches!(&a[0], Expr::Var(n) if matches!(n.as_str(), "omega" | "zeta" | "xi") && free.contains(n))));
+            None
+        });
+    });
+    if barred.get() {
+        return None;
+    }
     if let Some(shaped) = super::counting::identity(row, sides, &free) {
         return Some(shaped);
     }

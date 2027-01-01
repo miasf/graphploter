@@ -1506,6 +1506,8 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
     };
     let read = unsaid(source, params, space, read);
     let read = everywhere(source, params, space, read);
+    // 上の行を条件・文字の決め方にした、複素数の文（complex_given.rs）
+    let read = crate::complex_given::settled(source, params, read, &|text| compile_named(text, params, space));
     let mut plot = read.map_err(|e| crate::generic::atoms::shown(&e))?;
     // 値を決めていない文字の元（文書 42 の ST1）の名前を戻す
     crate::generic::atoms::checked()?;

@@ -26,6 +26,23 @@ for (const [rows, want, values] of [
   [[R`A+B+C=\pi`, R`\frac a{\sin A}=\frac b{\sin B}=\frac c{\sin C}`, R`c^2=a^2+b^2-2ab\cos C`], '0,1'],
   [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '', ['A']],
   [[R`\sin x=\frac12`, R`\cos^2x=\frac34`], ''],
+  // 複素数の条件と、文字の決め方（complexPremises.ts）
+  [[R`|z|=1`, R`\bar z=\frac1z`], '0'],
+  [[R`|z|=|w|=1`, R`|zw|=1`], '0'],
+  [[R`|z|=1`, R`|w|=1`, R`|zw|=1`], '0,1'],
+  [[R`z+\bar z=0`, R`z^2=-|z|^2`], '0'],
+  [[R`z=re^{i\theta}`, R`z^n=r^ne^{in\theta}`], '0'],
+  [[R`z=x+iy`, R`|e^z|=e^x`], '0'],
+  [[R`z^2+z+1=0`, R`z^3=1`], '0'],
+  [[R`z^5=1`, R`z\ne1`, R`z^4+z^3+z^2+z+1=0`], '0,1'],
+  [[R`|z|>1`, R`\frac1{1-z}=\sum_{n=0}^\infty z^n`], '0'],
+  [[R`\omega=e^{2\pi i/n}`, R`\omega^n=1`], '0'],
+  [[R`\operatorname{Re}z>0`, R`\operatorname{Re}w>0`, R`\operatorname{Arg}(zw)=\operatorname{Arg}z+\operatorname{Arg}w`], '0,1'],
+  // 実数の図・つながらない行には渡さない
+  [[R`x^2+y^2=1`, R`z=x^2+y^2`], ''],
+  [[R`z=x^2-y^2`, R`x^2+y^2+z^2=4`], ''],
+  [[R`|z|=1`, R`|w|=2`], ''],
+  [[R`|z|=1`, R`x^2+y^2=1`], ''],
   // 使わない行・値の決まった名前
   [[R`A\cap B=\emptyset`, R`A\cup B=B`], ''],
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],

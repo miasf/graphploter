@@ -1,0 +1,658 @@
+//! 上の行を条件・文字の決め方にした複素数の文: $\lvert z\rvert=1$ の下の $\bar z=\frac1z$、$\lvert z\rvert=\lvert w\rvert=1$ の下の $\lvert zw\rvert=1$、
+//! $z=re^{i\theta}$ の下の $z^n=r^ne^{in\theta}$、$\omega^3=1,\ \omega\ne1$ の下の $\bar\omega=\omega^2$。
+//!
+//! [`crate::equation::compile_one`] が、今までの道の答えを受け取って [`settled`] に渡す。変えるのは次の行だけ:
+//!
+//! - 誤り・決められない行: 上の行（と、行の中の「条件 ⇒」）の下で、真か偽かを答える
+//! - 条件を見ないで「偽」と答えた行: 条件の下の答えに
+//! - 図を描いた行（$\lvert z\rvert=1$ は円）: 図はそのまま。条件の下でいつも成り立つなら種類の文で、成り立たないなら注で言う
+//!
+//! 確かめ方:
+//!
+//! | 段 | 方法 |
+//! |---|---|
+//! | [`ring`] | $z$ と $\bar z$ を別の文字と見た多項式にし、条件と結論の否定が同時に成り立たないことをグレブナー基底で示す |
+//! | [`shapes`] | $\lvert z\rvert=r$ を $z=re^{i\theta}$ と置く・上の行の決め方を入れて、実数の文字の恒等式にする |
+//! | [`bounds`] | 円・円板の上の、三角不等式の上下からの評価 |
+//! | [`angles`] | $\operatorname{Arg}$・$\operatorname{Log}$ と主値の累乗: 角の和が $(-\pi,\pi]$ に入るか |
+//! | [`points`] | 条件を満たす点を入れて、反例を探す |
+//! | [`functions`] | 決めていない正則関数 $f$ の入った、$f$ について 1 次の公式（$f=e^{\lambda z}$ を入れて比べる） |
+//! | [`gamma`] | ガンマ関数・三角関数の積の恒等式、部分分数・無限積 |
+//! | [`quantified`] | ∀ を省いた、文字の残る周回積分・留数・級数 |
+//! | [`operators`] | 微分の作用素だけの等式 $\partial_{\bar z}=\frac12(\partial_x+i\partial_y)$ |
+//!
+//! 条件を満たす値によって変わる文・どちらとも示せない文は、真とも偽とも言わない
+
+use std::cell::Cell;
+
+use crate::equation::Plot;
+use crate::eval::Params;
+use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel};
+
+mod angles;
+mod bounds;
+pub(crate) mod bare_partials;
+pub(crate) mod functions;
+mod gamma;
+pub(crate) mod operators;
+mod points;
+mod quantified;
+mod ring;
+mod shapes;
+
+/// 条件・結論の 1 つ
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Sign {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+#[derive(Debug, Clone)]
+struct Atom {
+    l: Expr,
+    sign: Sign,
+    r: Expr,
+}
+
+impl Atom {
+    fn map(&self, f: &dyn Fn(&Expr) -> Expr) -> Atom {
+        Atom { l: f(&self.l), sign: self.sign, r: f(&self.r) }
+    }
+}
+
+/// 文字の動く範囲
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Complex,
+    /// 複素数でも実数でもよい文字（$\lvert a\rvert=1$ の a）: 真は複素数で示し、反例は実数で探す
+    Either,
+    Real,
+    Positive,
+    /// 自然数
+    Whole,
+}
+
+#[derive(Debug, Clone)]
+struct Letter {
+    name: String,
+    kind: Kind,
+}
+
+/// 調べる文
+struct Ask<'a> {
+    given: Vec<Atom>,
+    claim: Vec<Atom>,
+    letters: Vec<Letter>,
+    params: &'a Params,
+    /// 使った上の行の数
+    rows: usize,
+    /// 行の中に「条件 ⇒」があるか
+    implied: bool,
+}
+
+impl Ask<'_> {
+    fn of(&self, wanted: impl Fn(Kind) -> bool) -> Vec<&str> {
+        self.letters.iter().filter(|l| wanted(l.kind)).map(|l| l.name.as_str()).collect()
+    }
+
+    fn kind(&self, n: &str) -> Option<Kind> {
+        self.letters.iter().find(|l| l.name == n).map(|l| l.kind)
+    }
+
+    fn list(&self) -> String {
+        self.letters.iter().map(|l| crate::expand::screen_name(&l.name)).collect::<Vec<_>>().join("、")
+    }
+
+    /// 「上の 2 行」「条件」
+    fn given_text(&self) -> String {
+        match (self.rows, self.implied) {
+            (0, _) => "条件".into(),
+            (1, false) => "上の行".into(),
+            (1, true) => "上の行と条件".into(),
+            (n, false) => format!("上の {n} 行"),
+            (n, true) => format!("上の {n} 行と条件"),
+        }
+    }
+}
+
+/// 調べた答え
+enum Found {
+    /// いつも成り立つ。確かめ方
+    True(String),
+    /// 成り立たない。反例の点
+    False(String),
+    /// 条件の無い公式の、成り立たない値（番号の文字・偏角の合同式）
+    Broken(String),
+    /// 条件を満たすどの値でも成り立たない
+    Never,
+    /// 条件を満たす値で変わる。成り立つ点と、成り立たない点
+    Varies(String, String),
+    /// 条件を同時に満たす値が無い
+    Empty,
+}
+
+/// 今までの道の答え
+#[derive(Clone, Copy, PartialEq)]
+enum Before {
+    Open,
+    Figure,
+    False,
+    True,
+}
+
+thread_local! {
+    static BUSY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 今までの道の答え `read` を、上の行の条件の下の答えに。変えることが無ければ `read` のまま
+pub(crate) fn settled(source: &str, params: &Params, read: Result<Plot, String>, judge: &dyn Fn(&str) -> Result<Plot, String>) -> Result<Plot, String> {
+    if BUSY.get() {
+        return read;
+    }
+    if let Some(text) = angles::some_turn(source, read.is_err()) {
+        if crate::expand::isolated(|| judge(&text).is_ok() && crate::expand::kind_label().is_some_and(|k| k.starts_with("成り立"))) {
+            crate::expand::clear_kind();
+            crate::expand::clear_notes();
+            return judge(&text);
+        }
+    }
+    // $1+\omega+\cdots+\omega^{n-1}$ は、等比の和
+    let summed = dotted(source);
+    let source = summed.as_deref().unwrap_or(source);
+    if !wanted(source) {
+        return read;
+    }
+    let kind = read.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+    let notes = crate::expand::notes().join(" ");
+    let before = if read.is_err() || kind.contains("のときだけ成り立つ") || ["決められません", "値では成り立つ", "複素数では成り立つ"].iter().any(|w| kind.contains(w)) {
+        Before::Open
+    } else if kind.contains("（偽）") {
+        Before::False
+    } else if kind.contains("（真）") {
+        Before::True
+    } else if (kind.contains("陰関数") || kind.contains("不等式の領域")) && !notes.contains("成り立つ") && !notes.contains("恒等式") {
+        Before::Figure
+    } else {
+        return read;
+    };
+    struct Free;
+    impl Drop for Free {
+        fn drop(&mut self) {
+            BUSY.set(false);
+        }
+    }
+    BUSY.set(true);
+    let _free = Free;
+    let Some((kind, truth, used)) = crate::expand::isolated(|| find(source, params, (before, &kind), judge)) else { return read };
+    crate::expand::note_params(&used);
+    if before == Before::Figure && !kind.contains("両辺の値があるどの複素数") {
+        // 図は今までのまま
+        match truth {
+            Some(true) => crate::expand::set_kind(format!("{kind}。図は、この行の式だけを満たす点")),
+            _ => crate::expand::add_note(&format!("{kind}。図は、この行の式を満たす点")),
+        }
+        return read;
+    }
+    crate::expand::clear_kind();
+    crate::expand::clear_notes();
+    crate::expand::set_kind(kind);
+    Ok(Plot::Multi(Vec::new()))
+}
+
+/// 見る行か: 関係が 1 つ以上あって、量化・集合・論理の記号が無い
+fn wanted(source: &str) -> bool {
+    source.contains(['=', '≠', '<', '>', '≤', '≥'])
+        && !source.contains(['⦃', '⟦', '∨', '¬', '⇔', '∈', '∣', '…', '∅', '≈', '\n', '∪', '∩'])
+        && !["@forall(", "@exists(", "@unique(", "@derived(", "vec_", "@grad", "@det", "@tr"].iter().any(|w| source.contains(w))
+}
+
+/// 教科書の $1+u+u^2+\cdots+u^{n-1}$ を `@sum(k,0,n-1) u^(k)` に。ほかの … は None
+fn dotted(source: &str) -> Option<String> {
+    if source.matches('…').count() != 1 {
+        return None;
+    }
+    let t: String = source.chars().filter(|c| !c.is_whitespace()).collect();
+    let (head, tail) = t.split_once("+…+")?;
+    let head = head.strip_prefix("1+")?;
+    let u = crate::views::set_of_sets::split(head, |c| c == '+').first()?.to_string();
+    let rest: String = crate::views::set_of_sets::split(head, |c| c == '+').iter().enumerate().map(|(k, _)| if k == 0 { u.clone() } else { format!("+{u}^({})", k + 1) }).collect();
+    let letter = crate::generic::Scan::new(&u)?.len_tokens() == 1;
+    let after = tail.strip_prefix(&format!("{u}^("))?;
+    let (end, rest_of) = after.split_once(')')?;
+    (letter && rest == head && !end.contains('(') && rest_of.starts_with('=')).then(|| format!("@sum(k,0,{end}) {}^(k) {rest_of}", if u.len() == 1 { u.clone() } else { format!(" {u}") }))
+}
+
+fn formula(text: &str) -> Option<Formula> {
+    crate::views::complex_sets::written(|| crate::parser::parse_formula(text, &crate::expand::names())).ok()
+}
+
+/// 「かつ」と連鎖を、2 つの式の関係に分ける
+fn atoms(f: &Formula) -> Option<Vec<Atom>> {
+    Some(match f {
+        Formula::And(v) => v.iter().map(atoms).collect::<Option<Vec<_>>>()?.concat(),
+        Formula::Ne(l, r) => vec![Atom { l: l.clone(), sign: Sign::Ne, r: r.clone() }],
+        Formula::Chain(Chain { exprs, rels, .. }) if !rels.is_empty() => exprs
+            .windows(2)
+            .zip(rels)
+            .map(|(e, rel)| {
+                let sign = match rel {
+                    Rel::Eq => Sign::Eq,
+                    Rel::Lt => Sign::Lt,
+                    Rel::Le => Sign::Le,
+                    Rel::Gt => Sign::Gt,
+                    Rel::Ge => Sign::Ge,
+                };
+                Atom { l: e[0].clone(), sign, r: e[1].clone() }
+            })
+            .collect(),
+        _ => return None,
+    })
+}
+
+/// 行の条件（コンマで並べた行も）
+fn row(text: &str) -> Option<Vec<Atom>> {
+    if !wanted(text) || text.contains('⇒') || text.contains('\'') {
+        return None;
+    }
+    let parts = crate::views::set_of_sets::split(text, |c| c == ',');
+    let all = parts.iter().map(|p| atoms(&formula(p)?)).collect::<Option<Vec<_>>>()?.concat();
+    (!all.is_empty()).then_some(all)
+}
+
+/// 式の中の、値の決まっていない文字
+fn free(e: &Expr, params: &Params) -> Vec<String> {
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    let mut moving = crate::discrete::moving::letters(e);
+    // ∮ の文字
+    let paths = std::cell::RefCell::new(Vec::new());
+    let _ = e.rewrite(&|x| {
+        if let Expr::Op { op, args } = x {
+            if let ("intset", Some(Expr::Var(z))) = (op.as_str(), args.first()) {
+                paths.borrow_mut().push(z.clone());
+            }
+        }
+        None
+    });
+    moving.extend(paths.into_inner());
+    names.retain(|n| !moving.contains(n) && !params.contains_key(n) && !crate::expand::is_defined(n));
+    names
+}
+
+fn letters_of(all: &[Atom], params: &Params) -> Vec<String> {
+    let mut out: Vec<String> = all.iter().flat_map(|a| [&a.l, &a.r]).flat_map(|e| free(e, params)).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// 関数 `f` に当てはまる節の中に出てくる文字
+fn inside(all: &[Atom], hit: &dyn Fn(&Expr) -> bool, params: &Params) -> Vec<String> {
+    let found = std::cell::RefCell::new(Vec::new());
+    for e in all.iter().flat_map(|a| [&a.l, &a.r]) {
+        let _ = e.rewrite(&|x| {
+            if hit(x) {
+                found.borrow_mut().extend(free(x, params));
+            }
+            None
+        });
+    }
+    found.into_inner()
+}
+
+/// 名前の読み方。式の中の使われ方（共役・実部・絶対値・大小）と、ふつうの使い分けから
+fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Vec<Letter> {
+    use crate::functions::Func;
+    let call = |fs: &'static [Func]| move |x: &Expr| matches!(x, Expr::Call(f, _) if fs.contains(f));
+    let wrapped = inside(all, &call(&[Func::Conj, Func::Re, Func::Im, Func::Arg, Func::Ln]), params);
+    let sized = inside(all, &call(&[Func::Abs]), params);
+    let angles = inside(all, &call(&[Func::Sin, Func::Cos, Func::Tan]), params);
+    // 大小を書いた文字は実数（|a|<1 の a は複素数でもよい）
+    let ordered: Vec<String> = all.iter().filter(|a| !matches!(a.sign, Sign::Eq | Sign::Ne)).flat_map(|a| [&a.l, &a.r]).filter_map(|e| if let Expr::Var(n) = e { Some(n.clone()) } else { None }).collect();
+    let positive = |n: &str| all.iter().any(|a| matches!((&a.l, a.sign, &a.r), (Expr::Var(m), Sign::Gt, Expr::Num(v)) | (Expr::Num(v), Sign::Lt, Expr::Var(m)) if m == n && *v >= 0.0));
+    let plane = |n: &str| {
+        let base = n.trim_end_matches(|c: char| c.is_ascii_digit());
+        matches!(base, "z" | "w" | "zeta" | "omega" | "xi")
+    };
+    let complex = names.iter().any(|n| plane(n)) || !wrapped.is_empty() || !inside(all, &|x| matches!(x, Expr::Op { op, .. } if op == "intset") || matches!(x, Expr::Binder { op, .. } if op == "res"), params).is_empty();
+    names
+        .iter()
+        .map(|n| {
+            let has = |v: &[String]| v.contains(n);
+            let kind = match n.as_str() {
+                "n" | "m" | "k" | "j" | "l" | "N" => Kind::Whole,
+                "r" | "R" | "rho" | "varrho" => Kind::Positive,
+                "x" | "y" | "t" | "s" | "theta" | "phi" | "varphi" | "psi" | "tau" | "epsilon" | "varepsilon" | "delta" => Kind::Real,
+                _ if positive(n) => Kind::Positive,
+                n if has(&ordered) || has(real) && !plane(n) => Kind::Real,
+                n if plane(n) => Kind::Complex,
+                _ if has(&wrapped) => Kind::Complex,
+                _ if has(&angles) => Kind::Real,
+                _ if has(&sized) || complex => Kind::Either,
+                _ => Kind::Real,
+            };
+            Letter { name: n.clone(), kind }
+        })
+        .collect()
+}
+
+/// 名前を決めた行 $z=re^{i\theta}$（右辺に自分の入らない、文字 1 つの左辺）
+fn definition(all: &[Atom]) -> Option<(&str, &Expr)> {
+    match all {
+        [Atom { l: Expr::Var(n), sign: Sign::Eq, r }] if !r.uses_var(n) => Some((n, r)),
+        _ => None,
+    }
+}
+
+fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), judge: &dyn Fn(&str) -> Result<Plot, String>) -> Option<(String, Option<bool>, Vec<String>)> {
+    let plain = |kind: String, t: bool| Some((kind, Some(t), Vec::new()));
+    let verdict = |text: &str| {
+        let mut kind = String::new();
+        let fine = crate::expand::isolated(|| {
+            let plot = judge(text);
+            kind = plot.as_ref().map_or_else(|_| String::new(), |p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()));
+            plot.is_ok()
+        });
+        fine.then_some(kind)
+    };
+    if matches!(before, Before::Open | Before::Figure | Before::False) && source.contains("gamma") || source.contains('∞') && matches!(before, Before::Open | Before::Figure) {
+        // 図のある行の「偽」は、図のまま
+        if let Some((t, kind)) = gamma::row(source, params, &verdict) {
+            if !t && before == Before::Figure {
+                return plain(kind.replace("成り立たない（偽）。", "恒等式としては偽。"), t);
+            }
+            return plain(kind, t);
+        }
+    }
+    // $\sum_{k=0}^{n-1}e^{2\pi ik/n}=0$ は、n = 1 だけが外れる
+    let from_two = |text: &str| {
+        let only = formula(text).and_then(|f| atoms(&f)).is_some_and(|f| letters_of(&f, params) == ["n"]);
+        let holds = |low: u32| verdict(&format!("@forall(n∈ℕ) (n>={low}⇒{text})")).is_some_and(|k| k.starts_with("成り立つ（真）"));
+        (only && text.contains("@sum(") && text.contains("pi") && !text.contains('∞') && holds(2)).then(|| "成り立つ（真）。2 以上のどの整数 n でも（n = 1 では、項が 1 つなので成り立ちません）".to_string())
+    };
+    if kind_before.contains("反例: n = 1 のとき") {
+        if let Some(kind) = from_two(source) {
+            return plain(kind, true);
+        }
+    }
+    if before == Before::True && !source.contains("@sum(") {
+        return None;
+    }
+    let sheet = crate::expand::current_defs();
+    let lines = sheet.views.lines();
+    let modulo = angles::modulo(source);
+    let before = if modulo.is_some() { Before::Open } else { before };
+    let end = lines.iter().position(|l| l.trim() == source.trim() || l.contains('…') && dotted(l.trim()).is_some_and(|d| d == source)).unwrap_or(lines.len());
+    let above: Vec<(String, Vec<Atom>)> = lines[..end].iter().filter_map(|l| Some((l.trim().to_string(), row(l.trim())?.iter().map(|a| a.map(&crate::judge::induction::opened)).collect::<Vec<Atom>>()))).collect();
+    let text = modulo.as_deref().unwrap_or(source);
+    let text_of = text;
+    let parts = crate::views::set_of_sets::split(text, |c| c == '⇒');
+    let (own_given, claim_text) = match parts.as_slice() {
+        [claim] => (Vec::new(), *claim),
+        [given, claim] => (row(crate::views::set_of_sets::bare(given))?.iter().map(|a| a.map(&crate::judge::induction::opened)).collect(), *claim),
+        _ => return None,
+    };
+    // 自分で決めた関数 f(z)=… は、式に開く
+    let unfold = |v: Vec<Atom>| -> Vec<Atom> { v.iter().map(|a| a.map(&crate::judge::induction::opened)).collect() };
+    let claim = unfold(row(crate::views::set_of_sets::bare(claim_text))?);
+    // この行が名前を決める行なら、読まない
+    if own_given.is_empty() && definition(&claim).is_some_and(|(n, _)| !above.iter().any(|(_, a)| definition(a).is_some_and(|(m, _)| m == n))) {
+        return None;
+    }
+    let mut given = own_given.clone();
+    let (mut claim, mut names) = (claim, Vec::new());
+    names.extend(letters_of(&claim, params));
+    names.extend(letters_of(&given, params));
+    let mut used = vec![false; above.len()];
+    while let Some(k) = (0..above.len()).find(|&k| !used[k] && letters_of(&above[k].1, params).iter().any(|n| names.contains(n))) {
+        used[k] = true;
+        names.extend(letters_of(&above[k].1, params));
+    }
+    let rows = used.iter().filter(|u| **u).count();
+    if rows > 8 || names.is_empty() {
+        return None;
+    }
+    // 名前を決めた行は、式に入れる
+    let mut defs: Vec<(String, Expr)> = Vec::new();
+    let mut plain_rows: Vec<&str> = Vec::new();
+    let mut said_defs: Vec<(String, String)> = Vec::new();
+    for (k, (line, all)) in above.iter().enumerate().filter(|(k, _)| used[*k]) {
+        let _ = k;
+        match definition(all) {
+            Some((n, r)) if !defs.iter().any(|d| d.0 == n) && !defs.iter().any(|d| r.uses_var(&d.0) && d.1.uses_var(n)) => {
+                defs.push((n.to_string(), r.clone()));
+                said_defs.push((n.to_string(), line.split_once('=').map_or(String::new(), |(_, r)| r.trim().to_string())));
+            }
+            _ => {
+                given.extend(all.iter().cloned());
+                plain_rows.push(line);
+            }
+        }
+    }
+    // 図を描く行 x=1 などの座標の値は、条件の行ではない
+    if before == Before::Figure && !defs.is_empty() && defs.iter().any(|d| matches!(d.0.as_str(), "x" | "y") || d.1.uses_var("x") != d.1.uses_var("y") && matches!(d.1, Expr::Num(_))) {
+        return None;
+    }
+    // $z=x+iy$ の下の $z^2=x^2-y^2+2ixy$ は、決めた名前と右辺の文字の両方がある主張。$\lvert z-1\rvert=\lvert z+i\rvert$ は、点の集合の式
+    let mixed = {
+        let own = letters_of(&claim, params);
+        defs.iter().any(|d| own.contains(&d.0) && free(&d.1, params).iter().any(|n| own.contains(n)))
+    };
+    for _ in 0..4 {
+        let put = |e: &Expr| e.substitute(&|n: &str| defs.iter().find(|d| d.0 == n).map(|d| d.1.clone()));
+        given = given.iter().map(|a| a.map(&put)).collect();
+        claim = claim.iter().map(|a| a.map(&put)).collect();
+    }
+    if rows == 0 && own_given.is_empty() && before != Before::Open {
+        return None;
+    }
+    let every: Vec<Atom> = given.iter().chain(&claim).cloned().collect();
+    // $w=u+iv$ の u・v は実数
+    let real: Vec<String> = defs.iter().filter(|d| crate::parser::uses_i(&d.1)).flat_map(|d| free(&d.1, params)).collect();
+    let letters = kinds(&letters_of(&every, params), &every, &real, params);
+    if letters.len() > 6 {
+        return None;
+    }
+    let ask = Ask { given, claim, letters, params, rows, implied: !own_given.is_empty() };
+    // 実数だけの文は、今までの段に任せる
+    if !concerns(&ask) {
+        return None;
+    }
+    let reached: Vec<String> = {
+        let mut out = Vec::new();
+        for f in [formula(text)].into_iter().flatten() {
+            out.extend(crate::expand::reached_by(&f, params));
+        }
+        out
+    };
+    let text = |own: &str| -> Option<String> {
+        // 判定に渡す文。決めた名前・番号の文字のあるもの、3 つ以上の文字のあるものは渡さない
+        if ask.letters.len() > 2 || ask.letters.iter().any(|l| l.kind == Kind::Whole) || source.contains('@') && !(source.contains("@sum(") && source.contains('∞') && ask.letters.len() == 1) {
+            return None;
+        }
+        let planes = ask.of(|k| matches!(k, Kind::Complex | Kind::Either)).len();
+        if planes == 0 || planes > 1 && (source.contains('/') || plain_rows.iter().any(|r| r.contains('/')) || source.contains(['<', '>', '≤', '≥'])) {
+            return None;
+        }
+        let heads: String = ask.letters.iter().map(|l| format!("@forall({}∈{}) ", crate::generic::body::written(&l.name), if matches!(l.kind, Kind::Complex | Kind::Either) { "ℂ" } else if l.kind == Kind::Positive { "(0,∞)" } else { "ℝ" })).collect();
+        // 決めた名前は、式に置き換える
+        let put = |t: &str| (0..3).try_fold(t.to_string(), |t, _| said_defs.iter().try_fold(t, |t, (n, r)| gamma::renamed(&t, n, &format!("({r})"))));
+        let own = &put(own)?;
+        let plain_rows: Vec<String> = plain_rows.iter().map(|r| put(r)).collect::<Option<_>>()?;
+        let mut conditions: Vec<String> = plain_rows.iter().flat_map(|r| crate::views::set_of_sets::split(r, |c| c == ',')).map(|r| format!("({r})")).collect();
+        if let [g, _] = parts.as_slice() {
+            conditions.push(format!("({})", put(g)?));
+        }
+        let claims = crate::views::set_of_sets::split(own, |c| c == ',').iter().map(|p| format!("({p})")).collect::<Vec<_>>().join("∧");
+        let claims = if claims.matches('∧').count() == 0 { own.to_string() } else { claims };
+        Some(if conditions.is_empty() { format!("{heads}{claims}") } else { format!("{heads}({}⇒{claims})", conditions.join("∧")) })
+    };
+    // $\omega=e^{2\pi i/n}$ の下の $1+\omega+\cdots+\omega^{n-1}=0$
+    if before == Before::Open && !said_defs.is_empty() && ask.letters.len() == 1 && ask.letters[0].name == "n" {
+        let put = (0..3).try_fold(text_of.to_string(), |t, _| said_defs.iter().try_fold(t, |t, (n, r)| gamma::renamed(&t, n, &format!("({r})"))));
+        if let Some(kind) = put.and_then(|t| from_two(&t)) {
+            return plain(kind, true);
+        }
+    }
+    let found = decide(&ask, modulo.is_some(), before, &|| {
+        let kind = verdict(&text(claim_text)?)?;
+        if kind.starts_with("成り立つ（真）") {
+            return Some(Found::True("実部と虚部に分けて確かめました".into()));
+        }
+        // 級数は、収束しない点も反例
+        let why = kind.strip_prefix("成り立たない（偽）。反例: ").filter(|_| source.contains("@sum("))?;
+        Some(Found::False(why.split('（').next().unwrap_or(why).trim().to_string()))
+    })?;
+    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !claims(&ask) {
+        return None;
+    }
+    if before == Before::Figure && ask.given.is_empty() && !mixed && !matches!(found, Found::True(_) | Found::Broken(_)) {
+        return None;
+    }
+    Some(said(&ask, before, found)).map(|(k, t)| (k, t, reached))
+}
+
+/// 条件から決まるかを聞いている文か: どの文字も、条件にあるか、両辺にある（$\lvert z\rvert=r$・$\lvert w-z\rvert=1$ の r・w は、値を決める文字）
+fn claims(ask: &Ask) -> bool {
+    let given = letters_of(&ask.given, ask.params);
+    let every = ask.claim.iter().all(|a| {
+        let (l, r) = (free(&a.l, ask.params), free(&a.r, ask.params));
+        ask.letters.iter().all(|n| given.contains(&n.name) || l.contains(&n.name) == r.contains(&n.name))
+    });
+    every && (!ask.given.is_empty() || ask.letters.len() >= 2 || ask.rows > 0)
+}
+
+/// 複素数の文か
+fn concerns(ask: &Ask) -> bool {
+    use crate::functions::Func;
+    let hit = Cell::new(ask.letters.iter().any(|l| l.kind == Kind::Complex));
+    for e in ask.given.iter().chain(&ask.claim).flat_map(|a| [&a.l, &a.r]) {
+        let _ = e.rewrite(&|x| {
+            hit.set(
+                hit.get()
+                    || match x {
+                        Expr::Const(Constant::I) | Expr::Call(Func::Conj | Func::Re | Func::Im | Func::Arg, _) => true,
+                        Expr::Op { op, .. } => op == "intset",
+                        // 1 周の積分 ∫_0^{2π} は、条件の行があれば
+                        Expr::Binder { op, .. } => op == "res" || op == "int" && ask.rows > 0,
+                        _ => false,
+                    },
+            );
+            None
+        });
+    }
+    hit.get() || ask.letters.iter().any(|l| l.kind == Kind::Either) && ask.rows > 0
+}
+
+/// 終わりの無い和・積があるか
+fn has_endless(e: &Expr) -> bool {
+    let hit = Cell::new(false);
+    let _ = e.rewrite(&|x| {
+        hit.set(hit.get() || matches!(x, Expr::Binder { args, .. } if args.iter().any(|a| a.infinity_sign().is_some())));
+        None
+    });
+    hit.get()
+}
+
+fn has_number_side(a: &Atom, params: &Params) -> bool {
+    free(&a.l, params).is_empty() || free(&a.r, params).is_empty()
+}
+
+/// 有限の等比の和 $\sum_{k=a}^bcu^k$ を、$u\ne1$ の条件の下の式に
+fn geometric(e: &Expr, given: &[Atom], params: &Params) -> Expr {
+    let apart = |u: &Expr| {
+        let one = |e: &Expr| matches!(e, Expr::Num(v) if *v == 1.0);
+        given.iter().any(|a| a.sign == Sign::Ne && (a.l == *u && one(&a.r) || a.r == *u && one(&a.l)))
+            || free(u, params).is_empty() && crate::discrete::complex_letters::value(u, params).is_some_and(|(v, _)| (v - 1.0).norm() > 1e-6)
+    };
+    e.rewrite(&|x| {
+        let Expr::Binder { op, var, args, body } = x else { return None };
+        let [lo, hi] = args.as_slice() else { return None };
+        if op != "sum" || hi.infinity_sign().is_some() {
+            return None;
+        }
+        let Expr::Bin(BinOp::Pow, u, k) = &**body else { return None };
+        if !matches!(&**k, Expr::Var(v) if v == var) || u.uses_var(var) || !apart(u) {
+            return None;
+        }
+        let one = Expr::Num(1.0);
+        let up = |k: Expr| Expr::Bin(BinOp::Pow, u.clone(), Box::new(k));
+        let end = match hi {
+            Expr::Bin(BinOp::Sub, n, b) if **b == one => (**n).clone(),
+            hi => crate::diff::add(hi.clone(), one.clone()),
+        };
+        Some(crate::diff::div(crate::diff::sub(up(end), up(lo.clone())), crate::diff::sub((**u).clone(), one)))
+    })
+}
+
+fn decide(ask: &Ask, modulo: bool, before: Before, judge: &dyn Fn() -> Option<Found>) -> Option<Found> {
+    if modulo {
+        return angles::congruent(ask);
+    }
+    let closed = Ask {
+        given: ask.given.clone(),
+        claim: ask.claim.iter().map(|a| a.map(&|e| geometric(e, &ask.given, ask.params))).collect(),
+        letters: ask.letters.clone(),
+        params: ask.params,
+        rows: ask.rows,
+        implied: ask.implied,
+    };
+    if let Some(f) = quantified::decide(ask) {
+        return Some(f);
+    }
+    let endless = ask.claim.iter().any(|a| [&a.l, &a.r].iter().any(|e| has_endless(e)));
+    if endless {
+        return judge();
+    }
+    // 先に反例を探す。反例があれば、確かめは要らない
+    let seen = points::search(&closed);
+    if let Some(points::Seen { broken: Some(no), kept }) = &seen {
+        let values = closed.claim.iter().any(|a| (a.sign == Sign::Eq || before == Before::Figure) && has_number_side(a, ask.params));
+        if ask.letters.is_empty() {
+            return Some(Found::False(String::new()));
+        }
+        if values && !(ask.rows == 0 && ask.implied) {
+            if ring::never(&closed) == Some(true) {
+                return Some(Found::Never);
+            }
+            // 片側が数の等式は、次の条件のつもりかもしれないので、偽と言い切らない
+            return kept.as_ref().filter(|_| before != Before::Figure).map(|yes| Found::Varies(yes.clone(), no.clone()));
+        }
+        return Some(if kept.is_none() && ring::never(&closed) == Some(true) { Found::Never } else { Found::False(no.clone()) });
+    }
+    let sure = angles::proved(&closed).or_else(|| ring::proved(&closed)).or_else(|| shapes::proved(&closed)).or_else(|| bounds::proved(&closed)).map(Found::True).or_else(judge)?;
+    // 条件を満たす点が見つからなければ、真とは言わない
+    if seen.is_none() && !ask.given.is_empty() {
+        return (ring::empty(&closed) == Some(true)).then_some(Found::Empty);
+    }
+    Some(sure)
+}
+
+fn said(ask: &Ask, before: Before, found: Found) -> (String, Option<bool>) {
+    let list = ask.list();
+    let conditioned = !ask.given.is_empty();
+    let given = ask.given_text();
+    let defined = ask.rows > 0;
+    match found {
+        Found::True(how) => {
+            let whom = match (list.is_empty(), conditioned) {
+                (true, _) => String::new(),
+                (_, true) => format!("。{given}を満たし、両辺が決まるどの {list} でも"),
+                (_, false) => format!("。両辺が決まるどの {list} でも"),
+            };
+            (format!("成り立つ（真）{whom}（{how}）"), Some(true))
+        }
+        Found::Broken(at) => (format!("成り立たない（偽）。反例: {at}"), Some(false)),
+        Found::False(at) if before == Before::Figure => (format!("{given}の下では偽: {at}"), Some(false)),
+        Found::Never if before == Before::Figure => (format!("{given}の下では偽: {given}を満たすどの {list} でも成り立ちません"), Some(false)),
+        Found::False(at) if at.is_empty() => ("成り立たない（偽）".into(), Some(false)),
+        Found::False(at) => (format!("成り立たない（偽）。{}反例: {at}", if conditioned { format!("{given}を満たす") } else if defined { format!("{given}の式を入れた") } else { String::new() }), Some(false)),
+        Found::Never => (format!("成り立たない（偽）。{given}を満たす {list} では、決して成り立ちません"), Some(false)),
+        Found::Varies(yes, no) => (format!("{given}だけからは決まりません（{yes} では成り立ち、{no} では成り立ちません）"), None),
+        Found::Empty => (format!("{given}を同時に満たす {list} の値がありません"), None),
+    }
+}

@@ -93,6 +93,11 @@ fn told(t: &str, row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<St
     }
     letters.sort();
     letters.dedup();
+    // ω³=1・ω̄=ω² は複素数の文（complex_given.rs）。実数の条件と読むと、満たす値が無くて何でも真になる
+    let plane = |l: &str| ["conj(", "Re ", "Re(", "Im ", "Im("].iter().any(|w| l.contains(w));
+    if letters.iter().any(|n| n == "omega") && rows.iter().zip(&used).any(|(r, u)| *u && r.0.contains('=')) || plane(t) || rows.iter().zip(&used).any(|(r, u)| *u && plane(&r.0)) {
+        return None;
+    }
     let given: Vec<&str> = rows.iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r.0.as_str()).collect();
     if given.is_empty() || given.len() > 6 || letters.len() > 6 || given.iter().all(|g| range(g)) {
         return None;

@@ -14981,6 +14981,8 @@ function pmodItems(toks: Token[]): Token[] {
     let depth = 0
     let start = 0
     let eq = -1
+    // 教科書の \arg(zw)=\arg z+\arg w\pmod{2\pi}: かたまりの中の = が 1 つだけなら、≡ と同じ
+    const plain: number[] = []
     for (let k = p - 1; k >= 0; k--) {
       const t = toks[k]
       const prev = toks[k - 1]
@@ -15013,7 +15015,9 @@ function pmodItems(toks: Token[]): Token[] {
         break
       }
       if (depth === 0 && t === '\\equiv' && eq < 0) eq = k
+      if (depth === 0 && t === '=') plain.push(k)
     }
+    if (eq < 0 && plain.length === 1) eq = plain[0]
     let q = p + 1
     while (SPACES.has(toks[q] ?? '')) q++
     let n: Token[]

@@ -31,6 +31,8 @@ use crate::functions::Func;
 use crate::judge::{self, Answer};
 use crate::parser::{BinOp, Chain, Constant, Expr, Formula, Rel, SetE};
 
+mod periodic_poles;
+
 /// 共役の文字の名前の頭
 const BAR: &str = "#bar:";
 /// 極限の、近づく向き（大きさ 1 の複素数）
@@ -150,6 +152,11 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<Plot, String>>
     let (t, at) = crate::expand::isolated(|| decide(&f, params, 0))?;
     crate::expand::add_note(if t { "積分・留数・極限・級数を、文字を残した式に直して比べました" } else { "文字に数を入れて、両辺の値が違うことを確かめました" });
     judge::report(Answer::Known(t, at), &crate::expand::reached_by(&f, params), params)
+}
+
+/// 量化した等式 $\forall a\in\mathbb C\ \dots$ の真偽と反例（[`crate::complex_given::functions`]）
+pub(crate) fn formula(f: &Formula, params: &Params) -> Option<(bool, Vec<(String, String)>)> {
+    decide(f, params, 0)
 }
 
 /// 文字の無い等式 $\int_0^{2\pi}e^{e^{it}}i\,dt=2\pi i$ の真偽。両辺を留数などで計算できなければ None
@@ -1115,14 +1122,26 @@ impl Page<'_> {
 
     fn residue(&self, z: &str, at: &Expr, body: &Expr) -> Option<Term> {
         let p = self.term(at, &[], &[])?;
-        let f = expand(&exponentials(&self.polar(&self.closed(body, &[z])?)?));
+        let f = expand(&exponentials(&self.polar(&self.closed(&periodic_poles::quotients(body), &[z])?)?));
         if contains(&f, &format!("{BAR}{z}")) {
             return None;
         }
+        // 極の位数が多項式の次数から分からなければ、べき級数で（periodic_poles.rs）
+        let before = self.nonzero.borrow().len();
+        self.residue_at_roots(&f, z, &p).or_else(|| {
+            self.nonzero.borrow_mut().truncate(before);
+            self.residue_by_series(&f, z, &p).or_else(|| {
+                self.nonzero.borrow_mut().truncate(before);
+                self.residue_by_powers(&f, z, &p)
+            })
+        })
+    }
+
+    fn residue_at_roots(&self, f: &Term, z: &str, p: &Term) -> Option<Term> {
         // z = p + w で、w の −1 次の係数
         let w = "#w";
         let mut sum = Vec::new();
-        for t in summands(&f) {
+        for t in summands(f) {
             let (mut order, mut rest) = (0i64, Vec::new());
             for f in factors(&t) {
                 let f = match &f {
