@@ -3166,6 +3166,8 @@
         <p class="hint">{st.note}</p>
       {/if}
     {/if}
+    <!-- 初項のスライダーが臨界点を通るたびに出入りするので、高さを保つ -->
+    <div class="outcome" use:steadyHeight={steadyKey}>
     {#if item.criticalHint && onCriticalStart && !item.error && item.visible}
       <!-- 臨界点の案内（文書 3 の F7 の 3）: 計算の結果なので操作の列の下。候補を押すと初項の行に入る -->
       {@const h = item.criticalHint}
@@ -3180,6 +3182,7 @@
         など
       </p>
     {/if}
+    </div>
     {#if item.odeStates && onOdeInit}
       <!-- 常微分方程式の初期時刻（#131）。空欄は 0。表示範囲を動かしても変わらない -->
       {#if onOdeStart}
@@ -5566,6 +5569,8 @@
     gap: 2px 14px;
   }
   .sequence-table-toggle {
+    /* 文の終わりに続けると、数の桁が変わるたびに横へ動くので、自分の段に置く */
+    display: block;
     min-height: 28px;
     padding: 2px 6px;
     border: 0;
