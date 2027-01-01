@@ -9,6 +9,7 @@
 //! | $\{(x_n)\mid\pi_n(x_{n+1})=x_n\}$・$\mathbb Z/6\times_{\mathbb Z/2}\mathbb Z/4$・完全列 | [`limits`] |
 //! | $H(x,0)=f(x)$ | [`maps`] |
 //! | $\forall p\in U\,\exists r>0\,B(p,r)\subseteq U$ | [`balls`] |
+//! | $\chi(S^n)=1+(-1)^n$・$\pi_1(X\times Y)\cong\pi_1(X)\times\pi_1(Y)$（次元・図形が文字） | [`families`]（`textbook/early_laws.rs` から） |
 //! | $\ell^2\text{ は完備}$・$\ell^1\subseteq\ell^2$・$\mathbb Q\text{ は稠密}$・$e_n\rightharpoonup0$ | [`analysis`] |
 //!
 //! [`open`] は `generic::open` の頭で呼ばれ、受け持つ行を `@homotopy(番号)` に替える。図形と読めない行・自分の記号の無い行には触らない。
@@ -24,6 +25,7 @@ mod analysis;
 mod balls;
 mod claims;
 mod complex;
+pub(crate) mod families;
 mod groups;
 mod invariants;
 mod limits;

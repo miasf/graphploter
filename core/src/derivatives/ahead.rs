@@ -127,6 +127,11 @@ fn trace(at: usize, row: &str, new: &str) {
 #[cfg(not(all(debug_assertions, not(target_arch = "wasm32"))))]
 fn trace(_: usize, _: &str, _: &str) {}
 
+/// この段より前に答えた行の注と、使った名前
+pub(super) fn told_with(row: &str, notes: Vec<String>, names: Vec<String>) {
+    TOLD.with(|t| t.borrow_mut().push((row.trim().into(), notes, names)));
+}
+
 /// 自作の関数を決める行 `f(n)=…`・`g(a,b)=…` か（$\varphi(p)=p-1$ のような、決まった名前の行は違う）
 fn function_head(row: &str) -> bool {
     let Some((head, body)) = row.split_once('=') else { return false };

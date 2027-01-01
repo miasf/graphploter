@@ -64,6 +64,7 @@ use crate::textbook::{Read, Sheet};
 mod bare;
 pub(crate) mod numbered;
 pub(crate) mod ahead;
+pub(crate) mod variations;
 mod alike;
 mod any_field;
 mod any_order;
@@ -452,6 +453,21 @@ pub(crate) fn carried_text(text: &str) -> Option<String> {
 /// 先に読んだ行の注（[`ahead`]）
 pub(crate) fn told_ahead(row: &str, notes: Vec<String>) {
     ahead::noted(row, notes);
+}
+
+/// 先に読んだ行の注と、その行が使った名前
+pub(crate) fn told_with(row: &str, notes: Vec<String>, names: Vec<String>) {
+    ahead::told_with(row, notes, names);
+}
+
+/// 段が使った名前を覚える（[`used`] が取り出す）
+pub(crate) fn use_name(n: &str) {
+    remember(vec![n.to_string()]);
+}
+
+/// 覚えた名前を取り出す
+pub(crate) fn used() -> Vec<String> {
+    USED.take()
 }
 
 /// 決めていない関数・場の公式を読む段の答え（[`any_function`]・[`any_field`]）
