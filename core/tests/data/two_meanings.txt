@@ -1,0 +1,1027 @@
+A=(⦃1,2,3⦄) ; abs(A)=3
+A=(⦃1,2,3⦄) ; abs(A)=4
+A=(⦃5,7⦄) ; abs(A)^(2)=4
+A= ⟦1,2;3,4⟧ ; abs(A)=-2
+A= ⟦1,2;3,4⟧ ; abs(A)=2
+M= ⟦2,1;1,3⟧ ; abs(M)=5
+$A=-3 ; abs(A)=3
+$A=-3 ; abs(A)=-3
+z=3+4i ; abs(z)=5
+z=3+4i ; abs(z)=7
+v=(3,4) ; abs(v)=5
+v=(3,4) ; abs(v)=7
+abs(A∪B)= abs(A)+ abs(B)- abs(A∩B)
+abs(A∪B)= abs(A)+ abs(B)
+abs(AB)= abs(A) abs(B)
+abs(A+B)= abs(A)+ abs(B)
+abs(A^(T))= abs(A)
+abs(A^(T))=- abs(A)
+abs(A^(-1))=((1)/(abs(A)))
+A,B は有限集合 ; abs(A×B)= abs(A) abs(B)
+A,B は有限集合 ; abs(A×B)= abs(A)+ abs(B)
+A∈M_2(ℝ) ; abs(2A)=4 abs(A)
+A∈M_2(ℝ) ; abs(2A)=2 abs(A)
+A∈ℝ ; abs(2A)=2 abs(A)
+A∈ℝ ; abs(2A)=4 abs(A)
+A∈M_3(ℝ) ; abs(-A)= abs(A)
+A∈M_3(ℝ) ; abs(-A)=- abs(A)
+A∈M_2(ℝ) ; abs(-A)= abs(A)
+A∈ℝ ; abs(-A)= abs(A)
+A∈ℝ ; abs(A)>=0
+A∈M_2(ℝ) ; abs(A)>=0
+A は有限集合 ; abs(A)>=0
+A∈ℝ ; abs(A)=0⇔A=0
+A∈M_2(ℝ) ; abs(A)=0⇔A=O
+A は有限集合 ; abs(A)=0⇔A=∅
+abs( {cal_P} (A))=2^(abs(A))
+abs( {cal_P} (A))= abs(A)^(2)
+B=(⦃2,4,6,8⦄) ; abs(B)=4
+z=1-i ; abs(z)^(2)=2
+z=1-i ; abs(z)^(2)=-2i
+G=ℤ/12ℤ ; abs(G)=12
+G は有限群 ; H<=G ; abs(H)∣ abs(G)
+x∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; abs(2x)=2 abs(x)
+x∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; abs(2x)=8 abs(x)
+A⊂ℝ ; B⊂ℝ ; abs(A×B)= abs(A) abs(B)
+A は正方行列 ; abs(A^( 2))= abs(A)^(2)
+A は正方行列 ; abs(A)>=0
+A は正方行列 ; abs(A)= abs(A^(T))
+A は3次正方行列 ; abs(2A)=8 abs(A)
+A は3次正方行列 ; abs(2A)=2 abs(A)
+A は集合 ; abs(A)>=0
+a∈ℂ ; abs(a^(2))= abs(a)^(2)
+a∈ℂ ; abs(a^(2))=a^(2)
+abs(S_3)=6
+abs(S_3)=3
+C=(⦃1,3,5,7,9⦄) ; abs(C)=5
+C=(⦃1,3,5,7,9⦄) ; abs(C)=25
+B は2次正方行列 ; abs(3B)=9 abs(B)
+B は2次正方行列 ; abs(3B)=3 abs(B)
+B∈ℝ ; abs(3B)=3 abs(B)
+S,T は有限集合 ; abs(S∪T)<= abs(S)+ abs(T)
+S,T は有限集合 ; abs(S∪T)>= abs(S)+ abs(T)
+w=5-12i ; abs(w)=13
+w=5-12i ; abs(w)=17
+f(x)=x^(3) ; f'(x)=3x^(2)
+f(x)=x^(3) ; f'(x)=2x^(2)
+(fg)'=f'g+fg'
+(fg)'=f'g'
+A,B∈M_(n)(ℝ) ; (AB)'=B'A'
+A,B∈M_(n)(ℝ) ; (AB)'=A'B'
+A= ⟦1,2;3,4⟧ ; A'= ⟦1,3;2,4⟧
+A= ⟦1,2;3,4⟧ ; A'= ⟦1,2;3,4⟧
+(A∪B)'=A'∩B'
+(A∩B)'=A'∩B'
+P(A')=1-P(A)
+P(A')=P(A)
+X=(⦃1,2,3,4⦄) ; A=(⦃1,2⦄) ; A'=X∖A ; 3∈A'
+X=(⦃1,2,3,4⦄) ; A=(⦃1,2⦄) ; A'=X∖A ; 1∈A'
+A=(⦃1,2⦄) ; A'=⦃5,6⦄ ; A∩A'=∅
+A=(⦃1,2⦄) ; A'=⦃2,6⦄ ; A∩A'=∅
+$a=2 ; a'=3 ; a+a'=5
+$a=2 ; a'=3 ; a+a'=2
+A'=⦃7,8⦄ ; abs(A')=2
+A'=⦃7,8⦄ ; 7∈A'
+A'=⦃7,8⦄ ; 1∈A'
+A=(⦃1,2⦄) ; A'=⦃2,6⦄ ; A∪A'=⦃1,2,6⦄
+A=(⦃1,2⦄) ; A'=⦃2,6⦄ ; A∪A'=⦃1,2⦄
+$a=3 ; b=a+1 ; b'=7 ; b'-a=4
+P'=(1,2) ; P=(0,0) ; P'-P=(1,2)
+P'=(1,2) ; P=(0,0) ; P'-P=(1,1)
+$p=5 ; p'=2 ; pp'=10
+$p=5 ; p'=2 ; pp'=7
+U=(⦃1,2,3,4,5⦄) ; A=(⦃1,5⦄) ; A'=U∖A ; A'=⦃2,3,4⦄
+U=(⦃1,2,3,4,5⦄) ; A=(⦃1,5⦄) ; A'=U∖A ; A'=⦃2,3⦄
+(A')'=A
+A⊂B⇒B'⊂A'
+A⊂B⇒A'⊂B'
+A∪A'=U
+A∩A'=∅
+P(A'∩B)=P(B)-P(A∩B)
+P(A'∩B)=P(B)
+P(A'∣B)=1-P(A∣B)
+P(A∪B)=1-P(A'∩B')
+y=x^(2) ; y'=2x
+y=x^(2) ; y'=3x
+B=(⦃1,3⦄) ; B'=⦃4,5⦄ ; B∪B'=⦃1,3,4,5⦄
+B=(⦃1,3⦄) ; B'=⦃4,5⦄ ; B∪B'=⦃1,3⦄
+B=(⦃1,3⦄) ; B'=⦃4,5⦄ ; abs(B')=2
+{Omega}=(⦃1,2,3,4,5,6⦄) ; E=(⦃2,4,6⦄) ; E'={Omega}∖E ; E'=⦃1,3,5⦄
+{Omega}=(⦃1,2,3,4,5,6⦄) ; E=(⦃2,4,6⦄) ; E'={Omega}∖E ; E'=⦃1,3⦄
+(B∩C)'=B'∪C'
+(B∪C)'=B'∪C'
+(B∖C)'=B'∪C
+(B∖C)'=B'∩C
+P(B'∩C')=1-P(B∪C)
+P(B'∩C')=1-P(B∩C)
+P(C'∣D)=1-P(C∣D)
+P(C'∣D)=P(C∣D)
+$m=4 ; m'=6 ; mm'=24
+$m=4 ; m'=6 ; mm'=10
+Q=(1,1) ; Q'=(4,5) ; Q'-Q=(3,4)
+Q=(1,1) ; Q'=(4,5) ; Q'-Q=(4,3)
+g(t)= sin t ; g'(0)=1
+g(t)= sin t ; g'(0)=0
+(1,2)⊂[1,2]
+[1,2]⊂(1,2)
+(12,18)=6
+(12,18)=3
+a,b∈ℤ ; (a,b)=(b,a)
+u,v∈ℝ^(n) ; (u,v)=(v,u)
+u,v∈ℝ^(n) ; (u,v)=-(v,u)
+(a,b)=(c,d)⇔a=c∧b=d
+(a,b)=(c,d)⇔a=d∧b=c
+(1,2)∈[-∞,∞]×[-∞,∞]
+(1,2)∈ℝ
+(1,2)⊂ℝ
+(1,2)⊂ℤ
+(1,2)∈ℕ×ℕ
+1.5∈(1,2)
+2∈(1,2)
+(1,2)=(2,1)
+(1,2)+(3,4)=(4,6)
+(1,2)+(3,4)=(4,7)
+(1,2)∪(3,4)⊂(1,4)
+(1,2)∪(3,4)=(1,4)
+a<b<c ; (a,b)∩(b,c)=∅
+a<b ; (a,b)∩ℚ=∅
+a,b∈ℕ ; (a,b)[a,b]=ab
+a,b∈ℕ ; (a,b)[a,b]=a+b
+(a,b)=1 ; a∣bc⇒a∣c
+a,b,c∈ℤ ; a∣bc⇒a∣c
+a,b∈ℤ ; (a+b,b)=(a,b)
+a,b∈ℤ ; (a+b,b)=(a,b)+1
+a,b,k∈ℕ ; (ka,kb)=k(a,b)
+a,b∈ℤ ; (a,b)=1 ; (a^(2),b^(2))=1
+a,b∈ℤ ; (a,b)=1 ; (a+b,a-b)=1
+(8,12)=4
+(8,12)+1=5
+(8,12)+1=6
+(15,35)=5
+((8,12),6)=2
+(8,12)(3,6)=12
+m,n∈ℤ ; (m,n)=(n,m)
+m,n∈ℤ ; (m,n)=(m-n,n)
+m,n∈ℤ ; (m,n)∣m
+m,n∈ℤ ; (m,n)∣m+1
+m,n∈ℤ ; (m,n)=1 ; (2m,2n)=2
+m,n∈ℤ ; (m,n)=1 ; (2m,2n)=1
+m,n∈ℕ ; (m,n)=1 ; phi (mn)= phi (m) phi (n)
+(m,n)=1 ; phi (mn)= phi (m) phi (n)
+(a,p)=1 ; isprime (p)=1 ; mod((a^(p-1))-(1),p)=0
+(a,n)=1 ; mod((a^(phi (n)))-(1),n)=0
+(a,n)=1 ; mod((a^(n-1))-(1),n)=0
+(a,b)=d ; (((a)/(d)),((b)/(d)))=1
+x,y,z∈ℝ^(n) ; (x+y,z)=(x,z)+(y,z)
+x,y,z∈ℝ^(n) ; (x+y,z)=(x,z)
+V は内積空間 ; u,v∈V ; (u,v)= conj((v,u))
+x,y∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; abs((x,y))<= abs(x) abs(y)
+x∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (x,x)>=0
+x∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (x,x)<=0
+$a=2 ; $b=5 ; 3∈(a,b)
+$a=2 ; $b=5 ; 5∈(a,b)
+$a=2 ; $b=5 ; (a,b)=(2,5)
+$a=2 ; $b=5 ; (a,b)∈[-∞,∞]×[-∞,∞]
+$a=2 ; $b=5 ; (a,b)⊂ℝ
+(21,35)=7
+(21,35)=5
+(21,35)+(8,12)=11
+(21,35)+(8,12)=10
+p,q∈ℤ ; (p,q)=(q,p)
+p,q∈ℤ ; (p,q)=(p,q-p)
+p,q∈ℤ ; (p,q)=(p,q+1)
+r,s∈ℕ ; (r,s)<=r
+r,s∈ℕ ; (r,s)>=r
+(m,n)=1 ; m∣k∧n∣k⇒mn∣k
+m,n,k∈ℕ ; m∣k∧n∣k⇒mn∣k
+v,w∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (v,w)=(w,v)
+v,w∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (2v,w)=2(v,w)
+v,w∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (2v,w)=4(v,w)
+v,w∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (v,w)=(w,v)+1
+v,w∈ℂ^(n) ; (v,w)=(w,v)
+v,w∈ℂ^(n) ; (v,w)= conj((w,v))
+1<a<b ; a∈(1,b)
+(2,5)∩(4,7)=(4,5)
+(2,5)∩(4,7)=(2,7)
+(2,5)-(1,1)=(1,4)
+(2,5)-(1,1)=(1,3)
+3(1,2)=(3,6)
+3(1,2)=(3,5)
+[12,18]=36
+[12,18]=72
+[A,B]=AB-BA
+[A,B]=-[B,A]
+A,B∈M_2(ℝ) ; [A,B]=[B,A]
+a,b∈ℕ ; [a,b]=[b,a]
+a,b∈ℕ ; [a,b]<=ab
+a,b∈ℕ ; [a,b]=ab
+a,b∈ℕ ; a∣[a,b]
+[1,2]⊂ℝ
+[1,2]=⦃1,2⦄
+[A,[B,C]]+[B,[C,A]]+[C,[A,B]]=0
+[A,BC]=[A,B]C+B[A,C]
+[A,BC]=[A,B]C
+[1,2] ⟦3;4⟧=11
+[1,2] ⟦3;4⟧=10
+A= ⟦0,1;0,0⟧ ; B= ⟦0,0;1,0⟧ ; [A,B]=⟦1,0;0,-1⟧
+A= ⟦0,1;0,0⟧ ; B= ⟦0,0;1,0⟧ ; [A,B]=⟦1,0;0,1⟧
+$a=1 ; $b=3 ; 2∈[a,b]
+$a=1 ; $b=3 ; 4∈[a,b]
+$a=4 ; $b=6 ; [a,b]=12
+$a=4 ; $b=6 ; [a,b]=24
+$a=4 ; $b=6 ; (a,b)=2
+$a=4 ; $b=6 ; (a,b)=1
+[4,10]=20
+[4,10]=40
+[6,10](6,10)=60
+[6,10](6,10)=30
+[2,3,4]=12
+(12,18,30)=6
+(12,18,30)=2
+m,n∈ℕ ; [m,n]>=m
+m,n∈ℕ ; (m,n)=1 ; [m,n]=mn
+m,n∈ℕ ; (m,n)=1 ; [m,n]=m+n
+[3,4] ⟦1,0;0,2⟧=[3,8]
+[3,4] ⟦1,0;0,2⟧=[3,4]
+v=[3,4] ; abs(v)=5
+v=[3,4] ; abs(v)=7
+I=⦃x∣x∈([3,4])⦄ ; 3.5∈I
+[1,2]+[3,4]=[4,6]
+G は群 ; a,b∈G ; [a,b]=aba^(-1)b^(-1)
+G は可換群 ; a,b∈G ; [a,b]=e
+G は群 ; a,b∈G ; [a,b]=e
+G は群 ; a,b∈G ; [a,b]^(-1)=[b,a]
+[6,8]=24
+[6,8]=48
+[4,6](4,6)=24
+[4,6](4,6)=12
+$a=6 ; $b=8 ; [a,b](a,b)=ab
+p,q∈ℕ ; q∣[p,q]
+p,q∈ℕ ; [p,q]∣q
+p,q∈ℕ ; [p,q]=[q,p]
+[2,1] ⟦1,0;3,1⟧=[5,1]
+[2,1] ⟦1,0;3,1⟧=[2,1]
+[1,2]∩[2,3]=⦃2⦄
+[1,2]∩[2,3]=∅
+[P,Q]=PQ-QP
+[P,Q]=PQ+QP
+conj(zw) = conj(z) conj(w)
+z∈ℂ ; conj(z) =z
+z∈ℝ ; conj(z) =z
+conj(z+w) = conj(z) + conj(w)
+conj(z+w) = conj(z) - conj(w)
+A⊂ℝ ; conj(conj(A)) = conj(A)
+X は位相空間 ; A,B⊂X ; @cl(A∪B)=conj(A)∪conj(B)
+X は位相空間 ; A,B⊂X ; @cl(A∩B)=conj(A)∩conj(B)
+@cl(A∪B)=conj(A)∩conj(B)
+@cl(A∩B)=conj(A)∩conj(B)
+@cl((0,1))=[0,1]
+@cl((0,1)) =(0,1)
+@cl(ℚ)=ℝ
+@cl(ℚ)=ℚ
+P( conj(A) )=1-P(A)
+P( conj(A) )=P(A)
+conj(3+4i) =3-4i
+conj(3+4i) =3+4i
+U=(⦃1,2,3,4⦄) ; A=(⦃1,2⦄) ; conj(A)=U∖A ; conj(A)=⦃3,4⦄
+U=(⦃1,2,3,4⦄) ; A=(⦃1,2⦄) ; conj(A)=U∖A ; 1∈ conj(A)
+conj(x) =((1)/(n)) @sum(i,1,n) x_(i) ; @sum(i,1,n) (x_(i)- conj(x) )=0
+conj(x) =((1)/(n)) @sum(i,1,n) x_(i) ; @sum(i,1,n) (x_(i)- conj(x) )=1
+conj(x) =((1)/(n)) @sum(i,1,n) x_(i) ; @sum(i,1,n) (x_(i)- conj(x) )^(2)= @sum(i,1,n) x_(i)^(2)-n conj(x) ^(2)
+conj(x) =((1)/(n)) @sum(i,1,n) x_(i) ; @sum(i,1,n) (x_(i)- conj(x) )^(2)= @sum(i,1,n) x_(i)^(2)- conj(x) ^(2)
+@sum(i,1,n) (x_(i)- conj(x) )=0
+@sum(i,1,n) (x_(i)- conj(x) )=1
+conj(p∧q) = conj(p) ∨ conj(q)
+conj(p∧q) = conj(p) ∧ conj(q)
+S=(⦃1,2,3⦄) ; conj(S)=⦃1,2,3⦄
+@cl([0,1))=[0,1]
+@cl([0,1))=[0,1)
+A=(0,1) ; conj(A)=[0,1]
+A=(0,1) ; conj(A) =(0,1)
+A=(0,1) ; 0∈ conj(A)
+A=(0,1) ; 2∈ conj(A)
+X は位相空間 ; A,B⊂X ; @cl(A∩B) ⊂ conj(A) ∩ conj(B)
+X は位相空間 ; A,B⊂X ; conj(A) ∩ conj(B) ⊂ @cl(A∩B)
+X は位相空間 ; A⊂X ; A⊂ conj(A)
+X は全体集合 ; A⊂X ; conj(conj(A)) =A
+U は全体集合 ; A⊂U ; A∪conj(A)=U
+x=(1,2,6) ; conj(x) =3
+x=(1,2,6) ; conj(x) =2
+conj(AB) = conj(BA)
+z=1+2i ; z conj(z) =5
+z=1+2i ; z conj(z) =3
+z,w∈ℂ ; conj(zw) = conj(z) conj(w)
+¬(p∨q)⇔¬p∧¬q
+¬(p∨q)⇔¬p∨¬q
+B=(2,5) ; conj(B)=[2,5]
+B=(2,5) ; conj(B) =(2,5)
+@cl((2,5))=[2,5]
+@cl((2,5)) =(2,5)
+@cl((2,5))=[2,5)
+y=(2,4,9) ; conj(y) =5
+y=(2,4,9) ; conj(y) =4
+conj(r∨s) = conj(r) ∧ conj(s)
+conj(r∨s) = conj(r) ∨ conj(s)
+Y は位相空間 ; S⊂Y ; conj(conj(S)) = conj(S)
+Y は位相空間 ; S,T⊂Y ; S⊂T⇒ conj(S) ⊂ conj(T)
+Y は位相空間 ; S,T⊂Y ; S⊂T⇒ conj(T) ⊂ conj(S)
+S⊂T⇒ conj(T) ⊂ conj(S)
+{Omega}=(⦃1,2,3⦄) ; C=(⦃1⦄) ; conj(C)={Omega}∖C ; 2∈ conj(C)
+{Omega}=(⦃1,2,3⦄) ; C=(⦃1⦄) ; conj(C)={Omega}∖C ; 1∈ conj(C)
+(AB)^(∗)=B^(∗)A^(∗)
+(AB)^(∗)=A^(∗)B^(∗)
+(A^(∗))^(∗)=A
+{lambda} ∈ℂ ; ( {lambda} A)^(∗)= conj({lambda}) A^(∗)
+{lambda} ∈ℂ ; ( {lambda} A)^(∗)= {lambda} A^(∗)
+z∈ℂ ; zz^(∗)= abs(z)^(2)
+z∈ℂ ; zz^(∗)=z^(2)
+A= ⟦1,i;0,2⟧ ; A^(∗)= ⟦1,0;-i,2⟧
+A= ⟦1,i;0,2⟧ ; A^(∗)= ⟦1,0;i,2⟧
+V は有限次元ベクトル空間 ; @dim V^(∗)= @dim V
+V は有限次元ベクトル空間 ; @dim V^(∗)=2 @dim V
+@dot(Ax,y) = @dot(x,A^(∗)y)
+@dot(Ax,y) = @dot(x,Ay)
+ℝ^(∗)=ℝ∖⦃0⦄
+abs((ℤ/8ℤ)^(∗))=4
+abs((ℤ/8ℤ)^(∗))=8
+z=2+i ; z^(∗)=2-i
+z=2+i ; z^(∗)=2+i
+A,B∈M_(n)(ℂ) ; (A+B)^(∗)=A^(∗)+B^(∗)
+A∈M_(n)(ℂ) ; (iA)^(∗)=iA^(∗)
+A∈M_(n)(ℂ) ; (iA)^(∗)=-iA^(∗)
+A∈M_(n)(ℂ) ; (2A)^(∗)=2A^(∗)
+z,w∈ℂ ; (zw)^(∗)=z^(∗)w^(∗)
+z,w∈ℂ ; (z+w)^(∗)=z^(∗)-w^(∗)
+ℂ^(∗)=ℂ∖⦃0⦄
+ℝ^(∗)=ℝ
+abs((ℤ/12ℤ)^(∗))=4
+abs((ℤ/12ℤ)^(∗))=11
+a^(∗)=3 ; a^(∗)+1=4
+x^(∗)=2 ; f(x)=x^(2) ; f(x^(∗))=4
+x^(∗)=2 ; f(x)=x^(2) ; f(x^(∗))=2
+(cB)^(∗)= conj(c) B^(∗)
+(cB)^(∗)=cB^(∗)
+(iB)^(∗)=-iB^(∗)
+(iB)^(∗)=iB^(∗)
+c∈ℝ ; (cB)^(∗)=cB^(∗)
+A,B∈M_2(ℂ) ; (AB)^(∗)=B^(∗)A^(∗)
+A,B∈M_2(ℂ) ; (AB)^(∗)=A^(∗)B^(∗)
+A,B∈M_2(ℂ) ; (A+iB)^(∗)=A^(∗)-iB^(∗)
+A,B∈M_2(ℂ) ; (A+iB)^(∗)=A^(∗)+iB^(∗)
+w∈ℂ ; (w^(∗))^(∗)=w
+z,w∈ℂ ; (z+w)^(∗)=z^(∗)+w^(∗)
+z,w∈ℂ ; abs(zw^(∗))= abs(z) abs(w)
+ℚ^(∗)=ℚ∖⦃0⦄
+abs((ℤ/10ℤ)^(∗))=4
+abs((ℤ/10ℤ)^(∗))=9
+b^(∗)=7 ; 2b^(∗)=14
+b^(∗)=7 ; 2b^(∗)=9
+@dot((1,2),(3,4)) =11
+@dot((1,2),(3,4)) =10
+u,v∈ℂ^(n) ; @dot(u,v) = conj(@dot(v,u))
+u,v∈ℂ^(n) ; @dot(u,v) = @dot(v,u)
+u,v∈ℝ^(n) ; @dot(u,v) = @dot(v,u)
+u,v∈ℝ^(n) ; @dot(u,v) =- @dot(v,u)
+G=ℤ/6ℤ ; @gen(2)=⦃0,2,4⦄
+G=ℤ/6ℤ ; @gen(2)=⦃0,2⦄
+G=ℤ/6ℤ ; abs( @gen(2) )=3
+G=ℤ/6ℤ ; abs( @gen(2) )=2
+u,v,w∈ℝ^(n) ; @dot(u+v,w) = @dot(u,w) + @dot(v,w)
+u∈ℂ^(n) ; @dot(iu,u) =i @dot(u,u)
+u=(1,2) ; v=(3,1) ; @dot(u,v) =5
+u=(1,2) ; v=(3,1) ; @dot(u,v) =6
+G=ℤ/12ℤ ; @gen(3)=⦃0,3,6,9⦄
+G=ℤ/12ℤ ; @gen(3) = @fracpart(3)
+x,y∈ℂ^(n) ; @dot(x,y) = conj(@dot(y,x))
+x,y∈ℂ^(n) ; @dot(x,y) = @dot(y,x)
+x,y∈ℝ^(n) ; @dot(x,y) = @dot(y,x)
+x,y,z∈ℝ^(n) ; @dot(x+y,z) = @dot(x,z) + @dot(y,z)
+x,y,z∈ℝ^(n) ; @dot(x+y,z) = @dot(x,z) - @dot(y,z)
+G=ℤ/10ℤ ; @gen(4)=⦃0,2,4,6,8⦄
+G=ℤ/10ℤ ; @gen(4)=⦃0,4,8⦄
+2×3=6
+2×3=5
+(1,0,0)×(0,1,0)=(0,0,1)
+(1,0,0)×(0,1,0)=(0,0,-1)
+a,b∈ℝ ; a×b=b×a
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a×b=b×a
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a×b=-b×a
+a,b∈ℝ ; a×b=-b×a
+a∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a×a=0
+a∈ℝ ; a×a=0
+⦃1,2⦄×⦃3⦄=⦃(1,3),(2,3)⦄
+⦃1,2⦄×⦃3⦄=⦃(3,1),(3,2)⦄
+A=(⦃1,2⦄) ; B=(⦃3⦄) ; A×B=B×A
+$A=2 ; $B=3 ; A×B=B×A
+A=(⦃1,2⦄) ; B=(⦃3,4⦄) ; (1,3)∈A×B
+[0,1]×[0,1]⊂ℝ^(2)
+a=(1,0,0) ; b=(0,1,0) ; a×b=(0,0,1)
+a=(1,0,0) ; b=(0,1,0) ; b×a=(0,0,1)
+G,H は群 ; abs(G×H)= abs(G) abs(H)
+a,b∈ℝ ; a×b=ab
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a×b=ab
+a,b,c∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (a×b)×c=a×(b×c)
+a,b,c∈ℝ ; (a×b)×c=a×(b×c)
+p,q∈ℝ ; p×q=pq
+p,q∈ℝ ; p×q=p+q
+p,q∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; p×q=q×p
+p,q∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; p*(p×q)=0
+(1,2)*(3,4)=11
+(1,2)*(3,4)=(3,8)
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a*b=b*a
+a,b∈ℝ ; a*b=0⇒a=0∨b=0
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a*b=0⇒a=0∨b=0
+a,b,c∈ℝ ; (a*b)c=a(b*c)
+a,b,c∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; (a*b)c=a(b*c)
+a,b∈ℝ ; abs(a*b)= abs(a) abs(b)
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; abs(a*b)= abs(a) abs(b)
+a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; abs(a*b)<= abs(a) abs(b)
+G は群 ; a,b∈G ; a*b=b*a
+G は可換群 ; a,b∈G ; a*b=b*a
+u=(1,2) ; v=(3,4) ; u*v=11
+u=(1,2) ; v=(3,4) ; u*v=10
+a∈ℝ ; a*a>=0
+a∈ℂ ; a*a>=0
+x,y∈ℝ ; x*y=0⇒x=0∨y=0
+p,q∈ℝ ; pq=0⇒p=0
+p,q∈ℝ ; pq=0⇒p=0∨q=0
+p,q∈ℝ ; pq=0⇒q=0
+p∈ℝ ; p^(2)=9⇒p=3
+p∈ℝ ; p^(2)=9⇒p=3∨p=-3
+f(x)=2x+1 ; f^(-1)(x)=((x-1)/(2))
+f(x)=2x+1 ; f^(-1)(x)=((1)/(2x+1))
+f(x)=2x+1 ; f^(-1)(5)=2
+f(x)=2x+1 ; f^(-1)(5)=((1)/(11))
+f(x)=2x+1 ; f(x)^(-1)=((1)/(2x+1))
+@mapdecl(f;1;1) ; f(x)=x+1 ; (f∘f)(x)=x+2
+f:X→Y ; A⊂X ; A⊂f^(-1)(f(A))
+f:X→Y ; A⊂X ; f^(-1)(f(A))=A
+f:X→Y ; f は単射 ; A⊂X ; f^(-1)(f(A))=A
+f^(-1)(A∩B)=f^(-1)(A)∩f^(-1)(B)
+f(A∩B)=f(A)∩f(B)
+(f∘g)^(-1)=g^(-1)∘f^(-1)
+(f∘g)^(-1)=f^(-1)∘g^(-1)
+x^(-1)=((1)/(x))
+f(x)=x^(2) ; f^(-1)([1,4])=[-2,-1]∪[1,2]
+f(x)=x^(2) ; f^(-1)([1,4])=[1,2]
+f(x)=x+1 ; f^(2)(x)=x+5
+f(x)=x+1 ; f^(2)=f∘f ; f^(2)(3)=5
+f(x)=x+1 ; f^(2)=f∘f ; f^(2)(3)=16
+f(x)=3x ; f^(-1)(6)=2
+f(x)=3x ; f^(-1)(6)=((1)/(18))
+f(x)=3x ; f^(2)(2)=36
+f(x)=3x ; f^(2)(2)=18
+f(x)=3x ; f^(2)(x)=f(f(x)) ; f^(2)(2)=18
+f(x)=3x ; f^(2)(x)=f(f(x)) ; f^(2)(2)=36
+f(x)=3x ; f^(2)(x)=f(x)^(2) ; f^(2)(2)=36
+f(x)=x+1 ; f^(n+1)=f∘f^(n) ; f^(3)(0)=3
+f:X→X ; f^(2)=f∘f
+A= ⟦2,0;0,4⟧ ; A^(-1)= ⟦((1)/(2)),0;0,((1)/(4))⟧
+A= ⟦2,0;0,4⟧ ; A^( 2)= ⟦4,0;0,16⟧
+G は群 ; a,b∈G ; (ab)^(-1)=b^(-1)a^(-1)
+G は群 ; a,b∈G ; (ab)^(-1)=a^(-1)b^(-1)
+a,b∈ℝ ; (ab)^(-1)=a^(-1)b^(-1)
+f'(x)= cos x ; f(0)=0 ; f(x)= sin x
+g(x)=2x ; g^(2)=g∘g ; g^(3)(1)=8
+g(x)=2x ; g^(2)=g∘g ; g^(2)(3)=36
+g(x)=2x ; g^(2)(3)=36
+g(x)=2x ; g^(n+1)=g∘g^(n) ; g^(4)(1)=16
+g(x)=2x ; g^(n+1)=g∘g^(n) ; g^(4)(1)=2
+{cal_F} [f ⊛ g]={hat_f} {hat_g}
+{cal_F} [f ⊛ g]={hat_f} + {hat_g}
+{hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-2 pi ix {xi})) ; {cal_F} [f']( {xi} )=2 pi i {xi} {hat_f} ( {xi} )
+{hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-2 pi ix {xi})) ; {cal_F} [f']( {xi} )=-2 pi i {xi} {hat_f} ( {xi} )
+{hat_f} ( {omega} )= @int(x,-∞,∞)(f(x)e^(-i {omega} x)) ; {cal_F} [f']( {omega} )=i {omega} {hat_f} ( {omega} )
+{hat_f} ( {omega} )= @int(x,-∞,∞)(f(x)e^(-i {omega} x)) ; {cal_F} [f']( {omega} )=2 pi i {omega} {hat_f} ( {omega} )
+v=(3,4) ; {hat_v} =((v)/(abs(v))) ; abs( {hat_v} )=1
+v=(3,4) ; {hat_v} =((v)/(abs(v))) ; abs( {hat_v} )=5
+$hat_a=3 ; {hat_a} +1=4
+$hat_a=3 ; {hat_a} +1=5
+$hat_p=0.5 ; {hat_p} (1- {hat_p} )=((1)/(4))
+$hat_p=0.5 ; {hat_p} (1- {hat_p} )=((1)/(2))
+$hat_x=2 ; $hat_y=5 ; {hat_x} + {hat_y} =7
+$hat_x=2 ; $hat_y=5 ; {hat_x} + {hat_y} =3
+$hat_theta=3 ; {hat_theta} ^(2)=9
+{cal_F} [f+g]={hat_f} + {hat_g}
+{cal_F} [fg]={hat_f} {hat_g}
+{hat_i} × {hat_j} = {hat_k}
+{hat_x} * {hat_y} =0
+$hat_m=4 ; {hat_m} ^(2)=16
+$hat_m=4 ; {hat_m} ^(2)=8
+$hat_x=3 ; $hat_y=4 ; {hat_x} {hat_y} =12
+{hat_x} × {hat_y} = {hat_z}
+{hat_x} × {hat_y} = {hat_x}
+{chi_A} (x) {chi_B} (x)= {chi}_(A∩B)(x)
+{chi_A} (x) {chi_B} (x)= {chi}_(A∪B)(x)
+{chi} (S^(2))=2
+{chi} (S^(2))=0
+{chi} (K_4)=4
+{chi} (K_4)=3
+{chi} (x)=x^(2)+1 ; {chi} (2)=5
+{chi} (x)=x^(2)+1 ; {chi} (2)=2
+$chi=3 ; {chi} ^(2)=9
+{chi_A} (x)^(2)= {chi_A} (x)
+{chi}_(A^(c))(x)=1- {chi_A} (x)
+{chi} (T^(2))=0
+{chi} (T^(2))=2
+{chi} (C_5)=3
+{chi} (C_5)=2
+{chi} (K_5)=5
+{chi} (K_(3,3))=2
+{chi} (K_(3,3))=3
+{chi} (K_6)=6
+{chi} (K_6)=5
+{chi} (C_6)=2
+{chi} (C_6)=3
+{chi} (K_(2,5))=2
+{chi}_(A∪B)(x)= {chi_A} (x)+ {chi_B} (x)- {chi_A} (x) {chi_B} (x)
+{chi}_(A∪B)(x)= {chi_A} (x)+ {chi_B} (x)
+phi (12)=4
+phi (12)=6
+phi =((1+ sqrt(5))/(2)) ; phi ^(2)= phi +1
+phi =((1+ sqrt(5))/(2)) ; phi ^(2)= phi +2
+gcd (m,n)=1 ; phi (mn)= phi (m) phi (n)
+m,n∈ℕ ; phi (mn)= phi (m) phi (n)
+phi (x)=x^(2) ; phi (3)=9
+phi (x)=x^(2) ; phi (3)=2
+{phi}:G→H は準同型 ; phi (ab)= phi (a) phi (b)
+{phi}:G→H は準同型 ; phi (ab)= phi (a)+ phi (b)
+isprime (p)=1 ; phi (p)=p-1
+n∈ℕ ; phi (n)=n-1
+phi (7)=6
+phi (7)=7
+phi (10)=4
+phi (10)=5
+$phi=2 ; phi (3)=6
+phi (x,y)=x+y ; phi (1,2)=3
+phi (x,y)=x+y ; phi (1,2)=4
+{phi}:V→W は線型写像 ; phi (u+v)= phi (u)+ phi (v)
+{phi}:G→H は準同型 ; phi (e)=e
+h:G→H は準同型 ; h(xy)=h(x)h(y)
+h:G→H は準同型 ; h(x^(2))=h(x)^(2)
+h:G→H は準同型 ; h(x^(-1))=h(x)^(-1)
+h:G→H は準同型 ; h(xy)=h(y)h(x)
+h:G→H は準同型 ; h(x)=e
+h:G→H は準同型 ; h(x)=h(y)⇒x=y
+h:G→H は単射な準同型 ; h(x)=h(y)⇒x=y
+f:G→H は準同型 ; f(ab)=f(a)f(b)
+f:G→H は準同型 ; f(abc)=f(a)f(b)f(c)
+f:G→H は準同型 ; f(ab^(-1))=f(a)f(b)^(-1)
+f:G→H は準同型 ; f(ab^(-1))=f(a)^(-1)f(b)
+f:G→H は準同型 ; f(a^(3))=f(a)^(2)
+S:V→W は線型写像 ; S(3u-2v)=3S(u)-2S(v)
+S:V→W は線型写像 ; S(3u-2v)=3S(u)+2S(v)
+S:V→W は線型写像 ; S(-u)=-S(u)
+S:V→W は線型写像 ; S(u+v)=S(u)
+S:V→W は線型写像 ; S(cu)=c^(2)S(u)
+sigma (6)=12
+sigma (6)=6
+$sigma=2 ; sigma ^(2)=4
+$sigma=2 ; sigma (3)=6
+$sigma=2 ; sigma (3)=4
+sigma = ⟦1,2,3;2,3,1⟧ ; sigma (1)=2
+sigma = ⟦1,2,3;2,3,1⟧ ; sigma (1)=1
+sigma (x)=((1)/(1+e^(-x))) ; sigma (0)=((1)/(2))
+sigma (x)=((1)/(1+e^(-x))) ; sigma (0)=1
+sigma (x)=((1)/(1+e^(-x))) ; sigma '(x)= sigma (x)(1- sigma (x))
+sigma (X)= sqrt(V[X])
+sigma (aX)= abs(a) sigma (X)
+sigma (aX)=a sigma (X)
+sigma (28)=56
+sigma (28)=28
+sigma =(1 2 3) ; sigma (3)=1
+sigma =(1 2 3) ; sigma ^(2)(1)=3
+sigma =(1 2 3) ; sigma ^(2)(1)=1
+sigma ^(2)=V[X]
+$sigma=3 ; sigma (2)=6
+isprime (p)=1 ; sigma (p)=p+1
+isprime (p)=1 ; sigma (p)=p
+sigma (10)=18
+sigma (10)=17
+$sigma=5 ; sigma (4)=20
+$sigma=5 ; sigma (4)=7
+pi >3
+pi <3
+pi (10)=4
+pi (10)=5
+pi (x)∼((x)/(ln x))
+pi (x)∼x
+sin ( pi (x+1))=- sin ( pi x)
+sin ( pi (x+1))= sin ( pi x)
+pi (r+1)= pi r+ pi
+pi (1+2)=3 pi
+pi (x,y)=x ; pi (2,3)=2
+pi (x,y)=x ; pi (2,3)=3
+pi = ⟦1,2;2,1⟧ ; pi (1)=2
+pi (100)=25
+pi (100)=26
+pi (100)=100 pi
+pi (2)^(2)=4 pi
+pi (x)= @sumset(p; p<=x) 1
+pi (2)=1
+pi (1)=0
+pi (1)= pi
+pi (30)=10
+pi (30)=11
+pi (50)=15
+pi (50)=16
+pi (7)+1=5
+pi (7)=7 pi
+gamma (5)=24
+gamma (5)=120
+gamma (x)=x^(2) ; gamma (3)=9
+gamma (x)=x^(2) ; gamma (3)=2
+{Gamma}=(⦃1,2⦄) ; 1∈ {Gamma}
+{Gamma}=(⦃1,2⦄) ; 3∈ {Gamma}
+gamma (((1)/(2)))= sqrt(pi)
+gamma (((1)/(2)))= pi
+{Gamma} =2 ; gamma (3)=6
+{Gamma} =2 ; gamma (3)=2
+$gamma=3 ; {gamma} +1=4
+$gamma=3 ; {gamma} +1=2
+{Gamma} =3 ; gamma (4)=12
+{Gamma} =3 ; gamma (4)=6
+gamma (4)=6
+$e=2 ; e+1=3
+$e=2 ; e+1=5
+e^(i pi)=-1
+e^(i pi)=1
+G は群 ; a∈G ; ae=a
+G は群 ; a∈G ; ae=e
+@sum(i,1,3) i=6
+@sum(i,1,3) i=3i
+i^(2)=-1
+i^(2)=1
+$i=2 ; i^(2)=4
+$i=2 ; i^(2)=-1
+$d=3 ; d^(2)=9
+d(x,y)= abs(x-y) ; d(1,4)=3
+d(x,y)= abs(x-y) ; d(1,4)=2
+d(fg)=f dg+g df
+d(fg)=df dg
+d(12)=6
+d(12)=5
+a_(i)=i^(2) ; a_3=9
+a_(i)=i^(2) ; a_3=-1
+e_1*e_2=0
+e_1*e_2=1
+$e=5 ; 2e=10
+$e=5 ; 2e=5
+$e=0.5 ; e^(2)=((1)/(4))
+$e=0.5 ; e^(2)=1
+$i=5 ; 2i=10
+$i=5 ; 2i=5
+$i=3 ; $j=4 ; i+j=7
+$i=3 ; $j=4 ; i+j=8
+$i=3 ; a_(n)=2n ; a_(i)=6
+$i=3 ; a_(n)=2n ; a_(i)=5
+$pi=4 ; pi +1=5
+$pi=4 ; pi +1=6
+e は単位元 ; e^(2)=e
+$e=2 ; ln e=1
+G は群 ; a∈G ; a^(0)=e
+G は群 ; a∈G ; aa^(-1)=e
+G は群 ; a∈G ; ea=e
+d=b^(2)-4ac ; $a=1 ; $b=5 ; $c=6 ; d=1
+d=b^(2)-4ac ; $a=1 ; $b=5 ; $c=6 ; d=2
+d は距離 ; d(x,y)=d(y,x)
+d は距離 ; d(x,z)<=d(x,y)+d(y,z)
+d は距離 ; d(x,z)>=d(x,y)+d(y,z)
+d(x,y)=d(y,x)
+$e=0.5 ; 1-e^(2)=((3)/(4))
+$e=0.5 ; 1-e^(2)=((1)/(4))
+$a=2 ; $e=0.5 ; b^(2)=a^(2)(1-e^(2)) ; b= sqrt(3)
+$i=2 ; $j=3 ; ij=6
+$i=2 ; $j=3 ; ij=5
+$i=2 ; c_(n)=n^(2) ; c_(i)=4
+$i=2 ; c_(n)=n^(2) ; c_(i)=-1
+$i=2 ; @sum(i,1,4) i=10
+$pi=3 ; 2 pi =6
+$pi=3 ; 2 pi =5
+d は距離 ; d(x,z)=d(x,y)+d(y,z)
+d は距離 ; abs(d(x,z)-d(y,z))<=d(x,y)
+d は距離 ; d(a,b)>=0
+d は距離 ; d(a,b)=0
+d は距離 ; d(a,b)+d(c,w)<=d(a,c)+d(b,w)
+E[X+Y]=E[X]+E[Y]
+E[XY]=E[X]E[Y]
+X,Y は独立 ; E[XY]=E[X]E[Y]
+V[2X]=4V[X]
+V[2X]=2V[X]
+V[X]=E[X^(2)]-E[X]^(2)
+E=(⦃1,2⦄) ; abs(E)=2
+P(A∪B)=P(A)+P(B)
+A∩B=∅ ; P(A∪B)=P(A)+P(B)
+P(x)=x^(2)+1 ; P(2)=5
+P(x)=x^(2)+1 ; P(2)<=1
+P(A)<=1
+P(A)<=((1)/(2))
+P=(1,2) ; P∈[-∞,∞]×[-∞,∞]
+$E=3 ; E^( 2)=9
+V=(⦃1,2,3⦄) ; abs(V)=3
+V=(⦃1,2,3⦄) ; abs(V)=2
+$E=5 ; $V=2 ; E-V=3
+P= ⟦1,0;0,0⟧ ; P^( 2)=P
+P= ⟦1,0;0,2⟧ ; P^( 2)=P
+X,Y は独立 ; V[X+Y]=V[X]+V[Y]
+X,Y は独立 ; V[X-Y]=V[X]-V[Y]
+X,Y は独立な確率変数 ; E[XY]=E[X]E[Y]
+A,B は独立 ; P(A∩B)=P(A)P(B)
+A,B は独立 ; P(A∪B)=P(A)+P(B)
+A,B は排反 ; P(A∪B)=P(A)+P(B)
+P(A∩B)=P(A)P(B)
+$P=2 ; P(3)=6
+$E=2 ; E[3]=6
+V= pi r^(2)h ; $r=1 ; $h=2 ; V=2 pi
+V= pi r^(2)h ; $r=1 ; $h=2 ; V= pi
+E は単位行列 ; AE=A
+AE=EA
+AE=A
+U,W は独立 ; E[UW]=E[U]E[W]
+U,W は独立 ; V[U+W]=V[U]+V[W]
+U,W は独立 ; V[2U-W]=4V[U]+V[W]
+U,W は独立 ; V[2U-W]=4V[U]-V[W]
+C,D は独立 ; P(C∩D)=P(C)P(D)
+C,D は独立 ; P(C∪D)=P(C)+P(D)-P(C)P(D)
+C,D は独立 ; P(C∩D)=P(C)+P(D)
+C,D は排反 ; P(C∩D)=0
+C,D は排反 ; P(C∩D)=P(C)P(D)
+@int(x)(2x) =x^(2)+C
+@int(x)(2x) =x^(3)+C
+$C=3 ; C+1=4
+$C=3 ; C+1=5
+D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})(1) = pi
+D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})(1) =2 pi
+D= @diff(x) ; D(x^(2))=2x
+D= @diff(x) ; D(x^(2))=3x
+D= ⟦2,0;0,3⟧ ; D^( 2)= ⟦4,0;0,9⟧
+D= ⟦2,0;0,3⟧ ; D^( 2)= ⟦4,0;0,6⟧
+$a=1 ; $b=3 ; $c=2 ; D=b^(2)-4ac ; D=1
+$a=1 ; $b=3 ; $c=2 ; D=b^(2)-4ac ; D<0
+$T=2 ; 3^(T)=9
+$T=2 ; 3^(T)=3
+A= ⟦1,2;3,4⟧ ; A^(T)= ⟦1,3;2,4⟧
+A= ⟦1,2;3,4⟧ ; A^(T)=A
+T:V→W は線型写像 ; T(u+v)=T(u)+T(v)
+T:V→W は線型写像 ; T(u+v)=T(u)T(v)
+T(x)=2x ; T(3)=6
+T(x)=2x ; T(3)=9
+C=(⦃1,2⦄) ; D=(⦃2,3⦄) ; C∩D=⦃2⦄
+C=(⦃1,2⦄) ; D=(⦃2,3⦄) ; C∩D=⦃1⦄
+T= ⟦0,1;1,0⟧ ; T^( 2)= ⟦1,0;0,1⟧
+T= ⟦0,1;1,0⟧ ; T^(T)=T
+$T=3 ; A= ⟦1,1;0,1⟧ ; A^(T)= ⟦1,0;1,1⟧
+L:V→W は線型写像 ; L(2u)=2L(u)
+L:V→W は線型写像 ; L(2u)=4L(u)
+L:V→W は線型写像 ; L(0)=0
+L:V→W は線型写像 ; L(au+bv)=aL(u)+bL(v)
+L:[-∞,∞]×[-∞,∞]→[-∞,∞]×[-∞,∞] は線型写像 ; L(u-v)=L(u)-L(v)
+$m=3 ; n=2m ; n=6
+$m=3 ; n=2m ; n=5
+$m=3 ; n=2m ; n>5
+$m=3 ; n=2m ; n<5
+$m=3 ; S=m^(2) ; S=9
+$m=3 ; S=m^(2) ; S=8
+S=3+4 ; S=7
+S=3+4 ; S=8
+$a=2 ; $b=7 ; $c=3 ; D=b^(2)-4ac ; D=25
+$a=2 ; $b=7 ; $c=3 ; D=b^(2)-4ac ; D=24
+$a=2 ; $b=7 ; $c=3 ; D=b^(2)-4ac ; D>0
+$a=2 ; $b=1 ; $c=3 ; D=b^(2)-4ac ; D>0
+$r=2 ; $h=3 ; V= pi r^(2)h ; V=12 pi
+$r=2 ; $h=3 ; V= pi r^(2)h ; V=6 pi
+f(x,y)=x^(2)y ; f_(x)=2xy
+f(x,y)=x^(2)y ; f_(x)=x^(2)
+f(x,y)=x^(2)y ; f_(x)(1,2)=4
+f(x,y)=x^(2)y ; f_(x)(1,2)=1
+f(x,y)=x^(2)y ; f_(xy)=f_(yx)
+f_(n)(x)=x^(n) ; f_3(2)=8
+f_(n)(x)=x^(n) ; f_3(2)=9
+f_1(x)=x+1 ; f_2(x)=x^(2) ; f_1(2)+f_2(2)=7
+f(x,y)=xy^(2) ; f_(y)=2xy
+f(x,y)=xy^(2) ; f_(y)(3,2)=12
+f(x,y)=xy^(2) ; f_(y)(3,2)=4
+b_(n)=2n+1 ; $k=4 ; b_(k)=9
+b_(n)=2n+1 ; $k=4 ; b_(k)=8
+b_(n)=2n+1 ; b_(k)=2k+1
+b_(n)=2n+1 ; b_(k)=2k
+b_(n)=2n+1 ; $k=4 ; b_(k+1)=11
+b_(n)=2n+1 ; $k=4 ; b_(k+1)=10
+u(x,t)=x^(2)t ; u_(t)=x^(2)
+u(x,t)=x^(2)t ; u_(t)=2xt
+c_(n)=3n-1 ; $k=5 ; c_(k)=14
+c_(n)=3n-1 ; $k=5 ; c_(k)=15
+c_(n)=3n-1 ; $k=5 ; c_(k-1)=11
+c_(n)=3n-1 ; $k=5 ; c_(2k)=29
+c_(n)=3n-1 ; $k=5 ; c_(2k)=28
+nCr(5,2) =10
+nCr(5,2) =20
+nCr(n,k) = nCr(n,n-k)
+nCr(n,k) = nCr(k,n)
+v= nCr(1,2) ; abs(v)= sqrt(5)
+v= nCr(1,2) ; abs(v)=2
+nCr(1,2) * nCr(3,4) =11
+nCr(1,2) * nCr(3,4) =10
+A= ⟦0,1;1,0⟧ ; A nCr(1,2) = nCr(2,1)
+A= ⟦0,1;1,0⟧ ; A nCr(1,2) = nCr(1,2)
+nCr(5,2) + nCr(5,3) = nCr(6,3)
+nCr(5,2) + nCr(5,3) = nCr(10,5)
+nCr(x,y) = nCr(1,2) ; x+y=3
+w= nCr(3,4) ; abs(w)=5
+w= nCr(3,4) ; abs(w)=7
+a= nCr(1,0) ; b= nCr(0,1) ; a*b=0
+a= nCr(1,0) ; b= nCr(0,1) ; a*b=1
+nCr(1,0) + nCr(0,1) = nCr(1,1)
+nCr(1,3) + nCr(2,4) = nCr(3,7)
+nCr(1,3) + nCr(2,4) = nCr(3,8)
+2 nCr(1,3) = nCr(2,6)
+2 nCr(1,3) = nCr(2,3)
+R= ⟦2,0;0,3⟧ ; R nCr(1,1) = nCr(2,3)
+R= ⟦2,0;0,3⟧ ; R nCr(1,1) = nCr(2,2)
+⟦2,0;0,3⟧ nCr(1,1) = nCr(2,3)
+nCr(4,2) =6
+2 nCr(4,2) =12
+nCr(4,0) + nCr(4,1) = nCr(5,1)
+n∈ℕ ; @sum(k,0,n) nCr(n,k) =2^(n)
+n∈ℕ ; @sum(k,0,n) nCr(n,k) =n^(2)
+u= nCr(1,2) ; w= nCr(3,-1) ; u*w=1
+u= nCr(1,2) ; w= nCr(3,-1) ; u*w=5
+nCr(1,4) + nCr(2,5) = nCr(3,9)
+nCr(1,4) + nCr(2,5) = nCr(3,8)
+3 nCr(1,2) = nCr(3,6)
+3 nCr(1,2) = nCr(3,5)
+⟦1,1;0,1⟧ nCr(2,3) = nCr(5,3)
+⟦1,1;0,1⟧ nCr(2,3) = nCr(2,3)
+nCr(6,3) =20
+nCr(6,3) + nCr(6,4) = nCr(7,4)
+nCr(6,3) + nCr(6,4) = nCr(7,3)
+nCr(6,3) + nCr(6,4) = nCr(12,7)
+(((2)/(5)))=-1
+(((2)/(5)))=1
+(((2)/(5)))=((2)/(5))
+(((2)/(5)))^(2)=((4)/(25))
+(((2)/(5)))^(2)=((4)/(5))
+p は奇素数 ; (((ab)/(p)))=(((a)/(p)))(((b)/(p)))
+p は奇素数 ; (((a+b)/(p)))=(((a)/(p)))+(((b)/(p)))
+a,b∈ℝ ; b≠0 ; (((a)/(b)))^(2)=((a^(2))/(b^(2)))
+(((2)/(3)))(((3)/(5)))=((2)/(5))
+(((-1)/(7)))=-1
+(((1)/(2)))+(((1)/(3)))=((5)/(6))
+(((1)/(2)))+(((1)/(3)))=((2)/(5))
+(((3)/(7)))=-1
+(((3)/(7)))=((3)/(7))
+(((3)/(4)))=1
+(((3)/(4)))=((3)/(4))
+2(((1)/(2)))=1
+(((1)/(2)))^(3)=((1)/(8))
+(((1)/(2)))^(3)=((1)/(6))
+$p=7 ; (((2)/(p)))=1
+$p=7 ; (((2)/(p)))=((2)/(7))
+$p=7 ; (((3)/(p)))=1
+$p=11 ; (((3)/(p)))=1
+$p=11 ; (((2)/(p)))=1
+$p=11 ; (((2)/(p)))=-1
+$p=11 ; (((2)/(p)))=((2)/(11))
+3∣12
+5∣12
+0∣2
+P(A∣B)=((P(A∩B))/(P(B)))
+P(A∣B)=((P(A∩B))/(P(A)))
+⦃x∣x>0⦄=(0,∞)
+⦃x∣x>0⦄=[0,∞)
+a,b,c∈ℤ ; a∣b∧b∣c⇒a∣c
+a,b∈ℤ ; a∣b⇒b∣a
+x-1∣x^(2)-1
+x+2∣x^(2)-1
+n∈ℤ ; 2∣n(n+1)
+n∈ℤ ; 3∣n(n+1)
+$a=3 ; $b=12 ; a∣b
+$a=5 ; $b=12 ; a∣b
+P(A∣A)=1
+abs( ⦃x∣(x∈ℤ)∧(x^(2)<10)⦄ )=7
+abs( ⦃x∣(x∈ℤ)∧(x^(2)<10)⦄ )=6
+5!!=15
+5!!=120
+6!!=48
+3!!=720
+(3!)!=720
+(3!)!=3
+n∈ℕ ; (2n)!!=2^(n)n!
+n∈ℕ ; (2n)!!=2^(n)
+7!!=105
+7!!=5040
+$n=3 ; (2n-1)!!=15
+n∈ℕ ; (2n-1)!!=(((2n)!)/(2^(n)n!))
+n∈ℕ ; n!!(n-1)!!=n!
+0!!=1
+8!!=384
+8!!=40320
+log 100=2
+log 100=3
+log e=1
+@diff(x) log x=((1)/(x))
+@diff(x) log x=((2)/(x))
+@logbase(2) 8=3
+@logbase(2) 8=4
+@int(x)(((1)/(x))) = log abs(x)+C
+log x=((ln x)/(ln 10))
+x>0 ; log x^(2)=2 log x
+x>0,y>0 ; log (x+y)= log x+ log y
+log 1000=3
+log 8=3
+log 2=0
+a>0 ; a≠1 ; @logbase(a) a=1
+log e^(3)=3
+log ((1)/(2))=- log 2
+@logbase(10) 1000=3
+log 0.01=-2
+log 2+ log 5=1
+log 2+ log 5=2
+ln e=1
+log 10000=4
+log 10000=5
+log e^(2)=2
+arcsin 1=((pi)/(2))
+arcsin 1=((1)/(sin 1))
+arcsin x=((1)/(sin x))
+( sin x)^(-1)=((1)/(sin x))
+( sin x)^(-1)= arcsin x
+sin ^(2)x=( sin x)^(2)
+sin ^(2)x= sin ( sin x)
+sin ^(-2)x=((1)/(sin ^(2)x))
+arctan 1=((pi)/(4))
+@diff(x) arctan x=((1)/(1+x^(2)))
+@diff(x) arctan x=-((1)/(sin ^(2)x))
+log ^(2)x=( log x)^(2)
+log ^(2)x= log ( log x)
+arccos 0=((pi)/(2))
+arccos 0=1
+arctan x+ arctan ((1)/(x))=((pi)/(2))
+x>0 ; arctan x+ arctan ((1)/(x))=((pi)/(2))
+theta =((pi)/(6)) ; sin ^(2) theta =((1)/(4))
+theta =((pi)/(6)) ; sin ^(2) theta =((1)/(2))
+theta =((pi)/(6)) ; arcsin ((1)/(2))= theta
+sin ^(2) theta + cos ^(2) theta =1
+cos ^(2) theta = cos theta ^(2)
+arcsin (-1)=-((pi)/(2))
+$x=2 ; 1/2x=3
+$x=2 ; 1/(2x)=((1)/(4))
+$x=2 ; 1/(2x)=1
+$x=2 ; (1/2)x=1
+6/2+1=4
+6/2+1=2
+1/2 pi =((1)/(2 pi))
+1/2 pi =((pi)/(2))
+1/2a=((1)/(2a))
+1/2a=((a)/(2))
+$a=4 ; 1/2a=2
+$a=4 ; 1/2a=((1)/(8))
+$a=4 ; 1/2a=5
+12/3/2=2
+12/3/2=8
+8/2(2+2)=16
+8/2(2+2)=1
+1/3b=((1)/(3b))
+$b=2 ; 1/3b=((1)/(6))
+$b=2 ; 1/3b=((2)/(3))
+$b=2 ; 1/3b=((1)/(3))
+@fracpart(3.7) =0.7
+@fracpart(3.7) =0.3
+@fracpart(-1.2) =0.8
+@fracpart(-1.2) =-0.2
+@fracpart(x) =x- floor(x)
+@fracpart(x) =x- ceil(x)
+0<= @fracpart(x) <1
+0< @fracpart(x) <1
+@fracpart(x+1) = @fracpart(x)
+⦃1⦄∪⦃2⦄=⦃1,2⦄
+⦃1⦄∪⦃2⦄=⦃3⦄
+1∈⦃1⦄
+2∈⦃1⦄
+@fracpart(x) + @fracpart(-x) =1
+a∈A ; ⦃a⦄⊂A
+a∈A ; @fracpart(a) ∈A
+@fracpart(5.25) =0.25
+@fracpart(5.25) =5
+@fracpart(-2.25) =0.75
+@fracpart(-2.25) =0.25
+@fracpart(pi) = pi -3
+@fracpart(sqrt(2)) = sqrt(2)-1
+@fracpart(((7)/(2))) =((1)/(2))
+@fracpart(((7)/(2))) =3
+@fracpart(((7)/(2))) + floor(((7)/(2)))=((7)/(2))
+n∈ℤ ; @fracpart(n) =0
+⦃2+3⦄×4=20
+⦃2+(1+2)⦄×4=20
+⦃2+(1+2)⦄×4=21
+⦃2⦄⊂⦃1,2⦄
+⦃3⦄⊂⦃1,2⦄
+abs(⦃7⦄)=1
+@fracpart(6.75) =0.75
+@fracpart(-6.75) =0.25
+@fracpart(-6.75) =-0.75
+@forall(x) @fracpart(x+2) = @fracpart(x)
+@forall(x) @fracpart(2x) =2 @fracpart(x)
+@forall(x) @fracpart(x) + @fracpart(-x) <=1
+⦃4⦄∪⦃6⦄=⦃4,6⦄
+⦃4⦄∪⦃6⦄=⦃10⦄

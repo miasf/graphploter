@@ -32,7 +32,7 @@ const sliders = (rows) =>
   rows.map((r, k) => {
     const m = /^([\p{L}\d_{} ]*)=(.*)$/u.exec(r)
     const v = m && amount(m[2])
-    return k < rows.length - 1 && Number.isFinite(v) ? `$${m[1].replace(/[_{} ]/g, '')}=${v}` : r
+    return k < rows.length - 1 && Number.isFinite(v) ? `$${/^\{[a-z]+_[a-z]+\}$/.test(m[1].trim()) ? m[1].trim().slice(1, -1) : m[1].replace(/[_{} ]/g, '')}=${v}` : r
   })
 
 /** $a_1=1 のスライダーの名前は、画面と同じ a1 */

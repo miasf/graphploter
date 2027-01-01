@@ -19,7 +19,7 @@ use crate::views::set_of_sets::split;
 pub(super) const PRIMES: &str = "{vec_P}";
 
 /// 文字の範囲の行: 文字・範囲・奇素数か
-pub(super) fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
+pub(crate) fn ranged(line: &str) -> Option<(Vec<String>, &'static str, bool)> {
     let names = |t: &str| -> Option<Vec<String>> {
         t.split([',', '、']).map(|n| {
             let n = n.trim().trim_matches('$');

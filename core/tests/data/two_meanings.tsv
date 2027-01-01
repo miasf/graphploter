@@ -1,0 +1,1029 @@
+# 担当 kc37（2027-01-02）: 読み方が 2 つ以上ある記号の、それぞれの意味の行（上の行で意味が決まるもの・形で決まるもの・いちばん普通の読み方で答えるもの）。読む側は core/src/meanings.rs
+# 1 行 = 番号 <TAB> 記号 <TAB> 行（LaTeX。;; でつなぐ。最後が調べる文）<TAB> 正しい答え（真・偽。まだ決められない行・図になる行は ? を付け、反対の答えを言わないことだけを見る）<TAB> 理由。答えは手計算
+1	縦棒	A=\{1,2,3\};;|A|=3	真	個数
+2	縦棒	A=\{1,2,3\};;|A|=4	偽	個数
+3	縦棒	A=\{5,7\};;|A|^2=4	真	個数
+4	縦棒	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;|A|=-2	真	行列式
+5	縦棒	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;|A|=2	偽	行列式は -2
+6	縦棒	M=\begin{pmatrix}2&1\\1&3\end{pmatrix};;|M|=5	真	行列式
+7	縦棒	A=-3;;|A|=3	真	絶対値
+8	縦棒	A=-3;;|A|=-3	偽	絶対値
+9	縦棒	z=3+4i;;|z|=5	真	複素数の絶対値
+10	縦棒	z=3+4i;;|z|=7	偽	5
+11	縦棒	v=(3,4);;|v|=5	真	ベクトルの長さ
+12	縦棒	v=(3,4);;|v|=7	偽	5
+13	縦棒	|A\cup B|=|A|+|B|-|A\cap B|	真	個数
+14	縦棒	|A\cup B|=|A|+|B|	偽	重なり
+15	縦棒	|AB|=|A||B|	真	行列式でも絶対値でも
+16	縦棒	|A+B|=|A|+|B|	偽	どちらでも
+17	縦棒	|A^T|=|A|	真	行列式
+18	縦棒	|A^T|=-|A|	偽	行列式
+19	縦棒	|A^{-1}|=\frac1{|A|}	真	行列式でも絶対値でも
+20	縦棒	A,B\text{ は有限集合};;|A\times B|=|A||B|	真	個数
+21	縦棒	A,B\text{ は有限集合};;|A\times B|=|A|+|B|	偽	個数
+22	縦棒	A\in M_2(\mathbb R);;|2A|=4|A|	真	行列式
+23	縦棒	A\in M_2(\mathbb R);;|2A|=2|A|	偽	4 倍
+24	縦棒	A\in\mathbb R;;|2A|=2|A|	真	絶対値
+25	縦棒	A\in\mathbb R;;|2A|=4|A|	偽	絶対値
+26	縦棒	A\in M_3(\mathbb R);;|-A|=|A|	偽	(-1)^3
+27	縦棒	A\in M_3(\mathbb R);;|-A|=-|A|	真	(-1)^3
+28	縦棒	A\in M_2(\mathbb R);;|-A|=|A|	真	(-1)^2
+29	縦棒	A\in\mathbb R;;|-A|=|A|	真	絶対値
+30	縦棒	A\in\mathbb R;;|A|\ge0	真	絶対値
+31	縦棒	A\in M_2(\mathbb R);;|A|\ge0	偽	行列式は負にもなる
+32	縦棒	A\text{ は有限集合};;|A|\ge0	真	個数
+33	縦棒	A\in\mathbb R;;|A|=0\iff A=0	真	絶対値
+34	縦棒	A\in M_2(\mathbb R);;|A|=0\iff A=O	偽	(1,0;0,0)
+35	縦棒	A\text{ は有限集合};;|A|=0\iff A=\varnothing	真	個数
+36	縦棒	|\mathcal P(A)|=2^{|A|}	真	個数
+37	縦棒	|\mathcal P(A)|=|A|^2	偽	個数
+38	縦棒	B=\{2,4,6,8\};;|B|=4	真	―
+39	縦棒	z=1-i;;|z|^2=2	真	―
+40	縦棒	z=1-i;;|z|^2=-2i	偽	―
+41	縦棒	G=\mathbb Z/12\mathbb Z;;|G|=12	真	―
+42	縦棒	G\text{ は有限群};;H\le G;;|H|\mid|G|	真	―
+43	縦棒	x\in\mathbb R^3;;|2x|=2|x|	真	―
+44	縦棒	x\in\mathbb R^3;;|2x|=8|x|	偽?	―
+45	縦棒	A\subset\mathbb R;;B\subset\mathbb R;;|A\times B|=|A||B|	真	―
+46	縦棒	A\text{ は正方行列};;|A^2|=|A|^2	真	―
+47	縦棒	A\text{ は正方行列};;|A|\ge0	偽	―
+48	縦棒	A\text{ は正方行列};;|A|=|A^T|	真	―
+49	縦棒	A\text{ は 3 次正方行列};;|2A|=8|A|	真	―
+50	縦棒	A\text{ は 3 次正方行列};;|2A|=2|A|	偽	―
+51	縦棒	A\text{ は集合};;|A|\ge0	真	―
+52	縦棒	a\in\mathbb C;;|a^2|=|a|^2	真	―
+53	縦棒	a\in\mathbb C;;|a^2|=a^2	偽?	―
+54	縦棒	|S_3|=6	真	―
+55	縦棒	|S_3|=3	偽	―
+56	縦棒	C=\{1,3,5,7,9\};;|C|=5	真	個数
+57	縦棒	C=\{1,3,5,7,9\};;|C|=25	偽	個数
+58	縦棒	B\text{ は 2 次正方行列};;|3B|=9|B|	真	行列式
+59	縦棒	B\text{ は 2 次正方行列};;|3B|=3|B|	偽	行列式
+60	縦棒	B\in\mathbb R;;|3B|=3|B|	真	絶対値
+61	縦棒	S,T\text{ は有限集合};;|S\cup T|\le|S|+|T|	真	個数
+62	縦棒	S,T\text{ は有限集合};;|S\cup T|\ge|S|+|T|	偽	個数
+63	縦棒	w=5-12i;;|w|=13	真	絶対値
+64	縦棒	w=5-12i;;|w|=17	偽	絶対値
+65	ダッシュ	f(x)=x^3;;f'(x)=3x^2	真	微分
+66	ダッシュ	f(x)=x^3;;f'(x)=2x^2	偽	微分
+67	ダッシュ	(fg)'=f'g+fg'	真	微分
+68	ダッシュ	(fg)'=f'g'	偽	微分
+69	ダッシュ	A,B\in M_n(\mathbb R);;(AB)'=B'A'	真	転置
+70	ダッシュ	A,B\in M_n(\mathbb R);;(AB)'=A'B'	偽	転置
+71	ダッシュ	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A'=\begin{pmatrix}1&3\\2&4\end{pmatrix}	真	転置
+72	ダッシュ	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A'=\begin{pmatrix}1&2\\3&4\end{pmatrix}	偽	転置
+73	ダッシュ	(A\cup B)'=A'\cap B'	真	補集合
+74	ダッシュ	(A\cap B)'=A'\cap B'	偽	補集合でも導集合でも
+75	ダッシュ	P(A')=1-P(A)	真	余事象
+76	ダッシュ	P(A')=P(A)	偽	余事象
+77	ダッシュ	X=\{1,2,3,4\};;A=\{1,2\};;A'=X\setminus A;;3\in A'	真	決めた補集合
+78	ダッシュ	X=\{1,2,3,4\};;A=\{1,2\};;A'=X\setminus A;;1\in A'	偽	決めた補集合
+79	ダッシュ	A=\{1,2\};;A'=\{5,6\};;A\cap A'=\varnothing	真	別の名前
+80	ダッシュ	A=\{1,2\};;A'=\{2,6\};;A\cap A'=\varnothing	偽	別の名前
+81	ダッシュ	a=2;;a'=3;;a+a'=5	真	別の名前
+82	ダッシュ	a=2;;a'=3;;a+a'=2	偽	別の名前
+83	ダッシュ	A'=\{7,8\};;|A'|=2	真	―
+84	ダッシュ	A'=\{7,8\};;7\in A'	真	―
+85	ダッシュ	A'=\{7,8\};;1\in A'	偽	―
+86	ダッシュ	A=\{1,2\};;A'=\{2,6\};;A\cup A'=\{1,2,6\}	真	―
+87	ダッシュ	A=\{1,2\};;A'=\{2,6\};;A\cup A'=\{1,2\}	偽	―
+88	ダッシュ	a=3;;b=a+1;;b'=7;;b'-a=4	真	―
+89	ダッシュ	P'=(1,2);;P=(0,0);;P'-P=(1,2)	真	―
+90	ダッシュ	P'=(1,2);;P=(0,0);;P'-P=(1,1)	偽	―
+91	ダッシュ	p=5;;p'=2;;pp'=10	真	―
+92	ダッシュ	p=5;;p'=2;;pp'=7	偽	―
+93	ダッシュ	U=\{1,2,3,4,5\};;A=\{1,5\};;A'=U\setminus A;;A'=\{2,3,4\}	真	―
+94	ダッシュ	U=\{1,2,3,4,5\};;A=\{1,5\};;A'=U\setminus A;;A'=\{2,3\}	偽	―
+95	ダッシュ	(A')'=A	真	―
+96	ダッシュ	A\subset B\Rightarrow B'\subset A'	真	―
+97	ダッシュ	A\subset B\Rightarrow A'\subset B'	偽	―
+98	ダッシュ	A\cup A'=U	真?	―
+99	ダッシュ	A\cap A'=\varnothing	真?	―
+100	ダッシュ	P(A'\cap B)=P(B)-P(A\cap B)	真	―
+101	ダッシュ	P(A'\cap B)=P(B)	偽	―
+102	ダッシュ	P(A'\mid B)=1-P(A\mid B)	真	―
+103	ダッシュ	P(A\cup B)=1-P(A'\cap B')	真	―
+104	ダッシュ	y=x^2;;y'=2x	真	―
+105	ダッシュ	y=x^2;;y'=3x	偽	―
+106	ダッシュ	B=\{1,3\};;B'=\{4,5\};;B\cup B'=\{1,3,4,5\}	真	別の名前
+107	ダッシュ	B=\{1,3\};;B'=\{4,5\};;B\cup B'=\{1,3\}	偽	別の名前
+108	ダッシュ	B=\{1,3\};;B'=\{4,5\};;|B'|=2	真	別の名前
+109	ダッシュ	\Omega=\{1,2,3,4,5,6\};;E=\{2,4,6\};;E'=\Omega\setminus E;;E'=\{1,3,5\}	真	決めた補集合
+110	ダッシュ	\Omega=\{1,2,3,4,5,6\};;E=\{2,4,6\};;E'=\Omega\setminus E;;E'=\{1,3\}	偽	決めた補集合
+111	ダッシュ	(B\cap C)'=B'\cup C'	真	補集合
+112	ダッシュ	(B\cup C)'=B'\cup C'	偽	補集合
+113	ダッシュ	(B\setminus C)'=B'\cup C	真	補集合
+114	ダッシュ	(B\setminus C)'=B'\cap C	偽	補集合
+115	ダッシュ	P(B'\cap C')=1-P(B\cup C)	真	余事象
+116	ダッシュ	P(B'\cap C')=1-P(B\cap C)	偽	余事象
+117	ダッシュ	P(C'\mid D)=1-P(C\mid D)	真	余事象
+118	ダッシュ	P(C'\mid D)=P(C\mid D)	偽	余事象
+119	ダッシュ	m=4;;m'=6;;mm'=24	真	別の名前
+120	ダッシュ	m=4;;m'=6;;mm'=10	偽	別の名前
+121	ダッシュ	Q=(1,1);;Q'=(4,5);;Q'-Q=(3,4)	真	別の点
+122	ダッシュ	Q=(1,1);;Q'=(4,5);;Q'-Q=(4,3)	偽	別の点
+123	ダッシュ	g(t)=\sin t;;g'(0)=1	真	微分
+124	ダッシュ	g(t)=\sin t;;g'(0)=0	偽	微分
+125	丸括弧	(1,2)\subset[1,2]	真	開区間
+126	丸括弧	[1,2]\subset(1,2)	偽	開区間
+127	丸括弧	(12,18)=6	真	最大公約数
+128	丸括弧	(12,18)=3	偽	最大公約数
+129	丸括弧	a,b\in\mathbb Z;;(a,b)=(b,a)	真	最大公約数
+130	丸括弧	u,v\in\mathbb R^n;;(u,v)=(v,u)	真	内積
+131	丸括弧	u,v\in\mathbb R^n;;(u,v)=-(v,u)	偽	内積
+132	丸括弧	(a,b)=(c,d)\iff a=c\land b=d	真	組
+133	丸括弧	(a,b)=(c,d)\iff a=d\land b=c	偽	組
+134	丸括弧	(1,2)\in\mathbb R^2	真	点
+135	丸括弧	(1,2)\in\mathbb R	偽?	点
+136	丸括弧	(1,2)\subset\mathbb R	真	開区間
+137	丸括弧	(1,2)\subset\mathbb Z	偽	開区間
+138	丸括弧	(1,2)\in\mathbb N\times\mathbb N	真	組
+139	丸括弧	1.5\in(1,2)	真	開区間
+140	丸括弧	2\in(1,2)	偽	開区間
+141	丸括弧	(1,2)=(2,1)	偽	組
+142	丸括弧	(1,2)+(3,4)=(4,6)	真	ベクトル
+143	丸括弧	(1,2)+(3,4)=(4,7)	偽	ベクトル
+144	丸括弧	(1,2)\cup(3,4)\subset(1,4)	真	開区間
+145	丸括弧	(1,2)\cup(3,4)=(1,4)	偽	開区間
+146	丸括弧	a<b<c;;(a,b)\cap(b,c)=\varnothing	真	開区間
+147	丸括弧	a<b;;(a,b)\cap\mathbb Q=\varnothing	偽?	開区間
+148	丸括弧	a,b\in\mathbb N;;(a,b)[a,b]=ab	真	最大公約数と最小公倍数
+149	丸括弧	a,b\in\mathbb N;;(a,b)[a,b]=a+b	偽	最大公約数と最小公倍数
+150	丸括弧	(a,b)=1;;a\mid bc\Rightarrow a\mid c	真	互いに素
+151	丸括弧	a,b,c\in\mathbb Z;;a\mid bc\Rightarrow a\mid c	偽	4, 2, 2
+152	丸括弧	a,b\in\mathbb Z;;(a+b,b)=(a,b)	真	最大公約数
+153	丸括弧	a,b\in\mathbb Z;;(a+b,b)=(a,b)+1	偽	最大公約数
+154	丸括弧	a,b,k\in\mathbb N;;(ka,kb)=k(a,b)	真	最大公約数
+155	丸括弧	a,b\in\mathbb Z;;(a,b)=1;;(a^2,b^2)=1	真	最大公約数
+156	丸括弧	a,b\in\mathbb Z;;(a,b)=1;;(a+b,a-b)=1	偽	3, 1 なら 2
+157	丸括弧	(8,12)=4	真	―
+158	丸括弧	(8,12)+1=5	真	―
+159	丸括弧	(8,12)+1=6	偽	―
+160	丸括弧	(15,35)=5	真	―
+161	丸括弧	((8,12),6)=2	真	―
+162	丸括弧	(8,12)(3,6)=12	真	―
+163	丸括弧	m,n\in\mathbb Z;;(m,n)=(n,m)	真	―
+164	丸括弧	m,n\in\mathbb Z;;(m,n)=(m-n,n)	真	―
+165	丸括弧	m,n\in\mathbb Z;;(m,n)\mid m	真	―
+166	丸括弧	m,n\in\mathbb Z;;(m,n)\mid m+1	偽	―
+167	丸括弧	m,n\in\mathbb Z;;(m,n)=1;;(2m,2n)=2	真	―
+168	丸括弧	m,n\in\mathbb Z;;(m,n)=1;;(2m,2n)=1	偽	―
+169	丸括弧	m,n\in\mathbb N;;(m,n)=1;;\varphi(mn)=\varphi(m)\varphi(n)	真	―
+170	丸括弧	(m,n)=1;;\varphi(mn)=\varphi(m)\varphi(n)	真	―
+171	丸括弧	(a,p)=1;;p\text{ は素数};;a^{p-1}\equiv1\pmod p	真	―
+172	丸括弧	(a,n)=1;;a^{\varphi(n)}\equiv1\pmod n	真	―
+173	丸括弧	(a,n)=1;;a^{n-1}\equiv1\pmod n	偽	―
+174	丸括弧	(a,b)=d;;\left(\frac ad,\frac bd\right)=1	真	―
+175	丸括弧	x,y,z\in\mathbb R^n;;(x+y,z)=(x,z)+(y,z)	真	―
+176	丸括弧	x,y,z\in\mathbb R^n;;(x+y,z)=(x,z)	偽	―
+177	丸括弧	V\text{ は内積空間};;u,v\in V;;(u,v)=\overline{(v,u)}	真	―
+178	丸括弧	x,y\in\mathbb R^3;;|(x,y)|\le|x||y|	真	―
+179	丸括弧	x\in\mathbb R^3;;(x,x)\ge0	真	―
+180	丸括弧	x\in\mathbb R^3;;(x,x)\le0	偽?	―
+181	丸括弧	a=2;;b=5;;3\in(a,b)	真	―
+182	丸括弧	a=2;;b=5;;5\in(a,b)	偽	―
+183	丸括弧	a=2;;b=5;;(a,b)=(2,5)	真	―
+184	丸括弧	a=2;;b=5;;(a,b)\in\mathbb R^2	真	―
+185	丸括弧	a=2;;b=5;;(a,b)\subset\mathbb R	真	―
+186	丸括弧	(21,35)=7	真	最大公約数
+187	丸括弧	(21,35)=5	偽	最大公約数
+188	丸括弧	(21,35)+(8,12)=11	真	最大公約数
+189	丸括弧	(21,35)+(8,12)=10	偽	最大公約数
+190	丸括弧	p,q\in\mathbb Z;;(p,q)=(q,p)	真	最大公約数
+191	丸括弧	p,q\in\mathbb Z;;(p,q)=(p,q-p)	真	最大公約数
+192	丸括弧	p,q\in\mathbb Z;;(p,q)=(p,q+1)	偽	どちらでも
+193	丸括弧	r,s\in\mathbb N;;(r,s)\le r	真	最大公約数
+194	丸括弧	r,s\in\mathbb N;;(r,s)\ge r	偽	最大公約数
+195	丸括弧	(m,n)=1;;m\mid k\land n\mid k\Rightarrow mn\mid k	真	互いに素
+196	丸括弧	m,n,k\in\mathbb N;;m\mid k\land n\mid k\Rightarrow mn\mid k	偽	2, 2, 2
+197	丸括弧	v,w\in\mathbb R^3;;(v,w)=(w,v)	真	内積
+198	丸括弧	v,w\in\mathbb R^3;;(2v,w)=2(v,w)	真	内積
+199	丸括弧	v,w\in\mathbb R^3;;(2v,w)=4(v,w)	偽	内積
+200	丸括弧	v,w\in\mathbb R^3;;(v,w)=(w,v)+1	偽	内積
+201	丸括弧	v,w\in\mathbb C^n;;(v,w)=(w,v)	偽	複素の内積
+202	丸括弧	v,w\in\mathbb C^n;;(v,w)=\overline{(w,v)}	真	複素の内積
+203	丸括弧	1<a<b;;a\in(1,b)	真?	開区間
+204	丸括弧	(2,5)\cap(4,7)=(4,5)	真	開区間
+205	丸括弧	(2,5)\cap(4,7)=(2,7)	偽	開区間
+206	丸括弧	(2,5)-(1,1)=(1,4)	真	ベクトル
+207	丸括弧	(2,5)-(1,1)=(1,3)	偽	ベクトル
+208	丸括弧	3(1,2)=(3,6)	真	ベクトル
+209	丸括弧	3(1,2)=(3,5)	偽	ベクトル
+210	角括弧	[12,18]=36	真	最小公倍数
+211	角括弧	[12,18]=72	偽	最小公倍数
+212	角括弧	[A,B]=AB-BA	真	交換子
+213	角括弧	[A,B]=-[B,A]	真	交換子
+214	角括弧	A,B\in M_2(\mathbb R);;[A,B]=[B,A]	偽	交換子
+215	角括弧	a,b\in\mathbb N;;[a,b]=[b,a]	真	最小公倍数
+216	角括弧	a,b\in\mathbb N;;[a,b]\le ab	真	最小公倍数
+217	角括弧	a,b\in\mathbb N;;[a,b]=ab	偽	2, 2
+218	角括弧	a,b\in\mathbb N;;a\mid[a,b]	真	最小公倍数
+219	角括弧	[1,2]\subset\mathbb R	真	閉区間
+220	角括弧	[1,2]=\{1,2\}	偽	閉区間
+221	角括弧	[A,[B,C]]+[B,[C,A]]+[C,[A,B]]=0	真	ヤコビ恒等式
+222	角括弧	[A,BC]=[A,B]C+B[A,C]	真	交換子
+223	角括弧	[A,BC]=[A,B]C	偽	交換子
+224	角括弧	[1,2]\begin{pmatrix}3\\4\end{pmatrix}=11	真	行ベクトル
+225	角括弧	[1,2]\begin{pmatrix}3\\4\end{pmatrix}=10	偽	行ベクトル
+226	角括弧	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;B=\begin{pmatrix}0&0\\1&0\end{pmatrix};;[A,B]=\begin{pmatrix}1&0\\0&-1\end{pmatrix}	真	交換子
+227	角括弧	A=\begin{pmatrix}0&1\\0&0\end{pmatrix};;B=\begin{pmatrix}0&0\\1&0\end{pmatrix};;[A,B]=\begin{pmatrix}1&0\\0&1\end{pmatrix}	偽	交換子
+228	角括弧	a=1;;b=3;;2\in[a,b]	真	閉区間
+229	角括弧	a=1;;b=3;;4\in[a,b]	偽	閉区間
+230	角括弧	a=4;;b=6;;[a,b]=12	真	最小公倍数
+231	角括弧	a=4;;b=6;;[a,b]=24	偽	最小公倍数
+232	角括弧	a=4;;b=6;;(a,b)=2	真	最大公約数
+233	角括弧	a=4;;b=6;;(a,b)=1	偽	最大公約数
+234	角括弧	[4,10]=20	真	―
+235	角括弧	[4,10]=40	偽	―
+236	角括弧	[6,10](6,10)=60	真	―
+237	角括弧	[6,10](6,10)=30	偽	―
+238	角括弧	[2,3,4]=12	真	―
+239	角括弧	(12,18,30)=6	真	―
+240	角括弧	(12,18,30)=2	偽	―
+241	角括弧	m,n\in\mathbb N;;[m,n]\ge m	真	―
+242	角括弧	m,n\in\mathbb N;;(m,n)=1;;[m,n]=mn	真	―
+243	角括弧	m,n\in\mathbb N;;(m,n)=1;;[m,n]=m+n	偽	―
+244	角括弧	[3,4]\begin{pmatrix}1&0\\0&2\end{pmatrix}=[3,8]	真	―
+245	角括弧	[3,4]\begin{pmatrix}1&0\\0&2\end{pmatrix}=[3,4]	偽	―
+246	角括弧	v=[3,4];;|v|=5	真?	―
+247	角括弧	v=[3,4];;|v|=7	偽?	―
+248	角括弧	I=[3,4];;3.5\in I	真	―
+249	角括弧	[1,2]+[3,4]=[4,6]	真	―
+250	角括弧	G\text{ は群};;a,b\in G;;[a,b]=aba^{-1}b^{-1}	真	―
+251	角括弧	G\text{ は可換群};;a,b\in G;;[a,b]=e	真	―
+252	角括弧	G\text{ は群};;a,b\in G;;[a,b]=e	偽?	―
+253	角括弧	G\text{ は群};;a,b\in G;;[a,b]^{-1}=[b,a]	真	―
+254	角括弧	[6,8]=24	真	最小公倍数
+255	角括弧	[6,8]=48	偽	最小公倍数
+256	角括弧	[4,6](4,6)=24	真	積
+257	角括弧	[4,6](4,6)=12	偽	積
+258	角括弧	a=6;;b=8;;[a,b](a,b)=ab	真	積
+259	角括弧	p,q\in\mathbb N;;q\mid[p,q]	真	最小公倍数
+260	角括弧	p,q\in\mathbb N;;[p,q]\mid q	偽	最小公倍数
+261	角括弧	p,q\in\mathbb N;;[p,q]=[q,p]	真	最小公倍数
+262	角括弧	[2,1]\begin{pmatrix}1&0\\3&1\end{pmatrix}=[5,1]	真	行ベクトル
+263	角括弧	[2,1]\begin{pmatrix}1&0\\3&1\end{pmatrix}=[2,1]	偽	行ベクトル
+264	角括弧	[1,2]\cap[2,3]=\{2\}	真	閉区間
+265	角括弧	[1,2]\cap[2,3]=\varnothing	偽	閉区間
+266	角括弧	[P,Q]=PQ-QP	真	交換子
+267	角括弧	[P,Q]=PQ+QP	偽?	交換子
+268	上線	\overline{zw}=\overline z\,\overline w	真	共役
+269	上線	z\in\mathbb C;;\overline{z}=z	偽?	共役
+270	上線	z\in\mathbb R;;\overline{z}=z	真?	実数の共役
+271	上線	\overline{z+w}=\overline z+\overline w	真	共役
+272	上線	\overline{z+w}=\overline z-\overline w	偽	共役
+273	上線	A\subset\mathbb R;;\overline{\overline A}=\overline A	真	閉包
+274	上線	X\text{ は位相空間};;A,B\subset X;;\overline{A\cup B}=\overline A\cup\overline B	真	閉包
+275	上線	X\text{ は位相空間};;A,B\subset X;;\overline{A\cap B}=\overline A\cap\overline B	偽	(0,1) と (1,2)
+276	上線	\overline{A\cup B}=\overline A\cap\overline B	真	補集合
+277	上線	\overline{A\cap B}=\overline A\cap\overline B	偽	補集合でも閉包でも
+278	上線	\overline{(0,1)}=[0,1]	真	閉包
+279	上線	\overline{(0,1)}=(0,1)	偽	閉包
+280	上線	\overline{\mathbb Q}=\mathbb R	真	閉包
+281	上線	\overline{\mathbb Q}=\mathbb Q	偽	閉包
+282	上線	P(\overline A)=1-P(A)	真	余事象
+283	上線	P(\overline A)=P(A)	偽	余事象
+284	上線	\overline{3+4i}=3-4i	真	共役
+285	上線	\overline{3+4i}=3+4i	偽	共役
+286	上線	U=\{1,2,3,4\};;A=\{1,2\};;\overline A=U\setminus A;;\overline A=\{3,4\}	真	決めた補集合
+287	上線	U=\{1,2,3,4\};;A=\{1,2\};;\overline A=U\setminus A;;1\in\overline A	偽	決めた補集合
+288	上線	\overline x=\frac1n\sum_{i=1}^nx_i;;\sum_{i=1}^n(x_i-\overline x)=0	真	平均
+289	上線	\overline x=\frac1n\sum_{i=1}^nx_i;;\sum_{i=1}^n(x_i-\overline x)=1	偽	平均
+290	上線	\overline x=\frac1n\sum_{i=1}^nx_i;;\sum_{i=1}^n(x_i-\overline x)^2=\sum_{i=1}^nx_i^2-n\overline x^2	真	平均
+291	上線	\overline x=\frac1n\sum_{i=1}^nx_i;;\sum_{i=1}^n(x_i-\overline x)^2=\sum_{i=1}^nx_i^2-\overline x^2	偽	平均
+292	上線	\sum_{i=1}^n(x_i-\overline x)=0	真	平均
+293	上線	\sum_{i=1}^n(x_i-\overline x)=1	偽	平均
+294	上線	\overline{p\land q}=\overline p\lor\overline q	真	否定
+295	上線	\overline{p\land q}=\overline p\land\overline q	偽	否定
+296	上線	S=\{1,2,3\};;\overline S=\{1,2,3\}	真	―
+297	上線	\overline{[0,1)}=[0,1]	真	―
+298	上線	\overline{[0,1)}=[0,1)	偽	―
+299	上線	A=(0,1);;\overline A=[0,1]	真	―
+300	上線	A=(0,1);;\overline A=(0,1)	偽	―
+301	上線	A=(0,1);;0\in\overline A	真	―
+302	上線	A=(0,1);;2\in\overline A	偽	―
+303	上線	X\text{ は位相空間};;A,B\subset X;;\overline{A\cap B}\subset\overline A\cap\overline B	真	―
+304	上線	X\text{ は位相空間};;A,B\subset X;;\overline A\cap\overline B\subset\overline{A\cap B}	偽	―
+305	上線	X\text{ は位相空間};;A\subset X;;A\subset\overline A	真	―
+306	上線	X\text{ は全体集合};;A\subset X;;\overline{\overline A}=A	真	―
+307	上線	U\text{ は全体集合};;A\subset U;;A\cup\overline A=U	真	―
+308	上線	x=(1,2,6);;\overline x=3	真	―
+309	上線	x=(1,2,6);;\overline x=2	偽	―
+310	上線	\overline{\mathrm{AB}}=\overline{\mathrm{BA}}	真	―
+311	上線	z=1+2i;;z\overline z=5	真	―
+312	上線	z=1+2i;;z\overline z=3	偽	―
+313	上線	z,w\in\mathbb C;;\overline{zw}=\overline z\,\overline w	真	―
+314	上線	\overline{p\lor q}\iff\overline p\land\overline q	真	―
+315	上線	\overline{p\lor q}\iff\overline p\lor\overline q	偽	―
+316	上線	B=(2,5);;\overline B=[2,5]	真	閉包
+317	上線	B=(2,5);;\overline B=(2,5)	偽	閉包
+318	上線	\overline{(2,5)}=[2,5]	真	閉包
+319	上線	\overline{(2,5)}=(2,5)	偽	閉包
+320	上線	\overline{(2,5)}=[2,5)	偽	閉包
+321	上線	y=(2,4,9);;\overline y=5	真	平均
+322	上線	y=(2,4,9);;\overline y=4	偽	平均
+323	上線	\overline{r\lor s}=\overline r\land\overline s	真	否定
+324	上線	\overline{r\lor s}=\overline r\lor\overline s	偽	否定
+325	上線	Y\text{ は位相空間};;S\subset Y;;\overline{\overline S}=\overline S	真	閉包
+326	上線	Y\text{ は位相空間};;S,T\subset Y;;S\subset T\Rightarrow\overline S\subset\overline T	真	閉包
+327	上線	Y\text{ は位相空間};;S,T\subset Y;;S\subset T\Rightarrow\overline T\subset\overline S	偽	閉包
+328	上線	S\subset T\Rightarrow\overline T\subset\overline S	真	補集合
+329	上線	\Omega=\{1,2,3\};;C=\{1\};;\overline C=\Omega\setminus C;;2\in\overline C	真	決めた補集合
+330	上線	\Omega=\{1,2,3\};;C=\{1\};;\overline C=\Omega\setminus C;;1\in\overline C	偽	決めた補集合
+331	星	(AB)^*=B^*A^*	真	随伴
+332	星	(AB)^*=A^*B^*	偽	随伴
+333	星	(A^*)^*=A	真	随伴
+334	星	\lambda\in\mathbb C;;(\lambda A)^*=\overline\lambda A^*	真	随伴
+335	星	\lambda\in\mathbb C;;(\lambda A)^*=\lambda A^*	偽	随伴
+336	星	z\in\mathbb C;;zz^*=|z|^2	真	共役
+337	星	z\in\mathbb C;;zz^*=z^2	偽?	共役
+338	星	A=\begin{pmatrix}1&i\\0&2\end{pmatrix};;A^*=\begin{pmatrix}1&0\\-i&2\end{pmatrix}	真	随伴
+339	星	A=\begin{pmatrix}1&i\\0&2\end{pmatrix};;A^*=\begin{pmatrix}1&0\\i&2\end{pmatrix}	偽	随伴
+340	星	V\text{ は有限次元ベクトル空間};;\dim V^*=\dim V	真?	双対
+341	星	V\text{ は有限次元ベクトル空間};;\dim V^*=2\dim V	偽?	双対
+342	星	\langle Ax,y\rangle=\langle x,A^*y\rangle	真	随伴
+343	星	\langle Ax,y\rangle=\langle x,Ay\rangle	偽	随伴
+344	星	\mathbb R^*=\mathbb R\setminus\{0\}	真	単元
+345	星	|(\mathbb Z/8\mathbb Z)^*|=4	真	単元
+346	星	|(\mathbb Z/8\mathbb Z)^*|=8	偽	単元
+347	星	z=2+i;;z^*=2-i	真	共役
+348	星	z=2+i;;z^*=2+i	偽	共役
+349	星	A,B\in M_n(\mathbb C);;(A+B)^*=A^*+B^*	真	―
+350	星	A\in M_n(\mathbb C);;(iA)^*=iA^*	偽	―
+351	星	A\in M_n(\mathbb C);;(iA)^*=-iA^*	真	―
+352	星	A\in M_n(\mathbb C);;(2A)^*=2A^*	真	―
+353	星	z,w\in\mathbb C;;(zw)^*=z^*w^*	真	―
+354	星	z,w\in\mathbb C;;(z+w)^*=z^*-w^*	偽	―
+355	星	\mathbb C^*=\mathbb C\setminus\{0\}	真	―
+356	星	\mathbb R^*=\mathbb R	偽	―
+357	星	|(\mathbb Z/12\mathbb Z)^*|=4	真	―
+358	星	|(\mathbb Z/12\mathbb Z)^*|=11	偽	―
+359	星	a^*=3;;a^*+1=4	真	―
+360	星	x^*=2;;f(x)=x^2;;f(x^*)=4	真	―
+361	星	x^*=2;;f(x)=x^2;;f(x^*)=2	偽	―
+362	星	(cB)^*=\overline cB^*	真	随伴
+363	星	(cB)^*=cB^*	偽	随伴
+364	星	(iB)^*=-iB^*	真	随伴
+365	星	(iB)^*=iB^*	偽	随伴
+366	星	c\in\mathbb R;;(cB)^*=cB^*	真	実数倍の随伴
+367	星	A,B\in M_2(\mathbb C);;(AB)^*=B^*A^*	真	随伴
+368	星	A,B\in M_2(\mathbb C);;(AB)^*=A^*B^*	偽	随伴
+369	星	A,B\in M_2(\mathbb C);;(A+iB)^*=A^*-iB^*	真	随伴
+370	星	A,B\in M_2(\mathbb C);;(A+iB)^*=A^*+iB^*	偽	随伴
+371	星	w\in\mathbb C;;(w^*)^*=w	真	共役
+372	星	z,w\in\mathbb C;;(z+w)^*=z^*+w^*	真	共役
+373	星	z,w\in\mathbb C;;|zw^*|=|z||w|	真	共役
+374	星	\mathbb Q^*=\mathbb Q\setminus\{0\}	真	単元
+375	星	|(\mathbb Z/10\mathbb Z)^*|=4	真	単元
+376	星	|(\mathbb Z/10\mathbb Z)^*|=9	偽	単元
+377	星	b^*=7;;2b^*=14	真	別の名前
+378	星	b^*=7;;2b^*=9	偽	別の名前
+379	山括弧	\langle(1,2),(3,4)\rangle=11	真	内積
+380	山括弧	\langle(1,2),(3,4)\rangle=10	偽	内積
+381	山括弧	u,v\in\mathbb C^n;;\langle u,v\rangle=\overline{\langle v,u\rangle}	真	内積
+382	山括弧	u,v\in\mathbb C^n;;\langle u,v\rangle=\langle v,u\rangle	偽	複素の内積
+383	山括弧	u,v\in\mathbb R^n;;\langle u,v\rangle=\langle v,u\rangle	真	実の内積
+384	山括弧	u,v\in\mathbb R^n;;\langle u,v\rangle=-\langle v,u\rangle	偽	実の内積
+385	山括弧	G=\mathbb Z/6\mathbb Z;;\langle2\rangle=\{0,2,4\}	真	生成する部分群
+386	山括弧	G=\mathbb Z/6\mathbb Z;;\langle2\rangle=\{0,2\}	偽	生成する部分群
+387	山括弧	G=\mathbb Z/6\mathbb Z;;|\langle2\rangle|=3	真	生成する部分群
+388	山括弧	G=\mathbb Z/6\mathbb Z;;|\langle2\rangle|=2	偽	生成する部分群
+389	山括弧	u,v,w\in\mathbb R^n;;\langle u+v,w\rangle=\langle u,w\rangle+\langle v,w\rangle	真	―
+390	山括弧	u\in\mathbb C^n;;\langle iu,u\rangle=i\langle u,u\rangle	真?	―
+391	山括弧	u=(1,2);;v=(3,1);;\langle u,v\rangle=5	真	―
+392	山括弧	u=(1,2);;v=(3,1);;\langle u,v\rangle=6	偽	―
+393	山括弧	G=\mathbb Z/12\mathbb Z;;\langle3\rangle=\{0,3,6,9\}	真	―
+394	山括弧	G=\mathbb Z/12\mathbb Z;;\langle3\rangle=\{3\}	偽	―
+395	山括弧	x,y\in\mathbb C^n;;\langle x,y\rangle=\overline{\langle y,x\rangle}	真	内積
+396	山括弧	x,y\in\mathbb C^n;;\langle x,y\rangle=\langle y,x\rangle	偽	内積
+397	山括弧	x,y\in\mathbb R^n;;\langle x,y\rangle=\langle y,x\rangle	真	内積
+398	山括弧	x,y,z\in\mathbb R^n;;\langle x+y,z\rangle=\langle x,z\rangle+\langle y,z\rangle	真	内積
+399	山括弧	x,y,z\in\mathbb R^n;;\langle x+y,z\rangle=\langle x,z\rangle-\langle y,z\rangle	偽	内積
+400	山括弧	G=\mathbb Z/10\mathbb Z;;\langle4\rangle=\{0,2,4,6,8\}	真	部分群
+401	山括弧	G=\mathbb Z/10\mathbb Z;;\langle4\rangle=\{0,4,8\}	偽	部分群
+402	かける	2\times3=6	真	積
+403	かける	2\times3=5	偽	積
+404	かける	(1,0,0)\times(0,1,0)=(0,0,1)	真	外積
+405	かける	(1,0,0)\times(0,1,0)=(0,0,-1)	偽	外積
+406	かける	a,b\in\mathbb R;;a\times b=b\times a	真	積
+407	かける	a,b\in\mathbb R^3;;a\times b=b\times a	偽	外積
+408	かける	a,b\in\mathbb R^3;;a\times b=-b\times a	真	外積
+409	かける	a,b\in\mathbb R;;a\times b=-b\times a	偽	積
+410	かける	a\in\mathbb R^3;;a\times a=0	真	外積
+411	かける	a\in\mathbb R;;a\times a=0	偽	積
+412	かける	\{1,2\}\times\{3\}=\{(1,3),(2,3)\}	真	直積
+413	かける	\{1,2\}\times\{3\}=\{(3,1),(3,2)\}	偽	直積
+414	かける	A=\{1,2\};;B=\{3\};;A\times B=B\times A	偽	直積
+415	かける	A=2;;B=3;;A\times B=B\times A	真	積
+416	かける	A=\{1,2\};;B=\{3,4\};;(1,3)\in A\times B	真	直積
+417	かける	[0,1]\times[0,1]\subset\mathbb R^2	真	直積
+418	かける	a=(1,0,0);;b=(0,1,0);;a\times b=(0,0,1)	真	―
+419	かける	a=(1,0,0);;b=(0,1,0);;b\times a=(0,0,1)	偽	―
+420	かける	G,H\text{ は群};;|G\times H|=|G||H|	真	―
+421	かける	a,b\in\mathbb R;;a\times b=ab	真	―
+422	かける	a,b\in\mathbb R^3;;a\times b=ab	偽?	―
+423	かける	a,b,c\in\mathbb R^3;;(a\times b)\times c=a\times(b\times c)	偽	―
+424	かける	a,b,c\in\mathbb R;;(a\times b)\times c=a\times(b\times c)	真	―
+425	かける	p,q\in\mathbb R;;p\times q=pq	真	積
+426	かける	p,q\in\mathbb R;;p\times q=p+q	偽	積
+427	かける	p,q\in\mathbb R^3;;p\times q=q\times p	偽	外積
+428	かける	p,q\in\mathbb R^3;;p\cdot(p\times q)=0	真	外積
+429	点	(1,2)\cdot(3,4)=11	真	内積
+430	点	(1,2)\cdot(3,4)=(3,8)	偽?	内積
+431	点	a,b\in\mathbb R^3;;a\cdot b=b\cdot a	真	内積
+432	点	a,b\in\mathbb R;;a\cdot b=0\Rightarrow a=0\lor b=0	真	積
+433	点	a,b\in\mathbb R^3;;a\cdot b=0\Rightarrow a=0\lor b=0	偽	内積
+434	点	a,b,c\in\mathbb R;;(a\cdot b)c=a(b\cdot c)	真	積
+435	点	a,b,c\in\mathbb R^3;;(a\cdot b)c=a(b\cdot c)	偽	内積
+436	点	a,b\in\mathbb R;;|a\cdot b|=|a||b|	真	積
+437	点	a,b\in\mathbb R^3;;|a\cdot b|=|a||b|	偽	内積
+438	点	a,b\in\mathbb R^3;;|a\cdot b|\le|a||b|	真	内積
+439	点	G\text{ は群};;a,b\in G;;a\cdot b=b\cdot a	偽	群の演算
+440	点	G\text{ は可換群};;a,b\in G;;a\cdot b=b\cdot a	真	群の演算
+441	点	u=(1,2);;v=(3,4);;u\cdot v=11	真	―
+442	点	u=(1,2);;v=(3,4);;u\cdot v=10	偽	―
+443	点	a\in\mathbb R;;a\cdot a\ge0	真	―
+444	点	a\in\mathbb C;;a\cdot a\ge0	偽?	―
+445	点	x,y\in\mathbb R;;x\cdot y=0\Rightarrow x=0\lor y=0	真	―
+446	点	p,q\in\mathbb R;;pq=0\Rightarrow p=0	偽	―
+447	点	p,q\in\mathbb R;;pq=0\Rightarrow p=0\lor q=0	真	積
+448	点	p,q\in\mathbb R;;pq=0\Rightarrow q=0	偽	1, 0
+449	点	p\in\mathbb R;;p^2=9\Rightarrow p=3	偽	-3
+450	点	p\in\mathbb R;;p^2=9\Rightarrow p=3\lor p=-3	真	両方の根
+451	逆と累乗	f(x)=2x+1;;f^{-1}(x)=\frac{x-1}2	真	逆関数
+452	逆と累乗	f(x)=2x+1;;f^{-1}(x)=\frac1{2x+1}	偽	逆関数
+453	逆と累乗	f(x)=2x+1;;f^{-1}(5)=2	真	逆関数
+454	逆と累乗	f(x)=2x+1;;f^{-1}(5)=\frac1{11}	偽	逆関数
+455	逆と累乗	f(x)=2x+1;;f(x)^{-1}=\frac1{2x+1}	真	逆数
+456	逆と累乗	f\colon\mathbb R\to\mathbb R;;f(x)=x+1;;(f\circ f)(x)=x+2	真?	合成
+457	逆と累乗	f\colon X\to Y;;A\subset X;;A\subset f^{-1}(f(A))	真	逆像
+458	逆と累乗	f\colon X\to Y;;A\subset X;;f^{-1}(f(A))=A	偽	逆像
+459	逆と累乗	f\colon X\to Y;;f\text{ は単射};;A\subset X;;f^{-1}(f(A))=A	真	逆像
+460	逆と累乗	f^{-1}(A\cap B)=f^{-1}(A)\cap f^{-1}(B)	真	逆像
+461	逆と累乗	f(A\cap B)=f(A)\cap f(B)	偽	像
+462	逆と累乗	(f\circ g)^{-1}=g^{-1}\circ f^{-1}	真	逆写像
+463	逆と累乗	(f\circ g)^{-1}=f^{-1}\circ g^{-1}	偽	逆写像
+464	逆と累乗	x^{-1}=\frac1x	真	逆数
+465	逆と累乗	f(x)=x^2;;f^{-1}([1,4])=[-2,-1]\cup[1,2]	真	逆像
+466	逆と累乗	f(x)=x^2;;f^{-1}([1,4])=[1,2]	偽	逆像
+467	逆と累乗	f(x)=x+1;;f^2(x)=x+5	偽?	2 乗でも合成でも
+468	逆と累乗	f(x)=x+1;;f^2=f\circ f;;f^2(3)=5	真	上の行で合成
+469	逆と累乗	f(x)=x+1;;f^2=f\circ f;;f^2(3)=16	偽	上の行で合成
+470	逆と累乗	f(x)=3x;;f^{-1}(6)=2	真	―
+471	逆と累乗	f(x)=3x;;f^{-1}(6)=\frac1{18}	偽	―
+472	逆と累乗	f(x)=3x;;f^2(2)=36	真	―
+473	逆と累乗	f(x)=3x;;f^2(2)=18	偽?	―
+474	逆と累乗	f(x)=3x;;f^2(x)=f(f(x));;f^2(2)=18	真	―
+475	逆と累乗	f(x)=3x;;f^2(x)=f(f(x));;f^2(2)=36	偽	―
+476	逆と累乗	f(x)=3x;;f^2(x)=f(x)^2;;f^2(2)=36	真	―
+477	逆と累乗	f(x)=x+1;;f^{n+1}=f\circ f^n;;f^3(0)=3	真	―
+478	逆と累乗	f\colon X\to X;;f^2=f\circ f	真?	―
+479	逆と累乗	A=\begin{pmatrix}2&0\\0&4\end{pmatrix};;A^{-1}=\begin{pmatrix}\frac12&0\\0&\frac14\end{pmatrix}	真	―
+480	逆と累乗	A=\begin{pmatrix}2&0\\0&4\end{pmatrix};;A^2=\begin{pmatrix}4&0\\0&16\end{pmatrix}	真	―
+481	逆と累乗	G\text{ は群};;a,b\in G;;(ab)^{-1}=b^{-1}a^{-1}	真	―
+482	逆と累乗	G\text{ は群};;a,b\in G;;(ab)^{-1}=a^{-1}b^{-1}	偽	―
+483	逆と累乗	a,b\in\mathbb R;;(ab)^{-1}=a^{-1}b^{-1}	真	―
+484	逆と累乗	f'(x)=\cos x;;f(0)=0;;f(x)=\sin x	真?	―
+485	逆と累乗	g(x)=2x;;g^2=g\circ g;;g^3(1)=8	真	合成
+486	逆と累乗	g(x)=2x;;g^2=g\circ g;;g^2(3)=36	偽	合成
+487	逆と累乗	g(x)=2x;;g^2(3)=36	真	値の 2 乗
+488	逆と累乗	g(x)=2x;;g^{n+1}=g\circ g^n;;g^4(1)=16	真	合成
+489	逆と累乗	g(x)=2x;;g^{n+1}=g\circ g^n;;g^4(1)=2	偽	合成
+490	ハット	\widehat{f*g}=\hat f\hat g	真	フーリエ変換
+491	ハット	\widehat{f*g}=\hat f+\hat g	偽	フーリエ変換
+492	ハット	\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-2\pi ix\xi}\,dx;;\widehat{f'}(\xi)=2\pi i\xi\hat f(\xi)	真	フーリエ変換
+493	ハット	\hat f(\xi)=\int_{-\infty}^\infty f(x)e^{-2\pi ix\xi}\,dx;;\widehat{f'}(\xi)=-2\pi i\xi\hat f(\xi)	偽	符号
+494	ハット	\hat f(\omega)=\int_{-\infty}^\infty f(x)e^{-i\omega x}\,dx;;\widehat{f'}(\omega)=i\omega\hat f(\omega)	真	フーリエ変換
+495	ハット	\hat f(\omega)=\int_{-\infty}^\infty f(x)e^{-i\omega x}\,dx;;\widehat{f'}(\omega)=2\pi i\omega\hat f(\omega)	偽	約束が違う
+496	ハット	v=(3,4);;\hat v=\frac{v}{|v|};;|\hat v|=1	真	単位ベクトル
+497	ハット	v=(3,4);;\hat v=\frac{v}{|v|};;|\hat v|=5	偽	単位ベクトル
+498	ハット	\hat a=3;;\hat a+1=4	真	別の名前
+499	ハット	\hat a=3;;\hat a+1=5	偽	別の名前
+500	ハット	\hat p=\frac12;;\hat p(1-\hat p)=\frac14	真	―
+501	ハット	\hat p=\frac12;;\hat p(1-\hat p)=\frac12	偽	―
+502	ハット	\hat x=2;;\hat y=5;;\hat x+\hat y=7	真	―
+503	ハット	\hat x=2;;\hat y=5;;\hat x+\hat y=3	偽	―
+504	ハット	\hat\theta=3;;\hat\theta^2=9	真	―
+505	ハット	\widehat{f+g}=\hat f+\hat g	真	―
+506	ハット	\widehat{fg}=\hat f\hat g	偽	―
+507	ハット	\hat\imath\times\hat\jmath=\hat k	真?	―
+508	ハット	\hat{\mathbf x}\cdot\hat{\mathbf y}=0	真	―
+509	ハット	\hat m=4;;\hat m^2=16	真	別の名前
+510	ハット	\hat m=4;;\hat m^2=8	偽	別の名前
+511	ハット	\hat x=3;;\hat y=4;;\hat x\hat y=12	真	別の名前
+512	ハット	\hat{\mathbf x}\times\hat{\mathbf y}=\hat{\mathbf z}	真	単位ベクトル
+513	ハット	\hat{\mathbf x}\times\hat{\mathbf y}=\hat{\mathbf x}	偽	単位ベクトル
+514	カイ	\chi_A(x)\chi_B(x)=\chi_{A\cap B}(x)	真	特性関数
+515	カイ	\chi_A(x)\chi_B(x)=\chi_{A\cup B}(x)	偽	特性関数
+516	カイ	\chi(S^2)=2	真	オイラー標数
+517	カイ	\chi(S^2)=0	偽	オイラー標数
+518	カイ	\chi(K_4)=4	真	彩色数
+519	カイ	\chi(K_4)=3	偽	彩色数
+520	カイ	\chi(x)=x^2+1;;\chi(2)=5	真	決めた関数
+521	カイ	\chi(x)=x^2+1;;\chi(2)=2	偽	決めた関数
+522	カイ	\chi=3;;\chi^2=9	真	決めた数
+523	カイ	\chi_A(x)^2=\chi_A(x)	真	―
+524	カイ	\chi_{A^c}(x)=1-\chi_A(x)	真	―
+525	カイ	\chi(T^2)=0	真	―
+526	カイ	\chi(T^2)=2	偽	―
+527	カイ	\chi(C_5)=3	真	―
+528	カイ	\chi(C_5)=2	偽	―
+529	カイ	\chi(K_5)=5	真	―
+530	カイ	\chi(K_{3,3})=2	真	―
+531	カイ	\chi(K_{3,3})=3	偽	―
+532	カイ	\chi(K_6)=6	真	彩色数
+533	カイ	\chi(K_6)=5	偽	彩色数
+534	カイ	\chi(C_6)=2	真	彩色数
+535	カイ	\chi(C_6)=3	偽	彩色数
+536	カイ	\chi(K_{2,5})=2	真	彩色数
+537	カイ	\chi_{A\cup B}(x)=\chi_A(x)+\chi_B(x)-\chi_A(x)\chi_B(x)	真	特性関数
+538	カイ	\chi_{A\cup B}(x)=\chi_A(x)+\chi_B(x)	偽	特性関数
+539	ファイ	\varphi(12)=4	真	オイラーの関数
+540	ファイ	\varphi(12)=6	偽	オイラーの関数
+541	ファイ	\varphi=\frac{1+\sqrt5}2;;\varphi^2=\varphi+1	真	黄金比
+542	ファイ	\varphi=\frac{1+\sqrt5}2;;\varphi^2=\varphi+2	偽	黄金比
+543	ファイ	\gcd(m,n)=1;;\varphi(mn)=\varphi(m)\varphi(n)	真	オイラーの関数
+544	ファイ	m,n\in\mathbb N;;\varphi(mn)=\varphi(m)\varphi(n)	偽	2, 2
+545	ファイ	\varphi(x)=x^2;;\varphi(3)=9	真	決めた関数
+546	ファイ	\varphi(x)=x^2;;\varphi(3)=2	偽	決めた関数
+547	ファイ	\varphi\colon G\to H\text{ は準同型};;\varphi(ab)=\varphi(a)\varphi(b)	真	準同型
+548	ファイ	\varphi\colon G\to H\text{ は準同型};;\varphi(ab)=\varphi(a)+\varphi(b)	偽?	準同型
+549	ファイ	p\text{ は素数};;\varphi(p)=p-1	真	オイラーの関数
+550	ファイ	n\in\mathbb N;;\varphi(n)=n-1	偽	4
+551	ファイ	\varphi(7)=6	真	―
+552	ファイ	\varphi(7)=7	偽	―
+553	ファイ	\phi(10)=4	真	―
+554	ファイ	\phi(10)=5	偽	―
+555	ファイ	\varphi=2;;\varphi(3)=6	真	―
+556	ファイ	\varphi(x,y)=x+y;;\varphi(1,2)=3	真	―
+557	ファイ	\varphi(x,y)=x+y;;\varphi(1,2)=4	偽	―
+558	ファイ	\varphi\colon V\to W\text{ は線型写像};;\varphi(u+v)=\varphi(u)+\varphi(v)	真	―
+559	ファイ	\varphi\colon G\to H\text{ は準同型};;\varphi(e)=e	真	―
+560	ファイ	h\colon G\to H\text{ は準同型};;h(xy)=h(x)h(y)	真	―
+561	ファイ	h\colon G\to H\text{ は準同型};;h(x^2)=h(x)^2	真	―
+562	ファイ	h\colon G\to H\text{ は準同型};;h(x^{-1})=h(x)^{-1}	真	―
+563	ファイ	h\colon G\to H\text{ は準同型};;h(xy)=h(y)h(x)	偽	―
+564	ファイ	h\colon G\to H\text{ は準同型};;h(x)=e	偽	―
+565	ファイ	h\colon G\to H\text{ は準同型};;h(x)=h(y)\Rightarrow x=y	偽	―
+566	ファイ	h\colon G\to H\text{ は単射な準同型};;h(x)=h(y)\Rightarrow x=y	真	―
+567	ファイ	f\colon G\to H\text{ は準同型};;f(ab)=f(a)f(b)	真	準同型
+568	ファイ	f\colon G\to H\text{ は準同型};;f(abc)=f(a)f(b)f(c)	真	準同型
+569	ファイ	f\colon G\to H\text{ は準同型};;f(ab^{-1})=f(a)f(b)^{-1}	真	準同型
+570	ファイ	f\colon G\to H\text{ は準同型};;f(ab^{-1})=f(a)^{-1}f(b)	偽	準同型
+571	ファイ	f\colon G\to H\text{ は準同型};;f(a^3)=f(a)^2	偽	準同型
+572	ファイ	S\colon V\to W\text{ は線型写像};;S(3u-2v)=3S(u)-2S(v)	真	線型
+573	ファイ	S\colon V\to W\text{ は線型写像};;S(3u-2v)=3S(u)+2S(v)	偽	線型
+574	ファイ	S\colon V\to W\text{ は線型写像};;S(-u)=-S(u)	真	線型
+575	ファイ	S\colon V\to W\text{ は線型写像};;S(u+v)=S(u)	偽	線型
+576	ファイ	S\colon V\to W\text{ は線型写像};;S(cu)=c^2S(u)	偽	線型
+577	シグマ	\sigma(6)=12	真	約数の和
+578	シグマ	\sigma(6)=6	偽	約数の和
+579	シグマ	\sigma=2;;\sigma^2=4	真	決めた数
+580	シグマ	\sigma=2;;\sigma(3)=6	真	決めた数の積
+581	シグマ	\sigma=2;;\sigma(3)=4	偽	約数の和ではない
+582	シグマ	\sigma=\begin{pmatrix}1&2&3\\2&3&1\end{pmatrix};;\sigma(1)=2	真	置換
+583	シグマ	\sigma=\begin{pmatrix}1&2&3\\2&3&1\end{pmatrix};;\sigma(1)=1	偽	置換
+584	シグマ	\sigma(x)=\frac1{1+e^{-x}};;\sigma(0)=\frac12	真	シグモイド
+585	シグマ	\sigma(x)=\frac1{1+e^{-x}};;\sigma(0)=1	偽	シグモイド
+586	シグマ	\sigma(x)=\frac1{1+e^{-x}};;\sigma'(x)=\sigma(x)(1-\sigma(x))	真	シグモイド
+587	シグマ	\sigma(X)=\sqrt{V[X]}	真	標準偏差
+588	シグマ	\sigma(aX)=|a|\sigma(X)	真	標準偏差
+589	シグマ	\sigma(aX)=a\sigma(X)	偽	標準偏差
+590	シグマ	\sigma(28)=56	真	―
+591	シグマ	\sigma(28)=28	偽	―
+592	シグマ	\sigma=(1\ 2\ 3);;\sigma(3)=1	真	―
+593	シグマ	\sigma=(1\ 2\ 3);;\sigma^2(1)=3	真	―
+594	シグマ	\sigma=(1\ 2\ 3);;\sigma^2(1)=1	偽	―
+595	シグマ	\sigma^2=V[X]	真?	―
+596	シグマ	\sigma=3;;\sigma(2)=6	真	―
+597	シグマ	p\text{ は素数};;\sigma(p)=p+1	真	―
+598	シグマ	p\text{ は素数};;\sigma(p)=p	偽	―
+599	シグマ	\sigma(10)=18	真	約数の和
+600	シグマ	\sigma(10)=17	偽	約数の和
+601	シグマ	\sigma=5;;\sigma(4)=20	真	数の積
+602	シグマ	\sigma=5;;\sigma(4)=7	偽	約数の和ではない
+603	パイ	\pi>3	真	円周率
+604	パイ	\pi<3	偽	円周率
+605	パイ	\pi(10)=4	真	素数の個数
+606	パイ	\pi(10)=5	偽	素数の個数
+607	パイ	\pi(x)\sim\frac x{\ln x}	真	素数の個数
+608	パイ	\pi(x)\sim x	偽	素数の個数
+609	パイ	\sin(\pi(x+1))=-\sin(\pi x)	真	円周率
+610	パイ	\sin(\pi(x+1))=\sin(\pi x)	偽?	円周率
+611	パイ	\pi(r+1)=\pi r+\pi	真	円周率
+612	パイ	\pi(1+2)=3\pi	真	円周率
+613	パイ	\pi(x,y)=x;;\pi(2,3)=2	真	射影
+614	パイ	\pi(x,y)=x;;\pi(2,3)=3	偽	射影
+615	パイ	\pi=\begin{pmatrix}1&2\\2&1\end{pmatrix};;\pi(1)=2	真	置換
+616	パイ	\pi(100)=25	真	―
+617	パイ	\pi(100)=26	偽	―
+618	パイ	\pi(100)=100\pi	真	―
+619	パイ	\pi(2)^2=4\pi	真	―
+620	パイ	\pi(x)=\sum_{p\le x}1	真?	―
+621	パイ	\pi(2)=1	真	―
+622	パイ	\pi(1)=0	真	―
+623	パイ	\pi(1)=\pi	真	―
+624	パイ	\pi(30)=10	真	―
+625	パイ	\pi(30)=11	偽	―
+626	パイ	\pi(50)=15	真	素数の個数
+627	パイ	\pi(50)=16	偽	どちらでも
+628	パイ	\pi(7)+1=5	真	素数の個数
+629	パイ	\pi(7)=7\pi	真	円周率
+630	ガンマ	\Gamma(5)=24	真	ガンマ関数
+631	ガンマ	\Gamma(5)=120	偽	ガンマ関数
+632	ガンマ	\Gamma(x)=x^2;;\Gamma(3)=9	真	決めた関数
+633	ガンマ	\Gamma(x)=x^2;;\Gamma(3)=2	偽	決めた関数
+634	ガンマ	\Gamma=\{1,2\};;1\in\Gamma	真	集合の名前
+635	ガンマ	\Gamma=\{1,2\};;3\in\Gamma	偽	集合の名前
+636	ガンマ	\Gamma\left(\frac12\right)=\sqrt\pi	真	―
+637	ガンマ	\Gamma\left(\frac12\right)=\pi	偽	―
+638	ガンマ	\Gamma=2;;\Gamma(3)=6	真	―
+639	ガンマ	\Gamma=2;;\Gamma(3)=2	偽	―
+640	ガンマ	\gamma=3;;\gamma+1=4	真	―
+641	ガンマ	\gamma=3;;\gamma+1=2	偽	―
+642	ガンマ	\Gamma=3;;\Gamma(4)=12	真	数の積
+643	ガンマ	\Gamma=3;;\Gamma(4)=6	偽	ガンマ関数ではない
+644	ガンマ	\Gamma(4)=6	真	ガンマ関数
+645	eとiとd	e=2;;e+1=3	真	決めた数
+646	eとiとd	e=2;;e+1=5	偽	決めた数
+647	eとiとd	e^{i\pi}=-1	真	定数
+648	eとiとd	e^{i\pi}=1	偽	定数
+649	eとiとd	G\text{ は群};;a\in G;;ae=a	真	単位元
+650	eとiとd	G\text{ は群};;a\in G;;ae=e	偽?	単位元
+651	eとiとd	\sum_{i=1}^3i=6	真	番号
+652	eとiとd	\sum_{i=1}^3i=3i	偽	番号
+653	eとiとd	i^2=-1	真	虚数単位
+654	eとiとd	i^2=1	偽	虚数単位
+655	eとiとd	i=2;;i^2=4	真	決めた数
+656	eとiとd	i=2;;i^2=-1	偽	決めた数
+657	eとiとd	d=3;;d^2=9	真	決めた数
+658	eとiとd	d(x,y)=|x-y|;;d(1,4)=3	真	決めた距離
+659	eとiとd	d(x,y)=|x-y|;;d(1,4)=2	偽	決めた距離
+660	eとiとd	d(fg)=f\,dg+g\,df	真	外微分
+661	eとiとd	d(fg)=df\,dg	偽	外微分
+662	eとiとd	d(12)=6	真	約数の個数
+663	eとiとd	d(12)=5	偽	約数の個数
+664	eとiとd	a_i=i^2;;a_3=9	真	番号
+665	eとiとd	a_i=i^2;;a_3=-1	偽	番号
+666	eとiとd	e_1\cdot e_2=0	真	基本ベクトル
+667	eとiとd	e_1\cdot e_2=1	偽	基本ベクトル
+668	eとiとd	e=5;;2e=10	真	―
+669	eとiとd	e=5;;2e=5	偽	―
+670	eとiとd	e=\frac12;;e^2=\frac14	真	―
+671	eとiとd	e=\frac12;;e^2=1	偽	―
+672	eとiとd	i=5;;2i=10	真	―
+673	eとiとd	i=5;;2i=5	偽	―
+674	eとiとd	i=3;;j=4;;i+j=7	真	―
+675	eとiとd	i=3;;j=4;;i+j=8	偽	―
+676	eとiとd	i=3;;a_n=2n;;a_i=6	真	―
+677	eとiとd	i=3;;a_n=2n;;a_i=5	偽	―
+678	eとiとd	\pi=4;;\pi+1=5	真	―
+679	eとiとd	\pi=4;;\pi+1=6	偽	―
+680	eとiとd	e\text{ は単位元};;e^2=e	真?	―
+681	eとiとd	e=2;;\ln e=1	偽	―
+682	eとiとd	G\text{ は群};;a\in G;;a^0=e	真	―
+683	eとiとd	G\text{ は群};;a\in G;;aa^{-1}=e	真	―
+684	eとiとd	G\text{ は群};;a\in G;;ea=e	偽?	―
+685	eとiとd	d=b^2-4ac;;a=1;;b=5;;c=6;;d=1	真	―
+686	eとiとd	d=b^2-4ac;;a=1;;b=5;;c=6;;d=2	偽	―
+687	eとiとd	d\text{ は距離};;d(x,y)=d(y,x)	真	―
+688	eとiとd	d\text{ は距離};;d(x,z)\le d(x,y)+d(y,z)	真	―
+689	eとiとd	d\text{ は距離};;d(x,z)\ge d(x,y)+d(y,z)	偽	―
+690	eとiとd	d(x,y)=d(y,x)	真?	―
+691	eとiとd	e=\frac12;;1-e^2=\frac34	真	離心率
+692	eとiとd	e=\frac12;;1-e^2=\frac14	偽	離心率
+693	eとiとd	a=2;;e=\frac12;;b^2=a^2(1-e^2);;b=\sqrt3	真?	離心率
+694	eとiとd	i=2;;j=3;;ij=6	真	番号
+695	eとiとd	i=2;;j=3;;ij=5	偽	番号
+696	eとiとd	i=2;;c_n=n^2;;c_i=4	真	番号
+697	eとiとd	i=2;;c_n=n^2;;c_i=-1	偽	番号
+698	eとiとd	i=2;;\sum_{i=1}^4i=10	真	和の番号
+699	eとiとd	\pi=3;;2\pi=6	真	決めた数
+700	eとiとd	\pi=3;;2\pi=5	偽	決めた数
+701	eとiとd	d\text{ は距離};;d(x,z)=d(x,y)+d(y,z)	偽	三角不等式
+702	eとiとd	d\text{ は距離};;|d(x,z)-d(y,z)|\le d(x,y)	真	三角不等式
+703	eとiとd	d\text{ は距離};;d(a,b)\ge0	真	距離
+704	eとiとd	d\text{ は距離};;d(a,b)=0	偽	距離
+705	eとiとd	d\text{ は距離};;d(a,b)+d(c,w)\le d(a,c)+d(b,w)	偽	距離
+706	EとVとP	E[X+Y]=E[X]+E[Y]	真	期待値
+707	EとVとP	E[XY]=E[X]E[Y]	偽	独立でない
+708	EとVとP	X,Y\text{ は独立};;E[XY]=E[X]E[Y]	真	独立
+709	EとVとP	V[2X]=4V[X]	真	分散
+710	EとVとP	V[2X]=2V[X]	偽	分散
+711	EとVとP	V[X]=E[X^2]-E[X]^2	真	分散
+712	EとVとP	E=\{1,2\};;|E|=2	真	集合
+713	EとVとP	P(A\cup B)=P(A)+P(B)	偽	重なり
+714	EとVとP	A\cap B=\varnothing;;P(A\cup B)=P(A)+P(B)	真	排反
+715	EとVとP	P(x)=x^2+1;;P(2)=5	真	多項式
+716	EとVとP	P(x)=x^2+1;;P(2)\le1	偽	確率ではない
+717	EとVとP	P(A)\le1	真	確率
+718	EとVとP	P(A)\le\frac12	偽	確率
+719	EとVとP	P=(1,2);;P\in\mathbb R^2	真	点
+720	EとVとP	E=3;;E^2=9	真	決めた数
+721	EとVとP	V=\{1,2,3\};;|V|=3	真	集合
+722	EとVとP	V=\{1,2,3\};;|V|=2	偽	集合
+723	EとVとP	E=5;;V=2;;E-V=3	真	決めた数
+724	EとVとP	P=\begin{pmatrix}1&0\\0&0\end{pmatrix};;P^2=P	真	射影の行列
+725	EとVとP	P=\begin{pmatrix}1&0\\0&2\end{pmatrix};;P^2=P	偽	射影の行列
+726	EとVとP	X,Y\text{ は独立};;V[X+Y]=V[X]+V[Y]	真	―
+727	EとVとP	X,Y\text{ は独立};;V[X-Y]=V[X]-V[Y]	偽	―
+728	EとVとP	X,Y\text{ は独立な確率変数};;E[XY]=E[X]E[Y]	真	―
+729	EとVとP	A,B\text{ は独立};;P(A\cap B)=P(A)P(B)	真	―
+730	EとVとP	A,B\text{ は独立};;P(A\cup B)=P(A)+P(B)	偽	―
+731	EとVとP	A,B\text{ は排反};;P(A\cup B)=P(A)+P(B)	真	―
+732	EとVとP	P(A\cap B)=P(A)P(B)	偽	―
+733	EとVとP	P=2;;P(3)=6	真	―
+734	EとVとP	E=2;;E[3]=6	真?	―
+735	EとVとP	V=\pi r^2h;;r=1;;h=2;;V=2\pi	真	―
+736	EとVとP	V=\pi r^2h;;r=1;;h=2;;V=\pi	偽	―
+737	EとVとP	E\text{ は単位行列};;AE=A	真	―
+738	EとVとP	AE=EA	真?	―
+739	EとVとP	AE=A	真?	―
+740	EとVとP	U,W\text{ は独立};;E[UW]=E[U]E[W]	真	独立
+741	EとVとP	U,W\text{ は独立};;V[U+W]=V[U]+V[W]	真	独立
+742	EとVとP	U,W\text{ は独立};;V[2U-W]=4V[U]+V[W]	真	独立
+743	EとVとP	U,W\text{ は独立};;V[2U-W]=4V[U]-V[W]	偽	独立
+744	EとVとP	C,D\text{ は独立};;P(C\cap D)=P(C)P(D)	真	独立
+745	EとVとP	C,D\text{ は独立};;P(C\cup D)=P(C)+P(D)-P(C)P(D)	真	独立
+746	EとVとP	C,D\text{ は独立};;P(C\cap D)=P(C)+P(D)	偽	独立
+747	EとVとP	C,D\text{ は排反};;P(C\cap D)=0	真	排反
+748	EとVとP	C,D\text{ は排反};;P(C\cap D)=P(C)P(D)	偽	排反
+749	CとDとT	\int2x\,dx=x^2+C	真	積分定数
+750	CとDとT	\int2x\,dx=x^3+C	偽	積分定数
+751	CとDとT	C=3;;C+1=4	真	決めた数
+752	CとDとT	C=3;;C+1=5	偽	決めた数
+753	CとDとT	D=\{(x,y)\mid x^2+y^2\le1\};;\iint_D1\,dx\,dy=\pi	真	領域
+754	CとDとT	D=\{(x,y)\mid x^2+y^2\le1\};;\iint_D1\,dx\,dy=2\pi	偽	領域
+755	CとDとT	D=\frac{d}{dx};;D(x^2)=2x	真	微分の作用素
+756	CとDとT	D=\frac{d}{dx};;D(x^2)=3x	偽	微分の作用素
+757	CとDとT	D=\begin{pmatrix}2&0\\0&3\end{pmatrix};;D^2=\begin{pmatrix}4&0\\0&9\end{pmatrix}	真	行列
+758	CとDとT	D=\begin{pmatrix}2&0\\0&3\end{pmatrix};;D^2=\begin{pmatrix}4&0\\0&6\end{pmatrix}	偽	行列
+759	CとDとT	a=1;;b=3;;c=2;;D=b^2-4ac;;D=1	真	判別式
+760	CとDとT	a=1;;b=3;;c=2;;D=b^2-4ac;;D<0	偽	判別式
+761	CとDとT	T=2;;3^T=9	真	決めた数の累乗
+762	CとDとT	T=2;;3^T=3	偽	転置ではない
+763	CとDとT	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^T=\begin{pmatrix}1&3\\2&4\end{pmatrix}	真	転置
+764	CとDとT	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A^T=A	偽	転置
+765	CとDとT	T\colon V\to W\text{ は線型写像};;T(u+v)=T(u)+T(v)	真	線型写像
+766	CとDとT	T\colon V\to W\text{ は線型写像};;T(u+v)=T(u)T(v)	偽	線型写像
+767	CとDとT	T(x)=2x;;T(3)=6	真	決めた写像
+768	CとDとT	T(x)=2x;;T(3)=9	偽	決めた写像
+769	CとDとT	C=\{1,2\};;D=\{2,3\};;C\cap D=\{2\}	真	―
+770	CとDとT	C=\{1,2\};;D=\{2,3\};;C\cap D=\{1\}	偽	―
+771	CとDとT	T=\begin{pmatrix}0&1\\1&0\end{pmatrix};;T^2=\begin{pmatrix}1&0\\0&1\end{pmatrix}	真	―
+772	CとDとT	T=\begin{pmatrix}0&1\\1&0\end{pmatrix};;T^T=T	真	―
+773	CとDとT	T=3;;A=\begin{pmatrix}1&1\\0&1\end{pmatrix};;A^T=\begin{pmatrix}1&0\\1&1\end{pmatrix}	真	―
+774	CとDとT	L\colon V\to W\text{ は線型写像};;L(2u)=2L(u)	真	―
+775	CとDとT	L\colon V\to W\text{ は線型写像};;L(2u)=4L(u)	偽	―
+776	CとDとT	L\colon V\to W\text{ は線型写像};;L(0)=0	真	―
+777	CとDとT	L\colon V\to W\text{ は線型写像};;L(au+bv)=aL(u)+bL(v)	真	―
+778	CとDとT	L\colon\mathbb R^2\to\mathbb R^2\text{ は線型写像};;L(u-v)=L(u)-L(v)	真	―
+779	CとDとT	m=3;;n=2m;;n=6	真	―
+780	CとDとT	m=3;;n=2m;;n=5	偽	―
+781	CとDとT	m=3;;n=2m;;n>5	真	―
+782	CとDとT	m=3;;n=2m;;n<5	偽	―
+783	CとDとT	m=3;;S=m^2;;S=9	真	―
+784	CとDとT	m=3;;S=m^2;;S=8	偽	―
+785	CとDとT	S=3+4;;S=7	真	―
+786	CとDとT	S=3+4;;S=8	偽	―
+787	CとDとT	a=2;;b=7;;c=3;;D=b^2-4ac;;D=25	真	判別式
+788	CとDとT	a=2;;b=7;;c=3;;D=b^2-4ac;;D=24	偽	判別式
+789	CとDとT	a=2;;b=7;;c=3;;D=b^2-4ac;;D>0	真	判別式
+790	CとDとT	a=2;;b=1;;c=3;;D=b^2-4ac;;D>0	偽	判別式
+791	CとDとT	r=2;;h=3;;V=\pi r^2h;;V=12\pi	真	体積
+792	CとDとT	r=2;;h=3;;V=\pi r^2h;;V=6\pi	偽	体積
+793	下付きのx	f(x,y)=x^2y;;f_x=2xy	真	偏微分
+794	下付きのx	f(x,y)=x^2y;;f_x=x^2	偽?	偏微分
+795	下付きのx	f(x,y)=x^2y;;f_x(1,2)=4	真	偏微分
+796	下付きのx	f(x,y)=x^2y;;f_x(1,2)=1	偽	偏微分
+797	下付きのx	f(x,y)=x^2y;;f_{xy}=f_{yx}	真	偏微分
+798	下付きのx	f_n(x)=x^n;;f_3(2)=8	真	番号
+799	下付きのx	f_n(x)=x^n;;f_3(2)=9	偽	番号
+800	下付きのx	f_1(x)=x+1;;f_2(x)=x^2;;f_1(2)+f_2(2)=7	真	番号
+801	下付きのx	f(x,y)=xy^2;;f_y=2xy	真	―
+802	下付きのx	f(x,y)=xy^2;;f_y(3,2)=12	真	―
+803	下付きのx	f(x,y)=xy^2;;f_y(3,2)=4	偽	―
+804	下付きのx	b_n=2n+1;;k=4;;b_k=9	真	―
+805	下付きのx	b_n=2n+1;;k=4;;b_k=8	偽	―
+806	下付きのx	b_n=2n+1;;b_k=2k+1	真	―
+807	下付きのx	b_n=2n+1;;b_k=2k	偽	―
+808	下付きのx	b_n=2n+1;;k=4;;b_{k+1}=11	真	―
+809	下付きのx	b_n=2n+1;;k=4;;b_{k+1}=10	偽	―
+810	下付きのx	u(x,t)=x^2t;;u_t=x^2	真	―
+811	下付きのx	u(x,t)=x^2t;;u_t=2xt	偽	―
+812	下付きのx	c_n=3n-1;;k=5;;c_k=14	真	番号
+813	下付きのx	c_n=3n-1;;k=5;;c_k=15	偽	番号
+814	下付きのx	c_n=3n-1;;k=5;;c_{k-1}=11	真	番号
+815	下付きのx	c_n=3n-1;;k=5;;c_{2k}=29	真	番号
+816	下付きのx	c_n=3n-1;;k=5;;c_{2k}=28	偽	番号
+817	二項	\binom52=10	真	二項係数
+818	二項	\binom52=20	偽	二項係数
+819	二項	\binom nk=\binom n{n-k}	真	二項係数
+820	二項	\binom nk=\binom kn	偽	二項係数
+821	二項	v=\binom12;;|v|=\sqrt5	真	列ベクトル
+822	二項	v=\binom12;;|v|=2	偽	列ベクトル
+823	二項	\binom12\cdot\binom34=11	真	内積
+824	二項	\binom12\cdot\binom34=10	偽	内積
+825	二項	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A\binom12=\binom21	真	列ベクトル
+826	二項	A=\begin{pmatrix}0&1\\1&0\end{pmatrix};;A\binom12=\binom12	偽	列ベクトル
+827	二項	\binom{5}{2}+\binom{5}{3}=\binom{6}{3}	真	二項係数
+828	二項	\binom{5}{2}+\binom{5}{3}=\binom{10}{5}	偽	二項係数
+829	二項	\binom xy=\binom12;;x+y=3	真?	列ベクトル
+830	二項	w=\binom34;;|w|=5	真	―
+831	二項	w=\binom34;;|w|=7	偽	―
+832	二項	a=\binom10;;b=\binom01;;a\cdot b=0	真	―
+833	二項	a=\binom10;;b=\binom01;;a\cdot b=1	偽	―
+834	二項	\binom10+\binom01=\binom11	真	―
+835	二項	\binom13+\binom24=\binom37	真	―
+836	二項	\binom13+\binom24=\binom38	偽	―
+837	二項	2\binom13=\binom26	真	―
+838	二項	2\binom13=\binom23	偽	―
+839	二項	R=\begin{pmatrix}2&0\\0&3\end{pmatrix};;R\binom11=\binom23	真	―
+840	二項	R=\begin{pmatrix}2&0\\0&3\end{pmatrix};;R\binom11=\binom22	偽	―
+841	二項	\begin{pmatrix}2&0\\0&3\end{pmatrix}\binom11=\binom23	真	―
+842	二項	\binom42=6	真	―
+843	二項	2\binom42=12	真	―
+844	二項	\binom40+\binom41=\binom51	真	―
+845	二項	n\in\mathbb N;;\sum_{k=0}^n\binom nk=2^n	真	―
+846	二項	n\in\mathbb N;;\sum_{k=0}^n\binom nk=n^2	偽	―
+847	二項	u=\binom12;;w=\binom3{-1};;u\cdot w=1	真	内積
+848	二項	u=\binom12;;w=\binom3{-1};;u\cdot w=5	偽	内積
+849	二項	\binom14+\binom25=\binom39	真	列ベクトル
+850	二項	\binom14+\binom25=\binom38	偽	列ベクトル
+851	二項	3\binom12=\binom36	真	列ベクトル
+852	二項	3\binom12=\binom35	偽	列ベクトル
+853	二項	\begin{pmatrix}1&1\\0&1\end{pmatrix}\binom23=\binom53	真	列ベクトル
+854	二項	\begin{pmatrix}1&1\\0&1\end{pmatrix}\binom23=\binom23	偽	列ベクトル
+855	二項	\binom63=20	真	二項係数
+856	二項	\binom63+\binom64=\binom74	真	二項係数
+857	二項	\binom63+\binom64=\binom73	真	対称
+858	二項	\binom63+\binom64=\binom{12}7	偽	二項係数
+859	括弧の分数	\left(\frac25\right)=-1	真	ルジャンドルの記号
+860	括弧の分数	\left(\frac25\right)=1	偽	ルジャンドルの記号
+861	括弧の分数	\left(\frac25\right)=\frac25	真	分数
+862	括弧の分数	\left(\frac25\right)^2=\frac4{25}	真	分数
+863	括弧の分数	\left(\frac25\right)^2=\frac45	偽	分数
+864	括弧の分数	p\text{ は奇素数};;\left(\frac{ab}p\right)=\left(\frac ap\right)\left(\frac bp\right)	真	ルジャンドルの記号
+865	括弧の分数	p\text{ は奇素数};;\left(\frac{a+b}p\right)=\left(\frac ap\right)+\left(\frac bp\right)	偽	ルジャンドルの記号
+866	括弧の分数	a,b\in\mathbb R;;b\ne0;;\left(\frac ab\right)^2=\frac{a^2}{b^2}	真	分数
+867	括弧の分数	\left(\frac23\right)\left(\frac35\right)=\frac25	真	分数
+868	括弧の分数	\left(\frac{-1}7\right)=-1	真	ルジャンドルの記号
+869	括弧の分数	\left(\frac12\right)+\left(\frac13\right)=\frac56	真	分数
+870	括弧の分数	\left(\frac12\right)+\left(\frac13\right)=\frac25	偽	分数
+871	括弧の分数	\left(\frac37\right)=-1	真	―
+872	括弧の分数	\left(\frac37\right)=\frac37	真	―
+873	括弧の分数	\left(\frac34\right)=1	偽	―
+874	括弧の分数	\left(\frac34\right)=\frac34	真	―
+875	括弧の分数	2\left(\frac12\right)=1	真	―
+876	括弧の分数	\left(\frac12\right)^3=\frac18	真	―
+877	括弧の分数	\left(\frac12\right)^3=\frac16	偽	―
+878	括弧の分数	p=7;;\left(\frac2p\right)=1	真	―
+879	括弧の分数	p=7;;\left(\frac2p\right)=\frac27	真	―
+880	括弧の分数	p=7;;\left(\frac3p\right)=1	偽	―
+881	括弧の分数	p=11;;\left(\frac3p\right)=1	真	5^2=25=3
+882	括弧の分数	p=11;;\left(\frac2p\right)=1	偽	2 は非剰余
+883	括弧の分数	p=11;;\left(\frac2p\right)=-1	真	2 は非剰余
+884	括弧の分数	p=11;;\left(\frac2p\right)=\frac2{11}	真	分数
+885	たて線	3\mid12	真	割り切る
+886	たて線	5\mid12	偽	割り切る
+887	たて線	0\mid2	偽	割り切る
+888	たて線	P(A\mid B)=\frac{P(A\cap B)}{P(B)}	真	条件つき確率
+889	たて線	P(A\mid B)=\frac{P(A\cap B)}{P(A)}	偽	条件つき確率
+890	たて線	\{x\mid x>0\}=(0,\infty)	真	条件の区切り
+891	たて線	\{x\mid x>0\}=[0,\infty)	偽	条件の区切り
+892	たて線	a,b,c\in\mathbb Z;;a\mid b\land b\mid c\Rightarrow a\mid c	真	割り切る
+893	たて線	a,b\in\mathbb Z;;a\mid b\Rightarrow b\mid a	偽	割り切る
+894	たて線	x-1\mid x^2-1	真	多項式の割り切る
+895	たて線	x+2\mid x^2-1	偽	多項式の割り切る
+896	たて線	n\in\mathbb Z;;2\mid n(n+1)	真	―
+897	たて線	n\in\mathbb Z;;3\mid n(n+1)	偽	―
+898	たて線	a=3;;b=12;;a\mid b	真	―
+899	たて線	a=5;;b=12;;a\mid b	偽	―
+900	たて線	P(A\mid A)=1	真	―
+901	たて線	|\{x\in\mathbb Z\mid x^2<10\}|=7	真	―
+902	たて線	|\{x\in\mathbb Z\mid x^2<10\}|=6	偽	―
+903	二重階乗	5!!=15	真	二重階乗
+904	二重階乗	5!!=120	偽	二重階乗
+905	二重階乗	6!!=48	真	二重階乗
+906	二重階乗	3!!=720	偽	階乗の階乗ではない
+907	二重階乗	(3!)!=720	真	階乗の階乗
+908	二重階乗	(3!)!=3	偽	階乗の階乗
+909	二重階乗	n\in\mathbb N;;(2n)!!=2^nn!	真	二重階乗
+910	二重階乗	n\in\mathbb N;;(2n)!!=2^n	偽	二重階乗
+911	二重階乗	7!!=105	真	―
+912	二重階乗	7!!=5040	偽	―
+913	二重階乗	n=3;;(2n-1)!!=15	真	―
+914	二重階乗	n\in\mathbb N;;(2n-1)!!=\frac{(2n)!}{2^nn!}	真?	―
+915	二重階乗	n\in\mathbb N;;n!!(n-1)!!=n!	真?	―
+916	二重階乗	0!!=1	真	―
+917	二重階乗	8!!=384	真	二重階乗
+918	二重階乗	8!!=40320	偽	二重階乗
+919	対数	\log100=2	真	底 10
+920	対数	\log100=3	偽	どの底でもない
+921	対数	\log e=1	真	自然対数
+922	対数	\frac{d}{dx}\log x=\frac1x	真	自然対数
+923	対数	\frac{d}{dx}\log x=\frac2x	偽	どちらでも
+924	対数	\log_28=3	真	底 2
+925	対数	\log_28=4	偽	底 2
+926	対数	\int\frac1x\,dx=\log|x|+C	真	自然対数
+927	対数	\log x=\frac{\ln x}{\ln10}	真?	底 10
+928	対数	x>0;;\log x^2=2\log x	真?	どの底でも
+929	対数	x,y>0;;\log(x+y)=\log x+\log y	偽?	どの底でも
+930	対数	\log1000=3	真	―
+931	対数	\log8=3	偽?	―
+932	対数	\log2=0	偽	―
+933	対数	a>0;;a\ne1;;\log_aa=1	真	―
+934	対数	\log e^3=3	真	―
+935	対数	\log\frac12=-\log2	真	―
+936	対数	\log_{10}1000=3	真	―
+937	対数	\log0.01=-2	真	―
+938	対数	\log2+\log5=1	真	―
+939	対数	\log2+\log5=2	偽	―
+940	対数	\ln e=1	真	―
+941	対数	\log10000=4	真	底 10
+942	対数	\log10000=5	偽	底 10
+943	対数	\log e^2=2	真	自然対数
+944	逆三角	\sin^{-1}1=\frac\pi2	真	逆関数
+945	逆三角	\sin^{-1}1=\frac1{\sin1}	偽	逆関数
+946	逆三角	\sin^{-1}x=\frac1{\sin x}	偽?	逆関数
+947	逆三角	(\sin x)^{-1}=\frac1{\sin x}	真	逆数
+948	逆三角	(\sin x)^{-1}=\arcsin x	偽?	逆数
+949	逆三角	\sin^2x=(\sin x)^2	真	2 乗
+950	逆三角	\sin^2x=\sin(\sin x)	偽?	2 乗
+951	逆三角	\sin^{-2}x=\frac1{\sin^2x}	真	逆数の 2 乗
+952	逆三角	\tan^{-1}1=\frac\pi4	真	逆関数
+953	逆三角	\frac d{dx}\tan^{-1}x=\frac1{1+x^2}	真	逆関数
+954	逆三角	\frac d{dx}\tan^{-1}x=-\frac1{\sin^2x}	偽	逆関数
+955	逆三角	\log^2x=(\log x)^2	真	2 乗
+956	逆三角	\log^2x=\log(\log x)	偽?	2 乗
+957	逆三角	\cos^{-1}0=\frac\pi2	真	―
+958	逆三角	\cos^{-1}0=1	偽	―
+959	逆三角	\tan^{-1}x+\tan^{-1}\frac1x=\frac\pi2	偽?	―
+960	逆三角	x>0;;\tan^{-1}x+\tan^{-1}\frac1x=\frac\pi2	真?	―
+961	逆三角	\theta=\frac\pi6;;\sin^2\theta=\frac14	真	―
+962	逆三角	\theta=\frac\pi6;;\sin^2\theta=\frac12	偽	―
+963	逆三角	\theta=\frac\pi6;;\sin^{-1}\frac12=\theta	真?	―
+964	逆三角	\sin^2\theta+\cos^2\theta=1	真	―
+965	逆三角	\cos^2\theta=\cos\theta^2	偽	―
+966	逆三角	\sin^{-1}(-1)=-\frac\pi2	真	―
+967	斜線	x=2;;1/2x=3	偽	1 と 1/4
+968	斜線	x=2;;1/(2x)=\frac14	真	括弧
+969	斜線	x=2;;1/(2x)=1	偽	括弧
+970	斜線	x=2;;(1/2)x=1	真	括弧
+971	斜線	6/2+1=4	真	割り算が先
+972	斜線	6/2+1=2	偽	割り算が先
+973	斜線	1/2\pi=\frac1{2\pi}	真	―
+974	斜線	1/2\pi=\frac\pi2	真?	―
+975	斜線	1/2a=\frac1{2a}	真	―
+976	斜線	1/2a=\frac a2	真?	―
+977	斜線	a=4;;1/2a=2	真?	―
+978	斜線	a=4;;1/2a=\frac18	真	―
+979	斜線	a=4;;1/2a=5	偽	―
+980	斜線	12/3/2=2	真	―
+981	斜線	12/3/2=8	偽	―
+982	斜線	8/2(2+2)=16	真	―
+983	斜線	8/2(2+2)=1	偽	―
+984	斜線	1/3b=\frac1{3b}	真	並べた分母
+985	斜線	b=2;;1/3b=\frac16	真	並べた分母
+986	斜線	b=2;;1/3b=\frac23	真	決まりどおり
+987	斜線	b=2;;1/3b=\frac13	偽	どちらでも
+988	波括弧	\{3.7\}=0.7	真	小数部分
+989	波括弧	\{3.7\}=0.3	偽	小数部分
+990	波括弧	\{-1.2\}=0.8	真	小数部分
+991	波括弧	\{-1.2\}=-0.2	偽	小数部分
+992	波括弧	\{x\}=x-\lfloor x\rfloor	真?	小数部分
+993	波括弧	\{x\}=x-\lceil x\rceil	偽?	小数部分
+994	波括弧	0\le\{x\}<1	真?	小数部分
+995	波括弧	0<\{x\}<1	偽?	整数で 0
+996	波括弧	\{x+1\}=\{x\}	真?	小数部分
+997	波括弧	\{1\}\cup\{2\}=\{1,2\}	真	集合
+998	波括弧	\{1\}\cup\{2\}=\{3\}	偽	集合
+999	波括弧	1\in\{1\}	真	集合
+1000	波括弧	2\in\{1\}	偽	集合
+1001	波括弧	\{x\}+\{-x\}=1	偽?	整数で 0
+1002	波括弧	a\in A;;\{a\}\subset A	真?	集合
+1003	波括弧	a\in A;;\{a\}\in A	偽?	集合
+1004	波括弧	\{5.25\}=0.25	真	―
+1005	波括弧	\{5.25\}=5	偽	―
+1006	波括弧	\{-2.25\}=0.75	真	―
+1007	波括弧	\{-2.25\}=0.25	偽	―
+1008	波括弧	\{\pi\}=\pi-3	真	―
+1009	波括弧	\{\sqrt2\}=\sqrt2-1	真	―
+1010	波括弧	\{\frac72\}=\frac12	真	―
+1011	波括弧	\{\frac72\}=3	偽	―
+1012	波括弧	\{\frac72\}+\lfloor\frac72\rfloor=\frac72	真	―
+1013	波括弧	n\in\mathbb Z;;\{n\}=0	真	―
+1014	波括弧	\{2+3\}\times4=20	真?	―
+1015	波括弧	\{2+(1+2)\}\times4=20	真?	―
+1016	波括弧	\{2+(1+2)\}\times4=21	偽?	―
+1017	波括弧	\{2\}\subset\{1,2\}	真	―
+1018	波括弧	\{3\}\subset\{1,2\}	偽	―
+1019	波括弧	|\{7\}|=1	真	―
+1020	波括弧	\{6.75\}=0.75	真	小数部分
+1021	波括弧	\{-6.75\}=0.25	真	小数部分
+1022	波括弧	\{-6.75\}=-0.75	偽	小数部分
+1023	波括弧	\forall x\in\mathbb R\ \{x+2\}=\{x\}	真	小数部分
+1024	波括弧	\forall x\in\mathbb R\ \{2x\}=2\{x\}	偽	小数部分
+1025	波括弧	\forall x\in\mathbb R\ \{x\}+\{-x\}\le1	真	小数部分
+1026	波括弧	\{4\}\cup\{6\}=\{4,6\}	真	集合
+1027	波括弧	\{4\}\cup\{6\}=\{10\}	偽	集合

@@ -1485,10 +1485,13 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let given = crate::second_reading::kept(source);
+    let meant = crate::meanings::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // 教科書の約束（log は自然対数・F は f の原始関数）で読むと成り立つ公式（second_reading.rs）
     let read = crate::second_reading::settled(read, given, params, space);
+    // 読み方が 2 つ以上ある記号を、どう読んだか（meanings.rs）
+    let read = crate::meanings::settled(read, source, meant, params);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
     }
@@ -1505,7 +1508,9 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
     let read = read.or_else(|e| crate::many_definitions::plot(source, params, space, &compile_named).unwrap_or(Err(e)));
     // 数の宣言 a,b∈ℝ の下の文: 値の決まっていない文字のままで決まらなければ、∀ の文で（matrix_letters/scalars.rs）
     let open = || crate::expand::kind_label().is_some_and(|k| k.contains("決められません") || k.contains("組の値では成り立つ"));
-    let read = match crate::matrix_letters::scalars::asked(source).filter(|_| read.is_err() || open()) {
+    // 「ab=0 ⇒ a=0∨b=0」の、座標でない文字だけの文は、領域の図でなく真偽
+    let drawn = || source.contains('⇒') && read.as_ref().is_ok_and(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()).starts_with("不等式の領域"));
+    let read = match crate::matrix_letters::scalars::asked(source).filter(|_| read.is_err() || open() || drawn()) {
         Some(all) if crate::expand::isolated(|| compile_named(&all, params, space).is_ok() && crate::expand::kind_label().is_some_and(|k| k.starts_with("成り立"))) => {
             crate::expand::clear_kind();
             crate::expand::clear_notes();

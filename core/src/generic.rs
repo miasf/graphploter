@@ -692,7 +692,10 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let given = rows.first().cloned();
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
-    let out = install_rows(src, rows, params)?;
+    // 読み方が 2 つ以上ある記号 (a,b)・A'・z^*・e … を、上の行と式の形から 1 つに決めた書き方に（meanings.rs）
+    let meant = crate::meanings::open(src, rows, params);
+    let out = install_rows(&meant.src.clone().unwrap_or_else(|| src.to_string()), rows, params)?;
+    crate::meanings::remember(meant, rows.first(), params);
     crate::second_reading::remember(src, given.clone(), rows.first());
     crate::consistent::remember(src, given, rows.first());
     Ok(out)

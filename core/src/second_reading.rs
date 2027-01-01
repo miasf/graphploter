@@ -3,6 +3,7 @@
 //! | 約束 | 例 |
 //! |---|---|
 //! | 底を書かない $\log$ は自然対数（このアプリでは底 10） | $(a^x)'=a^x\log a$・$\log2=1-\frac12+\frac13-\cdots$・$\sum_{k=1}^n\frac1k\sim\log n$ |
+//! | 整数を 1 つ入れた $\pi(n)$ は素数の個数（ふつうは円周率） | $\pi(10)=4$ |
 //! | 大文字の $F$ は $f$ の原始関数 | $\int f(ax+b)\,dx=\frac1aF(ax+b)+C$・$\int_a^bf(x)\,dx=F(b)-F(a)$ |
 //!
 //! ふつうに読んだ答えが偽か、決まらないときだけ、約束のとおりに読み直し、**真と決まれば**そう断って答える。
@@ -61,6 +62,23 @@ fn primitives(src: &str, row: &str) -> Vec<String> {
         .collect()
 }
 
+/// 整数を 1 つ入れた $\pi(10)$ を、素数の個数 `primepi (10)` にした文。1 つも無ければ None
+fn counted(row: &str) -> Option<String> {
+    let s = crate::generic::Scan::new(row)?;
+    use crate::parser::{Constant, Tok};
+    let (mut out, mut from) = (String::new(), 0);
+    for k in 0..s.len_tokens() {
+        let whole = s.tok(k) == Some(&Tok::Const(Constant::Pi)) && s.tok(k + 1) == Some(&Tok::LParen) && matches!(s.tok(k + 2), Some(Tok::Num(n)) if n.fract() == 0.0) && s.tok(k + 3) == Some(&Tok::RParen);
+        // 2π(3) は円周率の積
+        if whole && (k == 0 || !matches!(s.tok(k - 1), Some(Tok::Num(_) | Tok::Star | Tok::Slash))) {
+            out += &s.chars(from, s.start(k));
+            out += " primepi ";
+            from = s.start(k + 1);
+        }
+    }
+    (from > 0).then(|| out + &s.chars(from, s.len()))
+}
+
 /// 読み直し方: 一覧・行・断り
 fn alternatives(src: &str, row: &str) -> Vec<(String, String, String)> {
     let mut out = Vec::new();
@@ -71,6 +89,9 @@ fn alternatives(src: &str, row: &str) -> Vec<(String, String, String)> {
         if own.is_some() || lines != src {
             out.push((lines, own.unwrap_or_else(|| row.to_string()), "log は自然対数と読みました（底 10 と読むと、成り立ちません）".to_string()));
         }
+    }
+    if let Some(own) = counted(row).filter(|_| !src.lines().any(|l| l.trim_start().starts_with("pi"))) {
+        out.push((src.to_string(), own, "π(x) は x 以下の素数の個数と読みました（円周率の積と読むと、成り立ちません）".to_string()));
     }
     let more = primitives(src, row);
     if !more.is_empty() {
