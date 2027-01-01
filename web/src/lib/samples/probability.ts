@@ -116,7 +116,7 @@ export const GROUP: SampleGroup = {
       play: 'c',
       view: { dims: 3, half: 4.5, xy: [-1, 4.5, -1, 4.5] },
       items: [
-        knob('c', 7, 0, 10.5, 0.05),
+        knob('c', 7, 0, 12, 0.05),
         {
           latex: String.raw`\begin{cases} x + y + z \le 4 \\ 2x + y \le 5 \\ x \ge 0 \\ y \ge 0 \\ z \ge 0 \end{cases}`,
           options: { color: '#1a9ea0', opacity: 0.6 },

@@ -47,7 +47,7 @@ export const SAMPLES: ViewSamples = {
       label: 'cos x + cos y + cos z = c の等値面と 3 方向の断面',
       view: { dims: 3, half: 6.3 },
       items: [
-        { latex: 'c=0', param: 'c', options: slider(-2.5, 2.5) },
+        { latex: 'c=0', param: 'c', options: slider(-2.5, 3.2) },
         {
           latex: R`\cos x+\cos y+\cos z=c`,
           options: { color: BLUE, opacity: 0.7, view: { 'panel.slices': true, 'panel.sliceX': 1, 'panel.sliceY': 1, 'panel.sliceZ': 1 } },

@@ -210,7 +210,7 @@ export const GROUP: SampleGroup = {
       play: 'a',
       view: { dims: 3, half: 2.2 },
       items: [
-        knob('a', 0.9, 0.5, 0.99, 0.01),
+        knob('a', 0.9, 0, 0.99, 0.01),
         { latex: String.raw`r = 1 + \sqrt{1 - a^2 \cos^2\phi}`, options: { color: BLUE, opacity: 0.3 } },
         { latex: String.raw`x^2+y^2+z^2=\left(1+\sqrt{1-a^2}\right)^2`, options: { color: ORANGE } },
       ],

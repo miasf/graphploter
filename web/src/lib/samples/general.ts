@@ -49,7 +49,7 @@ export const GROUP: SampleGroup = {
         { latex: TAXI },
         { latex: String.raw`L\left(m,\left(-2,-h\right),\left(2,h\right)\right)`, options: { color: BLUE } },
         { latex: String.raw`L\left(d,\left(-2,-h\right),\left(2,h\right)\right)`, options: { color: RED } },
-        { latex: String.raw`\left(\left[-2,2\right],\left[-h,h\right]\right)`, options: { color: GRAY } },
+        { latex: String.raw`\left(-2,-h\right),\left(2,h\right)`, options: { color: GRAY } },
       ],
     },
     {

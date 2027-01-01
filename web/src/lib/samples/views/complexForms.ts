@@ -67,8 +67,8 @@ export const SAMPLES: ViewSamples = {
       items: [
         { latex: 'k=0', param: 'k', options: slider(0, 0.4, 0.02) },
         { latex: R`f\left(z\right)=z+\frac{z^2}{8}+k\bar z`, options: { visible: false } },
-        { latex: R`\left[-2-i,-i,2-i,-2+i,i,2+i\right]+\frac{1}{2}e^{is}\left\{0\le s\le2\pi\right\}`, options: { color: GRAY } },
-        { latex: R`f\left(\left[-2-i,-i,2-i,-2+i,i,2+i\right]+\frac{1}{2}e^{is}\right)\left\{0\le s\le2\pi\right\}`, options: { color: RED, lineWidth: 3 } },
+        { latex: R`\left[-2-i,-i,2-i,-2+i,i,2+i\right]+\frac{1}{2}e^{it}`, options: { color: GRAY, ranges: { t: ['0', '2\\pi'] } } },
+        { latex: R`f\left(\left[-2-i,-i,2-i,-2+i,i,2+i\right]+\frac{1}{2}e^{it}\right)`, options: { color: RED, lineWidth: 3, ranges: { t: ['0', '2\\pi'] } } },
         { latex: R`\bar\partial f=k\,d\bar z` },
         { latex: R`\bar\partial f=0` },
       ],

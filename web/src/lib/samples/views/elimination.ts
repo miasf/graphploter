@@ -67,7 +67,7 @@ export const SAMPLES: ViewSamples = {
       view: { dims: 3, half: 5 },
       items: [
         { latex: 'a=4', param: 'a', options: slider(-2, 6, 0.5) },
-        { latex: R`A=\begin{pmatrix}2&1\\a&3\end{pmatrix}`, options: { visible: false } },
+        { latex: R`A=\begin{pmatrix}a&1\\4&3\end{pmatrix}`, options: { visible: false } },
         { latex: 'PA=LU', options: { color: '#2d70b3', lineWidth: 3 } },
         { latex: 'PA-LU=0' },
       ],

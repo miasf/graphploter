@@ -121,7 +121,7 @@ export const FV17B_PROBABILITY: Sample[] = [
       { latex: 'p=0.2', param: 'p', options: slider(0.1, 0.9) },
       { latex: String.raw`y=\frac{10}{\sqrt{2\pi}}e^{-\frac{x^2}2}`, options: { color: GRAY } },
       {
-        latex: String.raw`\left\{\left(\frac{k-np}{\sqrt{np\left(1-p\right)}},10\sqrt{np\left(1-p\right)}\binom nkp^k\left(1-p\right)^{n-k}\right)\mid k\in\mathbb{N},k\le n\right\}`,
+        latex: String.raw`\left\{\left(\frac{k-np}{\sqrt{np\left(1-p\right)}},10\sqrt{np\left(1-p\right)}\binom nkp^k\left(1-p\right)^{n-k}\right)\mid k\in\mathbb{Z},0\le k,k\le n\right\}`,
         options: { color: RED },
       },
     ],
