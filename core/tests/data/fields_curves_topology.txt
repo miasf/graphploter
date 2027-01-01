@@ -664,6 +664,7 @@ T	b_(k)(T^(n))=b_(n-k)(T^(n))	b_k(T^n)=b_{n-k}(T^n)
 T	{chi} (S^(m)×S^(n)×T^(k))=0,k>=1	\chi(S^m\times S^n\times T^k)=0\ (k\ge1)
 # 2 回目の探し
 T	{chi} (X)=V-E+F ; V=8 ; E=12 ; F=6 ; {chi} (X)=2	\chi(X)=V-E+F;;V=8;;E=12;;F=6;;\chi(X)=2
+T	b_0-b_1+b_2= {chi} (T^(2))	b_0-b_1+b_2=\chi(T^2)
 T	b_0(T^(2))-b_1(T^(2))+b_2(T^(2))=0	b_0(T^2)-b_1(T^2)+b_2(T^2)=0
 T	@sumset(k; ⊤) (-1)^(k) @rank H_(k)( {Sigma}_(g))=2-2g	\sum_{k}(-1)^k\operatorname{rank}H_k(\Sigma_g)=2-2g
 T	@rank H_1( {Sigma}_(g))=2g	\operatorname{rank}H_1(\Sigma_g)=2g
