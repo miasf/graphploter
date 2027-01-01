@@ -187,9 +187,12 @@ fn linear(e: &Expr, letters: &[String]) -> Option<Linear> {
     })
 }
 
-/// 式 $a\,v+b$ の係数 a を、$r\pi$（2 つ目が真）か有理数 r に。ほかの文字・ほかの数があれば None
+/// 式 $a\,v+b$ の係数 a を、$r\pi$（2 つ目が真）か有理数 r に。係数がほかの数なら None
 pub(super) fn slope(e: &Expr, v: &str) -> Option<(Rat, bool)> {
-    let l = linear(e, &[v.to_string()])?;
+    // ほかの文字 c の入った sin(a+c) も、v の係数だけを見る
+    let mut names = Vec::new();
+    e.collect_vars(&mut names);
+    let l = linear(e, &names)?;
     let by = l.by.get(v)?;
     match (by.0.len(), by.0.get(&PI), by.plain()) {
         (1, Some(r), _) => Some((r.clone(), true)),

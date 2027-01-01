@@ -9,9 +9,12 @@
 import { perText } from '../perText.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
-const WORD = /連結|コンパクト|ハウスドルフ|可算|connected|compact|ausdorff|countable/
+const WORD = /有界|連結|コンパクト|ハウスドルフ|可算|connected|compact|ausdorff|countable/
 /** 述語「は…」「is…」（つなぐ記号の前まで） */
 const PREDICATE = /(?:[はが]|(?:is|are)(?=[a-zA-Z]))[^∧∨⇒⇔()]*/g
+
+/** 写像に入れた区間 f([0,1])・f((a,b)) の中身 */
+const INTERVAL = /(?<=[a-z]\()[[(][^()[\],]+,[^()[\],]+[\])](?=\))/g
 
 interface Names {
   sets: ReadonlySet<string>
@@ -24,7 +27,7 @@ const names = perText((source): Names | null => {
   const s = tight(source)
   if (/^[a-z]:/.test(s)) return null
   const words = s.match(PREDICATE)?.join(' ') ?? ''
-  const rest = s.replace(PREDICATE, ' ').replace(/@cl|conj|@interior|\{cal_P\}|\{cl\}|\{int\}|\^\((?:c|°|-1|n|\d)\)/g, ' ')
+  const rest = s.replace(PREDICATE, ' ').replace(INTERVAL, ' ').replace(/@cl|conj|@interior|\{cal_P\}|\{cl\}|\{int\}|\^\((?:c|°|-1|n|\d)\)/g, ' ')
   if (!/^[A-Za-z\d_ (),∪∩∖×∂°ᶜ∅ℝ⊂⊆⊃⊇⊄⊈=≠∈∧∨⇒⇔¬]+$/.test(rest) || /[a-zA-Z]{2}/.test(rest) || (words === '' && !/[⊂⊆⊃⊇=≠∈]/.test(rest))) return null
   const maps = new Set([...rest.matchAll(/([a-z]) *\(/g), ...s.matchAll(/^([a-z])[はが](?=連続|単射|全射|全単射)|[∧(⇒]([a-z])[はが](?=連続|単射|全射|全単射)/g)].map((m) => m[1] ?? m[2]))
   if (maps.size > 1) return null
@@ -49,7 +52,7 @@ export function spacePremisesFor(rows: (string | null)[], at: number, values: Re
   const own = rows[at] ?? null
   if (own === null || own.includes('\n')) return []
   const above = rows.slice(0, at)
-  if (!WORD.test(own) && !above.some((r) => r !== null && WORD.test(r))) return []
+  if (!WORD.test(own) && own.search(INTERVAL) < 0 && !above.some((r) => r !== null && WORD.test(r))) return []
   const mine = names(own)
   if (mine === null) return []
   const sets = new Set(mine.sets)
@@ -71,5 +74,5 @@ export function spacePremisesFor(rows: (string | null)[], at: number, values: Re
     })
   }
   // 言葉の条件が 1 つも無ければ、前からの渡し方（setPremises.ts）に任せる
-  return WORD.test(own) || out.some((k) => WORD.test(rows[k]!)) ? out.sort((a, b) => a - b) : []
+  return WORD.test(own) || own.search(INTERVAL) >= 0 || out.some((k) => WORD.test(rows[k]!)) ? out.sort((a, b) => a - b) : []
 }

@@ -40,6 +40,8 @@ struct Book {
     /// 空間ごと: $\mathbb R^n$ の中か・次元 1 か
     real: [bool; 2],
     one: [bool; 2],
+    /// 写像が $\mathbb R^n\to\mathbb R^m$ と宣言してあるか
+    declared: bool,
 }
 
 /// 組の全部が矛盾するなら、使った定理の文
@@ -106,7 +108,7 @@ impl Book {
 }
 
 fn refuted(page: &Page, place: &Place, case: &Case, extra: Extra) -> Option<Vec<&'static str>> {
-    let mut b = Book { terms: Vec::new(), known: HashMap::new(), within: Vec::new(), rooms: [None, None], sides: Vec::new(), hausdorff: [false; 2], real: [false; 2], one: [false; 2] };
+    let mut b = Book { terms: Vec::new(), known: HashMap::new(), within: Vec::new(), rooms: [None, None], sides: Vec::new(), hausdorff: [false; 2], real: [false; 2], one: [false; 2], declared: place.rooms.iter().all(|r| matches!(r, Room::Real(_))) };
     for (a, _) in case {
         for s in a.sets() {
             b.term(s);
@@ -375,6 +377,9 @@ fn step(b: &mut Book, denied: &[Fact]) -> bool {
             S::Image(x) => {
                 let x = at(x);
                 add!("コンパクト集合の連続像はコンパクト", [cont, Has(Compact, x)], Has(Compact, k));
+                if b.declared {
+                    add!("ℝⁿ の有界集合の閉包はコンパクトなので、ℝⁿ 全体で連続な写像の像も有界", [cont, Has(Bounded, x)], Has(Bounded, k));
+                }
                 add!("連結な集合の連続像は連結", [cont, Has(Connected, x)], Has(Connected, k));
                 add!("弧状連結な集合の連続像は弧状連結", [cont, Has(Path, x)], Has(Path, k));
                 add!("可算集合の像は可算", [Has(Countable, x)], Has(Countable, k));

@@ -582,6 +582,16 @@ fn periodic(cond: &str, x: &str, y: &str, c: &Claim, sheet: &Sheet) -> Option<(b
         })
     }
     fn inside(e: &Expr, v: &str, step: &Rat, pi: bool) -> Option<bool> {
+        // sin²・cos² の周期は π
+        if let Expr::Bin(BinOp::Pow, b, k) = e {
+            if let (Expr::Call(Func::Sin | Func::Cos, v2), Expr::Num(k)) = (&**b, &**k) {
+                if let (true, [arg]) = (*k > 0.0 && k % 2.0 == 0.0, &v2[..]) {
+                    if let Some((k, own)) = super::accumulation::slope(arg, v) {
+                        return Some(own != pi && *(k * step.clone()).denominator() == 1u8.into());
+                    }
+                }
+            }
+        }
         Some(match e {
             Expr::Num(_) | Expr::Const(_) => true,
             Expr::Var(n) => n != v,
@@ -661,13 +671,15 @@ fn tuples(line: &str, sign: &str, own: [&str; 4], cond: &str) -> Option<(bool, S
     goal.letters().iter().all(|n| all.contains(n)).then_some(())?;
     // 条件を、右の組の 1 つ目の文字について解く（1 次のときだけ）
     let mut solved: Vec<(String, Frac)> = Vec::new();
+    let mut linear = true;
     for g in &given {
         let p = filled(g)?;
         let with = |v: Rat| p.put(&|n| Some(if n == g[2] { Poly::num(v.clone()) } else { Poly::var(n) }));
         let rest = with(Rat::ZERO)?;
         let by = with(Rat::ONE)?.sub(&rest);
         if by.is_zero() || p != by.mul(&Poly::var(&g[2]))?.add(&rest) {
-            return None;
+            linear = false;
+            break;
         }
         solved.push((g[2].clone(), Frac(rest.scale(&-Rat::ONE), by)));
     }
@@ -680,7 +692,7 @@ fn tuples(line: &str, sign: &str, own: [&str; 4], cond: &str) -> Option<(bool, S
         }
         sum = sum.add(&term)?;
     }
-    if sum.0.is_zero() {
+    if linear && sum.0.is_zero() {
         let dens: Vec<String> = solved.iter().filter_map(|s| s.1 .1.letters().first().cloned()).collect();
         let held = if dens.is_empty() { String::new() } else { format!("（{} は 0 でない数）", dens.join(", ")) };
         return Some((true, format!("条件を {} について解いて入れると、主張の両辺の差が 0 になります{held}", solved.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(", "))));
@@ -712,6 +724,10 @@ fn told(truth: bool) -> Read {
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     let well = line.contains('は') && (line.to_lowercase().contains("well") || line.contains("代表元"));
+    // 類 [a]=[b] の文は、類の段（classes.rs など）が読む。[a] をガウス記号と読まない
+    if !well && (line.contains("@gauss(") || line.contains('[')) {
+        return Ok(None);
+    }
     if !(line.contains('⇒') || well) || crate::parser::relation_head(line).is_some() {
         return Ok(None);
     }

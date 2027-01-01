@@ -628,6 +628,12 @@ fn declared(line: &str) -> Option<(String, String, String)> {
 
 /// 宣言 $f:\mathbb R\to\mathbb R$・$f:\mathbb R^n\to\mathbb R^m$・$f:[a,b]\to\mathbb R$ の名前と両側
 fn real_map(line: &str) -> Option<(String, (Option<u32>, u32))> {
+    // 画面は f:ℝ→ℝ を @mapdecl(f;1;1) にする
+    if let Some(r) = line.trim().strip_prefix("@mapdecl(").and_then(|r| r.strip_suffix(')')) {
+        let v: Vec<&str> = r.split(';').map(str::trim).collect();
+        let [f, x, y] = v[..] else { return None };
+        return (f.len() == 1).then_some((f.to_string(), (Some(x.parse().ok()?), y.parse().ok()?)));
+    }
     let (f, r) = line.split_once(':')?;
     let (x, y) = r.split_once('→')?;
     let side = |t: &str| {
@@ -749,7 +755,7 @@ fn places(page: &Page, atoms: &[&Atom]) -> Option<Place> {
 
 /// この段が受け持つ性質か（開集合・閉集合だけの文は `views/any_letters` が答える）
 fn ours(a: &Atom) -> bool {
-    matches!(a, Atom::Has(P::Connected | P::Path | P::Compact | P::Hausdorff | P::Countable, _))
+    matches!(a, Atom::Has(P::Connected | P::Path | P::Compact | P::Hausdorff | P::Countable | P::Bounded, _)) || a.sets().iter().any(|s| s.any(&|t| matches!(t, S::Interval(_))))
 }
 
 struct Found {
@@ -850,8 +856,10 @@ fn given(rows: &[&str], page: &mut Page, settled: &dyn Fn(&str) -> bool) -> Give
 
 /// 連結・コンパクト・ハウスドルフ・可算の文
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    const WORDS: [&str; 8] = ["連結", "コンパクト", "ハウスドルフ", "可算", "onnected", "ompact", "ausdorff", "ountabl"];
-    let has = |l: &str| WORDS.iter().any(|w| l.contains(w));
+    const WORDS: [&str; 9] = ["有界", "連結", "コンパクト", "ハウスドルフ", "可算", "onnected", "ompact", "ausdorff", "ountabl"];
+    // f([0,1])・f((0,1)) は開集合 も
+    let image = ["([", "(("].iter().any(|w| line.contains(w)) && line.contains('は') && line.contains('集');
+    let has = |l: &str| image || WORDS.iter().any(|w| l.contains(w));
     let at = sheet.lines.iter().position(|l| l.trim() == line.trim()).unwrap_or(sheet.lines.len());
     let above = &sheet.lines[..at];
     if !has(line) && !above.iter().any(|l| has(l)) {
@@ -985,7 +993,7 @@ pub(crate) fn sizes(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read 
     if let Some(set) = solid.strip_prefix("abs(").and_then(|r| r.strip_suffix(")=∞")).filter(|s| s.contains("isprime")) {
         return Ok(Some(format!("abs({set})>={{aleph}}_0")));
     }
-    let Some((subject, tail)) = line.rsplit_once('は').or_else(|| line.split_once(" is").map(|(s, _)| (s, &line[s.len()..]))) else { return Ok(None) };
+    let Some((subject, tail)) = line.split_once('は').or_else(|| line.split_once(" is").map(|(s, _)| (s, &line[s.len()..]))) else { return Ok(None) };
     let (subject, tail) = (subject.trim(), tail.chars().filter(|c| !c.is_whitespace()).collect::<String>());
     let concrete = |t: &str| t.contains(['ℕ', 'ℤ', 'ℚ', 'ℝ', 'ℂ', '⦃', '[']) || t.trim_start().starts_with('(') && t.contains(',');
     let named = subject.len() == 1 && sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| h.trim() == subject && concrete(r)));
