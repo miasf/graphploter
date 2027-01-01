@@ -350,6 +350,7 @@ impl<'a> World<'a> {
     }
 
     fn step(&self, k: usize) -> R<()> {
+        crate::effort::pay(20 * k as u64)?;
         self.work.set(self.work.get() + k);
         if self.work.get() > WORK {
             return Err(format!("{BIG}（すべての組を調べることはできません。小さい群で試してください）"));

@@ -49,6 +49,8 @@ fn truth(kind: &Result<String, String>) -> Option<bool> {
 /// 前は終わらなかった（か、何十秒もかかった）行。答えか理由の文を返し、数えた量は上限の少し上まで
 #[test]
 fn rows_that_never_finished_stop_by_the_amount_of_work() {
+    // 数に重ねた否定（1 段ごとに、中身を何度も書いた式に直していた）
+    let nots = wrapped(24, "¬(", "@intset((z),abs(z)=1; {d_z})(1/z^2)", ")");
     let long_sum = format!("1={}", wrapped(30, "@sum(k,1,3) (", "k", ")"));
     for line in [
         // とても大きい境目のそばの点探し（番号が i64 に入らず、同じ所を回り続けた）
@@ -66,6 +68,7 @@ fn rows_that_never_finished_stop_by_the_amount_of_work() {
         "G_1(t)=t ; G_(k)(s)=G_(k-1)(s)+k ; y=G_4(x)",
         // 段ごとに 3 倍になる Σ
         &long_sum,
+        &nots,
     ] {
         let line = line.to_string();
         let (got, used) = fresh({
@@ -176,6 +179,8 @@ fn the_repaired_steps_still_tell_right_from_wrong() {
         (nots(20), nots(21)),
         (chain("1<2"), chain("2<1")),
         (all(40), all(39)),
+        // 0・1 の値に重ねた否定
+        (format!("@forall(p∈⦃0,1⦄) {}=p", wrapped(12, "¬(", "p", ")")), format!("@forall(p∈⦃0,1⦄) {}=p", wrapped(13, "¬(", "p", ")"))),
         // 何度も聞かれる有限集合
         ("abs( ⦃v∣(v∈⦃0,1⦄^(8))∧(@sum(j,1,8) v_(j)=3)⦄ )=56".into(), "abs( ⦃v∣(v∈⦃0,1⦄^(8))∧(@sum(j,1,8) v_(j)=3)⦄ )=57".into()),
         ("abs( ⦃x∣(x∈⦃1,2,3,4,5,6⦄)∧(2∣x)⦄ )=3".into(), "abs( ⦃x∣(x∈⦃1,2,3,4,5,6⦄)∧(2∣x)⦄ )=4".into()),

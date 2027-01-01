@@ -1575,6 +1575,8 @@ struct Compiler<'a> {
     roots: Vec<(Expr, usize)>,
     /// 決めていない名前で止まったなら、その名前（[`note_unknown`]。BF23）
     unknown: Option<String>,
+    /// 値としての論理の演算 [`crate::value_logic::lowered`] に渡す、もう計算した引数（名前 `#bit0`・`#bit1`… の命令の番号）
+    bits: Vec<usize>,
 }
 
 impl Program {
@@ -1586,7 +1588,7 @@ impl Program {
     /// パラメータ付きでコンパイルする。`params` にある文字は、その値の定数として扱う。
     pub fn compile_with(expr: &Expr, vars: &[&str], params: &Params) -> Result<Program, String> {
         let b = Builder { strict: real_expression(expr, params), ..Builder::default() };
-        let mut c = Compiler { b, vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new(), unknown: None };
+        let mut c = Compiler { b, vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new(), unknown: None, bits: Vec::new() };
         let root = match c.emit(expr) {
             Ok(root) => root,
             Err(err) => {
@@ -2425,6 +2427,9 @@ impl Compiler<'_> {
                 Constant::I => C::new(0.0, 1.0),
             })),
             Expr::Var(name) => {
+                if let Some(&id) = name.strip_prefix("#bit").and_then(|k| self.bits.get(k.parse::<usize>().ok()?)) {
+                    return Ok(id);
+                }
                 if let Some(k) = self.vars.iter().position(|v| v == name) {
                     self.b.push(Op::Var(k))
                 } else if let Some(&c) = self.params.get(name) {
@@ -2477,7 +2482,19 @@ impl Compiler<'_> {
                 self.b.push(Op::Bin(BinOp::Div, zero, sg))
             }
             // 値としての ∧・∨・⊕・¬（文書 32 の BA1）は、今ある命令だけに直す（区間の計算・GPU もそのまま使う）
-            Expr::Call(f, args) if crate::value_logic::is_op(*f) => return self.emit(&crate::value_logic::lowered(*f, args)),
+            Expr::Call(f, args) if crate::value_logic::is_op(*f) => {
+                // 直した式は引数を何度も書くので、深く重ねた演算は、引数を先に 1 回だけ計算する（書いたまま直すと、1 段ごとに何倍にもなる）
+                if !crate::value_logic::nested(args, 4) {
+                    return self.emit(&crate::value_logic::lowered(*f, args));
+                }
+                let mut names = Vec::with_capacity(args.len());
+                for a in args {
+                    let id = self.emit(a)?;
+                    names.push(Expr::Var(format!("#bit{}", self.bits.len())));
+                    self.bits.push(id);
+                }
+                return self.emit(&crate::value_logic::lowered(*f, &names));
+            }
             Expr::Call(f, args) => {
                 let mut ids = Vec::with_capacity(args.len());
                 for a in args {

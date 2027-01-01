@@ -14799,7 +14799,11 @@ impl<'a> Expander<'a> {
         let mut nodes = 0;
         // 先に中身を記号のまま 1 回展開して、数を入れる（中の微分・差分は、その変数の式になってから数が入る）。
         // 展開できなければ（範囲が束縛する変数で決まる入れ子の Σ など）、項ごとに数を入れてから展開する
-        let symbolic = if whole { None } else { self.scalar(body).ok() };
+        let symbolic = match if whole { None } else { Some(self.scalar(body)) } {
+            // 番号の入らない中身は、番号を入れても同じ誤り（項ごとにやり直すと、入れ子の Σ で何倍にもなる）
+            Some(Err(e)) if !body.uses_var(var) => return Err(e),
+            s => s.and_then(Result::ok),
+        };
         let powers = symbolic.as_ref().is_some_and(|s| crate::modular::has_power(s, var));
         // 展開すると木が大きくなりすぎる和（$\sum_{i=1}^{1000}\sum_{j=1}^{1000}$）は、項の多い和と同じに、展開せずに番号を回す
         if symbolic.as_ref().is_some_and(|s| !matches!(s, Expr::Tuple(_) | Expr::Matrix { .. }) && s.node_count().saturating_mul((b.saturating_sub(a).saturating_add(1)) as usize) > MAX_NODES) {

@@ -70,6 +70,14 @@ pub(crate) fn value(f: Func, args: &[f64]) -> f64 {
     bits.and_then(|b| apply(f, &b)).map_or(f64::NAN, |v| if v { 1.0 } else { 0.0 })
 }
 
+/// 引数の中に、演算が `deep` 段より深く重なっているか
+pub(crate) fn nested(args: &[Expr], deep: usize) -> bool {
+    args.iter().any(|a| match a {
+        Expr::Call(f, inner) if is_op(*f) => deep == 0 || nested(inner, deep - 1),
+        _ => false,
+    })
+}
+
 /// 今ある命令だけで書いた式: 0・1 での式に、引数ごとの「0・1 なら 0、ほかなら値なし」を足したもの
 /// （0/(1 − sign|a(a − 1)|)。デルタ関数の 0/sign u と同じ仕掛けで、CPU・GPU・区間の計算のどれでも通る）
 pub(crate) fn lowered(f: Func, args: &[Expr]) -> Expr {

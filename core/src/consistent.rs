@@ -198,6 +198,9 @@ fn part(text: &str, src: &str, params: &Params, space: &Space, depth: usize) -> 
     })
 }
 
+/// 部分を読む仕事の量（[`crate::effort`]）
+const PARTS_WORK: u64 = 30_000_000;
+
 /// 読み終わった行の真偽が、部分の答えと合わなければ決め直す。つないだままでは読めない行も、部分から決まれば答える
 pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     if INSIDE.with(Cell::get) {
@@ -228,7 +231,17 @@ pub(crate) fn settled(read: Result<Plot, String>, source: &str, params: &Params,
     // 使った定義・スライダーの記録は、部分を読む間に消える
     let (found, ..) = crate::expand::recorded(|| {
         WHOLE.with(|w| *w.borrow_mut() = Some(given.row.trim().to_string()));
-        let found = shape.and_then(|p| derived(&p, &mut |t| part(t, &src, params, space, 0)));
+        // 同じ部分は 1 回だけ読む。部分が多くて力を使い切るなら、つないだ行の答えのまま
+        let mut read: Vec<(String, Option<bool>)> = Vec::new();
+        let mut once = |t: &str| {
+            if let Some((_, v)) = read.iter().find(|x| x.0 == t) {
+                return *v;
+            }
+            let v = part(t, &src, params, space, 0);
+            read.push((t.to_string(), v));
+            v
+        };
+        let found = crate::effort::portion(&[&"部分", &given.row, &given.src, params], PARTS_WORK, || shape.and_then(|p| derived(&p, &mut once)));
         WHOLE.with(|w| w.borrow_mut().take());
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
