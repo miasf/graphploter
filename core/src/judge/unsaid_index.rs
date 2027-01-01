@@ -139,6 +139,11 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     if source.contains(['⇒', '⇔', '∨', '¬', '⦃', '∣', ';', '⟦', '\'', 'ʹ', '≡', '∼', '≈', '∪', '∩', '⊂', '⊆']) && !source.contains("∩[1,∞)") || source.contains("mod(") || source.contains("gcd") || source.contains("O(") || source.contains("o(") || source.contains("lcm") || source.contains("@forall") || source.contains("@exists") || source.contains("@toward") {
         return None;
     }
+    // 漸化式の行そのもの $x_{n+1}=rx_n(1-x_n)$ は定義で、主張ではない（遠い項が計算できないときの誤りを、真に替えない）
+    let head = source.split_once('=').map(|(h, _)| h.trim()).and_then(|h| h.split_once("_("));
+    if head.is_some_and(|(name, index)| !index[..index.len().saturating_sub(1)].contains([')', '(']) && index.ends_with(')') && crate::expand::seq_def(name.trim()).is_some_and(|d| d.single_step().is_some())) {
+        return None;
+    }
     if let Some(full) = steady(source, params) {
         return Some(vec![full]);
     }
@@ -198,12 +203,12 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         let each: Vec<String> = claims.iter().map(|c| { let own = free(c, params).unwrap_or_default(); if own.is_empty() { format!("({c})") } else { format!("({}({c}))", heads(&own)) } }).collect();
         if let [one] = each.as_slice() { one[1..one.len() - 1].to_string() } else { each.join("∧") }
     } else {
-        // 1 文字ずつの範囲は、区間に
-        let ranged: Option<Vec<(String, String)>> = if limits.len() == 1 && all.iter().all(|n| counts(n) || crate::generic::uses(limits[0], n)) { interval(limits[0]).map(|r| vec![r]) } else { None };
+        // 1 文字ずつの範囲は、区間に（⇒ の文より、ずっと速く決まる）
+        let ranged = if limits.len() == 1 { interval(limits[0]) } else { None };
         match ranged {
-            Some(r) if !counts(&r[0].0) => {
-                let rest: Vec<String> = all.iter().filter(|n| **n != r[0].0).cloned().collect();
-                format!("{}@forall({}∈{}) ({})", heads(&rest), written(&r[0].0), r[0].1, claims[0])
+            Some((v, range)) if !counts(&v) => {
+                let rest: Vec<String> = all.iter().filter(|n| **n != v).cloned().collect();
+                format!("{}@forall({}∈{range}) ({})", heads(&rest), written(&v), claims[0])
             }
             _ => format!("{}(({})⇒{})", heads(&all), limits.join("∧"), claims[0]),
         }

@@ -749,3 +749,4 @@ T	0<s<t ; ((s+t)/(2))< sqrt(((s^(2)+t^(2))/(2)))	0<s<t ;; \frac{s+t}2<\sqrt{\fra
 F	0<s<t ; ((s+t)/(2))> sqrt(((s^(2)+t^(2))/(2)))	0<s<t ;; \frac{s+t}2>\sqrt{\frac{s^2+t^2}2}
 T	0<a<b ; a<((2ab)/(a+b))<b	0<a<b ;; a<\frac{2ab}{a+b}<b
 T	0<a<b ; ((a)/(b))<((a+1)/(b+1))	0<a<b ;; \frac ab<\frac{a+1}{b+1}
+T	@sum(k,n+1,2n) ((1)/(k))>=((1)/(2))	\sum_{k=n+1}^{2n}\frac1k\ge\frac12

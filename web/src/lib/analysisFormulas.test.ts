@@ -1,10 +1,11 @@
 // 極限・級数・微積分の公式の表（core/tests/data/analysis_formulas.tsv）: 3 列目の LaTeX を打つと、2 列目の計算エンジンの文が届くか。
 // 前の行のうち、定義でない条件の行（a_n→α・a>0・x=a(t−sin t)）は、views/premiseRows.ts が渡すものだけが 2 列目にある
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
 import { readFileSync } from 'node:fs'
 import { premiseRowsFor } from './views/premiseRows.ts'
 import { rowText, withLineMark } from './views/lineMark.ts'
 
-const table = readFileSync(new URL('../../../core/tests/data/analysis_formulas.tsv', import.meta.url), 'utf8')
+const table: string = readFileSync(new URL('../../../core/tests/data/analysis_formulas.tsv', import.meta.url), 'utf8')
 const tight = (s: string) => s.replace(/\s+/g, ' ').trim()
 let bad = 0
 let count = 0
