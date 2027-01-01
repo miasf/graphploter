@@ -6458,6 +6458,8 @@
       } else derivedBasis.set(name, pickParams(req.params, res.usedParams))
       if (!behind) derivedLate.delete(name)
       item.param = res.param
+      // 主張だった行 L₂₁ = 2 が値になったとき、前の真偽を残さない
+      item.kind = undefined
       // 数列の項の行 a_5 = 31 が、ほかの行の式で決まる値と合うか（計算エンジンの注）
       item.paramNote = /（(式で決まる .*)）$/s.exec(res.kind ?? '')?.[1]
       if (!given && initialLatex !== inputLatex && item.latex === inputLatex) item.latex = initialLatex

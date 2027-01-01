@@ -333,7 +333,8 @@ async function one(page, g, seed) {
     await act(page, 'show', shown.k)
     await back('非表示にして戻す')
   }
-  if (want('2D')) {
+  // ボタンは 2D と 3D の行き来。4D 以上の見方は 3D に、深い拡大は 2D を出ると終わる（決めてある動き）
+  if (want('2D') && !first.state.ndView && !first.state.deep) {
     await act(page, 'flat')
     await look(page)
     await act(page, 'flat')
@@ -402,7 +403,7 @@ async function one(page, g, seed) {
     await page.evaluate((s) => window.__check.open(s), oldest(first.state))
     const old = await look(page)
     const kept = (r) => [r.latex, r.param]
-    note('前の版の形で開く', gap(first.rows.filter((r) => r.latex).map(kept), old.rows.filter((r) => r.latex).map(kept)).map((d) => ['図', `行 ${d}`]))
+    note('前の版の形で開く', gap(maths.map(kept), old.rows.filter((r) => r.latex).map((r, k) => (maths[k]?.param ? kept(r) : [r.latex, undefined]))).map((d) => ['図', `行 ${d}`]))
   }
   return found
 }

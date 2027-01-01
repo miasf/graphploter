@@ -368,6 +368,10 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
             let p = parts.entry(turning).or_insert_with(|| Poly::num(Rat::ZERO));
             *p = p.add(&one);
         }
+        // $\cos x+\cos y=c$ の cos x の係数は 1: どの x でもは成り立たない、図の式（恒等式と読むと 1=0 で、何でも真になる）
+        if parts.values().any(|p| !p.is_zero() && p.letters().iter().all(|n| n.starts_with("#r"))) {
+            return None;
+        }
         Some(parts.into_values().map(Frac::of).collect())
     };
     let mut given: Vec<Frac> = rest.iter().map(each).collect::<Option<Vec<_>>>()?.into_iter().flatten().filter(|f| !f.0.is_zero()).collect();
