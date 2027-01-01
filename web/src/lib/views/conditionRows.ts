@@ -96,7 +96,8 @@ const VALUE = /^(?:[A-Za-z]|\{\w+\}|[a-z]{2,7})(?:_\d+)?=-?[\d.]+$/
 /** ほかの行の条件になりうる行か（決めていない文字・関数のある等式・不等式） */
 export const mayCondition = (source: string) => {
   const p = parts(source)
-  return p !== null && !VALUE.test(tight(source)) && p.functions.size + p.letters.size + p.terms.size > 0
+  // 群の名前 G=S_3 は、番号の付いた数ではない
+  return p !== null && !VALUE.test(tight(source)) && !/^[A-Z]=[A-Z]_\(?\d+\)?$/.test(tight(source)) && p.functions.size + p.letters.size + p.terms.size > 0
 }
 
 const power = /\^\([^()]*(?:[a-wA-DF-Z]|\/|\{)|\^\(\(|log|(?<![a-z])ln/
