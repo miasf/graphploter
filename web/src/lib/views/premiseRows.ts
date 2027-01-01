@@ -21,6 +21,7 @@ import { isMotionRow, motionRowsFor } from './motionRows.ts'
 import { conditionRowsFor as schoolRowsFor, mayCondition } from './conditionRows.ts'
 import { isAnalysisPremise, analysisPremisesFor } from './analysisPremises.ts'
 import { isTensorPremise, tensorPremisesFor } from './tensorPremises.ts'
+import { laterRelation } from './laterRelation.ts'
 import { isLinkedRow, linkedRowsFor } from './linkedRows.ts'
 import { isSymbolRow, symbolRowsFor } from './symbolRows.ts'
 import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
@@ -121,7 +122,7 @@ export const isPremiseRow = (source: string | null) =>
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   if (own === null || own.includes('\n')) return []
-  return [...new Set([...formulaRowsFor(rows, at, values), ...FIELDS.flatMap((f) => f.rowsFor(rows, at, values))])].sort((a, b) => a - b)
+  return [...new Set([...formulaRowsFor(rows, at, values), ...FIELDS.flatMap((f) => f.rowsFor(rows, at, values))])].filter((k) => !laterRelation(rows, k, at)).sort((a, b) => a - b)
 }
 
 /** 確率・名前の式・等式・大小の前提 */

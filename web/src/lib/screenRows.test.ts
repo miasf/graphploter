@@ -29,6 +29,14 @@ const want = readFileSync(at('screen_rows.txt'), 'utf8').split(/\r?\n/).filter((
 check('行の数', want.length, rows.length)
 texts.forEach((t, k) => check(`${k + 1} 番`, t, want[k]))
 
+const R = String.raw
+// 下の行の主張は、上の行の条件にしない
+const given = (latexes: string[], k: number) => sentRows(latexes).rows[k].given.map((g) => g.replace(/\s/g, '')).join()
+check('像が交わらない', given([R`A\cap B=\emptyset`, R`f(A)\cap f(B)=\emptyset`], 0), '')
+check('元に宣言した文字の a=b', given([R`a,b\in G`, R`a^2=b^2`, R`a=b`], 1), 'a,b∈G')
+check('m を決める行は、下にあっても渡す', given([R`(a-m)^2+(b-m)^2=\frac{(a-b)^2}2`, R`m=\frac{a+b}2`], 0), 'm=((a+b)/(2))')
+check('値の表の像 f(X)=Y', given([R`X=\{a,b\}`, R`Y=\{1,2\}`, 'f(a)=1', 'f(b)=2', R`f\colon X\to Y`, 'f(X)=Y'], 4).includes('f(X)=Y'), false)
+
 const parts = (t: string) => t.split('\t')[1].split(' ; ')
 rows.forEach((r, k) => {
   if (r.length < 2) return
@@ -43,7 +51,6 @@ rows.forEach((r, k) => {
 })
 
 // つながらない行・並べて描いた図形は渡さない
-const R = String.raw
 for (const r of [[R`x+y=3`, R`x^2+y^2=5`], [R`p>1`, R`q^2+1\ge2q`], [R`y=x^2`, R`y=2x+1`], [R`|z|=1`, R`x^2+y^2=4`]]) check(r.join(' ;; '), sentRows(r).rows[1].given, [])
 
 if (failures > 0) throw new Error(`${failures} 個のテストが失敗`)

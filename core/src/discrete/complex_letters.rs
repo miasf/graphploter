@@ -225,7 +225,7 @@ pub(super) fn by_matrices(source: &str, sides: &[Expr], free: &[String], params:
 
 /// 行列どうしの等式の、値を決めていない文字 `letters` に大文字があり、ℝ の元とも M_n(ℝ) の元とも書いていなければ、[`as_either`]
 pub(crate) fn beside_matrices(letters: &[String]) -> Option<String> {
-    let capital: Vec<String> = letters.iter().filter(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_uppercase())).cloned().collect();
+    let capital: Vec<String> = letters.iter().filter(|n| n.len() == 1 && !matches!(n.as_str(), "I" | "O" | "E") && n.starts_with(|c: char| c.is_ascii_uppercase())).cloned().collect();
     let lines = crate::high_rows::others("");
     (!capital.is_empty() && !capital.iter().any(|n| lines.iter().any(|l| crate::declare::mentions(l, n)))).then(|| as_either(&capital))
 }

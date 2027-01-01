@@ -210,7 +210,7 @@ export function valueKey(name: string, source: string): string | null {
  * 値を 1 つずつ決めた f(a)=1・f(b)=2 の下の像の文 f(X)=Y は、f の 2 つ目の定義と同じに扱う（f を決め直す行ではない）
  */
 export function repeatKey(name: string, source: string, seen: { has(key: string): boolean; keys(): Iterable<string> }): string {
-  const image = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*[A-Z]\s*\)\s*=/.test(source) ? [...seen.keys()].find((k) => k.startsWith(`${name}(`)) : undefined
+  const image = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*[A-Z]\s*\)\s*=/.test(source) ? [...seen.keys()].find((k) => k.startsWith(`${name}(`) || k.startsWith(`${name} `)) : undefined
   return image ?? (seen.has(name) ? null : valueKey(name, source)) ?? definitionKey(name, source)
 }
 

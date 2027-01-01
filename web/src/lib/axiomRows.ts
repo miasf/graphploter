@@ -132,6 +132,8 @@ export function axiomNames(sources: readonly (string | null)[], taken: ReadonlyS
       return { name }
     }
     if (!s.includes('=') || !s.includes('(')) return null
+    // 像が交わらない f(A)∩f(B)=∅ は、f の性質でなく、集合 A・B の文
+    if (/^[A-Za-z]\([A-Z]\)∩[A-Za-z]\([A-Z]\)=∅$/.test(s.replace(/\s+/g, ''))) return null
     // 値を並べた行 f(1)=0,f(2)=1（写像の表。宣言があるときだけ使う）
     const table = valueList(s)
     const parts = sides(withoutForall(s))
