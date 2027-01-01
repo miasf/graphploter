@@ -14,6 +14,7 @@
   import { playInterval, shortNumber } from './sceneGeometry'
   import { nearestFrame } from './graphShapes'
   import { holdHeight } from '../holdHeight'
+  import { steadyHeight } from '../steadyHeight'
   import { GRAPH_LOG, PANEL_HIDDEN, SOUND_SHOWN } from './settings'
   import ViewGraph from './ViewGraph.svelte'
 
@@ -100,7 +101,10 @@
 
 {#snippet frames(scene: SceneData)}
   {#if longest}
-    <p class="frame-text" use:holdHeight={scene.feature === 'complex_map' ? item.latex : ''}><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
+    <!-- コマの文は、スライダーの値で数の桁と折り返しが変わる。下の ▶ とつまみが動かないように、文だけで高さを保つ -->
+    <div use:steadyHeight={item.latex}>
+      <p class="frame-text" use:holdHeight={scene.feature === 'complex_map' ? item.latex : ''}><span class="ghost" aria-hidden="true">{longest}</span><span>{scene.frames!.texts[k]}</span></p>
+    </div>
   {/if}
   {#if count > 1}
     <div class="frames">
