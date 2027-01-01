@@ -78,6 +78,7 @@ const TABLES = {
   'qa_random.tsv': grouped(WIDE),
   'qa_random_seeds.tsv': grouped(WIDE),
   'sample_facts.tsv': plain(SETS),
+  'step_conflicts.tsv': plain(SHEET),
   'sample_facts_sets.tsv': plain(SETS),
   'sample_facts_ways.tsv': plain(SETS),
   'set_pairs_rest.tsv': (c) => [{ want: /^[真偽]$/.test(c[2]) ? c[2] : `文${c[2]}`, rows: semi(c[3]), given: named, how: c[1] === '新' ? SETS : 'view=5' }],
