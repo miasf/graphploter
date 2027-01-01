@@ -32,6 +32,7 @@ fn e_to(k: Expr) -> Expr {
 /// 積を、底と指数の並びに（$e^{\cdot}$ は底 $e$ にまとめる）
 fn split(e: &Expr, k: &Expr, out: &mut Vec<Factor>) {
     match e {
+        Expr::Num(v) if *v == 1.0 => {}
         Expr::Neg(a) => {
             out.push((num(-1.0), k.clone()));
             split(a, k, out);
@@ -189,8 +190,8 @@ pub(super) fn integral(r: &Rules, x: &str, lo: &Expr, hi: &Expr, body: &Expr) ->
                     for s in [1.0, -1.0] {
                         // u = s(nθ − z·波)
                         let of = |v: &Expr| mul(&num(s), &crate::bound::put(u, x, v));
-                        let n = if wave == &sin { div(&of(&pi()), &pi()) } else { num(0.0) };
-                        let z = sub(&mul(&n, &place), &of(&place));
+                        let n = if wave == &sin { r.tidy(&div(&of(&pi()), &pi())) } else { num(0.0) };
+                        let z = r.tidy(&sub(&mul(&n, &place), &of(&place)));
                         let want = sub(&mul(&n, &var), &mul(&z, wave));
                         if !z.uses_var(x) && r.same(&mul(&num(s), u), &want) && (r.whole(&n)) {
                             return Some(p.scaled(mul(&pi(), &call(Func::BesselJ, vec![n, z]))));
@@ -311,6 +312,20 @@ pub(super) fn series(r: &Rules, k: &str, lo: &Expr, body: &Expr) -> Option<Expr>
         let orders: Vec<Expr> = letters.iter().filter(|n| matches!(n.as_str(), "n" | "m" | "nu" | "alpha")).map(|n| Expr::Var(n.clone())).chain((0..4).map(|v| num(f64::from(v)))).collect();
         let at = |e: &Expr| crate::bound::put(body, k, e);
         let first = at(&num(0.0));
+        // 隣の項との比（同じ底の指数を引く）
+        let ratio = {
+            let mut all = Vec::new();
+            split(&at(&add(&var, &num(1.0))), &num(1.0), &mut all);
+            split(body, &num(-1.0), &mut all);
+            let mut merged: Vec<Factor> = Vec::new();
+            for (b, k) in all {
+                match merged.iter_mut().find(|m| m.0 == b) {
+                    Some(m) => m.1 = add(&m.1, &k),
+                    None => merged.push((b, k)),
+                }
+            }
+            merged.iter().fold(num(1.0), |s, (b, k)| mul(&s, &pow(b, &r.tidy(k))))
+        };
         let one = add(&var, &num(1.0));
         for x in letters.iter().filter(|n| matches!(n.as_str(), "x" | "z" | "t" | "r" | "s" | "u" | "a")) {
             let x = Expr::Var(x.clone());
@@ -318,7 +333,7 @@ pub(super) fn series(r: &Rules, k: &str, lo: &Expr, body: &Expr) -> Option<Expr>
             for (sign, f) in [(-1.0, Func::BesselJ), (1.0, Func::BesselI)] {
                 for nu in &orders {
                     // c_{k+1}(k+1)(k+ν+1) = ∓z c_k
-                    let gap = sub(&mul(&at(&one), &mul(&one, &add(&one, nu))), &mul(&mul(&num(sign), &z), body));
+                    let gap = sub(&mul(&ratio, &mul(&one, &add(&one, nu))), &mul(&num(sign), &z));
                     if !r.reduced(&gap) {
                         continue;
                     }

@@ -229,6 +229,10 @@ impl Table {
         // 引数の形 S(n,k) は、番号に使う字のときだけ（T(f,x)=T(f∘f,x)+f(x) は関数を渡す定義）
         let index = |v: &String| matches!(v.as_str(), "i" | "j" | "k" | "l" | "m" | "n" | "p" | "q" | "r" | "s" | "a" | "b" | "c" | "K" | "M" | "N");
         let Some(main) = own.iter().find(|p| letters(p).is_some_and(|v| p.sub || v.iter().all(index)) && uses(p)) else { return Ok(None) };
+        // B(p,q)=∫… で決めた関数の B(p+1,q)=… は、公式の行
+        if own.iter().any(|p| !p.sub && letters(p).is_some() && p.slots.iter().all(|s| matches!(s, Slot::Letter(_, 0))) && p.right.contains("@int(")) {
+            return Ok(None);
+        }
         let vars = letters(main).expect("文字 2 つ");
         let shift = [0, 1].map(|k| if let Slot::Letter(_, s) = main.slots[k] { s } else { 0 });
         // 左辺のずれを、右辺と条件へ

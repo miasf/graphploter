@@ -452,13 +452,6 @@ pub(crate) fn general_laws(line: &str, sheet: &Sheet) -> Option<String> {
     [any_function::read as fn(&str, &Sheet, &mut Vec<String>) -> Read, any_field::read].into_iter().find_map(|step| step(line, sheet, &mut Vec::new()).ok().flatten())
 }
 
-/// 一時の跡（KC8 を入れたときだけ）
-pub(crate) fn trace(f: impl FnOnce() -> String) {
-    if std::env::var("KC8").is_ok() {
-        eprintln!("{}", f());
-    }
-}
-
 pub(crate) fn answered(source: &str) -> Option<Answer> {
     let k: usize = source.trim().strip_prefix(DERIVED)?.strip_suffix(')')?.parse().ok()?;
     ANSWERS.with(|v| v.borrow().get(k).cloned())

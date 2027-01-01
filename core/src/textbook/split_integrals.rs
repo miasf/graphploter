@@ -247,6 +247,9 @@ impl Cut<'_> {
 
     /// 単調な $u(x)=cx^m+d$ の逆
     fn inverse(&self, u: &Expr, x: &str, lo: f64) -> Option<Box<dyn Fn(&Expr) -> Expr>> {
+        if matches!(u, Expr::Call(Func::Sqrt, v) if matches!(&v[0], Expr::Var(n) if n == x)) && lo >= 0.0 {
+            return Some(Box::new(|v| pow(v, &num(2.0))));
+        }
         let c = crate::expand::polynomial_coefficients(u, x)?;
         let m = c.len() - 1;
         if m == 0 || m > 4 || c[1..m].iter().any(|e| self.number(e) != Some(0.0)) || m % 2 == 0 && lo < 0.0 {
@@ -523,7 +526,6 @@ fn level(s: &str, line: &str, sheet: &Sheet) -> Option<String> {
         }
         _ => return None,
     };
-    crate::derivatives::trace(|| format!("level {cond}"));
     let (l, sign, r) = super::inner_products::relation(&cond)?;
     if sign == '=' {
         return None;
@@ -573,7 +575,6 @@ fn level(s: &str, line: &str, sheet: &Sheet) -> Option<String> {
     }
     let d = c.tidy(&sub(&pow(q, &num(2.0)), &mul(&num(4.0), &mul(p, r))));
     let d = text(&d)?;
-    crate::derivatives::trace(|| format!("level d {d}"));
     let d = if holds(&format!("0<=({d})")) { d } else { format!("max({d},0)") };
     Some(format!("sqrt({d})/({})", text(p)?))
 }

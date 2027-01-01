@@ -156,6 +156,8 @@ mod lengths;
 mod listed;
 mod inclusions;
 pub(crate) mod inner_products;
+mod interval_integrals;
+mod least_value;
 pub(crate) mod split_integrals;
 pub(crate) mod special_rules;
 mod special_forms;

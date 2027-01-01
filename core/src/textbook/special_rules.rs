@@ -236,7 +236,7 @@ impl Rules<'_> {
             }
             let w = p.add(&Poly::num(c.clone())).scale(&(Rat::ONE / Rat::from(m)));
             let half = |v: i64| div(&num(v as f64), &num(2.0));
-            let front = mul(&pow(&mul(&num(2.0), &pi), &half(1 - m)), &self.power(&num(m as f64), &sub(u, &half(1))));
+            let front = mul(&self.power(&mul(&num(2.0), &pi), &half(1 - m)), &self.power(&num(m as f64), &sub(u, &half(1))));
             return (0..m).fold(front, |s, k| mul(&s, &self.gamma(&Self::written(&w.add(&Poly::num(Rat::from(k) / Rat::from(m)))))));
         }
         // 数の項を (0, 1] に
@@ -254,6 +254,20 @@ impl Rules<'_> {
 
     /// 累乗: $4^n=2^{2n}$、整数の番号の $(-1)^{n+c}$ は符号の文字に
     fn power(&self, b: &Expr, k: &Expr) -> Expr {
+        let positive = |e: &Expr| matches!(e, Expr::Num(v) if *v > 0.0) || matches!(e, Expr::Const(Constant::Pi));
+        // (2π)^s = 2^s π^s
+        if let Expr::Bin(BinOp::Mul, a, c) = b {
+            if positive(a) && positive(c) {
+                return mul(&self.power(a, k), &self.power(c, k));
+            }
+        }
+        // 2^{2s−1} = 2^{2s} 2^{−1}（数の底は、文字の部分と数の部分に分けて、同じ形に）
+        if positive(b) {
+            if let Some((p, c)) = self.argument(k).filter(|(p, c)| !p.is_zero() && *c != Rat::ZERO) {
+                let c = div(&num(c.numerator().to_f64().value()), &num(c.denominator().to_f64().value()));
+                return mul(&self.power(b, &Self::written(&p)), &pow(b, &c));
+            }
+        }
         let base = match b {
             Expr::Num(v) => *v,
             Expr::Neg(v) if matches!(&**v, Expr::Num(_)) => if let Expr::Num(v) = &**v { -v } else { 0.0 },
@@ -306,6 +320,20 @@ impl Rules<'_> {
         })
     }
 
+    /// $\sin\pi s=2\sin\frac{\pi s}2\cos\frac{\pi s}2$（関数等式は半分の角で、相反公式はもとの角で書く）
+    fn halved(&self, e: &Expr) -> Expr {
+        const PI: &str = "hat_pi";
+        e.rewrite(&|x| {
+            let Expr::Call(f @ (Func::Sin | Func::Cos), v) = x else { return None };
+            let angle = v.first()?.rewrite(&|c| matches!(c, Expr::Const(Constant::Pi)).then(|| Expr::Var(PI.into())));
+            let (p, c) = self.argument(&angle)?;
+            let whole = c == Rat::ZERO && !p.is_zero() && p.0.iter().all(|(m, c)| m.get(PI) == Some(&1) && m.len() == 2 && crate::exact::num::as_int(c).is_some());
+            let half = Self::written(&whole.then_some(p)?.scale(&(Rat::ONE / Rat::from(2)))).substitute(&|n| (n == PI).then_some(Expr::Const(Constant::Pi)));
+            let (s, c) = (call(Func::Sin, vec![half.clone()]), call(Func::Cos, vec![half]));
+            Some(if *f == Func::Sin { mul(&num(2.0), &mul(&s, &c)) } else { sub(&mul(&num(2.0), &pow(&c, &num(2.0))), &num(1.0)) })
+        })
+    }
+
     /// 決まった形にして 0 か
     pub(super) fn reduced(&self, e: &Expr) -> bool {
         self.normal(e).is_some_and(|e| self.holds(&e))
@@ -341,7 +369,7 @@ impl Rules<'_> {
             // ζ(u) = 2(2π)^{u−1} sin(πu/2) Γ(1−u) ζ(1−u)
             let pi = Expr::Const(Constant::Pi);
             let other = Self::written(&Poly::num(Rat::ONE).sub(&p).sub(&Poly::num(c)));
-            let front = mul(&num(2.0), &pow(&mul(&num(2.0), &pi), &neg(&other)));
+            let front = mul(&num(2.0), &self.power(&mul(&num(2.0), &pi), &neg(&other)));
             let wave = call(Func::Sin, vec![div(&mul(&pi, u), &num(2.0))]);
             return mul(&mul(&front, &wave), &mul(&self.gamma(&other), &self.zeta(&other)));
         }
@@ -451,6 +479,11 @@ impl Rules<'_> {
                 }
                 let (f, _) = crate::parser::special_sub(c.name, c.sub.is_some(), c.sup.is_some(), c.args.len())?;
                 self.normal(&Expr::Call(f, c.sub.into_iter().chain(c.sup).chain(c.args).cloned().collect()))?
+            }
+            // $I_{n-2}$: 番号の付いた積分 $I_n=\int_0^{\pi/2}\sin^nx\,dx$ の行
+            Expr::Index { name, index } => {
+                let body = self.sequence(name, index)?;
+                self.normal(&body)?
             }
             Expr::Apply { name, primes: 0, args } => {
                 let body = self.defined(name, args)?;
@@ -617,6 +650,23 @@ impl Rules<'_> {
         })
     }
 
+    /// 番号の付いた積分の行 $I_n=\int\dots$ の、番号に式を入れた右辺
+    fn sequence(&self, name: &str, index: &Expr) -> Option<Expr> {
+        for l in &self.sheet.lines {
+            let Some((h, r)) = l.split_once('=') else { continue };
+            let Some((n, i)) = h.trim().split_once("_(") else { continue };
+            let i = i.trim().trim_end_matches(')').trim();
+            if n.trim() != name || !index_letter(i) || !r.contains("@int(") {
+                continue;
+            }
+            let body = parse_with(r, &names(self.sheet)).ok()?;
+            self.used.borrow_mut().push(name.to_string());
+            self.special.set(true);
+            return Some(crate::bound::put(&body, i, index));
+        }
+        None
+    }
+
     /// 決めた関数 $B(p,q)=\dots$ の右辺に引数を入れた式。$K(k)$・$E(k)$ は、決めていなければ完全楕円積分
     fn defined(&self, name: &str, args: &[Expr]) -> Option<Expr> {
         for l in &self.sheet.lines {
@@ -635,7 +685,14 @@ impl Rules<'_> {
                 return None;
             }
             self.used.borrow_mut().push(name.to_string());
-            self.special.set(true);
+            let deep = std::cell::Cell::new(false);
+            body.rewrite(&|x| {
+                deep.set(deep.get() || matches!(x, Expr::Binder { op, .. } if matches!(op.as_str(), "int" | "sum")));
+                None
+            });
+            if deep.get() {
+                self.special.set(true);
+            }
             // 同時に入れ替える
             let held: Vec<String> = (0..params.len()).map(|k| format!("hat_p{k}")).collect();
             let body = params.iter().zip(&held).fold(body, |b, (p, h)| crate::bound::put(&b, p, &Expr::Var(h.clone())));
@@ -713,19 +770,38 @@ fn jacobi(t: &str) -> Option<String> {
 
 const SPECIAL: [&str; 26] = ["gamma", "beta", "zeta", "psi", "erf", "{eta}", "jacobi", "sn", "cn", "dn", "J_", "P_", "H_", "L_", "T_", "U_", "K(", "K (", "E(", "E (", "Si", "airy", "Li", "digamma", "polylog", "B("];
 
+/// 定義の行に見えて自分の名前に直された $\Gamma(s)=\int\dots$（`own_letters.rs`）の字を、組み込みの関数に戻す
+fn builtin(t: &str, sheet: &Sheet) -> Option<String> {
+    const FACES: [(&str, &str); 3] = [("{Gamma}", "gamma"), ("{zeta}", "zeta"), ("{psi}", "psi")];
+    let (face, name) = FACES.into_iter().find(|(f, _)| t.contains(f))?;
+    // 引数が図の文字なら、自分で決めた関数。ほかの行が使うときも
+    let (head, args) = crate::parser::definition_head(t).filter(|h| face.contains(h.0.as_str()))?;
+    let _ = head;
+    let letter = args.iter().all(|a| !matches!(a.as_str(), "x" | "y" | "z" | "t" | "u" | "v"));
+    (letter && !sheet.lines.iter().any(|l| l.trim() != t && l.contains(face))).then(|| t.replace(face, &format!(" {name} ")))
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
+    let back = builtin(t, sheet);
+    let t = back.as_deref().unwrap_or(t);
     if !t.contains('=') || t.contains(['∈', '⇒', '⇔', '⦃', '⟦', '<', '>', '≤', '≥', '∧', ';', '[', '≈', '∼']) && !t.contains("@prodset(p; ⊤)") || t.contains('≠') && !t.rsplit_once(',').is_some_and(|(h, c)| !h.contains('≠') && c.contains('≠')) || ["@forall", "@exists", "@lim", "{cal_", "@laplace", "@prob"].iter().any(|w| t.contains(w)) {
         return Ok(None);
     }
     let defined = || sheet.lines.iter().filter(|l| l.trim() != t && ["@int", "@sum", "gamma", "zeta"].iter().any(|w| l.contains(w))).filter_map(|l| crate::parser::definition_head(l)).any(|h| t.contains(&format!("{}(", crate::generic::body::written(&h.0))) || t.contains(&format!("{} (", crate::generic::body::written(&h.0))));
-    if !SPECIAL.iter().any(|w| t.contains(w)) && !(t.contains("@int(") || t.contains("@sum(")) && !defined() {
+    let listed = || sheet.lines.iter().filter(|l| l.trim() != line.trim() && l.contains("@int(")).filter_map(|l| l.split_once("_(")).any(|(n, _)| n.trim().len() == 1 && t.contains(&format!("{}_(", n.trim())));
+    if !SPECIAL.iter().any(|w| t.contains(w)) && !(t.contains("@int(") || t.contains("@sum(")) && !defined() && !listed() {
         return Ok(None);
     }
     // ζ(s)=… の行は、組み込みの名前の定義に見えるので、定義に入れない
-    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != t).cloned().collect();
+    let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != line.trim()).cloned().collect();
     let sheet = &Sheet::new(sheet.params, &others, &[]);
     Ok(crate::derivatives::with_definitions(sheet, || decided(t, sheet, notes)))
+}
+
+/// 値だけを決めた行 `n=3` の文字か
+fn others_value(sheet: &Sheet, n: &str) -> bool {
+    sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, r)| h.trim() == crate::generic::body::written(n).trim() && crate::generic::Scan::new(r).is_some_and(|s| s.names().iter().all(|m| m == "pi"))))
 }
 
 /// 条件 $m\ne n$ の行があるか
@@ -764,6 +840,15 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if own.as_ref().is_some_and(|n| sheet.lines.iter().filter(|l| l.trim() != t).filter_map(|l| crate::parser::definition_head(l)).all(|h| h.0 != *n) && !matches!(n.as_str(), "J" | "P" | "H" | "T" | "U" | "L" | "B" | "K" | "E" | "gamma" | "Gamma" | "zeta" | "eta" | "beta" | "psi" | "erf" | "erfc" | "Si")) {
         return None;
     }
+    // 値を決めた文字（n=3 の行）のある式は、今までの道で
+    let given = |n: &str| others_value(sheet, n);
+    if crate::generic::Scan::new(t).is_some_and(|s| s.names().iter().any(|n| given(n))) {
+        return None;
+    }
+    // B(a,b)=a+b は、自分で決めた B
+    if matches!(own.as_deref(), Some("B" | "K" | "E" | "J" | "P" | "H" | "T" | "U" | "L")) && !SPECIAL.iter().chain(&["@int(", "@sum(", "@diff(", "!"]).any(|w| right.contains(w)) && !(t.contains("_") && right.contains('x')) && !right.trim().starts_with(|c: char| c.is_ascii_digit()) && !t.starts_with("K(0)") && !t.starts_with("E(0)") {
+        return None;
+    }
     let all: Vec<String> = names(sheet).into_iter().filter(|n| !Func::all().any(|f| f.names().contains(&n.as_str()))).collect();
     // 添え字の列 P_n(x) を、ほかの行で決めてあれば読まない
     let others: Vec<String> = sheet.lines.iter().filter(|l| l.trim() != t).cloned().collect();
@@ -778,6 +863,15 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         let s = if beta { replaced(s, "B") } else { s.to_string() };
         parse_with(&s, &all.iter().filter(|n| !(beta && *n == "B")).cloned().collect::<Vec<_>>()).ok()
     };
+    // 決めていない関数の呼び出し f(t) は、積に見える。1 つでもあれば読まない
+    let calls = |s: &str| crate::generic::Scan::new(s).is_none_or(|s| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(crate::parser::Tok::Var(v)) if matches!(v.as_str(), "f" | "g" | "h" | "u" | "v" | "w" | "F" | "G" | "H" | "phi" | "varphi" | "y") && !all.contains(v)) && matches!(s.tok(k + 1), Some(crate::parser::Tok::LParen | crate::parser::Tok::Prime))));
+    if calls(t) || others.iter().filter_map(|l| crate::parser::definition_head(l).zip(l.split_once('='))).any(|((n, _), (_, r))| all.contains(&n) && t.contains(crate::generic::body::written(&n).as_str()) && calls(r)) {
+        return None;
+    }
+    // 作用素 (T_af)(x)=f(x-a) の T は、多項式 T_n ではない
+    if ["J", "P", "H", "T", "U", "L", "K", "E", "B"].iter().any(|n| t.contains(n) && sheet.lines.iter().any(|l| l.split_once('=').is_some_and(|(h, _)| h.contains(&format!("({n}"))))) {
+        return None;
+    }
     let (l, r) = (parsed(left)?, parsed(right)?);
     let rules = Rules { sheet: &borrowed, kept: RefCell::default(), special: false.into(), summed: false.into(), used: RefCell::default(), signs: RefCell::default() };
     let (mut a, mut b) = (rules.normal(&l)?, rules.normal(&r)?);
@@ -802,7 +896,6 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     free.dedup();
     let shown = free.iter().filter(|n| !bound(&l, n) && !bound(&r, n)).map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
     let gap = legendre(&rules, &sub(&a, &b));
-    crate::derivatives::trace(|| format!("special gap {gap:?}"));
     // m = n と m ≠ n
     let kronecker = |e: &Expr, v: f64| e.rewrite(&|x| match x {
         Expr::Bin(BinOp::Sub, one, s) if is(one, 1.0) && matches!(&**s, Expr::Call(Func::Abs, g) if matches!(g.as_slice(), [Expr::Call(Func::Sign, _)])) => Some(num(v)),
@@ -813,7 +906,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         let on = kronecker(&gap, 1.0).substitute(&|n| (n == "m").then(|| Expr::Var("n".into())));
         rules.holds(&kronecker(&gap, 0.0)) && rules.holds(&on)
     } else {
-        rules.holds(&gap)
+        rules.holds(&gap) || rules.holds(&rules.halved(&gap))
     };
     for n in rules.used.borrow().iter() {
         crate::derivatives::remember(vec![n.clone()]);
@@ -824,10 +917,17 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return told(format!("成り立つ（真）{every}{how}"));
     }
     if split_cases {
-        return None;
+        // m = n の値か、m ≠ n の値が違う
+        let on = kronecker(&gap, 1.0).substitute(&|n| (n == "m").then(|| Expr::Var("n".into())));
+        let off = |e: &Expr| (0..6).filter_map(|k| rules.sample(&rules.restored(e), k)).filter(|v| v.norm() > 1e-6).count() >= 3;
+        return if ["m", "n"].iter().all(|n| free.iter().any(|f| f == n)) && off(&on) { told("一般には成り立たない（偽）。m = n のとき、両辺の値が違います".into()) } else { None };
     }
     // 方程式の図になる x, y, z だけの式は、そのまま
     if free.iter().all(|n| matches!(n.as_str(), "x" | "y" | "z")) && !free.is_empty() {
+        return None;
+    }
+    // 片側が数だけの ζ(s)=0 は、解を求める方程式
+    if !free.is_empty() && [&l, &r].iter().any(|e| letters(e).iter().all(|n| bound(e, n))) && !t.contains("@int(") && !t.contains("@sum(") {
         return None;
     }
     let (p, q) = (rules.restored(&a), rules.restored(&b));

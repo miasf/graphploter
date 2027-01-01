@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use super::inner_products::{combo, relation, told, triangle, Value2};
+use super::inner_products::{combo, premise, relation, told, triangle, Value2};
 use super::{Read, Sheet};
 use crate::exact::num::Rat;
 use crate::functions::Func;
@@ -239,13 +239,27 @@ fn means(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
 }
 
 /// 辺: 係数 × ノルムの番号と累乗の積、の和
-type Terms = Vec<(Rat, Vec<(usize, u32)>)>;
+type Terms = Vec<(Rat, Vec<(usize, Rat)>)>;
+
+/// 1 乗のノルム 1 つ・2 つ
+fn single(v: &[(usize, Rat)]) -> Option<usize> {
+    if let [(k, e)] = v { (*e == Rat::ONE).then_some(*k) } else { None }
+}
+
+fn double(v: &[(usize, Rat)]) -> Option<(usize, usize)> {
+    if let [(k, e), (j, d)] = v { (*e == Rat::ONE && *d == Rat::ONE).then_some((*k, *j)) } else { None }
+}
+
+/// 片側だけにノルムがあるか
+fn one_side(a: &Terms, b: &Terms) -> bool {
+    a.iter().all(|t| t.1.is_empty()) != b.iter().all(|t| t.1.is_empty())
+}
 
 fn terms(e: &Expr) -> Option<Terms> {
     let scale = |t: Terms, k: Rat| t.into_iter().map(|(c, v)| (c * k.clone(), v)).collect::<Terms>();
     Some(match e {
         Expr::Num(v) if v.fract() == 0.0 => vec![(Rat::from(*v as i64), Vec::new())],
-        Expr::Var(n) => vec![(Rat::ONE, vec![(super::any_sets::index(n)?, 1)])],
+        Expr::Var(n) => vec![(Rat::ONE, vec![(super::any_sets::index(n)?, Rat::ONE)])],
         Expr::Neg(a) => scale(terms(a)?, Rat::from(-1)),
         Expr::Bin(BinOp::Add, a, b) => [terms(a)?, terms(b)?].concat(),
         Expr::Bin(BinOp::Sub, a, b) => [terms(a)?, scale(terms(b)?, Rat::from(-1))].concat(),
@@ -253,10 +267,17 @@ fn terms(e: &Expr) -> Option<Terms> {
             let (a, b) = (terms(a)?, terms(b)?);
             a.iter().flat_map(|(c, p)| b.iter().map(move |(d, q)| (c.clone() * d.clone(), [p.clone(), q.clone()].concat()))).collect()
         }
-        Expr::Bin(BinOp::Pow, a, k) => match (&**k, terms(a)?.as_slice()) {
-            (Expr::Num(k), [(c, v)]) if *c == Rat::ONE && (1.0..=6.0).contains(k) && k.fract() == 0.0 => vec![(Rat::ONE, v.iter().map(|(n, e)| (*n, e * *k as u32)).collect())],
-            _ => return None,
-        },
+        Expr::Bin(BinOp::Pow, a, k) => {
+            let whole = |e: &Expr| if let Expr::Num(v) = e { (*v > 0.0 && v.fract() == 0.0 && *v <= 12.0).then(|| Rat::from(*v as i64)) } else { None };
+            let k = match &**k {
+                Expr::Bin(BinOp::Div, p, q) => whole(p)? / whole(q)?,
+                k => whole(k)?,
+            };
+            match terms(a)?.as_slice() {
+                [(c, v)] if *c == Rat::ONE => vec![(Rat::ONE, v.iter().map(|(n, e)| (*n, e.clone() * k.clone())).collect())],
+                _ => return None,
+            }
+        }
         _ => return None,
     })
 }
@@ -323,7 +344,7 @@ impl Sample<'_> {
     }
 
     fn side(&self, t: &Terms, norms: &[Norm], powers: &BTreeMap<String, f64>) -> Option<f64> {
-        t.iter().map(|(c, v)| Some(c.to_f64().value() * v.iter().map(|(k, e)| Some(self.norm(&norms[*k], powers)?.powi(*e as i32))).product::<Option<f64>>()?)).sum()
+        t.iter().map(|(c, v)| Some(c.to_f64().value() * v.iter().map(|(k, e)| Some(self.norm(&norms[*k], powers)?.powf(e.to_f64().value()))).product::<Option<f64>>()?)).sum()
     }
 }
 
@@ -343,10 +364,62 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if !t.contains("@lpnorm") || t.contains(['⟦', '⦃', '∀', '∃', '…']) || ["@forall", "@lim", "@sup", "{hat_", "@sum", "{ell}", "{cal_F}"].iter().any(|w| t.contains(w)) {
         return Ok(None);
     }
+    // 成分を決めたベクトルの ‖x‖_1・‖x‖_∞
+    if let Some(t) = super::inner_products::components(t, sheet) {
+        notes.push("ベクトルの成分を入れました".into());
+        return Ok(Some(t));
+    }
     Ok(decided(t, sheet, notes))
 }
 
+/// 決めていないベクトル $x\in\mathbb R^n$ の $\lVert x\rVert_\infty\le\lVert x\rVert_2\le\lVert x\rVert_1\le\sqrt n\lVert x\rVert_2$。
+/// $\lVert x\rVert_p\le C\lVert x\rVert_q$ のいちばん小さい $C$ は、$p\ge q$ なら 1、$p<q$ なら $n^{1/p-1/q}$
+fn vectors(t: &str, sheet: &Sheet) -> Option<String> {
+    let (left, sign, right) = relation(bare(t))?;
+    // 係数 c n^k とノルム
+    let side = |s: &str| -> Option<(f64, f64, String, f64)> {
+        let mut own = Vec::new();
+        let text = lifted(s, &mut own)?;
+        let [n] = own.as_slice() else { return None };
+        let Expr::Var(x) = &n.inner else { return None };
+        if !matches!(x.as_str(), "x" | "y" | "z") || !n.range.is_empty() || n.inverse.keys().any(|k| !k.is_empty()) || crate::derivatives::taken(sheet, x) {
+            return None;
+        }
+        let front = text.replace("{hat_q9000}", "").replace(' ', "");
+        let front = front.trim_end_matches('*');
+        let (c, k) = match front {
+            "" => (1.0, 0.0),
+            "sqrt(n)" => (1.0, 0.5),
+            "n" => (1.0, 1.0),
+            c => (c.parse::<f64>().ok()?, 0.0),
+        };
+        Some((c, k, x.clone(), n.inverse.get("").map_or(0.0, |v| v.to_f64().value())))
+    };
+    let ((c, j, x, p), (d, k, y, q)) = (side(&left)?, side(&right)?);
+    if x != y || c <= 0.0 || d <= 0.0 || sheet.params.contains_key("n") || p == q && j == k {
+        return None;
+    }
+    let (room, need) = (d / c, (p - q).max(0.0));
+    if sign == '≤' && (k - j >= need - 1e-12 && room >= 1.0) {
+        return told(format!("成り立つ（真）。どのベクトル {x} ∈ ℝⁿ でも"));
+    }
+    // 反例: n = 2 の (1, 1)・(1, 0)
+    let (two, one) = (|c: f64, e: f64, r: f64| c * 2f64.powf(e + r), |c: f64, e: f64| c * 2f64.powf(e));
+    let num = crate::critical::num_text;
+    let off = |l: f64, r: f64| if sign == '≤' { l > r + 1e-9 } else { (l - r).abs() > 1e-9 };
+    for (v, l, r) in [("(1, 1)", two(c, j, p), two(d, k, q)), ("(1, 0)", one(c, j), one(d, k))] {
+        if off(l, r) {
+            let (l, r) = if t.contains(">=") || t.contains('≥') { (r, l) } else { (l, r) };
+            return told(format!("一般には成り立たない（偽）。反例: {x} = {v} のとき、左辺 {}・右辺 {}", num(l), num(r)));
+        }
+    }
+    None
+}
+
 fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    if let Some(said) = vectors(t, sheet) {
+        return Some(said);
+    }
     let parts = split(t, |c| c == '⇒');
     let (given, last) = match parts.as_slice() {
         [c] => (Vec::new(), *c),
@@ -389,11 +462,14 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     // ‖3f‖ = 3‖f‖ の数の倍数は前へ
     let (mut a, mut b) = (a, b);
     for n in 0..norms.len() {
+        if a.iter().chain(&b).flat_map(|t| &t.1).any(|(k, e)| *k == n && crate::exact::num::as_int(e).is_none()) {
+            continue;
+        }
         if let Some((k, inner)) = factored(&norms[n].inner) {
             norms[n].inner = inner;
             for t in a.iter_mut().chain(b.iter_mut()) {
                 for (_, e) in t.1.iter().filter(|p| p.0 == n) {
-                    (0..*e).for_each(|_| t.0 *= k.clone());
+                    (0..e.to_f64().value().round() as u32).for_each(|_| t.0 *= k.clone());
                 }
             }
         }
@@ -412,12 +488,12 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     };
     if sign != '<' {
         if let ([(c, small)], [(d, big)]) = (a.as_slice(), b.as_slice()) {
-            if let [(s, 1)] = small.as_slice() {
-                let left = &norms[*s];
+            if let Some(s) = single(small) {
+                let left = &norms[s];
                 // ヤング
                 if let (Some((f, g)), true, '≤') = (convolved(&left.inner), *c <= *d, sign) {
-                    if let [(x, 1), (y, 1)] = big.as_slice() {
-                        let (p, q) = (&norms[*x], &norms[*y]);
+                    if let Some((x, y)) = double(big) {
+                        let (p, q) = (&norms[x], &norms[y]);
                         if p.inner == *f && q.inner == *g || p.inner == *g && q.inner == *f {
                             let rest = added(&added(&added(&p.inverse, &q.inverse, &Rat::ONE), &left.inverse, &Rat::from(-1)), &Inverse::from([(String::new(), Rat::ONE)]), &Rat::from(-1));
                             if let Some(t) = yes("ヤングの不等式。指数は 1 以上", &rest) {
@@ -428,25 +504,25 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 }
             }
             // ヘルダー
-            let degrees = |v: &[(usize, u32)]| -> Option<(BTreeMap<String, Rat>, Inverse)> {
+            let degrees = |v: &[(usize, Rat)]| -> Option<(BTreeMap<String, Rat>, Inverse)> {
                 let mut all = BTreeMap::new();
                 let mut inverse = Inverse::new();
                 for (k, e) in v {
                     for (n, a) in monomial(&norms[*k].inner)? {
-                        *all.entry(n).or_insert(Rat::ZERO) += a * Rat::from(i64::from(*e));
+                        *all.entry(n).or_insert(Rat::ZERO) += a * e.clone();
                     }
-                    inverse = added(&inverse, &norms[*k].inverse, &Rat::from(i64::from(*e)));
+                    inverse = added(&inverse, &norms[*k].inverse, e);
                 }
                 Some((all, inverse))
             };
             if let (Some((m, i)), Some((n, j))) = (degrees(small), degrees(big)) {
                 let rest = added(&j, &i, &Rat::from(-1));
                 // ‖|f|^b‖_p = ‖f‖_{bp}^b
-                let alone = |v: &[(usize, u32)]| v.len() == 1 && monomial(&norms[v[0].0].inner).is_some_and(|m| m.len() == 1);
+                let alone = |v: &[(usize, Rat)]| v.len() == 1 && monomial(&norms[v[0].0].inner).is_some_and(|m| m.len() == 1);
                 if sign == '=' && c == d && m == n && alone(small) && alone(big) && met(&rest) {
                     return told(format!("成り立つ（真）。{whose}"));
                 }
-                if sign == '≤' && c <= d && m == n && small.len() == 1 && small[0].1 >= 1 {
+                if sign == '≤' && c <= d && m == n && small.len() == 1 {
                     if let Some(t) = yes("ヘルダーの不等式", &rest) {
                         return Some(t);
                     }
@@ -460,7 +536,7 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         // ミンコフスキー
         let same = norms.iter().all(|n| n.inverse == norms[0].inverse);
         if sign == '≤' && same {
-            let combos = |t: &Terms| -> Option<Vec<Value2>> { t.iter().map(|(c, v)| if let [(k, 1)] = v.as_slice() { Some((c.clone(), combo(&norms[*k].inner)?)) } else { None }).collect() };
+            let combos = |t: &Terms| -> Option<Vec<Value2>> { t.iter().map(|(c, v)| single(v).and_then(|k| Some((c.clone(), combo(&norms[k].inner)?)))).collect() };
             if let (Some(mut l), Some(mut r)) = (combos(&a), combos(&b)) {
                 // 負の項を反対の辺へ
                 let (up, down): (Vec<Value2>, Vec<Value2>) = l.drain(..).partition(|x| x.0 > Rat::ZERO);
@@ -473,6 +549,83 @@ fn decided(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
                 }
             }
         }
+    }
+    // ノルムの値の行 ‖f‖₂=1・‖g‖₂=1 の下の ‖fg‖₁≤1
+    let valued: Vec<(Norm, f64, char)> = sheet.lines[..end].iter().filter_map(|l| {
+        let (h, sign, r) = relation(l)?;
+        let mut own = Vec::new();
+        let text = lifted(&h, &mut own)?;
+        (own.len() == 1 && text.trim() == "{hat_q9000}" && matches!(sign, '=' | '≤')).then(|| Some((own.pop()?, r.trim().parse::<f64>().ok()?, sign))).flatten()
+    }).collect();
+    let bounds = sheet.lines[..end].iter().any(|l| l.contains("@lpnorm"));
+    if bounds {
+        // ‖f‖₃=2 の下の ‖2f‖₃=4
+        if let ([(c, one)], [(d, rest)], '=') = (a.as_slice(), b.as_slice(), sign) {
+            let (c, one, d) = if rest.is_empty() { (c, one, d) } else { (d, rest, c) };
+            let own = single(one).filter(|_| a[0].1.is_empty() != b[0].1.is_empty()).and_then(|s| match &norms[s].inner {
+                Expr::Var(n) => valued.iter().find(|v| v.2 == '=' && v.0.inverse == norms[s].inverse && matches!(&v.0.inner, Expr::Var(m) if m == n)),
+                _ => None,
+            });
+            if let Some(v) = own {
+                notes.push("上の行を条件にしました".into());
+                let same = (c.to_f64().value() * v.1 - d.to_f64().value()).abs() < 1e-9;
+                return told(if same { "成り立つ（真）" } else { "成り立たない（偽）。上の行で決めたノルムの値と違います" }.into());
+            }
+        }
+        if let ([(c, small)], [(d, big)], '≤') = (a.as_slice(), b.as_slice(), sign) {
+            if let (Some(s), true) = (single(small), big.is_empty()) {
+                let goal = d.to_f64().value() / c.to_f64().value();
+                // 与えられたノルムの 1 つずつの積で、ヘルダーの不等式
+                for mask in 1u32..1 << valued.len().min(6) {
+                    let pick: Vec<&(Norm, f64, char)> = valued.iter().enumerate().filter(|(k, _)| mask >> k & 1 == 1).map(|p| p.1).collect();
+                    let sum = pick.iter().fold(Inverse::new(), |s, p| added(&s, &p.0.inverse, &Rat::ONE));
+                    let mut all: BTreeMap<String, Rat> = BTreeMap::new();
+                    for (n, a) in pick.iter().filter_map(|p| monomial(&p.0.inner)).flatten() {
+                        *all.entry(n).or_insert(Rat::ZERO) += a;
+                    }
+                    let product: f64 = pick.iter().map(|p| p.1).product();
+                    if monomial(&norms[s].inner).as_ref() == Some(&all) && met(&added(&sum, &norms[s].inverse, &Rat::from(-1))) && product <= goal + 1e-12 {
+                        notes.push("上の行を条件にしました".into());
+                        return told(format!("成り立つ（真）。条件のもとで、{whose}（ヘルダーの不等式）"));
+                    }
+                }
+                // ヤングの不等式 ‖f*g‖_r ≤ ‖f‖_p‖g‖_q（1+1/r = 1/p+1/q）
+                if let Some((f, g)) = convolved(&norms[s].inner) {
+                    let of = |n: &Expr| valued.iter().filter(|v| format!("{:?}", v.0.inner) == format!("{n:?}")).collect::<Vec<_>>();
+                    for (p, q) in of(f).iter().flat_map(|p| of(g).into_iter().map(move |q| (*p, q))) {
+                        let mut sum = added(&added(&p.0.inverse, &q.0.inverse, &Rat::ONE), &norms[s].inverse, &Rat::from(-1));
+                        *sum.entry(String::new()).or_insert(Rat::ZERO) -= Rat::ONE;
+                        sum.retain(|_, c| *c != Rat::ZERO);
+                        if sum.is_empty() && p.1 * q.1 <= goal + 1e-12 {
+                            notes.push("上の行を条件にしました".into());
+                            return told(format!("成り立つ（真）。条件のもとで、{whose}（ヤングの不等式）"));
+                        }
+                    }
+                }
+                // 三角不等式
+                let sum = combo(&norms[s].inner).and_then(|c| {
+                    c.iter().try_fold(0.0, |sum, (n, k)| {
+                        let k = k.letters().is_empty().then(|| k.eval(&|_| None)).flatten()?;
+                        let own = valued.iter().find(|v| v.0.inverse == norms[s].inverse && matches!(&v.0.inner, Expr::Var(m) if m == n))?;
+                        Some(sum + k.to_f64().value().abs() * own.1)
+                    })
+                });
+                if sum.is_some_and(|v| v <= goal + 1e-12) {
+                    notes.push("上の行を条件にしました".into());
+                    return told(format!("成り立つ（真）。条件のもとで、{whose}（ミンコフスキーの不等式）"));
+                }
+            }
+        }
+        // ほかの関数のノルムの行は、関わらない
+        let shared = sheet.lines[..end].iter().any(|l| l.contains("@lpnorm") && crate::generic::Scan::new(l).is_some_and(|s| s.names().iter().any(|n| names.contains(n))));
+        let fresh = valued.iter().all(|v| !norms.iter().any(|n| format!("{:?}", n.inner) == format!("{:?}", v.0.inner) && n.inverse == v.0.inverse));
+        if shared && !(fresh && one_side(&a, &b) && norms.len() == 1 && matches!(norms[0].inner, Expr::Var(_))) {
+            return told(if sign == '=' && one_side(&a, &b) { "上の行だけからは決まりません（このノルムの値は、関数によって違います）" } else { "真か偽か、上の行の条件だけでは決められません" }.into());
+        }
+    }
+    // 片側が数だけの ‖f‖₂=1 は、関数への条件
+    if one_side(&a, &b) {
+        return premise();
     }
     // 反例
     const VALUES: [f64; 4] = [1.0, 0.0, 2.0, -1.0];

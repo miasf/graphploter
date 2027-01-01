@@ -31,7 +31,7 @@ pub(in crate::textbook) struct Space<'a> {
 }
 
 impl Space<'_> {
-    fn all(&self) -> u32 {
+    pub fn all(&self) -> u32 {
         ((1u64 << (1u32 << self.names.len())) - 1) as u32
     }
 

@@ -127,7 +127,7 @@ fn transform(line: &str, src: &str, params: &Params) -> Option<(String, String)>
         // 関数の名前だけなら f(x)
         let scan = crate::generic::Scan::new(&inner)?;
         let single = scan.len_tokens() == 1;
-        let function = single && src.lines().filter_map(crate::parser::definition_head).any(|h| h.0 == plain(&inner) && h.1.len() == 1);
+        let function = single && plain(&inner).starts_with("one_") || single && src.lines().filter_map(crate::parser::definition_head).any(|h| h.0 == plain(&inner) && h.1.len() == 1);
         let names = scan.names();
         let moving = ["x", "t", "xi", "omega", "k", "s"].into_iter().find(|v| names.iter().any(|n| n == v) && !params.contains_key(*v));
         let own = match moving {
