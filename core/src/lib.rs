@@ -204,6 +204,7 @@ mod shadow;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
 pub(crate) mod space;
 mod sweep;
+mod sweep_poles;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
 mod many_definitions;
 mod one_line_rules;
@@ -6838,7 +6839,7 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
                 }
                 pts
             } else if (t1 - t0).abs() > 0.0 {
-                let s = ode::solve(&mut f, t0, init, t1, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
+                let s = ode::solve_tol(&mut f, t0, init, t1, ode::Options { max_steps: opt.max_steps.min(left), ..opt }, ode::DRAWN);
                 truncated |= s.truncated;
                 s.points
             } else {

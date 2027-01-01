@@ -74,6 +74,7 @@ fn read(src: &str, defs: &str, r: &Row, names: &[String], values: &[f64]) -> Res
     let mut rows = [src.to_string()];
     let _defs = graph_core::generic::install(defs, &mut rows, &params)?;
     graph_core::expand::set_ode_init(r.more.init.split('\n').map(String::from).collect());
+    graph_core::expand::set_ode_start_from((r.more.start.clone(), false));
     let _loose = (r.more.mode > 0).then(|| graph_core::eval::real_strict_scope(false));
     graph_core::views::look(&rows[0], &params, &r.more.space(r), r.view, r.flat, "")
 }

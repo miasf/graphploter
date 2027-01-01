@@ -8212,6 +8212,38 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
 /// 動かす文字が 2 つ以上なら、1 つずつ順に消去する（最小の最小は、まとめた最小。2 次式で端の無い範囲なら、消去した後も 2 次式）。
 /// 端は ±∞ でもよい
 fn sweep_bounds(f: &Expr, ranged: &[(String, f64, f64)], n: usize, axes: &[&str], params: &Params) -> Option<Box<SweepBounds>> {
+    let (low, high, exact) = sweep_ends(f, ranged, n, params)?;
+    swept(low, high, exact, ranged, n, axes, params)
+}
+
+/// 段（⌊a⌋ など）が一定の区間ごとの [`sweep_bounds`] の和: どれかの区間で、両方が 0 以下
+fn stepped_bounds(pieces: &[(Expr, (f64, f64))], name: &str, n: usize, axes: &[&str], params: &Params) -> Option<Box<SweepBounds>> {
+    use crate::functions::Func::{Max, Min};
+    let (mut whole, mut all) = (None, true);
+    for (f, (lo, hi)) in pieces {
+        let range = [(name.to_string(), *lo, *hi)];
+        let f = crate::sweep_poles::cleared(f, &range, axes, params).unwrap_or_else(|| f.clone());
+        let (low, high, exact) = sweep_ends(&f, &range, n, params)?;
+        all &= exact;
+        let g = Expr::Call(Max, vec![low, high]);
+        whole = Some(match whole {
+            None => g,
+            Some(w) => Expr::Call(Min, vec![w, g]),
+        });
+    }
+    let range = [(name.to_string(), pieces.first()?.1 .0, pieces.last()?.1 .1)];
+    swept(whole?, Expr::Num(-1.0), all, &range, n, axes, params)
+}
+
+fn swept(low: Expr, high: Expr, exact: bool, ranged: &[(String, f64, f64)], n: usize, axes: &[&str], params: &Params) -> Option<Box<SweepBounds>> {
+    let var = ranged.iter().map(|(n, _, _)| n.as_str()).collect::<Vec<_>>().join("・");
+    let compile = |e: &Expr| Program::compile_with(e, axes, params).ok();
+    let note = (!exact).then(|| format!("{var} の範囲を {n} 等分した点と、その間の放物線での近似"));
+    Some(Box::new(SweepBounds { progs: [compile(&low)?, compile(&high)?], note }))
+}
+
+/// 動かした F の最小と、−F の最小の式と、正確か
+fn sweep_ends(f: &Expr, ranged: &[(String, f64, f64)], n: usize, params: &Params) -> Option<(Expr, Expr, bool)> {
     if ranged.is_empty() || ranged.iter().any(|(_, lo, hi)| !(lo < hi)) {
         return None;
     }
@@ -8223,10 +8255,7 @@ fn sweep_bounds(f: &Expr, ranged: &[(String, f64, f64)], n: usize, axes: &[&str]
         })
     };
     let (low, high) = (least(f.clone()), least(crate::diff::neg(f.clone())));
-    let var = ranged.iter().map(|(n, _, _)| n.as_str()).collect::<Vec<_>>().join("・");
-    let compile = |e: &Expr| Program::compile_with(e, axes, params).ok();
-    let note = (!(low.exact && high.exact)).then(|| format!("{var} の範囲を {n} 等分した点と、その間の放物線での近似"));
-    Some(Box::new(SweepBounds { progs: [compile(&low.expr)?, compile(&high.expr)?], note }))
+    Some((low.expr, high.expr, low.exact && high.exact))
 }
 
 /// 左辺 = 右辺（リストを含まない）の式をコンパイルする（陽関数・陰関数・範囲で重ねた立体）
@@ -8361,7 +8390,17 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         }
         let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
         let prog = Program::compile_with(&f, &vars, &consts)?;
-        let bounds = if prog.has_complex_const() { None } else { sweep_bounds(&f, &ranged, space.samples, &shown_refs, &consts) };
+        // 範囲の中に極があると中間値の定理が使えないので、分母を払う（x/a = a + y）
+        let whole = crate::sweep_poles::cleared(&f, &ranged, &shown_refs, &consts);
+        let inside = crate::sweep_poles::defined(&f, &ranged, &consts);
+        let steps = if let [one] = inside.as_slice() { crate::sweep_poles::pieces(&f, one, &consts) } else { None };
+        // 段を数に直すと動かす文字が残らない（y = ⌊a⌋）なら、塗りでなく、段ごとの線・面
+        if let Some(steps) = steps.as_ref().filter(|s| !prog.has_complex_const() && s.iter().all(|p| !p.0.uses_var(&inside[0].0))) {
+            let mut still = space.clone();
+            still.rotation.iter_mut().for_each(|a| *a = 0.0);
+            return steps.iter().map(|p| compile_pair_with(p.0.clone(), Expr::Num(0.0), params, &still, combine)).collect::<Result<Vec<_>, _>>().map(Plot::Multi);
+        }
+        let bounds = if prog.has_complex_const() { None } else if let Some(steps) = steps { stepped_bounds(&steps, &inside[0].0, space.samples, &shown_refs, &consts) } else { sweep_bounds(whole.as_ref().unwrap_or(&f), &inside, space.samples, &shown_refs, &consts) };
         // 複素数の等式の跡は面なので、範囲が無限でも描ける（complex_sheet）
         let sheet = prog.has_complex_const() && ranged.len() == 1;
         if bounds.is_none() && !sheet && ranged.iter().any(|(_, a, b)| a.is_infinite() || b.is_infinite()) {

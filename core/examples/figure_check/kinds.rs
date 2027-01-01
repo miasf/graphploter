@@ -208,10 +208,14 @@ struct Cloud {
 
 impl Cloud {
     fn new(points: &[(Vec<f64>, P3)], flat: bool) -> Cloud {
-        let cell = if flat { 1.0 / 150.0 } else { 1.0 / 50.0 };
+        let cell = if flat { 1.0 / 300.0 } else { 1.0 / 80.0 };
         let mut bins: HashMap<[i32; 3], Vec<u32>> = HashMap::new();
         for (k, (_, p)) in points.iter().enumerate().filter(|(_, p)| p.1.iter().all(|v| (-0.1..=1.1).contains(v))) {
-            bins.entry(p.map(|v| (v / cell).floor() as i32)).or_default().push(k as u32);
+            // 1 つの升に集まった標本は、ばらばらの 60 個まで（短い曲線・つぶれた像では、何万個も重なる）
+            let bin = bins.entry(p.map(|v| (v / cell).floor() as i32)).or_default();
+            if bin.len() < 200 && bin.iter().all(|j| dist(&points[*j as usize].1, p) > cell / 12.0) {
+                bin.push(k as u32);
+            }
         }
         Cloud { cell, bins }
     }
@@ -249,7 +253,7 @@ impl Map<'_> {
             let (mut here, mut t) = (d, self.seeds[k].0.clone());
             let mut h = self.step.clone();
             let mut round = 0u64;
-            while here > good && round < 60 {
+            while here > good && round < 90 {
                 round += 1;
                 // 座標の向きと、ばらばらの向き
                 let tries: Vec<Vec<f64>> = (0..8 * self.dims as u64)
@@ -258,7 +262,10 @@ impl Map<'_> {
                 let cols: Vec<Vec<f64>> = (0..self.dims).map(|c| tries.iter().map(|t| t[c]).collect()).collect();
                 let got = (self.at)(&cols).iter().map(|p| dist(p, q)).enumerate().filter(|(_, d)| d.is_finite()).min_by(|a, b| a.1.total_cmp(&b.1));
                 match got {
-                    Some((j, d)) if d < here => (here, t) = (d, tries[j].clone()),
+                    Some((j, d)) if d < here => {
+                        (here, t) = (d, tries[j].clone());
+                        h.iter_mut().for_each(|h| *h *= 1.5);
+                    }
                     _ => h.iter_mut().for_each(|h| *h *= 0.6),
                 }
             }
@@ -603,7 +610,7 @@ impl Swept {
                         return fa.abs().max(fb.abs()) <= 1e-2 * f[i].abs().max(f[i + 1].abs()) && ok(a);
                     }
                     // 符号の変わらない谷（接する解）
-                    if i > 0 && i + 1 < n && f[i].abs() <= f[i - 1].abs() && f[i].abs() <= f[i + 1].abs() {
+                    if i > 0 && i + 1 < n && f[i].abs() < f[i - 1].abs() && f[i].abs() <= f[i + 1].abs() {
                         let (mut a, mut b) = (grid[i - 1][0], grid[i + 1][0]);
                         for _ in 0..60 {
                             let (u, v) = (a + 0.381_966 * (b - a), b - 0.381_966 * (b - a));
@@ -772,7 +779,7 @@ fn ode(o: &Ode, r: &Row, d: &Drawn, frame: Frame, t_range: (f64, f64), truth: &[
             let (dx, du) = (b[x] - a[x], b[u] - a[u]);
             let off = ((du - want * dx) / (dx.hypot(du) * (1.0 + want * want).sqrt())).abs();
             for (k, l) in [1e-3, 1e-2, 5e-2].into_iter().enumerate() {
-                if !(off <= l) {
+                if !(off <= l) && want.is_finite() {
                     out.off[k] += 1;
                     out.remark(k, || format!("傾きが違う ({:.4}, {:.4}): {} でなく {want}", c[0], c[1], du / dx));
                 }

@@ -475,6 +475,9 @@ pub fn cut_before(points: &mut Vec<(f64, Vec<f64>)>, start: Option<(f64, Vec<f64
 /// ふだんの許し（絶対, 相対）: 成分 i の 1 歩の誤差の見積もり ≤ 10⁻⁹·[`floor_scale`] + 10⁻⁶|y_i|
 pub const TOL: (f64, f64) = (1e-9, 1e-6);
 
+/// 解曲線を描くときの許し。ふだんの許しでは、カオスの方程式（強制ダフィング・ローレンツ）の線が、画面で見えるほど早く本当の解から離れる
+pub const DRAWN: (f64, f64) = (1e-11, 1e-9);
+
 /// [`solve_with`] と同じで、1 歩の誤差の許し（絶対, 相対）を変えられる（境界値問題の線形の撃ちで、解法の誤差を見積もるのに使う）
 pub fn solve_with_tol(
     f: &mut dyn FnMut(f64, &[f64], &mut [f64]),

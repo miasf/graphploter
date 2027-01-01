@@ -2,12 +2,13 @@
 //
 //   node --experimental-strip-types --no-warnings core/scripts/figures/kinds.mjs samples <出力.tsv>   サンプルの全部の行（初期値・範囲・回転・複素数の見方つき）
 //   node --experimental-strip-types --no-warnings core/scripts/figures/kinds.mjs own <出力.tsv>       答えの分かる自分の式（正しい形つき）
+//   node … core/scripts/figures/kinds.mjs random <出力.tsv> [種] [行の数]                            決まりから作る式（独立の計算と比べる。正しい形は付けない）
 //
 // 欄は row_digest の 7 つと、8 つ目の設定と正しい形（書き方は core/examples/figure_check/kinds.rs の頭）
 import { writeFileSync } from 'node:fs'
 
-const [what, out] = process.argv.slice(2)
-if (!out) throw Error('使い方: kinds.mjs samples|own <出力.tsv>')
+const [what, out, seed = '1', count = '300'] = process.argv.slice(2)
+if (!out) throw Error('使い方: kinds.mjs samples|own|random <出力.tsv> [種] [行の数]')
 const SEP = '␞'
 const lines = []
 
@@ -256,7 +257,60 @@ function projections() {
     add('射影', src, truth, { ...flat, set: ['cut', ...(src.includes('u') ? ['range=u;-2;2', 'range=v;-2;2'] : [])] })
 }
 
+// ───────── 決まりから作る式 ─────────
+
+function random() {
+  let state = Number(seed) * 7919 + 13
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const pick = (list) => list[Math.floor(next() * list.length)]
+  const num = () => pick(['1', '2', '3', '0.5', '1.5', '0.3', '2.5'])
+  const expr = (d, vars) => {
+    if (d <= 0) return next() < 0.8 ? pick(vars) : num()
+    const e = () => expr(d - 1, vars)
+    return pick([
+      () => `(${e()}+${e()})`, () => `(${e()}-${e()})`, () => `(${e()})(${e()})`, () => `(${e()})/(1+(${e()})^(2))`, () => `((${e()})/(${e()}))`, () => `(${e()})^(2)`, () => `${num()}(${e()})-${num()}`, () => `sin(${e()})`, () => `cos(${e()})`,
+      () => `e^(-(${e()})^(2))`, () => `sqrt(${e()})`, () => `abs(${e()})`, () => `ln(${e()})`, () => `arctan(${e()})`, () => `max(${e()},${e()})`, () => `floor(${e()})`, () => `tan(${e()})`,
+    ])()
+  }
+  const uses = (t, v) => (v.length > 1 ? t.includes(v) : new RegExp(`(?<![a-z])${v}(?![a-z])`).test(t))
+  const full = (d, vars) => {
+    for (let k = 0; k < 300; k++) {
+      const t = expr(d, vars)
+      if (vars.every((v) => uses(t, v))) return t
+    }
+    return vars.join('+')
+  }
+  const real = () => (4 * next() - 2).toFixed(2)
+  const conds = (a, b) => pick([() => `${a}^(2)+${b}^(2)<=${num()}`, () => `0<=${a},${a}<=${num()},0<=${b},${b}<=${num()}`, () => `abs(${a})+abs(${b})<${num()}`, () => `0<=${a},${a}<=${b},${b}<=${num()}`, () => `abs(${a})<=1,${a}^(2)<=${b},${b}<=1.5`, () => `${num()}/4<=${a}^(2)+${b}^(2),${a}^(2)+${b}^(2)<=4,abs(${a})<=2,abs(${b})<=2`])()
+  const kinds = [
+    () => add('微分方程式', `y'=${full(2, ['x', 'y'])}`, [], { set: [`init=[${real()},${real()}]`, ...(next() < 0.3 ? [`start=${real()}`] : [])] }),
+    () => add('微分方程式', `y''=${full(1, ['x', 'y'])}-0.3y'`, [], { set: [`init=${real()}␟${real()}`] }),
+    () => add('微分方程式', `x'=${full(1, ['x', 'y'])},y'=${full(2, ['x', 'y'])}`, [], { set: [`init=${real()}␟${real()}`, 'range=t;-2;6'] }),
+    () => add('矢印', `(${full(2, ['x', 'y'])},${full(1, ['x', 'y'])})`),
+    () => add('矢印', `(${full(1, ['x', 'y'])},${full(1, ['y', 'z'])},${full(1, ['x', 'z'])})`, [], { flat: false }),
+    () => add('像集合', `⦃(${full(1, ['s', 't'])},${full(1, ['s', 't'])})∣${conds('s', 't')},-3<=s,s<=3,-3<=t,t<=3⦄`),
+    () => add('像集合', `⦃(${full(2, ['t'])},${full(1, ['t'])})∣${real()}<=t,t<=3⦄`),
+    () => add('像集合', `⦃(${full(1, ['n'])},${full(1, ['n'])})∣n∈ℤ,-9<=n,n<=${pick(['9', '20'])}⦄`),
+    () => add('像集合', `⦃${full(2, ['t'])}∣${real()}<=t,t<3⦄`),
+    () => add('重ねた領域', `${full(1, ['x', 'a'])}=${full(1, ['y', 'a'])}`, [], { set: [`stack=a;${pick(['-1', '0'])};${num()}`] }),
+    () => add('重ねた領域', `y=${full(2, ['x', 'a'])}`, [], { set: [`stack=a;-1;${num()}`] }),
+    () => add('射影', `${full(1, ['x', 'z'])}+${full(1, ['y'])}=${num()}`, [], { half: 3 }),
+    () => add('射影', `(${full(1, ['u', 'v'])},${full(1, ['u', 'v'])},${full(1, ['u', 'v'])},${full(1, ['u', 'v'])})`, [], { flat: false, half: 3, dims: 4, set: ['range=u;-1;1', 'range=v;0;2', `turn=${pick(['2', '5', '7'])};${Math.floor(next() * 90)}`] }),
+    () => add('射影', `(${full(1, ['t'])},${full(1, ['t'])},${full(1, ['t'])},${full(1, ['t'])})`, [], { flat: false, half: 3, dims: 4, set: ['range=t;-2;3', `turn=${pick(['2', '5', '7'])};${Math.floor(next() * 90)}`] }),
+    () => add('射影', `(${full(1, ['u', 'v'])},${full(1, ['u', 'v'])},${full(1, ['u', 'v'])})`, [], { half: 3, set: ['range=u;-1;1', 'range=v;0;2'] }),
+    () => add('射影', `(t-1)(u,v,${full(1, ['u', 't'])})`, [], { half: 3, set: ['range=u;-1;1', 'range=v;0;2', 'range=t;0;1'] }),
+    () => add('複素数の色', `z=${full(2, ['(x+i y)'])}`.replaceAll('max(', '(').replace(/\(([^()]*),([^()]*)\)/g, '($1+$2)').replaceAll('floor(', '('), [], { flat: next() < 0.5, half: 3, set: [`mode=${1 + Math.floor(4 * next())}`] }),
+  ]
+  for (let k = 0; k < Number(count); k++) kinds[k % kinds.length]()
+}
+
 if (what === 'samples') await samples()
+else if (what === 'random') random()
 else {
   equations()
   fields()
