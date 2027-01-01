@@ -433,6 +433,10 @@ impl Judge<'_> {
         if let Some(q) = algebraic::of_term(&d) {
             return Some(q.sign());
         }
+        // 0 らしい差は、桁を 8000 まで増やす前に、式の計算で 0 と示せるか（同じ値の辺を比べるたびに、いちばん重い計算をしていた）
+        if ball::eval(&d, 160).is_ok_and(|v| v.contains_zero()) && zero_test::is_zero(&d, "x") == zero_test::Verdict::Zero {
+            return Some(0);
+        }
         if let Some((s, _)) = crate::claim::sure_sign(&d) {
             return Some(s);
         }

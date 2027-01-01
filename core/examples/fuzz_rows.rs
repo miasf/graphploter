@@ -126,12 +126,14 @@ fn answer(line: &str) -> String {
 
 fn serve(stack: usize, fixed: bool, stages: bool) {
     // 画面の WASM のスタックは 4 MB（web/scripts/wasm.mjs の STACK）。同じ大きさの糸で流す（値はスレッドごとなので、1 つの糸で全部流す）
+    // FUZZ_MOST: 仕事の量の上限を替える（上限に届く行が、ほんとうはどれだけ要るかを測る）
+    let most = std::env::var("FUZZ_MOST").ok().and_then(|v| v.parse().ok()).unwrap_or(graph_core::effort::MOST);
     let run = move || {
         graph_core::mesh::set_fixed_timing(fixed);
         let stdin = std::io::stdin();
         for line in stdin.lock().lines().map_while(Result::ok) {
             // 「⟲」でつないだ行は、順に流して、始めと終わりの答えと図が同じかを見る（スライダーを動かして戻す）
-            let all: Vec<String> = line.split('⟲').map(answer).collect();
+            let all: Vec<String> = graph_core::effort::with_limit(most, || line.split('⟲').map(answer).collect());
             let times = stage_times();
             let got = match all.as_slice() {
                 [a, .., b] if a != b => format!("changed\t{} ⟲ {}", a.replace('\t', " "), b.replace('\t', " ")),

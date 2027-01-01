@@ -619,6 +619,8 @@ fn cost(op: &Op) -> u64 {
         Op::Bin(BinOp::Pow, ..) | Op::Call1(..) => 8,
         Op::Bin(..) => 1,
         Op::Call2(..) => 16,
+        // 番号で引く乱数は、番号ごとに乱数を作る
+        Op::CallN(Func::RandAt, _) => 2048,
         Op::CallN(..) => 64,
         Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => 256,
     }

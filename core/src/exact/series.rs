@@ -160,7 +160,9 @@ pub fn s_scale(c: &Term, a: &Ser) -> Ser {
 pub(super) fn s_mul(a: &Ser, b: &Ser, cap: &Rat) -> Ser {
     let (va, vb) = (a.valuation(), b.valuation());
     let order = (a.order.clone() + &vb).min(b.order.clone() + &va).min(cap.clone());
-    crate::effort::charge(10 * (a.terms.len() * b.terms.len()) as u64);
+    // 係数の式の写しも、大きさの分だけかかる
+    let size = |s: &Ser| s.terms.iter().map(|t| t.1.size() as u64).sum::<u64>();
+    crate::effort::charge(3 * (size(a) * b.terms.len() as u64 + size(b) * a.terms.len() as u64));
     let mut t = Vec::with_capacity(a.terms.len() * b.terms.len());
     for (ea, ca) in &a.terms {
         for (eb, cb) in &b.terms {

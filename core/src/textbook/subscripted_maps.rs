@@ -49,6 +49,10 @@ impl Map {
         let (under, rest) = rest.split_once(")(")?;
         let (at, body) = rest.split_once(')')?;
         let body = body.trim_start().strip_prefix('=')?;
+        // 番号の漸化式 $G_k(s)=G_{k-1}(s)+k$ は、添えた文字を入れても自分の名前が残り、いつまでも開き終わらない
+        if body.contains(&format!("{}_", &line[..n])) {
+            return None;
+        }
         let (under, at) = (under.trim(), at.trim());
         let fine = one_letter(under) && one_letter(at) && under != at && !body.contains(['=', '⦃', '⟦', '[', '@', '∈', '⇒', '⇔', ';', ',', '\'', '<', '>', '∘']);
         fine.then(|| Map { name: line[..n].into(), under: under.into(), at: at.into(), body: body.trim().into() })

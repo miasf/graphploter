@@ -74,7 +74,10 @@ pub fn for_each_segment(lo: u64, hi: u64, mut f: impl FnMut(&[u64]) -> bool) {
     if hi < lo {
         return;
     }
-    let base = small_primes(isqrt(hi));
+    // 篩う素数は、調べている所の平方根まで（初めから √hi まで並べると、hi = 10^18 で 10 億個を篩う）
+    let most = isqrt(hi);
+    let mut upto = most.min(1 << 16);
+    let mut base = small_primes(upto);
     let mut start = lo;
     let mut found = Vec::new();
     loop {
@@ -84,6 +87,10 @@ pub fn for_each_segment(lo: u64, hi: u64, mut f: impl FnMut(&[u64]) -> bool) {
             return;
         }
         let end = start.saturating_add(SEGMENT - 1).min(hi);
+        if isqrt(end) > upto {
+            upto = (2 * upto).max(isqrt(end)).min(most);
+            base = small_primes(upto);
+        }
         let mut composite = vec![false; (end - start + 1) as usize];
         for &q in &base {
             if q * q > end {

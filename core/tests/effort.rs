@@ -62,6 +62,8 @@ fn rows_that_never_finished_stop_by_the_amount_of_work() {
         "@sum(k,1,10^(6)) (((1)/(k))-((1)/(k+10^(6))))=1-10^(-6)",
         // 分数の成分の行列のべき
         "Q= ⟦10^(6),10^(6);10^(6),10^(6)⟧ ; ( ⟦Q,I;O,Q⟧ )^(10^(6))= ⟦Q^(10^(6)),I;O,Q^(10^(6))⟧",
+        // 添えた番号の漸化式（写像の定義として開き続けた）
+        "G_1(t)=t ; G_(k)(s)=G_(k-1)(s)+k ; y=G_4(x)",
         // 段ごとに 3 倍になる Σ
         &long_sum,
     ] {
@@ -87,7 +89,7 @@ fn a_refused_row_says_why_and_is_refused_again() {
         let line = "@lim(n,∞) @max(x,0,1) ((1-n abs(x-1/3))e^(-(n(x))))";
         let first = effort::with_limit(50_000, || row(line)).unwrap_err();
         assert_eq!(first, effort::TOO_BIG);
-        assert!(first.contains("計算が大きすぎます"));
+        assert!(first.contains("計算が大きすぎます") && first.contains("決められません"));
         let used = effort::total();
         assert_eq!(effort::with_limit(50_000, || row(line)).unwrap_err(), first);
         // 2 回目は計算し直さない

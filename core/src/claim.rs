@@ -1298,7 +1298,8 @@ pub(crate) fn sure_sign(diff: &crate::exact::term::Term) -> Option<(i32, Option<
     if let Some(s) = written_sign(&diff) {
         return Some((s, None));
     }
-    let d = [64, 512, 2048, 4060].iter().find_map(|&bits| crate::exact::ball::value(&diff, bits).ok().filter(|d| !d.contains_zero()))?;
+    // 64 桁の問いでも、0 と見分けられなければ 4096 桁を超えるまで増やす（ball::value）。間の桁は、同じ計算のくり返しになる
+    let d = [64, 4060].iter().find_map(|&bits| crate::exact::ball::value(&diff, bits).ok().filter(|d| !d.contains_zero()))?;
     d.is_real().then(|| (if d.re.sign() == dashu::base::Sign::Positive { 1 } else { -1 }, Some(d.to_f64().0)))
 }
 
