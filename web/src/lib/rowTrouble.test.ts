@@ -90,5 +90,5 @@ check('花文字', screenText('集合 cal_T は'), '集合 𝒯 は')
 // ---- 近い名前の順 ----
 for (const [name, near] of [['cso', 'cos'], ['sni', 'sin'], ['cs', 'cos'], ['sinn', 'sin'], ['Sin', 'sin'], ['foo', null]] as const) check(`近い名前 ${name}`, nearName(NO(name)), near)
 
-if (bad > 0) process.exit(1)
+if (bad > 0) throw Error(`${bad} 個が違う`)
 console.log('rowTrouble: すべて通過')

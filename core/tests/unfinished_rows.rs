@@ -173,6 +173,7 @@ fn a_function_without_its_argument() {
 fn forgotten_rows_are_named() {
     answered("u(x,y)=x^2-y^2 ; z=u(x,y)", "z = f(x, y)");
     refused("z=u(x,y)+h(x,y)", &["h"]);
+    refused("z=u(x,y)", &["u を決めた行がありません", "u(x) = … の行"]);
     refused("S=⟦1,0;0,-1⟧ ; $k=2 ; A(s)=k(1-s)J+2sS", &["J を決めた行がありません", "J = … の行"]);
     answered("J=⟦0,1;1,0⟧ ; S=⟦1,0;0,-1⟧ ; $k=2 ; A(s)=k(1-s)J+2sS", "定義");
     refused("z=F(0,y)", &["F(x) = … の行"]);

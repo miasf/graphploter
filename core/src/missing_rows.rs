@@ -79,9 +79,11 @@ fn undefined(source: &str, params: &Params) -> Option<Vec<String>> {
     }
     // 2 文字以上の名前（Var・id）は、計算エンジンの言葉のことがあるので言わない
     let plain = |v: &str| v.starts_with(|c: char| c.is_ascii_alphabetic()) && v.chars().skip(1).all(|c| c.is_ascii_digit());
+    // 媒介変数の字でも、z=u(x,y) のように引数を 2 つ以上付ければ関数
+    let called = |v: &str| source.match_indices(&format!("{v}(")).any(|(k, h)| !source[..k].ends_with(char::is_alphanumeric) && source[k + h.len()..].split(')').next().is_some_and(|a| a.contains(',')));
     let written = WRITTEN.with(|w| w.borrow().1.clone());
     vars.retain(|v| {
-        plain(v) && !written.contains(v) && !bound.contains(v) && !known.contains(v) && !params.contains_key(v) && !free_to_use(v) && !crate::expand::is_defined(v) && crate::expand::seq_def(v).is_none() && !crate::views::families::is_family(v)
+        plain(v) && !written.contains(v) && !bound.contains(v) && !known.contains(v) && !params.contains_key(v) && (!free_to_use(v) || called(v)) && !crate::expand::is_defined(v) && crate::expand::seq_def(v).is_none() && !crate::views::families::is_family(v)
     });
     Some(vars)
 }

@@ -169,7 +169,7 @@ function dangling(toks: Token[]): Trouble | null {
   if (cut >= 0) return { text: `${own[cut] === '^' ? '指数' : '添字'}がまだありません。続きを書いてください`, quiet: true }
   if (last === '^' || last === '_') return { text: `${last === '^' ? '指数' : '添字'}がまだありません。続きを書いてください`, quiet: true }
   const first = own[0]
-  if (own.length > 1 && /^(=|<|>|\\leq?|\\geq?|\\in)$/.test(first)) return { text: `「${NEEDS_RIGHT[first]}」の左側がありません。y${NEEDS_RIGHT[first]}… のように、左側を書いてください`, quiet: false }
+  if (own.length > 0 && first !== undefined && /^(=|<|>|\\leq?|\\geq?|\\in)$/.test(first)) return { text: `「${NEEDS_RIGHT[first]}」の左側がありません（例: y ${NEEDS_RIGHT[first]} …）`, quiet: false }
   return null
 }
 
