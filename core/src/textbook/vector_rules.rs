@@ -541,7 +541,8 @@ pub(super) fn numbered_arrows(text: &str) -> String {
 fn called(text: &str) -> bool {
     let Some(s) = crate::generic::Scan::new(&text.replace(['⟂', '∥'], "*")) else { return true };
     (0..s.len_tokens()).any(|k| match (s.tok(k), s.tok(k + 1)) {
-        (Some(Tok::Var(n)), Some(Tok::LParen)) => matches!(n.as_str(), "f" | "g" | "h" | "F" | "G" | "H" | "phi" | "psi") || s.close(k + 1) == Some(k + 3),
+        // $\rho(X,Y)$ のような 2 つの引数も
+        (Some(Tok::Var(n)), Some(Tok::LParen)) => matches!(n.as_str(), "f" | "g" | "h" | "F" | "G" | "H" | "phi" | "psi") || s.close(k + 1).is_some_and(|c| c == k + 3 || !n.starts_with("vec_") && s.arguments(k + 1, c).len() > 1),
         _ => false,
     })
 }
@@ -642,6 +643,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     letters.sort();
     letters.dedup();
     let given: Vec<Row> = above.into_iter().zip(&used).filter(|(_, u)| **u).map(|(r, _)| r).collect();
+    // $M^2=M$ の M は行列（数なら 0 か 1 だけになる）
+    let idempotent = |(a, b): &Pair| [(a, b), (b, a)].iter().any(|(a, b)| matches!((a, b), (Expr::Bin(BinOp::Pow, m, _), Expr::Var(n)) if n.starts_with(|c: char| c.is_ascii_uppercase()) && matches!(&**m, Expr::Var(m) if m == n)));
+    if given.iter().flat_map(|r| &r.equal).any(idempotent) {
+        return None;
+    }
     let defined = |n: &String| given.iter().any(|r| r.equal.iter().any(|(l, _)| matches!(l, Expr::Var(m) if m == n)));
     if letters.iter().any(|n| crate::expand::is_defined(n) && !defined(n)) || !arrow_sign && !given.iter().any(|r| !r.equal.is_empty()) && !t.contains("vec_") {
         return None;

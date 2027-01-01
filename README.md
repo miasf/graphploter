@@ -1677,6 +1677,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `cargo test` | Rust 側のテストを実行 |
 | `web/` | `node --experimental-strip-types --no-warnings scripts/key-entrances.mjs` | 読める記法（答えの表と README の式）が、キーボードのどこから入るかの表 `docs/key-entrances.md` を作り直す。`--check` なら、入れ口の無い記法だけを出す |
 | `web/` | `xvfb-run -a node scripts/sample-sheet.cjs --list 一覧.json --out 置き場 --base http://localhost:ポート` | サンプルを順に開き、スライダーを決めた値にして撮り、30 個ずつ 1 枚の絵にまとめる。重い例は `--hold ミリ秒` で待ち、`--wide 1` で左の行も入れる（説明と図を見比べる検算。`docs/record-sample-facts-sets.md`）。行の誤りと console の誤りも出す |
+| `core/` | `cargo run --profile fasttest --example step_conflicts -- 出力.tsv --quick` | 行を答えに替える段（`src/derivatives/ahead.rs`）を `tests/data/` の全部の行で 1 つずつ単独で呼び、答えの食い違う行を並べる（2 分ほど。どの段が答えたかは `--all`、段の後の道とも比べるのは `--after`）。食い違いが出ると `tests/step_conflicts.rs` が落ちる |
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
 | `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |

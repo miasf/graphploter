@@ -300,7 +300,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let given = GIVEN.with(|g| g.borrow().clone());
     // Γ・ζ の公式は、上の行が無くても（ほかの道は、真と示せないと「変数 s は使えません」の誤りになる）
     let special = ["gamma", "zeta", "beta"].iter().any(|w| t.contains(w)) && !t.contains('@');
-    if given.is_empty() && !special || t.contains(['⇒', '⇔', '⦃', '⟦', '∈', '∉', ';', '∧', '∨', '¬', '∣', '≠', '\'', '∪', '∩', '…']) || t.contains("@forall") || t.contains("@exists") || conditions(t).is_some() {
+    if given.is_empty() && !special || t.contains(['⇒', '⇔', '⦃', '⟦', '∈', '∉', ';', '∧', '∨', '¬', '∣', '≠', '\'', '∪', '∩', '…']) || t.contains("@forall") || t.contains("@exists") || ["conj(", "Re ", "Re(", "Im ", "Im("].iter().any(|w| t.contains(w)) || conditions(t).is_some() {
+        return None;
+    }
+    // $\Gamma(s+1)=s\Gamma(s)$ のように、公式で決まる等式（数を入れて調べるより先に）
+    if special && crate::derivatives::elsewhere::decides(&[super::special_rules::read], t, sheet) {
         return None;
     }
     let s = Scan::new(t)?;

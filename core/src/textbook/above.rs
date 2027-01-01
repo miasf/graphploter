@@ -148,6 +148,14 @@ fn told(t: &str, row: &str, lines: &[String], sheet: &Sheet, notes: &mut Vec<Str
     if letters == ["omega"] {
         return None;
     }
+    // $a\cos\theta=b,\ a\sin\theta=c$ のような三角比の等式は、angle_equations.rs・vector_rules.rs が読む
+    if given.iter().any(|g| g.contains('=') && !g.contains(['<', '>', '≠', '≤', '≥']) && ["sin", "cos", "tan"].iter().any(|w| g.contains(w))) {
+        return None;
+    }
+    // 内積・大きさの等式の条件は、inner_products.rs・vector_rules.rs が文字のまま計算する
+    if letters.iter().any(|n| vector(n)) && crate::derivatives::elsewhere::decides(&[super::inner_products::read, super::vector_rules::read], row, sheet) {
+        return None;
+    }
     let count = if given.len() == 1 { "上の行を条件にしました".to_string() } else { format!("上の {} 行を条件にしました", given.len()) };
     let both = format!("{}⇒{t}", given.join("∧"));
 

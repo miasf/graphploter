@@ -394,7 +394,8 @@ pub(super) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     }
     let spikes = t.contains("dirac") || t.contains("{delta}") || t.contains("heaviside") || ["H'", "H(", "H ("].iter().any(|w| t.contains(w));
     let bent = t.contains("@diff(") && (t.contains("abs(") || t.contains("sign"));
-    if !(spikes || bent) || !t.contains('=') || t.contains(['∈', '⇒', '⇔', '⦃', '∣', '⟦', '<', '>', '≤', '≥', '≠', '∧', ';', '⊛', '∇', '[']) {
+    // $\lvert\vec v\rvert$ は、ベクトルの大きさ
+    if t.contains("{vec_") || !(spikes || bent) || !t.contains('=') || t.contains(['∈', '⇒', '⇔', '⦃', '∣', '⟦', '<', '>', '≤', '≥', '≠', '∧', ';', '⊛', '∇', '[']) {
         return Ok(None);
     }
     // δ_1 は、1 の所の点の重み（測度）

@@ -365,7 +365,8 @@ fn refuted(own: &str, given: &[String], names: &[String], sheet: &Sheet) -> Opti
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    let out = told(line.trim(), sheet, notes);
+    Ok(crate::derivatives::elsewhere::settled(out, &[super::element_orders::read], line, sheet, notes))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

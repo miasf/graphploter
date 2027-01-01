@@ -118,6 +118,11 @@ fn curves(line: &str, sheet: &Sheet) -> Vec<Curve> {
 }
 
 pub(super) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    super::elsewhere::unless_slashed(read_as_written, line, sheet, notes)
+}
+
+/// [`read`] の、/ を決まりどおりに読んだ答え
+pub(super) fn read_as_written(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     if !line.contains(['\'']) && !line.contains("@diff(") || line.contains(|c| LOGIC.contains(c)) || line.starts_with('@') && !line.starts_with("@diff(") || line.contains("{bar_") || defining(line, sheet) {
         return Ok(None);
@@ -269,7 +274,12 @@ fn field(l: &str) -> Option<Field> {
 /// 引数を書かずに決めた $u=e^x\cos y,\ v=e^x\sin y$ の、偏微分の等式をつないだ文 $u_x=v_y\land u_y=-v_x$（コンマでも）と、
 /// 決めていない定数の残る $u(x,t)=\sin kx\cos ckt$ の偏微分方程式 $u_{tt}=c^2u_{xx}$。
 /// 片側が数だけの $u_x=0,\ u_y=0$ は点を求める連立方程式なので、読まない
-pub(super) fn partial(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
+pub(super) fn partial(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    super::elsewhere::unless_slashed(partial_as_written, line, sheet, notes)
+}
+
+/// [`partial`] の、/ を決まりどおりに読んだ答え
+pub(super) fn partial_as_written(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     let line = line.trim();
     if !line.contains('=') || !line.contains("_(") && !line.contains("@diff(") || line.contains(|c| LOGIC.contains(c)) || line.starts_with("@forall") || defining(line, sheet) {
         return Ok(None);

@@ -211,6 +211,21 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if open.is_empty() || open.len() > 8 || !open.iter().all(plain) || others.iter().any(|l| l.starts_with("@arrow") || l.contains('∼')) {
         return None;
     }
+    // 決めていない関数の値 $f(t)$・$x(0)$・$f'$ と、引数を書かない関数 $T\circ S$ は、数の文字として読まない
+    let bodies = seen.iter().filter_map(|w| functions.get(w).map(|f| f.1.as_str()).or_else(|| values.iter().find(|v| v.0 == *w).map(|v| v.1.as_str())));
+    let called = |l: &str| Scan::new(l).is_none_or(|s| (0..s.len_tokens()).any(|k| {
+        let Some(Tok::Var(n)) = s.tok(k) else { return false };
+        let at = s.after_primes(k);
+        let call = s.tok(at) == Some(&Tok::LParen);
+        if functions.contains_key(n) {
+            return !call;
+        }
+        let single = call && s.close(at) == Some(at + 2) && matches!(s.tok(at + 1), Some(Tok::Var(_) | Tok::Num(_)));
+        at > k + 1 || single || call && matches!(n.as_str(), "f" | "g" | "F" | "G" | "H" | "phi" | "psi")
+    }));
+    if std::iter::once(t).chain(bodies).any(called) || open.iter().any(|n| n.starts_with("ord")) {
+        return None;
+    }
     // $p=1+2i+3j,\ q=2-k$ の j・k は四元数の単位
     let unit = |l: &str| Scan::new(l).is_some_and(|s| (0..s.len_tokens()).any(|k| s.tok(k) == Some(&Tok::Const(crate::parser::Constant::I))));
     if open.iter().any(|n| n == "j" || n == "k") && (unit(t) || others.iter().any(|l| unit(l))) {

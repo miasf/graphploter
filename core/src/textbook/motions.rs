@@ -476,6 +476,38 @@ fn sides(t: &str) -> Option<Claim> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if looped(line, sheet) {
+        return Ok(None);
+    }
+    crate::derivatives::elsewhere::unless_slashed(read_as_written, line, sheet, notes)
+}
+
+/// 点 2 つの矢印 $\overrightarrow{OM},\overrightarrow{OA},\overrightarrow{AM}$ が輪になっているか。
+/// $\overrightarrow{OA}+\overrightarrow{AM}=\overrightarrow{OM}$ でつながるので、どれも別の文字とは読めない（vector_rules.rs が点の差で読む）
+fn looped(line: &str, sheet: &Sheet) -> bool {
+    let mut pairs: Vec<(char, char)> = Vec::new();
+    for l in sheet.lines.iter().map(String::as_str).chain([line]) {
+        for p in l.split("{vec_").skip(1) {
+            let c: Vec<char> = p.chars().take(3).collect();
+            if let [a, b, '}'] = c[..] {
+                if a.is_ascii_uppercase() && b.is_ascii_uppercase() && a != b && !pairs.contains(&(a, b)) {
+                    pairs.push((a, b));
+                }
+            }
+        }
+    }
+    // 輪が無ければ、辺を 1 つずつ足すたびに、離れた 2 組がつながる
+    let mut group: Vec<char> = ('A'..='Z').collect();
+    pairs.into_iter().any(|(a, b)| {
+        let at = |c: char| c as usize - 'A' as usize;
+        let (p, q) = (group[at(a)], group[at(b)]);
+        group.iter_mut().filter(|g| **g == q).for_each(|g| *g = p);
+        p == q
+    })
+}
+
+/// [`read`] の、/ を決まりどおりに読んだ答え
+pub(crate) fn read_as_written(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let line = line.trim();
     let marks = ["'", "@diff(", "∂", "_(", "((d ", "((d{", "⦃", "@grad", "@div", "@rot", "@lap", "_theta", "_phi"];
     if !line.contains('=') || !marks.iter().any(|m| line.contains(m)) && !curve_claim(line, sheet) && !value_claim(line, sheet) && swapped(line, sheet).is_none() {
@@ -1074,6 +1106,12 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             if differentiates && !poisson {
                 let mover = |n: &String| n.starts_with("vec_") || MOVERS.contains(&n.as_str()) && (time == "t" || !matches!(n.as_str(), "p" | "q" | "h" | "r"));
                 loose = all.iter().filter(|n| mover(n) && free(n) && !ring.scalars.contains(n) && !ring.vectors.contains(n) && !ring.open.contains(n)).cloned().collect();
+                // $x(t)=A\cos(\omega t+\varphi)$・$N(t)=\frac K{1+Ce^{-rt}}$ のように、時刻の式の中に書いた文字は定数
+                let steady = |n: &String| !n.starts_with("vec_") && !COORDINATES.contains(&n.as_str()) && given.iter().any(|g| {
+                    let own = names(&g.2);
+                    own.contains(&time) && own.contains(n)
+                });
+                loose.retain(|n| !steady(n));
                 ring.vectors.extend(loose.iter().filter(|n| n.starts_with("vec_")).cloned());
                 ring.scalars.extend(loose.iter().filter(|n| !n.starts_with("vec_")).cloned());
             }
