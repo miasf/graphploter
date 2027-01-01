@@ -39,7 +39,8 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
 
 /// ほかの段（行列の規則）が「決められません」と言う前に、ここで決まる行か
 pub(crate) fn settles(line: &str, sheet: &Sheet) -> bool {
-    line.contains('⇒') && dimensions::nilpotent(line.trim(), &[], sheet).is_some()
+    let others: Vec<&str> = sheet.others.iter().map(|l| l.trim()).filter(|l| *l != line.trim()).collect();
+    line.contains('⇒') && dimensions::nilpotent(line.trim(), &others, sheet).is_some()
 }
 
 /// 真偽の答え
