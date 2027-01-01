@@ -1,0 +1,62 @@
+{vec_G} =(z,x,y) ; @rot {vec_G} =(1,1,1)
+{vec_G} =(z,x,y) ; @rot {vec_G} =(1,-1,1)
+@div @grad f= @lap f
+@rot (f {vec_B} )= @grad f× {vec_B} +f @rot {vec_B}
+@rot (f {vec_B} )= @grad f× {vec_B} -f @rot {vec_B}
+@res(z,1) ((z^(2))/(z-1))=1
+@res(z,1) ((z^(2))/(z-1))=2
+abs(A)=10 ; abs(B)=7 ; abs(A∪B)=13 ; abs(A∩B)=4
+abs(A)=10 ; abs(B)=7 ; abs(A∪B)=13 ; abs(A∖B)=5
+A⊂B ; abs(A)=3 ; abs(B)=8 ; abs(B∖A)=5
+abs(A)=3 ; abs(B)=4 ; abs(A∪B)<=7
+abs(A)=3 ; abs(B)=4 ; abs(A∪B)=7
+abs(U)=50 ; abs(A)=30 ; abs(B)=25 ; abs(A∩B)=10 ; abs( @cl(A∪B) )=5
+{alpha} , {beta} ∈S_4 ; ( {alpha} {beta} )^(-1)= {beta} ^(-1) {alpha} ^(-1)
+{alpha} , {beta} ∈S_4 ; ( {alpha} {beta} )^(-1)= {alpha} ^(-1) {beta} ^(-1)
+sigma ∈S_3 ; sigma ^(6)=e
+sigma ∈S_4 ; sigma ^(6)=e
+⟦1,2,3;2,3,1⟧ ^(-1)= ⟦1,2,3;3,1,2⟧
+⟦1,2,3;2,3,1⟧ ^(2)= ⟦1,2,3;2,3,1⟧
+@mapdecl(g;4;2) ; @dim @ker g>=2
+@mapdecl(g;4;2) ; @dim @ker g=2
+[S_5:A_5]=2
+[S_5:A_5]=5
+B^(m)=O⇒ abs(B)=0
+△ABC ; c^(2)=a^(2)+b^(2)-2ab cos C
+△ABC ; c^(2)=a^(2)+b^(2)+2ab cos C
+△ABC ; a=b cos C+c cos B
+△ABC ; ((a)/(sin A))=2R
+△ABC ; S=((1)/(2))ab sin C
+△ABC ; S=((1)/(2))ab cos C
+w=x^(3)t^(2) ; @diff(t) w =2x^(3)t
+v= cos x sin 3t ; @diff(t,2) v =9 @diff(x,2) v
+v= cos x sin 3t ; @diff(t,2) v =3 @diff(x,2) v
+z=e^(x) sin y ; @diff(x,2) z + @diff(y,2) z =0
+z=xy^(2) ; @diff(y) z =xy
+x=u+v, y=u-v ; @det(@jacobianof((x,y),u,v)) =-2
+x=u+v, y=u-v ; @det(@jacobianof((x,y),u,v)) =2
+b_1=1, b_2=3 ; b_(n+2)=4b_(n+1)-3b_(n) ; b_(n)=3^(n-1)
+g(z)=e^(z) ; g(x+iy)=u+iv ; @diff(y) u =- @diff(x) v
+g(z)=e^(z) ; g(x+iy)=u+iv ; @diff(y) u = @diff(x) v
+b>0 ; @intset((x,y),x^(2)+y^(2)<=b^(2); {d_x},{d_y})((x^(2)+y^(2))) =((pi b^(4))/(2))
+b>0 ; @intset((x,y,z),x^(2)+y^(2)+z^(2)<=b^(2); {d_x},{d_y},{d_z})(z^(2)) =((4)/(15)) pi b^(5)
+b>0 ; @intset((x,y,z),x^(2)+y^(2)+z^(2)<=b^(2); {d_x},{d_y},{d_z})(1) =4 pi b^(3)
+B= ⟦2,1;5,3⟧ ; {tilde_B} B= abs(B)E
+( {vec_u} + {vec_v} , {vec_w} )=( {vec_u} , {vec_w} )+( {vec_v} , {vec_w} )
+( {vec_u} , {vec_v} )=( {vec_v} , {vec_u} )
+( {vec_u} , {vec_v} )=-( {vec_v} , {vec_u} )
+x+y=5 ; xy=6 ; x^(2)+y^(2)=13
+x-((1)/(x))=2 ; x^(2)+((1)/(x^(2)))=6
+2^(x)=5^(y)=10^(z) ; xyz≠0 ; ((1)/(x))+((1)/(y))=((1)/(z))
+x>0 ; y>0 ; x≠1 ; @logbase(x^(3)) y=((1)/(3)) @logbase(x) y
+p>1 ; q>1 ; @logbase(p) q* @logbase(q) p=1
+p>1 ; q>1 ; 4 @logbase(p) q+ @logbase(q) p>=4
+(x-y)(x^(2)+xy+y^(2))=x^(3)-y^(3)
+cos (x-y)= cos x cos y+ sin x sin y
+cos ^(2)x+ sin ^(2)x=1
+atan x+ acos ((x)/(sqrt(1+x^(2))))=((pi)/(2))
+ln (1-x)=-x-((x^(2))/(2))-((x^(3))/(3))-…
+ln (1-x)=x-((x^(2))/(2))+((x^(3))/(3))-…
+(P∨Q)∧¬Q⇒P
+@int(x,0,pi)(x sin ^(2)x) =((pi ^(2))/(4))
+@int(x,0,3)(((1)/(sqrt(x+1)- sqrt(x)))) =((14)/(3))+2 sqrt(3)

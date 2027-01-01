@@ -1,0 +1,400 @@
+a^(3)+b^(3)+c^(3)-3abc=(a+b+c)(a^(2)+b^(2)+c^(2)-ab-bc-ca)
+x^(4)+x^(2)+1=(x^(2)+x+1)(x^(2)-x+1)
+a>0 ; b>0 ; (a+((1)/(b)))(b+((1)/(a)))>=4
+((a)/(b))=((c)/(d)) ; ((a+c)/(b+d))=((a-c)/(b-d))
+sin 3 theta =3 sin theta -4 sin ^(3) theta
+cos {alpha} + cos {beta} =2 cos (({alpha} + {beta})/(2)) cos (({alpha} - {beta})/(2))
+tan theta +((1)/(tan theta))=((2)/(sin 2 theta))
+cos 20^(°) cos 40^(°) cos 80^(°)=((1)/(8))
+@logbase(2) 3* @logbase(3) 5* @logbase(5) 8=3
+a>0 ; b>0 ; a≠1 ; @logbase(a^(2)) b=((1)/(2)) @logbase(a) b
+2^(x)=3^(y)=6^(z) ; xyz≠0 ; ((1)/(x))+((1)/(y))=((1)/(z))
+@sum(k,1,n) k(k+1)=((1)/(3))n(n+1)(n+2)
+@sum(k,1,n) k*2^(k-1)=(n-1)2^(n)+1
+$a1=1 ; a_(n+1)=3a_(n)+2 ; a_(n)=2*3^(n-1)-1
+n∈ℕ ; 6∣n(n+1)(2n+1)
+n∈ℤ ; mod((n^(2))-(0),3)=0⇒mod((n)-(0),3)=0
+sqrt(7+2 sqrt(10))= sqrt(5)+ sqrt(2)
+((1)/(sqrt(3)- sqrt(2)))= sqrt(3)+ sqrt(2)
+x+((1)/(x))=3 ; x^(3)+((1)/(x^(3)))=18
+@lim(x,0) ((1- cos 3x)/(x^(2)))=((9)/(2))
+@lim(x,∞) ( sqrt(x^(2)+3x)-x)=((3)/(2))
+@lim(n,∞) (1+((2)/(n)))^(n)=e^(2)
+f(x)=x^(2) log x ; f'(x)=2x log x+x
+@int(x,0,((pi)/(2)))(x cos x) =((pi)/(2))-1
+{vec_a} =(1,2) ; {vec_b} =(3,-1) ; ( {vec_a} + {vec_b} )*( {vec_a} - {vec_b} )=-5
+(((1+ sqrt(3)i)/(2)))^(6)=1
+x>0 ; e^(x)>1+x+((x^(2))/(2))
+x>1 ; y>1 ; @logbase(x) y+ @logbase(y) x>=2
+(a+b)^(3)=a^(3)+a^(2)b+ab^(2)+b^(3)
+a>b⇒a^(2)>b^(2)
+sin 2 theta =2 sin theta
+cos 3 theta =3 cos theta -4 cos ^(3) theta
+@logbase(2) (x+y)= @logbase(2) x+ @logbase(2) y
+@sum(k,1,n) k^(2)=((1)/(6))n(n+1)(2n-1)
+a>0 ; b>0 ; ((2ab)/(a+b))>= sqrt(ab)
+@lim(x,0) ((sin 5x)/(sin 2x))=((2)/(5))
+@int(x,0,1)(xe^(x)) =e-1
+@diff(x) ((x)/(x^(2)+1))=((1)/(2x))
+x^(2)>4⇔x>2
+abs(x)<3⇒x^(2)-2x-3<0
+n∈ℕ ; isprime (n^(2)+n+41)=1
+nPr(n,r) =((n!)/(r!(n-r)!))
+{vec_a} =(2,1) ; {vec_b} =(-1,3) ; abs( {vec_a} +2 {vec_b} )=5
+@int(x,-1,1)((x^(3)+x^(2))) =0
+sqrt(5+2 sqrt(6))= sqrt(5)+1
+0< theta < pi ; cos theta =-((3)/(5)) ; tan theta =-((3)/(4))
+@sum(k,1,4) (2k^(2)-4k-((1)/(2)))
+@int(x,1,2)((x-1)(2-x))
+nCr(10,5)
+((8!)/(2! 2! 2! 2!))
+@logbase(4) 32
+(1+2i)^(3)(1+i)^(2)
+sin ((3 pi)/(4))
+@lim(x,0) ((tan x- sin x)/(x^(3)))
+@lim(n,∞) @sum(k,0,n) (((1)/(4)))^(k)
+@int(x,1,4)(((1)/(x)))
+2x^(2)-3x-5=0
+x+y=5,xy=6
+4^(x)-3*2^(x+1)+8=0
+2 cos ^(2) theta - cos theta -1=0,0<= theta <2 pi
+@logbase(2) (x-1)+ @logbase(2) (x+1)=3
+abs(2x-1)<5
+y=x^(3)-3x^(2)+2
+((x^(2))/(9))+((y^(2))/(4))=1
+r=1+ cos theta
+a_1=3, a_(n+1)=2a_(n)-1
+x^(3)-7x+6=(x-1)(x-2)(x+3)
+x+y=4 ; xy=1 ; x^(3)+y^(3)=52
+sin ^(4) theta + cos ^(4) theta =1-((1)/(2)) sin ^(2)2 theta
+tan (((pi)/(4))+ theta )=((1+ tan theta)/(1- tan theta))
+A+B+C= pi ; sin A+ sin B+ sin C=4 cos ((A)/(2)) cos ((B)/(2)) cos ((C)/(2))
+@sum(k,1,n) (-1)^(k-1)k^(2)=(((-1)^(n-1)n(n+1))/(2))
+a_1=1, a_2=5 ; a_(n+2)=5a_(n+1)-6a_(n) ; a_(n)=3^(n)-2^(n)
+@lim(x,2) ((sqrt(x+2)-2)/(x-2))=((1)/(4))
+@int(x,0,1)(((1)/(sqrt(x+1)+ sqrt(x)))) =((4( sqrt(2)-1))/(3))
+△ABC ; a^(2)=b^(2)+c^(2)-2bc cos A
+@int(x,0,pi)(abs( sin x- cos x)) =2 sqrt(2)
+x+((1)/(x))=4 ; x^(2)+((1)/(x^(2)))=16
+tan ( {alpha} + {beta} )=((tan {alpha} + tan {beta})/(1+ tan {alpha} tan {beta}))
+a>0 ; b>0 ; 2a+3b=6 ; ab<=((3)/(2))
+@diff(x) atan x=((1)/(1+x^(2)))
+asin x+ acos x=((pi)/(2))
+@lim(x,0) ((e^(x)-1-x)/(x^(2)))=((1)/(2))
+a>0 ; @lim(x,∞) ((log x)/(x^(a)))=0
+@lim(n,∞) surd(n,n)=1
+@sum(n,1,∞) ((1)/(n(n+2)))=((3)/(4))
+abs(x)<1 ; @sum(n,1,∞) nx^(n)=((x)/((1-x)^(2)))
+abs(x)<1 ; @sum(n,1,∞) ((x^(n))/(n))=- log (1-x)
+((1)/(sqrt(1-x)))= @sum(n,0,∞) nCr(2n,n) ((x^(n))/(4^(n))), abs(x)<1
+@int(x,0,∞)(x^(n)e^(-x)) =n!
+p>0 ; q>0 ; @int(x,0,1)(x^(p-1)(1-x)^(q-1)) =((gamma (p) gamma (q))/(gamma (p+q)))
+@int(x,0,((pi)/(2)))(sin ^(n)x) = @int(x,0,((pi)/(2)))(cos ^(n)x)
+I_(n)= @int(x,0,((pi)/(2)))(sin ^(n)x) ; I_(n)=((n-1)/(n))I_(n-2)
+@int(x,0,∞)(((1)/(1+x^(4)))) =((pi)/(2 sqrt(2)))
+gamma (((5)/(2)))=((3)/(4)) sqrt(pi)
+f(x,y)= log (x^(2)+y^(2)) ; @diff(x,2) f + @diff(y,2) f =0
+f(x,y)=((xy)/(x^(2)+y^(2))) ; x @diff(x) f +y @diff(y) f =0
+z=x^(2)y^(3) ; @diff(x) @diff(y) z =6xy^(2)
+@intset((x,y),x^(2)+y^(2)<=1; {d_x},{d_y})((x^(2)+y^(2))) =((pi)/(2))
+@int(x,0,1)(@int(y,0,x)(xy)) =((1)/(8))
+D= ⦃(x,y)∣0<=x<=1, 0<=y<=x^(2)⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})(x) =((1)/(4))
+a>0 ; @intset((x,y,z),x^(2)+y^(2)+z^(2)<=a^(2); {d_x},{d_y},{d_z})(1) =((4)/(3)) pi a^(3)
+x=r cos theta , y=r sin theta ; @det(@jacobianof((x,y),r,theta)) =r
+cosh ^(2)x- sinh ^(2)x=1
+sinh (x+y)= sinh x cosh y+ cosh x sinh y
+@diff(x) @int(t,0,x^(2))(cos t) =2x cos x^(2)
+f(x)=e^(2x) sin x ; f''(x)-4f'(x)+5f(x)=0
+@diff(x,n) sin x= sin (x+((n pi)/(2)))
+m∈ℤ ; n∈ℤ ; @int(x,0,2 pi)(sin mx cos nx) =0
+@det(⟦1,a,a^(2);1,b,b^(2);1,c,c^(2)⟧) =(a-b)(b-c)(c-a)
+@det(⟦a,b,c;c,a,b;b,c,a⟧) =a^(3)+b^(3)+c^(3)-3abc
+(AB)^(T) = (B)^(T) (A)^(T)
+A= ⟦1,2,3;2,4,6;1,1,1⟧ ; @rank A=2
+(A)^(T) =-A ; A∈M_3(ℝ) ; abs(A)=0
+P^( 2)=P ; (E-P)^(2)=E-P
+abs(( {vec_x} , {vec_y} ))<= @norm({vec_x}) @norm({vec_y})
+A^(k)=O⇒ @det A=0
+A= ⟦4,1;2,3⟧ ; {vec_v} = ⟦1;1⟧ ; A {vec_v} =5 {vec_v}
+N= ⟦0,1,0;0,0,1;0,0,0⟧ ; N^( 3)=O
+W_1= ⦃(x,y,z)∣x+y+z=0⦄ ; @dim W_1=2
+@lim(x,0) (((1)/(x^(2)))-((1)/(sin ^(2)x)))=-((1)/(3))
+@int(x,-∞,∞)(((1)/(x^(2)+2x+2))) = pi
+@diff(x) asin x=((1)/(1-x^(2)))
+@lim(x,0) ((x- sin x)/(x^(3)))=((1)/(3))
+@lim(x,∞) (1-((1)/(x)))^(x)=e
+@sum(n,1,∞) (((-1)^(n-1))/(n))= log 3
+abs(x)<1 ; @sum(n,0,∞) (n+1)x^(n)=((1)/(1-x^(2)))
+@int(x,0,∞)(xe^(-x^(2))) =1
+@int(x,1,∞)(((1)/(x^(3)))) =((1)/(3))
+gamma (n)=n!
+@int(x,0,1)(x^(2)(1-x)^(3)) =((1)/(30))
+f(x,y)=e^(xy) ; @diff(x) @diff(y) f =e^(xy)
+f(x,y)=x^(2)-y^(2) ; f_(xx)+f_(yy)=4
+@intset((x,y),x^(2)+y^(2)<=4; {d_x},{d_y})(1) =2 pi
+@int(y,0,1)(@int(x,0,1)((x+y)^(2))) =1
+x=r cos theta , y=r sin theta ; @det(@jacobianof((x,y),r,theta)) =r^(2)
+cosh 2x= cosh ^(2)x- sinh ^(2)x
+@diff(x) tanh x=1+ tanh ^(2)x
+AB=BA
+A^( 2)=O⇒A=O
+(A+B)^(2)=A^(2)+2AB+B^(2)
+A∈M_3(ℝ) ; abs(2A)=2 abs(A)
+@det(⟦1,2,0;3,1,4;0,1,2⟧) =14
+A= ⟦1,2;3,4⟧ ; A^(-1)= ⟦4,-2;-3,1⟧
+A= ⟦1,1;0,2⟧ ; A^(n)= ⟦1,1;0,2^(n)⟧
+@rank (AB)= @rank A* @rank B
+A= ⟦1,2;2,4⟧ ; @rank A=2
+{vec_a} =(1,0,2), {vec_b} =(0,1,1) ; {vec_a} × {vec_b} =(2,-1,1)
+@lim(x,0) ((x- sin x)/(x^(3)))
+@lim(x,0) ((log (1+x))/(x))
+@int(x,0,∞)(e^(-x) sin x)
+@int(x,0,1)(((1)/(sqrt(1-x^(2)))))
+@int(x,0,((pi)/(2)))(sin ^(2)x)
+@int(x,0,∞)(x^(2)e^(-x))
+@sum(n,1,∞) ((1)/(n!))
+@sum(n,1,∞) ((1)/((2n-1)(2n+1)))
+@intset((x,y),-∞<=x<=∞,-∞<=y<=∞; {d_x},{d_y})(e^(-(x^(2)+y^(2))))
+B(((1)/(2)),((1)/(2)))
+@det(⟦1,2;3,4⟧)
+@det(⟦2,0,1;1,3,2;1,1,0⟧)
+@det ⟦2,1,0;0,2,1;0,0,2⟧
+@rank ⟦1,2,3;4,5,6;7,8,9⟧
+⟦1,2;3,5⟧ ^(-1)
+⟦1,2;0,1⟧ ⟦3,1;1,2⟧
+@int(x)(((1)/(x^(2)-1)))
+@int(x)(x^(2)e^(x))
+@int(x)(((x)/(sqrt(1-x^(2)))))
+@diff(x) x^(x)
+f(x,y)=x^(3)+y^(3)-3xy ; @grad f= 0
+x+2y-z=2,2x-y+z=3,x+y+z=6
+A= ⟦2,1;1,2⟧ ; @det (A- {lambda} E)=0
+⟦1,1,1;1,2,3⟧ ⟦x;y;z⟧ = ⟦0;0⟧
+z=x^(2)-xy+y^(2)
+{vec_a} =(1,2,3) ; {vec_b} =(4,5,6) ; {vec_a} × {vec_b}
+log (1+x)=x-((x^(2))/(2))+((x^(3))/(3))-…
+x=a cos ^(3)t, y=a sin ^(3)t
+@intset((x,y),(x,y)∈D; {d_x},{d_y})(sqrt(x^(2)+y^(2))) , D:x^(2)+y^(2)<=1
+atan ((1)/(2))+ atan ((1)/(3))=((pi)/(4))
+x>0 ; atan x+ atan ((1)/(x))=((pi)/(2))
+@int(x,0,pi)(((x sin x)/(1+ cos ^(2)x))) =((pi ^(2))/(4))
+@int(x,0,∞)(((x)/(e^(x)-1))) =((pi ^(2))/(6))
+@int(x,0,1)(((log x)/(1-x))) =-((pi ^(2))/(6))
+f(x,y)=x^(2)+xy+y^(2) ; df=(2x+y)dx+(x+2y)dy
+A= ⟦1,2;2,1⟧ ; P= ⟦1,1;1,-1⟧ ; P^(-1)AP= ⟦3,0;0,-1⟧
+@det(⟦1+a,1,1;1,1+b,1;1,1,1+c⟧) =abc+ab+bc+ca
+A= ⟦1,2;3,4⟧ ; A {tilde_A} = abs(A)E
+(P)^(T) P=E ; @norm(P {vec_x}) = @norm({vec_x})
+@norm({vec_a} × {vec_b}) ^(2)= @norm({vec_a}) ^(2) @norm({vec_b}) ^(2)-( {vec_a} * {vec_b} )^(2)
+@mapdecl(f;5;3) ; @dim @ker f+ @dim Im f=5
+A∈M_(n)(ℝ) ; @rank ( (A)^(T) A)= @rank A
+A= ⟦1,a;0,1⟧ ; A^(-1)= ⟦1,-a;0,1⟧
+@int(y,0,1)(@int(x,0,1)(((1)/(1-xy)))) =((pi ^(2))/(6))
+@int(x,0,1)(@int(y,0,x)((x+y))) =1
+@sum(n,1,∞) ((n)/(2^(n)))=1
+abs(A^(-1))= abs(A)
+A= ⟦0,1;1,0⟧ ; @det (A- {lambda} E)= {lambda} ^(2)+1
+@dim ℝ^(3)
+@lim(n,∞) @sum(k,1,n) ((1)/(sqrt(n^(2)+k^(2))))= log (1+ sqrt(2))
+@lim(n,∞) ((1)/(n^(3))) @sum(k,1,n) k^(2)=((1)/(3))
+@mlim((x,y),(0,0)) ((x^(3)+y^(3))/(x^(2)+y^(2)))=0
+abs(ℤ)= abs(ℚ)
+∂[0,1)=⦃0,1⦄
+A=(⦃1,2,3⦄) ; abs( {cal_P} (A))=8
+A∪B=A∩B
+(A∖B)∪B=A
+abs(ℕ)= abs(ℝ)
+A=(⦃1,2,3,4⦄) ; B=(⦃2,4,6⦄) ; A△B
+⦃x∣(x∈ℝ)∧(x^(2)<4)⦄∩[0,∞)
+⦃1,2⦄×⦃a,b⦄
+{cal_P} (⦃0,1⦄)
+@infof(⦃((n)/(n+1))∣n∈ℕ⦄)
+A=((0,1)∪⦃2⦄) ; conj(A)
+⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(abs(x)+ abs(y)<1)⦄
+A= ⦃x∣x^(2)-3x+2=0⦄
+@limsup(n,∞) (-1)^(n)(1+((1)/(n)))
+([0,2]∖(1,3))∪⦃3⦄
+A⊂B⇒B^(c)⊂A^(c)
+f:X→Y ; A⊂X ; A⊂f^(-1)(f(A))
+f:X→Y ; B⊂Y ; f(f^(-1)(B))⊂B
+abs(ℕ×ℕ)= {aleph}_0
+( conj(A) )^(c)=(A^(c))^(°)
+@bigcup(n; 1<=n<=∞) [0,1-((1)/(n))]=[0,1)
+@forall({varepsilon}∈(0,∞)) @exists({delta}∈(0,∞)) @forall(x) abs(x)< {delta} ⇒ abs(x^(2))< {varepsilon}
+A∩B=∅ ; abs(A)=3 ; abs(B)=4 ; abs(A∪B)=7
+A∖B=B∖A
+A∩B=∅⇒A=∅
+@bigcup(n; 1<=n<=∞) [0,1-((1)/(n))]=[0,1]
+abs((0,1))= {aleph}_0
+¬(P⇒Q)⇔(¬P⇒¬Q)
+A△B=A^(c)△B^(c)
+A∖(A∖B)=A∩B
+(A∖B)∩(B∖A)=∅
+A⊂B ; B⊂C ; A∩C=A
+abs(ℝ×ℝ)= abs(ℝ)
+(ℝ∖ℚ)^(°)=∅
+@cl((0,1)∩ℚ)=[0,1]
+@infof(⦃x∣(x∈ℚ)∧(x>0, x^(2)>2)⦄) = sqrt(2)
+(P∨Q)∧¬P⇒Q
+A∖(B∩C)=(A∖B)∩(A∖C)
+@exists(x∈ℚ) x^(2)=3
+a∈ℕ ; b∈ℕ ; gcd (a,b)* lcm (a,b)=ab
+mod((a)-(b),m)=0 ; mod((a^(2))-(b^(2)),m)=0
+isprime (p)=1 ; mod(((p-1)!)-(-1),p)=0
+phi (36)=12
+mod((3^(100))-(1),5)=0
+n∈ℕ ; 7∣2^(3n)-1
+n>=2 ; [S_(n):A_(n)]=2
+sigma =(1 2 3) ; sigma ^(3)=e
+G は群 ; (ab)^(-1)=b^(-1)a^(-1)
+2ℤ∩3ℤ=6ℤ
+4ℤ+6ℤ=2ℤ
+phi (12)=6
+mod((a)-(b),m)=0⇒mod((a)-(b),2m)=0
+abs(A_5)=120
+sigma , tau ∈S_3 ; sigma tau = tau sigma
+mod((2^(10))-(1),7)=0
+4ℤ∪6ℤ=2ℤ
+n∈ℕ ; 5∣n^(2)+1
+gcd (84,120,36)
+lcm (24,90)
+{ord} ((1 2 3)(4 5))
+phi (20)
+mod((3x)-(4),7)=0
+7x+5y=1
+mod((x^(2))-(1),8)=0
+(ℤ/8ℤ)^(×)
+mod((x)-(2),3)=0,mod((x)-(3),5)=0
+⟦1,2,3,4;2,4,1,3⟧ ^(-1)
+n∈ℤ ; 24∣n(n+1)(n+2)(n+3)
+isprime (p)=1 ; phi (p^(2))=p(p-1)
+n∈ℤ ; 2∤n⇒mod((n^(2))-(1),8)=0
+abs(D_5)=10
+(ℤ/5ℤ)^(×)≅ℤ/4ℤ
+ℤ @gauss(i) /(1+i)≅ {vec_F}_2
+abs(GL_2( {vec_F}_2))=8
+gcd (a+b,a-b)= gcd (a,b)
+n∈ℕ ; gcd (2n+1,3n+1)=1
+abs(SL_2( {vec_F}_5))=120
+[ℚ( surd(5,4)):ℚ]=4
+(ℤ/12ℤ)^(×)≅ℤ/4ℤ
+abs(z_1z_2)= abs(z_1) abs(z_2)
+conj(z_1+z_2) = conj(z_1) + conj(z_2)
+abs(z_1+z_2)<= abs(z_1)+ abs(z_2)
+cos z=((e^(iz)+e^(-iz))/(2))
+@intset((z),abs(z)=2; {d_z})(((e^(z))/(z^(2)))) =2 pi i
+@res(z,0) ((sin z)/(z^(4)))=-((1)/(6))
+@int(theta,0,2 pi)(((1)/(2+ cos theta))) =((2 pi)/(sqrt(3)))
+f(z)=z^(2) ; f(x+iy)=u+iv ; @diff(x) u = @diff(y) v
+((1)/(1-z))= @sum(n,0,∞) z^(n), abs(z)<1
+w=((z-i)/(z+i)) ; Im z>0⇒ abs(w)<1
+conj(z_1z_2) =z_1 conj(z_2)
+abs(z_1+z_2)= abs(z_1)+ abs(z_2)
+abs( sin z)<=1
+e^(2 pi iz)=1
+@intset((z),abs(z)=1; {d_z})(((1)/(z^(2)))) =2 pi i
+@intset((z),abs(z)=1; {d_z})(((1)/(z-2))) =2 pi i
+(@res(z,0) (((e^(z))/(z^(3))))) =1
+z^(2)= abs(z)^(2)
+@int(x,-∞,∞)(((1)/((x^(2)+1)^(2)))) = pi
+log (z_1z_2)= log z_1+ log z_2
+z^(3)=8i
+z^(2)=3+4i
+@intset((z),abs(z)=2; {d_z})(((1)/(z^(2)+1)))
+@intset((z),abs(z-i)=1; {d_z})(((1)/(z^(2)+1)))
+abs(z-1)= abs(z+i)
+abs(z-2i)<1
+{Log} (-1)
+i^(i)
+(1+i)^(10)
+arg (1+ sqrt(3)i)
+abs(z+w)^(2)+ abs(z-w)^(2)=2 abs(z)^(2)+2 abs(w)^(2)
+sin ^(2)z+ cos ^(2)z=1
+cosh (iz)= cos z
+{omega} =e^(((2 pi i)/(3))) ; 1+ {omega} + {omega} ^(2)=0
+@intset((z),abs(z)=2; {d_z})(((1)/(z^(2)-1))) =0
+@intset((z),abs(z)=1; {d_z})(((cos z)/(z^(3)))) =- pi i
+a>0 ; @int(x,0,∞)(((cos ax)/(x^(2)+1))) =((pi)/(2))e^(-a)
+(@res(z,1) (((1)/((z-1)^(2)(z+1))))) =-((1)/(4))
+abs(z)=1 ; z≠1 ; Re ((1+z)/(1-z))=0
+u(x,y)=x^(3)-3xy^(2) ; v(x,y)=3x^(2)y-y^(3) ; @diff(y) u =- @diff(x) v
+P(A∪B)=P(A)+P(B)-P(A∩B)
+P( conj(A) )=1-P(A)
+P(A∣B)=((P(B∣A)P(A))/(P(B)))
+E[aX+b]=aE[X]+b
+V(X)=E[X^(2)]-(E[X])^(2)
+V(X+Y)=V(X)+V(Y)+2 {Cov} (X,Y)
+X∼B(n,p) ; E(X)=np
+X∼B(n,p) ; V(X)=np(1-p)
+X∼Po( {lambda} ) ; @prob(@cases(1,X=k;0)) =(({lambda} ^(k))/(k!))e^(- {lambda})
+X∼N( mu , sigma ^(2)) ; Z=((X- mu)/(sigma)) ; V(Z)=1
+X∼U(0,1) ; V(X)=((1)/(12))
+sigma >0 ; @int(x,-∞,∞)(((1)/(sqrt(2 pi) sigma))e^(-(((x- mu )^(2))/(2 sigma ^(2))))) =1
+@sum(k,0,n) k nCr(n,k) p^(k)(1-p)^(n-k)=np
+@sum(i,1,n) (x_(i)- conj(x) )=0
+@sum(i,1,n) (x_(i)- conj(x) )^(2)= @sum(i,1,n) x_(i)^(2)-n conj(x) ^(2)
+P(A∩B)=P(A)P(B)
+V(X-Y)=V(X)-V(Y)
+E[X^(2)]=(E[X])^(2)
+X∼B(10,((1)/(2))) ; @prob(@cases(1,X=5;0)) =((1)/(2))
+X∼U(a,b) ; V(X)=(((b-a)^(2))/(6))
+X∼Exp( {lambda} ) ; E[X]={lambda}
+P(A∣B)=P(B∣A)
+X∼N(0,1) ; @prob(@cases(1,X>1;0)) =((1)/(2))
+V(2X)=2V(X)
+X∼N(1,4) ; Y=3X+2 ; V(Y)=12
+@sum(k,1,6) k*((1)/(6))
+@sum(k,1,6) (k-((7)/(2)))^(2)*((1)/(6))
+X∼B(10,((1)/(2))) ; @prob(@cases(1,X=2;0))
+X∼N(0,1) ; @prob(@cases(1,-2<=X<=2;0))
+X∼Po(2) ; @prob(@cases(1,X=0;0))
+nCr(3,2) (((1)/(6)))^(2)*((5)/(6))
+X∼N(2,2) ; E[X^(2)]
+X∼B(4,((1)/(3)))
+f(x)=((1)/(sqrt(2 pi)))e^(-((x^(2))/(2)))
+X∼Exp(2) ; @prob(@cases(1,X<=x;0))
+P(A∩B)=P(A)P(B∣A)
+X∼Ge(p) ; E[X]=((1)/(p))
+{Cov} (X,Y)=E[XY]-E[X]E[Y]
+X∼Exp( {lambda} ) ; V(X)=((1)/({lambda} ^(2)))
+X∼N(0,1) ; E[X^(4)]=3
+@div ( @rot {vec_A} )=0
+@div (f {vec_A} )= @grad f* {vec_A} +f @div {vec_A}
+{vec_r} =(x,y,z) ; r= abs( {vec_r} ) ; @div (({vec_r})/(r^(3)))=0,r≠0
+{vec_F} =(-y,x,0) ; @rot {vec_F} =(0,0,2)
+{vec_F} =(x^(2),xy,yz) ; @div {vec_F} =3x+y
+@grad (fg)=f @grad g+g @grad f
+y=Ce^(-2x) ; y'+2y=0
+y=C_1 cos 3x+C_2 sin 3x ; y''+9y=0
+y=xe^(x) ; y''-2y'+y=0
+u= sin (x-ct) ; @diff(t,2) u =c^(2) @diff(x,2) u
+u=e^(-k^(2)t) sin kx ; @diff(t) u = @diff(x,2) u
+u(x,t)=((1)/(sqrt(4 pi t)))e^(-((x^(2))/(4t))) ; u_(t)=u_(xx)
+@laplace(t)(t^(n)) =((n!)/(s^(n+1)))
+W(e^(x),e^(2x))=e^(3x)
+{vec_F} =(y,-x,0) ; @rot {vec_F} =(0,0,2)
+y=e^(3x) ; y''-9y'=0
+y=C_1e^(x)+C_2e^(-x) ; y''+y=0
+@laplace(t)(e^(at)) =((1)/(s+a))
+u= sin x cos 2t ; @diff(t,2) u =2 @diff(x,2) u
+@rot (f {vec_A} )=f @rot {vec_A}
+{vec_F} =(xy,yz,zx) ; @div {vec_F} =0
+y=x^(2) ; xy'=y
+y'=2xy
+y''-3y'+2y=0
+y'+y=x
+y''+4y=0, y(0)=1, y'(0)=2
+@diff(t,2) x +2 @diff(t) x +5x=0
+(2xy+1)dx+x^(2)dy=0
+{vec_F} =(x^(2)y,y^(2)z,z^(2)x) ; @rot {vec_F}
+f=x^(2)y+yz^(3) ; @grad f
+@ilaplace(s)(((1)/(s(s+1))))
+x'=y,y'=-x
+phi =xyz ; @grad phi =(yz,zx,xy)
+y=e^(-x)( cos 2x+ sin 2x) ; y''+2y'+5y=0
+y=x^(2) log x ; x^(2)y''-3xy'+4y=0
+@laplace(t)(cosh at) =((s)/(s^(2)-a^(2)))
+@div ( {vec_A} × {vec_B} )= {vec_B} * @rot {vec_A} - {vec_A} * @rot {vec_B}
+@div ( {vec_A} × {vec_B} )= {vec_A} * @rot {vec_B} - {vec_B} * @rot {vec_A}
+y= cos 2x ; y''+2y=0
+u(x,y)= log sqrt(x^(2)+y^(2)) ; @lap u=0

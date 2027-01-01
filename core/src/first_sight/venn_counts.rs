@@ -229,7 +229,8 @@ fn sides(t: &str) -> Option<(&str, &'static str, &str)> {
 }
 
 pub(super) fn read(line: &str, others: &[&str], sheet: &Sheet) -> Option<String> {
-    if !has_count(line) || line.contains(['@', '⦃', '⟦', ';', '∈', '⇒', '⇔', ',', '×', '{']) && !line.contains("{count}") {
+    // 補集合の上線 @cl( ) と個数 {count} のほかの命令・名前のある行は読まない
+    if !has_count(line) || line.replace("@cl(", "(").replace("{count}", "").contains(['@', '⦃', '⟦', ';', '∈', '⇒', '⇔', ',', '×', '{']) {
         return None;
     }
     let mut names = sets_of(line)?;

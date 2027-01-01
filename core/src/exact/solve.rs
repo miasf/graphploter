@@ -1416,7 +1416,7 @@ pub(crate) fn points_latex(points: &[Term], st: &super::latex::Style) -> String 
 /// 1 変数の方程式の解の LaTeX（`x = …`）
 pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> String {
     // θ などの文字は \theta と書く
-    let shown = super::latex::to_latex(&Term::Sym(x.into()), st);
+    let shown = crate::discrete::tex(&crate::parser::Expr::Var(x.into()));
     let x = shown.as_str();
     if s.all {
         return format!("{x}\\in\\mathbb{{R}}");

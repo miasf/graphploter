@@ -11,7 +11,7 @@
 //! | 半径が文字の円板・球の上の積分を、極座標に | $\iiint_{x^2+y^2+z^2\le a^2}dxdydz$ |
 //! | $\tilde A$ を余因子行列に・$(\mathbf x,\mathbf y)$ を内積に | $A\tilde A=\lvert A\rvert E$ |
 //! | 条件の付いた座標の等式を、文字の等式に（図はそのまま） | $x+y=4,\ xy=1$ の下の $x^3+y^3=52$ |
-//! | 積分の中の対称な式・平方根の和の分母 | $\int_0^\pi\frac{x\sin x}{1+\cos^2x}dx$ |
+//! | 積分の中の対称な式・平方根の和の分母（[`spelled`] が始めに書き直す） | $\int_0^\pi\frac{x\sin x}{1+\cos^2x}dx$ |
 //!
 //! 行を読むたびに呼ばれるので、どれも字の並びを見てすぐ帰る。
 
@@ -92,7 +92,7 @@ pub(crate) fn alternatives(src: &str, row: &str, params: &Params) -> Vec<Form> {
     if page.others.len() > 40 {
         return Vec::new();
     }
-    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, given_logarithms, symmetric_integral, root_denominator];
+    const WAYS: &[fn(&Page) -> Option<Form>] = &[split_definitions, condition_above, arguments, real_and_imaginary, triangle, round_region, adjugate, dot_product, given_coordinates, given_logarithms];
     WAYS.iter().filter_map(|w| w(&page)).collect()
 }
 
@@ -137,6 +137,10 @@ fn condition_above(page: &Page) -> Option<Form> {
     let relation = |t: &str| t.contains(['<', '>', '≤', '≥', '≠']);
     let plain = |t: &&str| relation(t) && !t.replace("<=", "").replace(">=", "").contains('=') && !t.contains(['@', '⦃', '⇒', '⇔', '∈']);
     if conditions.is_empty() || !conditions.iter().all(plain) || !claim.contains('=') || claim.contains(['⇒', '⇔', '⦃']) {
+        return None;
+    }
+    // 級数の等式は、書いた範囲と収束する範囲を比べる道（`views/ranged_claims.rs`）だけが、範囲の外れる所を見る
+    if claim.contains('…') || claim.contains('∞') && conditions.iter().any(|c| squeezed(c) != "abs(z)<1") {
         return None;
     }
     let mut lines: Vec<String> = conditions.iter().map(|c| c.trim().to_string()).collect();
@@ -370,9 +374,10 @@ fn integral(t: &str) -> Option<(String, String, String, String, String)> {
 }
 
 /// $\int_a^bx\,g(x)\,dx$ で $g(a+b-x)=g(x)$ なら $\frac{a+b}2\int_a^bg(x)\,dx$
-fn symmetric_integral(page: &Page) -> Option<Form> {
-    let (v, a, b, body, after) = integral(page.row)?;
-    if !after.trim_start().starts_with('=') || after.contains("@int") || !body.contains(&format!("{v} ")) && !body.contains(&format!("({v}")) {
+fn symmetric_integral(row: &str, params: &Params, notes: &mut Vec<String>) -> Option<String> {
+    let (v, a, b, body, after) = integral(row)?;
+    // 分数の無い式は、今までの道で解ける
+    if !(after.trim().is_empty() || after.trim_start().starts_with('=')) || after.contains("@int") || !body.contains('/') || params.contains_key(&v) || !body.contains(&format!("{v} ")) && !body.contains(&format!("({v}")) {
         return None;
     }
     let (lo, hi) = (number(&a)?, number(&b)?);
@@ -381,13 +386,16 @@ fn symmetric_integral(page: &Page) -> Option<Form> {
     }
     let g = format!("(({body})/({v}))");
     let turned = renamed(&g, &|n| (n == v).then(|| format!("(({a})+({b})-{v})")))?;
-    let same = crate::high_rows::always_same(&g, &turned, std::slice::from_ref(&v), page.params);
-    same.then(|| page.form(page.lines(), format!("((({a})+({b}))/(2))*@int({v},{a},{b})({g}){after}"), &format!("{v} を掛けた残りの式は、{v} を端の和から引いた式に替えても同じなので、{v} を端の平均に替えて計算しました")))
+    let same = crate::high_rows::always_same(&g, &turned, std::slice::from_ref(&v), params);
+    same.then(|| {
+        notes.push(format!("{v} を掛けた残りの式は、{v} を端の和から引いた式に替えても同じなので、{v} を端の平均に替えて計算しました"));
+        format!("((({a})+({b}))/(2))*@int({v},{a},{b})({g}){after}")
+    })
 }
 
 /// 平方根の和の分母 $\frac1{\sqrt{x+1}+\sqrt x}$ を有理化する
-fn root_denominator(page: &Page) -> Option<Form> {
-    let (v, a, b, body, after) = integral(page.row)?;
+fn root_denominator(row: &str, notes: &mut Vec<String>) -> Option<String> {
+    let (v, a, b, body, after) = integral(row)?;
     let t = squeezed(&body);
     let (top, low) = {
         let inner = crate::views::set_of_sets::bare(&t);
@@ -401,16 +409,20 @@ fn root_denominator(page: &Page) -> Option<Form> {
     let rest = &first[end..];
     let (sign, rest) = rest.strip_prefix('+').map(|r| (1, r)).or_else(|| rest.strip_prefix('-').map(|r| (-1, r)))?;
     let q = rest.strip_prefix("sqrt(").and_then(|r| r.strip_suffix(')')).filter(|r| matching(&format!("({r})")) == Some(r.len() + 1))?;
-    if !after.trim_start().starts_with('=') || names(&t) != [v.clone()] {
+    if !(after.trim().is_empty() || after.trim_start().starts_with('=')) || names(&t) != [v.clone()] {
         return None;
     }
     let other = if sign > 0 { '-' } else { '+' };
-    Some(page.form(page.lines(), format!("@int({v},{a},{b})((({top})*(sqrt({p}){other}sqrt({q})))/(({p})-({q}))){after}"), "分母を有理化して計算しました"))
+    notes.push("分母を有理化して計算しました".into());
+    Some(format!("@int({v},{a},{b})((({top})*(sqrt({p}){other}sqrt({q})))/(({p})-({q}))){after}"))
 }
 
 /// 始めに書き直す行。どれも、今までは読めなかった書き方
-pub(crate) fn spelled(line: &str, _: &Sheet, notes: &mut Vec<String>) -> Read {
+pub(crate) fn spelled(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     let t = line.trim();
+    if t.starts_with("@int(") {
+        return Ok(symmetric_integral(t, sheet.params, notes).or_else(|| root_denominator(t, notes)));
+    }
     Ok(trailing_region(t, notes).or_else(|| total_differential(t, notes)))
 }
 
