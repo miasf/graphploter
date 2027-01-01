@@ -1,6 +1,9 @@
 // 高校・大学初年の式の表（core/tests/data/high_school.tsv）: LaTeX が今の変換で同じ文になるか、条件の行が画面でも下の行に渡るか
+// @ts-ignore node の型を入れていない
 import { readFileSync } from 'node:fs'
+// @ts-ignore node の型を入れていない
 import { dirname, join } from 'node:path'
+// @ts-ignore node の型を入れていない
 import { fileURLToPath } from 'node:url'
 import { latexToText } from './latex.ts'
 import { functionDefinitionName, sequenceDefinitionName } from './params.ts'
@@ -15,7 +18,8 @@ const defines = (s: string) => sequenceDefinitionName(s) !== null || functionDef
 
 const wrong: string[] = []
 let count = 0
-for (const line of readFileSync(file, 'utf8').split('\n')) {
+const lines: string[] = readFileSync(file, 'utf8').split('\n')
+for (const line of lines) {
   if (line === '' || line.startsWith('#')) continue
   count++
   const [, latex, text] = line.split('\t')
