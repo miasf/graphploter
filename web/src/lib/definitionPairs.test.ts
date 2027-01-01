@@ -107,7 +107,7 @@ const wrongRows = (e: Example) => [...(e.rows ? e.rows.split(';;') : []), ...(e.
 const lines = PAIRS.flatMap((p) => p.examples.map((e) => [p.name, p.by, p.state, e.near ?? 1e-9, e.want.map(point).join(' '), (e.out ?? []).map(point).join(' '), text(shortRows(e)), text(definitionRows(e)), e.wrong ? text(wrongRows(e)) : ''].join('\t')))
 const data = new URL('../../../core/tests/data/definition_pairs.txt', import.meta.url)
 if (env.PAIRS_WRITE) writeFileSync(data, lines.join('\n') + '\n')
-else if (readFileSync(data, 'utf8') !== lines.join('\n') + '\n') failures.push('core/tests/data/definition_pairs.txt が今の表と違う（PAIRS_WRITE=1 npm test -- definitionPairs で作り直す）')
+else if ((readFileSync(data, 'utf8') as string).replaceAll('\r', '') !== lines.join('\n') + '\n') failures.push('core/tests/data/definition_pairs.txt が今の表と違う（PAIRS_WRITE=1 npm test -- definitionPairs で作り直す）')
 
 // ---- 4. 値（WASM）----
 const wasm = new URL('../wasm-core/graph_core_bg.wasm', import.meta.url)

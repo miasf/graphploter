@@ -57,7 +57,7 @@ else {
   // 2. 積のままの書き方（LaTeX から）
   const F = [String.raw`f(x)=x+1`, String.raw`g(x)=2x`]
   for (const [latex, product] of [
-    [String.raw`y=2\ast x`, true], [String.raw`y=f(x)\ast g(x)`, true], [String.raw`y=\left(f\cdot g\right)\left(x\right)`, false], [String.raw`y=\left(f*g\right)\left(x\right)`, false],
+    [String.raw`y=2\ast x`, true], [String.raw`y=f(x)\ast g(x)`, true], [String.raw`y=\left(f\cdot g\right)\left(x\right)`, false],
   ] as [string, boolean][]) {
     const { kind } = draw([...F, latex], 2)
     if (kind.includes('は畳み込み') || kind.includes('∗ は積と読みました') !== product) throw new Error(`${latex}: ${kind}`)
@@ -66,6 +66,8 @@ else {
   // 3. 書き間違いは、直し方の分かる誤り
   for (const [rows, want] of [
     [[...F, String.raw`y=\left(f\ast g\right)\left(x\right)`], '収束しません'],
+    // 貼り付けた関数の間の * は畳み込み（打った * は \cdot になるので、積のまま）
+    [[...F, String.raw`y=\left(f*g\right)\left(x\right)`], '収束しません'],
     [[String.raw`\operatorname{spectrum}(Q)`], 'Q(x) = … の行を足して'],
   ] as [string[], string][]) {
     let message = ''
