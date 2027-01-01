@@ -25,9 +25,9 @@ use std::time::{Duration, Instant};
 
 /// 1 組の答え（終わり方・種類の文・厳密値・値）
 pub fn answer(how: &str, line: &str) -> [String; 4] {
-    let mut sets = line.split(" ⏭ ");
-    let last = sets.next_back().unwrap_or_default();
-    for before in sets {
+    let sets: Vec<&str> = line.split(" ⏭ ").collect();
+    let (last, before) = sets.split_last().expect("1 つはある");
+    for before in before {
         // 前の組の答えは捨てる。読むときに止まっても、後の組は読む
         let _ = std::panic::catch_unwind(|| answer_one(how, before));
     }
