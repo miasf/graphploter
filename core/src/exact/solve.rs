@@ -1552,7 +1552,7 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
             }
             rep.latex = solutions_latex(x, &s, &st);
             // 文字 z は複素数。複素数の解の全部を求められなかった e^z = 1・z z̄ = 4 の答えは、実数の範囲だけ
-            if x == "z" && !s.is_empty() {
+            if x == "z" && !(s.points.is_empty() && s.families.is_empty()) {
                 rep.latex.push_str("\\quad\\left(\\text{実数の範囲で}\\right)");
             }
             rep.rules.push("方程式を解き、解を元の式に入れて確かめた");

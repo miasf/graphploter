@@ -9465,7 +9465,11 @@ impl<'a> Expander<'a> {
             // 極限の標本の 1 重の積分は、式から分かる山の真ん中でも分ける
             let peaks: Vec<f64> = if levels.len() == 1 && a < b { crate::breakpoints::centers(&g, var, self.params).into_iter().filter(|c| *c != 0.0 && *c > a && *c < b).collect() } else { Vec::new() };
             if peaks.is_empty() {
-                nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false)
+                let v = nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false);
+                if !limit_sample && cancelled::missed_peak(v, &g, &names, &f, self.params, |k, outer| (bound_at(&bounds[k].0, outer), bound_at(&bounds[k].1, outer))) {
+                    return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い範囲だけで大きくなる値を見落としている可能性があるので、値を出しません。値の大きい所だけに区間を狭めてください）".into()));
+                }
+                v
             } else {
                 let edges: Vec<Bound> = std::iter::once(a).chain(peaks).chain([b]).map(Bound::Inf).collect();
                 let mut total = 0.0;
@@ -12770,7 +12774,8 @@ impl<'a> Expander<'a> {
                 // 重ならない集合の A ∩ B の上は 0。条件で書いた 1 つの集合が空のときは、書き間違いかもしれないので誤りのまま
                 Err(_) if args[1..args.len() - 1].iter().any(|a| matches!(a, Expr::Cond(f) if overlaps(f, 0))) && self.is_empty_region(&vars, &pairs) => return Ok(Expr::Num(0.0)),
                 // 格子の点に当たらない小さな領域
-                Err(e) => return self.thin_region(&vars, &pairs, body).ok_or(e),
+                Err(e) if e == crate::region::NOT_FOUND => return self.thin_region(&vars, &pairs, body).ok_or(e),
+                Err(e) => return Err(e),
             }
             return Err(format!(
                 "積分する領域は、それぞれの変数の範囲を書いてください（例: 0 ≤ {0} ≤ 1, 0 ≤ {1} ≤ {0}）",
@@ -14214,6 +14219,13 @@ impl<'a> Expander<'a> {
         });
         mark_numeric();
         doubt_terms(&g);
+        // 大きい番号に山のある積 Π(1 + 1/(1+(n−5000)²)) は、そこまでを 1 つずつ掛ける
+        if let Some((head, m)) = late_terms::head_of_product(&g, var, a, &f, self.params) {
+            let moved = Expr::Bin(BinOp::Add, Box::new(Expr::Var(var.into())), Box::new(Expr::Num(m)));
+            let rest = body.substitute(&|n: &str| (n == var).then(|| moved.clone()));
+            let tail = self.infinite_prod(var, (&Expr::Num(1.0), 1), &rest)?;
+            return Ok(crate::diff::mul(Expr::Num(head), tail));
+        }
         let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
         let params = self.params;
         // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）

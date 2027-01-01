@@ -71,6 +71,25 @@ pub(super) fn sum(g: &Expr, var: &str, a: i64, params: &Params, early: &Result<f
     }
 }
 
+/// 無限積 $\prod_{n\ge a}$ `g` の、大きい番号の山までの積と、その最後の番号。山が無ければ None
+pub(super) fn head_of_product(g: &Expr, var: &str, a: i64, prog: &Program, params: &Params) -> Option<(f64, f64)> {
+    let start = a as f64;
+    let at = |xs: &[f64]| -> Vec<f64> {
+        let mut out = vec![C::default(); xs.len()];
+        prog.eval_batch(&[xs], &mut out);
+        out.into_iter().map(crate::eval::as_real).collect()
+    };
+    let far = crate::breakpoints::centers(g, var, params).into_iter().filter(|c| c.is_finite() && *c > start + SEEN && *c - start <= MOST);
+    let last = far.filter(|c| at(&[c.floor(), c.floor() + 1.0]).iter().any(|t| (t - 1.0).abs() > 1e-12)).fold(f64::NEG_INFINITY, f64::max);
+    if last == f64::NEG_INFINITY {
+        return None;
+    }
+    let m = last.ceil() + 64.0;
+    let factors = at(&(0..=(m - start) as usize).map(|k| start + k as f64).collect::<Vec<_>>());
+    let head = crate::accurate::product(&factors);
+    (head.is_finite() && head != 0.0).then_some((head, m))
+}
+
 /// 場合分けの条件の差（番号の 1 次式）が 0 になる番号
 fn borders(g: &Expr, var: &str, params: &Params) -> Vec<f64> {
     let out = std::cell::RefCell::new(Vec::new());

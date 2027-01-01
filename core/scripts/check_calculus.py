@@ -163,7 +163,7 @@ class Tex:
                 w = self.power()
                 v = lambda e, a=v, b=w: a(e) / b(e)
                 continue
-            elif not self.starts() or (arg and (p in FUNCS or p in ("\\ln", "\\log", "(", "|", "e") or p.startswith("\\op@"))):
+            elif not self.starts() or (arg and (p in FUNCS or p in ("\\ln", "\\log", "\\sqrt", "(", "|", "e") or p.startswith("\\op@"))):
                 return v
             w = self.power()
             v = lambda e, a=v, b=w: a(e) * b(e)

@@ -45,7 +45,17 @@ impl Expander<'_> {
         let g = self.scalar(body).ok();
         self.int_depth -= vars.len();
         let names: Vec<&str> = vars.iter().map(String::as_str).collect();
-        let f = crate::eval::Program::compile_with(&g?, &names, self.params).ok()?;
+        let g = g?;
+        let f = crate::eval::Program::compile_with(&g, &names, self.params).ok()?;
+        // 限りなく大きくなりうる中身（1/(x² + y²)）は、発散するかを確かめる今までの道で
+        let unbounded = names.iter().any(|v| {
+            let mut parts = Vec::new();
+            crate::breakpoints::collect(&g, v, &mut parts);
+            parts.iter().any(|(_, kind)| *kind == crate::breakpoints::Kind::Singular)
+        });
+        if unbounded {
+            return None;
+        }
         let pairs = opened(pairs);
         if self.is_empty_region(vars, &pairs) {
             return None;

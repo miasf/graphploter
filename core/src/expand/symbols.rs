@@ -284,7 +284,8 @@ impl Expander<'_> {
         let opened = crate::views::disc::read::open_terms(body, var);
         let renamed = opened.as_ref().unwrap_or(body).substitute(&|n| (n == var).then(|| Expr::Var(local.clone())));
         self.undefined_terms(&renamed)?;
-        let expanded = self.limit_body(&renamed);
+        // 番号 10⁶ で変わる場合分けは、行き先での場合に
+        let expanded = self.limit_body(&renamed).map(|e| limit::settled::pieces(&e, &local, target, self.params));
         if let Ok(e) = &expanded {
             let free = self.free_names(e, &local);
             if let Some(name) = free.first() {

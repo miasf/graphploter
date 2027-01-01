@@ -99,6 +99,7 @@ fn limits_look_beyond_the_sampled_indices() {
         ("@lim(n,∞) (n^2/(n^2+100000n))", 1.0),
         ("@lim(n,∞) (2n/(n+10^7))", 2.0),
         ("@lim(n,∞) (floor(n/10^7)/n)", 1e-7),
+        ("@limsup(n,∞) (@cases(2,n<10^6;1))", 1.0),
     ]);
 }
 
@@ -170,6 +171,15 @@ fn thin_plane_regions() {
     ]);
 }
 
+/// 2 重積分の狭い山が標本の間に落ちたとき、0 と言わない
+#[test]
+fn hidden_double_peaks_are_not_zero() {
+    for row in ["@int(x,0,1) (@int(y,0,1) (e^(-10^12((x-1/3)^2+(y-1/7)^2))))", "@int(x,0,1) (@int(y,0,1) (@cases(1,(x-1/3)^2+(y-1/7)^2<1/10^12;0)))"] {
+        assert!(value(row).is_err(), "{row}: {:?}", value(row));
+    }
+    near(&[("@int(x,0,1) (@int(y,0,1) (e^(-((x-1/3)^2+(y-1/7)^2))))", 0.746467674219991)]);
+}
+
 // ---- 級数 ----
 
 /// 始めの項だけが小さく、後で限りなく大きくなる級数・数列（前は、小さくなった所までの和を答えていた）
@@ -204,6 +214,9 @@ fn series_with_late_terms() {
         ("@sum(n,1,∞) ((n-100)/2^n)", -98.0),
         ("@sum(n,1,∞) (1/((n-1/2)^2))", pi * pi / 2.0),
     ]);
+    let bump = (1..5000).map(|j| 1.0 + 1.0 / (1.0 + f64::from(j) * f64::from(j))).product::<f64>();
+    let whole = 2.0 * (pi * 2f64.sqrt()).sinh() / pi.sinh() / 2f64.sqrt();
+    near(&[("@prod(n,1,∞) (1+1/(1+(n-5000)^2))", bump * whole), ("@prod(n,1,∞) (1+1/n^2)", pi.sinh() / pi)]);
     for row in ["@sum(n,1,∞) (@cases(0,n<100000;1/n))", "@sum(n,1,∞) (@cases(1/2^n,n<10^5;1))", "@sum(n,1,∞) (@cases(0,n<10^9;1/n))"] {
         assert!(value(row).is_err(), "{row}: {:?}", value(row));
     }
@@ -325,7 +338,7 @@ fn equations_in_z_say_which_solutions() {
         let r = exact(row);
         assert!(r.latex.contains("実数の範囲で"), "{row}: {}", r.latex);
     }
-    for row in ["z^3=8", "z^5=z", "x^2=4"] {
+    for row in ["z^3=8", "z^5=z", "x^2=4", "z+1=1+z"] {
         assert!(!exact(row).latex.contains("実数の範囲で"), "{row}: {}", exact(row).latex);
     }
 }

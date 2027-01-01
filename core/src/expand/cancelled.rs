@@ -78,3 +78,22 @@ fn folded(var: &str, (lo, hi): (&Expr, &Expr), body: &Expr, params: &Params, sha
     }
     sharp(&Expr::Num(0.0), &h, S, &g)
 }
+
+/// 2 重・3 重の積分の値 `v` が、式から分かる山の真ん中での中身の大きさに比べて、あり得ないほど小さいか（$e^{-10^{12}((x-\frac13)^2+(y-\frac17)^2)}$ の
+/// 山が標本の間に落ちて 0 になった）。`ends` は k 番目の変数の端（外側の値から）
+pub(super) fn missed_peak(v: f64, g: &Expr, names: &[&str], f: &Program, params: &Params, ends: impl Fn(usize, &[f64]) -> (f64, f64)) -> bool {
+    if names.len() < 2 || names.len() > 3 || !v.is_finite() {
+        return false;
+    }
+    let mut at = Vec::new();
+    for (k, name) in names.iter().enumerate() {
+        let (a, b) = ends(k, &at);
+        let Some(c) = crate::breakpoints::centers(g, name, params).into_iter().find(|c| *c != 0.0 && *c > a.min(b) && *c < a.max(b)) else { return false };
+        at.push(c);
+    }
+    let cols: Vec<[f64; 1]> = at.iter().map(|c| [*c]).collect();
+    let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+    let mut out = [num_complex::Complex64::default()];
+    f.eval_batch(&inputs, &mut out);
+    out[0].re.is_finite() && v.abs() < 1e-30 * out[0].re.abs()
+}
