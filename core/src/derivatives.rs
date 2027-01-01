@@ -119,6 +119,9 @@ mod unknown;
 mod vector_step;
 pub(crate) mod whole;
 pub(crate) mod wirtinger;
+mod distributions;
+mod pairings;
+mod transforms;
 
 /// 書き直しの段（上から順に掛ける）
 type Step = fn(&str, &Sheet, &mut Vec<String>) -> Read;
@@ -443,6 +446,13 @@ pub(crate) fn told_ahead(row: &str, notes: Vec<String>) {
 /// 決めていない関数・場の公式を読む段の答え（[`any_function`]・[`any_field`]）
 pub(crate) fn general_laws(line: &str, sheet: &Sheet) -> Option<String> {
     [any_function::read as fn(&str, &Sheet, &mut Vec<String>) -> Read, any_field::read].into_iter().find_map(|step| step(line, sheet, &mut Vec::new()).ok().flatten())
+}
+
+/// 一時の跡（KC8 を入れたときだけ）
+pub(crate) fn trace(f: impl FnOnce() -> String) {
+    if std::env::var("KC8").is_ok() {
+        eprintln!("{}", f());
+    }
 }
 
 pub(crate) fn answered(source: &str) -> Option<Answer> {

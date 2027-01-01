@@ -10,7 +10,7 @@
 //! 事象・確率変数に中身を決めた行があるときと、確率・平均の値を与えた行があるときは、今までの道（`views/random`）が答える
 
 mod density;
-mod events;
+pub(super) mod events;
 mod laws;
 mod moments;
 pub(crate) mod poly;

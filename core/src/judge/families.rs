@@ -27,7 +27,7 @@ const TERMS: usize = 64;
 const DEGREE: u32 = 8;
 
 /// 範囲の中の文字について、呼ぶ側が答えること
-pub(super) struct Ask<'a> {
+pub(crate) struct Ask<'a> {
     pub positive: &'a dyn Fn(&Expr) -> bool,
     pub nonzero: &'a dyn Fn(&Expr) -> bool,
     /// どこでも実数の値があるか
@@ -140,7 +140,7 @@ fn sound(e: &Expr, x: &str, ask: &Ask) -> bool {
 }
 
 /// 式の中の、開ける積分・和を全部閉じた形にした式。1 つも無ければ None
-pub(super) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
+pub(crate) fn closed(e: &Expr, ask: &Ask) -> Option<Expr> {
     // 双曲線関数は、指数関数の和に
     let e = &e.rewrite(&|x| match x {
         Expr::Call(f @ (Func::Sinh | Func::Cosh), v) => {
