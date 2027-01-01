@@ -93,7 +93,8 @@ fn partials_of_functions_with_letters() {
         ("@diff(theta) v =0", 'F'),
         ("@diff(r) u =((1)/(r)) @diff(theta) v", 'T'),
         ("@diff(r) u = @diff(theta) v", 'F'),
-        ("{v_theta} =r u_(r)", 'T'),
+        ("u_(r)=((1)/(r)) {v_theta}", 'T'),
+        ("{v_theta} =0", 'F'),
     ] {
         let k = kind(&[u, v, row]);
         assert_eq!(truth(&k), want, "{row}: {k}");

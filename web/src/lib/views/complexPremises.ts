@@ -12,7 +12,7 @@ import { perText } from '../perText.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 決めていない複素数の文字 */
-const PLANE = /(?<![A-Za-z{_])(?:z|w)(?:_\d)?(?![A-Za-z_(]*[}])|\{(?:omega|zeta|xi)\}/
+const PLANE = /(?<![A-Za-z{_])(?:z|w)(?:_\d)?(?![A-Za-z_(]*[}])|\{(?:omega|zeta)\}/
 /** 複素数の記号。i は、単語の中の字を除く */
 const SIGN = /conj\(|abs\(|(?<![A-Za-z{@])(?:Re|Im)[ (]|\{(?:Arg|Log)\}/
 const WORDS = /@\w+|\{\w+\}|\b(?:conj|abs|sqrt|sinh?|cosh?|tanh?|cot|sec|csc|arctan|arcsin|arccos|ln|log|exp|pi|gamma|theta|phi|Re|Im|mod)\b/g
@@ -24,8 +24,8 @@ const letters = perText((source): readonly string[] | null => {
   const s = tight(source)
   if (source.includes('\n') || !/[=<>≤≥≠]/.test(s) || /[⦃⟦∈∣∨¬⇔…∅∪∩;'@∞]|vec_/.test(s.replace(/@(?:sum|prod|intset|int|res|lim)\(|;\{d_\w+\}|∞/g, ''))) return null
   if (/^[A-Za-z{}\d_]+\([^()=]*\)=/.test(s) && !/^(?:conj|abs|gamma|Re|Im|\{Arg\}|\{Log\})\(/.test(s)) return null
-  const only = /^(?:[zw\d+\-*/^()=≠]|\{(?:omega|zeta|xi)\})+$/.test(s) && /\^/.test(s)
-  if (!SIGN.test(source) && !imaginary(source) && !only && !/^(?:[zw]|\{(?:omega|zeta|xi)\})≠/.test(s)) return null
+  const only = /^(?:[zw\d+\-*/^()=≠]|\{(?:omega|zeta)\})+$/.test(s) && /\^/.test(s)
+  if (!SIGN.test(source) && !imaginary(source) && !only && !/^(?:[zw]|\{(?:omega|zeta)\})≠/.test(s)) return null
   const names = new Set<string>()
   const plain = source.replace(new RegExp(String.raw`\{?(?<![A-Za-z])(${GREEK})(?![a-z])\}?`, 'g'), (_, n: string) => (names.add(n), ' '))
   for (const c of plain.replace(WORDS, ' ').match(/[a-zA-Z](?:_\d)?/g) ?? []) if (!/^[ei]$/.test(c)) names.add(c)

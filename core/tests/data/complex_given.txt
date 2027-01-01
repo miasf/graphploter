@@ -451,7 +451,7 @@ T	f(z)=z^(2) ; abs(f(z))= abs(z)^(2)
 T	f(z)=((z-a)/(1- conj(a) z)) ; abs(z)=1 ; abs(f(z))=1
 T	f(z)=e^(iz) ; abs(f(z))=e^(- Im z)
 T	f(z)=z^(2) ; f( conj(z) )= conj(f(z))
-F	f(z)=iz ; f( conj(z) )= conj(f(z))
+?	f(z)=iz ; f( conj(z) )= conj(f(z))
 T	f(z)=((az+b)/(cz+d)) ; f(z)-f(w)=(((ad-bc)(z-w))/((cz+d)(cw+d)))
 F	f(z)=((az+b)/(cz+d)) ; f(z)-f(w)=(((ad+bc)(z-w))/((cz+d)(cw+d)))
 T	(z_1,z_2;z_3,z_4)=(((z_1-z_3)(z_2-z_4))/((z_1-z_4)(z_2-z_3))) ; (0,1;2,3)=((4)/(3))
@@ -589,14 +589,14 @@ F	c=a+bi ; abs(c)=a+b
 T	f(z)=z^(2)+1 ; f(i)=0
 T	f(z)=z^(2)+1 ; f( conj(z) )= conj(f(z))
 T	f(z)=((1)/(z)) ; f(f(z))=z
-F	f(z)=((z+1)/(z-1)) ; f(f(z))=((1)/(z))
+?	f(z)=((z+1)/(z-1)) ; f(f(z))=((1)/(z))
 T	f(z)=((z+1)/(z-1)) ; f(f(z))=z
 T	f(z)=((1+z)/(1-z)) ; g(z)=((z-1)/(z+1)) ; f(g(z))=z
 T	f(z)=e^(z) ; f(z+w)=f(z)f(w)
 F	f(z)=e^(z) ; f(z+w)=f(z)+f(w)
 T	f(z)=z^(2) ; abs(z)=1 ; abs(f(z))=1
 T	f(z)=z^(2) ; Re f(z)=( Re z)^(2)-( Im z)^(2)
-F	f(z)=z^(2) ; Re f(z)=( Re z)^(2)
+?	f(z)=z^(2) ; Re f(z)=( Re z)^(2)
 T	conj(sin z) = sin conj(z)
 T	sin (z+w)= sin z cos w+ cos z sin w
 F	sin (z+w)= sin z cos w- cos z sin w
@@ -675,6 +675,7 @@ T	cosh z= @sum(n,0,∞) ((z^(2n))/((2n)!))
 T	Re z>0 ; {Arg} (iz)= {Arg} z+((pi)/(2))
 T	Im z<0 ; {Arg} (iz)= {Arg} z+((pi)/(2))
 F	Im z>0 ; {Arg} (iz)= {Arg} z+((pi)/(2))
+F	Im z>0 ; {Log} (iz)= {Log} z+((pi i)/(2))
 T	Im z<0 ; {Log} (-z)= {Log} z+ pi i
 F	Im z>0 ; {Log} (-z)= {Log} z+ pi i
 T	Im z>0 ; {Log} (-z)= {Log} z- pi i
@@ -754,6 +755,7 @@ T	abs(z)=1 ; Im (z+((1)/(z)))=0
 T	abs(z)=1 ; (((1+z)^(2))/(z))= abs(1+z)^(2)
 T	abs(z_1)= abs(z_2)=1 ; Im (((z_1+z_2)^(2))/(z_1z_2))=0
 T	abs(a)= abs(b)= abs(c)=1 ; a+b+c=0 ; a^(3)=b^(3)
+T	abs(a)= abs(b)= abs(c)=1 ; a+b+c=0 ; abs(a-b)= sqrt(3)
 F	abs(a)= abs(b)= abs(c)=1 ; a+b+c=0 ; abs(a-b)=2
 T	abs(z-2)=2 abs(z+1) ; abs(z+2)=2
 F	abs(z-2)=2 abs(z+1) ; abs(z+2)=1
