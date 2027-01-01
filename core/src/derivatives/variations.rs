@@ -92,7 +92,19 @@ fn functional(l: &str) -> Option<(Functional, String, String)> {
     let (h, r) = l.split_once('=')?;
     let h = tight(h);
     let (name, rest) = (h.get(..1)?, h.get(1..)?);
-    let of = rest.strip_prefix(['[', '('])?.strip_suffix([']', ')'])?;
+    // 引数を書かない S=∫L(q,q',t)dt は、プライムの付いた引数の関数
+    let hidden = if rest.is_empty() {
+        let t = tight(r);
+        let (k, _) = t.match_indices("',").chain(t.match_indices("')")).next()?;
+        let c = t[..k].chars().next_back()?.to_string();
+        t[..k - c.len()].ends_with(',').then_some(c)
+    } else {
+        None
+    };
+    let of = match &hidden {
+        Some(c) => c.as_str(),
+        None => rest.strip_prefix(['[', '('])?.strip_suffix([']', ')'])?,
+    };
     if !is_letter(name) || !is_letter(of) {
         return None;
     }
@@ -788,6 +800,7 @@ fn fixed_ends(s: &Stage) -> bool {
 
 /// $J[x^2]$ の $J$ を、定積分の文に
 fn placed(t: &str, s: &Stage) -> Option<String> {
+    let curve = s.curve(t);
     for f in &s.functionals {
         let (mut from, head) = (0, format!("{}[", f.name));
         while let Some(k) = t[from..].find(&head).map(|k| k + from) {
@@ -795,8 +808,14 @@ fn placed(t: &str, s: &Stage) -> Option<String> {
             let open = k + head.len() - 1;
             let end = open + matching(&t[open..])?;
             let arg = &t[open + 1..end];
-            if t[..k].ends_with(|c: char| c.is_alphanumeric() || c == '}') || tight(arg) == s.of || arg.contains("varepsilon") || arg.contains("epsilon") || arg.contains([';', ',']) {
+            if t[..k].ends_with(|c: char| c.is_alphanumeric() || c == '}') || tight(arg) == s.of && (curve.is_none() || t.contains("delta}") || t.contains("@diff(")) || arg.contains("varepsilon") || arg.contains("epsilon") || arg.contains([';', ',']) {
                 continue;
+            }
+            if tight(arg) == s.of {
+                let (u, _) = curve.as_ref()?;
+                let text = latex::to_engine(&s.along_curve(&s.term(&f.body)?, u)?);
+                super::use_name(&s.of);
+                return Some(format!("{}(@int({},{},{})({text})){}", &t[..k], s.by, f.lo, f.hi, &t[end + 1..]));
             }
             // 引数は x の式
             let e = crate::parser::parse(arg).ok()?;

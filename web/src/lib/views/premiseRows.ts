@@ -18,6 +18,7 @@ import { isComplexPremise, complexPremisesFor } from './complexPremises.ts'
 import { isAnalysisPremise, analysisPremisesFor } from './analysisPremises.ts'
 import { isGivenRow, givenRowsFor } from './givenRows.ts'
 import { isMotionRow, motionRowsFor } from './motionRows.ts'
+import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 /** 確率・期待値・分散・共分散を使う行か */
@@ -97,6 +98,7 @@ const FIELDS: readonly Field[] = [
   { is: isComplexPremise, rowsFor: complexPremisesFor },
   { is: isRangePremise, rowsFor: rangeRowsFor },
   { is: isConditionRow, rowsFor: conditionRowsFor },
+  { is: isLawPremise, rowsFor: lawPremisesFor },
 ]
 
 /** ほかの行の前提になりうる行か */

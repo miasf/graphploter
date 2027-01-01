@@ -25,7 +25,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if t.contains(['⇒', '⇔', '∧', '∨', '⦃', '∀', '∃', '→', '∈', '<', '>']) {
         return Ok(None);
     }
-    Ok(polynomials(&t, sheet, notes).or_else(|| cyclotomic(&t, sheet, notes)).or_else(|| phi(&t, sheet)).or_else(|| letters(&t, sheet, notes)))
+    Ok(quadratic(&t, sheet).or_else(|| polynomials(&t, sheet, notes)).or_else(|| cyclotomic(&t, sheet, notes)).or_else(|| phi(&t, sheet)).or_else(|| letters(&t, sheet, notes)))
 }
 
 /// 体の名前（決めていない大文字）か
@@ -353,8 +353,57 @@ fn numbered(e: &Expr, n: usize) -> Expr {
     })
 }
 
+/// $d$ を決めない 2 次の体 $\mathbb Q(\sqrt d)$ の、ノルムとトレース: $w=\sqrt d$ の式 $p+qw$ の $p^2-dq^2$・$2p$
+fn quadratic(t: &str, sheet: &Sheet) -> Option<String> {
+    let (l, r) = t.split_once('=')?;
+    let (norm, rest) = l.strip_prefix("N_(ℚ(sqrt(").map(|r| (true, r)).or_else(|| l.strip_prefix("{Tr}_(ℚ(sqrt(").map(|r| (false, r)))?;
+    let (d, rest) = rest.split_once("))/ℚ)(")?;
+    if d.len() != 1 || !d.starts_with(|c: char| c.is_ascii_lowercase()) || sheet.params.contains_key(d) {
+        return None;
+    }
+    let inner = rest.strip_suffix(')')?.replace(&format!("sqrt({d})"), "{wd}");
+    let read = |t: &str| -> Option<Poly> {
+        let f = poly::read(&crate::parser::parse(t).ok()?, &|n| (n == "wd" || n.len() == 1).then(|| Frac::of(Poly::var(n))))?;
+        let c = f.1.letters().is_empty().then(|| f.1.eval(&|_| None)).flatten()?;
+        Some(f.0.scale(&(Rat::ONE / c)))
+    };
+    // w² = d で 1 次に
+    let (mut p, mut q) = (Poly::num(Rat::ZERO), Poly::num(Rat::ZERO));
+    for (k, c) in &read(&inner)?.0 {
+        let mut k = k.clone();
+        let e = k.remove("wd").unwrap_or(0);
+        if e > 1 {
+            *k.entry(d.to_string()).or_insert(0) += e / 2;
+        }
+        let one = Poly(BTreeMap::from([(k, c.clone())]));
+        if e % 2 == 0 { p = p.add(&one) } else { q = q.add(&one) }
+    }
+    let value = if norm { p.mul(&p)?.sub(&q.mul(&q)?.mul(&Poly::var(d))?) } else { p.scale(&Rat::from(2)) };
+    let right = read(r)?;
+    if right.letters().is_empty() && !value.letters().is_empty() {
+        return None;
+    }
+    truth(value == right, &format!("ℚ(√{d}) の p + q√{d} の共役は p − q√{d}（{d} は平方数でない整数）"))
+}
+
 /// 円分多項式 $\Phi_n$ の、番号が文字の公式: $\Phi_n(\zeta_n)=0$・$\prod_{d\mid n}\Phi_d(x)=x^n-1$・$\deg\Phi_n=\varphi(n)$・$\Phi_p(1)=p$
 fn polynomials(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+    if let Some(r) = t.strip_prefix("{zeta}_(") {
+        // ζ_n^e=1 は、n が e を割るとき
+        let (n, rest) = r.split_once(")^(")?;
+        let (e, one) = rest.split_once(")=")?;
+        if n.len() != 1 || !n.starts_with(|c: char| c.is_ascii_lowercase()) || sheet.params.contains_key(n) || one != "1" {
+            return None;
+        }
+        let f = poly::read(&crate::parser::parse(e).ok()?, &|m| (m == n || m.len() == 1).then(|| Frac::of(Poly::var(m))))?;
+        let divides = f.1.letters().is_empty() && f.0 .0.iter().all(|(k, c)| k.contains_key(n) && (c.clone() / f.1.eval(&|_| None).unwrap_or(Rat::ONE)).is_int());
+        notes.push("ζₙ は 1 の原始 n 乗根 e^(2πi/n) と読みました".into());
+        if divides {
+            return truth(true, &format!("指数は {n} の倍数です"));
+        }
+        let (k, _, _) = instances(&|_| Some(0.0), &format!("mod({e},{n})"), n)??;
+        return truth(false, &format!("反例: {n} = {k} のとき、指数は {k} の倍数ではありません"));
+    }
     if !t.contains("{Phi}_(") || sheet.lines.iter().any(|l| l.trim_start().starts_with("{Phi}") && tight(l) != t) {
         return None;
     }

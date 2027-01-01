@@ -71,6 +71,22 @@ pub(super) fn neat(f: &Frac, rules: &[Rule]) -> Option<Frac> {
     (!low.is_zero()).then(|| if top.is_zero() { Frac::of(top) } else { Frac(top, low) })
 }
 
+/// 文字に比を入れる（入れない文字は None）
+pub(super) fn filled(f: &Frac, by: &dyn Fn(&str) -> Option<Frac>) -> Option<Frac> {
+    let one = |p: &Poly| -> Option<Frac> {
+        let mut out = num(0);
+        for (k, c) in &p.0 {
+            let mut t = Frac::of(Poly::num(c.clone()));
+            for (n, e) in k {
+                t = t.mul(&by(n).unwrap_or_else(|| var(n)).pow(*e)?)?;
+            }
+            out = out.add(&t)?;
+        }
+        Some(out)
+    };
+    one(&f.0)?.div(&one(&f.1)?)
+}
+
 /// 比の微分
 pub(super) fn slope(f: &Frac, by: &str, laws: &dyn Laws) -> Option<Frac> {
     let one = |p: &Poly| -> Option<Frac> {
@@ -179,8 +195,19 @@ pub(super) fn eval(e: &Expr, laws: &dyn Laws, rules: &[Rule]) -> Option<Frac> {
     neat(&out, rules)
 }
 
+/// 掛ける項の組の上限（1 秒ほど）
+const WORK: u64 = 400_000;
+
+/// [`holds`] の仕事を区切ったもの。使い切れば、その旨の文
+pub(super) fn settled(row: &str, laws: &dyn Laws) -> Result<Option<bool>, String> {
+    match super::chance::poly::within(WORK, || holds(row, laws)) {
+        (true, None) => Err("計算が大きすぎます（引数の足し算の項か、倍数を小さくしてください）".into()),
+        (_, v) => Ok(v),
+    }
+}
+
 /// 等式の鎖 $a=b=\cdots$ の、左右が恒等的に同じか
-pub(super) fn holds(row: &str, laws: &dyn Laws) -> Option<bool> {
+fn holds(row: &str, laws: &dyn Laws) -> Option<bool> {
     let rules = laws.rules();
     let sides = crate::views::set_of_sets::split(row, |c| c == '=');
     if sides.len() < 2 {

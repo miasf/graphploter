@@ -5,7 +5,7 @@
 //! 格子を数で決めた一覧（$\Lambda=\mathbb Z+i\mathbb Z$）では、どの格子でも成り立つ等式だけを「真」と答え、ほかは今までの道（`complex_rows/elliptic.rs`）に渡す
 
 use super::chance::poly::{Frac, Key, Poly};
-use super::function_fields::{after, eval, holds, imaginary, linear, neat, num, slope, var, Laws, Rule};
+use super::function_fields::{after, eval, settled, imaginary, linear, neat, num, slope, var, Laws, Rule};
 use super::{Read, Sheet};
 use crate::derivatives::{answer, Answer};
 use crate::exact::num::{as_int, Rat};
@@ -317,7 +317,19 @@ fn placed(t: &str, uses: &mut Vec<Use>, others: bool, variable: &str) -> Option<
             lattice_words(inner).then_some(())?;
             rest = r[end + 1..].trim_start();
         }
-        let (primes, power, inside, left) = after(rest, *which == 'p' && false)?;
+        let (mut primes, mut power, inside, mut left) = after(rest, false)?;
+        // ℘(z;g_2,g_3)'^2 も
+        if inside.is_some() && power.is_empty() {
+            while let Some(r) = left.strip_prefix('\'') {
+                primes += 1;
+                left = r;
+            }
+            if let (true, Some(r)) = (primes > 0, left.strip_prefix('^')) {
+                let end = crate::views::set_of_sets::matching(r)?;
+                power = format!("^{}", &r[..=end]);
+                left = &r[end + 1..];
+            }
+        }
         let inside = match inside {
             Some(i) => i,
             None if *which == 'p' || primes > 0 => variable.to_string(),
@@ -355,15 +367,30 @@ fn defines(l: &str) -> bool {
     l.split_once('=').is_some_and(|(h, r)| h.trim_start().starts_with("{wp}") && r.contains("@sumset(") && !r.contains("{wp}"))
 }
 
+/// 「℘ は偶関数」「℘' は奇関数」の文
+fn parity(t: &str) -> Option<String> {
+    let (f, w) = t.split_once('は')?;
+    let f: String = f.chars().filter(|c| !c.is_whitespace()).collect();
+    let f = f.strip_suffix("(z)").unwrap_or(&f);
+    let primes = f.strip_prefix("{wp}")?;
+    primes.chars().all(|c| c == '\'').then_some(())?;
+    match w.trim() {
+        "偶関数" => Some(format!("{f}(-z)={f}(z)")),
+        "奇関数" => Some(format!("{f}(-z)=-{f}(z)")),
+        _ => None,
+    }
+}
+
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    let t = line.trim();
+    let words = parity(line.trim());
+    let t = words.as_deref().unwrap_or(line.trim());
     let roots = |l: &str| ["e_1", "e_2", "e_3"].iter().filter(|e| l.contains(**e)).count();
     let values = sheet.lines.iter().any(|l| l.trim() != t && l.trim_start().starts_with("e_") && l.contains("{wp}"));
     let curve = (t.contains("g_2") || t.contains("g_3") || roots(t) > 0) && !named(t, sheet).is_empty();
     if !t.contains('=') || !(t.contains("{wp}") || t.contains("sigma") && t.contains("zeta") || values && roots(t) > 0 || curve) || defines(t) {
         return Ok(None);
     }
-    Ok(told(t, sheet, notes))
+    told(t, sheet, notes).transpose()
 }
 
 /// 名前を決めた行 $x=\wp(z)$・$y=\wp'(z)$ のうち、行が使うもの
@@ -375,7 +402,7 @@ fn named(t: &str, sheet: &Sheet) -> Vec<(String, String)> {
     }).collect()
 }
 
-fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
+fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<Result<String, String>> {
     if t.contains(['⇒', '⇔', '∧', '∨', '≠', '<', '>', '≤', '≥', '⟦', '[']) {
         return None;
     }
@@ -433,7 +460,10 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             *e = *e / crate::groups::table::gcd(*e, d) * d;
         }
     }
-    let truth = holds(&text, &laws)?;
+    let truth = match settled(&text, &laws) {
+        Ok(v) => v?,
+        Err(e) => return Some(Err(e)),
+    };
     let fixed = known || ["g2", "g3", "g_2", "g_3", "z", "w"].iter().any(|n| sheet.params.contains_key(*n));
     if !truth && fixed {
         return None;
@@ -451,5 +481,5 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     ));
     let how = "(℘, ℘′) を曲線 y² = 4x³ − g₂x − g₃ の点とみて、両辺を同じ形に直しました";
     let kind = if truth { format!("成り立つ（真）。{how}") } else { format!("一般には成り立たない（偽）。{how}が、等しくなりません") };
-    Some(answer(Answer { kind, latex: String::new() }))
+    Some(Ok(answer(Answer { kind, latex: String::new() })))
 }

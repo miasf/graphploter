@@ -22,7 +22,7 @@ const STEPS: &[Step] = &[
 /// 読む段があるかもしれない行か（行と、一覧の全部の行の字の並び）
 fn maybe(row: &str, src: &str) -> bool {
     let both = |w: &str| row.contains(w) || src.contains(w);
-    ["ℚ", "zeta", "surd", "jacobi", "{wp}", "sigma", "{chi}", "{pi}_", "H_", "b_", "H}_", "≃", "≅", "≇", "≄", "@deg", "{deg}", "delta}", "∂", "{Gal}", "N_(", "{Tr}", "最小多項式", "{Irr}", "phi (", "は連続", "E'", "@diff(k)", "[ℝ:", "[ℂ:", "@ind(", "{vec_F}", "C(", "C^(0)(", "{Phi}_", "@diff(x) y", "@diff( ", "@intset("].iter().any(|w| row.contains(w))
+    ["ℚ", "zeta", "surd", "jacobi", "{wp}", "sigma", "{chi}", "{pi}_", "H_", "b_", "H}_", "≃", "≅", "≇", "≄", "@deg", "{deg}", "delta}", "∂", "{Gal}", "N_(", "{Tr}", "最小多項式", "{Irr}", "phi (", "は連続", "E'", "@diff(k)", "[ℝ:", "[ℂ:", "@ind(", "{vec_F}", "C(", "C^(0)(", "{Phi}_", "は代数的", "は超越数", "次数は", "∂D", "は単連結", "は可縮", "{ns}", "{sd}", "@diff(x) y", "@diff( ", "@intset("].iter().any(|w| row.contains(w))
         || ["jacobi", "は連続", "@arrow", "→", "'", "{gamma}", "{wp}"].iter().any(|w| src.contains(w))
         || (both("sqrt") || ["surd", "{Gal}", "ℚ(", "pi i"].iter().any(|w| src.contains(w))) && row.contains('=')
         || row.contains('[') && row.contains(':')

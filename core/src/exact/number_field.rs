@@ -159,6 +159,13 @@ impl Sub {
         self.span.of(x).is_some()
     }
 
+    /// 共通部分の次元 $\dim A+\dim B-\dim(A+B)$
+    pub fn meet(&self, o: &Sub) -> usize {
+        let mut sum = self.span.clone();
+        let more = o.basis.iter().filter(|b| sum.insert(b)).count();
+        o.degree() - more
+    }
+
     /// 基底の係数（入らなければ None）
     pub fn coordinates(&self, x: &El) -> Option<Vec<Rat>> {
         self.span.of(x)

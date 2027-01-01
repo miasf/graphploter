@@ -1256,7 +1256,8 @@
     - 不完全ガンマの $\operatorname{Re} z < 0$、$E_n(x)$ の連分数、ヤコビ多項式・ルジャンドル陪関数・球面調和関数の漸化式（規格化した量で）、
       複素母数のヤコビの楕円関数はテータ関数、複素振幅の $\Pi(n; \varphi | m)$ は 0 から $\varphi$ の線分に沿う積分、
       非正の整数次数の多重対数は有理式、大きい $z$ のランベルト W は $w + \ln w = \ln z$
-      ヤコビの楕円関数 `\operatorname{sn}(u,m)`・cn・dn の 2 つ目の引数は $m=k^2$。$\operatorname{sn}^2+\operatorname{cn}^2=1$・$\operatorname{dn}^2+m\operatorname{sn}^2=1$・$u=0$ と $m=0,1$ の値・$\frac d{du}\operatorname{sn}=\operatorname{cn}\operatorname{dn}$ は、式のまま真と分かる
+      ヤコビの楕円関数 `\operatorname{sn}(u,m)`・cn・dn の 2 つ目の引数は $m=k^2$。$\operatorname{sn}^2+\operatorname{cn}^2=1$・$\operatorname{dn}^2+m\operatorname{sn}^2=1$・$u=0$ と $m=0,1$ の値・$\frac d{du}\operatorname{sn}=\operatorname{cn}\operatorname{dn}$ は、式のまま真と分かる。
+      引数だけの $\operatorname{sn}u$ と、加法公式・$u+K$・$u+2iK'$ のずれ・$\operatorname{sn}(iu,k)$・$EK'+E'K-KK'=\frac\pi2$、格子を決めない $\wp$ の $(\wp')^2=4\wp^3-g_2\wp-g_3$・加法公式・周期・$\zeta,\sigma$ の等式も真偽が分かる
     - 途中の値が倍精度に収まらない真偽（$a=1000$ の $\frac1{\cosh^2a}+\tanh^2a=1$・$a=800$ の $e^a\in\{x\mid x>0\}$）は、厳密な計算か、$a$ の字のままの恒等式で決める。決まらなければ「値が大きすぎて決められません」
     - 複素数の割り算は、大きさが $10^{154}$ を超えても桁あふれしない方法で（$\Gamma(100)/\Gamma(101)$ が NaN になっていた）
 - 座標系（極座標・球座標・自作）: ⚙ 設定 →「座標系」で座標系を作り、式の ⚙ →「座標系」（または設定のチェック）で式ごとに選ぶ
@@ -5478,7 +5479,8 @@ e0`）ときは、集合 `\{(\cos t,\sin t)\mid \ldots\}` と同じ（像集合�
     偽なら両辺の余りが出る。`[X^5+3X]` だけの行は余り。剰余環が 2 つ以上あれば `[X]_R`
   - **環の同型**（`core/src/rings/isomorphism.rs`）: `\mathbb Z[i]/(2+i)\cong\mathbb F_5`・`\mathbb R[x]/(x^2+1)\cong\mathbb C`・`\mathbb Q[x]/(x^2-8)\cong\mathbb Q(\sqrt2)`・`\mathbb F_4\not\cong\mathbb Z/4\mathbb Z`。
     両辺を分けられるだけ積に分けて（$\mathbb Z[i]/(5)$ なら $\mathbb F_5\times\mathbb F_5$）比べ、偽なら違う所を言う。$\mathbb Z[x]/(3,x^2+1)$・$\mathbb Z[\sqrt{-5}]/(2,1+\sqrt{-5})$ も読む。
-    元の数 `|\mathbb Z[i]/(2+i)|=5`・`|\mathbb Z[i]/(a+bi)|=a^2+b^2` も。`\mathbb F_9` だけの行は、どの多項式で作れるかを出す。3 次以上の数体どうしが同じ体かは、まだ調べられない
+    元の数 `|\mathbb Z[i]/(2+i)|=5`・`|\mathbb Z[i]/(a+bi)|=a^2+b^2` も。`\mathbb F_9` だけの行は、どの多項式で作れるかを出す。3 次以上の数体（$\mathbb Q(\sqrt[3]2)$・$\mathbb Q(\zeta_5)$・$\mathbb Q(\sqrt{2+\sqrt2})$）は、
+    次数 `[L:K]`・`N_{L/K}(a)`・`\operatorname{Tr}_{L/K}(a)`・判別式 `d_K`・`|\operatorname{Gal}(L/K)|`・`\operatorname{Gal}(L/K)\cong S_3`・元の等式・$\in$・$\cong$・最小多項式の真偽（`core/src/textbook/number_fields.rs`）
     単数群の同型 `\mathbb F_9^\times\cong\mathbb Z/8\mathbb Z`・`\mathbb Z[i]^\times\cong\mathbb Z/4\mathbb Z`・`(\mathbb Z[i]/(5))^\times\cong\mathbb Z/4\mathbb Z\times\mathbb Z/4\mathbb Z` は、巡回群の積にして群として比べる。
     範囲を略した `\{a\in\mathbb F_7^\times\mid\exists b\ b^2=a\}=\{1,2,4\}` の $b$ は、$a$ と同じ環を動く
   - **商へ（文書 13 の QT1）**: 同値類を 1 点に潰す = 貼り合わせる。欄「円周・トーラスと商空間」「辺の貼り合わせと商空間」（文書 1 の U1）のサンプル「商 ℝ/ℤ → 円周」・「商 ℝ²/ℤ² → トーラス」・「商 メビウスの帯」へ。
@@ -7503,6 +7505,7 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | $\partial_zf$・$\partial_{\bar z}f$・$\frac{\partial f}{\partial\bar z}$ | $\frac12(f_x\mp if_y)$。$\partial_{\bar z}f=0$ なら正則 |
 | $\nabla_gf$・`\operatorname{grad}_gf` | 計量 $g$（行列と決めた名前）の勾配 $g^{-1}\nabla f$。$g$ が行列でなければ、今までどおり後退差分 |
 | $DJ(u)[h]$・$\delta J(u)[h]$・$\frac{\delta J}{\delta u}$ | 汎関数 $J(u)=\int_a^bL(x,u,u',\dots)\,dx$ の微分と、オイラー–ラグランジュの式。部分積分の端の項は落とさない |
+| $\frac{\partial F}{\partial y'}$・$F_{y'}$・$\frac{\delta J}{\delta y}=0\Leftrightarrow y''=0$・$\delta J=\int(\cdots)\delta y\,dx$・$J[x^2]$ | 変分法の等式。$F=\sqrt{1+y'^2}$ のように決めても、$J[y]=\int_a^bF(x,y,y')\,dx$ のままでもよい。$y=ax+b$ の行があれば入れて確かめる（`core/src/derivatives/variations.rs`） |
 | $\delta F(u;v)$・$\delta F[u;v]$・$\delta F(u,v)$・$dF(u)(v)$・$DF[u][v]$ | 上の $DF(u)[v]$ と同じ。定義の行は $F[u]=\int\dots$ でも、点の値だけの $P(u)=u(1)^2$ でもよい（`core/src/derivatives/functional/limits.rs`） |
 | $\lim_{t\to0}\frac{F(u+tv)-F(u)}t$・$\left.\frac d{dt}F(u+tv)\right\rvert_{t=0}$・$\lim_{v\to0}\frac{\lvert F(u+v)-F(u)-\dots\rvert}{\lVert v\rVert}$ | 汎関数のガトー微分・フレシェ微分の、定義のままの行。$u,v$ は決めても、決めなくてもよい。$\int\lvert u\rvert dx$ の $u=0$ のように左右の極限が違えば「存在しません」（$t\to0^+$ は値） |
 | $Df(X)(H)$・$df_X(H)$・$\lim_{H\to0}\frac{\lVert f(X+H)-f(X)-(XH+HX)\rVert}{\lVert H\rVert}$ | 行列の写像の微分の、丸い括弧の書き方と、定義のままの行（$X$ は決めた行列でも文字でも。$f$ には $\lVert X\rVert_F$ も使える） |
@@ -8384,6 +8387,8 @@ $f(x,y,z)=(x\land\lnot y)\lor z$ のような 0・1 の関数の行は、頂点�
 | $\pi_1(X)$・$\pi_1(X)\cong\mathbb Z*\mathbb Z$・$\pi_1(T^2)\cong\langle a,b\mid aba^{-1}b^{-1}\rangle$ | 基本群。右辺は $\mathbb Z^n$・$\mathbb Z/n\mathbb Z$・$F_n$・自由積・直積・生成元と関係。同型でないのは、アーベル化・可換か・自由積の因子の違いから言う。$\pi_k(X)$（$k\ge2$）は、球面の低い次数・被覆・フレヴィッチの定理で決まるものだけ |
 | $H_k(X)$・$H_k(X;\mathbb Q)$・$H^k(X;\mathbb Z/n)$・$\tilde H_k(X)$・$H_k(D^2,S^1)$ | 整数の行列の計算とキュネットの公式。係数を変えたものは普遍係数定理 |
 | $\chi(X)$・$\operatorname{rank}H_k(X)$・$b_k(X)$ | 数なので、式の中で使える: $\chi(X)=\sum_{k=0}^{2}(-1)^k\operatorname{rank}H_k(X)$。$\chi(X)=V-E+F$ の行で値を決めてもよい。形を決めていない $\chi(X\times Y)=\chi(X)\chi(Y)$ は、文字の等式として確かめる |
+| $\chi(S^n)=1+(-1)^n$・$b_k(T^n)=\binom nk$・$\pi_k(S^n)=0\ (k<n)$・$\pi_1(X\times Y)\cong\pi_1(X)\times\pi_1(Y)$ | 次元・種数・図形が文字のままの公式。条件は後ろに書き添える |
+| $f:D\to D\text{ は連続}$ の下の $\exists x\in D\ f(x)=x$・$\deg(g\circ f)=\deg g\deg f$・$n(\gamma,0)=1$ | ブラウワーの不動点定理・ボルスク–ウラム・中間値の定理、写像度、回転数。仮定の行が無ければ真と言わない |
 | $X\cong Y$・$X\not\cong Y$・$X\simeq Y$ | 同相・ホモトピー同値。同じ形に直せれば真、コンパクト性・次元・境界・$H_k$・$\pi_1$ が違えば偽、どちらでもなければ「決められません」（$S^2\vee S^4\simeq\mathbb{CP}^2$） |
 | $X\text{ は単連結}$・`は可縮`・`は向き付け可能`・`は多様体` | 言葉の行（`でない` も） |
 | $\partial_1=\begin{pmatrix}\dots\end{pmatrix}$・$\partial_1\partial_2=0$・$\ker\partial_1/\operatorname{im}\partial_2$・$\ker d_1/\operatorname{im}d_2\cong\mathbb Z\oplus\mathbb Z/2$ | 境界の行列から、整数のままのホモロジー群。$\cong$ の無い $\ker A/\operatorname{im}B$（∂ でない名前）は、今までどおり実数の商空間 |

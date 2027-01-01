@@ -11,6 +11,18 @@ pub(crate) type Key = BTreeMap<String, u32>;
 /// 項の数の上限（これより増える式は読まない）
 const TERMS: usize = 4_000;
 
+thread_local! {
+    /// 掛けてよい項の組の残り（[`within`] の中だけで数える）
+    static LEFT: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
+}
+
+/// 掛ける項の組の数を `work` までにして計算する。返すのは、使い切ったかと、答え
+pub(crate) fn within<T>(work: u64, f: impl FnOnce() -> T) -> (bool, T) {
+    let before = LEFT.replace(work);
+    let out = f();
+    (LEFT.replace(before) == 0, out)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Poly(pub BTreeMap<Key, Rat>);
 
@@ -45,6 +57,13 @@ impl Poly {
     }
 
     pub fn mul(&self, o: &Poly) -> Option<Poly> {
+        let left = LEFT.get();
+        if left != u64::MAX {
+            LEFT.set(left.saturating_sub((self.0.len() * o.0.len()) as u64));
+            if LEFT.get() == 0 {
+                return None;
+            }
+        }
         let mut out: BTreeMap<Key, Rat> = BTreeMap::new();
         for (a, x) in &self.0 {
             for (b, y) in &o.0 {
