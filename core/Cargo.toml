@@ -62,11 +62,14 @@ opt-level = "s"
 # 通る数は同じ 1276）。リンカーを rust-lld にしても 148 秒で変わらなかった。WASM（npm run wasm）は release のまま。
 # incremental: src/ の 1 行を変えた後の組み立て（テスト全部）が 285 → 200 秒。テストを流す時間は変わらない（nextest で 121・136 秒 → 123・126 秒）。
 # lto = "off"（ThinLTO も切る）は組み立て 225 秒だが、テストを流す時間が 1 割延びたので使わない（2026-12-16。CI は dtolnay/rust-toolchain が CARGO_INCREMENTAL=0 を入れるので incremental にならない）
+# panic: release の "abort" のままだと、本体だけを組み立てた結果（cargo build --lib・--examples）をテストが使えず、本体を 2 回組み立てる
+# （テストはいつも巻き戻す設定で組み立てる。クラウドで 1 台ごとに 9〜13 分のむだだった。2027-01-01）
 [profile.fasttest]
 inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+panic = "unwind"
 
 # 時間を測るテスト（`node scripts/timing.mjs`。--features timing）: release から lto と codegen-units = 1 だけを外したもの（incremental にしない）。
 # 2026-12-16 に時間のテスト 83 個を release と交互に流して、時間は release の 1.03 倍（中央値）・通る落ちるも同じだった（CLAUDE.md の「知っている揺れ」）
