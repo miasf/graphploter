@@ -181,3 +181,13 @@ fn mixed_partials_without_arguments() {
         assert_eq!(truth(&k), want, "{row}: {k}");
     }
 }
+
+/// 作用素の積 (∂_x+x)(∂_x-x)f は、順を替えると違う
+#[test]
+fn products_of_operators_are_not_swapped() {
+    let (one, two) = ("( @diff(x) +x)( @diff(x) -x)f", "( @diff(x) -x)( @diff(x) +x)f");
+    let k = kind(&[&format!("{one}={two}")]);
+    assert!(!k.contains("（真）"), "{k}");
+    let k = kind(&["f(x)=Ae^(x^(2)/2)", "( @diff(x) +x)f=0"]);
+    assert!(!k.contains("（真）"), "{k}");
+}
