@@ -6049,6 +6049,18 @@ mod tests {
         assert_eq!(parse("x·y").unwrap(), Expr::Bin(BinOp::Mul, var("x"), var("y")));
     }
 
+    /// 名前が多くても、重なりなし・出てきた順。中で束縛した名前は出さない
+    #[test]
+    fn many_names_keep_their_order() {
+        let names: Vec<String> = (1..=60).map(|k| format!("v{}", k * 7 % 61)).collect();
+        let sum = names.iter().chain(names.iter().rev()).fold(Expr::Num(0.0), |e, n| Expr::Bin(BinOp::Add, Box::new(e), Box::new(Expr::Var(n.clone()))));
+        let whole = Expr::Bin(BinOp::Mul, Box::new(sum), Box::new(parse("@sum(k,1,9) k q").unwrap()));
+        let mut got = vec!["v5".to_string()];
+        whole.collect_vars(&mut got);
+        let want: Vec<String> = std::iter::once("v5".to_string()).chain(names.into_iter().filter(|n| n != "v5")).chain(["q".to_string()]).collect();
+        assert_eq!(got, want);
+    }
+
     #[test]
     fn errors() {
         assert!(parse("").is_err());

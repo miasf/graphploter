@@ -403,3 +403,62 @@ impl Frac {
         Ok(Some(Frac { num: base.num.pow(k)?, den: base.den.pow(k)? }.tidy()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::exact::num::Int;
+
+    /// でたらめな 3 変数の多項式（決まった種）
+    fn made(seed: &mut u64) -> MPoly {
+        let mut next = |n: u64| {
+            *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (*seed >> 33) % n
+        };
+        let terms = next(5);
+        let mut p = MPoly::zero(3);
+        for _ in 0..terms {
+            let e = (0..3).map(|_| next(3) as u32).collect::<Vec<_>>();
+            let c = Rat::from(Int::from(next(9) as i64 - 4)) / Rat::from(Int::from(1 + next(4) as i64));
+            p = p.add(&MPoly { n: 3, t: [(e, c)].into() }).unwrap();
+        }
+        p
+    }
+
+    /// 近道のある足し算・掛け算・割り算が、項を 1 つずつ計算したものと同じ
+    #[test]
+    fn short_cuts_give_the_same_polynomials() {
+        let mut seed = 11;
+        let (mut exact, mut not) = (0, 0);
+        for _ in 0..400 {
+            let (p, q) = (made(&mut seed), made(&mut seed));
+            let mut want: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
+            for (a, c) in &p.t {
+                for (b, d) in &q.t {
+                    *want.entry(a.iter().zip(b).map(|(a, b)| a + b).collect()).or_insert(Rat::ZERO) += c.clone() * d;
+                }
+            }
+            want.retain(|_, c| !c.is_zero());
+            let product = p.mul(&q).unwrap();
+            assert_eq!(*product.t, want);
+            let mut sum = p.clone();
+            sum.plus(&q).unwrap();
+            assert_eq!(sum, p.add(&q).unwrap());
+            assert!(sum.t.values().all(|c| !c.is_zero()));
+            let over = |a: &MPoly, b: &MPoly| a.divided::<Big>(b, &mut |_| Ok(())).unwrap();
+            if q.is_zero() {
+                continue;
+            }
+            // p q ÷ q = p。割り切れるなら、商に掛けて元に戻る
+            assert_eq!(over(&product, &q), Some(p.clone()));
+            match over(&sum, &q) {
+                Some(r) => {
+                    exact += 1;
+                    assert_eq!(r.mul(&q).unwrap(), sum);
+                }
+                None => not += 1,
+            }
+        }
+        assert!(exact > 20 && not > 100, "{exact} {not}");
+    }
+}

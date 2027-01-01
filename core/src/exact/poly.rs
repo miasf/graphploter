@@ -422,3 +422,23 @@ pub fn to_rational(t: &Term, x: &str) -> Option<(Poly, Poly)> {
 pub fn from_poly(p: &Poly, x: &str) -> Term {
     add(p.0.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(k, c)| mul(vec![Term::Num(c.clone()), pow(Term::Sym(x.into()), Term::int(k as i64))])).collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 最大公約数は、係数の分母・大きさによらずモニックな 1 つ
+    #[test]
+    fn the_greatest_common_divisor_is_monic() {
+        let p = |c: &[i64]| Poly::new(c.iter().map(|k| ri(*k)).collect());
+        // g = x² − 3x + 5 を、互いに素な 2 つに掛ける
+        let g = p(&[5, -3, 1]);
+        let (a, b) = (p(&[1, 0, 7, 12, 3]).mul(&g), p(&[-2, 9, 0, 5]).mul(&g));
+        let small = Rat::ONE / ri(360_360);
+        assert_eq!(gcd(&a, &b), g);
+        assert_eq!(gcd(&a.scale(&small), &b.scale(&-ri(77))), g);
+        assert_eq!(gcd(&a, &Poly::zero()), a.monic());
+        assert_eq!(gcd(&Poly::zero(), &b), b.monic());
+        assert_eq!(gcd(&p(&[1, 1]), &p(&[1, 2])), Poly::constant(Rat::ONE));
+    }
+}
