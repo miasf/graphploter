@@ -33,6 +33,7 @@ for (const [rows, want] of [
   [[R`R(x,y):\Leftrightarrow3\mid x-y`, R`R(7,1)`, R`PR=5`], '0'],
   [[R`A(1,2),B(4,6)`, R`\vec a=\overrightarrow{AB}`, R`|\vec a|=5`], '0,1'],
   [[R`A=(1,2),\ B=(4,6)`, R`AB=5`], '0'],
+  [[R`A(1,2),B(4,6)`, R`\det(A-B)=\det A`], ''],
   // 平行の条件
   [[R`\vec a\parallel\vec b`, R`\exists k\ \vec b=k\vec a`], '0'],
   [[R`\vec a\parallel\vec b`, R`\exists k\ \vec d=k\vec c`], ''],
@@ -54,5 +55,5 @@ same(String(pointNames('A(1,2), B(4,6)')), 'A,B', '点の名前')
 same(String(pointNames('P((1+2)/2,0,-1)')), 'P', '点の名前')
 for (const t of ['A(1)', 'P(A,B)', 'A(1,2)=3', 'A=(1,2)', 'f(1,2)', 'A(1,2),', 'A(1,2)B(3,4)', 'A(1,2),A(3,4)']) same(String(pointNames(t)), 'null', t)
 
-if (failed > 0) process.exit(1)
+if (failed > 0) throw new Error(`${failed} 個のテストが失敗`)
 console.log('matrixNotations: ok')

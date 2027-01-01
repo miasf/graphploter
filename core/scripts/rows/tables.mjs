@@ -95,6 +95,10 @@ const TABLES = {
     const [want, text] = c[0].split(' | ')
     return [{ want: want === '調' ? '真?' : want, rows: semi(text), how: SHEET }]
   },
+  'matrix_notations.txt': (c) => {
+    const [want, text] = bar(c[0])
+    return [{ want, rows: semi(text), how: SHEET }]
+  },
   'motions.txt': (c) => {
     const [want, text] = bar(c[0])
     return [{ want, rows: semi(text), how: SHEET }]

@@ -724,7 +724,8 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     crate::textbook::parallel_vectors::open(src, rows, params);
     let matrices = crate::textbook::matrix_notations::open(src, rows, params);
     let src = matrices.as_deref().unwrap_or(src);
-    crate::textbook::pseudo_inverses::open(src, rows, params);
+    let pseudo = crate::textbook::pseudo_inverses::open(src, rows, params);
+    let src = pseudo.as_deref().unwrap_or(src);
     crate::derivatives::gradients(src, rows, params)?;
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);

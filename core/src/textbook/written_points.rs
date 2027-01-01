@@ -157,8 +157,9 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
     let free = |ps: &Vec<Point>, own: &str| !ps.iter().any(|p| taken(p.name, src, own, params));
     for row in rows.iter_mut() {
         let Some(ps) = points(row).filter(|p| free(p, row.trim())) else { continue };
-        // 1 つだけの B(2,3) は、ベータ関数の値
-        if ps.len() == 1 && ps[0].name == 'B' && !src.lines().any(|l| l.trim() != row.trim() && points(l).is_some()) {
+        // 1 つだけの B(2,3) は、ベータ関数の値。1 つだけの T(a,b) は、決めていない関数の値
+        let free_letter = |c: &String| Scan::new(c).is_some_and(|s| s.names().iter().any(|n| !params.contains_key(n) && !matches!(n.as_str(), "pi" | "e")));
+        if ps.len() == 1 && (ps[0].name == 'B' || ps[0].at.iter().any(free_letter)) && !src.lines().any(|l| l.trim() != row.trim() && points(l).is_some()) {
             continue;
         }
         let at: Vec<String> = ps.iter().map(|p| format!("({})", p.at.join(","))).collect();
