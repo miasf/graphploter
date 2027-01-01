@@ -60,6 +60,25 @@ thread_local! {
     /// 描く行（書き直した後の文）と、その行で外したスライダーの名前
     static HIDDEN: RefCell<Option<(String, Vec<String>)>> = const { RefCell::new(None) };
     static OFF: Cell<bool> = const { Cell::new(false) };
+    static LEVEL: Cell<usize> = const { Cell::new(0) };
+}
+
+/// 一覧を入れている間（中で、書き直した一覧をもう 1 度入れる段がある）
+pub(crate) struct Level;
+
+impl Drop for Level {
+    fn drop(&mut self) {
+        LEVEL.with(|l| l.set(l.get() - 1));
+    }
+}
+
+/// 一覧を入れ始める。ほかの一覧を入れている途中でなければ、`fresh` を呼ぶ
+pub(crate) fn entered(fresh: impl FnOnce()) -> Level {
+    let level = LEVEL.with(|l| l.replace(l.get() + 1));
+    if level == 0 {
+        fresh();
+    }
+    Level
 }
 
 /// 何も外さない（外しても同じ答えかを比べるテスト用）

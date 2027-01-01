@@ -696,9 +696,7 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let fewer = (!hidden.is_empty()).then(|| crate::unrelated_rows::without(params, &hidden));
     let params = fewer.as_ref().unwrap_or(params);
     // 前に読んだ一覧の注を忘れる（答えの文が同じ行に、前の一覧の「上の 2 行を条件にしました」が付いていた）
-    if !rows.is_empty() {
-        crate::derivatives::forget_told();
-    }
+    let _level = crate::unrelated_rows::entered(crate::derivatives::forget_told);
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
     let out = install_rows(src, rows, params)?;
