@@ -263,8 +263,9 @@ fn dense(line: &str, page: &Page) -> Option<Answer> {
     if room(subject, page).is_some_and(|r| !matches!(r, Room::Flat(_))) || room(&of, page).is_some_and(|r| !matches!(r, Room::Flat(_))) {
         return own(None, not, "関数・数列の空間の中で稠密かは、まだ決められません");
     }
-    // 並べた有限個の点は、それだけで閉集合
-    if (tight(subject).starts_with('⦃') || subject.starts_with("@fracpart(")) && !subject.contains('∣') && split(&of, |c| c == ',').len() == 1 && (of == "ℝ" || domain(&of, page).0.is_some_and(|m| m > 0.0)) {
+    // 並べた有限個の点は、それだけで閉集合（番号の文字の入った {cos n} は、数列の値の集合）
+    let indexed = crate::generic::Scan::new(subject).is_some_and(|s| s.names().iter().any(|n| matches!(n.as_str(), "n" | "m" | "k") && !crate::expand::is_defined(n)));
+    if !indexed && (tight(subject).starts_with('⦃') || subject.starts_with("@fracpart(")) && !subject.contains('∣') && split(&of, |c| c == ',').len() == 1 && (of == "ℝ" || domain(&of, page).0.is_some_and(|m| m > 0.0)) {
         return own(Some(false), not, "有限個の点の集合は閉集合なので、閉包を取っても増えません");
     }
     let text = if of == "ℝ" { format!("@cl({subject}){}ℝ", if not { '≠' } else { '=' }) } else { format!("{}{of}⊆ @cl({subject}){}", if not { "¬(" } else { "" }, if not { ")" } else { "" }) };

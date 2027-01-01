@@ -481,7 +481,7 @@
 934	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,\exists q\in\mathbb Q\;|x-q|<\varepsilon	真	
 935	位相	\forall x\in\mathbb R\,\forall\varepsilon>0\,\exists n\in\mathbb Z\;|x-n|<\varepsilon	偽	
 936	位相	S=\{n+\frac1n\mid n\in\mathbb N\};;\overline S=S	真	
-937	位相	S=\{\sin n\mid n\in\mathbb N\};;\overline S=[-1,1]	真?	一様分布
+937	位相	S=\{\sin n\mid n\in\mathbb N\};;\overline S=[-1,1]	真	一様分布
 941	写像	f(x)=x^2;;f(f^{-1}([0,1]))=[0,1]	真	
 942	写像	f(x)=x^2;;f^{-1}(f([0,1]))=[0,1]	偽	[−1,1]
 943	写像	f(x)=x^2;;f(f^{-1}([-1,1]))=[-1,1]	偽	[0,1]
@@ -524,7 +524,7 @@
 986	濃度	|\{0,1\}^{\mathbb N}|=|\mathbb R|	真	
 987	濃度	|\mathbb N^{\mathbb N}|=|\mathbb R|	真	
 988	濃度	|\mathcal P(\mathbb R)|>|\mathbb R|	真	
-989	濃度	|\{n\in\mathbb N\mid n\text{ は素数}\}|=|\mathbb N|	真?	素数の集合の濃度
+989	濃度	|\{n\in\mathbb N\mid n\text{ は素数}\}|=|\mathbb N|	真	素数の集合の濃度
 990	濃度	\aleph_0+\aleph_0=\aleph_0	真	
 991	濃度	\aleph_0<2^{\aleph_0}	真	
 1001	集合・条件	A\subset B;;A\cap B^c=\emptyset	真	
@@ -595,7 +595,7 @@
 1092	関係	\sim\text{ は同値関係};;a\sim b;;c\sim d;;a\sim c	偽?	条件の行かもしれない
 1093	関係	\sim\text{ は同値関係};;a\sim b;;[a]=[b]	真	
 1094	関係	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow a+c\sim b+d	真	商の和は well-defined
-1095	関係	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow ac\sim bd	偽?	整数でない反例を探せない
+1095	関係	a\sim b\Leftrightarrow a-b\in\mathbb Z;;a\sim b\land c\sim d\Rightarrow ac\sim bd	偽	整数でない反例を探せない
 1096	関係	a\sim b\Leftrightarrow 4\mid a-b;;\forall a,b,c,d\in\mathbb Z\,(a\sim b\land c\sim d\Rightarrow ac\sim bd)	真	
 1097	関係	(a,b)\sim(c,d)\Leftrightarrow a+d=b+c;;\forall a,b,c,d,e,f\in\mathbb N\,((a,b)\sim(c,d)\land(c,d)\sim(e,f)\Rightarrow(a,b)\sim(e,f))	真	
 1101	集合	\{a,b\}=\{c,d\}\Leftrightarrow(a=c\land b=d)\lor(a=d\land b=c)	真	
