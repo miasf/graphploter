@@ -6,6 +6,8 @@
 //!
 //! 値の 1 つ 1 つは「近似値」と「厳密値（この計画では常に無し）」の組（[`Shown`]）。将来の厳密値の計画は `exact` を埋めれば画面に出る。
 
+pub(crate) mod poles;
+
 use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::interval::{DecInterval, Interval};
@@ -121,6 +123,9 @@ fn number(e: &Expr, params: &Params) -> Option<Shown> {
             return Some(Shown { approx: Approx::Real(z.re), exact: None });
         }
     }
+    if poles::inside(e, params) {
+        return Some(Shown { approx: Approx::Real(f64::NAN), exact: None });
+    }
     if let Some(v) = settled(e, z, params).or_else(|| stepped(e, params)) {
         return Some(Shown { approx: Approx::of(v), exact: None });
     }
@@ -233,6 +238,53 @@ pub(crate) fn mended(e: &Expr, source: &str, params: &Params) -> Option<Expr> {
     }
 }
 
+/// 定数の式の行 `source`（展開した式は `e`）で、f64 では画面に出す桁が残らないときの、厳密値の道の高い精度の値。
+/// $e-2.718281828$・$\sin 3.1415926$・$\tan(\frac\pi2-10^{-6})$・$\cos 10^{19}$ のように、分数では計算できない打ち消し。
+/// 桁が足りている・厳密に計算できない（積分・極限など）なら None
+pub(crate) fn sharper(e: &Expr, source: &str, params: &Params) -> Option<f64> {
+    if source.contains(['@', '=']) || matches!(e, Expr::Tuple(_) | Expr::List(..)) {
+        return None;
+    }
+    let mut out = [C::new(0.0, 0.0)];
+    Program::compile_with(e, &[], params).ok()?.eval_batch(&[], &mut out);
+    let v = out[0];
+    // 展開の段で 1 つの数に畳まれた式 (sin(π/6) − 1/2)/10⁻¹² は、書いた式の形で見る
+    let raw = written(e, source);
+    let e = raw.as_ref().unwrap_or(e);
+    let wide = spread(e, params).map_or(has_waves(e) || v.im != 0.0, |i| i.hi - i.lo > SHORT * v.norm());
+    let short = (has_sum(e) || has_waves(e)) && wide || has_waves(e) && rounded_literal(e);
+    if !short {
+        return None;
+    }
+    let long = crate::exact::fractions::long_integers(source);
+    let (t, _) = crate::exact::evaluate_term(long.as_deref().unwrap_or(source), params).ok()?;
+    if !t.is_number() || t.has_division_by_zero() {
+        return None;
+    }
+    let b = crate::exact::ball::value(&t, 128).ok().filter(crate::exact::ball::Ball::is_real)?;
+    let w = b.to_f64().0;
+    // 桁が足りていた値は、そのまま
+    (w.is_finite() && !((v - w).norm() <= SHORT * w.abs())).then_some(w)
+}
+
+/// 展開の段で 1 つの数に畳まれた式 `e` の、書いたままの形（丸めの幅を見るため）。畳まれていなければ None
+fn written(e: &Expr, source: &str) -> Option<Expr> {
+    if !matches!(e, Expr::Num(_)) {
+        return None;
+    }
+    crate::parser::parse_with(source, &crate::expand::names()).ok()
+}
+
+/// 三角関数を含む式か（引数の小さなずれが、値では大きくなる）
+fn has_waves(e: &Expr) -> bool {
+    match e {
+        Expr::Bin(_, a, b) => has_waves(a) || has_waves(b),
+        Expr::Neg(a) => has_waves(a),
+        Expr::Call(f, v) => matches!(f, Func::Sin | Func::Cos | Func::Tan) || v.iter().any(has_waves),
+        _ => false,
+    }
+}
+
 /// f64 で計算すると、画面に出す桁より丸めの幅のほうが広い定数の式か（組は 1 つでもあれば）
 pub(crate) fn short_of_digits(e: &Expr, params: &Params) -> bool {
     if let Expr::Tuple(items) = e {
@@ -323,7 +375,7 @@ fn rounded_literal(e: &Expr) -> bool {
 /// 定数の式 `source` を f64 で計算した値の幅の中に、値 `v` があるか（f64 の値との違いは、桁落ちで説明がつく）
 pub(crate) fn within_rounding(source: &str, params: &Params, v: f64) -> bool {
     let Ok(e) = crate::equation::constant_expression(source, params) else { return false };
-    spread(&e, params).is_some_and(|i| i.lo <= v && v <= i.hi)
+    spread(written(&e, source).as_ref().unwrap_or(&e), params).is_some_and(|i| i.lo <= v && v <= i.hi)
 }
 
 /// 組なら成分ごと、そうでなければ 1 つの数

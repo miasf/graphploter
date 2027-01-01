@@ -15,6 +15,7 @@ use super::term::Term;
 use super::{ball, Outcome, Report, Stop};
 use crate::eval::Params;
 use crate::expand::Def;
+use crate::functions::Func;
 use crate::parser::{Expr, Rel};
 
 /// 照らし合わせに入れる値の組の数（値は文字の性質に合わせた [`assume::sample`]。座標・スライダーごとにずらす。実数には負の数も入れる）
@@ -83,6 +84,21 @@ fn syms(t: &Term, out: &mut Vec<String>) {
 /// 動く文字（座標・媒介変数）か。ベクトルに定義した u・v は動かない（文書 30 の NX2）
 fn moves(name: &str) -> bool {
     crate::equation::coord_index(name).is_some() || matches!(name, "t" | "u" | "v") && crate::expand::defined_point(name).is_none()
+}
+
+/// 実部・虚部・共役・偏角を取った中に、文字 z・w がある（実数の座標ではなく、複素数の文字）。$\operatorname{Im}z$ を 0 にしない
+pub(super) fn complex_letter(e: &Expr, depth: usize) -> bool {
+    let found = std::cell::Cell::new(false);
+    let uses = |e: &Expr| e.uses_var("z") || e.uses_var("w");
+    e.rewrite(&|x| {
+        found.set(found.get() || match x {
+            Expr::Call(Func::Re | Func::Im | Func::Conj | Func::Arg, v) => v.iter().any(uses),
+            Expr::Apply { args, .. } if depth > 0 && args.iter().any(uses) => crate::expand::inlined(x).is_some_and(|b| complex_letter(&b, depth - 1)),
+            _ => false,
+        });
+        None
+    });
+    found.get()
 }
 
 /// 照らし合わせ: 答え `t` と元の式 `body`（今の道）の値を、いくつかの点で比べる。比べられた点が 3 つ以上要る
@@ -160,6 +176,9 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     } else {
         (None, crate::parser::parse_with(source, &names).ok()?)
     };
+    if complex_letter(&body, 4) {
+        return None;
+    }
     // 定義した関数を使わない式は、正規化で簡単になったときだけ（sin²x + cos²x → 1、sin²(x + x) → sin²2x）
     let simplify = !calls_defined_function(&body, &defs);
     if simplify {

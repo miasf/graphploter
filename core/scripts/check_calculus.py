@@ -1381,6 +1381,8 @@ def judge_claim(case, out):
     if kind.startswith("成り立たない（偽）"):
         return ("違", kind) if truth else ("合", "")
     # 座標を使う等式は、恒等式かどうかの文で答える
+    if "恒等式としては偽" in kind:
+        return ("違", kind) if truth else ("合", "")
     if "恒等式" in kind:
         return ("合", "") if truth else ("違", kind)
     return "未", kind

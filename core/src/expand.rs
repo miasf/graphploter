@@ -37,6 +37,7 @@ use std::rc::Rc;
 pub(crate) mod boxes;
 pub(crate) mod cycles;
 pub(crate) mod divisor_sets;
+mod cancelled;
 mod double_contour;
 mod list_copies;
 mod endpoints;
@@ -7406,6 +7407,7 @@ impl<'a> Expander<'a> {
         }
         let symbolic = expanded.and_then(|expanded| {
             let expanded = if sequence { limit::whole_turns(&expanded, &local) } else { expanded };
+            let expanded = limit::settled::pieces(&expanded, &local, point, self.params);
             let prog = Program::compile_with(&expanded, &[&local], self.params)?;
             Ok((expanded, prog))
         });
@@ -7424,7 +7426,14 @@ impl<'a> Expander<'a> {
                 }
             };
             if sequence {
-                let result = limit::sequence_closed_form(&mut sample, var, graph, start)?;
+                let mut result = limit::sequence_closed_form(&mut sample, var, graph, start)?;
+                let late = result.1.value().ok().and_then(|near| match crate::log_eval::blows_up(&expanded, &local, self.params) {
+                    Some(sign) if near.is_finite() => Some(sign * f64::INFINITY),
+                    _ => limit::late::value(near, &mut sample, &expanded, &local, self.params),
+                });
+                if let Some(v) = late {
+                    result.1.right = limit::Behavior::Value(v);
+                }
                 explain(&result.1);
                 return Ok(done(result));
             }
@@ -7993,8 +8002,11 @@ impl<'a> Expander<'a> {
             if approximate() || numeric_used() || ROUNDED.with(|r| r.get()) {
                 return None;
             }
-            let v = crate::exact_zero::Calc::new(&|_| false).integral(var, &lo, &hi, &body)?;
-            (exact || v == Expr::Num(0.0)).then_some(v)
+            let calc = crate::exact_zero::Calc::new(&|_| false);
+            let v = calc.integral(var, &lo, &hi, &body)?;
+            // 奇関数の大きな項（sinh t⁵）が消えて定数だけ残るものも、数値の和の打ち消しの残りでなく、ちょうどの値に
+            let constant = || calc.even_part(var, &lo, &hi, &body).is_some_and(|r| !r.uses_var(var));
+            (exact || v == Expr::Num(0.0) || constant()).then_some(v)
         });
         APPROX.with(|a| *a.borrow_mut() = saved.0);
         NUMERIC.with(|n| n.set(saved.1));
@@ -9430,6 +9442,10 @@ impl<'a> Expander<'a> {
                 Ok(v) if v.is_finite() && a != b && largest.get() < 1e-60 && crate::breakpoints::hidden_peaks(&g, var, self.params) => {
                     return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い範囲だけで大きくなる値を見落としている可能性があるので、値を出しません。値の大きい所だけに区間を狭めてください）".into()));
                 }
+                Ok(v) if complex => match cancelled::settle(v, (largest.get(), b - a), var, (lo, hi), &g, self.params) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                },
                 Ok(v) => v,
                 Err(t) => return Some(Err(trouble_message(var, t))),
             }
@@ -14111,6 +14127,10 @@ impl<'a> Expander<'a> {
             return v.map(Expr::Num).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
         }
         doubt_terms(&g);
+        // 始めの項だけが小さい級数 Σ 3ⁿ/n²⁵ に、小さくなった所までの和を返さない
+        if crate::log_eval::blows_up(&g, var, self.params).is_some() {
+            return Err("Σ の項が限りなく大きくなるので発散します".into());
+        }
         let numeric = match sum_to_infinity(&f, a, Some((&g, self.params))) {
             Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => (|| {
                 use num_complex::Complex64 as C;

@@ -1045,7 +1045,8 @@ pub fn verify(h: &Term, x: &str, s: Solutions) -> Result<Solutions, Stop> {
     Ok(out)
 }
 
-/// x = v で、元の式 t の偶数乗根（分数のべき）の中が負でなく、対数の中が正か。はっきり外のときだけ false
+/// x = v で、元の式 t の偶数乗根（分数のべき）の中が負でなく、対数の中が正で、tan の中が $\frac\pi2+\pi n$ でなく、
+/// arcsin・arccos の中が −1〜1 か。はっきり外のときだけ false（$\tan x\cos x=0$ の $x=\frac\pi2$ は、積の 0 で消える前に見る）
 fn in_real_domain(t: &Term, x: &str, v: &Term) -> bool {
     if !contains(t, x) {
         return true;
@@ -1062,6 +1063,8 @@ fn in_real_domain(t: &Term, x: &str, v: &Term) -> bool {
             !(frac && outside(b, false)) && in_real_domain(b, x, v) && in_real_domain(e, x, v)
         }
         Term::Fn(Func::Ln | Func::Log10, a) if a.len() == 1 && outside(&a[0], true) => false,
+        Term::Fn(Func::Tan, a) if a.len() == 1 && super::diff::subst(&call(Func::Cos, vec![a[0].clone()]), x, v).is_zero() => false,
+        Term::Fn(Func::Asin | Func::Acos, a) if a.len() == 1 && outside(&add(vec![Term::one(), neg(pow(a[0].clone(), Term::int(2)))]), false) => false,
         Term::Add(a) | Term::Mul(a) | Term::Fn(_, a) | Term::Tuple(a) | Term::List(a) | Term::Matrix(_, _, a) => a.iter().all(|y| in_real_domain(y, x, v)),
         _ => true,
     }

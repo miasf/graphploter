@@ -60,7 +60,27 @@ fn answer(line: &str) -> Vec<String> {
         Err(_) => "panic".into(),
     });
     out.push(graph_core::expand::notes().join(" ／ "));
+    // SCREEN=1: 画面に出る値（1 つの数の行だけ）の実部と虚部も。誤りの行は描くとプロセスごと止まるので描かない
+    if std::env::var("SCREEN").is_ok() {
+        let shown = if out[7].starts_with("誤り") || out[7] == "panic" { String::new() } else { on_screen(src, &rows.join("\n"), &params) };
+        out.push(shown);
+    }
     out
+}
+
+/// 画面と同じ入口で描いて読んだ、定数の式の値「実部 虚部」。値の行でなければ空
+fn on_screen(src: &str, defs: &str, params: &Params) -> String {
+    graph_core::definitions(defs);
+    let names: Vec<&str> = params.keys().map(String::as_str).collect();
+    let values: Vec<f64> = params.values().flat_map(|v| [v.re, v.im]).collect();
+    let view = [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0];
+    let drawn = graph_core::plot(
+        src, &view, 20, 20, "", &[], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    );
+    match drawn.ok().map(|m| m.values()).as_deref() {
+        Some([shape, _, len, _, _, re, im]) if *shape == 1.0 && *len == 1.0 => format!("{re:e} {im:e}"),
+        _ => String::new(),
+    }
 }
 
 fn main() {
