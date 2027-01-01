@@ -67,6 +67,9 @@ function row(subject: string, kind: string): string | null {
 
 /** 宣言の行の LaTeX を、そろえた形に。宣言でなければ、そのまま返す */
 export function plainDeclaration(latex: string): string {
+  // f,g:\mathbb R\to\mathbb R は、→ を極限と読まれるので、言葉に
+  const several = /^\s*([a-zA-Z](?:\s*,\s*[a-zA-Z])+)\s*(?::|\\colon(?![A-Za-z]))([^:,=]+)\\(?:to|rightarrow|longrightarrow)(?![A-Za-z])([^:,=]+)$/.exec(latex)
+  if (several !== null) return `${several[1]}\\text{ は}${trim(several[2])}\\text{から}${trim(several[3])}\\text{への写像}`
   if (!/\\(?:text|textrm|mathrm|mbox)\s*\{/.test(latex) || latex.includes(OPEN) || latex.includes('\n') || /\\begin|\\\\/.test(latex)) return latex
   const s = trim(latex.replace(/\\(?:text|textrm|mathrm|mbox)\s*\{([^{}]*)\}/g, (_, t: string) => (t === '' ? '' : OPEN + t + CLOSE)))
   const flat = (t: string) => t.replace(/[‹›]/g, '')

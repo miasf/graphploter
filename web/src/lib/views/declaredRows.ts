@@ -30,7 +30,7 @@ const declared = perText((source): Kind | null => {
   const said = SUBJECT.exec(s)
   if (said !== null) {
     const [who, word] = [said[1], said[2] ?? said[3]]
-    if (/^(?:互いに)?独立(?:な.*)?$/.test(word) && /^[A-Z]\d?(?:[,、と][A-Z]\d?)+$/.test(who)) return { kind: 'apart', names: who.split(/[,、と]/) }
+    if (/^(?:互いに)?独立(?:な.*|で同.*|同分布.*)?$/.test(word) && /^[A-Z]\d?(?:[,、と][A-Z]\d?)+$/.test(who)) return { kind: 'apart', names: who.split(/[,、と]/) }
     if (/^(?:有限|アーベル|可換|有限アーベル|巡回)?群(?:,[a-z](?:,[a-z])*∈[A-Z])?$/.test(word) && /^(?:[A-Z]|\{Gamma\})$/.test(who)) return { kind: 'group', names: [who] }
     const map = /^(\{\w+\}|[A-Za-z])(?::(.+)→(.+))?$/.exec(who)
     if (map !== null && /線[型形]/.test(word)) return { kind: 'linear', names: [map[1], map[2] ?? '', map[3] ?? ''] }
@@ -58,7 +58,7 @@ const has = (s: string, name: string, after = '') => new RegExp(String.raw`(?<![
 
 /** 行 `s` が、種類 `k` の名前を使う主張か */
 function uses(s: string, source: string, k: Kind): boolean {
-  if (!/[=<>≤≥≠]/.test(s) || /は|→|∼/.test(s)) return false
+  if (!/[=<>≤≥≠≅]/.test(s) || /は|→|∼/.test(s)) return false
   switch (k.kind) {
     case 'apart':
       return chanceClaim(source) && k.names.some((n) => s.includes(n))

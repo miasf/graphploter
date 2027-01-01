@@ -106,3 +106,10 @@ f(x)=x^(3) ; f:ℝ→ℝ は単射
 i,j∈ℕ ; i+j>=2
 i,j∈ℕ ; i+j>=3
 a≠0 ; a^(2)>0
+X,Y は独立で同分布 ; V[X+Y]=2V[X]
+X,Y は独立で同分布 ; V[X+Y]=4V[X]
+X,Y は独立 ; V[X+Y]=2V[X]
+{phi}:G→H は準同型 ; G/ @ker phi ≅ Im phi
+$theta=1 ; theta ∈[0,2 pi ]
+$theta=7 ; theta ∈[0,2 pi )
+f,g は ℝ から ℝ への写像 ; (fg)'=f'g+fg'

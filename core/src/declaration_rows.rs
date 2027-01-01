@@ -115,13 +115,18 @@ pub(crate) fn arrow(t: &str) -> Option<(String, String, String)> {
     (!x.trim().is_empty() && !y.trim().is_empty() && !y.contains(['→', '↦', '='])).then(|| Some((name_of(f)?, x.trim().to_string(), y.trim().to_string())))?
 }
 
+/// 「X,Y は独立で同分布」
+fn same_law(line: &str) -> bool {
+    said(line).is_some_and(|(_, w)| w.contains("同分布") || w.contains("同じ分布"))
+}
+
 /// 言葉の「独立」
 fn independent(line: &str) -> Option<Vec<String>> {
     let (who, word) = said(line)?;
     let word = word.strip_prefix("互いに").unwrap_or(&word);
     let list = names(who)?;
     let capital = list.iter().all(|n| n.starts_with(|c: char| c.is_ascii_uppercase()) && n[1..].bytes().all(|b| b.is_ascii_digit()));
-    (capital && list.len() >= 2 && matches!(word, "独立" | "独立な確率変数" | "独立な事象" | "独立な乱数" | "独立な2つの確率変数" | "独立な2つの事象")).then_some(list)
+    (capital && list.len() >= 2 && matches!(word, "独立" | "独立な確率変数" | "独立な事象" | "独立な乱数" | "独立な2つの確率変数" | "独立な2つの事象" | "独立で同分布" | "独立同分布" | "独立で同じ分布に従う" | "独立同分布に従う" | "独立で同分布に従う" | "独立同分布な確率変数")).then_some(list)
 }
 
 /// 独立の条件の行。事象（確率の記号を使う行）なら、積の確率の等式で
@@ -209,6 +214,34 @@ fn interval(line: &str) -> Option<(String, String)> {
     let below = (!lo.contains('∞')).then(|| format!("{}{}", lo.trim(), if open == '[' { "<=" } else { "<" }));
     let above = (!hi.contains('∞')).then(|| format!("{}{}", if close == ']' { "<=" } else { "<" }, hi.trim()));
     (below.is_some() || above.is_some()).then(|| (name, format!("{}{n}{}", below.unwrap_or_default(), above.unwrap_or_default())))
+}
+
+/// 値のある $\theta=1$ の下の $\theta\in[0,2\pi]$ の真偽
+fn inside(line: &str, params: &Params) -> Option<Told> {
+    let (n, chain) = interval(line)?;
+    let v = params.get(&n).filter(|v| v.im == 0.0)?.re;
+    let Formula::Chain(c) = crate::parser::parse_formula(&chain, &[]).ok()? else { return None };
+    let values: Vec<f64> = c.exprs.iter().map(|e| if matches!(e, Expr::Var(x) if *x == n) { Some(v) } else { constant(e) }).collect::<Option<_>>()?;
+    let yes = c.rels.iter().enumerate().all(|(k, r)| match r {
+        Rel::Lt => values[k] < values[k + 1],
+        Rel::Le => values[k] <= values[k + 1],
+        _ => false,
+    });
+    Some(Told { kind: format!("{}（{} = {} のとき）", if yes { "成り立つ（真）" } else { "成り立たない（偽）" }, crate::expand::screen_name(&n), number(v)), notes: Vec::new() })
+}
+
+/// 数と π だけの四則の値
+fn constant(e: &Expr) -> Option<f64> {
+    Some(match e {
+        Expr::Num(v) => *v,
+        Expr::Const(Constant::Pi) => std::f64::consts::PI,
+        Expr::Neg(a) => -constant(a)?,
+        Expr::Bin(BinOp::Add, a, b) => constant(a)? + constant(b)?,
+        Expr::Bin(BinOp::Sub, a, b) => constant(a)? - constant(b)?,
+        Expr::Bin(BinOp::Mul, a, b) => constant(a)? * constant(b)?,
+        Expr::Bin(BinOp::Div, a, b) => constant(a)? / constant(b)?,
+        _ => return None,
+    })
 }
 
 /// 数の種類の宣言 $a,b>0$・$m,n\in\mathbb Z$ を、文字ごとの条件に分けたもの（文字と文）
@@ -368,7 +401,12 @@ fn given(l: &str, own: &str, page: &Page) -> Option<Vec<String>> {
         if let Some(list) = independent(l) {
             let free = !list.iter().any(|n| page.decided(n));
             let events = own.contains("P(") || own.contains("@prob(");
-            return free.then(|| apart(&list, events));
+            let mut rows = apart(&list, events);
+            // 同じ分布なら、平均と分散も等しい
+            if same_law(l) {
+                rows.extend(list.windows(2).flat_map(|w| ["E", "V"].map(|h| format!("{h}[{}]={h}[{}]", w[0], w[1]))));
+            }
+            return free.then_some(rows);
         }
         let (who, word) = said(l)?;
         if let Some((_, x, y)) = arrow(who) {
@@ -443,8 +481,8 @@ fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Opt
         *row = mine;
         return Some(read);
     }
-    if let Some((_, chain)) = interval(&own).filter(|(n, _)| params.contains_key(n)) {
-        *row = chain;
+    if let Some(told) = inside(&own, params) {
+        settle(row, told);
         return None;
     }
     let spare = words::describe(&own, &page);
@@ -453,7 +491,7 @@ fn opened(src: &str, row: &mut String, params: &Params, kept: &mut Spare) -> Opt
         return None;
     }
     if let Some(list) = independent(&own).filter(|l| !l.iter().any(|n| page.decided(n))) {
-        settle(row, Told { kind: format!("{} は独立{}", list.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"), words::ROLE), notes: Vec::new() });
+        settle(row, Told { kind: format!("{} は独立{}{}", list.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"), if same_law(&own) { "で同じ分布" } else { "" }, words::ROLE), notes: Vec::new() });
         return None;
     }
     if let Some(told) = linear::read(&own, &page).or_else(|| metric::read(&own, &page)).or_else(|| homs::read(&own, &page)) {
@@ -497,7 +535,7 @@ pub(crate) fn remember(read: Option<&String>, spare: Spare) {
 
 /// 宣言の答えに替えてよい誤りか。中身を決めた名前なら、言葉を読めなかっただけの誤りのときだけ（「A は 2×3 の行列」などは、そのまま言う）
 pub(crate) fn replaces(spare: &(String, Vec<String>), error: &str) -> bool {
-    !spare.1.iter().any(|n| n.contains(words::UNCHECKED)) || ["変数 '", "条件には、", "式の中では使えません", "だけの行は描けません", "余分な文字"].iter().any(|w| error.contains(w))
+    !spare.1.iter().any(|n| n.contains(words::UNCHECKED)) || ["変数 '", "条件には、", "式の中では使えません", "だけの行は描けません", "余分な文字", "決まっていません", "定義がありません", "定義されていません"].iter().any(|w| error.contains(w))
 }
 
 /// 描く所で誤りになった宣言の行を、何を決めた行かの答えに

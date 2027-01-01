@@ -108,3 +108,10 @@
 106	数の種類	i,j\in\mathbb{N} ;; i+j\ge2	真	どちらも 1 以上
 107	数の種類	i,j\in\mathbb{N} ;; i+j\ge3	中	i=j=1 では 2（条件の行）
 108	数の種類	a\text{ は }0\text{ でない実数} ;; a^2>0	真	0 でない
+109	独立	X,Y\text{ は独立で同分布} ;; V[X+Y]=2V[X]	真	V[X]=V[Y]
+110	独立	X,Y\text{ は独立で同分布} ;; V[X+Y]=4V[X]	偽	V[2X] との取り違え
+111	独立	X,Y\text{ は独立} ;; V[X+Y]=2V[X]	偽	分布が違えば違う
+112	準同型	\varphi:G\to H\text{ は準同型} ;; G/\ker\varphi\cong\operatorname{im}\varphi	真	準同型定理
+113	値のある文字	\theta=1 ;; \theta\in[0,2\pi]	真	0≤1≤2π
+114	値のある文字	\theta=7 ;; \theta\in[0,2\pi)	偽	7>2π
+115	写像	f,g:\mathbb{R}\to\mathbb{R} ;; (fg)'=f'g+fg'	真	積の微分

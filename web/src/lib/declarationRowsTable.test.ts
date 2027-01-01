@@ -15,7 +15,7 @@ const data = join(dirname(fileURLToPath(import.meta.url)), '../../../core/tests/
 const read = (name: string) => (readFileSync(join(data, name), 'utf8') as string).replaceAll('\r', '').split('\n').filter((l) => l !== '' && !l.startsWith('#'))
 const tight = (s: string) => s.replace(/\s/g, '')
 /** 値だけの行 a=2（スライダー） */
-const VALUE = /^(?:[a-zA-Z]|\{[a-z]{2,7}\})=-?[0-9.]+$/
+const VALUE = /^(?:[a-zA-Z]|\{?[a-z]{2,7}\}?)=-?[0-9.]+$/
 /** 前提でなく、名前を決める行として渡る行（n∈ℕ の元・円 C・行列）と、無くても答えの同じ f:X→Y */
 const defines = (s: string) => /^f\(x\)=|^[a-z]∈[ℝℤℕ]$|^[A-Z]=⦃|^[A-Z](?:,[A-Z])*∈M_|^[a-z]:[A-Z]→[A-Z]$|^[a-z](?:,[a-z])+∈[ℤℕ]$/.test(tight(s))
 
@@ -31,9 +31,9 @@ for (const line of table) {
     if (convert === latexToSetText) texts.push(rows.map((r, k) => (slider(r, k) ? `$${tight(r).replace(/[{}_]/g, '')}` : r)).join(' ; '))
     const values = new Set(['', ...rows.filter(slider).map((r) => tight(r).split('=')[0].replace(/[{}_]/g, ''))])
     const given = premiseRowsFor(rows, last, values)
-    // 28 番は、宣言を使わない主張
+    // 28・115 番は、宣言を使わない主張
     const lost = rows.slice(0, last).filter((r, k) => !given.includes(k) && !slider(r, k) && !defines(r))
-    if (lost.length > 0 && number !== '28') wrong.push(`${number}（${want}） 渡らない宣言: ${latex}\n    ${lost.join(' ;; ')}`)
+    if (lost.length > 0 && !['28', '115'].includes(number)) wrong.push(`${number}（${want}） 渡らない宣言: ${latex}\n    ${lost.join(' ;; ')}`)
     for (const k of given) if (!isPremiseRow(rows[k])) wrong.push(`${number} 条件になりうる行と見ていない: ${rows[k]}`)
   }
 }

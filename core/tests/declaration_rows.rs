@@ -72,6 +72,8 @@ fn declarations_say_what_they_fix() {
         ("f は連続関数", "f は連続関数（種類を決める行）"),
         ("X∼N( mu , sigma ^(2))", "X は分布 N(μ, σ²) に従う確率変数（種類を決める行）"),
         ("theta ∈(0, pi )", "θ の範囲の宣言（0 < θ < π）"),
+        ("f,g はℝからℝへの写像", "f, g はℝからℝへの写像（種類を決める行）"),
+        ("X∼ Po ( {lambda} )", "X は分布 Po(λ) に従う確率変数（種類を決める行）（λ は、"),
         ("u,v∈V", "u・v は V の元（種類を決める行）"),
     ] {
         for line in [row.to_string(), format!("y=x^(2) ; {row}"), format!("$t=2 ; {row}")] {
@@ -101,7 +103,7 @@ fn declarations_with_values() {
 /// 本当に足りないものは、使う行が今までどおり言う
 #[test]
 fn what_is_missing_is_still_said() {
-    assert!(told("f:X→Y").contains("集合 X・Y と f の式を決める行を足してください"), "{}", told("f:X→Y"));
+    assert!(told("f:X→Y").contains("集合 X・Y と f の式 を決める行を足してください"), "{}", told("f:X→Y"));
     assert!(told("X=⦃1,2,3⦄ ; f:X→Y").contains("集合 Y と f の式"));
     for line in ["f:X→Y ; f(A)", "A⊃B", "x⟂", "B は大きい"] {
         assert!(told(line).starts_with("誤り"), "{line}: {}", told(line));

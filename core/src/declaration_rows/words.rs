@@ -21,7 +21,7 @@ const NOUNS: &[&str] = &[
 const MODIFIERS: &[&str] = &[
     "有界", "連結", "弧状連結", "単連結", "開", "閉", "有限次元", "無限次元", "次元", "実", "複素", "有限", "無限", "可算", "アーベル", "可換", "非可換", "巡回", "単純", "滑らか", "なめらか", "連続", "一様連続", "可微分", "微分可能", "正則", "可逆", "コンパクト", "局所コンパクト", "完備", "可測", "可積分", "対称", "反対称", "交代", "直交", "正定値",
     "半正定値", "上三角", "下三角", "三角", "対角", "ユニタリ", "エルミート", "単位", "零", "正方", "置換", "単調", "単調増加", "単調減少", "収束する", "収束", "発散する", "正規", "部分", "線型", "線形", "双線型", "双線形", "準同型", "同型", "同相", "リーマン", "ハウスドルフ", "距離", "位相", "確率", "測度", "ヒルベルト", "バナッハ", "ノルム", "内積", "ベクトル", "調和",
-    "凸", "凹", "偶", "奇", "周期", "平面", "空間", "平面の", "空間の", "正の向きの", "負の向きの", "正の", "負の", "単純閉", "空でない", "独立", "互いに素", "連立", "可分", "非負", "定値", "冪零", "べき零", "冪等", "べき等", "素", "極大", "主", "抽象", "商", "双対", "級", "次", "上", "木", "多項式", "有理", "無向", "有向", "完全", "二部", "正規直交", "標準", "体", "環", "群", "の", "な", "で", "、",
+    "凸", "凹", "偶", "奇", "周期", "平面", "空間", "平面の", "空間の", "正の向きの", "負の向きの", "正の", "負の", "単純閉", "空でない", "独立", "互いに素", "連立", "可分", "非負", "定値", "冪零", "べき零", "冪等", "べき等", "素", "極大", "主", "抽象", "商", "双対", "級", "次", "上", "木", "多項式", "有理", "無向", "有向", "完全", "二部", "正規直交", "標準", "体", "環", "群", "の", "な", "で", "、", "から", "への",
 ];
 
 /// 名前と数だけの部分 `K`・`n`・`C^(1)`・`ℝ^(n)`
@@ -206,7 +206,7 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
             if !free.is_empty() {
                 lack.push(format!("{} の式", free.join("・")));
             }
-            let note = (!lack.is_empty()).then(|| format!("対応の図を描くには、{}を決める行を足してください", lack.join(" と ")));
+            let note = (!lack.is_empty()).then(|| format!("対応の図を描くには、{} を決める行を足してください", lack.join(" と ")));
             return Some(with(format!("{} は {} から {} への写像", shown.join("・"), pretty(x), pretty(y)), note));
         }
         return None;
@@ -220,7 +220,7 @@ pub(super) fn describe(own: &str, page: &Page) -> Option<Told> {
         let names: Vec<String> = x.split(',').map(name_of).collect::<Option<_>>()?;
         let capital = names.iter().all(|n| n.starts_with(|c: char| c.is_ascii_uppercase()));
         crate::views::random_law(law).filter(|_| capital)?;
-        let open: Vec<String> = crate::generic::Scan::new(law)?.names().into_iter().filter(|n| (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) || crate::parser::is_greek_letter(n)) && !page.decided(n)).map(|n| crate::expand::screen_name(&n)).collect();
+        let open: Vec<String> = crate::generic::Scan::new(&law[law.find('(')?..])?.names().into_iter().filter(|n| (n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) || crate::parser::is_greek_letter(n)) && !page.decided(n)).map(|n| crate::expand::screen_name(&n)).collect();
         return (!open.is_empty()).then(|| {
             with(format!("{} は分布 {} に従う確率変数", names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・"), pretty(law)), Some(format!("{} は、どの値でもと読みます。密度と標本を描くには、{} = … の行（スライダー）を足してください", open.join("・"), open[0])))
         });
