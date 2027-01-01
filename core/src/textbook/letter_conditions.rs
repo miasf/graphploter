@@ -110,6 +110,30 @@ fn conditions(line: &str) -> Option<Vec<Condition>> {
     (waiting.is_empty() && !out.is_empty() && out.iter().all(|c| !c.names.is_empty() && c.names.iter().all(|n| letter(n)))).then_some(out)
 }
 
+/// 終わりの無い、1 ずつ増える整数の並びの行 $n=1,2,3,\dots$（`n=[1,2,3,…]`）の、文字と初めの数
+fn endless(l: &str) -> Option<(String, i64)> {
+    let t: String = l.chars().filter(|c| !c.is_whitespace()).collect();
+    let (n, list) = t.split_once("=[")?;
+    let first: Vec<i64> = list.strip_suffix(",…]")?.split(',').map(|v| v.parse().ok()).collect::<Option<_>>()?;
+    (letter(n) && first.len() > 1 && first.windows(2).all(|w| w[0].checked_add(1) == Some(w[1]))).then(|| (n.to_string(), first[0]))
+}
+
+/// 終わりの無い並びの行 $n=1,2,3,\dots$ は、その文字を使う行の条件 $n\in\mathbb N$（並びとしては、ほかの式の中で使えない）。変わった一覧
+pub(crate) fn counted(src: &str, rows: &[String]) -> Option<String> {
+    if !src.contains("…]") {
+        return None;
+    }
+    let own = rows.first()?.trim();
+    let used = |n: &str| Scan::new(own).is_some_and(|s| s.names().iter().any(|m| m == n));
+    let read = |l: &str| {
+        let (n, from) = endless(l).filter(|(n, _)| l.trim() != own && used(n))?;
+        Some(if from == 1 { format!("{n}∈ℕ") } else { format!("{n}∈ℤ, {n}>={from}") })
+    };
+    let mut changed = false;
+    let lines: Vec<String> = src.lines().map(|l| read(l).inspect(|_| changed = true).unwrap_or_else(|| l.to_string())).collect();
+    changed.then(|| lines.join("\n"))
+}
+
 /// 読む行 `own` より上の、文字の範囲の行を覚える
 pub(crate) fn note(src: &str, own: &str) {
     let own = own.trim();
@@ -234,6 +258,10 @@ fn bounds(c: &Condition) -> Option<(End, End)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    if let Some((n, from)) = endless(line) {
+        let kind = format!("{} は {from} 以上の整数（{from}, {}, {}, …）。下の公式の条件に使います", crate::expand::screen_name(&n), from.saturating_add(1), from.saturating_add(2));
+        return Ok(Some(answer(Answer { kind, latex: String::new() })));
+    }
     Ok(told(line.trim(), sheet, notes))
 }
 

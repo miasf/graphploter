@@ -712,6 +712,9 @@ fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate
     let placed = src.lines().any(|l| crate::textbook::permutations::plain(l).is_some()).then(|| src.lines().map(|l| crate::textbook::permutations::plain(l).unwrap_or(l)).collect::<Vec<_>>().join("\n"));
     let src = placed.as_deref().unwrap_or(src);
     rows.iter_mut().for_each(|r| if let Some(t) = crate::textbook::permutations::plain(r).map(String::from) { *r = t });
+    // n=1,2,3,… の行は、下の公式の条件 n∈ℕ（textbook/letter_conditions.rs）
+    let counted = crate::textbook::letter_conditions::counted(src, rows);
+    let src = counted.as_deref().unwrap_or(src);
     // sin(2k+1)x は sin((2k+1)x)（angle_products.rs）
     let angled = crate::angle_products::open(src, rows);
     let src = angled.as_deref().unwrap_or(src);

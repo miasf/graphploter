@@ -219,6 +219,7 @@ pub(crate) mod singular;
 pub(crate) mod support;
 pub(crate) mod tensors;
 pub(crate) mod supremum;
+mod function_identities;
 pub(crate) mod symmetry;
 mod floor_identities;
 pub mod surface_geometry;
@@ -412,6 +413,7 @@ pub const SHAPES: &[(&str, ViewFn)] = &[
     ("symmetry", symmetry::identity),
     // 床・天井の等式が恒等式なら、注を足すだけ
     ("floor_identities", floor_identities::row),
+    ("function_identities", function_identities::row),
     // 構造定数で決めた積の行 `@products(番号)`（`products::open` が作る。無ければすぐ帰る）
     ("products", products::row),
     // 外積代数の行 `@exterior(番号)`（文書 40 の EA1・EA2。`exterior::open` が作る。無ければすぐ帰る）

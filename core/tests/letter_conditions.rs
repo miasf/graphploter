@@ -95,3 +95,18 @@ fn sums_inside_a_product_keep_their_parentheses() {
     assert!(latex.contains(r"\right)\left("), "{latex}");
     assert!((r.approx()[0] - 0.644217687237691).abs() < 1e-12, "{:?}", r.approx());
 }
+
+/// n = 1, 2, 3, … の行は、並びの定義でなく、下の公式の条件
+#[test]
+fn an_endless_list_of_integers_is_a_condition() {
+    let whole = "@int(x,0,2 pi)(sin ^(2)nx) = pi";
+    for list in ["n=[1,2,3,…]", "n=[1,2,…]", "n = [2, 3, …]"] {
+        let got = kind(&[list, whole]);
+        assert!(got.contains("（真）"), "{list}: {got}");
+    }
+    let got = kind(&["n=[0,1,2,…]", whole]);
+    assert!(got.contains("（偽）"), "{got}");
+    assert!(kind(&["n=[1,2,3,…]"]).contains("1 以上の整数"));
+    // 1 ずつ増えない並びは、今までどおり
+    assert!(kind(&["n=[1,3,5,…]", whole]).starts_with("誤り"));
+}
