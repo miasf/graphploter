@@ -189,7 +189,7 @@ fn simplified(p: &MPoly, real: bool) -> Option<Vec<MPoly>> {
         return Some(vec![if forced { MPoly { n: p.n, t: [(powers, Rat::ONE)].into() } } else { p }]);
     }
     if alike {
-        return Some(p.t.keys().map(|e| MPoly { n: p.n, t: [(e.iter().map(|k| u32::from(*k > 0)).collect(), Rat::ONE)].into() }).collect());
+        return Some(p.t.keys().map(|e| MPoly { n: p.n, t: [(e.iter().map(|k| u32::from(*k > 0)).collect::<crate::exact::terms::Exps>(), Rat::ONE)].into() }).collect());
     }
     Some(vec![p])
 }

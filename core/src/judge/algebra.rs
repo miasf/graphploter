@@ -332,6 +332,15 @@ fn truth(sign: i32, s: Sign) -> Cond {
 
 /// 正の数を掛けて、係数を互いに素な整数にする。`either` なら符号もそろえる（= と ≠）
 pub(crate) fn primitive(p: MPoly, either: bool) -> MPoly {
+    let p = coprime(p);
+    if either && p.t.values().next_back().is_some_and(|c| num::sign(c) < 0) { p.neg() } else { p }
+}
+
+/// 正の数を掛けて、係数を互いに素な整数にする
+fn coprime(p: MPoly) -> MPoly {
+    if p.t.is_coprime() {
+        return p;
+    }
     let mut den = Int::ONE;
     // 係数は、ほとんどいつも整数
     for c in p.t.values().filter(|c| !c.is_int()) {
@@ -348,11 +357,10 @@ pub(crate) fn primitive(p: MPoly, either: bool) -> MPoly {
     if g == Int::ZERO {
         return p;
     }
-    let mut k = Rat::from(den) / Rat::from(g);
-    if either && p.t.values().next_back().is_some_and(|c| num::sign(c) < 0) {
-        k = -k;
-    }
-    if k == Rat::ONE { p } else { p.scale(&k) }
+    let k = Rat::from(den) / Rat::from(g);
+    let p = if k == Rat::ONE { p } else { p.scale(&k) };
+    p.t.note_coprime();
+    p
 }
 
 impl Cond {

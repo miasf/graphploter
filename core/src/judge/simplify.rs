@@ -369,14 +369,8 @@ impl Known {
 
 /// $p\ \square\ 0$ を $q\ \square\ b$ に
 fn view(p: &MPoly, s: Sign) -> (MPoly, Rat, Rel) {
-    let mut q = p.clone();
-    let c = q.t.remove(&vec![0; p.n]).unwrap_or(Rat::ZERO);
-    let k = q.t.values().next_back().cloned().unwrap_or(Rat::ONE);
-    let up = num::sign(&k) > 0;
-    if k != Rat::ONE {
-        q = q.scale(&(Rat::ONE / &k));
-    }
-    let r = match (s, up) {
+    let m = p.t.monic();
+    let r = match (s, m.up) {
         (Sign::Lt, true) => Rel::Lt,
         (Sign::Lt, false) => Rel::Gt,
         (Sign::Le, true) => Rel::Le,
@@ -384,7 +378,7 @@ fn view(p: &MPoly, s: Sign) -> (MPoly, Rat, Rel) {
         (Sign::Eq, _) => Rel::Eq,
         (Sign::Ne, _) => Rel::Ne,
     };
-    (q, -c / k, r)
+    (MPoly { n: p.n, t: m.q.clone() }, m.bound.clone(), r)
 }
 
 /// $q\ \square\ b$ を条件に戻す

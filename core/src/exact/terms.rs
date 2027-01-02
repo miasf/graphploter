@@ -6,10 +6,10 @@
 //! 読み書きの口の名前も `BTreeMap` にそろえてある
 
 use super::num::Rat;
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut, Index};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// 項の中に置く指数の数（判定の変数の数 `judge::build::N` が入る）
 const INLINE: usize = 18;
@@ -307,11 +307,33 @@ impl std::fmt::Debug for Sorted {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct Terms(Rc<Inner>);
 
-#[derive(Clone, Default)]
+/// 項と、項だけで決まる値の覚え（同じ式は、条件の中に何度も写される。どれも初めて聞かれたときに作り、書き換えると忘れる）
+#[derive(Default)]
 struct Inner {
     tree: Sorted,
-    /// 変数ごとの、指数の最大（[`Terms::degree`] が初めて数える）
+    /// 変数ごとの、指数の最大（[`Terms::degree`]）
     degrees: OnceCell<Exps>,
+    /// 符号を変えたもの（[`Terms::negated`]）と、自分がその符号を変えたものなら、元のもの
+    negated: OnceCell<Terms>,
+    from: RefCell<Weak<Inner>>,
+    /// 係数が互いに素な整数と分かっている（[`Terms::coprime`]）
+    coprime: Cell<bool>,
+    /// 定数の項を除き、最後の係数を 1 にしたもの（[`Terms::monic`]）
+    monic: OnceCell<Box<Monic>>,
+}
+
+/// 式 $p=kq+c$（$q$ は定数の項が無く、最後の項の係数が 1）の $q$・$-c/k$・$k>0$ か
+pub struct Monic {
+    pub q: Terms,
+    pub bound: Rat,
+    pub up: bool,
+}
+
+impl Clone for Inner {
+    /// 覚えは写さない（写すのは、書き換えるとき）
+    fn clone(&self) -> Inner {
+        Inner { tree: self.tree.clone(), ..Inner::default() }
+    }
 }
 
 impl std::fmt::Debug for Inner {
@@ -346,6 +368,46 @@ impl Terms {
         });
         all.get(i).copied().unwrap_or(0)
     }
+
+    /// 係数の符号を全部変えたもの
+    pub fn negated(&self) -> Terms {
+        if let Some(t) = self.0.from.borrow().upgrade() {
+            return Terms(t);
+        }
+        self.0
+            .negated
+            .get_or_init(|| {
+                let t: Terms = Sorted(self.0.tree.0.iter().map(|(e, c)| (e.clone(), -c.clone())).collect()).into();
+                *t.0.from.borrow_mut() = Rc::downgrade(&self.0);
+                t.0.coprime.set(self.0.coprime.get());
+                t
+            })
+            .clone()
+    }
+
+    /// 係数が互いに素な整数と、もう分かっているか
+    pub fn is_coprime(&self) -> bool {
+        self.0.coprime.get()
+    }
+
+    /// 係数が互いに素な整数だと覚える
+    pub fn note_coprime(&self) {
+        self.0.coprime.set(true);
+    }
+
+    /// 定数の項を除いて、最後の項の係数を 1 にした形
+    pub fn monic(&self) -> &Monic {
+        self.0.monic.get_or_init(|| {
+            let constant = |t: &(Exps, Rat)| t.0.iter().all(|k| *k == 0);
+            let c = self.0.tree.0.first().filter(|t| constant(t)).map_or(Rat::ZERO, |t| t.1.clone());
+            let rest: Vec<&(Exps, Rat)> = self.0.tree.0.iter().filter(|t| !constant(t)).collect();
+            let k = rest.last().map_or(Rat::ONE, |t| t.1.clone());
+            let by = Rat::ONE / &k;
+            let one = k == Rat::ONE;
+            let q = Sorted(rest.into_iter().map(|(e, v)| (e.clone(), if one { v.clone() } else { v * &by })).collect());
+            Box::new(Monic { q: q.into(), bound: -c / &k, up: super::num::sign(&k) > 0 })
+        })
+    }
 }
 
 impl Deref for Terms {
@@ -357,15 +419,16 @@ impl Deref for Terms {
 
 impl DerefMut for Terms {
     fn deref_mut(&mut self) -> &mut Sorted {
+        // 覚えは、書き換える前のもの（共有していたものの写しには、初めから無い）
         let own = Rc::make_mut(&mut self.0);
-        own.degrees.take();
+        *own = Inner { tree: std::mem::take(&mut own.tree), ..Inner::default() };
         &mut own.tree
     }
 }
 
 impl From<Sorted> for Terms {
     fn from(t: Sorted) -> Terms {
-        Terms(Rc::new(Inner { tree: t, degrees: OnceCell::new() }))
+        Terms(Rc::new(Inner { tree: t, ..Inner::default() }))
     }
 }
 
@@ -456,6 +519,31 @@ mod tests {
         // 同じ指数は後の組が残る
         let pairs = [(vec![2], Rat::ONE), (vec![1], Rat::ONE), (vec![2], -Rat::ONE)];
         assert_eq!(Sorted::from_iter(pairs.clone()).iter().map(|(e, c)| (e.to_vec(), c.clone())).collect::<Vec<_>>(), BTreeMap::from(pairs).into_iter().collect::<Vec<_>>());
+    }
+
+    /// 覚えた値が、作り直したものと同じで、書き換えると忘れる
+    #[test]
+    fn remembered_forms_follow_the_terms() {
+        let int = |k: i64| Rat::from(Int::from(k));
+        let mut a = Terms::from([(vec![0, 0], int(6)), (vec![1, 0], int(-4)), (vec![0, 2], int(3))]);
+        let back = a.negated().negated();
+        assert_eq!(back, a);
+        assert_eq!(a.negated().values().cloned().collect::<Vec<_>>(), vec![int(-6), int(-3), int(4)]);
+        // 3y² − 4x + 6 = −4(x − 3/4 y²) + 6
+        let m = a.monic();
+        assert_eq!((m.bound.clone(), m.up), (int(3) / int(2), false));
+        assert_eq!(m.q, Terms::from([(vec![0, 2], int(-3) / int(4)), (vec![1, 0], int(1))]));
+        a.note_coprime();
+        assert!(a.negated().is_coprime());
+        let old = a.negated();
+        a.insert(vec![0, 0], int(1));
+        assert!(!a.is_coprime());
+        assert_eq!(a.negated()[&vec![0, 0]], int(-1));
+        assert_eq!(a.monic().bound, int(1) / int(4));
+        // 符号を変えたほうを書き換えても、元は変わらない
+        let mut b = old.clone();
+        b.insert(vec![5, 0], int(2));
+        assert_eq!((b.negated()[&vec![5, 0]].clone(), old.len()), (int(-2), 3));
     }
 
     #[test]

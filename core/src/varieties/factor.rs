@@ -63,7 +63,7 @@ pub(crate) fn factors(f: &MPoly) -> Option<Vec<Rational>> {
     let free = numbers::squarefree(f)?;
     // 出てくる変数だけの式にする
     let used: Vec<usize> = (0..f.n).filter(|k| free.deg_in(*k) > 0).collect();
-    let small = MPoly { n: used.len(), t: free.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect(), c.clone())).collect_tree().into() };
+    let small = MPoly { n: used.len(), t: free.t.iter().map(|(e, c)| (used.iter().map(|k| e[*k]).collect::<crate::exact::terms::Exps>(), c.clone())).collect_tree().into() };
     fn wide<F: Clone>(t: &std::collections::BTreeMap<Vec<u32>, F>, used: &[usize], n: usize) -> std::collections::BTreeMap<Vec<u32>, F> {
         t.iter().map(|(e, c)| { let mut w = vec![0; n]; used.iter().zip(e).for_each(|(k, d)| w[*k] = *d); (w, c.clone()) }).collect_tree()
     }

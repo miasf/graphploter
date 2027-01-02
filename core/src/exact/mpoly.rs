@@ -198,7 +198,7 @@ impl MPoly {
     }
 
     pub fn neg(&self) -> MPoly {
-        MPoly { n: self.n, t: Sorted::ready(self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect()).into() }
+        MPoly { n: self.n, t: self.t.negated() }
     }
 
     pub fn sub(&self, o: &MPoly) -> Result<MPoly, Big> {
