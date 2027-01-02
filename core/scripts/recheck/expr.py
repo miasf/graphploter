@@ -689,8 +689,11 @@ def formula(rows, points):
     if var and not re.match(r"^\s*@int\(", row):
         raise Unread("不定積分の入った式")
     out, free = [], []
+    # 実部・虚部・共役・偏角のある式の z・w は複素数（実数だけを入れると、conj(z) = z・Im z = 0 の間違いが見えない）
+    wide = re.search(r"(?<![A-Za-z])(conj|Re|Im|arg|Arg)(?![A-Za-z])", ";".join(rows))
+    put = lambda c, k: mp.mpc(base[k], base[k - 1] / 2 + 1) if wide and c in "zw" else base[k]
     for base in points:
-        at = {c: base[k] for k, c in enumerate(free)}
+        at = {c: put(c, k) for k, c in enumerate(free)}
         while True:
             try:
                 out.append((dict(at), f({**env, **at})))
@@ -701,7 +704,7 @@ def formula(rows, points):
                     raise
                 free.append(m[1])
                 # 番号らしい文字は整数
-                at[m[1]] = mp.mpf(4 + len(out)) if m[1] in "nmkjN" else base[len(free) - 1]
+                at[m[1]] = mp.mpf(4 + len(out)) if m[1] in "nmkjN" else put(m[1], len(free) - 1)
             except (NoValue, ZeroDivisionError):
                 break
     return free, var, out

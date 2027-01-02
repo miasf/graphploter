@@ -157,7 +157,7 @@ def judge_formula(mine, status, latex, whole):
         f = cc.tex(re.sub(r"\+C(?![a-zA-Z_])", "", latex), tuple(got[0][0]))
         seen = 0
         for at, r, i in got:
-            e, w = {c: mp.mpf(x) for c, x in at.items()}, mp.mpc(r, i)
+            e, w = {c: mp.mpmathify(x.replace(" ", "")) for c, x in at.items()}, mp.mpc(r, i)
             try:
                 v = mp.diff(lambda t: f({**e, var: t}), e[var]) if var else f(e)
             except (ZeroDivisionError, ValueError):
