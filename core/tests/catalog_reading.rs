@@ -382,7 +382,10 @@ fn ode_not_solved_for_the_top_derivative() {
         assert_eq!(rd6_error(a, "", &[("mu", 1.0), ("delta", 0.2), ("gamma", 0.3), ("omega", 1.2)]), "", "{a}");
         let (ma, mb) = (ode(a), ode(b));
         assert!(!ma.positions().is_empty(), "{a}: {}", ma.kind());
-        assert!(bits_equal(&ma.positions(), &mb.positions()), "{a} と {b} の解曲線");
+        // 項の順が違うと、右辺の丸めが最後の桁で違う。画面で見えない差まで同じとする
+        let (pa, pb) = (ma.positions(), mb.positions());
+        assert_eq!(pa.len(), pb.len(), "{a} と {b} の解曲線の点の数");
+        assert!(pa.iter().zip(&pb).all(|(x, y)| x.is_nan() && y.is_nan() || (x - y).abs() < 1e-4), "{a} と {b} の解曲線");
         assert_eq!(ma.kind(), mb.kind());
     }
     // 最も高い階について 1 次でなければ、今の y の形と同じ誤り。未知関数が 2 つの 1 本の式は今の誤り

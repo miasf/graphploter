@@ -19,6 +19,7 @@ mod discrete;
 mod ends;
 mod fraction;
 mod rational;
+mod rims;
 
 pub(crate) use rational::in_union;
 
@@ -1340,6 +1341,9 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
             crate::clip_region::clip_source(&mut inner, source.curve, &ctx.view, ctx.space.dims, image.arity, &|p| evaluate_map(&set, p), &boxes);
         }
         let mut values = evaluate_map(&set, &inner.positions);
+        if source.curve && image.inputs == 1 && image.arity > 1 && rims::reach(&mut inner, &values, &set) {
+            values = evaluate_map(&set, &inner.positions);
+        }
         let can_split = if source.curve { image.inputs == 1 } else { flat };
         if ctx.refine && image.arity > 1 && can_split {
             // 対数の軸（文書 25 の FV23b）では、写した先の長さで分ける。小さい側の線分は何桁も伸びるので、くり返す

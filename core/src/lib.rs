@@ -118,6 +118,7 @@ mod high_rows;
 mod numbered;
 pub mod origin;
 pub mod ode;
+mod ode_edges;
 pub mod bvp;
 pub mod pixel;
 pub mod poi;
@@ -210,6 +211,7 @@ mod shadow;
 /// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
 pub(crate) mod space;
 mod sweep;
+mod sweep_poles;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
 mod many_definitions;
 mod one_line_rules;
@@ -6815,6 +6817,8 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
     // 厳密解で描いた解曲線の数
     let mut exact_drawn = 0usize;
+    // 右辺の分母が 0 になって、解の終わる時刻
+    let mut edges: Vec<f64> = Vec::new();
     for init in o.inits.iter().filter(|_| draw_curves && !hidden) {
         if steps >= TOTAL_STEPS {
             truncated = true;
@@ -6844,7 +6848,7 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
                 }
                 pts
             } else if (t1 - t0).abs() > 0.0 {
-                let s = ode::solve(&mut f, t0, init, t1, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
+                let s = ode::solve_tol(&mut f, t0, init, t1, ode::Options { max_steps: opt.max_steps.min(left), ..opt }, ode::DRAWN);
                 truncated |= s.truncated;
                 s.points
             } else {
@@ -6854,6 +6858,12 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         // 初期時刻から範囲の両端へ（初期時刻が範囲の外なら、範囲を通って遠い端まで）
         let mut back = if t0 > lo { solve_to(lo) } else { vec![(t0, init.clone())] };
         let mut fwd = if t0 < hi { solve_to(hi) } else { vec![(t0, init.clone())] };
+        // 右辺の分母が 0 になる所を、飛びこえない（y′ = y/x の x = 0）
+        for t in [&mut back, &mut fwd].into_iter().filter_map(|p| ode_edges::stop(p, &o.barriers)) {
+            if !edges.iter().any(|e: &f64| close(*e, t)) {
+                edges.push(t);
+            }
+        }
         if o.span.is_some() {
             // 範囲の外から解いたら、範囲の端ちょうどから描く
             if t0 < lo {
@@ -7071,6 +7081,12 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         } else {
             format!("（初期時刻 {var} = {t0_text} で右辺が定義されない初期値が {undefined} 本あり、その解曲線は描きません）")
         });
+    }
+    edges.retain(|t| *t >= lo && *t <= hi);
+    if let ([t], true) = (edges.as_slice(), o.inits.len() == 1) {
+        kind.push_str(&format!("（{var} = {} で右辺の分母が 0 になるので、解はそこまで）", crate::critical::num_text(*t)));
+    } else if !edges.is_empty() {
+        kind.push_str("（右辺の分母が 0 になる所で、解は終わり）");
     }
     if truncated {
         kind.push_str("（途中で打ち切り）");
@@ -10859,6 +10875,12 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     if !ctx.flat_slice && uses_vertical && !matches!(plot, P::Explicit { axis: 2, .. }) {
         let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
         let mut b = build(plot, &ctx3)?.settle();
+        // 面は格子のマスの分だけ表示範囲からはみ出して作る。縦の範囲の外の分は、投影では余分な塗りになるので切る
+        if b.shape.is_none() && !b.curve {
+            let all = (f64::NEG_INFINITY, f64::INFINITY);
+            let slab = mesh::Domain { lo: [all.0, all.0, dom.lo[2]], hi: [all.1, all.1, dom.hi[2]] };
+            coords::trim_to_domain(&mut b.inner, slab, false, false);
+        }
         // 回した z = f(x, y){条件} は、条件の無いときと同じく、回した後の高さ（格子線用の座標の 3 つ目）で塗り分ける
         b.kind = match painted {
             Some(P::Explicit { names, .. }) => format!("{} の値で塗り分け（不等式で切り取り）", names[2]),
