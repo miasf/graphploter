@@ -1494,7 +1494,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         return p;
     }
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
-    let given = crate::second_reading::kept(source);
+    let given = crate::second_reading::kept(source, params, space);
     let phrased = crate::rephrased::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);

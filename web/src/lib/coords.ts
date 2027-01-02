@@ -566,6 +566,8 @@ export function autoCoord(text: string, flat: boolean, defined: Set<string>, non
   // 全部満たしてしまい、z = f(r, θ) では r < 0 の所に別の面ができる
   // （後ろに書いた角度の範囲 r = 1 + 2cos θ, 0 ≤ θ ≤ 2π は、曲線の式ではないので数えない）
   const { rest, written } = angleConditions(t)
+  // 範囲を後ろに書いた θ だけの三角方程式 2cos²θ − cos θ − 1 = 0 (0 ≦ θ < 2π) は、曲線でなく、θ を求める方程式（core/src/first_sight/ranged_equations.rs）
+  if (rest.length === 1 && t.includes(',') && !['r', 'x', 'y', 'z', 'phi', 'rho'].some((n) => used.has(n)) && /^[^=<>≤≥]*(?:sin|cos|tan)[^=<>≤≥]*=[^=<>≤≥]+$/.test(rest[0])) return null
   const signedRadius = rest.length > 0 && !rest.some((p) => /[<>≤≥]/.test(p)) && !free('z')
   if (flat) {
     if (free('phi') || free('rho')) return null

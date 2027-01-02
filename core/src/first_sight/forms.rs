@@ -136,7 +136,7 @@ fn condition_above(page: &Page) -> Option<Form> {
     let (claim, conditions) = parts.split_first()?;
     let relation = |t: &str| t.contains(['<', '>', '≤', '≥', '≠']);
     let plain = |t: &&str| relation(t) && !t.replace("<=", "").replace(">=", "").contains('=') && !t.contains(['@', '⦃', '⇒', '⇔', '∈']);
-    if conditions.is_empty() || !conditions.iter().all(plain) || !claim.contains('=') || claim.contains(['⇒', '⇔', '⦃']) {
+    if conditions.is_empty() || !conditions.iter().all(plain) || !claim.replace("<=", "").replace(">=", "").contains('=') || relation(claim) || claim.contains(['⇒', '⇔', '⦃']) {
         return None;
     }
     // 級数の等式は、書いた範囲と収束する範囲を比べる道（`views/ranged_claims.rs`）だけが、範囲の外れる所を見る
@@ -145,7 +145,9 @@ fn condition_above(page: &Page) -> Option<Form> {
     }
     let mut lines: Vec<String> = conditions.iter().map(|c| c.trim().to_string()).collect();
     lines.extend(page.lines());
-    Some(Form { either: true, drawn: true, ..page.form(lines, claim.trim().into(), "") })
+    // 図を切り取る x²+y²+z²=4, z≧0 は、そのまま。微積分の演算・級数のある等式だけ、図でも聞く
+    let drawn = claim.contains('∞') || ["@div", "@rot", "@lap", "@diff("].iter().any(|w| claim.contains(w));
+    Some(Form { either: true, drawn, ..page.form(lines, claim.trim().into(), "") })
 }
 
 /// 引数を書かずに決めた関数 $u=\sin x\cos2t$・$z=x^2y^3$ を微分する行
@@ -433,7 +435,10 @@ fn symmetric_integral(row: &str, params: &Params, notes: &mut Vec<String>) -> Op
         return None;
     }
     let (lo, hi) = (number(&a)?, number(&b)?);
-    if !(lo.is_finite() && hi.is_finite()) || !["sin", "cos"].iter().any(|w| body.contains(w)) || names(&body) != [v.clone()] {
+    // 分子が「x × 残りの式」の形のときだけ
+    let top = body.trim_start_matches(['(', ' ']);
+    let factor = top.strip_prefix(v.as_str()).is_some_and(|r| r.starts_with([' ', '*', '(']) && !r.trim_start().starts_with(['+', '-', '^', '/', ')']));
+    if !factor || lo + hi == 0.0 || !(lo.is_finite() && hi.is_finite()) || !["sin", "cos"].iter().any(|w| body.contains(w)) || names(&body) != [v.clone()] {
         return None;
     }
     let g = format!("(({body})/({v}))");

@@ -531,6 +531,10 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     if sheet.lines.iter().filter_map(|l| l.trim().split_once('は')).any(|(_, w)| w.trim() == "木" || w.trim().ends_with("グラフ")) {
         return Ok(None);
     }
+    // 肩が文字のべき零 A^k=O⇒det A=0
+    if crate::first_sight::settles(line, sheet) {
+        return Ok(None);
+    }
     let lines: Vec<&str> = sheet.lines.iter().map(String::as_str).collect();
     if let Some(kind) = characteristic(line, sheet) {
         return Ok(Some(answer(Answer { kind, latex: String::new() })));
