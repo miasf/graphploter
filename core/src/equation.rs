@@ -1499,6 +1499,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let seen = crate::unchecked::kept(source);
     let above = crate::case_check::kept(source);
     let declared = crate::declaration_rows::kept(source);
+    let whole = crate::unrelated_rows::given(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // 上の行の条件・文字の種類を確かめていない真偽は、言い切らない（unchecked.rs）。いつもの道の答えだけを見るので、証明・読み直しの段より前に
@@ -1513,6 +1514,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::declaration_rows::settled(read, declared, source, params, space);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
+    // 決まらなければ、どの行も使わない定義の行を外して（unrelated_rows.rs）
+    let read = crate::unrelated_rows::settled(read, whole, params, space);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
         let kind = || crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
@@ -6044,6 +6047,10 @@ fn sequence_line(source: &str, params: &Params, space: &Space) -> Result<Option<
     }
     crate::expand::mark_def_line(name, Some("数列の点".into()));
     if to < from {
+        // 表示範囲に番号が無くても、前の行と同じ数列かは言う
+        if let Some(said) = crate::discrete::letters::sequence_again(&head, &row.lhs, &row.rhs, first, params) {
+            crate::expand::mark_def_line(name, Some(format!("数列の点。{said}")));
+        }
         return Ok(Some(Plot::Multi(Vec::new())));
     }
     let own = crate::discrete::letters::written_again(&head, &row.rhs, first, from, to, params);

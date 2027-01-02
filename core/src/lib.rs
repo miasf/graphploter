@@ -177,6 +177,7 @@ pub mod pointwise;
 pub mod polytope;
 mod near;
 pub mod needed_rows;
+pub mod unrelated_rows;
 pub mod product;
 mod products;
 mod property_words;
@@ -1920,6 +1921,7 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
         return Ok(v);
     }
     let (_defs, source) = take_definitions_of(&consts, source).map_err(|e| JsError::new(&e))?;
+    let consts = unrelated_rows::seen(&source, &consts);
     let (v, mut used) = equation::eval_constant_with(&source, &consts).map_err(|e| JsError::new(&e))?;
     for p in expand::used_params() {
         if !used.contains(&p) {
@@ -2305,6 +2307,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], written
     let installed = generic::install(defs, &mut rows, &params);
     exact::bool_notation::set_defs(defs);
     exact::convert::set_written(written);
+    let params = unrelated_rows::seen(&rows[0], &params).into_owned();
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
     let r = match &installed {
         // x ∈ ℝ^n のある一覧の |x| = 1 は、球面の式。数の方程式として解かない（前は「x = ±1」と出た）
@@ -3211,6 +3214,8 @@ fn plot_body(
     // 書いた桁を残した文字（丸めなしで確かめる所が読む。[`section_exact`]）
     let written_text = format!("{source}\n{}", DEFINITIONS.with(|d| d.borrow().clone()));
     let _defs = take_definitions_for(&consts, &mut rows).map_err(|e| err(&e))?;
+    // 束縛された文字と同じ名前のスライダーは、この行に関係が無い（unrelated_rows.rs）
+    let consts = unrelated_rows::seen(&rows[0], &consts).into_owned();
     let poi_partners = if poi_partners.is_empty() { poi_partners } else { with_partner_rows(&poi_partners, &rows[1..]) };
     let source: &str = &rows[0];
     // 「…」の読み方の文は、この行の式を読んだ分だけ（定義の行の分は、その行を描くときに出す。文書 19 の EL1）

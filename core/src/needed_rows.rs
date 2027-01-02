@@ -47,6 +47,11 @@ pub(crate) fn mention(text: &str) {
     }
 }
 
+/// 次に入れる定義を使う、行のほかの式（[`mention`]）
+pub(crate) fn mentioned() -> Vec<String> {
+    ASIDE.with(|a| a.borrow().clone())
+}
+
 /// 外さずに全部の行を読む（外しても同じ答えかを比べるテスト用）
 #[doc(hidden)]
 pub fn set_whole(on: bool) {

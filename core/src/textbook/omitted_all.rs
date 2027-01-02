@@ -14,8 +14,8 @@ use crate::generic::Scan;
 use crate::parser::Tok;
 use crate::views::set_of_sets::{matching, outside, split};
 
-/// 合同式・約数の行の $a'$ を、どの行にも無い 1 文字に。替えた文字の組も返す
-pub(crate) fn unprimed(rows: &mut [String]) -> Vec<(String, char)> {
+/// 合同式・約数の行の $a'$ を、どの行にも無い（スライダーの名前でもない）1 文字に。替えた文字の組も返す
+pub(crate) fn unprimed(rows: &mut [String], params: &crate::eval::Params) -> Vec<(String, char)> {
     let mut made: Vec<(String, char)> = Vec::new();
     if !rows.iter().any(|r| r.contains('\'')) {
         return made;
@@ -35,7 +35,7 @@ pub(crate) fn unprimed(rows: &mut [String]) -> Vec<(String, char)> {
             let name = format!("{}'", c[k]);
             let letter = match made.iter().find(|m| m.0 == name) {
                 Some(m) => m.1,
-                None => match "cdpqrstuvklhj".chars().find(|l| !all.contains(*l) && !made.iter().any(|m| m.1 == *l)) {
+                None => match "cdpqrstuvklhj".chars().find(|l| !all.contains(*l) && !params.contains_key(l.encode_utf8(&mut [0; 4]) as &str) && !made.iter().any(|m| m.1 == *l)) {
                     Some(l) => {
                         made.push((name, l));
                         l

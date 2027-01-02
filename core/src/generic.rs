@@ -693,6 +693,8 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     rows.iter().try_for_each(|r| crate::depth::check(r))?;
     let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
     let src = shallow.as_deref().unwrap_or(src);
+    // 前に読んだ一覧の注を忘れる（答えの文が同じ行に、前の一覧の「上の 2 行を条件にしました」が付いていた）
+    let _level = crate::unrelated_rows::entered(crate::derivatives::forget_told);
     // 書き終えていない行・打ち間違えた名前（unfinished.rs）。下の段が真偽や図の答えに替える前に
     if let Some(why) = rows.first().and_then(|r| crate::unfinished::refused_among(src, r, params)) {
         return Err(why);
@@ -723,6 +725,11 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
     let freed = crate::case_check::unbound(src, rows);
     let src = freed.as_deref().unwrap_or(src);
     let given = rows.first().cloned();
+    // 束縛された文字と同じ名前のスライダーと行・読めない行は、どの段にも見せない（unrelated_rows.rs）
+    let (left, hidden) = crate::unrelated_rows::kept(src, rows, params);
+    let src = left.as_deref().unwrap_or(src);
+    let fewer = (!hidden.is_empty()).then(|| crate::unrelated_rows::without(params, &hidden));
+    let params = fewer.as_ref().unwrap_or(params);
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
     // 決めていない関数に掛けた作用素 (T_1(T_4f))(x) は、作用素の定義の式に開く
@@ -755,7 +762,8 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
     crate::rephrased::remember(src, given.clone(), rows.first());
     crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::late::remember(src, given.clone(), rows.first());
-    crate::consistent::remember(src, given, rows.first());
+    crate::consistent::remember(src, given.clone(), rows.first());
+    crate::unrelated_rows::remember(src, given, rows.first(), hidden, params);
     Ok(out)
 }
 
