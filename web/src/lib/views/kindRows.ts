@@ -4,7 +4,7 @@
 // |---|---|
 // | abs(z)^(2) | Re z= Im z・conj(z) =-z・{arg} z=pi/4（複素数の記号） |
 // | abs(z)^(2) | abs(z)=1・z^(n)=1・z^(2)+z+1=0（大きさと累乗根） |
-// | sqrt(z^2) | z>0（実数） |
+// | sqrt(z^2)・cos 2 pi x | z>0（実数）・x∈ℤ |
 // | abs(z)^(2) | z=x+iy・z=2e^(i theta)・w=((z-1)/(z+1))（名前を決める行。文字が残るので、定義としては渡らないことがある） |
 //
 // 宣言 z∈ℂ は、宣言として（declarations.ts）渡っている。
@@ -25,6 +25,8 @@ const valued = perText((source) => !source.includes('\n') && !/[=<>≤≥≠∈�
 /** 文字の種類を決める、等式・不等式の行か */
 const fixes = perText((source) => {
   const s = tight(source)
+  // 座標の字の整数 x∈ℤ（宣言の図では使わないので、declarations.ts は渡さない）
+  if (/^[xyzw](?:,[xyzw])*∈[ℤℕ]$/.test(s)) return true
   if (source.includes('\n') || !/[=<>≤≥]/.test(s) || /[∈∣⇒⇔∧∨¬⦃⟦…;'→]|@|^[a-z]\([^()]*\)=/.test(s)) return false
   const sign = /conj\(|(?<![A-Za-z{])(?:Re|Im)[ (]|\{(?:Arg|arg)\}|(?<![A-Za-z{])[aA]rg[ (]/.test(source)
   const size = /^abs\((?:[zw](?:_\d+)?|\{?(?:omega|zeta)\}?)\)=[^xy]*$/.test(s)

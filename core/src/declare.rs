@@ -759,7 +759,7 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
     let refuse = |why: &str| Err(because(why));
     if logic {
         // 実数だけの名前替えなら、今までの誤り・読みのまま。宣言した文字だけの「ならば」・≠ は、どの値でもの主張
-        let others = s.names().iter().any(|n| !used.contains(&n.as_str()) && !params.contains_key(n) && coord_index(n).is_some());
+        let others = s.names().iter().any(|n| !used.contains(&n.as_str()) && !params.contains_key(n) && coord_index(n).is_some() && crate::letter_kinds::declared(n).is_none());
         if ambient.complex() && !others && s.outside(|t| matches!(t, Tok::Sym('⇒' | '⇔' | '≠' | '∨'))) && !row.contains(['∈', '∋', '∉', '@', '⦃']) {
             return Ok(Some((row.to_string(), What::Claimed(because("この文が、宣言した複素数のどの値でも成り立つかは、まだ決められません")))));
         }
@@ -809,6 +809,10 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
             if let Some(v) = vars.iter().find(|v| coord_index(v).is_some() && !params.contains_key(*v) && !split.letters.contains_key(*v)) {
                 if !ambient.complex() {
                     return Ok(None);
+                }
+                // 整数 z と複素数 w の混ざった文は、図は無いが、どの値でも成り立つかは答えられる
+                if crate::letter_kinds::declared(v).is_some() {
+                    return Ok(Some((row.to_string(), What::Claimed(because("整数と複素数の混ざったこの文が、どの値でも成り立つかは、まだ決められません")))));
                 }
                 return Err(format!("{0} は宣言 {1} に入っていません。{0} も使うなら、宣言に足してください（例: ({2}, {0}) ∈ …）", face(v), ambient.cited, ambient.items.iter().map(|i| face(&i.0)).collect::<Vec<_>>().join(", ")));
             }

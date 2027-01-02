@@ -321,7 +321,13 @@ fn residues(row: &str, above: &[&str]) -> Option<(String, Vec<String>)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    crate::letter_kinds::real_only(line, Ok(told(line.trim(), line.trim(), sheet, notes)))
+    let out = told(line.trim(), line.trim(), sheet, notes);
+    // 共役・実部のある整数の文は、この段では読めない。複素数の文の段（complex_given.rs）に渡す
+    let conjugate = ["conj(", "Re ", "Re(", "Im ", "Im("].iter().any(|w| line.contains(w));
+    if conjugate && !out.as_deref().and_then(crate::derivatives::answered).is_some_and(|a| a.kind.contains("（真）") || a.kind.contains("（偽）")) {
+        return Ok(None);
+    }
+    crate::letter_kinds::real_only(line, Ok(out))
 }
 
 /// `row` は、一覧の行 `line`（かそれを直した文）

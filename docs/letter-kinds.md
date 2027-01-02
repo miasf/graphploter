@@ -12,7 +12,7 @@
 | 複素数の記号 | $\bar z=-z$・$\operatorname{Re}z=\operatorname{Im}z$・$\arg z=\frac\pi4$ |
 | 値 | $z=1+2i$・$z=x+iy$・$z=re^{i\theta}$・$w=\frac{z-1}{z+1}$（$z$ が複素数のとき） |
 | 大小 | $z>0$・$0\le a<1$（実数） |
-| 大きさ・累乗根（$z$・$w$・$\zeta$・$\omega$ だけ） | $\lvert z\rvert=1$・$\lvert z\rvert=\lvert w\rvert$・$z^n=1$・$z^2+z+1=0$（実数でない解のある式） |
+| 大きさ・累乗根・$z$ と $w$ だけの等式（$z$・$w$・$\zeta$・$\omega$ だけ） | $\lvert z\rvert=1$・$\lvert z\rvert=\lvert w\rvert$・$z^n=1$・$z^2+z+1=0$（実数でない解のある式）・$zw=1$ |
 
 - $z=x^2+y^2$・$x^2+y^2+z^2=1$ のように、複素数の記号なしで $x$・$y$ と並べた行があれば、大きさ・累乗根の行だけでは複素数にしない
 - $\lvert z\rvert<1$ だけでは決めない（空間の帯でもある）。$z^2=4$ のように解が全部実数の式も決めない
@@ -31,6 +31,7 @@
 | 複素数の文 `complex_given.rs` | $z,w,\zeta,\omega$ は複素数、$n$ は自然数、$r$ は正、ほかは使われ方 | 宣言が先。宣言した文字だけの「ならば」・≠・∨ の文と、図の行（注に書く）も受ける |
 | 方程式の解 `exact/solve.rs` | 実数の解と複素数の解を分けて書く | 変えていない |
 | 図 `equation.rs`・`declare.rs` | 宣言 $z\in\mathbb C$ があれば実部と虚部の座標、無ければ座標 | 変えていない |
+| テンソルの成分の式 `textbook/tensor_identities.rs` | $z_1$ の 1 は番号 | 複素数と決まる $z_1$ は受けない |
 | 名前を決めていない集合 `views/unnamed_sets.rs` | 大文字の $\overline R$ は補集合 | 数・行列と宣言した文字は、集合と読まない |
 
 $a+b=3$ の下の $a^2+b^2=9-2ab$ のような、四則だけの等式の条件（`textbook/given_equations.rs`）は、どの複素数でも正しい計算なので、種類を見ない。

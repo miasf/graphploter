@@ -33,7 +33,8 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> bool {
     let mut whole = !rows.is_empty();
     for row in rows.iter_mut() {
         let own = row.trim().to_string();
-        if own.len() > LONGEST || powers(&own) || !own.contains(['=', '∈']) || answered(&own).is_some() {
+        // 複素数と決まる z_1・z_2（letter_kinds.rs）の 1 は、テンソルの番号ではない
+        if own.len() > LONGEST || crate::letter_kinds::speaks_complex(&own) || powers(&own) || !own.contains(['=', '∈']) || answered(&own).is_some() {
             whole = false;
             continue;
         }

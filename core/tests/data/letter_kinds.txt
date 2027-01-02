@@ -1,0 +1,444 @@
+	Re z= Im z ; abs(z)^(2)
+	Re z= Im z ; abs(z)
+	z∈ℂ ; abs(z)^(2)
+	z∈ℂ ; sqrt(z^(2))
+	w∈ℂ ; abs(w)^(2)
+	z∈ℂ ; abs(z^(2))
+	z∈ℂ ; abs(z)^(2)
+	abs(z)=1 ; abs(z)^(2)
+	z^(3)=1 ; abs(z)^(2)
+	conj(z) =-z ; abs(z)^(2)
+	Re z>0 ; abs(z)^(4)
+	arg z=((pi)/(4)) ; abs(z)^(2)
+	z=1+2i ; abs(z)^(2)
+	z=1+2i ; z conj(z)
+	z=1+2i ; z^(2)
+	w=3-4i ; abs(w)
+	w=3-4i ; Im w
+	z=1+2i ; Re (z^(2))
+	z=1+i ; abs(z)^(4)
+	z=2i ; sqrt(z^(2))
+	z∈ℝ ; abs(z)^(2)
+	z∈ℂ ; abs(z)^(2)=z^(2)
+	z∈ℂ ; abs(z)^(2)=z conj(z)
+	z∈ℂ ; abs(z^(2))= abs(z)^(2)
+	z∈ℂ ; z^(2)>=0
+	z∈ℂ ; conj(z) =z
+	z∈ℂ ; Re z=z
+	z∈ℂ ; Im z=0
+	z∈ℂ ; Re z=((z+ conj(z))/(2))
+	z∈ℂ ; Im z=((z- conj(z))/(2))
+	z∈ℂ ; Im z=((z- conj(z))/(2i))
+	z∈ℂ ; sqrt(z^(2))=z
+	z∈ℂ ; sqrt(z^(2))= abs(z)
+	z∈ℝ ; sqrt(z^(2))= abs(z)
+	z∈ℝ ; abs(z)^(2)=z^(2)
+	z∈ℝ ; conj(z) =z
+	z∈ℝ ; z^(2)>=0
+	z,w∈ℂ ; conj(zw) = conj(z) conj(w)
+	z,w∈ℂ ; conj(zw) =z conj(w)
+	z,w∈ℂ ; abs(zw)= abs(z) abs(w)
+	z,w∈ℂ ; abs(z+w)= abs(z)+ abs(w)
+	z,w∈ℂ ; abs(z+w)^(2)+ abs(z-w)^(2)=2 abs(z)^(2)+2 abs(w)^(2)
+	z,w∈ℂ ; abs(z+w)^(2)+ abs(z-w)^(2)=2z^(2)+2w^(2)
+	z,w∈ℂ ; abs(z+w)^(2)= abs(z)^(2)+ abs(w)^(2)+2 Re (z conj(w) )
+	z,w∈ℂ ; abs(z+w)^(2)= abs(z)^(2)+ abs(w)^(2)+2zw
+	a∈ℂ ; abs(a)^(2)=a^(2)
+	a∈ℂ ; abs(a)^(2)=a conj(a)
+	a∈ℝ ; abs(a)^(2)=a^(2)
+	a,b∈ℂ ; abs(a-b)^(2)=(a-b)^(2)
+	a,b∈ℝ ; abs(a-b)^(2)=(a-b)^(2)
+	a,b∈ℂ ; abs(a-b)^(2)=(a-b)( conj(a) - conj(b) )
+	a,b∈ℂ ; a^(2)+b^(2)>=2ab
+	a,b∈ℝ ; a^(2)+b^(2)>=2ab
+	{alpha} ∈ℂ ; abs( {alpha} )^(2)= {alpha} ^(2)
+	{alpha} ∈ℂ ; {alpha} + conj({alpha}) =2 Re {alpha}
+	{alpha} , {beta} ∈ℂ ; conj({alpha} - {beta}) = conj({alpha}) - conj({beta})
+	{alpha} , {beta} ∈ℂ ; conj({alpha} - {beta}) = {alpha} - {beta}
+	c∈ℂ ; c^(2)=-1⇒c=i
+	c∈ℝ ; c^(2)+1>0
+	c∈ℂ ; c^(2)+1≠0
+	c∈ℝ ; c^(2)+1≠0
+	z∈ℂ ; abs(z)^(2)=z^(2)
+	z∈ℂ ; abs(z)^(2)=z conj(z)
+	z∈ℝ ; abs(z)^(2)=z^(2)
+	Re z= Im z ; abs(z)^(2)=z^(2)
+	Re z= Im z ; abs(z)^(2)=2( Re z)^(2)
+	Re z= Im z ; abs(z)^(2)=-iz^(2)
+	Re z= Im z ; abs(z)^(2)=iz^(2)
+	Re z= Im z ; conj(z) =-iz
+	Re z=0 ; abs(z)^(2)=-z^(2)
+	Re z=0 ; abs(z)^(2)=z^(2)
+	Im z=0 ; abs(z)^(2)=z^(2)
+	Im z=0 ; conj(z) =z
+	conj(z) =z ; abs(z)^(2)=z^(2)
+	conj(z) =-z ; abs(z)^(2)=-z^(2)
+	conj(z) =-z ; abs(z)^(2)=z^(2)
+	conj(z) =-z ; Re z=0
+	z=0
+	abs(z)=1 ; z^(2)=1
+	abs(z)=1 ; conj(z) =((1)/(z))
+	abs(z)=1 ; conj(z) =-((1)/(z))
+	abs(z)=2 ; z conj(z) =4
+	abs(z)=2 ; z^(2)=4
+	abs(z)=2 ; conj(z) =((4)/(z))
+	abs(w)=1 ; w^(2)=1
+	abs(w)=1 ; conj(w) =((1)/(w))
+	abs(a)=1 ; a^(2)=1
+	abs(a)=1 ; a∈ℂ ; a^(2)=1
+	a∈ℂ ; abs(a)=1 ; conj(a) =((1)/(a))
+	a∈ℝ ; abs(a)=1 ; a^(2)=1
+	abs(z)= abs(w) ; z^(2)=w^(2)
+	abs(z)= abs(w) ; z conj(z) =w conj(w)
+	z+ conj(z) =0 ; Re z=0
+	z+ conj(z) =2 ; Re z=1
+	z=1
+	z conj(z) =4 ; abs(z)=2
+	z=2
+	z∈ℂ ; abs( Re z)<= abs(z)
+	z∈ℂ ; abs(z)<= abs( Re z)
+	z∈ℂ ; abs(z)<= abs( Re z)+ abs( Im z)
+	z∈ℂ ; abs( Re z)+ abs( Im z)<= sqrt(2) abs(z)
+	z∈ℂ ; abs( Re z)+ abs( Im z)<= abs(z)
+	z,w∈ℂ ; abs(z+w)<= abs(z)+ abs(w)
+	z,w∈ℂ ; abs( abs(z)- abs(w))<= abs(z-w)
+	z,w∈ℂ ; abs(z-w)<= abs( abs(z)- abs(w))
+	a,b∈ℂ ; abs(a+b)<= abs(a)+ abs(b)
+	a,b∈ℂ ; abs(a+b)>= abs(a)+ abs(b)
+	z∈ℂ ; Re (z^(2))<= abs(z)^(2)
+	z∈ℂ ; Re (z^(2))>=0
+	z∈ℂ ; abs(z)^(2)>=0
+	abs(z)<=1 ; abs(z^(2)+1)<=2
+	abs(z)<=1 ; abs(z^(2)+1)>=1
+	abs(z)<1 ; abs(z^(2))<1
+	abs(z)<1 ; Re z<1
+	abs(z)<1 ; Re z>0
+	z∈ℂ ; z^(2)=-1
+	z∈ℂ ; z^(2)+1=0
+	z∈ℂ ; z^(2)+z+1=0
+	z∈ℂ ; z^(4)=1
+	@exists(z∈ℂ) z^(2)=-1
+	@exists(z) z^(2)=-1
+	@exists(z∈ℂ) abs(z)^(2)=-1
+	@forall(z∈ℂ) z^(2)+1≠0
+	@forall(z) z^(2)+1≠0
+	@forall(z∈ℂ) abs(z)^(2)=z^(2)
+	@forall(z) abs(z)^(2)=z^(2)
+	z^(2)=-4 ; abs(z)=2
+	z^(2)=-4 ; z conj(z) =4
+	z^(2)=-4 ; z conj(z) =-4
+	z^(2)=i ; abs(z)=1
+	z^(2)=i ; z^(4)=1
+	z^(2)+z+1=0 ; z^(3)=1
+	z^(2)+z+1=0 ; abs(z)=1
+	z^(2)+z+1=0 ; conj(z) =z^(2)
+	z^(2)+z+1=0 ; conj(z) =z
+	z^(2)+z+1=0 ; z+ conj(z) =1
+	z^(2)-2z+5=0 ; abs(z)^(2)=5
+	z^(2)-2z+5=0 ; abs(z)^(2)=z^(2)
+	z^(2)-2z+5=0 ; Re z=1
+	z=re^(i theta) ; abs(z)^(2)=z^(2)
+	z=2e^(i theta) ; abs(z)=2
+	z=2e^(i theta) ; z conj(z) =4
+	z=2e^(i theta) ; z^(2)=4
+	z=e^(i theta) ; z+((1)/(z))=2 cos theta
+	z=e^(i theta) ; z-((1)/(z))=2 sin theta
+	z= cos theta +i sin theta ; abs(z)^(2)=1
+	z= cos theta +i sin theta ; z^(2)=1
+	z= cos theta +i sin theta ; conj(z) = cos theta -i sin theta
+	z=x+iy ; abs(z)^(2)=x^(2)+y^(2)
+	z^(2)=x^(2)+y^(2)
+	z=x+iy ; abs(z)^(2)=x^(2)-y^(2)
+	z=a+bi ; abs(z)^(2)=a^(2)+b^(2)
+	z=a+bi ; z^(2)=a^(2)+b^(2)
+	z=a+bi ; z conj(z) =a^(2)+b^(2)
+	{omega} ^(3)=1 ; abs( {omega} )=1
+	{omega} ^(3)=1 ; {omega} ^(2)=1
+	$omega=1 ; 
+	{omega} ^(3)=1 ; conj({omega}) = {omega} ^(2)
+	{omega} ^(3)=1 ; {omega} ^(2)+ {omega} +1=0
+	{omega} ^(3)=1 ; {omega} ≠1 ; {omega} ^(2)+ {omega} +1=0
+	{omega} ^(3)=1 ; {omega} ≠1 ; (1+ {omega} )^(3)=-1
+	{omega} ^(3)=1 ; {omega} ≠1 ; (1+ {omega} )^(3)=1
+	{zeta} ^(5)=1 ; abs( {zeta} )=1
+	{zeta} ^(5)=1 ; conj({zeta}) = {zeta} ^(4)
+	{zeta} ^(5)=1 ; conj({zeta}) = {zeta}
+	{zeta} ^(5)=1 ; {zeta} ≠1 ; 1+ {zeta} + {zeta} ^(2)+ {zeta} ^(3)+ {zeta} ^(4)=0
+	z^(4)=1 ; z^(2)=1
+	z^(4)=1 ; abs(z)=1
+	z=1
+	z∈ℝ ; z=1
+	z^(n)=1 ; abs(z)=1
+	z=1
+	w=((z-1)/(z+1)) ; Re z>0 ; abs(w)<1
+	w=((z-1)/(z+1)) ; Re z>0 ; abs(w)>1
+	w=((z-i)/(z+i)) ; Im z>0 ; abs(w)<1
+	w=((z-i)/(z+i)) ; Im z=0 ; abs(w)=1
+	$w=1 ; 
+	w= conj(z)
+	w=((1)/(z)) ; abs(z)=1 ; w=z
+	w=((1)/(z)) ; abs(z)=2 ; abs(w)=((1)/(2))
+	w=iz ; abs(w)= abs(z)
+	w=iz ; Re w=- Im z
+	w=iz ; Re w= Im z
+	@intset((z),abs(z)=1; {d_z})(((1)/(z))) =2 pi i
+	@intset((z),abs(z)=1; {d_z})(((1)/(z))) =0
+	@intset((z),abs(z)=1; {d_z})(conj(z)) =2 pi i
+	@intset((z),abs(z)=1; {d_z})(conj(z)) =0
+	@intset((z),abs(z)=1; {d_z})(abs(z)^(2)) =0
+	@intset((z),abs(z)=2; {d_z})(abs(z)^(2) conj(z)) =32 pi i
+	@intset((z),abs(z)=2; {d_z})(abs(z)^(2) conj(z)) =0
+	@intset((z),abs(z)=1; {d_z})(Re z) = pi i
+	@intset((z),abs(z)=1; {d_z})(Im z) = pi i
+	f(z)= abs(z)^(2) ; {invertible} (f)
+	f(z)=z^(2) ; {invertible} (f)
+	f(z)= conj(z) ; {invertible} (f)
+	f(z)=e^(z) ; f'(z)=f(z)
+	@diff({bar_z}) abs(z)^(2)=z
+	@diff({bar_z}) abs(z)^(2)=0
+	@diff(z) abs(z)^(2)= conj(z)
+	@diff(z) abs(z)^(2)=2z
+	z=1+2i ; abs(z)^(2)=5
+	z=1+2i ; abs(z)^(2)=z^(2)
+	z=1+2i ; z^(2)-2z+5=0
+	z=1+2i ; z^(2)-2z-5=0
+	z=1+2i ; conj(z) =1-2i
+	w=2-i ; w conj(w) =5
+	w=2-i ; w^(2)=5
+	z=1+2i ; w=3-i ; z+w=4+i
+	z=1+2i ; w=3-i ; zw=5+5i
+	z=1+2i ; w=3-i ; abs(zw)^(2)=50
+	z=1+2i ; w=3-i ; abs(zw)^(2)=(zw)^(2)
+	n∈ℤ ; n^(2)>=n
+	n∈ℝ ; n^(2)>=n
+	n∈ℕ ; n>=1
+	n∈ℤ ; n>=1
+	n∈ℤ ; (-1)^(2n)=1
+	n∈ℤ ; sin n pi =0
+	n∈ℝ ; sin n pi =0
+	n∈ℤ ; cos n pi =(-1)^(n)
+	n∈ℤ ; e^(2 pi in)=1
+	n∈ℝ ; e^(2 pi in)=1
+	x∈ℤ ; sin pi x=0
+	x∈ℝ ; sin pi x=0
+	x∈ℤ ; x^(2)>=x
+	x∈ℝ ; x^(2)>=x
+	a∈ℤ ; 2a≠1
+	a∈ℝ ; 2a≠1
+	z∈ℤ ; abs(z)^(2)=z^(2)
+	z∈ℤ ; sin pi z=0
+	k∈ℤ ; k(k+1)≠1
+	sin pi x=0
+	A,B∈M_2(ℝ) ; (A+B)^(2)=A^(2)+2AB+B^(2)
+	A,B∈ℝ ; (A+B)^(2)=A^(2)+2AB+B^(2)
+	A,B∈M_2(ℝ) ; AB=BA
+	A,B∈ℂ ; AB=BA
+line	A∈M_2(ℝ) ; A^( 2)=O⇒A=O
+line	A∈ℝ ; A^( 2)=0⇒A=0
+	A∈M_2(ℂ) ; @tr (A^(∗)A)>=0
+	A∈M_2(ℂ) ; @tr (A^(2))>=0
+	A∈M_2(ℂ) ; @det conj(A) = conj(@det A)
+	A∈M_2(ℂ) ; @det conj(A) = @det A
+	z=x^(2)+y^(2)
+	x^(2)+y^(2)+z^(2)=1
+	abs(z)^(2)
+	abs(z)^(2)
+	z>=0 ; abs(z)^(2)
+	sqrt(z^(2))=z
+	w=x^(2)+y^(2)+z^(2) ; abs(w)^(2)
+	@int(z,0,1)(abs(z)^(2))
+	z∈ℂ ; @int(t,0,1)(abs(t)^(2))
+	z∈ℂ ; x∈ℝ ; abs(x+z)^(2)=(x+z)^(2)
+	z∈ℂ ; a∈ℝ ; abs(az)= abs(a) abs(z)
+	z∈ℂ ; a∈ℝ ; abs(az)=a abs(z)
+	z∈ℂ ; a∈ℝ ; conj(az) =a conj(z)
+	z∈ℂ ; a∈ℂ ; conj(az) =a conj(z)
+	a∈ℂ ; conj(a) =a
+	a∈ℝ ; conj(a) =a
+	z∈ℂ ; t∈ℝ ; abs(e^(it)z)= abs(z)
+	z∈ℂ ; t∈ℂ ; abs(e^(it)z)= abs(z)
+	t∈ℂ ; abs(e^(it))=1
+	t∈ℝ ; abs(e^(it))=1
+	theta ∈ℝ ; abs(e^(i theta))=1
+	theta ∈ℂ ; abs(e^(i theta))=1
+	z∈ℂ ; abs( sin z)<=1
+	z∈ℝ ; abs( sin z)<=1
+	x∈ℂ ; abs( cos x)<=1
+	x∈ℝ ; abs( cos x)<=1
+	z∈ℂ ; sin ^(2)z+ cos ^(2)z=1
+	z∈ℂ ; abs( sin z)^(2)+ abs( cos z)^(2)=1
+	z∈ℂ ; abs(e^(z))=e^(Re z)
+	z∈ℂ ; abs(e^(z))=e^(z)
+	z∈ℝ ; abs(e^(z))=e^(z)
+	z∈ℂ ; e^(z)>0
+	z∈ℝ ; e^(z)>0
+	z∈ℂ ; e^(z)≠0
+	z∈ℂ ; e^(z)=1⇒z=0
+	z∈ℝ ; e^(z)=1⇒z=0
+	z∈ℂ ; cosh z>=1
+	z∈ℝ ; cosh z>=1
+	z∈ℂ ; z^(2)+1=(z+i)(z-i)
+	n∈ℝ ; cos n pi =(-1)^(n)
+	n∈ℝ ; (-1)^(2n)=1
+	n∈ℝ ; cos 2n pi =1
+	n∈ℝ ; sin ^(2)n pi =0
+	n∈ℝ ; tan n pi =0
+	n∈ℝ ; cos (x+2n pi )= cos x
+	n∈ℤ ; cos (x+2n pi )= cos x
+	n∈ℝ ; e^(n pi i)=(-1)^(n)
+	n∈ℝ ; (-1)^(n(n+1))=1
+	n∈ℤ ; (-1)^(n(n+1))=1
+	n∈ℤ ; i^(4n)=1
+	n∈ℝ ; i^(4n)=1
+	k∈ℝ ; sin k pi =0
+	k∈ℤ ; sin k pi =0
+	m∈ℝ ; e^(2 pi im)=1
+	m∈ℤ ; e^(2 pi im)=1
+	m∈ℂ ; e^(2 pi im)=1
+	m∈ℝ ; m^(2)>=m
+	m∈ℤ ; m^(2)>=m
+	m∈ℤ ; m^(2)>=1
+	m∈ℕ ; m^(2)>=1
+	a∈ℤ ; sin a pi =0
+	a∈ℝ ; sin a pi =0
+	a∈ℤ ; cos a pi =(-1)^(a)
+	a∈ℤ ; e^(2 pi ia)=1
+	a∈ℝ ; e^(2 pi ia)=1
+	a∈ℤ ; a^(2)>=a
+	a∈ℝ ; a^(2)>=a
+	a∈ℕ ; a>=1
+	a∈ℤ ; floor(a)=a
+	a∈ℝ ; floor(a)=a
+	n∈ℝ ; floor(n)=n
+	n∈ℤ ; floor(n)=n
+	n∈ℝ ; floor(n)<=n
+	n∈ℤ ; floor(n+((1)/(2)))=n
+	n∈ℝ ; floor(n+((1)/(2)))=n
+	p∈ℤ ; sin p pi =0
+	p∈ℝ ; sin p pi =0
+	r∈ℝ ; abs(r)=r
+	r∈ℝ ; sqrt(r^(2))=r
+	r∈ℝ ; sqrt(r^(2))= abs(r)
+	r∈ℂ ; sqrt(r^(2))= abs(r)
+	r∈ℂ ; abs(r)^(2)=r^(2)
+	r∈ℂ ; abs(r)^(2)=r conj(r)
+	r∈ℝ ; abs(re^(i theta))=r
+	r∈ℝ ; abs(re^(i theta))= abs(r)
+	r>0 ; abs(re^(i theta))=r
+	R∈ℝ ; abs(R)=R
+	R>0 ; abs(R)=R
+	R>0 ; sqrt(R^(2))=R
+	rho ∈ℝ ; sqrt(rho ^(2))= rho
+	rho >0 ; sqrt(rho ^(2))= rho
+	r∈ℝ ; r>=0
+	s∈ℂ ; abs(s)^(2)=s^(2)
+	s∈ℂ ; abs(s)^(2)=s conj(s)
+	s∈ℝ ; abs(s)^(2)=s^(2)
+	s∈ℂ ; conj(s) =s
+	s∈ℂ ; abs(e^(s))=e^(s)
+	s∈ℂ ; abs(e^(s))=e^(Re s)
+	s∈ℝ ; abs(e^(s))=e^(s)
+	t∈ℂ ; abs(t)^(2)=t^(2)
+	t∈ℝ ; abs(t)^(2)=t^(2)
+	t∈ℂ ; conj(e^(it)) =e^(-it)
+	t∈ℝ ; conj(e^(it)) =e^(-it)
+	theta ∈ℝ ; conj(e^(i theta)) =e^(-i theta)
+	theta ∈ℂ ; conj(e^(i theta)) =e^(-i theta)
+	theta ∈ℂ ; e^(i theta)= cos theta +i sin theta
+	theta ∈ℂ ; Re e^(i theta)= cos theta
+	theta ∈ℝ ; Re e^(i theta)= cos theta
+	theta ∈ℂ ; cos ^(2) theta + sin ^(2) theta =1
+	k∈ℂ ; abs(k)^(2)=k^(2)
+	k∈ℂ ; conj(k) =k
+	n∈ℂ ; abs(n)^(2)=n^(2)
+	n∈ℂ ; conj(n) =n
+	n∈ℤ ; conj(n) =n
+	n∈ℤ ; abs(n)^(2)=n^(2)
+	x∈ℂ ; abs(x)^(2)=x conj(x)
+	x∈ℝ ; abs(x)^(2)=x conj(x)
+	p,q∈ℂ ; abs(p+q)<= abs(p)+ abs(q)
+	p,q∈ℂ ; abs(p+q)^(2)=(p+q)^(2)
+	p,q∈ℝ ; abs(p+q)^(2)=(p+q)^(2)
+	p,q∈ℂ ; abs(p+q)^(2)= abs(p)^(2)+2 Re (p conj(q) )+ abs(q)^(2)
+	u,v∈ℂ ; abs(uv)= abs(u) abs(v)
+	u,v∈ℂ ; abs(u+v)^(2)=(u+v)^(2)
+	u,v∈ℂ ; u^(2)+v^(2)=0⇒u=0
+	u,v∈ℝ ; u^(2)+v^(2)=0⇒u=0
+	a,b∈ℂ ; a^(2)+b^(2)=0⇒a=0
+	a,b∈ℝ ; a^(2)+b^(2)=0⇒a=0
+	a,b∈ℂ ; abs(a)^(2)+ abs(b)^(2)=0⇒a=0
+	a,b∈ℂ ; ab=0⇒a=0∨b=0
+	a,b∈ℂ ; a^(3)=b^(3)⇒a=b
+	a,b∈ℝ ; a^(3)=b^(3)⇒a=b
+	z,w∈ℂ ; z^(3)=w^(3)⇒z=w
+	z,w∈ℝ ; z^(3)=w^(3)⇒z=w
+	z,w∈ℂ ; z^(2)+w^(2)=0⇒z=0
+	z,w∈ℂ ; abs(z)= abs(w)⇒z=w
+	z,w∈ℂ ; zw=0⇒z=0∨w=0
+	z∈ℂ ; z^(2)+1=0⇒z=i
+	z∈ℂ ; z^(2)+1=0⇒z^(4)=1
+	z∈ℂ ; z^(2)=1⇒z=1∨z=-1
+	z∈ℂ ; z^(3)=1⇒z=1
+	z∈ℝ ; z^(3)=1⇒z=1
+	x∈ℂ ; x^(3)=1⇒x=1
+	x∈ℝ ; x^(3)=1⇒x=1
+	x∈ℂ ; x^(2)+x+1≠0
+	x∈ℝ ; x^(2)+x+1≠0
+	x∈ℂ ; x^(2)=-1⇒x^(4)=1
+	a∈ℂ ; abs(a)^(2)
+	a∈ℝ ; sqrt(a^(2))
+	n∈ℝ ; sin n pi
+	n∈ℤ ; sin n pi
+	x∈ℂ ; abs(x)^(2)
+	x∈ℂ ; sqrt(x^(2))
+	t∈ℂ ; abs(t)^(2)
+	t∈ℂ ; abs(e^(it))
+	x∈ℂ ; abs(e^(ix))
+	x∈ℂ ; ln e^(x)
+	z∈ℂ ; abs(e^(iz))
+	z∈ℂ ; ln e^(z)
+	z∈ℂ ; conj(z^(2))
+	z∈ℂ ; ((z^(2)-1)/(z-1))
+	z^(5)=1 ; abs(z)^(2)
+	z^(2)+2z+5=0 ; abs(z)^(2)
+	z^(2)+2z+5=0 ; z conj(z)
+	abs(z)= abs(w) ; abs(z)^(2)
+	z=e^(i theta) ; abs(z)^(2)
+	z=2e^(i theta) ; abs(z)^(2)
+	z=x+iy ; abs(z)^(2)
+	z= cos theta +i sin theta ; abs(z)^(2)
+	z^(2)=4 ; abs(z)^(2)
+	w=((z-1)/(z+1)) ; z∈ℂ ; abs(w)^(2)
+	z_1∈ℂ ; abs(z_1)^(2)
+	abs(z)^(2)
+	x∈ℤ ; sin pi x
+	x∈ℤ ; cos 2 pi x
+	f(z)= abs(z)^(2) ; z∈ℂ ; f(z)=z^(2)
+	f(z)= abs(z)^(2) ; z∈ℂ ; f(z)=z conj(z)
+	f(z)= abs(z)^(2) ; z∈ℂ ; f(z)
+	f(z)= abs(z)^(2) ; z=1+2i ; f(z)
+	f(z)= abs(z)^(2) ; f(1+2i)
+	f(x)= abs(x)^(2) ; f(x)
+	f(z)=z^(2) ; z∈ℂ ; abs(f(z))= abs(z)^(2)
+	f(z)=z^(2) ; z∈ℂ ; abs(f(z))=f(z)
+	f(z)=z^(2) ; z∈ℂ ; f( conj(z) )= conj(f(z))
+	f(z)=iz^(2) ; z∈ℂ ; f( conj(z) )= conj(f(z))
+	A∈M_2(ℝ) ; B∈M_2(ℝ) ; AB=0⇒A=0
+	A,B∈ℝ ; AB=0⇒A=0∨B=0
+	A,B∈M_2(ℝ) ; (AB)^(2)=A^(2)B^(2)
+	A,B∈ℝ ; (AB)^(2)=A^(2)B^(2)
+	A,B∈M_2(ℝ) ; (AB)^(T)=B^(T)A^(T)
+	A,B∈M_2(ℝ) ; (AB)^(T)=A^(T)B^(T)
+line	A∈M_2(ℂ) ; A^( 2)=-I
+	A∈M_2(ℝ) ; @det (2A)=2 @det A
+	A∈M_2(ℝ) ; @det (2A)=4 @det A
+	A∈ℝ ; B∈ℝ ; (A-B)(A+B)=A^(2)-B^(2)
+	A,B∈M_2(ℝ) ; (A-B)(A+B)=A^(2)-B^(2)
+	A∈M_2(ℝ) ; (A-I)(A+I)=A^(2)-I
+	G は群 ; a,b∈G ; ab=ba
+	a,b∈ℤ ; ab=ba
+	a,b∈ℂ ; ab=ba
+	a,b∈S_3 ; ab=ba
+	a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a*b=b*a
+	a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a×b=b×a
+	a,b∈ℝ ; a*b=b*a

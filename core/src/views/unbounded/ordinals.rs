@@ -18,7 +18,8 @@ const READ: &str = "ω は、最小の無限順序数（0, 1, 2, … のすべ�
 
 /// 順序数の行と読んでよいか
 pub(crate) fn ours(text: &str, params: &crate::eval::Params, lines: &[&str]) -> bool {
-    if !text.contains(OMEGA) || params.contains_key("omega") || text.trim() == OMEGA {
+    // ω̄=-ω・|ω|=1 の行のある ω は、複素数の文字（letter_kinds.rs）
+    if !text.contains(OMEGA) || params.contains_key("omega") || text.trim() == OMEGA || crate::letter_kinds::is_complex("omega") {
         return false;
     }
     let mut rest = text.replace(OMEGA, "ω");

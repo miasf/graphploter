@@ -35,6 +35,18 @@ node --experimental-strip-types --no-warnings core/scripts/rows/screen.mjs --sta
 - $m=\operatorname{ord}_0f$ の行のある組は使わない（$m$ の値は、画面では計算エンジンの答えから決まる）
 - 条件の渡し方を変えたら `--all` を流す。間違った真偽があれば終了コード 1。`--bin 実行ファイル` で、組み立てずに今ある `row_table` を使う
 
+## 文字の種類を総当たりで替える（`kinds.mjs`）
+
+```sh
+node --experimental-strip-types --no-warnings core/scripts/rows/kinds.mjs          # 約 5,700 行（1 分ほど）。逆の真偽が 1 行でもあれば終了コード 1
+node --experimental-strip-types --no-warnings core/scripts/rows/kinds.mjs --all    # 真偽を言わない行も出す
+```
+
+同じ主張でも、$z\in\mathbb C$ の下では偽、$z\in\mathbb R$ の下では真のように、文字の種類で答えが変わる。文字の名前 18 個・2 文字の組 10 個に、種類（ℂ・ℝ・ℤ とその混ざり）と
+複素数の条件の行（$\bar z=-z$・$|z|=1$・$z^3=1$・$z=1+2i$ など 18 個）を総当たりで付け、正しい答えは、その種類・条件の点を入れて数える。渡す行は画面の道と同じ。
+文字の種類を名前で決める所（`docs/letter-kinds.md`）を直したら流す。値だけの行 $|z|^2$ は、厳密値の欄の式に点を入れて、元の式と比べる。
+2027-01-02 の直す前の版では、5,557 行のうち 221 行が逆の真偽、224 行が違う値だった
+
 ## 出るもの
 
 - 段: **真・偽・決められない・図や値（真偽を言わない）・誤り・時間切れ・止まった**。段が変わった行を「真 → 決められない」のように変わり方ごとに並べ、悪くなったものを先に出す。
@@ -70,6 +82,7 @@ node core/scripts/rows/ways.mjs --only linear --ways 移項,両辺の入れ替�
 | `compare.mjs` | 段・表の答えとの合い方・前の版との違い |
 | `run.mjs` | 上の 3 つをつなぐ |
 | `screen.mjs` | 画面が渡す行だけで流し、表の答えと合わない行を出す |
+| `kinds.mjs` | 文字の名前と種類を替えた行を作り、点を入れて数えた答えと突き合わせる |
 
 - **表を足したとき**: 「番号・分野・行（LaTeX）・答え・理由」の形なら、何もしなくてよい。ほかの形は `tables.mjs` の `TABLES` に読み方を足す
   （足すまで「流していない表」として失敗にする。`web/src/lib/rowTables.test.ts` も落ちる）

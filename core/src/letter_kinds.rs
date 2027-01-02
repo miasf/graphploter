@@ -9,7 +9,7 @@
 //! | 複素数の記号 | $\bar z=-z$・$\operatorname{Re}z=\operatorname{Im}z$・$\arg z=\frac\pi4$ | 2 |
 //! | 値 | $z=1+2i$・$z=re^{i\theta}$・$w=\frac{z-1}{z+1}$（$z$ が複素数） | 2 |
 //! | 大小 | $z>0$・$0\le a<1$（実数） | 3 |
-//! | 大きさ・累乗根 | $\lvert z\rvert=1$・$\lvert z\rvert=\lvert w\rvert$・$z^n=1$・$z^2+z+1=0$（実数でない解がある） | 4 |
+//! | 大きさ・累乗根・$z$ と $w$ だけの等式 | $\lvert z\rvert=1$・$\lvert z\rvert=\lvert w\rvert$・$z^n=1$・$z^2+z+1=0$（実数でない解がある）・$zw=1$ | 4 |
 //!
 //! - 強い方を使う。大きさ・累乗根だけの $z$・$w$ は、$x$・$y$ と並べた行（$x^2+y^2+z^2=1$）があれば空間の座標のまま
 //! - $\lvert z\rvert<1$ だけでは決めない（空間の帯でもある）。決まらない文字は [`of`] が None を返し、どの段も今までの読みのまま
@@ -321,6 +321,8 @@ fn sized(c: &Chain) -> Vec<String> {
     names.sort();
     names.dedup();
     match names.as_slice() {
+        // zw=1・z=1/w: w は 3 次元までの座標にないので、z・w だけの等式は複素数の式
+        [_, _, ..] if names.iter().all(|n| plane(n)) => names.clone(),
         [z] if plane(z) => coefficients(&difference, z).filter(|p| unreal_root(p.clone())).map(|_| vec![z.clone()]).unwrap_or_default(),
         // zⁿ = 1
         _ => match (l, r) {
@@ -439,6 +441,7 @@ mod tests {
             ("z^(n)=1", "z", Some(Kind::Complex)),
             ("z^(3)=1", "z", Some(Kind::Complex)),
             ("z^(2)+z+1=0", "z", Some(Kind::Complex)),
+            ("zw=1", "z", Some(Kind::Complex)),
             ("z=1+2i", "z", Some(Kind::Complex)),
             ("z=x+iy", "z", Some(Kind::Complex)),
             ("z=e^(i theta)\nw=((z-1)/(z+1))", "w", Some(Kind::Complex)),
@@ -461,6 +464,7 @@ mod tests {
             // 空間の行があれば、|z|=1 は 2 枚の平面
             ("x^(2)+y^(2)+z^(2)=4\n abs(z)=1", "z", None),
             ("z^(2)=4", "z", None),
+            ("x+y+z+w=1\nzw=1", "z", None),
             ("z^(2)-3z+2=0", "z", None),
             ("w=x^(2)+y^(2)+z^(2)", "w", None),
             ("f(z)=z^(2)+i", "z", None),

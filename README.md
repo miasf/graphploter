@@ -512,6 +512,8 @@
       宣言の行には「N つの等式の共通部分を描く」（その宣言を使う別々の行の等式を、1 つの連立の行にまとめて下に足す。もう一度押すと消す。`rowSystem.ts`）。$x_4=\cdots=x_{100}=a$ の行は、番号の座標の行をそこで切る（`core/src/numbered.rs`）
     - 複素数の両辺の < ・宣言に無い座標・$z\in\{1,2\}$ のような行は、描かずに理由を書く。どの点でも成り立つ等式は、今までどおり「成り立つ（真）」
     - 同じ文字を 2 か所で宣言したら、メモの行で分けたまとまりごとに、近い宣言（自分のまとまり → 上 → 下）を使い、使った宣言とまとまりの名前を説明に書く。メモの行が無くても、違う台や違う組で宣言し直した行（$(x,y,z,w)\in\mathbb R^4$ の下の $(z,w)\in\mathbb C^2$）から下は、新しい宣言で読む
+    - **文字の種類は、シート全体から 1 か所で決める**（`core/src/letter_kinds.rs`。どの段が何を決めるかの表は `docs/letter-kinds.md`）: 宣言 $z\in\mathbb C$・複素数の記号 $\bar z=-z$・値 $z=1+2i$・
+      $\lvert z\rvert=1$・$z^3=1$ の行の下では、$\lvert z\rvert^2$ を $z^2$ と書かず、$\lvert z\rvert^2=z^2$ は偽。$n\in\mathbb R$ の下の $n$ は整数と読まない。宣言した文字の「ならば」・≠ の文はどの値でもの真偽、図の行は図のまま注に真偽を書く。$z=x^2+y^2$ の $z$ は座標のまま
     - **1 行に並べた宣言と条件・球面**（`core/src/high_rows/inline.rs`）: $(z,w)\in\mathbb C^2,\ \lvert z\rvert^2+\lvert w\rvert^2=1$・$p\in\mathbb R^4,\ \lVert p\rVert=1$（2 行に分けても）・
       $q\in\mathbb H,\ \lvert q\rvert=1$・$(z,w)\in S^3$・$(a,b,c,d)\in S^3$・$p\in S^3$・$S^3$ は、どれも同じ 3 次元の球面。複素数 $m$ 個の組は $S^{2m-1}$。
       $\{(z,w)\in\mathbb C^2\mid\dots\}=S^3$・$S^3\subset\mathbb R^4$ は真偽。3 次元までの $p\in S^2$ は、今までどおり「点を 1 つ選ぶ」行
@@ -1698,6 +1700,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `python3 scripts/recheck/made.py --small` | 値・解・式を答える行（積分・極限・級数・方程式・行列・確率・整数・定数など 32 種類）を乱数で作り、答えの段を呼ばない計算（求積・部分和・代入・掛け直し・50 桁）と突き合わせる。サンプルと答えの表の行は `corpus.py`（`core/scripts/recheck/README.md`。mpmath と sympy が要る） |
 | ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
 | `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
+| ルート | `node --experimental-strip-types --no-warnings core/scripts/rows/kinds.mjs` | 文字の名前と種類（ℂ・ℝ・ℤ と、複素数の条件の行）を総当たりで替えた行の真偽を、複素数の点を入れて数えた答えと突き合わせる（1 分ほど。`core/scripts/rows/README.md`） |
 | ルート | `node core/scripts/rows/ways.mjs --part 1/40` | 答えの表の行を、意味を変えない書き換え（両辺の入れ替え・移項・かっこ・名前・前提の順番・関係の無い行など）と反対になる書き換えにかけて、真偽の変わる対を並べる（40 分の 1 で 30 秒ほど）。直した対は `core/tests/ways_pairs.rs` |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `core/` | `python3 scripts/build_cost/copies.py names.txt` | 組み立てた計算エンジンの関数を、複製の多い順に並べる（作り方はファイルの頭。組み立ての時間とメモリの内訳は `docs/perf/build.md`） |

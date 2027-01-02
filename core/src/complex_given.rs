@@ -277,7 +277,7 @@ fn logical(source: &str, params: &Params, read: &Done, judge: &dyn Fn(&str) -> D
     let kind = crate::expand::kind_label().unwrap_or_default();
     let figure = read.as_ref().is_ok_and(|p| (kind.clone() + &p.kind_label()).contains("領域")) && !crate::expand::notes().iter().any(|n| n.contains("成り立つ"));
     let complex = ["conj(", "abs(", "Re ", "Re(", "Im ", "Im(", "i"].iter().any(|w| source.contains(w));
-    if !(read.is_err() || figure && complex) {
+    if !(read.is_err() || figure && (complex || names.iter().all(|n| told(n).is_some()))) {
         return None;
     }
     let heads: String = names.iter().map(|n| format!("@forall({}∈{}) ", crate::generic::body::written(n), home(n))).collect();
@@ -319,10 +319,10 @@ fn number(k: crate::letter_kinds::Kind) -> bool {
     k.real() || k == crate::letter_kinds::Kind::Complex
 }
 
-/// 宣言の行で種類の決まった文字を使う文か
+/// 宣言の行で種類の決まった文字か、ほかの行で複素数と決まった文字を使う文か
 fn told_kind(source: &str) -> bool {
     let own = crate::declare::given_line(source);
-    crate::generic::Scan::new(own.as_deref().unwrap_or(source)).is_some_and(|s| s.names().iter().any(|n| crate::letter_kinds::declared(n).is_some_and(number)))
+    crate::generic::Scan::new(own.as_deref().unwrap_or(source)).is_some_and(|s| s.names().iter().any(|n| crate::letter_kinds::is_complex(n) || crate::letter_kinds::declared(n).is_some_and(number)))
 }
 
 fn formula(text: &str) -> Option<Formula> {

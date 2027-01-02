@@ -24,10 +24,10 @@
 22	恒等式	z\in\mathbb C;;|z|^2=z^2	偽	z=i
 23	恒等式	z\in\mathbb C;;|z|^2=z\overline z	真	定義
 24	恒等式	z\in\mathbb C;;|z^2|=|z|^2	真	積の絶対値
-25	恒等式	z\in\mathbb C;;z^2\ge0	偽	z=i（複素数の大小でもある）
+25	恒等式	z\in\mathbb C;;z^2\ge0	文複素数には大小がありません	z=i（複素数の大小でもある）
 26	恒等式	z\in\mathbb C;;\overline z=z	偽	z=i
 27	恒等式	z\in\mathbb C;;\operatorname{Re}z=z	偽	z=i
-28	恒等式	z\in\mathbb C;;\operatorname{Im}z=0	偽	z=i
+28	恒等式	z\in\mathbb C;;\operatorname{Im}z=0	≠真	z=i
 29	恒等式	z\in\mathbb C;;\operatorname{Re}z=\frac{z+\overline z}2	真	定義
 30	恒等式	z\in\mathbb C;;\operatorname{Im}z=\frac{z-\overline z}2	偽	2i で割る
 31	恒等式	z\in\mathbb C;;\operatorname{Im}z=\frac{z-\overline z}{2i}	真	定義
@@ -51,7 +51,7 @@
 49	恒等式	a,b\in\mathbb C;;|a-b|^2=(a-b)^2	偽	a=i, b=0
 50	恒等式	a,b\in\mathbb R;;|a-b|^2=(a-b)^2	真	実数
 51	恒等式	a,b\in\mathbb C;;|a-b|^2=(a-b)(\overline a-\overline b)	真	定義
-52	恒等式	a,b\in\mathbb C;;a^2+b^2\ge2ab	偽	a=i, b=0
+52	恒等式	a,b\in\mathbb C;;a^2+b^2\ge2ab	文複素数には大小がありません	a=i, b=0
 53	恒等式	a,b\in\mathbb R;;a^2+b^2\ge2ab	真	(a-b)²≧0
 54	恒等式	\alpha\in\mathbb C;;|\alpha|^2=\alpha^2	偽	α=i
 55	恒等式	\alpha\in\mathbb C;;\alpha+\overline\alpha=2\operatorname{Re}\alpha	真	定義
@@ -77,7 +77,7 @@
 75	条件	\overline z=-z;;|z|^2=-z^2	真	純虚数
 76	条件	\overline z=-z;;|z|^2=z^2	偽	z=i
 77	条件	\overline z=-z;;\operatorname{Re}z=0	真	純虚数
-78	条件	\overline z=-z;;z=0	偽	z=i
+78	条件	\overline z=-z;;z=0	≠真	z=i
 79	条件	|z|=1;;z^2=1	偽	z=i
 80	条件	|z|=1;;\overline z=\frac1z	真	z z̄=1
 81	条件	|z|=1;;\overline z=-\frac1z	偽	z=1
@@ -87,16 +87,16 @@
 85	条件	|w|=1;;w^2=1	偽	w=i
 86	条件	|w|=1;;\overline w=\frac1w	真	w w̄=1
 87	条件	|a|=1;;a^2=1	≠真	a が実数なら真、複素数なら偽
-88	条件	|a|=1;;a\in\mathbb C;;a^2=1	偽	a=i
+88	条件	|a|=1;;a\in\mathbb C;;a^2=1	≠真	a=i
 89	条件	a\in\mathbb C;;|a|=1;;\overline a=\frac1a	真	a ā=1
 90	条件	a\in\mathbb R;;|a|=1;;a^2=1	真	a=±1
 91	条件	|z|=|w|;;z^2=w^2	偽	z=1, w=i
 92	条件	|z|=|w|;;z\overline z=w\overline w	真	2 乗
 93	条件	z+\overline z=0;;\operatorname{Re}z=0	真	2Re z
 94	条件	z+\overline z=2;;\operatorname{Re}z=1	真	2Re z
-95	条件	z+\overline z=2;;z=1	偽	z=1+i
+95	条件	z+\overline z=2;;z=1	≠真	z=1+i
 96	条件	z\overline z=4;;|z|=2	真	|z|²=4
-97	条件	z\overline z=4;;z=2	偽	z=2i
+97	条件	z\overline z=4;;z=2	≠真	z=2i
 98	不等式	z\in\mathbb C;;|\operatorname{Re}z|\le|z|	真	x²≦x²+y²
 99	不等式	z\in\mathbb C;;|z|\le|\operatorname{Re}z|	偽	z=i
 100	不等式	z\in\mathbb C;;|z|\le|\operatorname{Re}z|+|\operatorname{Im}z|	真	三角不等式
@@ -108,13 +108,13 @@
 106	不等式	a,b\in\mathbb C;;|a+b|\le|a|+|b|	真	三角不等式
 107	不等式	a,b\in\mathbb C;;|a+b|\ge|a|+|b|	偽	a=1, b=-1
 108	不等式	z\in\mathbb C;;\operatorname{Re}(z^2)\le|z|^2	真	Re≦絶対値
-109	不等式	z\in\mathbb C;;\operatorname{Re}(z^2)\ge0	偽	z=i
+109	不等式	z\in\mathbb C;;\operatorname{Re}(z^2)\ge0	≠真	z=i
 110	不等式	z\in\mathbb C;;|z|^2\ge0	真	絶対値
 111	不等式	|z|\le1;;|z^2+1|\le2	真	三角不等式
-112	不等式	|z|\le1;;|z^2+1|\ge1	偽	z=i で 0
+112	不等式	|z|\le1;;|z^2+1|\ge1	≠真	z=i で 0
 113	不等式	|z|<1;;|z^2|<1	真	|z|²
 114	不等式	|z|<1;;\operatorname{Re}z<1	真	Re z≦|z|
-115	不等式	|z|<1;;\operatorname{Re}z>0	偽	z=-1/2
+115	不等式	|z|<1;;\operatorname{Re}z>0	≠真	z=-1/2
 116	方程式	z\in\mathbb C;;z^2=-1	文i	z=±i
 117	方程式	z\in\mathbb C;;z^2+1=0	文i	z=±i
 118	方程式	z\in\mathbb C;;z^2+z+1=0	文i	1 の 3 乗根
@@ -128,7 +128,7 @@
 126	方程式	\forall z\in\mathbb R\ |z|^2=z^2	真	実数
 127	方程式	z^2=-4;;|z|=2	真	z=±2i
 128	方程式	z^2=-4;;z\overline z=4	真	|z|²
-129	方程式	z^2=-4;;z\overline z=-4	偽	z=2i で 4
+129	方程式	z^2=-4;;z\overline z=-4	≠真	z=2i で 4
 130	方程式	z^2=i;;|z|=1	真	|z|²=1
 131	方程式	z^2=i;;z^4=1	偽	z⁴=-1
 132	方程式	z^2+z+1=0;;z^3=1	真	(z-1)(z²+z+1)
@@ -142,11 +142,11 @@
 140	極形式	z=re^{i\theta};;|z|^2=z^2	偽	θ=π/2
 141	極形式	z=2e^{i\theta};;|z|=2	真	|e^{iθ}|=1
 142	極形式	z=2e^{i\theta};;z\overline z=4	真	|z|²
-143	極形式	z=2e^{i\theta};;z^2=4	偽	θ=π/2
+143	極形式	z=2e^{i\theta};;z^2=4	≠真	θ=π/2
 144	極形式	z=e^{i\theta};;z+\frac1z=2\cos\theta	真	オイラー
 145	極形式	z=e^{i\theta};;z-\frac1z=2\sin\theta	偽	2i sin θ
 146	極形式	z=\cos\theta+i\sin\theta;;|z|^2=1	真	cos²+sin²
-147	極形式	z=\cos\theta+i\sin\theta;;z^2=1	偽	θ=π/2
+147	極形式	z=\cos\theta+i\sin\theta;;z^2=1	≠真	θ=π/2
 148	極形式	z=\cos\theta+i\sin\theta;;\overline z=\cos\theta-i\sin\theta	真	共役
 149	極形式	z=x+iy;;|z|^2=x^2+y^2	真	定義
 150	極形式	z=x+iy;;z^2=x^2+y^2	偽	z=i
@@ -155,10 +155,10 @@
 153	極形式	z=a+bi;;z^2=a^2+b^2	偽	a=0, b=1
 154	極形式	z=a+bi;;z\overline z=a^2+b^2	真	定義
 155	1 の累乗根	\omega^3=1;;|\omega|=1	真	|ω|³=1
-156	1 の累乗根	\omega^3=1;;\omega^2=1	偽	ω=e^{2πi/3}
+156	1 の累乗根	\omega^3=1;;\omega^2=1	文決まりません	ω=e^{2πi/3}
 157	1 の累乗根	\omega^3=1;;\omega=1	偽	ω=e^{2πi/3}
 158	1 の累乗根	\omega^3=1;;\overline\omega=\omega^2	真	ω̄=1/ω
-159	1 の累乗根	\omega^3=1;;\omega^2+\omega+1=0	偽	ω=1 で 3
+159	1 の累乗根	\omega^3=1;;\omega^2+\omega+1=0	文決まりません	ω=1 で 3
 160	1 の累乗根	\omega^3=1;;\omega\ne1;;\omega^2+\omega+1=0	真	因数分解
 161	1 の累乗根	\omega^3=1;;\omega\ne1;;(1+\omega)^3=-1	真	1+ω=-ω²
 162	1 の累乗根	\omega^3=1;;\omega\ne1;;(1+\omega)^3=1	偽	-1
@@ -169,7 +169,7 @@
 167	1 の累乗根	z^4=1;;z^2=1	偽	z=i
 168	1 の累乗根	z^4=1;;|z|=1	真	|z|⁴=1
 169	1 の累乗根	z^3=1;;z=1	偽	z=e^{2πi/3}
-170	1 の累乗根	z^3=1;;z\in\mathbb R;;z=1	真	実数の 3 乗根
+170	1 の累乗根	z^3=1;;z\in\mathbb R;;z=1	≠偽	実数の 3 乗根
 171	1 の累乗根	z^n=1;;|z|=1	真	|z|ⁿ=1
 172	1 の累乗根	z^n=1;;z=1	偽	n=2, z=-1
 173	1 次分数変換	w=\frac{z-1}{z+1};;\operatorname{Re}z>0;;|w|<1	真	右半平面を円板へ
@@ -177,7 +177,7 @@
 175	1 次分数変換	w=\frac{z-i}{z+i};;\operatorname{Im}z>0;;|w|<1	真	ケイリー変換
 176	1 次分数変換	w=\frac{z-i}{z+i};;\operatorname{Im}z=0;;|w|=1	真	実軸は単位円へ
 177	1 次分数変換	w=\frac{z-i}{z+i};;\operatorname{Im}z=0;;w=1	偽	z=0 で -1
-178	1 次分数変換	w=\frac1z;;|z|=1;;w=\overline z	真	z z̄=1
+178	1 次分数変換	w=\frac1z;;|z|=1;;w=\overline z	≠偽	z z̄=1
 179	1 次分数変換	w=\frac1z;;|z|=1;;w=z	偽	z=i で -i
 180	1 次分数変換	w=\frac1z;;|z|=2;;|w|=\frac12	真	|1/z|
 181	1 次分数変換	w=iz;;|w|=|z|	真	回転
@@ -214,15 +214,15 @@
 212	整数	n\in\mathbb Z;;n^2\ge n	真	整数
 213	整数	n\in\mathbb R;;n^2\ge n	偽	n=1/2
 214	整数	n\in\mathbb N;;n\ge1	真	自然数（1 から）
-215	整数	n\in\mathbb Z;;n\ge1	偽	n=0
+215	整数	n\in\mathbb Z;;n\ge1	≠真	n=0
 216	整数	n\in\mathbb Z;;(-1)^{2n}=1	真	偶数乗
 217	整数	n\in\mathbb Z;;\sin n\pi=0	真	整数
-218	整数	n\in\mathbb R;;\sin n\pi=0	偽	n=1/2
+218	整数	n\in\mathbb R;;\sin n\pi=0	≠真	n=1/2
 219	整数	n\in\mathbb Z;;\cos n\pi=(-1)^n	真	整数
 220	整数	n\in\mathbb Z;;e^{2\pi in}=1	真	整数
 221	整数	n\in\mathbb R;;e^{2\pi in}=1	偽	n=1/2
 222	整数	x\in\mathbb Z;;\sin\pi x=0	真	整数
-223	整数	x\in\mathbb R;;\sin\pi x=0	偽	x=1/2
+223	整数	x\in\mathbb R;;\sin\pi x=0	≠真	x=1/2
 224	整数	x\in\mathbb Z;;x^2\ge x	真	整数
 225	整数	x\in\mathbb R;;x^2\ge x	偽	x=1/2
 226	整数	a\in\mathbb Z;;2a\ne1	真	偶数と奇数
@@ -230,23 +230,23 @@
 228	整数	z\in\mathbb Z;;|z|^2=z^2	真	整数は実数
 229	整数	z\in\mathbb Z;;\sin\pi z=0	真	整数
 230	整数	k\in\mathbb Z;;k(k+1)\ne1	真	偶数
-231	整数	\lfloor x\rfloor=x;;\sin\pi x=0	真	x は整数
+231	整数	\lfloor x\rfloor=x;;\sin\pi x=0	≠偽	x は整数
 232	行列	A,B\in M_2(\mathbb R);;(A+B)^2=A^2+2AB+B^2	偽	AB≠BA のとき
 233	行列	A,B\in\mathbb R;;(A+B)^2=A^2+2AB+B^2	真	数
 234	行列	A,B\in M_2(\mathbb R);;AB=BA	偽	行列の積
 235	行列	A,B\in\mathbb C;;AB=BA	真	数の積
 236	行列	A\in M_2(\mathbb R);;A^2=O\Rightarrow A=O	偽	べき零
 237	行列	A\in\mathbb R;;A^2=0\Rightarrow A=0	真	数
-238	行列	A\in M_2(\mathbb C);;\operatorname{tr}(A^*A)\ge0	真	成分の絶対値の 2 乗の和
-239	行列	A\in M_2(\mathbb C);;\operatorname{tr}(A^2)\ge0	偽	A=iI で -2
-240	行列	A\in M_2(\mathbb C);;\det\overline A=\overline{\det A}	真	共役は和と積を保つ
-241	行列	A\in M_2(\mathbb C);;\det\overline A=\det A	偽	A=diag(i,1)
+238	行列	A\in M_2(\mathbb C);;\operatorname{tr}(A^*A)\ge0	≠偽	成分の絶対値の 2 乗の和
+239	行列	A\in M_2(\mathbb C);;\operatorname{tr}(A^2)\ge0	≠真	A=iI で -2
+240	行列	A\in M_2(\mathbb C);;\det\overline A=\overline{\det A}	≠偽	共役は和と積を保つ
+241	行列	A\in M_2(\mathbb C);;\det\overline A=\det A	≠真	A=diag(i,1)
 242	空間の座標	z=x^2+y^2	非複素	放物面
 243	空間の座標	x^2+y^2+z^2=1	非複素	球面
 244	空間の座標	z=x^2+y^2;;|z|^2	文z^{2}	高さは実数
 245	空間の座標	|z|^2	文z^{2}	ほかに行が無ければ実数の座標
 246	空間の座標	z\ge0;;|z|^2	文z^{2}	大小のある z は実数
-247	空間の座標	z>0;;\sqrt{z^2}=z	真	正の実数
+247	空間の座標	z>0;;\sqrt{z^2}=z	≠偽	正の実数
 248	空間の座標	w=x^2+y^2+z^2;;|w|^2	文w^{2}	4 次元の座標
 249	空間の座標	\int_0^1|z|^2\,dz	文\frac{1}{3}	積分の変数は実数
 250	空間の座標	z\in\mathbb C;;\int_0^1|t|^2\,dt	文\frac{1}{3}	別の文字
@@ -258,51 +258,51 @@
 256	混ざった文字	a\in\mathbb C;;\overline a=a	偽	a=i
 257	混ざった文字	a\in\mathbb R;;\overline a=a	真	実数
 258	混ざった文字	z\in\mathbb C;;t\in\mathbb R;;|e^{it}z|=|z|	真	回転
-259	混ざった文字	z\in\mathbb C;;t\in\mathbb C;;|e^{it}z|=|z|	偽	t=i, z=1
-260	混ざった文字	t\in\mathbb C;;|e^{it}|=1	偽	t=i
+259	混ざった文字	z\in\mathbb C;;t\in\mathbb C;;|e^{it}z|=|z|	≠真	t=i, z=1
+260	混ざった文字	t\in\mathbb C;;|e^{it}|=1	≠真	t=i
 261	混ざった文字	t\in\mathbb R;;|e^{it}|=1	真	実数
 262	混ざった文字	\theta\in\mathbb R;;|e^{i\theta}|=1	真	実数
-263	混ざった文字	\theta\in\mathbb C;;|e^{i\theta}|=1	偽	θ=i
-264	混ざった文字	z\in\mathbb C;;|\sin z|\le1	偽	z=2i
+263	混ざった文字	\theta\in\mathbb C;;|e^{i\theta}|=1	≠真	θ=i
+264	混ざった文字	z\in\mathbb C;;|\sin z|\le1	≠真	z=2i
 265	混ざった文字	z\in\mathbb R;;|\sin z|\le1	真	実数
-266	混ざった文字	x\in\mathbb C;;|\cos x|\le1	偽	x=2i
+266	混ざった文字	x\in\mathbb C;;|\cos x|\le1	≠真	x=2i
 267	混ざった文字	x\in\mathbb R;;|\cos x|\le1	真	実数
 268	混ざった文字	z\in\mathbb C;;\sin^2z+\cos^2z=1	真	解析接続
-269	混ざった文字	z\in\mathbb C;;|\sin z|^2+|\cos z|^2=1	偽	z=i
+269	混ざった文字	z\in\mathbb C;;|\sin z|^2+|\cos z|^2=1	≠真	z=i
 270	混ざった文字	z\in\mathbb C;;|e^z|=e^{\operatorname{Re}z}	真	絶対値
 271	混ざった文字	z\in\mathbb C;;|e^z|=e^z	偽	z=iπ
 272	混ざった文字	z\in\mathbb R;;|e^z|=e^z	真	実数
-273	混ざった文字	z\in\mathbb C;;e^z>0	偽	z=iπ で -1
+273	混ざった文字	z\in\mathbb C;;e^z>0	文複素数には大小がありません	z=iπ で -1
 274	混ざった文字	z\in\mathbb R;;e^z>0	真	実数
 275	混ざった文字	z\in\mathbb C;;e^z\ne0	真	指数関数
 276	混ざった文字	z\in\mathbb C;;e^z=1\Rightarrow z=0	偽	z=2πi
 277	混ざった文字	z\in\mathbb R;;e^z=1\Rightarrow z=0	真	単調
-278	混ざった文字	z\in\mathbb C;;\cosh z\ge1	偽	z=iπ/2 で 0
+278	混ざった文字	z\in\mathbb C;;\cosh z\ge1	文複素数には大小がありません	z=iπ/2 で 0
 279	混ざった文字	z\in\mathbb R;;\cosh z\ge1	真	実数
 280	混ざった文字	z\in\mathbb C;;z^2+1=(z+i)(z-i)	真	因数分解
-281	名前と宣言	n\in\mathbb R;;\cos n\pi=(-1)^n	偽	n=1/2 で 0 と i
-282	名前と宣言	n\in\mathbb R;;(-1)^{2n}=1	偽	n=1/2 で -1
-283	名前と宣言	n\in\mathbb R;;\cos 2n\pi=1	偽	n=1/2 で -1
-284	名前と宣言	n\in\mathbb R;;\sin^2n\pi=0	偽	n=1/2 で 1
-285	名前と宣言	n\in\mathbb R;;\tan n\pi=0	偽	n=1/4 で 1
-286	名前と宣言	n\in\mathbb R;;\cos(x+2n\pi)=\cos x	偽	n=1/2
-287	名前と宣言	n\in\mathbb Z;;\cos(x+2n\pi)=\cos x	真	周期
+281	名前と宣言	n\in\mathbb R;;\cos n\pi=(-1)^n	≠真	n=1/2 で 0 と i
+282	名前と宣言	n\in\mathbb R;;(-1)^{2n}=1	≠真	n=1/2 で -1
+283	名前と宣言	n\in\mathbb R;;\cos 2n\pi=1	≠真	n=1/2 で -1
+284	名前と宣言	n\in\mathbb R;;\sin^2n\pi=0	≠真	n=1/2 で 1
+285	名前と宣言	n\in\mathbb R;;\tan n\pi=0	≠真	n=1/4 で 1
+286	名前と宣言	n\in\mathbb R;;\cos(x+2n\pi)=\cos x	≠真	n=1/2
+287	名前と宣言	n\in\mathbb Z;;\cos(x+2n\pi)=\cos x	≠偽	周期
 288	名前と宣言	n\in\mathbb R;;e^{n\pi i}=(-1)^n	真	主値 (-1)^n=e^{iπn}
-289	名前と宣言	n\in\mathbb R;;(-1)^{n(n+1)}=1	偽	n=1/2
+289	名前と宣言	n\in\mathbb R;;(-1)^{n(n+1)}=1	≠真	n=1/2
 290	名前と宣言	n\in\mathbb Z;;(-1)^{n(n+1)}=1	真	偶数乗
 291	名前と宣言	n\in\mathbb Z;;i^{4n}=1	真	i⁴=1
 292	名前と宣言	n\in\mathbb R;;i^{4n}=1	偽	n=1/2 で -1
-293	名前と宣言	k\in\mathbb R;;\sin k\pi=0	偽	k=1/2
+293	名前と宣言	k\in\mathbb R;;\sin k\pi=0	≠真	k=1/2
 294	名前と宣言	k\in\mathbb Z;;\sin k\pi=0	真	整数
 295	名前と宣言	m\in\mathbb R;;e^{2\pi im}=1	偽	m=1/2
 296	名前と宣言	m\in\mathbb Z;;e^{2\pi im}=1	真	整数
-297	名前と宣言	m\in\mathbb C;;e^{2\pi im}=1	偽	m=1/2
+297	名前と宣言	m\in\mathbb C;;e^{2\pi im}=1	≠真	m=1/2
 298	名前と宣言	m\in\mathbb R;;m^2\ge m	偽	m=1/2
 299	名前と宣言	m\in\mathbb Z;;m^2\ge m	真	整数
 300	名前と宣言	m\in\mathbb Z;;m^2\ge1	偽	m=0
 301	名前と宣言	m\in\mathbb N;;m^2\ge1	真	自然数
 302	名前と宣言	a\in\mathbb Z;;\sin a\pi=0	真	整数
-303	名前と宣言	a\in\mathbb R;;\sin a\pi=0	偽	a=1/2
+303	名前と宣言	a\in\mathbb R;;\sin a\pi=0	≠真	a=1/2
 304	名前と宣言	a\in\mathbb Z;;\cos a\pi=(-1)^a	真	整数
 305	名前と宣言	a\in\mathbb Z;;e^{2\pi ia}=1	真	整数
 306	名前と宣言	a\in\mathbb R;;e^{2\pi ia}=1	偽	a=1/2
@@ -317,7 +317,7 @@
 315	名前と宣言	n\in\mathbb Z;;\lfloor n+\frac12\rfloor=n	真	整数
 316	名前と宣言	n\in\mathbb R;;\lfloor n+\frac12\rfloor=n	偽	n=1/2
 317	名前と宣言	p\in\mathbb Z;;\sin p\pi=0	真	整数
-318	名前と宣言	p\in\mathbb R;;\sin p\pi=0	偽	p=1/2
+318	名前と宣言	p\in\mathbb R;;\sin p\pi=0	≠真	p=1/2
 319	名前と宣言	r\in\mathbb R;;|r|=r	偽	r=-1
 320	名前と宣言	r\in\mathbb R;;\sqrt{r^2}=r	偽	r=-1
 321	名前と宣言	r\in\mathbb R;;\sqrt{r^2}=|r|	真	実数
@@ -332,7 +332,7 @@
 330	名前と宣言	R>0;;\sqrt{R^2}=R	真	正の数
 331	名前と宣言	\rho\in\mathbb R;;\sqrt{\rho^2}=\rho	偽	ρ=-1
 332	名前と宣言	\rho>0;;\sqrt{\rho^2}=\rho	真	正の数
-333	名前と宣言	r\in\mathbb R;;r\ge0	偽	r=-1
+333	名前と宣言	r\in\mathbb R;;r\ge0	≠真	r=-1
 334	名前と宣言	s\in\mathbb C;;|s|^2=s^2	偽	s=i
 335	名前と宣言	s\in\mathbb C;;|s|^2=s\overline s	真	定義
 336	名前と宣言	s\in\mathbb R;;|s|^2=s^2	真	実数
@@ -393,57 +393,54 @@
 391	値の行	n\in\mathbb Z;;\sin n\pi	非1	0
 392	値の行	x\in\mathbb C;;|x|^2	非x^{2}	x=i
 393	値の行	x\in\mathbb C;;\sqrt{x^2}	非\left|x\right|	x=i
-394	値の行	x\in\mathbb R;;\sqrt{x^2}	文\left|x\right|	実数
-395	値の行	t\in\mathbb C;;|t|^2	非t^{2}	t=i
-396	値の行	t\in\mathbb C;;|e^{it}|	非1	t=i
-397	値の行	t\in\mathbb R;;|e^{it}|	文1	実数
-398	値の行	x\in\mathbb C;;|e^{ix}|	非1	x=i
-399	値の行	x\in\mathbb C;;\ln e^x	非=x	x=2πi で 0
-400	値の行	z\in\mathbb C;;|e^{iz}|	非1	z=i
-401	値の行	z\in\mathbb C;;\ln e^z	非=z	z=2πi で 0
-402	値の行	z\in\mathbb C;;\overline{z^2}	非z^{2}	z=1+i
-403	値の行	z\in\mathbb C;;(z+1)(z-1)+1	文z^{2}	展開はどの数でも
-404	値の行	z\in\mathbb C;;\frac{z^2-1}{z-1}	文z+1	約分はどの数でも
-405	値の行	z^5=1;;|z|^2	非z^{2}	1
-406	値の行	z^2+2z+5=0;;|z|^2	非z^{2}	5
-407	値の行	z^2+2z+5=0;;z\overline z	非z^{2}	5
-408	値の行	|z|=|w|;;|z|^2	非z^{2}	z=i
-409	値の行	z=e^{i\theta};;|z|^2	非z^{2}	1
-410	値の行	z=2e^{i\theta};;|z|^2	非z^{2}	4
-411	値の行	z=x+iy;;|z|^2	非z^{2}	x²+y²
-412	値の行	z=\cos\theta+i\sin\theta;;|z|^2	非z^{2}	1
-413	値の行	z^2=4;;|z|^2	≠偽	4
-414	値の行	w=\frac{z-1}{z+1};;z\in\mathbb C;;|w|^2	非w^{2}	w=i
-415	値の行	z_1\in\mathbb C;;|z_1|^2	非z_1^{2}	z=i
-416	値の行	|z|<1;;|z|^2	≠偽	実数とも読める
-417	値の行	x\in\mathbb Z;;\sin\pi x	非1	0
-418	値の行	x\in\mathbb Z;;\cos 2\pi x	文1	整数
-419	関数を通す	f(z)=|z|^2;;z\in\mathbb C;;f(z)=z^2	偽	z=i
-420	関数を通す	f(z)=|z|^2;;z\in\mathbb C;;f(z)=z\overline z	真	定義
-421	関数を通す	f(z)=|z|^2;;z\in\mathbb C;;f(z)	非z^{2}	z=i
-422	関数を通す	f(z)=|z|^2;;z=1+2i;;f(z)	5	1+4
-423	関数を通す	f(z)=|z|^2;;f(1+2i)	5	1+4
-424	関数を通す	f(x)=|x|^2;;f(x)	文x^{2}	実数の関数
-425	関数を通す	f(z)=z^2;;z\in\mathbb C;;|f(z)|=|z|^2	真	積の絶対値
-426	関数を通す	f(z)=z^2;;z\in\mathbb C;;|f(z)|=f(z)	偽	z=i
-427	関数を通す	f(z)=z^2;;z\in\mathbb C;;f(\overline z)=\overline{f(z)}	真	係数が実数
-428	関数を通す	f(z)=iz^2;;z\in\mathbb C;;f(\overline z)=\overline{f(z)}	偽	係数 i
-429	行列の種類	A\in M_2(\mathbb R);;B\in M_2(\mathbb R);;AB=0\Rightarrow A=0	偽	零因子
-430	行列の種類	A,B\in\mathbb R;;AB=0\Rightarrow A=0\lor B=0	真	数
-431	行列の種類	A,B\in M_2(\mathbb R);;(AB)^2=A^2B^2	偽	AB≠BA のとき
-432	行列の種類	A,B\in\mathbb R;;(AB)^2=A^2B^2	真	数
-433	行列の種類	A,B\in M_2(\mathbb R);;(AB)^T=B^TA^T	真	転置
-434	行列の種類	A,B\in M_2(\mathbb R);;(AB)^T=A^TB^T	偽	順が逆
-435	行列の種類	A\in M_2(\mathbb C);;A^2=-I	≠真	A=O で成り立たない
-436	行列の種類	A\in M_2(\mathbb R);;\det(2A)=2\det A	偽	4 倍
-437	行列の種類	A\in M_2(\mathbb R);;\det(2A)=4\det A	真	2 次
-438	行列の種類	A\in\mathbb R;;B\in\mathbb R;;(A-B)(A+B)=A^2-B^2	真	数
-439	行列の種類	A,B\in M_2(\mathbb R);;(A-B)(A+B)=A^2-B^2	偽	AB≠BA のとき
-440	行列の種類	A\in M_2(\mathbb R);;(A-I)(A+I)=A^2-I	真	I は可換
-441	群の元	G\text{ は群};;a,b\in G;;ab=ba	偽	非可換
-442	群の元	a,b\in\mathbb Z;;ab=ba	真	数
-443	群の元	a,b\in\mathbb C;;ab=ba	真	数
-444	群の元	a,b\in S_3;;ab=ba	偽	非可換
-445	ベクトル	a,b\in\mathbb R^3;;a\cdot b=b\cdot a	真	内積
-446	ベクトル	a,b\in\mathbb R^3;;a\times b=b\times a	偽	符号が逆
-447	ベクトル	a,b\in\mathbb R;;a\cdot b=b\cdot a	真	数
+394	値の行	t\in\mathbb C;;|t|^2	非t^{2}	t=i
+395	値の行	t\in\mathbb C;;|e^{it}|	非1	t=i
+396	値の行	x\in\mathbb C;;|e^{ix}|	非1	x=i
+397	値の行	x\in\mathbb C;;\ln e^x	非=x	x=2πi で 0
+398	値の行	z\in\mathbb C;;|e^{iz}|	非1	z=i
+399	値の行	z\in\mathbb C;;\ln e^z	非=z	z=2πi で 0
+400	値の行	z\in\mathbb C;;\overline{z^2}	非z^{2}	z=1+i
+401	値の行	z\in\mathbb C;;\frac{z^2-1}{z-1}	文z+1	約分はどの数でも
+402	値の行	z^5=1;;|z|^2	非z^{2}	1
+403	値の行	z^2+2z+5=0;;|z|^2	非z^{2}	5
+404	値の行	z^2+2z+5=0;;z\overline z	非z^{2}	5
+405	値の行	|z|=|w|;;|z|^2	非z^{2}	z=i
+406	値の行	z=e^{i\theta};;|z|^2	非z^{2}	1
+407	値の行	z=2e^{i\theta};;|z|^2	非z^{2}	4
+408	値の行	z=x+iy;;|z|^2	非z^{2}	x²+y²
+409	値の行	z=\cos\theta+i\sin\theta;;|z|^2	非z^{2}	1
+410	値の行	z^2=4;;|z|^2	≠偽	4
+411	値の行	w=\frac{z-1}{z+1};;z\in\mathbb C;;|w|^2	非w^{2}	w=i
+412	値の行	z_1\in\mathbb C;;|z_1|^2	非z_1^{2}	z=i
+413	値の行	|z|<1;;|z|^2	≠偽	実数とも読める
+414	値の行	x\in\mathbb Z;;\sin\pi x	非1	0
+415	値の行	x\in\mathbb Z;;\cos 2\pi x	文1	整数
+416	関数を通す	f(z)=|z|^2;;z\in\mathbb C;;f(z)=z^2	≠真	z=i
+417	関数を通す	f(z)=|z|^2;;z\in\mathbb C;;f(z)=z\overline z	真	定義
+418	関数を通す	f(z)=|z|^2;;z\in\mathbb C;;f(z)	非z^{2}	z=i
+419	関数を通す	f(z)=|z|^2;;z=1+2i;;f(z)	5	1+4
+420	関数を通す	f(z)=|z|^2;;f(1+2i)	5	1+4
+421	関数を通す	f(x)=|x|^2;;f(x)	文x^{2}	実数の関数
+422	関数を通す	f(z)=z^2;;z\in\mathbb C;;|f(z)|=|z|^2	真	積の絶対値
+423	関数を通す	f(z)=z^2;;z\in\mathbb C;;|f(z)|=f(z)	偽	z=i
+424	関数を通す	f(z)=z^2;;z\in\mathbb C;;f(\overline z)=\overline{f(z)}	真	係数が実数
+425	関数を通す	f(z)=iz^2;;z\in\mathbb C;;f(\overline z)=\overline{f(z)}	偽	係数 i
+426	行列の種類	A\in M_2(\mathbb R);;B\in M_2(\mathbb R);;AB=0\Rightarrow A=0	偽	零因子
+427	行列の種類	A,B\in\mathbb R;;AB=0\Rightarrow A=0\lor B=0	真	数
+428	行列の種類	A,B\in M_2(\mathbb R);;(AB)^2=A^2B^2	偽	AB≠BA のとき
+429	行列の種類	A,B\in\mathbb R;;(AB)^2=A^2B^2	真	数
+430	行列の種類	A,B\in M_2(\mathbb R);;(AB)^T=B^TA^T	真	転置
+431	行列の種類	A,B\in M_2(\mathbb R);;(AB)^T=A^TB^T	偽	順が逆
+432	行列の種類	A\in M_2(\mathbb C);;A^2=-I	≠真	A=O で成り立たない
+433	行列の種類	A\in M_2(\mathbb R);;\det(2A)=2\det A	偽	4 倍
+434	行列の種類	A\in M_2(\mathbb R);;\det(2A)=4\det A	真	2 次
+435	行列の種類	A\in\mathbb R;;B\in\mathbb R;;(A-B)(A+B)=A^2-B^2	真	数
+436	行列の種類	A,B\in M_2(\mathbb R);;(A-B)(A+B)=A^2-B^2	偽	AB≠BA のとき
+437	行列の種類	A\in M_2(\mathbb R);;(A-I)(A+I)=A^2-I	真	I は可換
+438	群の元	G\text{ は群};;a,b\in G;;ab=ba	偽	非可換
+439	群の元	a,b\in\mathbb Z;;ab=ba	真	数
+440	群の元	a,b\in\mathbb C;;ab=ba	真	数
+441	群の元	a,b\in S_3;;ab=ba	偽	非可換
+442	ベクトル	a,b\in\mathbb R^3;;a\cdot b=b\cdot a	真	内積
+443	ベクトル	a,b\in\mathbb R^3;;a\times b=b\times a	偽	符号が逆
+444	ベクトル	a,b\in\mathbb R;;a\cdot b=b\cdot a	真	数

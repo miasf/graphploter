@@ -4,7 +4,8 @@
 //
 // 行は「種類の宣言（z∈ℂ・n∈ℝ・r∈ℤ…）か、複素数の条件（z̄=-z・|z|=1・z³=1・z=1+2i…） ;; 主張」。同じ主張が、z∈ℂ の下では偽、z∈ℝ の下では真、n∈ℤ の下では真のように変わる。
 // 正しい答えは、その種類の点をたくさん入れて決める: 1 つでも崩れれば偽、どれも成り立てば真（主張は、どれも文字の種類ごとに恒等式か、崩れる点のある式）。
-// 出すのは、答えと逆の真偽を言った行（1 つでもあれば終了コード 1）と、真偽を言わない行の数（--all なら全部）
+// 値だけの行 |z|^2 は、厳密値の欄の式に同じ点を入れて、元の式と比べる。
+// 出すのは、答えと逆の真偽・違う値を言った行（1 つでもあれば終了コード 1）と、答えない行の数（--all なら全部）
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -71,6 +72,83 @@ const TWO = [
   [(u, v) => R`${u}^3=${v}^3\Rightarrow ${u}=${v}`, (a, b) => !close(mul(a, sq(a)), mul(b, sq(b))) || close(a, b)],
   [(u, v) => R`|${u}|=|${v}|\Rightarrow ${u}^2=${v}^2`, (a, b) => !close(abs(a), abs(b)) || close(sq(a), sq(b))],
 ]
+const div = (a, b) => { const n = b.re * b.re + b.im * b.im; return n === 0 ? c(NaN, NaN) : c((a.re * b.re + a.im * b.im) / n, (a.im * b.re - a.re * b.im) / n) }
+const ln = (a) => c(Math.log(Math.hypot(a.re, a.im)), Math.atan2(a.im, a.re))
+/** 値だけの行: 式と、その値。厳密値の欄に出た式を、同じ点で計算し直して比べる */
+const VALUES = [
+  [(v) => R`|${v}|^2`, (z) => sq(abs(z))],
+  [(v) => R`|${v}|^4`, (z) => sq(sq(abs(z)))],
+  [(v) => R`|${v}|^3`, (z) => mul(abs(z), sq(abs(z)))],
+  [(v) => R`|${v}^2|`, (z) => abs(sq(z))],
+  [(v) => R`\sqrt{${v}^2}`, (z) => sqrt(sq(z))],
+  [(v) => R`\sqrt{${v}^4}`, (z) => sqrt(sq(sq(z)))],
+  [(v) => R`\sqrt{${v}}^2`, (z) => z],
+  [(v) => R`\frac{|${v}|^2}{${v}}`, (z) => div(sq(abs(z)), z)],
+  [(v) => R`\frac{\sqrt{${v}^2}}{${v}}`, (z) => div(sqrt(sq(z)), z)],
+  [(v) => R`|${v}|^2-${v}^2`, (z) => sub(sq(abs(z)), sq(z))],
+  [(v) => R`|e^{i${v}}|`, (z) => abs(exp(mul(I, z)))],
+  [(v) => R`|e^{${v}}|`, (z) => abs(exp(z))],
+  [(v) => R`\ln e^{${v}}`, (z) => ln(exp(z))],
+  [(v) => R`\sin^2${v}+\cos^2${v}`, () => c(1)],
+  [(v) => R`\frac{${v}^2-1}{${v}-1}`, (z) => add(z, c(1))],
+  [(v) => R`\sin(\pi ${v})`, (z) => sin(mul(z, PI))],
+  [(v) => R`\cos(2\pi ${v})`, (z) => cos(mul(z, c(2 * Math.PI)))],
+  [(v) => R`\overline{${v}}${v}`, (z) => mul(conj(z), z)],
+]
+
+/** 答えの LaTeX の、文字 `name` に `z` を入れた値。読めない書き方があれば null */
+function evaluate(latex, name, z) {
+  const t = latex.replace(/\\quad.*$/, '').replace(/\\left|\\right|\\,|\\!|\\cdot|\s+(?![a-z])/g, '').match(/\\operatorname\{\w+\}|\\[a-zA-Z]+|\d+(?:\.\d+)?|[a-zA-Z](?:_\{?\d+\}?)?|\S/g) ?? []
+  let k = 0
+  let bars = 0
+  const unread = () => { throw Error('読めない') }
+  const eat = (x) => (t[k] === x ? k++ : unread())
+  const group = () => { if (t[k] !== '{') return atom(); k++; const v = sum(); eat('}'); return v }
+  const FN = { '\\sin': sin, '\\cos': cos, '\\ln': ln, '\\sinh': (a) => mul(c(0, -1), sin(mul(I, a))), '\\cosh': (a) => cos(mul(I, a)), '\\operatorname{Re}': (a) => c(a.re), '\\operatorname{Im}': (a) => c(a.im) }
+  function atom() {
+    const x = t[k++]
+    if (x === undefined) return unread()
+    if (/^\d/.test(x)) return c(Number(x))
+    if (x === name.replace(/_(\d)/, '_{$1}') || x === name) return z
+    if (x === 'i') return I
+    if (x === 'e') return c(Math.E)
+    if (x === '\\pi') return PI
+    if (x === '(') { const v = sum(); eat(')'); return v }
+    if (x === '|') { bars++; const v = sum(); bars--; eat('|'); return abs(v) }
+    if (x === '\\frac') { const a = group(); return div(a, group()) }
+    if (x === '\\sqrt') return sqrt(group())
+    if (x === '\\overline') return conj(group())
+    if (FN[x]) { let p = null; if (t[k] === '^') { k++; p = group() } const v = FN[x](power()); return p ? raise(v, p) : v }
+    return unread()
+  }
+  const raise = (a, p) => (p.im === 0 && Number.isInteger(p.re) ? whole(a, p.re) : a.re === 0 && a.im === 0 ? c(NaN, NaN) : exp(mul(p, ln(a))))
+  const whole = (a, n) => { let v = c(1); for (let j = 0; j < Math.abs(n); j++) v = mul(v, a); return n < 0 ? div(c(1), v) : v }
+  function power() {
+    const e = t[k] === 'e'
+    const a = atom()
+    if (t[k] !== '^') return a
+    k++
+    const p = group()
+    return e ? exp(p) : raise(a, p)
+  }
+  function product() {
+    let v = power()
+    while (t[k] !== undefined && !/^[+\-)}]$/.test(t[k]) && !(t[k] === '|' && bars > 0)) v = t[k] === '/' ? (k++, div(v, power())) : mul(v, power())
+    return v
+  }
+  function sum() {
+    let v = t[k] === '-' ? (k++, sub(c(0), product())) : product()
+    while (t[k] === '+' || t[k] === '-') v = t[k++] === '+' ? add(v, product()) : sub(v, product())
+    return v
+  }
+  try {
+    const v = sum()
+    return k === t.length ? v : null
+  } catch {
+    return null
+  }
+}
+
 const SETS = { C: R`\mathbb C`, R: R`\mathbb R`, Z: R`\mathbb Z` }
 const h = Math.sqrt(3) / 2
 const POINTS = {
@@ -83,13 +161,13 @@ const PAIRS = [['z', 'w'], ['a', 'b'], ['a', 'z'], ['u', 'v'], ['p', 'q'], ['r',
 
 const jobs = []
 const cases = []
-const push = (rows, want) => {
+const push = (rows, want, value) => {
   const sent = sentRows(rows)
   const r = sent.rows[rows.length - 1]
   if (r.text === null) return
   const clean = (s) => s.replace(/[\t\n]+/g, ' ')
-  cases.push({ rows, want })
-  jobs.push(`${cases.length - 1}\t${r.line ? 'line ' : ''}view=10\t${[...r.given, r.text].map(clean).join(' ; ')}`)
+  cases.push({ rows, want, value })
+  jobs.push(`${cases.length - 1}\t${r.line ? 'line ' : ''}view=10${value ? ' value' : ''}\t${[...r.given, r.text].map(clean).join(' ; ')}`)
 }
 for (const [set, name] of Object.entries(SETS)) {
   for (const v of NAMES) for (const [text, holds] of ONE) push([R`${v}\in${name}`, text(v)], POINTS[set].every((p) => holds(p)))
@@ -124,6 +202,25 @@ const CONDITIONS = [
   [(v) => R`\operatorname{Re}${v}>0`, POINTS.C.filter((p) => p.re > 0)],
 ]
 for (const v of ['z', 'w', R`\omega`, R`\zeta`, 'z_1']) for (const [text, points] of CONDITIONS) for (const [say, holds] of ONE) if (text(v) !== say(v)) push([text(v), say(v)], points.every((p) => holds(p)))
+// 2 つの文字をつなぐ複素数の条件
+const LINKS = [
+  [(u, v) => R`${u}=\overline{${v}}`, (p) => conj(p)],
+  [(u, v) => R`${u}+${v}=0`, (p) => sub(c(0), p)],
+  [(u, v) => R`${u}${v}=1`, (p) => div(c(1), p)],
+  [(u, v) => R`${u}=i${v}`, (p) => mul(I, p)],
+  [(u, v) => R`${u}=\frac1{${v}}`, (p) => div(c(1), p)],
+]
+const apart = [...POINTS.C, turn(1, 8), turn(3, 8)].filter((p) => abs(p).re > 0)
+for (const [u, v] of [['z', 'w'], ['w', 'z'], ['z_1', 'z_2']]) {
+  for (const [text, other] of LINKS) for (const [say, holds] of TWO) push([text(u, v), say(u, v)], apart.every((p) => holds(other(p), p)))
+  const level = ring.flatMap((p) => ring.map((q) => [p, q]))
+  for (const [say, holds] of TWO) push([R`|${u}|=|${v}|=1`, say(u, v)], level.every(([p, q]) => holds(p, q)))
+}
+
+// 値だけの行: 種類の宣言か条件の下で、出た式がどの点でも元の式と同じ値か
+for (const [set, name] of Object.entries(SETS)) for (const v of NAMES) for (const [text, f] of VALUES) push([R`${v}\in${name}`, text(v)], null, { v, f, points: POINTS[set] })
+for (const v of ['z', 'w', 'z_1']) for (const [given, points] of CONDITIONS) for (const [text, f] of VALUES) push([given(v), text(v)], null, { v, f, points })
+for (const [text, f] of VALUES) for (const v of ['x', 't', 'z']) push([text(v)], null, { v, f, points: POINTS.R })
 
 const keep = join(root, 'core/target/rows')
 mkdirSync(keep, { recursive: true })
@@ -134,14 +231,25 @@ if (run.status !== 0) throw Error(`row_table が終了コード ${run.status ?? 
 const got = parse(readFileSync(output, 'utf8'))
 const [wrong, open] = [[], []]
 let right = 0
+let silent = 0
+const unread = []
 cases.forEach((x, n) => {
   const a = got.get(String(n))
+  if (x.value) {
+    if (a.exact === '' || a.exact.startsWith('無')) return void silent++
+    const bad = x.value.points.filter((p) => { const [was, now] = [x.value.f(p), evaluate(a.exact, x.value.v, p)]; return now !== null && Number.isFinite(was.re) && Number.isFinite(now.re) && !close(was, now) })
+    if (evaluate(a.exact, x.value.v, x.value.points[0]) === null) unread.push(`- ${x.rows.join(' ;; ')} → ${a.exact}`)
+    else if (bad.length) wrong.push(`- ［値］ ${x.rows.join(' ;; ')}\n  - ${a.exact} は、${x.value.v} = ${bad[0].re} + ${bad[0].im}i で違う`)
+    else right++
+    return
+  }
   const v = verdict(a)
   const want = x.want ? '真' : '偽'
   if (v === want) right++
   else (v === '真' || v === '偽' ? wrong : open).push(`- ［答え ${want}］ ${x.rows.join(' ;; ')}\n  - ${v}: ${a.kind.slice(0, 200)}`)
 })
-console.log(`流した行 ${cases.length}・正しい ${right}・逆の真偽 ${wrong.length}・真偽を言わない ${open.length}`)
+console.log(`流した行 ${cases.length}・正しい ${right}・逆の真偽 ${wrong.length}・真偽を言わない ${open.length}・値の式を出さない ${silent}・確かめられない値 ${unread.length}`)
 wrong.forEach((l) => console.log(l))
+if (args.includes('--all')) console.log(unread.join('\n'))
 if (args.includes('--all')) console.log(`\n## 真偽を言わない\n${open.join('\n')}`)
 if (wrong.length) process.exitCode = 1
