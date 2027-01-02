@@ -4484,6 +4484,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - **どの行が下の行の条件になるか**（`web/src/lib/views/linkedRows.ts`）: 上の文（等式・不等式・所属・言葉の文）のうち、値の決まっていない名前（文字・ベクトル・関数・集合）で
   つながるもの。$E[X]=0$ の下の $V[X]=E[X^2]$、$a=1$ のスライダーの下の $b>a$ と $b^2>a^2$ など。名前を決める行は定義、スライダーは値として渡る。座標だけでつながる
   $x+y=3$ と $x^2+y^2=5$ は、並べて描いた別々の図形。画面が行ごとに渡すものは `web/src/lib/sentRows.ts`、その行だけで答えを見る表は `core/tests/data/screen_rows.tsv`
+- **図・スライダーになる行も、上の条件に合うかを答える**（`web/src/lib/views/groupRows.ts` が条件の行を `@given(…)` で包んで渡し、`core/src/row_groups.rs` が読む）: $p(1)=0,\ p(2)=0$ の下の $a=2$、
+  $\triangle ABC$ と 2 辺とその間の角の下の $a=7$・$\cos A=\frac23$、$y'=2xy,\ y(0)=3$ の下の $y=3e^{x^2}$、$z=f(x,y),\ x=u+v,\ y=u-v$ の下の $\frac{\partial z}{\partial u}=\frac{\partial f}{\partial x}+\frac{\partial f}{\partial y}$。
+  図・スライダーはそのままで、注が 1 つ増える。条件だけでは決まらない値（$a+b=3$ の下の $a=1$）には、何も言わない。数行のまま書いた問題での成績は `docs/unseen-sets.md`
 - **行で決めた有限群・剰余環の元**（`core/src/textbook/declared_elements.rs`）: $G=S_3$、$a,b\in G$ の下の $ab=ba$（偽）・$R=\mathbb Z/2\mathbb Z$、$a,b\in R$ の下の $(a+b)^2=a^2+b^2$（真）を、全部の元で確かめる
   名前を並べた略も条件の行: `a, b > 0` は $a > 0$ かつ $b > 0$、`0 < a, b < 1` は $0 < a < 1$ かつ $0 < b < 1$（前は「$0 < a$ と $b < 1$」に分けていた）、
   添字・ギリシャ文字の名前の `0 \le c_1, c_2 \le 1`・`0 \le \theta, \varphi \le 1` も同じ（並べ方の決まりは「集合と論理」の段落の略と同じ）。

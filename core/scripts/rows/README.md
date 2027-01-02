@@ -35,6 +35,12 @@ node --experimental-strip-types --no-warnings core/scripts/rows/screen.mjs --sta
 - $m=\operatorname{ord}_0f$ の行のある組は使わない（$m$ の値は、画面では計算エンジンの答えから決まる）
 - 条件の渡し方を変えたら `--all` を流す。間違った真偽があれば終了コード 1。`--bin 実行ファイル` で、組み立てずに今ある `row_table` を使う
 
+`sets.mjs` は、表 1 つを画面の道と表の道の両方で流し、分野ごとの成績（正しい・逆の真偽・決められない・誤り・図だけ）と、外れた組の渡した文・答えを出す（150 組で 2〜5 秒）:
+
+```sh
+node --experimental-strip-types --no-warnings core/scripts/rows/sets.mjs core/tests/data/unseen_sets.tsv [--bin 実行ファイル] [--every] [--good] [--only 18,45] [--without]
+```
+
 ## 出るもの
 
 - 段: **真・偽・決められない・図や値（真偽を言わない）・誤り・時間切れ・止まった**。段が変わった行を「真 → 決められない」のように変わり方ごとに並べ、悪くなったものを先に出す。
