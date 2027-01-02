@@ -113,6 +113,14 @@ pub(super) fn read(p: &mut Page) {
     }
     let Some((l, r)) = p.row.split_once('=').filter(|(_, r)| !r.contains('=')) else { return };
     let (Some(l), Some(r)) = (applied(l, &f), applied(r, &f)) else { return };
+    // T(v)=0 は v が核に入る条件。線型性の恒等式として反例を探さない。T(0)=0 は引き続き調べる。
+    let kernel = |a: &Expr, b: &Expr| {
+        matches!(b, Expr::Num(0.0))
+            && matches!(a, Expr::Apply { name, primes: 0, args } if *name == f && matches!(args.as_slice(), [Expr::Var(v)] if v != "vec_0"))
+    };
+    if kernel(&l, &r) || kernel(&r, &l) {
+        return;
+    }
     let (mut names, mut vectors) = (Vec::new(), Vec::new());
     for e in [&l, &r] {
         e.collect_vars(&mut names);
