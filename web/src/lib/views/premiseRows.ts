@@ -14,6 +14,7 @@
 // | e^(2)=1/4・a+a'=5・a∣bc⇒a∣c | e=1/2・a'=3・(a,b)=1（meaningPremises.ts と core/src/meanings.rs） |
 // | f(A) は連結・F はコンパクト | f は連続・A は連結・K はコンパクト・F⊂K（spacePremises.ts と core/src/textbook/spaces.rs） |
 
+import { withoutWords } from '../wordedClaims.ts'
 import { perText } from '../perText.ts'
 import { chanceClaim, isChancePremise, chanceRowsFor } from './chanceRows.ts'
 import { isConditionRow, conditionRowsFor } from './matrixPremises.ts'
@@ -152,6 +153,8 @@ export const isPremiseRow = (source: string | null) =>
 
 /** 行 `at` に渡す前提の行の番号。`values` は値の決まっている名前（スライダー） */
 export function premiseRowsFor(rows: (string | null)[], at: number, values: ReadonlySet<string>): number[] {
+  // 教科書の文のままの行（wordedClaims.ts）は、言葉の文で見る
+  rows = rows.map((r) => (r === null ? r : withoutWords(r)))
   const own = rows[at] ?? null
   if (own === null || own.includes('\n')) return []
   // 曲線を並べた r=1+cos θ と r=2cos θ は、条件と結論ではない

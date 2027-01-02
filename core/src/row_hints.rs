@@ -62,6 +62,9 @@ fn outside(sign: &str, v: &str) -> String {
 
 /// 誤りの文に、足りないものを添える
 pub(crate) fn explain(source: &str, params: &Params, err: String) -> String {
+    if let Some(t) = crate::worded::unread(source, &err) {
+        return t;
+    }
     if let Some(v) = unknown(&err) {
         if crate::textbook::permutations::free_letter().as_deref() == Some(v) {
             let v = screen_name(v);

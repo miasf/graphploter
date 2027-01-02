@@ -47,6 +47,7 @@ import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 import { residueSums } from './residueRange.ts'
 import { uprightWords } from './uprightWords.ts'
+import { wordedText } from './wordedClaims.ts'
 import { perText } from './perText.ts'
 
 /** 変換できない書き方があったときのエラー */
@@ -12883,6 +12884,12 @@ export function latexToSetText(source: string): string {
   if (known instanceof LatexError) throw known
   if (known !== undefined) return known
   if (setTextCache.size > KEEP_TEXTS) setTextCache.clear()
+  // 教科書の文のままの主張（wordedClaims.ts）。文の全部が分かったときだけ
+  const worded = wordedText(source, latexToSetText)
+  if (worded !== null) {
+    setTextCache.set(source, worded)
+    return worded
+  }
   bracesAreSets = true
   try {
     const latex = oneSpelling(source)

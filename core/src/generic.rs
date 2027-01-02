@@ -695,6 +695,10 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
     let src = shallow.as_deref().unwrap_or(src);
     // 前に読んだ一覧の注を忘れる（答えの文が同じ行に、前の一覧の「上の 2 行を条件にしました」が付いていた）
     let _level = crate::unrelated_rows::entered(crate::derivatives::forget_told);
+    // 教科書の文のままの主張は、文の部分ごとの答えから（worded.rs）
+    if let Some(done) = crate::worded::open(src, rows, params) {
+        return done;
+    }
     // 書き終えていない行・打ち間違えた名前（unfinished.rs）。下の段が真偽や図の答えに替える前に
     if let Some(why) = rows.first().and_then(|r| crate::unfinished::refused_among(src, r, params)) {
         return Err(why);

@@ -60,6 +60,7 @@ const TABLES = {
     { want: '', latex: c[2], how: 'view=5 all value', given: sliders, saved: true },
     { want: '', latex: c[3], how: 'view=5 all value', given: sliders, saved: true },
   ],
+  'worded_claims.tsv': numbered(SHEET, sliders),
   'from_samples.tsv': (c) => {
     const [want, text] = c[0].split(' | ')
     return [{ want: want.trim(), rows: semi(text), how: SETS }]
