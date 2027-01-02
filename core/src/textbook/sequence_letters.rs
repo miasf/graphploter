@@ -324,7 +324,44 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if !t.contains('=') || !t.contains('_') && !t.contains("@sum(") || !sheet.lines.iter().any(|l| l.contains("_(")) {
         return Ok(None);
     }
-    Ok(told(t, sheet))
+    Ok(told(t, sheet).filter(|a| !a.contains("（偽）") || !settles(t, sheet)))
+}
+
+/// 互いに使う決まりの片方か: $b_n=a_{n-1}+2$ の下の $a_n=b_{n-1}+1$ は、たどると前の番号の自分に戻るので、a を決める行
+/// （どの a でも成り立つという主張ではない）。$b_n=a_{n+1}-a_n$ の下の $a_{n+1}=a_n+2b_n$ のように、前の番号に戻らないものは主張のまま
+fn settles(t: &str, sheet: &Sheet) -> bool {
+    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
+    let steps: Vec<(String, Vec<(String, Option<i64>)>)> = sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != t).chain([t]).filter_map(|l| {
+        let (l, r) = sides(l)?;
+        let (name, index) = term_of(&l)?;
+        let mut v = Vec::new();
+        index.collect_vars(&mut v);
+        let [n] = v.as_slice() else { return None };
+        let top = offset(&index, n)?;
+        Some((name, terms(&r).into_iter().filter(|(_, i)| !matches!(i, Expr::Num(_))).map(|(m, i)| (m, offset(&i, n).map(|k| k - top))).collect()))
+    }).collect();
+    let Some((own, uses)) = sides(t).and_then(|(l, _)| term_of(&l)).zip(steps.last()).filter(|((m, _), (name, _))| m == name).map(|(_, (name, uses))| (name, uses)) else { return false };
+    // 上の行が決めている列についての行は、主張
+    if steps[..steps.len() - 1].iter().any(|s| s.0 == *own) {
+        return false;
+    }
+    /// 自分に戻ったか。前の番号に戻らない道・番号のずれが分からない道があれば None
+    fn back(uses: &[(String, Option<i64>)], at: i64, own: &str, path: &mut Vec<String>, steps: &[(String, Vec<(String, Option<i64>)>)]) -> Option<bool> {
+        let mut found = false;
+        for (m, by) in uses {
+            let at = at + (*by)?;
+            if m == own {
+                (at < 0).then_some(())?;
+                found |= !path.is_empty();
+            } else if let Some((_, next)) = steps.iter().find(|s| s.0 == *m).filter(|_| !path.contains(m) && path.len() < 6) {
+                path.push(m.clone());
+                found |= back(next, at, own, path, steps)?;
+                path.pop();
+            }
+        }
+        Some(found)
+    }
+    back(uses, 0, own, &mut Vec::new(), &steps) == Some(true)
 }
 
 fn told(t: &str, sheet: &Sheet) -> Option<String> {
