@@ -337,7 +337,9 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params) -
     let kind = crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
     // 「F は決めていないので、どの値でもと読みました」の注も見る
     let read_as = |f: &str| as_number(&kind, f) || crate::expand::noted(&|n| n.contains("どの値でもと読みました") && n.split([' ', '・']).any(|w| w == f));
-    let sure = ["成り立つ（真）", "成り立たない（偽）"].iter().any(|w| kind.starts_with(w));
+    // 関数のまま調べた答え（late/letters.rs）
+    let whole = crate::expand::noted(&|n| n.contains("どの関数の値でもと読みました"));
+    let sure = !whole && ["成り立つ（真）", "成り立たない（偽）"].iter().any(|w| kind.starts_with(w));
     if let Some(f) = (sure && !told(&given.read)).then(|| given.used.iter().find_map(|l| unknown(l, kind.starts_with("成り立つ"), &given.known, params))).flatten().filter(|f| read_as(f)) {
         crate::expand::clear_notes();
         crate::expand::set_kind(format!("真か偽か、この方法では決められません（{f} は、決めていない関数です）"));

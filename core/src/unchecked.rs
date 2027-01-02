@@ -23,7 +23,8 @@ use crate::parser::{BinOp, Expr, Rel, Tok};
 use std::cell::{Cell, RefCell};
 
 /// いつもの道の答えに付く断り（これだけなら、条件・種類は確かめていない）
-const PLAIN_WORDS: [&str; 17] = [
+const PLAIN_WORDS: [&str; 18] = [
+    "ほかの行で決めた数",
     "∀ が省かれて", "のもとで調べました", "どの値でもと読みました", "なら成り立ちます", "両辺を別々に計算した式が同じ", "文字を残した式に直して", "左辺を計算すると", "の今の値で調べました",
     "有限集合なので", "行列では、積の順", "「かつ」の文を", "係数が全部等しい", "値の決まっていない文字のまま計算", "関係しない文字と読みました", "左 ", "log は自然対数", "どの実数でもよいと",
 ];
@@ -583,7 +584,7 @@ impl Facts<'_> {
         // ∈ ℝ^(2×3) のような、値を入れて調べられない宣言は、いつもの道が読んでいる
         let claims = self.claims.iter().filter(|l| !l.contains('は') && l.split_once('∈').is_none_or(|(_, set)| !set.contains(['^', '×', '⦃', '['])));
         // a∈G の行は、段が行の頭の「どの a∈S_3 でも」に直してあれば、反例もその集合から選んでいる
-        let chosen = self.given.read.trim_start().starts_with("@forall(") && !self.given.row.contains("@forall(");
+        let chosen = self.given.read.trim_start().starts_with("@forall(") && !self.given.row.contains("@forall(") || self.given.read.trim_start().starts_with("@group(");
         for l in claims.filter(|l| !(chosen && l.contains('∈') && !l.contains(['=', '<', '>', '≤', '≥', '≠']))) {
             match self.holds(l, &at, space) {
                 Some(true) => {}
@@ -683,7 +684,9 @@ impl Facts<'_> {
             return None;
         }
         let whole = at.iter().all(|(n, v)| v.trim().parse::<i64>().is_ok() || modular(&self.row, n));
-        let list: &[&str] = if whole { &["2", "3", "4", "5", "1", "7"] } else { &["2", "1/2", "3", "1", "1/3", "-2"] };
+        // ∞ までの和は、収束する値から
+        let endless = self.given.row.contains('∞');
+        let list: &[&str] = if endless { &["1/2", "1/3", "-1/2", "2", "3", "1"] } else if whole { &["2", "3", "4", "5", "1", "7"] } else { &["2", "1/2", "3", "1", "1/3", "-2"] };
         let most = list.len().pow(at.len() as u32).min(40);
         (0..most).find_map(|k| {
             let now: Vec<(String, String)> = at.iter().enumerate().map(|(j, (n, _))| (n.clone(), list[(k / list.len().pow(j as u32) + usize::from(j > 0) * (k % list.len()) + j) % list.len()].to_string())).collect();
@@ -794,7 +797,8 @@ fn plain(kind: &str, notes: &[String]) -> bool {
         let t = t.trim();
         // 反例の値が、数・ベクトル（行列 [[…]]・関数・導関数の記号でない）
         let called = |t: &str| t.char_indices().any(|(k, c)| c == '(' && t[..k].ends_with(char::is_alphabetic));
-        let numbers = |t: &str| !t.contains(['[', '′', '∂', '…']) && !["のとき 左", "のとき、左 ", "左辺 − 右辺", "なら、"].iter().any(|w| t.contains(w)) && !called(t) && t.contains(" = ") && t.split(" = ").skip(1).all(|v| v.trim_start().starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '−' | '(' | 'i')));
+        // 「左 − 右 = 1」は、どの値でも差が同じ 1 なので、条件によらない
+        let numbers = |t: &str| !t.starts_with("左 − 右 = ") && !t.contains(['[', '′', '∂', '…']) && !["のとき 左", "のとき、左 ", "左辺 − 右辺", "なら、"].iter().any(|w| t.contains(w)) && !called(t) && t.contains(" = ") && t.split(" = ").skip(1).all(|v| v.trim_start().starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '−' | '(' | 'i')));
         let sets = t.starts_with(": ") && t.contains("にあって");
         t.is_empty() || sets || t.strip_prefix("反例: ").or_else(|| t.strip_prefix("上の行を満たす反例: ")).is_some_and(numbers) || t.starts_with("両辺が決まるどの") || t.starts_with('(') && t.contains("左 − 右") || t.starts_with("∂_")
     };
@@ -832,6 +836,15 @@ fn over_integers(facts: &Facts, kind: &str, notes: &[String], truth: Option<bool
         if given.is_empty() { format!("({t})") } else { format!("({}⇒({t}))", given.join("∧")) }
     };
     let list = heads.iter().map(|(n, _)| facts.name(n)).collect::<Vec<_>>().join("、");
+    // 上の行で選んだ元の名前は、∀ の中でも今の値になるので、使っていない文字に替えて読む
+    let mut text = text;
+    if chosen || conditioned {
+        let all = Scan::new(&text)?.names();
+        let mut spare = ["m", "l", "j", "q", "p", "u"].into_iter().filter(|n| !all.iter().any(|a| a == n) && !facts.params.contains_key(*n) && !crate::expand::is_defined(n));
+        for (n, _) in &heads {
+            text = crate::basis::replaced(&text, n, spare.next()?)?;
+        }
+    }
     Some(facts.judge(&text, space).map(|v| (v, format!("どの{} {list} でもと読みました", if heads.iter().all(|h| h.1 == "ℕ") { "自然数" } else { "整数" }))).ok_or_else(|| format!("{list} の 1 つの値でだけ確かめました")))
 }
 

@@ -113,7 +113,14 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         if let Some(v) = value {
             let v = format!("({v})");
             lines = Some(now.iter().map(|l| if defined(l, c).is_some() { l.clone() } else { put(l, c, &v) }).collect());
-            rows.iter_mut().for_each(|r| *r = put(r, c, &v));
+            let told = if v.trim_matches(['(', ')']).parse::<f64>().is_ok() { format!(" {}", v.trim_matches(['(', ')'])) } else { String::new() };
+            for r in rows.iter_mut() {
+                let new = put(r, c, &v);
+                if new != *r {
+                    crate::derivatives::told_ahead(&new, vec![format!("{c} は、ほかの行で決めた数{told} と読みました")]);
+                    *r = new;
+                }
+            }
             continue;
         }
         let taken = |n: &str| params.contains_key(n) || now.iter().chain(rows.iter()).any(|l| Scan::new(l).is_none_or(|s| s.names().iter().any(|m| m == n)));
