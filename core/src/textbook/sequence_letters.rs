@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use super::chance::poly::{Frac, Poly};
 use super::coefficients::constant;
 use super::{Read, Sheet};
-use crate::derivatives::{answer, Answer};
+use crate::derivatives::{answer, answered, Answer};
 use crate::exact::num::{as_int, rat_of_literal, Int, Rat};
 use crate::parser::{parse, BinOp, Expr};
 use crate::views::set_of_sets::split;
@@ -324,7 +324,7 @@ pub(crate) fn read(line: &str, sheet: &Sheet, _: &mut Vec<String>) -> Read {
     if !t.contains('=') || !t.contains('_') && !t.contains("@sum(") || !sheet.lines.iter().any(|l| l.contains("_(")) {
         return Ok(None);
     }
-    Ok(told(t, sheet).filter(|a| !a.contains("（偽）") || !settles(t, sheet)))
+    Ok(told(t, sheet).filter(|a| !answered(a).is_some_and(|a| a.kind.contains("（偽）")) || !settles(t, sheet)))
 }
 
 /// 互いに使う決まりの片方か: $b_n=a_{n-1}+2$ の下の $a_n=b_{n-1}+1$ は、たどると前の番号の自分に戻るので、a を決める行
