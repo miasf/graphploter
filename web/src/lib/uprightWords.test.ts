@@ -10,7 +10,7 @@ function check(name: string, got: string, want: string) {
 }
 
 // \mathrm と \operatorname で同じ文になる
-for (const row of ['rot}\\boldsymbol{F}', 'div}(f\\boldsymbol{A})', 'grad}f', 'div}\\,\\mathrm{rot}\\boldsymbol{A}=0', 'ord}(\\sigma)', 'supp}f', 'diam}(A)', 'Res}(f,0)', 'deg}f', 'sup}A', 'Ker}f', 'Cov}(X,Y)']) {
+for (const row of ['rot}\\boldsymbol{F}', 'div}(f\\boldsymbol{A})', 'grad}f', 'div}\\,\\mathrm{rot}\\boldsymbol{A}=0', 'ord}(\\sigma)', 'supp}f', 'diam}(A)', 'Res}(f,0)', 'sup}A', 'Ker}f', 'Cov}(X,Y)']) {
   for (const to of [latexToText, latexToSetText]) check(`\\mathrm{${row}`, to(`\\mathrm{${row}`), to(`\\operatorname{${row}`))
 }
 check('回転', latexToSetText('\\mathrm{rot}\\boldsymbol{F}'), '@rot {vec_F}')

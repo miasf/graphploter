@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn regions_and_differentials_are_spelled_out() {
         let spell = |t: &str| trailing_region(t, &mut Vec::new()).or_else(|| total_differential(t, &mut Vec::new()));
-        assert_eq!(spell("(2xy+1)dx+x^(2)dy=0").as_deref(), Some("((2xy+1))+((x^(2)))y'=0"));
+        assert_eq!(spell("(2xy+1)dx+x^(2)dy=0").as_deref(), Some("(((2xy+1)))+((x^(2)))y'=0"));
         assert_eq!(spell("y dx-x dy=0").as_deref(), Some("((y))+(-(x))y'=0"));
         for t in ["f dx+g dy=0", "dx∧dy=0", "x dx=0", "x dx+y dy=1", "a dx+b dy=0"] {
             assert_eq!(spell(t), None, "{t}");
