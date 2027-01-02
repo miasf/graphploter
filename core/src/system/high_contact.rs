@@ -22,7 +22,7 @@ pub(super) fn has_poles(f: &Program) -> bool {
 }
 
 /// 値が跳びうる式か
-pub(super) fn may_jump(f: &Program) -> bool {
+pub(crate) fn may_jump(f: &Program) -> bool {
     f.has_stairs() || f.branch_sites() > 0 || f.view().0.iter().any(|op| matches!(op, OpView::Call(Func::Piece | Func::Heaviside | Func::Sign | Func::Floor | Func::Ceil | Func::Round | Func::Mod, _)))
 }
 

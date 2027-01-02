@@ -54,12 +54,15 @@ pub(crate) fn part(f1: &Program, f2: &Program, line: &[f32], dom: Domain) -> Opt
         .filter(|s| s.len() >= 6 && s[..6].iter().all(|v| v.is_finite()))
         .map(|s| [[crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0], [crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]])
         .collect();
-    // 点ごとに、2 本目の値が、表示範囲の幅の 1/20 離れた所の値の 10⁻¹³ 倍以下か
+    // 点ごとに、2 本目の値が、表示範囲の幅の 1/20 離れた所の値の 10⁻¹³ 倍以下で、2 本目の曲線までの 1 次の見積もりの距離も
+    // 表示範囲の幅の 10⁻⁷ 倍以下か（e^x は 50 進むと 10²¹ 倍になるので、値だけでは、離れた所でも 0 に見える）
     let both = |pts: &[P]| -> Vec<bool> {
         let v = values_of(f2)(pts);
         let around: Vec<P> = pts.iter().flat_map(|p| [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].map(|s| [p[0] + 0.05 * size[0] * s[0], p[1] + 0.05 * size[1] * s[1], 0.0])).collect();
         let w = values_of(f2)(&around);
-        v.iter().zip(w.chunks_exact(4)).map(|(v, w)| v.is_finite() && v.abs() <= 1e-13 * w.iter().filter(|w| w.is_finite()).fold(0.0f64, |m, w| m.max(w.abs()))).collect()
+        let g = gradients(f2, pts, d);
+        let close = |v: f64, g: &P| !(v.abs() > d * g[0].hypot(g[1]));
+        v.iter().zip(w.chunks_exact(4)).zip(&g).map(|((v, w), g)| v.is_finite() && close(*v, g) && v.abs() <= 1e-13 * w.iter().filter(|w| w.is_finite()).fold(0.0f64, |m, w| m.max(w.abs()))).collect()
     };
     // まず、値がはっきり 0 でない頂点ばかりの式（ほとんどの連立）を、値だけで見分ける
     let ends: Vec<P> = segs.iter().flatten().copied().collect();

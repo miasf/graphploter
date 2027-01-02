@@ -448,6 +448,10 @@ fn rc3_judge_counts_broken_points() {
     // f32 の ±∞・0 は、符号が合っていても崩れる（GPU はその画素を「0 を含むかもしれない」として塗る）。
     // x⁴⁰ は |x| > 9.1 で ∞（画面で帯を塗った）。e¹⁰⁰ˣ・e¹⁰⁰ʸ は x, y < −0.87 で両方 0 に流れる（f64 の差は 10⁻³⁸ より小さいが 0 でない）
     assert!(graph_core::f32_unreliable(&prog("x^40 + y^40 - 1"), dom(10.0), flat));
+    // 軸の上の x³ が f32 の 0 に流れる（x < 0 にも線が出る）。10⁻⁶ までは流れない
+    assert!(graph_core::f32_unreliable(&prog("y^2 - x^3"), dom(1e-13), flat));
+    assert!(!graph_core::f32_unreliable(&prog("y^2 - x^3"), dom(1e-6), flat));
+    assert!(!graph_core::f32_unreliable(&prog("y - x^2"), dom(1e-13), flat));
     assert!(!graph_core::f32_unreliable(&prog("x^20 + y^20 - 1"), dom(10.0), flat));
     let low_left = Domain { lo: [-3.0, -3.0, -3.0], hi: [0.5, 0.5, 0.5] };
     assert!(graph_core::f32_unreliable(&prog("exp(100x) - exp(100y)"), low_left, flat));

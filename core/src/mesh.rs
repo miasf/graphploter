@@ -8,10 +8,13 @@ use num_complex::Complex64 as C;
 mod again;
 pub(crate) mod crease;
 mod fine_cells;
+mod islands;
 mod pieces;
 mod scan;
 mod singular;
 mod twice;
+mod steps;
+pub(crate) use steps::leaves_by_a_step;
 pub use pieces::in_inscribed_ball;
 
 /// 表示範囲（直方体）。添字 0, 1, 2 が x, y, z。
@@ -9679,7 +9682,8 @@ pub fn fill_unresolved(prog: &Program, axis: usize, dom: Domain, positions: &mut
     let mut band: Vec<Option<[f64; 2]>> = vec![None; COLUMNS];
     for (&k, v) in busy.iter().zip(crate::holes::curve_samples(prog, &xs).chunks_exact(samples)) {
         let mut v: Vec<f64> = v.iter().filter(|v| v.is_finite()).map(|v| v.clamp(bottom, top)).collect();
-        if v.len() * 10 < samples * 9 {
+        // 列の中で振れながら、値の無い所も何度も通る式（縮小した y = √(sin x)）は、4 分の 1 に値があればよい
+        if v.len() * 40 < samples * if wild(k) { 10 } else { 36 } {
             continue;
         }
         v.sort_by(f64::total_cmp);
@@ -11038,6 +11042,9 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let m = n + 1;
     let (xs, ys) = scan::nodes(m, |i| dom.at(0, i as f64, n), |j| dom.at(1, j as f64, n));
     let f = eval_2d(prog, &xs, &ys);
+    if let Some(local) = islands::hidden(prog, &f, dom) {
+        return implicit_curve_2d_single(prog, local, 64);
+    }
     // 小さい輪の中に、格子点が 1 つだけ入った所（その点だけ符号が逆で、値がまわりよりずっと小さい）。
     // 辺の上の点を直線で求めると、輪の大きさが何桁も違って出る（(x − 1)² + y² = 10⁻⁷）ので、下で輪の大きさの格子で作り直す
     let ringed = |k: usize| {

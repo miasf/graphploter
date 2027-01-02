@@ -11394,6 +11394,10 @@ fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval
         if holes::curve_samples(prog, &[x - near, x + near]).iter().any(|v| (v - y).abs() > 0.5 * (y - line).abs()) {
             continue;
         }
+        // 段のある式（⌊cos x⌋ の x = 0）: 1 点だけの値が、丸めで 10⁻⁸ ほどの幅に広がって見える。そこから段を下りるなら、山ではない
+        if system::may_jump(prog) && mesh::leaves_by_a_step(|x| holes::curve_samples(prog, &[x])[0], x, y, near, (hi - lo) / n as f64, 0.5 * (y - line).abs()) {
+            continue;
+        }
         let mut p = [0.0f32; 3];
         p[free] = origin::pos32(x, free);
         p[axis] = origin::pos32(y, axis);
@@ -11749,7 +11753,27 @@ pub fn f32_unreliable(prog: &eval::Program, dom: mesh::Domain, flat_z: Option<f6
         let broken = v != 0.0 && (!w.is_finite() || w == 0.0 || (w > 0.0) != (v > 0.0));
         bad += usize::from(broken);
     }
-    defined > 0 && bad * 50 > defined
+    defined > 0 && bad * 50 > defined || flat_z.is_some() && lost_on_an_axis(prog, dom)
+}
+
+/// 座標軸の上で、0 でない値が f32 では半分より多くの点で 0 に流れるか。10⁻¹³ まで寄った $y^2=x^3$ は、格子の点では $y^2$ だけで決まるので崩れないが、
+/// $x$ 軸の上の $x^3\approx10^{-41}$ が 0 になり、画素ごとの描き方では $x<0$ にも線が出る
+fn lost_on_an_axis(prog: &eval::Program, dom: mesh::Domain) -> bool {
+    const N: usize = 40;
+    let nv = prog.vars().len();
+    (0..2).any(|a| {
+        if nv < 2 || !(dom.lo[1 - a] < 0.0 && dom.hi[1 - a] > 0.0) {
+            return false;
+        }
+        let along: Vec<f64> = (0..N).map(|k| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * (k as f64 + 0.37) / N as f64).collect();
+        let zero = vec![0.0; N];
+        let cols = if a == 0 { [&along[..], &zero, &zero] } else { [&zero[..], &along, &zero] };
+        let Some(low) = prog.eval_batch_f32(&cols[..nv], N) else { return false };
+        let mut exact = vec![0.0; N];
+        prog.eval_batch_real(&cols[..nv], &mut exact);
+        // 大きさが f32 の下の限りより小さいものだけ（桁の打ち消しは、上の格子の点で見る）
+        exact.iter().zip(&low).filter(|(v, w)| **v != 0.0 && v.abs() < 1e-37 && **w == 0.0).count() * 2 > N
+    })
 }
 
 /// 式が GPU の描き方に移せない理由（移せるなら空）

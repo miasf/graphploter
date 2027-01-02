@@ -1696,7 +1696,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |
 | `core/` | `cargo run --profile fasttest --example step_times -- 出力.tsv` | 答えの表の全部の行を、行を答えに替える段ごとの時間つきで流し、100 ms を超える行と、答えない段に使った時間を大きい順に出す（遅かった所と直し方は `docs/perf/judge.md`） |
 | ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
-| `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
+| `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない。`--views` で拡大・縮小・横長・縦長の 9 通り、`--pixels` で画素ごとの描き方も見る（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
 | ルート | `node core/scripts/rows/ways.mjs --part 1/40` | 答えの表の行を、意味を変えない書き換え（両辺の入れ替え・移項・かっこ・名前・前提の順番・関係の無い行など）と反対になる書き換えにかけて、真偽の変わる対を並べる（40 分の 1 で 30 秒ほど）。直した対は `core/tests/ways_pairs.rs` |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `core/` | `python3 scripts/build_cost/copies.py names.txt` | 組み立てた計算エンジンの関数を、複製の多い順に並べる（作り方はファイルの頭。組み立ての時間とメモリの内訳は `docs/perf/build.md`） |

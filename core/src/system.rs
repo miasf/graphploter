@@ -8,8 +8,10 @@
 //! （[`crate::eval::Program::common_zero_sets`]）。複素数の陰関数 $\operatorname{Re} F = \operatorname{Im} F = 0$・連立方程式の土台にもなる。
 
 mod straight;
+mod boxes;
 mod high_contact;
 pub(crate) mod overlap;
+pub(crate) use high_contact::may_jump;
 
 use crate::eval::{as_real, Program};
 use crate::mesh::{self, Domain, Mesh, Refine};
@@ -725,15 +727,18 @@ fn on_curve(curve: &mesh::Mesh, f1: &Program, f2: &Program, dom: Domain, n: usiz
         .collect();
     let crossing = crossing.into_iter();
     // 接するだけの交点（y = cos x と y = 1 の (0, 1)。#119）: 符号が変わらないので、上の道では見つからない
-    let touching = tangent_points(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64));
+    // 1 本の線分に 2 つ入った交点・格子より細かい波の接点は、区間演算で箱を縮めて探す（跳ぶ式では、跳びの所の箱が残るので使わない）
+    let jumps = high_contact::may_jump(f1) || high_contact::may_jump(f2);
+    let (close, touches) = if jumps { Default::default() } else { boxes::roots(f1, f2, dom, h) };
+    let touching = tangent_points_with(f1, f2, &points, &g, [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64), &touches);
     let found = crossing.chain(touching);
     // 値が跳ぶ式（⌊x⌋・場合分け）では、跳びの端の、値を含まない側の点も入る。逆に、跳びの所ちょうどの値だけで成り立つ点（sign 0 = 0）は入らない
-    if high_contact::may_jump(f1) || high_contact::may_jump(f2) {
+    if jumps {
         let at_jumps = ends.iter().filter_map(|[a, b]| high_contact::jump_between(f1, f2, [points[*a], points[*b]], h));
         let at_border = high_contact::on_border(f1, &points, dom, h);
         return distinct_inside(found.chain(at_jumps).chain(at_border).filter(|p| high_contact::holds(f1, *p, h) && high_contact::holds(f2, *p, h)), dom, 2, DISTINCT * h);
     }
-    distinct_inside(found, dom, 2, DISTINCT * h)
+    boxes::add_missing(distinct_inside(found, dom, 2, DISTINCT * h), close, DISTINCT * h)
 }
 
 /// 曲線 F₁ = 0 の切れ目をまたいで F₂ の符号が変わる所の種。F₁ がちょうど 0 になる格子点（`(x + i y)³ − 1` の Re の (1, 0)。
@@ -819,6 +824,11 @@ fn tangent_candidates(points: &[[f64; 3]], g: &[f64], cell: [f64; 2]) -> Vec<(us
 /// F₂ が 0 になりうるときだけ点とする（y = 1 + 10⁻⁶ のように、わずかに離れた曲線は点にしない）。
 /// 区間演算が使えない式は、極小の |F₂| がまわりの値の 10⁻⁹ 倍以下なら点とする
 pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64], cell: [f64; 2]) -> Vec<[f64; 3]> {
+    tangent_points_with(f1, f2, points, g, cell, &[])
+}
+
+/// [`tangent_points`] に、触れていそうな所（中心と大きさ。[`boxes::roots`]）も足して調べる
+fn tangent_points_with(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64], cell: [f64; 2], more: &[([f64; 2], [f64; 2])]) -> Vec<[f64; 3]> {
     use crate::interval::{Interval, Range};
     let h = cell[0].min(cell[1]);
     let cands = tangent_candidates(points, g, cell);
@@ -846,8 +856,9 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
         Some(p)
     };
     let mut out = Vec::new();
-    for (k, sign, around) in cands {
-        let start = [points[k][0], points[k][1]];
+    // 箱から見つけた、触れていそうな所は、両脇の値で符号を決める
+    let from_grid = cands.into_iter().map(|(k, sign, around)| ([points[k][0], points[k][1]], Some((sign, around)), cell));
+    for (start, known, cell) in from_grid.chain(more.iter().map(|(p, size)| (*p, None, *size))) {
         let Some(start) = onto(start) else { continue };
         let gr = grad(f1, start);
         let len = gr[0].hypot(gr[1]);
@@ -856,9 +867,13 @@ pub fn tangent_points(f1: &Program, f2: &Program, points: &[[f64; 3]], g: &[f64]
         }
         let t = [-gr[1] / len, gr[0] / len];
         let along = |s: f64| onto([start[0] + s * t[0], start[1] + s * t[1]]);
-        let value = |s: f64| along(s).map_or(f64::INFINITY, |q| sign * eval(f2, q)).max(f64::MIN);
         // 向き t に 1.5 マス
         let reach = 1.5 / (t[0] / cell[0]).hypot(t[1] / cell[1]);
+        let (sign, around) = known.unwrap_or_else(|| {
+            let sides = [-reach, reach].map(|s| along(s).map_or(0.0, |q| eval(f2, q))).map(|v| if v.is_finite() { v } else { 0.0 });
+            (if sides[0] + sides[1] < 0.0 { -1.0 } else { 1.0 }, sides[0].abs().max(sides[1].abs()))
+        });
+        let value = |s: f64| along(s).map_or(f64::INFINITY, |q| sign * eval(f2, q)).max(f64::MIN);
         let (mut lo, mut hi) = (-reach, reach);
         for _ in 0..40 {
             let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
@@ -1991,11 +2006,19 @@ pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> b
         }
     }
     let near = values_of(f2)(&around);
-    on.iter().zip(near.chunks_exact(6)).all(|(v, w)| {
+    let same = on.iter().zip(near.chunks_exact(6)).all(|(v, w)| {
         let size = w.iter().filter(|w| w.is_finite()).fold(0.0f64, |m, w| m.max(w.abs()));
         // まわりも 0（面積のある解・恒等式）なら、全体の大きさで
         size == 0.0 || v.abs() <= 1e-6 * size
-    })
+    });
+    if !same {
+        return false;
+    }
+    // e^x は、縮小した範囲の 1/20 進むだけで 10²¹ 倍になるので、値ではどこでも小さく見える（±500 の $y=e^x$ と $y=100x$）。
+    // F₂ = 0 までの 1 次の見積もりの距離 |F₂| / |∇F₂| も、表示範囲の幅の 10⁻³ 倍を超える点がほとんど無いことを確かめる
+    let (width, slopes) = (1e7 * h, gradients(f2, &pos, h));
+    let far = on.iter().zip(slopes).filter(|(v, g)| v.abs() > 1e-3 * width * g.iter().map(|c| c * c).sum::<f64>().sqrt()).count();
+    far * 20 <= on.len()
 }
 
 /// 不等式の領域の境目の面どうしの間の、ふつうの厚さ（面ごとの重心から、ほかの面 G_j = 0 までの距離の見積もり |G_j| / |∇G_j| の
