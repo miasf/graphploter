@@ -520,6 +520,10 @@ pub(crate) fn read_as_written(line: &str, sheet: &Sheet, notes: &mut Vec<String>
     if line.contains(['∈', '∉', '∃', '∀', '⇔', '∨', '¬', '∣', '⟦', '≠', '<', '>', '≤', '≥', '[', '…']) || ["@forall", "@exists", "@lim", "@sum", "@prod", "@intset", "@cases", "@at(", "@laplace", "{delta}", "δ", "@jacobian", "{bar_", "conj("].iter().any(|w| line.contains(w)) {
         return Ok(None);
     }
+    // 「f は x=a で極値をとる ⇒ f'(a)=0」の言葉は、この段では読めない（条件を読まずに f'(a) を計算していた）
+    if line.contains(['は', 'が']) {
+        return Ok(None);
+    }
     if let Some(t) = swapped(line, sheet) {
         return Ok(Some(t));
     }

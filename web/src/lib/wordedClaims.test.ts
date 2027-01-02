@@ -1,4 +1,6 @@
 // 教科書の文のままの主張（wordedClaims.ts）が、正しい向き・否定・範囲の記号の文になるか。分からない言葉が残る行は直さないか
+// @ts-expect-error node の組み込み（このリポジトリは node の型の定義を入れていない）
+import { readFileSync } from 'node:fs'
 import { latexToSetText } from './latex.ts'
 import { premiseRowsFor } from './views/premiseRows.ts'
 import { WORDED, withoutWords, wordedText } from './wordedClaims.ts'
@@ -82,6 +84,26 @@ if (withoutWords('x=1') !== 'x=1' || withoutWords(row) !== '7 は素数だが is
 }
 // 「there exists … for every …」は、かかり方が 2 通り
 same(t`\text{There exists an integer }n\text{ such that }n>x\text{ for every real number }x`, 'なし')
+
+// 答えの表の行は、\\text{…} に入れても、言葉をそのまま打っても、同じ文になる
+const table = (readFileSync(new URL('../../../core/tests/data/worded_claims.tsv', import.meta.url), 'utf8') as string).split('\n').filter((l) => l !== '' && !l.startsWith('#'))
+const tail = (s: string | null) => s?.replace(/^@worded⟪[^⟪⟫]*⟫/, '').replace(/P⟪(.*)⟫$/, '$1') ?? null
+let compared = 0
+for (const l of table) {
+  const latex = l.split('\t')[2].split(';;').at(-1)!
+  const bare = latex.replace(/\\text\{([^{}]*)\}/g, '$1').trim()
+  const [a, b] = [wordedText(latex, latexToSetText), /[ぁ-ん]/.test(bare) ? wordedText(bare, latexToSetText) : null].map(tail)
+  if (a === null || b === null) continue
+  compared++
+  if (a !== b) {
+    bad++
+    console.error(`✗ そのまま打った行と違う: ${latex}\n  ${a}\n  ${b}`)
+  }
+}
+if (compared < 600) {
+  bad++
+  console.error(`✗ 比べた行が少ない: ${compared}`)
+}
 
 if (bad > 0) throw new Error(`${bad} 個が違う`)
 console.log('wordedClaims: ok')

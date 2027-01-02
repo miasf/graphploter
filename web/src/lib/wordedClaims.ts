@@ -19,7 +19,8 @@ import { quantifierWords } from './quantifierWords.ts'
 /** 文の木。'm' は記号の文（LaTeX）、'say' は計算エンジンが言葉のまま読む文（`A\text{ は対称行列}`） */
 type F =
   | { k: 'm'; tex: string; over?: string[] }
-  | { k: 'say'; tex: string; alt?: string }
+  /** `note` は、見せる文に足す断り（f: ℝ → ℝ と読んだこと） */
+  | { k: 'say'; tex: string; alt?: string; note?: string }
   | { k: 'and' | 'or'; of: F[] }
   | { k: 'not'; of: F }
   | { k: 'imp' | 'iff'; a: F; b: F }
@@ -1188,7 +1189,7 @@ const SPECIAL: Rule[] = [
     const f = t && DEFINED.test(t) && functionOf(q, t)
     if (!r || !f) return null
     q.env.defs.push(`${f.name}:${r[2] ? q.at(r[2]) : '\\mathbb R'}\\to ${r[3] ? q.at(r[3]) : '\\mathbb R'}`)
-    const c = say(`${f.name}\\text{ は${r[4]}}`)
+    const c: F = { k: 'say', tex: `${f.name}\\text{ は${r[4]}}`, note: `${f.name}: ${plain(r[2] ? q.at(r[2]) : '\\mathbb R')} → ${plain(r[3] ? q.at(r[3]) : '\\mathbb R')}` }
     return r[5]?.endsWith('ない') ? not(c) : c
   },
   (q, s) => {
@@ -1638,8 +1639,8 @@ function plain(t: string): string {
   s = s.replace(/\\mathbb\s*\{?([A-Z])\}?/g, (_, c: string) => sets[c] ?? c).replace(/\\vec\s*(?:\{([a-zA-Z])\}|([a-zA-Z]))/g, '$1$2').replace(/\\mathcal\s*\{?([A-Z])\}?/g, '$1')
   s = s.replace(/\\text\s*\{([^{}]*)\}/g, '$1').replace(/\\operatorname\{isprime\}\(([^()]*)\)=1/g, '$1 は素数').replace(/\\operatorname\{isprime\}\(([^()]*)\)=0/g, '$1 は素数でない')
   s = s.replace(/\\operatorname\{mod\}\(((?:[^()]|\([^()]*\))*),2\)=1/g, '$1 は奇数').replace(/\\operatorname\{mod\}\(((?:[^()]|\([^()]*\))*),2\)=0/g, '$1 は偶数').replace(/\\(?:operatorname|mathrm)\{(\w+)\}/g, '$1')
-  s = s.replace(/\^\s*(?:\{([0-9n])\}|([0-9n]))(?![0-9])/g, (_, c: string, d: string) => up[c ?? d])
   s = s.replace(/\\(sum|int|lim|prod)\s*_\s*(?:\{([^{}]*)\}|(\w))(?:\s*\^\s*(?:\{([^{}]*)\}|(\\infty|\w)))?/g, (_, w: string, a: string, b: string, c: string, d: string) => `\\${w}[${a ?? b}${c ?? d ? `, ${c ?? d}` : ''}] `)
+  s = s.replace(/\^\s*(?:\{([0-9n])\}|([0-9n]))(?![0-9])/g, (_, c: string, d: string) => up[c ?? d])
   for (let k = 0; k < 4; k++) s = s.replace(/\\[dt]?frac\s*(?:\{([^{}]*)\}|(\w))\s*(?:\{([^{}]*)\}|(\w|\\pi))/g, (_, a: string, b: string, c: string, d: string) => `${side(a ?? b)}/${side(c ?? d)}`).replace(/\\sqrt\s*(?:\{([^{}]*)\}|(\w))/g, (_, a: string, b: string) => `√${side(a ?? b)}`)
   s = s.replace(/\\([A-Za-z]+)/g, (_, w: string) => signs[w] ?? ` ${w} `).replace(/\\([,;:! ])/g, ' ').replace(/\\/g, '')
   return s.replace(/[{}]/g, '').replace(/｛/g, '{').replace(/｝/g, '}').replace(/\s+/g, ' ').replace(/([（(|]) /g, '$1').replace(/ ([)）])/g, '$1').replace(/∣ /g, '∣').trim()
@@ -1842,7 +1843,7 @@ function leaf(q: Reader, f: F, varies: boolean, convert: (latex: string) => stri
   const of = (x: string) => convert(x).replace(/\s+/g, ' ').trim()
   const text = of(t)
   if (/[⟪⟫␟]/.test(text)) return null
-  return `L⟪${varies ? '!' : ''}${over.map(of).join(';')}␟${text}␟${plain(t)}⟫`
+  return `L⟪${varies ? '!' : ''}${over.map(of).join(';')}␟${text}␟${plain(t)}${f.k === 'say' && f.note ? `（${f.note}）` : ''}⟫`
 }
 
 /** 主張の文だけでできた、1 つの葉か */
