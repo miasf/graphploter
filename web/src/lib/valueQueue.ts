@@ -4,6 +4,8 @@
 //   （▶ でパラメータが変わり続けても、Worker に古い値の計算がたまらない）。置き換えた依頼の呼び戻しは、新しい依頼が終わったときに呼ぶ。
 //   呼び戻しは頼んだときの式を閉じ込めているので、頼む側は世代の番号（Generations）で古い呼び戻しを捨てること
 //   （捨てないと、古い式で頼み直し、後から古い値で上書きして残る）
+// - 計算中の依頼と同じ枠に、式か定義の違う依頼が来たら replaced を呼ぶ（窓口が、長い計算を捨てて、新しい依頼をすぐ始められるように。staleWork.ts）。
+//   値だけが違う依頼（▶）では呼ばない（捨て続けると、いつまでも値が出ない）
 // - 計算の失敗（時間切れ・Worker の誤り・計算エンジンの読み込みの失敗）は覚えない。呼び戻しが受け取れるよう、少しの間だけ返す
 // - 結果が届いたら、その key を頼んだ所の呼び戻し（onReady）を呼ぶ。呼び戻しは同じ計算をもう一度頼み、覚えた結果を受け取る
 
@@ -48,6 +50,10 @@ export class ValueQueue {
   private slots = new Map<string, string>()
   /** 計算している key（無ければ null） */
   running: string | null = null
+  /** 計算している依頼の枠 */
+  private runningSlot: string | undefined
+  /** 計算している依頼と同じ枠に、式か定義の違う依頼が来た（計算している key を渡す） */
+  replaced: (key: string) => void = () => {}
 
   /** Worker に 1 つ頼む（終わったら finish を呼ぶこと） */
   private post: (key: string, job: ValueQueueJob) => void
@@ -96,6 +102,10 @@ export class ValueQueue {
     }
     this.waiting.set(key, { job, callbacks })
     this.order.push(key)
+    if (this.running !== null && slot !== undefined && this.runningSlot === slot) {
+      const old = this.waiting.get(this.running)?.job
+      if (old && (old.text !== job.text || old.defs !== job.defs)) this.replaced(this.running)
+    }
     this.pump()
   }
 
@@ -128,7 +138,12 @@ export class ValueQueue {
   private pump() {
     if (this.running !== null || this.order.length === 0) return
     const key = this.order.shift()!
-    for (const [s, k] of this.slots) if (k === key) this.slots.delete(s)
+    this.runningSlot = undefined
+    for (const [s, k] of this.slots) {
+      if (k !== key) continue
+      this.slots.delete(s)
+      this.runningSlot = s
+    }
     this.running = key
     this.post(key, this.waiting.get(key)!.job)
   }

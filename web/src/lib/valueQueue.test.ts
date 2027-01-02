@@ -157,5 +157,22 @@ const job = (text: string): ValueQueueJob => ({ text, names: '', values: new Flo
   check('読み込みの失敗も覚えない', q.cached('b'), undefined)
 }
 
+// 計算中の依頼と同じ枠に、式の違う依頼が来たら知らせる（値だけの違い・別の枠では知らせない）
+{
+  const told: string[] = []
+  const q = new ValueQueue(() => {})
+  q.replaced = (key) => told.push(key)
+  q.request('x a=1', { ...job('x'), values: new Float64Array([1, 0]) }, () => {}, 'row 1')
+  q.request('x a=2', { ...job('x'), values: new Float64Array([2, 0]) }, () => {}, 'row 1')
+  q.request('z', job('z'), () => {}, 'row 2')
+  check('値だけ・別の枠なら続ける', told, [])
+  q.request('y', job('y'), () => {}, 'row 1')
+  check('式が変わった', told, ['x a=1'])
+  q.fail('中止')
+  check('次の依頼へ進む', q.running, 'z')
+  q.request('w', job('w'), () => {}, 'row 1')
+  check('計算しているのは別の枠', told, ['x a=1'])
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('valueQueue: 全部通った')

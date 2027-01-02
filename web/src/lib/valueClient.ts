@@ -7,6 +7,7 @@ import type { ParamValue } from './types'
 import ValueWorker from './value.worker.ts?worker'
 import type { ValueJob, ValueReply } from './value.worker'
 import { ValueQueue, type ValueResult } from './valueQueue'
+import { DROP_AFTER_MS } from './staleWork'
 import { workerName } from './wasmLoad'
 
 /** 1 つの計算がこれより長ければ、Worker を作り直して「時間切れ」にする（計算エンジンの中で止まらないときの最後の手段） */
@@ -15,7 +16,7 @@ const HARD_TIMEOUT_MS = 30000
 let worker: Worker | null = null
 let nextId = 1
 /** 頼んだ番号 → key（今の 1 つだけ） */
-let current: { id: number; key: string; timer: ReturnType<typeof setTimeout> } | null = null
+let current: { id: number; key: string; since: number; timer: ReturnType<typeof setTimeout> } | null = null
 
 const queue = new ValueQueue((key, job) => {
   const id = nextId++
@@ -26,9 +27,26 @@ const queue = new ValueQueue((key, job) => {
     worker = null
     queue.fail('計算に時間がかかりすぎたので止めました')
   }, HARD_TIMEOUT_MS)
-  current = { id, key, timer }
+  current = { id, key, since: performance.now(), timer }
   ensureWorker().postMessage({ id, ...job } satisfies ValueJob)
 })
+
+// 同じ枠の新しい依頼が来た: 古い計算が長ければ、捨てて次へ進む（古い式の呼び戻しは、頼む側が世代の番号で捨てる）
+queue.replaced = (key) => {
+  const cur = current
+  if (!cur || cur.key !== key) return
+  setTimeout(
+    () => {
+      if (current !== cur) return
+      clearTimeout(cur.timer)
+      current = null
+      worker?.terminate()
+      worker = null
+      queue.fail('新しい依頼があるので中止しました')
+    },
+    Math.max(0, cur.since + DROP_AFTER_MS - performance.now()),
+  )
+}
 
 function ensureWorker(): Worker {
   if (worker) return worker
