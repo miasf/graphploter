@@ -1803,6 +1803,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **上の行で決めた $e$・$i$**（`core/src/own_constants.rs`）: 離心率 $e=\sqrt{1-\frac{b^2}{a^2}}$・電流 $i=\frac VR$ の行があれば、ほかの行の $e$・$i$ は決めた文字。$e^x$ や複素数の記号のある一覧では、ネイピア数・虚数単位のまま
   - **角を決める 2 行**（`core/src/textbook/vector_rules/defining.rs`）: $\cos\beta=\frac br$ の下の $\sin\beta=\frac ar$（$r=\sqrt{a^2+b^2}$）は、主張でなく $\beta$ を決める条件。$x=r\cos\theta,\ y=r\sin\theta$ の下の $r=\sqrt{x^2+y^2}$ は「r ≧ 0 のとき成り立つ（真）」
   - **答えの後の確かめ**（`core/src/case_check.rs`）: 反例が上の行の条件を満たさない・決めていない関数 $f(x)$ を数の積と読んだ答えは、「決められません」に替える
+  - **変数の名前と行の順**（`core/src/own_parameter.rs`・`core/src/definition_order.rs`）: $x(w)=\cosh w$ の $x'$ は $w$ での微分。使う名前より先に書いた定義 $P=A+B$ は、$A$・$B$ の行の後で読む
   - **中身を決めていない文字の文**（`core/src/views/any_letters.rs`）: 行で決めていない文字を「どの集合（写像・述語・関係）でも」と読み、真なら証明、偽なら反例を付ける。決めた名前が 1 つでもあれば、今までどおりその集合・写像の話
   - **上の行を条件にした文**（`any_letters/premises.rs`）: $A\subset B$ の下の $A\cap B=A$・$|A|\le|B|$。「$f$ は連続」の下の $f(\overline A)\subset\overline{f(A)}$ は `any_letters/continuous.rs`。「$A$ は閉集合」のような言葉の行も条件にする。条件があるのに決められないときは、偽と言わない
   - **連結・コンパクト・ハウスドルフ・可算の文**（`core/src/textbook/spaces.rs`）: 「$f$ は連続」「$A$ は連結」の行の下の「$f(A)$ は連結」・「$K$ はコンパクト $\land F\subset K\Rightarrow F$ はコンパクト」。真なら使った定理、偽なら区間・平面の図形・有限の位相空間の反例を書く。空間を書いていなければ、どの位相空間でもと読み、ハウスドルフ空間でだけ成り立つ文は「決められません」として、足す行を書く
