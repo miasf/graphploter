@@ -1,10 +1,12 @@
 // 厳密値の Worker の窓口（計画 docs/plan-exact-core.md の EX5）。
 // - Worker は 1 つ。依頼は 1 つずつ。同じ行の新しい依頼が来たら、まだ始まっていない古い依頼は捨てる（null で返す）
+// - 計算中の行の新しい依頼が来たら、古い計算の答えは使わないので、始めてから DROP_AFTER_MS で Worker を作り直して、すぐ次へ進む（staleWork.ts）
 // - 8 秒で終わらなければ Worker を作り直し、その依頼は「時間切れ」にする（エンジンの中の予算で止まらないときの最後の手段）
 // - 結果を覚える（同じ式・同じ定義・同じスライダーの値なら計算し直さない。200 個まで）
 
 import ExactWorker from './exact.worker.ts?worker'
 import type { ExactJob, ExactReply, ExactState, FsmReport, LogicReport, MultiReport, TruthTable } from './types'
+import { DROP_AFTER_MS } from './staleWork'
 import { workerName } from './wasmLoad'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
@@ -21,7 +23,7 @@ interface Pending {
 
 let worker: Worker | null = null
 let nextId = 1
-let running: (Pending & { id: number; timer: ReturnType<typeof setTimeout> }) | null = null
+let running: (Pending & { id: number; since: number; timer: ReturnType<typeof setTimeout>; drop?: ReturnType<typeof setTimeout> }) | null = null
 const queue: Pending[] = []
 const cache = new Map<string, ExactState>()
 
@@ -112,6 +114,7 @@ function finish(r: ExactReply) {
   if (!running || running.id !== r.id) return
   const cur = running
   clearTimeout(cur.timer)
+  clearTimeout(cur.drop)
   running = null
   const state = toState(r)
   remember(cur.key, state)
@@ -136,8 +139,27 @@ function pump() {
     worker = null
     finish({ id, status: 0, latex: '', inputLatex: '', engine: '', approx: [], digits: '', reason: '時間切れ', work: 0 })
   }, HARD_TIMEOUT_MS)
-  running = { ...p, id, timer }
+  running = { ...p, id, since: performance.now(), timer }
   ensureWorker().postMessage({ id, job: p.job, budget: BUDGET })
+}
+
+/** 今の計算と同じ行の、新しい依頼が来た: 今の計算を捨てる（答えも覚えない） */
+function dropRunning() {
+  const cur = running
+  if (!cur) return
+  clearTimeout(cur.drop)
+  cur.drop = setTimeout(
+    () => {
+      if (running !== cur) return
+      clearTimeout(cur.timer)
+      worker?.terminate()
+      worker = null
+      running = null
+      cur.resolve(null)
+      pump()
+    },
+    Math.max(0, cur.since + DROP_AFTER_MS - performance.now()),
+  )
 }
 
 /** 計算中・待っている依頼があるか（画面の台本用） */
@@ -157,6 +179,7 @@ export function requestExact(itemId: number, job: ExactJob): Promise<ExactState 
   }
   return new Promise((resolve) => {
     queue.push({ itemId, key, job, resolve })
+    if (running?.itemId === itemId) dropRunning()
     pump()
   })
 }

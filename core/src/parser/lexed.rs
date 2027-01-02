@@ -5,7 +5,7 @@
 //! 文だけで決まらないもの（定義の表を見る個数の命令・自分で決めた `{Log}`・束縛している名前）は、覚えずにその場で決める
 
 use super::{read_tokens, ParseError, Token};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -22,15 +22,24 @@ thread_local! {
     static KNOWN: RefCell<HashMap<String, (Answer, bool)>> = RefCell::new(HashMap::new());
     /// 文 → [`super::spread`] の答え（何にもよらない文だけ）
     static SPREADS: RefCell<HashMap<String, Spread>> = RefCell::new(HashMap::new());
+    /// 字句を求められた回数（覚えていた文も数える）
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+}
+
+/// 字句を求められた回数。段が文を何回読み直したかを、時計を見ずに数える（`core/tests/sheet_work.rs`）
+pub fn asked() -> usize {
+    ASKED.get()
 }
 
 /// 覚えている `src` の字句。後ろが偽なら、使う前に、今の定義の表で個数の命令に替わらないかを確かめる
 pub(super) fn known(src: &str) -> Option<(Answer, bool)> {
+    ASKED.set(ASKED.get() + 1);
     KNOWN.with(|k| k.borrow().get(src).cloned())
 }
 
 /// 覚えている [`super::spread`] の答え
 pub(super) fn spread(text: &str) -> Option<Spread> {
+    ASKED.set(ASKED.get() + 1);
     SPREADS.with(|k| k.borrow().get(text).cloned())
 }
 

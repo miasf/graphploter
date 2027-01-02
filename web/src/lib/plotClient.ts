@@ -30,6 +30,7 @@ import { gridIndices } from './rotationGrid'
 import { isEngineStopped, toAskAgain, type EngineStopped } from './engineAlive.ts'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
+import { DROP_AFTER_MS, heads } from './staleWork.ts'
 import { workerName } from './wasmLoad'
 import { volumeSlabs } from './sliceVolume.ts'
 
@@ -42,6 +43,8 @@ const workers: Worker[] = []
 let nextId = 1
 /** 返事を待っている依頼（番号 → 受け取る関数と、頼んだ Worker の番号と、頼み直すための依頼。中身を移動で渡した依頼は頼み直せないので無し） */
 const pending = new Map<number, { resolve: (r: any) => void; worker: number; request?: unknown }>()
+/** 担当ごとの、今の計算（待っている依頼の先頭）を始めた時刻 */
+const headSince = new Array<number>(4).fill(0)
 /** 返事が届くたびに呼ぶ関数（流れの絵の帯を、空いた Worker に配るため） */
 const freed = new Set<() => void>()
 
@@ -92,6 +95,11 @@ function deadWorker(): Worker {
  */
 function revive(k: number) {
   console.warn(`計算担当（${k + 1} 番）の計算エンジンが途中で止まったので、作り直します`)
+  restartWith(k)
+}
+
+/** 担当 k を作り直し、待っている頼みを同じ順で頼み直す */
+function restartWith(k: number) {
   workers[k].terminate()
   startWorker(k)
   const { again, lost } = toAskAgain(pending, k)
@@ -102,7 +110,49 @@ function revive(k: number) {
   }
 }
 
+/** 行ごとの、古くなった計算を捨てる予定 */
+const dropTimers = new Map<number, ReturnType<typeof setTimeout>>()
+
+/** 依頼の行の番号 */
+const ownerOf = (request: unknown): number | undefined => (request as { itemId?: number } | undefined)?.itemId
+
+/** 捨てる予定をやめる（行が消えた・書き換えて元の文に戻した） */
+export function keepWork(itemId: number) {
+  clearTimeout(dropTimers.get(itemId))
+  dropTimers.delete(itemId)
+}
+
+/**
+ * 行 itemId の文（か、渡したほかの行の文）が書き換わった: 今している計算の答えは、もう使わない。計算エンジンは途中で止められないので、
+ * 始めてから DROP_AFTER_MS 経っても終わらなければ、担当ごと作り直して、新しい式をすぐ始められるようにする。
+ * 同じ担当のほかの行の頼みは、同じ順で頼み直す。捨てる直前に dropped を呼ぶ（行の側が、中止の返事を誤りとして出さないように）
+ */
+export function dropStale(itemId: number, dropped: () => void) {
+  keepWork(itemId)
+  const old = new Set([...pending].filter(([, p]) => ownerOf(p.request) === itemId).map(([id]) => id))
+  const check = () => {
+    dropTimers.delete(itemId)
+    if (![...old].some((id) => pending.has(id))) return
+    const now = performance.now()
+    const busy = heads(pending).filter(([id]) => old.has(id))
+    // ほかの行の後ろに並んでいる間は、順番が来るまで待つ
+    const wait = busy.length === 0 ? DROP_AFTER_MS : Math.max(0, ...busy.map(([, p]) => headSince[p.worker] + DROP_AFTER_MS - now))
+    if (wait > 0) {
+      dropTimers.set(itemId, setTimeout(check, wait))
+      return
+    }
+    dropped()
+    latestOf.delete(itemId)
+    const gone = [...old].flatMap((id) => (pending.has(id) ? [[id, pending.get(id)!] as const] : []))
+    for (const [id] of gone) pending.delete(id)
+    for (const [, p] of busy) restartWith(p.worker)
+    for (const [id, p] of gone) p.resolve({ requestId: id, ok: false, error: '新しい依頼があるので中止しました', cap: null })
+  }
+  check()
+}
+
 function startWorker(k: number) {
+  headSince[k] = performance.now()
   if (startFailure) {
     workers[k] = deadWorker()
     return
@@ -119,6 +169,7 @@ function startWorker(k: number) {
     startFails[k] = 0
     const p = pending.get(ev.data.requestId)
     pending.delete(ev.data.requestId)
+    headSince[k] = performance.now()
     if (p && 'mesh' in ev.data && ev.data.mesh.gridSide) {
       const { mesh } = ev.data
       mesh.indices = gridIndices(ev.data.mesh.gridSide, mesh.positions.length / 3)
@@ -435,6 +486,7 @@ export function releasePlot(itemId: number) {
   lastInputs.delete(itemId)
   fieldCost.delete(itemId)
   lastPlan.delete(itemId)
+  keepWork(itemId)
   workers[itemId % WORKERS]?.postMessage({ releaseItem: itemId })
 }
 

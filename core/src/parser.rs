@@ -21,6 +21,7 @@ use crate::functions::Func;
 use std::fmt;
 
 mod lexed;
+pub use lexed::asked as lexed_asked;
 
 mod answers;
 /// 分割・リーマン和・測度の書き方（文書 28 の RL0）

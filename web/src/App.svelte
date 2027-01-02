@@ -104,9 +104,10 @@
   import SpacePanel from './lib/SpacePanel.svelte'
   import { MAX_HOLDS, staleError, writesName } from './lib/staleReply'
   import { SheetCheck } from './lib/sheetCheck'
+  import { AskedText } from './lib/staleWork'
   import { readersThrough } from './lib/readsThrough'
   import { computedDefinition } from './lib/exactRows'
-  import { buildPlotRequest, perspectiveDistance, plotsWaiting, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, plotsWaiting, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, dropStale, keepWork, requestSlicePane, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape, askView } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { tapPatch } from './lib/views/tapFlip'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -3253,6 +3254,7 @@
     pendingPlot.delete(id)
     probedNames.delete(id)
     sheetCheck.forget(id)
+    askedText.forget(id)
     sentParams.delete(id)
     textSeen.delete(id)
     askedAt.delete(id)
@@ -4009,6 +4011,8 @@
    * 変わったのに前の答えが残ることのないように、計算が落ち着くたびに今の並びと比べ、違う行を計算し直す
    */
   const sheetCheck = new SheetCheck()
+  /** 行ごとの、計算を頼んだときの文（lib/staleWork.ts）。書き換わった行の、前の文の長い計算を捨てるため */
+  const askedText = new AskedText()
   /** 行の計算に渡すもののうち、並びで変わるもの: ほかの行の文と、この行か渡す行に出る文字のスライダーの名前（d_1 と d_6。値は見ない） */
   function sheetContext(it: PlotItem): string {
     const rows = currentDefinitions(it)
@@ -4071,6 +4075,9 @@
     }
     if (running.has(item.id)) {
       again.add(item.id)
+      if (isAux(item)) return
+      if (askedText.outdated(item.id, item.latex, () => sheetContext(item))) dropStale(item.id, () => latest.set(item.id, (latest.get(item.id) ?? 0) + 1))
+      else keepWork(item.id)
       return
     }
     running.add(item.id)
@@ -5769,7 +5776,11 @@
 
   async function replotNow(item: PlotItem, full = false) {
     if (!viewer) return
-    if (!isAux(item) && !shapeChanging()) sheetCheck.note(item.id, sheetContext(item))
+    if (!isAux(item)) {
+      const context = sheetContext(item)
+      askedText.note(item.id, item.latex, context)
+      if (!shapeChanging()) sheetCheck.note(item.id, context)
+    }
     // 出す場所（文書 18 の PP1）: 頭で 1 回決め、頼みと結果の両方で同じ Viewer を使う（途中で出す場所が変わったら、返事を元の Viewer に渡さない）
     const where = movePlace(item)
     if (where === 'off') return offPane(item)
