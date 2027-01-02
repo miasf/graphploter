@@ -82,7 +82,7 @@ fn compared(found: &Found, right: &str, value: f64, shown: &str) -> Option<Told>
         }
         (1, 0) => Some(Told::new(false, format!("上の行の条件から決まる {shown} は {} なので、成り立たない（偽）", list()))),
         (_, 0) => Some(Told::new(false, format!("上の行の条件を満たす {shown} は {} だけなので、成り立たない（偽）", list()))),
-        _ => Some(Told { truth: None, text: format!("上の行の条件を満たす {shown} は {} で、1 つには決まりません", list()) }),
+        _ => Some(Told { truth: None, firm: false, text: format!("上の行の条件を満たす {shown} は {} で、1 つには決まりません", list()) }),
     }
 }
 

@@ -1,0 +1,51 @@
+# kc47 の自分の例: 図・スライダーになる行と、上の条件の行。名前・数・式を変えた、正しい主張と間違った主張の対（番号・分野・行・答え・理由）
+# 答えは手の計算。「中」は、条件だけでは決まらず、真とも偽とも言わない行
+1	値の結論	g(x)=x^2+px+q ;; g(1)=0 ;; g(4)=0 ;; p=-5	真	解と係数の関係
+2	値の結論	g(x)=x^2+px+q ;; g(1)=0 ;; g(4)=0 ;; q=5	偽	1・4=4
+3	値の結論	s+t=7 ;; s-t=1 ;; s=4	真	8/2
+4	値の結論	s+t=7 ;; s-t=1 ;; t=4	偽	3
+5	値の結論	k^2=9 ;; k<0 ;; k=-3	真	負の方
+6	値の結論	k^2=9 ;; k<0 ;; k=3	偽	3 は正
+7	値の結論	k^2=9 ;; k=3	中	±3 の 1 つ
+8	値の結論	s+t=7 ;; s=4	中	t しだい
+9	値の結論	m>0 ;; m-\frac1m=\frac32 ;; m=2	真	2m^2-3m-2=0 の正の根
+10	値の結論	m>0 ;; m-\frac1m=\frac32 ;; m=3	偽	2
+11	値の結論	c>0 ;; c^2=5 ;; c=\sqrt5	真	正の平方根
+12	値の結論	c>0 ;; c^2=5 ;; c=\sqrt6	偽	√5
+13	値の結論	\vec p=(3,t) ;; \vec q=(4,-6) ;; \vec p\perp\vec q ;; t=2	真	12-6t=0
+14	値の結論	\vec p=(3,t) ;; \vec q=(4,-6) ;; \vec p\perp\vec q ;; t=-2	偽	2
+15	値の結論	h(x)=ax^3+b ;; h(0)=2 ;; h(1)=5 ;; a=3	真	b=2, a=3
+16	値の結論	h(x)=ax^3+b ;; h(0)=2 ;; h(1)=5 ;; a=5	偽	3
+17	値の結論	d=2 ;; a+2d=9 ;; a=5	真	9-4
+18	値の結論	d=2 ;; a+2d=9 ;; a=7	偽	5
+19	三角形	\triangle ABC ;; a=5 ;; b=6 ;; c=7 ;; \cos C=\frac15	真	(25+36-49)/60
+20	三角形	\triangle ABC ;; a=5 ;; b=6 ;; c=7 ;; \cos C=\frac25	偽	1/5
+21	三角形	\triangle ABC ;; a=5 ;; c=8 ;; B=60^\circ ;; b=7	真	25+64-40=49
+22	三角形	\triangle ABC ;; a=5 ;; c=8 ;; B=60^\circ ;; b=8	偽	7
+23	三角形	\triangle ABC ;; a=5 ;; b=12 ;; c=13 ;; S=30	真	直角三角形
+24	三角形	\triangle ABC ;; a=5 ;; b=12 ;; c=13 ;; S=32	偽	30
+25	三角形	\triangle ABC ;; A=45^\circ ;; B=60^\circ ;; a=2 ;; b=\sqrt6	真	2・(√3/2)/(√2/2)
+26	三角形	\triangle ABC ;; A=45^\circ ;; B=60^\circ ;; a=2 ;; b=\sqrt5	偽	√6
+27	解の式	y'=-3y ;; y(0)=4 ;; y=4e^{-3x}	真	変数分離
+28	解の式	y'=-3y ;; y(0)=4 ;; y=3e^{-4x}	偽	y(0)=3
+29	解の式	y''+9y=0 ;; y=A\cos3x+B\sin3x	真	特性方程式の根 ±3i
+30	解の式	y''-9y=0 ;; y=A\cos3x+B\sin3x	偽	e^{±3x}
+31	解の式	\frac{dP}{dt}=rP ;; P(0)=P_0 ;; P(t)=P_0e^{rt}	真	増殖
+32	解の式	\frac{dP}{dt}=rP ;; P(0)=P_0 ;; P(t)=P_0e^{-rt}	偽	符号が逆
+33	解の式	\frac{d^2y}{dx^2}=y ;; y(0)=0 ;; y'(0)=1 ;; y=\sinh x	真	(e^x-e^-x)/2
+34	解の式	\frac{d^2y}{dx^2}=y ;; y(0)=0 ;; y'(0)=1 ;; y=\sin x	偽	y''=-y
+35	解の式	xy'=3y ;; y=5x^3	真	15x^3
+36	解の式	xy'=3y ;; y=5x^2	偽	10x^2
+37	座標の値	x=2+\sqrt3 ;; y=2-\sqrt3 ;; xy=1	真	4-3
+38	座標の値	x=2+\sqrt3 ;; y=2-\sqrt3 ;; x^3+y^3=50	偽	64-12=52
+39	座標の値	x+y=3 ;; x^2+y^2=5	中	並べた直線と円
+40	座標の値	\frac x3=\frac y4=\frac z5 ;; xyz\ne0 ;; \frac{x+y}z=\frac75	真	7k/5k
+41	座標の値	\frac x3=\frac y4=\frac z5 ;; xyz\ne0 ;; \frac{x+y}z=\frac65	中	偽。図の式なので、偽とは言わない
+42	連鎖律	w=g(x,y) ;; x=2s ;; y=s+t ;; \frac{\partial w}{\partial s}=2\frac{\partial g}{\partial x}+\frac{\partial g}{\partial y}	真	dx/ds=2, dy/ds=1
+43	連鎖律	w=g(x,y) ;; x=2s ;; y=s+t ;; \frac{\partial w}{\partial t}=2\frac{\partial g}{\partial x}	偽	g_y
+44	連鎖律	z=f(x,y) ;; x=r\cos\theta ;; y=r\sin\theta ;; \frac{\partial z}{\partial r}=\cos\theta\frac{\partial f}{\partial x}+\sin\theta\frac{\partial f}{\partial y}	真	極座標
+45	連鎖律	z=f(x,y) ;; x=r\cos\theta ;; y=r\sin\theta ;; \frac{\partial z}{\partial\theta}=r\cos\theta\frac{\partial f}{\partial x}+r\sin\theta\frac{\partial f}{\partial y}	偽	-r sinθ f_x + r cosθ f_y
+46	連鎖律	z=f(x,y) ;; x=u+v ;; y=u-v ;; \frac{\partial^2z}{\partial u\partial v}=\frac{\partial^2f}{\partial x^2}-\frac{\partial^2f}{\partial y^2}	真	(∂x+∂y)(∂x-∂y)
+47	連鎖律	z=f(x,y) ;; x=u+v ;; y=u-v ;; \frac{\partial^2z}{\partial u^2}=\frac{\partial^2f}{\partial x^2}+\frac{\partial^2f}{\partial y^2}	偽	2f_xy が足りない
+48	点の結論	A=(1,1) ;; B=(7,4) ;; P=\frac{A+2B}3 ;; P=(5,3)	真	(1+14)/3, (1+8)/3
+49	点の結論	A=(1,1) ;; B=(7,4) ;; P=\frac{A+2B}3 ;; P=(3,2)	偽	(5,3)

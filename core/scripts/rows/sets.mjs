@@ -66,6 +66,7 @@ const answer = (key) => got.get(key) ?? { end: '誤り', kind: unread.get(key) ?
 /** 正しい・逆の真偽・決められない・誤り（読めない・時間切れ・止まった）・図だけ（真偽を問う行に真偽を言わない） */
 function grade(want, a) {
   const v = verdict(a)
+  if (want === '中') return v === '真' || v === '偽' ? '逆の真偽' : a.end === '答えた' ? '正しい' : '誤り'
   if (want === '図') return a.end === '答えた' && v !== '偽' ? '正しい' : a.end === '答えた' ? '逆の真偽' : '誤り'
   if (v === want) return '正しい'
   if (v === '真' || v === '偽') return '逆の真偽'

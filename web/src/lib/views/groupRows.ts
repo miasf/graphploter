@@ -33,7 +33,7 @@ const functionHead = perText((source): string | null => /^([A-Za-z]|\{\w+\})(?:\
 const escaped = (n: string) => n.replace(/[{}]/g, '\\$&')
 /** 行が f の導関数 f'・@diff(t,2) f を使うか（数での値 f'(0) は除く） */
 const differentiates = (s: string, f: string) =>
-  new RegExp(String.raw`@diff\([^()]*\)${escaped(f)}(?![A-Za-z_])|(?<![A-Za-z{_])${escaped(f)}'+(?!'|\([^a-z]*\))`).test(s)
+  new RegExp(String.raw`@diff\([^()]*\)${escaped(f)}(?![A-Za-z_])|(?<![{_])${escaped(f)}'+(?!'|\([^a-z]*\))`).test(s)
 /** 行が f の数での値 f(0)・f'(0) の条件か */
 const initial = (s: string, f: string) => new RegExp(String.raw`^${escaped(f)}'*\([^a-z()]*(?:pi[^a-z()]*)?\)=[^=<>≤≥≠]+$`).test(s)
 
@@ -52,7 +52,21 @@ export function groupRowsFor(rows: readonly (string | null)[], param: readonly b
   if (above.some((r) => r !== null && tight(r) === TRIANGLE) && /[a-cA-CRSrs]/.test(s)) pick((r, k) => param[k] || tight(r) === TRIANGLE)
   // 微分方程式の解の式
   const f = param[at] ? null : functionHead(own)
-  if (f !== null && !differentiates(s, f) && above.some((r) => r !== null && differentiates(tight(r), f))) pick((r) => differentiates(tight(r), f) || initial(tight(r), f))
+  if (f !== null && !differentiates(s, f) && above.some((r) => r !== null && differentiates(tight(r), f))) {
+    pick((r) => differentiates(tight(r), f) || initial(tight(r), f))
+    // 式の文字を決める行 ω=√(k/m) と、その文字の条件 ω²=k/m・k>0
+    const reach = new Set(namesOf(own))
+    reach.delete(f.replace(/[{}]/g, ''))
+    for (let size = 0; size !== out.size; ) {
+      size = out.size
+      pick((r, k) => {
+        const mine = [...namesOf(r)]
+        const fits = !param[k] && !out.has(k) && functionHead(r) !== f && (definitionHead(r) !== null ? reach.has(definitionHead(r)!.name) : isLinkedRow(r) && mine.length > 0 && mine.every((n) => reach.has(n)))
+        if (fits) mine.forEach((n) => reach.add(n))
+        return fits
+      })
+    }
+  }
   // 座標の値と、座標だけの条件
   if (!param[at] && onCoordinates(own)) {
     const mine = new Set(coordinates(own))

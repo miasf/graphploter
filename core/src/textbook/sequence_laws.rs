@@ -11,6 +11,7 @@
 
 mod finite;
 mod germ;
+mod limits_above;
 mod proof;
 mod trial;
 
@@ -645,7 +646,10 @@ fn told(own: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         Atom::Said(..) | Atom::Differ(..) => true,
         _ => false,
     });
+    // 条件から極限が別の値に決まるなら、どの数列でも成り立たない
+    let other = if parts.len() < 2 && above > 0 && !matches!(found, Found::True(_)) { limits_above::other_value(&hyps, &goal) } else { None };
     let kind = match found {
+        _ if other.is_some() => format!("成り立たない（偽）。上の行の条件からは、極限は {} に決まります", other.unwrap_or_default()),
         Found::True(mut n) => {
             n.dedup();
             let when = if n.is_empty() { String::new() } else { format!("（{}）", n.join("・")) };

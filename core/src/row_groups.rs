@@ -73,11 +73,13 @@ pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>, ab
 pub(crate) struct Told {
     truth: Option<bool>,
     text: String,
+    /// 今までの段が真偽を言っていても、こちらを使う（今までの読みが、条件の行を見ていない形）
+    firm: bool,
 }
 
 impl Told {
     fn new(truth: bool, text: String) -> Told {
-        Told { truth: Some(truth), text }
+        Told { truth: Some(truth), text, firm: false }
     }
 }
 
@@ -118,6 +120,9 @@ pub(crate) fn kept(source: &str, params: &Params, space: &Space) -> Option<Told>
 /// 読んだ答えに、上の行から分かったことを足す。もう真偽を言った行には足さない
 pub(crate) fn settled(read: Result<Plot, String>, told: Option<Told>) -> Result<Plot, String> {
     let Some(told) = told else { return read };
+    if let (Ok(_), Some(truth), true) = (&read, told.truth, told.firm) {
+        return verdict(truth, &told.text);
+    }
     match (&read, told.truth) {
         (Ok(plot), _) => {
             let kind = crate::expand::kind_label().or_else(crate::expand::def_line_label).unwrap_or_else(|| plot.kind_label());
@@ -127,14 +132,17 @@ pub(crate) fn settled(read: Result<Plot, String>, told: Option<Told>) -> Result<
             }
             read
         }
-        (Err(_), Some(truth)) => {
-            crate::expand::clear_notes();
-            crate::expand::set_kind(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }.into());
-            crate::expand::add_note(told.text.trim_end_matches("（真）").trim_end_matches("（偽）"));
-            Ok(Plot::Multi(Vec::new()))
-        }
+        (Err(_), Some(truth)) => verdict(truth, &told.text),
         _ => read,
     }
+}
+
+/// 図の無い、真偽だけの答え
+fn verdict(truth: bool, text: &str) -> Result<Plot, String> {
+    crate::expand::clear_notes();
+    crate::expand::set_kind(if truth { "成り立つ（真）" } else { "成り立たない（偽）" }.into());
+    crate::expand::add_note(text.trim_end_matches("（真）").trim_end_matches("（偽）"));
+    Ok(Plot::Multi(Vec::new()))
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +228,12 @@ fn valued(row: &str) -> Option<(String, String)> {
 
 /// 値を決めた行の文字を、値の式に替えた文
 fn filled(text: &str, values: &[(String, String)]) -> Option<String> {
+    // 字句に分けられない行（⟂・△ のある行）は、値のある名前が無ければそのまま
+    if Scan::new(text).is_none() {
+        let t = squeezed(text);
+        let used = values.iter().any(|(n, _)| t.match_indices(n.as_str()).any(|(k, _)| !t[..k].ends_with(|c: char| c.is_alphanumeric() || c == '_') && !t[k + n.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')));
+        return (!used).then(|| text.to_string());
+    }
     renamed(text, &|n| values.iter().find(|(m, _)| m == n).map(|(_, t)| format!("({t})")))
 }
 

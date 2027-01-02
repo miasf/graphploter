@@ -50,8 +50,8 @@ rows.forEach((r, k) => {
   if (r.length > 2) check(`${k + 1} 番の上の 2 行を入れ替えたとき`, parts(sent([r[1], r[0], ...r.slice(2)])).sort(), parts(texts[k]).sort())
 })
 
-// つながらない行・並べて描いた図形は渡さない
-for (const r of [[R`x+y=3`, R`x^2+y^2=5`], [R`p>1`, R`q^2+1\ge2q`], [R`y=x^2`, R`y=2x+1`], [R`|z|=1`, R`x^2+y^2=4`]]) check(r.join(' ;; '), sentRows(r).rows[1].given, [])
+// つながらない行・並べて描いた図形は、条件として渡さない（図の行の説明だけに使う @given(…) は別）
+for (const r of [[R`x+y=3`, R`x^2+y^2=5`], [R`p>1`, R`q^2+1\ge2q`], [R`y=x^2`, R`y=2x+1`], [R`|z|=1`, R`x^2+y^2=4`]]) check(r.join(' ;; '), sentRows(r).rows[1].given.filter((g) => !g.startsWith('@given(')), [])
 
 if (failures > 0) throw new Error(`${failures} 個のテストが失敗`)
 console.log(`screenRows: ok（${rows.length} 組）`)

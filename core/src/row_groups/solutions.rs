@@ -35,6 +35,29 @@ fn head(left: &str) -> Option<(String, Option<String>)> {
     Some((single(n)?, Some(single(rest.strip_suffix(')')?)?)))
 }
 
+/// $\frac{d^2x}{dt^2}$ を $x''$ に（変数が解の式と同じとき。今までの段は、2 階の `@diff(t,2) x` を上の行の式に開かないことがある）
+fn primed(row: &str, f: &str, variable: &str) -> String {
+    let word = crate::generic::body::written(f);
+    let mut out = row.to_string();
+    for k in 1..=4 {
+        let op = if k == 1 { format!("@diff({variable})") } else { format!("@diff({variable},{k})") };
+        for gap in [" ", ""] {
+            let from = format!("{op}{gap}{word}");
+            let mut at = 0;
+            while let Some(p) = out[at..].find(&from).map(|p| p + at) {
+                at = p + from.len();
+                if out[at..].starts_with(|c: char| c.is_alphanumeric() || "_'(".contains(c)) {
+                    continue;
+                }
+                let to = format!("{word}{}", "'".repeat(k));
+                out.replace_range(p..at, &to);
+                at = p + to.len();
+            }
+        }
+    }
+    out
+}
+
 pub(super) fn read(group: &Group) -> Option<Told> {
     let (left, body) = group.row.split_once('=').filter(|(_, r)| !r.contains(['=', '<', '>', '≤', '≥', '⦃', '⟦', '∈']))?;
     let (f, variable) = head(left)?;
@@ -51,11 +74,17 @@ pub(super) fn read(group: &Group) -> Option<Told> {
     let mut lines: Vec<String> = group.lines.iter().filter(|l| !l.split_once('=').and_then(|(h, _)| head(h)).is_some_and(|h| h.0 == f)).cloned().collect();
     let word = crate::generic::body::written(&f);
     lines.push(format!("{word}({variable})={}", body.trim()));
+    // 残りの行は、式の文字の決め方 ω=√(k/m) か条件 ω²=k/m・k>0
+    let rest: Vec<&String> = group.above.iter().filter(|l| !equations.contains(l) && !conditions.contains(l)).collect();
+    lines.extend(rest.iter().map(|l| l.to_string()));
+    // 文字の条件の等式があれば、それを使わない「偽」は言えない
+    let tied = rest.iter().any(|l| l.contains('=') && !l.contains(['<', '>']) && l.split_once('=').and_then(|(h, _)| single(h)).is_none());
     let mut open = false;
     for (rows, what) in [(&equations, "微分方程式"), (&conditions, "初期条件")] {
         for row in rows {
-            match ask(&lines, row, group.params, group.space).and_then(|s| s.truth) {
+            match ask(&lines, &primed(row, &f, &variable), group.params, group.space).and_then(|s| s.truth) {
                 Some(true) => {}
+                Some(false) if tied => return None,
                 Some(false) => return Some(Told::new(false, format!("上の行の{what}を満たしません（偽）"))),
                 None => open = true,
             }
@@ -76,6 +105,8 @@ mod tests {
         for t in ["y(0)=3", "y'(0)=2", "y'(pi/2)=1", "y=x^(2)", "@diff(x) u =y"] {
             assert!(!differentiates(t, "y"), "{t}");
         }
+        assert_eq!(primed("m @diff(t,2) x =-kx", "x", "t"), "m x'' =-kx");
+        assert_eq!(primed("@diff(t) xy = @diff(t) x", "x", "t"), "@diff(t) xy = x'");
         assert_eq!(head("N(t)"), Some(("N".into(), Some("t".into()))));
         assert_eq!(head(" y "), Some(("y".into(), None)));
     }

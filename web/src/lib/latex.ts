@@ -46,6 +46,7 @@ import { bracedLetters, pathRegions } from './pathRegions.ts'
 import { numberWords, quantifierWords, sharedConditions } from './quantifierWords.ts'
 import { residueSums } from './residueRange.ts'
 import { uprightWords } from './uprightWords.ts'
+import { pathRange } from './pathRange.ts'
 import { perText } from './perText.ts'
 
 /** 変換できない書き方があったときのエラー */
@@ -12616,7 +12617,7 @@ export function latexToText(source: string): string {
   }
   if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
-    const latex = oneSpelling(source)
+    const latex = pathRange(oneSpelling(source))
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(latex))))))))
     const row = riemannSphere(planar)
@@ -12864,7 +12865,7 @@ export function latexToSetText(source: string): string {
   if (setTextCache.size > KEEP_TEXTS) setTextCache.clear()
   bracesAreSets = true
   try {
-    const latex = oneSpelling(source)
+    const latex = pathRange(oneSpelling(source))
     const ring = residueSums(latex)
     const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(latex))))))))
     const row = riemannSphere(planar)

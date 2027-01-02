@@ -83,7 +83,7 @@ function answered(source: string): string | null {
 function amount(text: string, known: ReadonlyMap<string, number>): number | null {
   // 置換 (1 2 3) は数でない
   if (/\d\s+\d/.test(text)) return null
-  const js = text.replace(/\s+/g, '').replace(/sqrt\(/g, 'Math.sqrt(').replace(/\{?(?<![A-Za-z])pi(?![a-z])\}?/g, '(Math.PI)').replace(/\^/g, '**').replace(/(\d|\))(?=\(|M)/g, '$1*')
+  const js = text.replace(/\s+/g, '').replace(/\^\(°\)|°/g, '*(pi/180)').replace(/sqrt\(/g, 'Math.sqrt(').replace(/\{?(?<![A-Za-z])pi(?![a-z])\}?/g, '(Math.PI)').replace(/\^/g, '**').replace(/(\d|\))(?=\(|M)/g, '$1*')
   const named = js.replace(/Math\.(?:sqrt|PI)|\{(\w+)\}|[A-Za-z]/g, (n, greek?: string) => (n.startsWith('Math') ? n : known.has(greek ?? n) ? `(${known.get(greek ?? n)})` : '?'))
   if (!/^(?:[\d.+\-*/()]|Math\.(?:sqrt|PI))+$/.test(named)) return null
   try {

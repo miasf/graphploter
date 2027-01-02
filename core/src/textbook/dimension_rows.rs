@@ -60,6 +60,15 @@ fn condition(t: &str, u: &str, v: &str) -> Option<String> {
     }
 }
 
+/// 和の空間に名前を付けた行 $U+W=V$・$U\oplus W=V$ の、名前と、直和か
+fn named_sum(l: &str, u: &str, v: &str) -> Option<(String, bool)> {
+    let t = squeezed(l).replace('_', "");
+    let (x, y) = t.split_once('=')?;
+    let sum = |x: &str| [(u, v), (v, u)].iter().find_map(|(p, q)| if x == format!("{p}+{q}") { Some(false) } else if x == format!("{p}⊕{q}") { Some(true) } else { None });
+    let (name, direct) = sum(x).map(|d| (y, d)).or_else(|| sum(y).map(|d| (x, d)))?;
+    (space(name) && name != u && name != v && name.len() <= 2).then(|| (name.to_string(), direct))
+}
+
 /// `@dim …` を、数の式に
 fn counted(text: &str, of: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let mut now = text.to_string();
@@ -103,6 +112,9 @@ fn spaces(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if set(&u) || set(&v) || others.iter().any(|n| set(n)) {
         return None;
     }
+    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
+    // 和に付けた名前 V
+    let whole = sheet.lines[..end].iter().find_map(|l| Some((l.trim(), named_sum(l, &squeezed(&u), &squeezed(&v))?)));
     // W_1 の字句は W1
     let of = |x: &str| -> Option<String> {
         let x = x.replace('_', "");
@@ -114,7 +126,7 @@ fn spaces(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             "a+c".into()
         } else if x == format!("{u}∩{v}") || x == format!("{v}∩{u}") {
             "a".into()
-        } else if x == format!("{u}+{v}") || x == format!("{v}+{u}") {
+        } else if x == format!("{u}+{v}") || x == format!("{v}+{u}") || whole.as_ref().is_some_and(|w| w.1 .0 == x) {
             "a+b+c".into()
         } else if x == format!("{u}⊕{v}") {
             "b+c+2a".into()
@@ -124,10 +136,13 @@ fn spaces(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
             return None;
         })
     };
-    let end = sheet.lines.iter().position(|l| l.trim() == t).unwrap_or(sheet.lines.len());
     // 条件の行。$\dim V=3$ も
     let mut given: Vec<String> = Vec::new();
-    for l in sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != t && (crate::generic::uses(l, &names[0]) || crate::generic::uses(l, &names[1]))) {
+    if whole.as_ref().is_some_and(|w| w.1 .1) {
+        given.push("a=0".into());
+    }
+    let about = |l: &str| whole.as_ref().is_some_and(|w| w.0 != l && crate::generic::uses(l, &w.1 .0));
+    for l in sheet.lines[..end].iter().map(|l| l.trim()).filter(|l| *l != t && whole.as_ref().is_none_or(|w| w.0 != *l) && (about(l) || crate::generic::uses(l, &names[0]) || crate::generic::uses(l, &names[1]))) {
         let numbers = || l.contains("@dim").then(|| counted(l, &of)).flatten().filter(|g| Scan::new(g).is_some_and(|s| s.names().iter().all(|n| matches!(n.as_str(), "a" | "b" | "c"))));
         given.push(condition(l, &u, &v).or_else(numbers)?);
     }

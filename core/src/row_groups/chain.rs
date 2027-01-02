@@ -126,6 +126,10 @@ pub(super) fn read(group: &Group) -> Option<Told> {
             return None;
         }
         out += &plain(&group.row[at..p.from])?;
+        // cos θ ∂f/∂x は (cos θ)·∂f/∂x
+        if out.trim_end().ends_with(|c: char| c.is_alphanumeric() || c == ')' || c == '}') {
+            out.push('*');
+        }
         let outer = p.by.iter().all(|(n, _)| n == "x" || n == "y");
         out += &if outer {
             let count = |n: &str| p.by.iter().filter(|b| b.0 == n).map(|b| b.1).sum::<u32>();
@@ -141,9 +145,17 @@ pub(super) fn read(group: &Group) -> Option<Told> {
         at = p.to;
     }
     out += &plain(&group.row[at..])?;
+    let mut letters: Vec<String> = inner.clone();
+    letters.extend(names(&out));
+    letters.extend(general.terms.iter().map(|t| t.2.replace('_', "")));
+    letters.sort();
+    letters.dedup();
+    letters.retain(|n| !matches!(n.as_str(), "e" | "i") && !group.params.contains_key(n));
+    let every: String = letters.iter().map(|n| format!("@forall({}) ", crate::generic::body::written(n))).collect();
+    let out = format!("{every}({out})");
     let said = ask(&[], &out, &crate::eval::Params::new(), group.space)?;
     let truth = said.truth?;
-    Some(Told::new(truth, if truth { format!("合成関数の微分の公式（連鎖律）で、何回でも微分できるどの {f} でも成り立つ（真）") } else { format!("合成関数の微分の公式（連鎖律）で計算すると、左右が違う {f} があります（偽）") }))
+    Some(Told { firm: true, ..Told::new(truth, if truth { format!("合成関数の微分の公式（連鎖律）で、何回でも微分できるどの {f} でも成り立つ（真）") } else { format!("合成関数の微分の公式（連鎖律）で計算すると、左右が違う {f} があります（偽）") }) })
 }
 
 #[cfg(test)]

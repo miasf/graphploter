@@ -89,6 +89,45 @@ impl Triangle {
     }
 }
 
+/// 3 辺から決まる角の $\cos A,\sin A,\tan A$ を、辺の式に（$\cos(\arccos\frac15)$ のまま聞くと遅い）
+fn cosines(row: &str, t: &Triangle) -> Option<String> {
+    use crate::functions::Func;
+    use crate::parser::Tok;
+    let s = crate::generic::Scan::new(row)?;
+    let (mut out, mut from, mut k) = (String::new(), 0, 0);
+    while k < s.len_tokens() {
+        let of = |j: usize| match s.tok(j) {
+            Some(Tok::Var(n)) => ANGLES.iter().position(|a| a == n),
+            _ => None,
+        };
+        let (angle, end) = match (of(k + 1), s.tok(k + 1), of(k + 2), s.tok(k + 3)) {
+            (Some(a), ..) => (a, k + 1),
+            (_, Some(Tok::LParen), Some(a), Some(Tok::RParen)) => (a, k + 3),
+            _ => {
+                k += 1;
+                continue;
+            }
+        };
+        // cos A の後ろが演算か関係のときだけ（cos A(…)・cos AB は、ほかの読み）
+        let closed = matches!(s.tok(end + 1), None | Some(Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::RParen)) || s.tok(end + 1).is_some() && s.chars(s.end(end), s.len()).trim_start().starts_with(['=', '<', '>', '≤', '≥', '≠']);
+        let inner = t.angle[angle].as_ref().and_then(|a| a.text.strip_prefix("arccos(")).and_then(|r| r.strip_suffix(')'));
+        let new = match (s.tok(k), inner, closed) {
+            (Some(Tok::Func(Func::Cos)), Some(c), true) => format!("({c})"),
+            (Some(Tok::Func(Func::Sin)), Some(c), true) => format!("sqrt(1-({c})^(2))"),
+            (Some(Tok::Func(Func::Tan)), Some(c), true) => format!("(sqrt(1-({c})^(2))/({c}))"),
+            _ => {
+                k += 1;
+                continue;
+            }
+        };
+        out += &s.chars(from, s.start(k));
+        out += &format!(" {new} ");
+        from = s.end(end);
+        k = end + 1;
+    }
+    Some(out + &s.chars(from, s.len()))
+}
+
 pub(super) fn read(group: &Group) -> Option<Told> {
     let is_triangle = |l: &String| squeezed(l) == "△ABC";
     if !group.above.iter().chain(&group.lines).any(is_triangle) || !group.row.contains(['=', '<', '>']) || group.row.contains(['⇒', '⇔', '⦃', '∈', ',']) {
@@ -139,7 +178,7 @@ pub(super) fn read(group: &Group) -> Option<Told> {
             all.push(("r".into(), format!("(2*{area}/(({a})+({b})+({c})))")));
         }
     }
-    let row = filled(group.row, &all)?;
+    let row = filled(&cosines(group.row, &t)?, &all)?;
     // 文字が残れば、決まらない量の主張
     if names(&row).iter().any(|n| n != "e") || names(group.row).iter().all(|n| values.iter().any(|v| v.0 == *n)) {
         return None;
