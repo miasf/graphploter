@@ -32,7 +32,11 @@ pub(crate) fn hidden_zero(e: &Expr, params: &Params) -> bool {
 
 /// 式のどこかで、f64 では見えない 0 で割っているか（$\tan\frac\pi2$ も、$\cos\frac\pi2$ で割る）。場合分けは、選ばれる場合だけを見る
 pub(crate) fn inside(e: &Expr, params: &Params) -> bool {
-    let of = |e: &Expr| inside(e, params);
+    e.depth() <= super::DEEP && within(e, params)
+}
+
+fn within(e: &Expr, params: &Params) -> bool {
+    let of = |e: &Expr| within(e, params);
     match e {
         Expr::Neg(a) => of(a),
         Expr::Bin(op, a, b) => {

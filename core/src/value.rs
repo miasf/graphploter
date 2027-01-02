@@ -238,6 +238,9 @@ pub(crate) fn mended(e: &Expr, source: &str, params: &Params) -> Option<Expr> {
     }
 }
 
+/// 値を別の計算で確かめる式の、深さの上限
+const DEEP: usize = 200;
+
 /// 定数の式の行 `source`（展開した式は `e`）で、f64 では画面に出す桁が残らないときの、厳密値の道の高い精度の値。
 /// $e-2.718281828$・$\sin 3.1415926$・$\tan(\frac\pi2-10^{-6})$・$\cos 10^{19}$ のように、分数では計算できない打ち消し。
 /// 桁が足りている・厳密に計算できない（積分・極限など）なら None
@@ -259,6 +262,10 @@ pub(crate) fn sharper(e: &Expr, source: &str, params: &Params) -> Option<f64> {
     // 展開の段で 1 つの数に畳まれた式 (sin(π/6) − 1/2)/10⁻¹² は、書いた式の形で見る
     let raw = written(e, source);
     let e = raw.as_ref().unwrap_or(e);
+    // 何百個もつないだ和は、幅を再帰で測るとスタックに入らない（画面の計算は 4 MB）
+    if e.depth() > DEEP {
+        return None;
+    }
     let wide = spread(e, params).map_or(has_waves(e) || v.im != 0.0, |i| i.hi - i.lo > SHORT * v.norm());
     let short = (has_sum(e) || has_waves(e)) && wide || has_waves(e) && rounded_literal(e);
     if !short {
