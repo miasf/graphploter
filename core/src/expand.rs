@@ -3034,6 +3034,8 @@ pub(crate) fn noted(ok: &dyn Fn(&str) -> bool) -> bool {
     NOTES.with(|n| n.borrow().iter().any(|n| ok(n)))
 }
 
+/// ∞ までの和を、項が小さくならないうちに打ち切ったときの注の終わり
+pub(crate) const CUT_SHORT: &str = "打ち切り（項がまだ小さくならない）";
 /// 等分した点で求めた最大・最小の注
 pub(crate) const SAMPLED_EXTREMUM: &str = "max・min は 64 等分の点での近似";
 
@@ -14382,7 +14384,7 @@ impl<'a> Expander<'a> {
         add_note(&if converged {
             format!("Σ の ∞ は {var} = {} までの和。その先の項は表示範囲で和の 10⁻⁹ 倍より小さい", n - 1)
         } else {
-            format!("Σ の ∞ は {var} = {} までで打ち切り（項がまだ小さくならない）", n - 1)
+            format!("Σ の ∞ は {var} = {} までで{CUT_SHORT}", n - 1)
         });
         // 調べたのは表示範囲の点だけ（文書 8 の LM5）
         warn_outside();

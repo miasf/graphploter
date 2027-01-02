@@ -214,7 +214,9 @@ pub(super) fn margins(f: &Formula, out: &mut Vec<(Expr, bool)>) -> Option<()> {
 pub(super) fn opened(e: &Expr, var: &str, params: &Params) -> Option<Expr> {
     let mut near = params.clone();
     near.remove(var);
-    let e = crate::expand::isolated(|| crate::expand::expand(e, &near)).ok()?;
+    // ∞ までの和を、項が小さくならないうちに打ち切った式は、元の式ではない: $\sum\frac{\sin kt}k$ は $(0,2\pi)$ で $\frac\pi2$ より小さいが、
+    // 400 項までの和は 0 の近くで $\frac\pi2$ を超える（零点や極値も 400 個あり、全部を求めると何分もかかった）
+    let e = crate::expand::isolated(|| crate::expand::expand(e, &near).ok().filter(|_| !crate::expand::noted(&|n| n.contains(crate::expand::CUT_SHORT))))?;
     let mut used = Vec::new();
     e.collect_vars(&mut used);
     (used.iter().all(|v| v == var || near.contains_key(v)) && super::literal::faithful(&e)).then_some(e)
