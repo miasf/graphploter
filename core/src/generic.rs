@@ -694,6 +694,8 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
         return Err(why);
     }
     let _names = crate::missing_rows::reading(src, rows.first());
+    // 文字の種類（実数・複素数・整数…）を、一覧から 1 か所で決める（letter_kinds.rs）
+    let _kinds = crate::letter_kinds::reading(src, rows.first(), params);
     let sorted = crate::rephrased::ordered(src);
     let src = sorted.as_deref().unwrap_or(src);
     // くくっただけ・移項しただけで、ほかの段が別の意味に読む行（rephrased.rs）

@@ -285,7 +285,7 @@ impl<'a> Converter<'a> {
     /// 決めていない文字 `free` を文字のまま（`whole` は整数、ほかは実数として）変換する（文書 41 の CG4 の、文字の等式）
     pub(crate) fn with_letters(&mut self, free: &[String], whole: &[String], e: &Expr) -> Result<Term, Stop> {
         for n in free {
-            self.assume.set(n, if whole.contains(n) { Props::INTEGER } else { Props::REAL });
+            self.assume.set(n, if whole.contains(n) { Props::INTEGER } else if crate::letter_kinds::is_complex(n) { Props::NONE } else { Props::REAL });
         }
         self.term_with(free.iter().map(|n| (n.clone(), Term::Sym(n.clone()))).collect(), e)
     }
@@ -1401,9 +1401,20 @@ impl<'a> Converter<'a> {
         }
         let is_param_var = matches!(name, "t" | "u" | "v") || name.strip_prefix('t').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
         if crate::equation::coord_index(name).is_some() || is_param_var {
-            // 座標と媒介変数は実数（計画の 2.9）
+            // 座標と媒介変数は実数（計画の 2.9）。シートのほかの行が複素数・整数と決めていれば、その種類（letter_kinds.rs）
             if self.assume.get(name) == Props::NONE {
-                self.assume.set(name, Props::REAL);
+                match crate::letter_kinds::of(name) {
+                    Some(crate::letter_kinds::Kind::Complex) => {}
+                    Some(crate::letter_kinds::Kind::Integer) => {
+                        self.assume.set(name, Props::INTEGER);
+                    }
+                    Some(crate::letter_kinds::Kind::Natural) => {
+                        self.assume.set(name, Props::NATURAL);
+                    }
+                    _ => {
+                        self.assume.set(name, Props::REAL);
+                    }
+                }
             }
             return Ok(Term::Sym(name.to_string()));
         }

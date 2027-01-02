@@ -41,6 +41,7 @@ pub mod branch;
 pub mod claim;
 /// ほかの段が決められなかった行だけに掛ける証明の段
 mod late;
+pub mod letter_kinds;
 /// 初めて見る式の書き方を読む段
 mod first_sight;
 mod second_reading;

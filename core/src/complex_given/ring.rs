@@ -53,7 +53,7 @@ impl<'a> Page<'a> {
 
     /// 番号の文字の入った指数 $n+2$ を、番号ごとの係数と数に
     fn index(&self, k: &Expr) -> Option<(Vec<(String, i64)>, i64)> {
-        let leaf = |n: &str| (self.ask.kind(n) == Some(Kind::Whole)).then(|| Frac::of(Poly::var(n)));
+        let leaf = |n: &str| matches!(self.ask.kind(n), Some(Kind::Whole | Kind::Integer)).then(|| Frac::of(Poly::var(n)));
         let f = crate::textbook::chance::poly::read(k, &leaf)?;
         if !f.1.letters().is_empty() {
             return None;

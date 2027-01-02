@@ -51,7 +51,7 @@ pub(super) fn range(l: &str) -> Option<(String, String)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    crate::letter_kinds::real_only(line, Ok(told(line.trim(), sheet, notes)))
 }
 
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

@@ -99,6 +99,8 @@ enum What {
     Renamed { ask: String, letter: String, face: String, reading: Box<What> },
     /// 実数と宣言した座標 w を使う行。元の読みのままだが、次元が足りないときは、w を複素数の文字と読まず、この誤りにする（要る座標の数・文）
     Real(usize, String),
+    /// 論理の記号・≠ のある文: 図は無い。真偽の段（complex_given.rs）が答えなければ、この誤り
+    Claimed(String),
     /// 複素数を媒介変数にした図形（source.rs）
     Image(Box<source::Source>),
 }
@@ -510,6 +512,7 @@ fn described(what: What, space: &crate::equation::Space) -> Option<Result<crate:
             notes.iter().for_each(|n| crate::expand::add_note(n));
             None
         }
+        What::Claimed(why) => Some(Err(why)),
         What::Image(s) => s.start(space),
         What::Asked(_) | What::Real(..) | What::Renamed { .. } => None,
     }
@@ -755,7 +758,11 @@ fn drawn(row: &str, heads: &[String], known: &[Declaration], spans: &[(&str, &st
     let because = |why: &str| format!("{why}（宣言 {} の {}）", ambient.cited, ambient.items.iter().map(|i| face(&i.0)).collect::<Vec<_>>().join(", "));
     let refuse = |why: &str| Err(because(why));
     if logic {
-        // 実数だけの名前替えなら、今までの誤り・読みのまま
+        // 実数だけの名前替えなら、今までの誤り・読みのまま。宣言した文字だけの「ならば」・≠ は、どの値でもの主張
+        let others = s.names().iter().any(|n| !used.contains(&n.as_str()) && !params.contains_key(n) && coord_index(n).is_some());
+        if ambient.complex() && !others && s.outside(|t| matches!(t, Tok::Sym('⇒' | '⇔' | '≠' | '∨'))) && !row.contains(['∈', '∋', '∉', '@', '⦃']) {
+            return Ok(Some((row.to_string(), What::Claimed(because("この文が、宣言した複素数のどの値でも成り立つかは、まだ決められません")))));
+        }
         return if ambient.complex() { refuse("この形の行は、宣言した複素数のままではまだ描けません。= と < の式だけで書いてください") } else { Ok(None) };
     }
     // かつ ∧ は、並べて書いた条件と同じ

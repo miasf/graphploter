@@ -69,9 +69,19 @@ fn implication(source: &str, params: &Params) -> Option<String> {
         return None;
     }
     let at = coordinates(&s, params)?;
+    // ほかの行が複素数と決めた文字の文は、その行の条件も使う段（complex_given.rs）が答える
+    if at.iter().any(|v| crate::letter_kinds::is_complex(v)) {
+        return None;
+    }
     // Im z・i のある文の z は複素数。実数と読むと、$\operatorname{Im}z>0$ を満たす z が無く、どんな文も「真」になる
     let complex = (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Const(crate::parser::Constant::I)))) || ["Im ", "Im(", "Re ", "Re(", "conj(", "{Arg}"].iter().any(|w| source.contains(w));
-    let heads: String = at.iter().map(|v| format!("@forall({v}∈{}) ", if complex && v == "z" { "ℂ" } else { "ℝ" })).collect();
+    // シートのほかの行が決めた種類（letter_kinds.rs）が先
+    let plane = |v: &str| match crate::letter_kinds::of(v) {
+        Some(k) => k == crate::letter_kinds::Kind::Complex,
+        None => complex && v == "z",
+    };
+    let complex = at.iter().any(|v| plane(v));
+    let heads: String = at.iter().map(|v| format!("@forall({v}∈{}) ", if plane(v) { "ℂ" } else { "ℝ" })).collect();
     let decided = |k: &String| k.starts_with("成り立つ（真）") || k.starts_with("成り立たない（偽）");
     let kind = asked(&format!("{heads}({source})"), params).filter(decided).or_else(|| as_sets(source, &at, params))?;
     if kind.starts_with("成り立つ（真）") {
@@ -101,10 +111,10 @@ pub(super) fn letters_only(source: &str, params: &Params) -> Option<(String, Str
     }
     // 座標・時刻・点の名前（大文字）があれば、図の行か、ほかの読み
     let letter = |n: &String| n.starts_with(|c: char| c.is_ascii_lowercase()) && !matches!(n.as_str(), "x" | "y" | "z" | "t" | "r" | "e" | "d") && !n.contains('_');
-    if free.is_empty() || free.len() > 6 || !free.iter().all(letter) {
+    if free.is_empty() || free.len() > 6 || !free.iter().all(letter) || free.iter().any(|n| crate::letter_kinds::is_complex(n)) {
         return None;
     }
-    let whole = |n: &String| matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n");
+    let whole = |n: &String| crate::letter_kinds::whole_or(n, matches!(n.as_str(), "i" | "j" | "k" | "l" | "m" | "n"));
     // ギリシャ文字は {alpha} と書く
     let written = |n: &String| if n.len() > 1 && !n.starts_with('{') && n.bytes().all(|b| b.is_ascii_alphabetic()) { format!("{{{n}}}") } else { n.clone() };
     // $\varepsilon$ は正の数

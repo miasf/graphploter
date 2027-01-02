@@ -105,6 +105,7 @@ pub(super) fn decide(ask: &Ask) -> Option<Found> {
                 Kind::Complex | Kind::Either => SetE::Numbers('ℂ'),
                 Kind::Real => SetE::Numbers('ℝ'),
                 Kind::Positive => SetE::Interval { lo: Expr::Num(0.0), hi: Expr::Num(f64::INFINITY), lo_open: true, hi_open: true },
+                Kind::Integer => SetE::Numbers('ℤ'),
                 Kind::Whole => SetE::Numbers(whole),
             };
             Formula::Quant { exists: false, var: l.name.clone(), range: Some(Box::new(s)), body: Box::new(g) }

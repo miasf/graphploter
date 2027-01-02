@@ -482,6 +482,10 @@ fn written(d: &Data) -> String {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    crate::letter_kinds::real_only(line, read_as_real(line, sheet, notes))
+}
+
+fn read_as_real(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // 番号の付いた文字の行は、`told` が読む（読めない行があれば偽と言わない）
     let out = guarded(told(line.trim(), sheet, notes), line.trim(), sheet, &|l| l.contains("_("));
     Ok(crate::derivatives::elsewhere::settled(out, &[super::sequence_laws::read, super::chance::data_alone], line, sheet, notes))

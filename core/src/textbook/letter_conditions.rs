@@ -267,12 +267,12 @@ pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
         let kind = format!("{} は {from} 以上の整数（{from}, {}, {}, …）。下の公式の条件に使います", crate::expand::screen_name(&n), from.saturating_add(1), from.saturating_add(2));
         return Ok(Some(answer(Answer { kind, latex: String::new() })));
     }
-    Ok(told(line.trim(), sheet, notes))
+    crate::letter_kinds::real_only(line, Ok(told(line.trim(), sheet, notes)))
 }
 
 /// 条件に合う文字の値を入れて、両辺を比べた答え
 fn tried(sides: &[Expr], letters: &[String], params: &Params) -> Option<(bool, String)> {
-    let integers: Vec<String> = letters.iter().filter(|n| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n")).cloned().collect();
+    let integers: Vec<String> = letters.iter().filter(|n| crate::letter_kinds::whole_or(n, matches!(n.as_str(), "j" | "k" | "l" | "m" | "n"))).cloned().collect();
     let mut good = 0;
     for at in points(letters, &integers, &[], params, 12) {
         let mut own = params.clone();
@@ -348,7 +348,7 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
         return None;
     }
     // 番号の名前（j・k・l・m・n）で、集合の決まっていない文字。`wide` なら範囲 $n>-1$ のある文字も、整数と読む
-    let index = |n: &String| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") && !whole(n);
+    let index = |n: &String| matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") && !whole(n) && crate::letter_kinds::whole_or(n, true);
     let own = |n: &String| conds.iter().any(|c| c.names.len() == 1 && c.names[0] == *n);
     let judged = |wide: bool| -> Option<(bool, String)> {
         let mut heads = String::new();

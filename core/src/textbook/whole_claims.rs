@@ -321,7 +321,7 @@ fn residues(row: &str, above: &[&str]) -> Option<(String, Vec<String>)> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), line.trim(), sheet, notes))
+    crate::letter_kinds::real_only(line, Ok(told(line.trim(), line.trim(), sheet, notes)))
 }
 
 /// `row` は、一覧の行 `line`（かそれを直した文）

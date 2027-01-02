@@ -183,7 +183,7 @@ fn indexed(source: &str, params: &Params) -> Option<Vec<Full>> {
     free.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
     let low = low.into_inner();
     let letter = |n: &String| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()) && !coordinate(n) && n != "e" || ["alpha", "beta", "gamma", "lambda", "mu", "theta"].contains(&n.as_str());
-    let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| low.contains_key(*n) || matches!(n.as_str(), "n" | "m" | "k"));
+    let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| low.contains_key(*n) || crate::letter_kinds::whole_or(n, matches!(n.as_str(), "n" | "m" | "k")));
     if bad.get() || whole.is_empty() || free.len() > 5 || !free.iter().all(letter) || !matches!(f, Formula::Chain(_) | Formula::Implies(..) | Formula::Iff(..) | Formula::Ne(..) | Formula::And(_) | Formula::Or(_)) {
         return None;
     }
@@ -270,6 +270,10 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     let mut free: Vec<String> = s.names().into_iter().filter(|n| !params.contains_key(n) && !crate::expand::is_defined(n) && !crate::textbook::letter_rows::has_row(n)).collect();
     free.sort();
     free.dedup();
+    // 複素数と決まる文字を「どの実数でも」と読まない（複素数の文は complex_given.rs が答える）
+    if free.iter().any(|n| crate::letter_kinds::is_complex(n)) {
+        return None;
+    }
     let called = |n: &String| (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Var(v)) if v == n) && s.tok(k + 1) == Some(&Tok::LParen));
     // 約数・合同式の文の φ(n)・σ(n)・τ(n)・μ(n) は、整数論の関数
     if divides || ["gcd", "lcm", "mod("].iter().any(|w| source.contains(w)) {
@@ -358,7 +362,7 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         if free.iter().any(|n| coordinate(n)) && !based {
             return None;
         }
-        let index = |n: &str| matches!(n, "i" | "j" | "k" | "l" | "m" | "n");
+        let index = |n: &str| crate::letter_kinds::whole_or(n, matches!(n, "i" | "j" | "k" | "l" | "m" | "n"));
         let (whole, positive): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| index(n));
         // 底の文字は 1 でない
         let bases = bases(&s);
@@ -370,7 +374,7 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
     // 最大・最小・絶対値・床の等式 $\max(a,b)=\frac{a+b+|a-b|}2$・$\lfloor x+n\rfloor=\lfloor x\rfloor+n$。床の中の番号の文字は整数
     if equal && !order && !logic && ["max", "min", "abs(", "floor(", "ceil("].iter().any(|w| source.contains(w)) && free.iter().any(|n| !coordinate(n)) {
         let round = source.contains("floor(") || source.contains("ceil(");
-        let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| round && matches!(n.as_str(), "k" | "l" | "m" | "n"));
+        let (whole, real): (Vec<&String>, Vec<&String>) = free.iter().partition(|n| crate::letter_kinds::whole_or(n, round && matches!(n.as_str(), "k" | "l" | "m" | "n")));
         let what = [(&real, "実数"), (&whole, "整数")].into_iter().filter(|(v, _)| !v.is_empty()).map(|(v, k)| format!("どの{k} {} でも", list(v))).collect::<Vec<_>>().join("、");
         // ⌊⌊x⌋/n⌋ = ⌊x/n⌋ の分母の n は自然数
         let below = nonzero(&source).unwrap_or_default();
@@ -420,7 +424,7 @@ fn full(source: &str, params: &Params) -> Option<Vec<Full>> {
         && free.iter().any(|n| matches!(n.as_str(), "k" | "m" | "n"))
         && free.iter().all(|n| n.len() == 1 && n.starts_with(|c: char| c.is_ascii_lowercase()))
         && (0..s.len_tokens()).all(|k| !matches!(s.tok(k), Some(Tok::Func(_))));
-    let whole = |n: &str| diophantine || round && matches!(n, "k" | "l" | "m" | "n");
+    let whole = |n: &str| crate::letter_kinds::whole_or(n, diophantine || round && matches!(n, "k" | "l" | "m" | "n"));
     let small = |n: &str| matches!(n, "varepsilon" | "epsilon");
     // $a\ge b\Rightarrow\sqrt a\ge\sqrt b$ の、根号・対数の中に 1 文字だけで入る文字は、値のある範囲
     let inside = |n: &str, heads: &[&str]| {

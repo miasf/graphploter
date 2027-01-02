@@ -21,19 +21,22 @@ const imaginary = (s: string) => !/@(?:sum|prod)\(\s*i\s*,/.test(s) && /i/.test(
 const GREEK = 'alpha|beta|gamma|delta|lambda|theta|varphi|phi|psi|mu|nu|rho|sigma|tau|omega|zeta|xi'
 
 /** 複素数の関係の行なら、出てくる文字。そうでなければ null */
-const letters = perText((source): readonly string[] | null => {
+const letters = perText((source): readonly string[] | null => read(source, false))
+/** 自分の行は、z^(3)=1⇒z=1 のような「ならば」の文・番号の付いた z_1 だけの文も */
+const ownLetters = perText((source): readonly string[] | null => read(source, true))
+function read(source: string, own: boolean): readonly string[] | null {
   const s = tight(source)
   if (source.includes('\n') || !/[=<>≤≥≠]/.test(s) || /[⦃⟦∈∣∨¬⇔…∅∪∩;'@∞]|vec_/.test(s.replace(/@(?:sum|prod|intset|int|res|lim)\(|;\{d_\w+\}|∞/g, ''))) return null
   // 名前を決める行 T(z)=…（z conj(z)=1 は、z と共役の積）
   if (/^\s*(?:[A-Za-z](?:_\d+)?|\{(?!Arg|Log)\w+\})\s*\([^()=]*\)\s*=/.test(source)) return null
   // z・ω だけの式。累乗の番号 n は文字でもよい（z^n=1）
-  const only = /^(?:[zw\d+\-*/()=≠]|\^\([\da-dkmnpqs+-]+\)|\{(?:omega|zeta)\})+$/.test(s.replace(/sqrt(?=\()/g, '')) && /\^|\/|[zw].*[zw]/.test(s)
+  const only = /^(?:[zw\d+\-*/()=≠]|\^\([\da-dkmnpqs+-]+\)|\{(?:omega|zeta)\})+$/.test((own ? s.replace(/([zw])_\d/g, '$1').replaceAll('⇒', '=') : s).replace(/sqrt(?=\()/g, '')) && /\^|\/|[zw].*[zw]/.test(s)
   if (!SIGN.test(source) && !imaginary(source) && !only && !/^(?:[zw]|\{(?:omega|zeta)\})≠/.test(s)) return null
   const names = new Set<string>()
   const plain = source.replace(new RegExp(String.raw`\{?(?<![A-Za-z])(${GREEK})(?![a-z])\}?`, 'g'), (_, n: string) => (names.add(n), ' '))
   for (const c of plain.replace(WORDS, ' ').match(/[a-zA-Z](?:_\d)?/g) ?? []) if (!/^[ei]$/.test(c)) names.add(c)
   return names.size > 0 && names.size <= 6 ? [...names] : null
-})
+}
 
 /** 複素数の条件の行か（値の決まっていない文字があっても、誤りではない） */
 export const isComplexPremise = (source: string | null) => source !== null && letters(source) !== null && (PLANE.test(source) || SIGN.test(source))
@@ -47,7 +50,7 @@ export function complexPremisesFor(rows: readonly (string | null)[], at: number,
   const name = /^\s*([A-Za-z]|\{\w+\})\s*=[^=]*$/.exec(own)?.[1].replace(/[{}]/g, '')
   const again = name !== undefined && /^\s*(?:z|w)\s*=\s*-?\s*(?:z|w)\s*$/.test(own) && rows.slice(0, at).some((r) => r !== null && letters(r)?.includes(name))
   if (name !== undefined && !again && !/^\s*([A-Za-z]|\{\w+\})\s*=.*(?:conj\(\s*\1|abs\(\s*\1)/.test(own)) return []
-  const mine = letters(own) ?? (/@(?:sum|prod|intset|int|res)\(/.test(own) && PLANE.test(own) ? [...new Set(own.replace(WORDS, ' ').match(/[a-zA-Z]/g) ?? [])] : null)
+  const mine = ownLetters(own) ?? (/@(?:sum|prod|intset|int|res)\(/.test(own) && PLANE.test(own) ? [...new Set(own.replace(WORDS, ' ').match(/[a-zA-Z]/g) ?? [])] : null)
   if (mine === null || mine.every((n) => values.has(n))) return []
   const seen = new Set(mine)
   const out: number[] = []

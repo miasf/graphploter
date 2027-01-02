@@ -114,6 +114,10 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
     if free.is_empty() || free.len() > 4 || !free.iter().all(short) || free.iter().any(taken) {
         return None;
     }
+    // シートの行が複素数と決めた文字（letter_kinds.rs）は、実数の値で比べない
+    if free.iter().any(|n| crate::letter_kinds::is_complex(n)) {
+        return None;
+    }
     // $\bar\omega=\omega$ の ω は、実数の文字でない
     let barred = std::cell::Cell::new(false);
     sides.iter().for_each(|e| {
@@ -204,8 +208,8 @@ pub(super) fn identity(row: &Row, sides: &[Expr]) -> Option<Shaped> {
         let mut about: Vec<String> = Vec::new();
         for n in &free {
             about.push(match n.as_str() {
-                v if NUMBERS.contains(&v) && !sides.iter().any(|e| super::letters::differentiates(e, v)) => format!("整数 {}", title(n)),
-                v if SIZES.contains(&v) => format!("{} > 0", title(n)),
+                v if counts(v) && !sides.iter().any(|e| super::letters::differentiates(e, v)) => format!("整数 {}", title(n)),
+                v if sized(v) => format!("{} > 0", title(n)),
                 _ => title(n),
             });
         }
@@ -356,15 +360,24 @@ fn works_out(e: &Expr) -> bool {
 const SAMPLES: [f64; 8] = [0.7, -0.7, 1.3, 2.1, -3.7, 4.2, 0.4, -1.9];
 
 fn sample(name: &str, place: usize, k: usize) -> f64 {
-    if NUMBERS.contains(&name) {
-        return [2, 3, -1, 4, 5, -2, 1, 6][(k + place) % 8] as f64;
+    if counts(name) {
+        return if crate::letter_kinds::of(name) == Some(crate::letter_kinds::Kind::Natural) { [2, 3, 1, 4, 5, 7, 1, 6] } else { [2, 3, -1, 4, 5, -2, 1, 6] }[(k + place) % 8] as f64;
     }
     let v = SAMPLES[(k + 3 * place) % 8] + 0.1 * place as f64;
-    if SIZES.contains(&name) { v.abs() } else { v }
+    if sized(name) { v.abs() } else { v }
 }
 
 fn whole(free: &[String]) -> Vec<String> {
-    free.iter().filter(|n| NUMBERS.contains(&n.as_str())).cloned().collect()
+    free.iter().filter(|n| counts(n)).cloned().collect()
+}
+
+/// 整数の文字か・正の文字か（宣言があれば宣言で。[`crate::letter_kinds`]）
+fn counts(name: &str) -> bool {
+    crate::letter_kinds::whole_or(name, NUMBERS.contains(&name))
+}
+
+fn sized(name: &str) -> bool {
+    crate::letter_kinds::positive_or(name, SIZES.contains(&name))
 }
 
 /// 値（複素数）と、数値の手続きを通ったか
@@ -431,7 +444,7 @@ pub(crate) fn same(a: &Expr, b: &Expr, free: &[String], params: &Params) -> bool
     let props = |n: &String| {
         if ints.contains(n) {
             Props::INTEGER
-        } else if SIZES.contains(&n.as_str()) {
+        } else if sized(n) {
             Props::POSITIVE
         } else {
             Props::REAL
@@ -457,7 +470,7 @@ fn one_valued(e: &Expr, free: &[String]) -> bool {
     fn whole_power(p: &Expr) -> bool {
         match p {
             Expr::Num(v) => v.fract() == 0.0,
-            Expr::Var(v) => NUMBERS.contains(&v.as_str()),
+            Expr::Var(v) => counts(v),
             Expr::Neg(a) => whole_power(a),
             Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => whole_power(a) && whole_power(b),
             _ => false,
@@ -468,7 +481,7 @@ fn one_valued(e: &Expr, free: &[String]) -> bool {
         match e {
             Expr::Num(v) => *v >= 0.0,
             Expr::Const(c) => *c != Constant::I,
-            Expr::Var(v) => SIZES.contains(&v.as_str()),
+            Expr::Var(v) => sized(v),
             Expr::Call(Func::Abs, _) => true,
             Expr::Bin(BinOp::Add | BinOp::Mul | BinOp::Div, a, b) => size(a) && size(b),
             Expr::Bin(BinOp::Pow, a, p) => size(a) && !uses_i(p, 0) || matches!(&**p, Expr::Num(v) if v.rem_euclid(2.0) == 0.0) && !uses_i(a, 0),

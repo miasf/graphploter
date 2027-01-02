@@ -77,6 +77,8 @@ enum Kind {
     Positive,
     /// 自然数
     Whole,
+    /// 整数（$n\in\mathbb Z$ の行のある文字）
+    Integer,
 }
 
 #[derive(Debug, Clone)]
@@ -166,6 +168,9 @@ pub(crate) fn settled(source: &str, params: &Params, read: Result<Plot, String>,
     // $1+\omega+\cdots+\omega^{n-1}$ は、等比の和
     let summed = dotted(source).or_else(|| barred(source));
     let source = summed.as_deref().unwrap_or(source);
+    // 宣言で実部・虚部に書き直した行は、書いたままの文で
+    let given_line = crate::declare::given_line(source).filter(|_| told_kind(source));
+    let source = given_line.as_deref().unwrap_or(source);
     if let Some(done) = logical(source, params, &read, judge) {
         return done.unwrap_or(read);
     }
@@ -184,7 +189,7 @@ pub(crate) fn settled(source: &str, params: &Params, read: Result<Plot, String>,
         Before::False
     } else if kind.contains("（真）") {
         Before::True
-    } else if (kind.contains("陰関数") || kind.contains("不等式の領域")) && !notes.contains("成り立つ") && !notes.contains("恒等式") {
+    } else if (kind.contains("陰関数") || kind.contains("不等式の領域") || (kind.contains("連立方程式") || kind.contains(" = f(")) && told_kind(source)) && !notes.contains("成り立つ") && !notes.contains("恒等式") {
         Before::Figure
     } else {
         return read;
@@ -264,7 +269,8 @@ fn logical(source: &str, params: &Params, read: &Done, judge: &dyn Fn(&str) -> D
     names.retain(|n| !params.contains_key(n) && !crate::expand::is_defined(n));
     names.sort();
     names.dedup();
-    let plane = |n: &String| n.starts_with(['z', 'w']) && n[1..].chars().all(|c| c.is_ascii_digit());
+    let told = |n: &String| crate::letter_kinds::declared(n).filter(|k| number(*k));
+    let plane = |n: &String| n.starts_with(['z', 'w']) && n[1..].chars().all(|c| c.is_ascii_digit()) || told(n).is_some();
     if names.is_empty() || names.len() > 2 || !names.iter().all(plane) {
         return None;
     }
@@ -274,7 +280,7 @@ fn logical(source: &str, params: &Params, read: &Done, judge: &dyn Fn(&str) -> D
     if !(read.is_err() || figure && complex) {
         return None;
     }
-    let heads: String = names.iter().map(|n| format!("@forall({}∈ℂ) ", crate::generic::body::written(n))).collect();
+    let heads: String = names.iter().map(|n| format!("@forall({}∈{}) ", crate::generic::body::written(n), home(n))).collect();
     let text = format!("{heads}({source})");
     let mut kind = String::new();
     let plot = crate::expand::isolated(|| {
@@ -293,8 +299,30 @@ fn logical(source: &str, params: &Params, read: &Done, judge: &dyn Fn(&str) -> D
     crate::expand::clear_kind();
     crate::expand::clear_notes();
     crate::expand::set_kind(kind);
-    crate::expand::add_note(&format!("{list} は、どの複素数でもと読みました"));
+    crate::expand::add_note(&if names.iter().all(|n| home(n) == "ℂ") { format!("{list} は、どの複素数でもと読みました") } else { format!("宣言の行のとおり、{list} のどの値でもと読みました") });
     Some(Some(plot))
+}
+
+/// 宣言した文字の集合。宣言の無い $z$・$w$ は複素数
+fn home(n: &str) -> &'static str {
+    use crate::letter_kinds::Kind as Sheet;
+    match crate::letter_kinds::declared(n) {
+        Some(Sheet::Real) => "ℝ",
+        Some(Sheet::Integer) => "ℤ",
+        Some(Sheet::Natural) => "ℕ",
+        _ => "ℂ",
+    }
+}
+
+/// 数の種類か
+fn number(k: crate::letter_kinds::Kind) -> bool {
+    k.real() || k == crate::letter_kinds::Kind::Complex
+}
+
+/// 宣言の行で種類の決まった文字を使う文か
+fn told_kind(source: &str) -> bool {
+    let own = crate::declare::given_line(source);
+    crate::generic::Scan::new(own.as_deref().unwrap_or(source)).is_some_and(|s| s.names().iter().any(|n| crate::letter_kinds::declared(n).is_some_and(number)))
 }
 
 fn formula(text: &str) -> Option<Formula> {
@@ -408,7 +436,13 @@ fn kinds(names: &[String], all: &[Atom], real: &[String], params: &Params) -> Ve
         .iter()
         .map(|n| {
             let has = |v: &[String]| v.contains(n);
+            use crate::letter_kinds::Kind as Sheet;
             let kind = match n.as_str() {
+                // シートの行が決めた種類（letter_kinds.rs）が先
+                n if matches!(crate::letter_kinds::of(n), Some(Sheet::Complex)) => Kind::Complex,
+                n if matches!(crate::letter_kinds::of(n), Some(Sheet::Natural)) => Kind::Whole,
+                n if matches!(crate::letter_kinds::of(n), Some(Sheet::Integer)) => Kind::Integer,
+                n if matches!(crate::letter_kinds::declared(n), Some(Sheet::Real)) => if crate::letter_kinds::positive_or(n, false) { Kind::Positive } else { Kind::Real },
                 n if direct.iter().any(|d| *d == n) => Kind::Complex,
                 n if positive(n) && !plane(n) => Kind::Positive,
                 "n" | "m" | "k" | "j" | "l" | "N" => Kind::Whole,
@@ -554,7 +588,16 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
         given = given.iter().map(|a| a.map(&put)).collect();
         claim = claim.iter().map(|a| a.map(&put)).collect();
     }
-    if rows == 0 && own_given.is_empty() && before != Before::Open && !unfolded {
+    // 宣言した複素数の文で、どの文字も両辺にあるもの（$z\in\mathbb C$ の下の $\lvert z\rvert^2=z^2$）は、図の行でも、いつも成り立つかを注に書く
+    let told_all = told_kind(source) && letters_of(&claim, params).iter().all(|n| crate::letter_kinds::declared(n).is_some_and(number));
+    let spoken = told_kind(source) && claim.iter().all(|a| {
+        let sides = [free(&a.l, params), free(&a.r, params)];
+        let mut all = sides.concat();
+        all.sort();
+        all.dedup();
+        !all.is_empty() && all.iter().all(|n| sides.iter().all(|s| s.contains(n))) && !matches!(a.l, Expr::Var(_))
+    });
+    if rows == 0 && own_given.is_empty() && before != Before::Open && !unfolded && !spoken && !(told_all && (claim.iter().all(|a| a.sign != Sign::Eq) && names.len() <= 2)) {
         return None;
     }
     let every: Vec<Atom> = given.iter().chain(&claim).cloned().collect();
@@ -582,14 +625,21 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     };
     let text = |own: &str| -> Option<String> {
         // 判定に渡す文。決めた名前・番号の文字のあるもの、3 つ以上の文字のあるものは渡さない
-        if ask.letters.len() > 2 || ask.letters.iter().any(|l| l.kind == Kind::Whole) || source.contains('@') && !(source.contains("@sum(") && source.contains('∞') && ask.letters.len() == 1) {
+        let stated = ask.letters.iter().all(|l| crate::letter_kinds::declared(&l.name).is_some_and(number));
+        if ask.letters.len() > 2 || !stated && ask.letters.iter().any(|l| matches!(l.kind, Kind::Whole | Kind::Integer)) || source.contains('@') && !(source.contains("@sum(") && source.contains('∞') && ask.letters.len() == 1) {
             return None;
         }
         let planes = ask.of(|k| matches!(k, Kind::Complex | Kind::Either)).len();
-        if planes == 0 || planes > 1 && (source.contains('/') || plain_rows.iter().any(|r| r.contains('/')) || source.contains(['<', '>', '≤', '≥'])) {
+        if planes == 0 && !stated || planes > 1 && (source.contains('/') || plain_rows.iter().any(|r| r.contains('/')) || source.contains(['<', '>', '≤', '≥'])) {
             return None;
         }
-        let heads: String = ask.letters.iter().map(|l| format!("@forall({}∈{}) ", crate::generic::body::written(&l.name), if matches!(l.kind, Kind::Complex | Kind::Either) { "ℂ" } else if l.kind == Kind::Positive { "(0,∞)" } else { "ℝ" })).collect();
+        let heads: String = ask.letters.iter().map(|l| format!("@forall({}∈{}) ", crate::generic::body::written(&l.name), match l.kind {
+            Kind::Complex | Kind::Either => "ℂ",
+            Kind::Positive => "(0,∞)",
+            Kind::Integer => "ℤ",
+            Kind::Whole => "ℕ",
+            Kind::Real => "ℝ",
+        })).collect();
         // 決めた名前は、式に置き換える
         let put = |t: &str| (0..3).try_fold(t.to_string(), |t, _| said_defs.iter().try_fold(t, |t, (n, r)| gamma::renamed(&t, n, &format!("({r})"))));
         let own = &put(own)?;
@@ -615,7 +665,7 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     let found = decide(&ask, modulo.is_some(), before, &|| {
         let kind = verdict(&text(claim_text)?)?;
         if kind.starts_with("成り立つ（真）") {
-            return Some(Found::True("実部と虚部に分けて確かめました".into()));
+            return Some(Found::True(if ask.of(|k| matches!(k, Kind::Complex | Kind::Either)).is_empty() { "宣言した範囲の全部で確かめました" } else { "実部と虚部に分けて確かめました" }.into()));
         }
         // 級数は、収束しない点も反例
         let why = kind.strip_prefix("成り立たない（偽）。反例: ").filter(|_| source.contains("@sum("))?;
@@ -637,10 +687,12 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     if matches!(found, Found::Empty) && ask.letters.len() == 1 && ask.letters[0].name == "omega" && crate::views::unbounded::ordinals::ours(source, params, &[]) {
         return None;
     }
-    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !(before == Before::False && ask.rows > 0) && !stated && !claims(&ask) {
+    // 宣言した文字の「ならば」・≠ の文は、どの値でもの主張
+    let whole_claim = told_kind(source) && (ask.implied || spoken || ask.claim.iter().all(|a| a.sign == Sign::Ne));
+    if !matches!(found, Found::True(_) | Found::Empty | Found::Broken(_)) && !(ask.given.is_empty() && mixed) && !(before == Before::False && ask.rows > 0) && !stated && !claims(&ask) && !whole_claim {
         return None;
     }
-    if before == Before::Figure && ask.given.is_empty() && !mixed && !matches!(found, Found::True(_) | Found::Broken(_)) {
+    if before == Before::Figure && ask.given.is_empty() && !mixed && !spoken && !matches!(found, Found::True(_) | Found::Broken(_)) {
         return None;
     }
     // ふだん実数の名前を複素数と読んだら、そう書く
@@ -662,6 +714,10 @@ fn claims(ask: &Ask) -> bool {
 /// 記号が無く x・y と並ぶ z は空間の座標で、図の行は図のまま
 fn concerns(ask: &Ask, before: Before) -> bool {
     use crate::functions::Func;
+    // 文字が全部、数の集合から取ると宣言してある文
+    if !ask.letters.is_empty() && ask.letters.iter().all(|l| crate::letter_kinds::declared(&l.name).is_some_and(number)) {
+        return true;
+    }
     let kind = |want: &[Kind], x: &Expr| free(x, ask.params).iter().any(|n| ask.kind(n).is_some_and(|k| want.contains(&k)));
     let hit = Cell::new(false);
     for e in ask.given.iter().chain(&ask.claim).flat_map(|a| [&a.l, &a.r]) {
@@ -782,7 +838,7 @@ fn decide(ask: &Ask, modulo: bool, before: Before, judge: &dyn Fn() -> Option<Fo
         if ask.letters.is_empty() {
             return Some(Found::False(String::new()));
         }
-        if values && !(ask.rows == 0 && ask.implied) {
+        if values && !(ask.rows == 0 && ask.implied) && !(ask.given.is_empty() && ask.claim.iter().all(|a| a.sign == Sign::Ne)) {
             if ring::never(&closed) == Some(true) {
                 return Some(Found::Never);
             }
@@ -814,6 +870,7 @@ fn said(ask: &Ask, before: Before, found: Found) -> (String, Option<bool>) {
             (format!("成り立つ（真）{whom}（{how}）"), Some(true))
         }
         Found::Broken(at) => (format!("成り立たない（偽）。反例: {at}"), Some(false)),
+        Found::False(at) if before == Before::Figure && !conditioned && !defined => (format!("どの {list} でも成り立つ式としては偽: {at} では成り立ちません"), Some(false)),
         Found::False(at) if before == Before::Figure => (format!("{given}の下では偽: {at}"), Some(false)),
         Found::Never if before == Before::Figure => (format!("{given}の下では偽: {given}を満たすどの {list} でも成り立ちません"), Some(false)),
         Found::False(at) if at.is_empty() => ("成り立たない（偽）".into(), Some(false)),

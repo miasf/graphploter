@@ -248,7 +248,7 @@ fn closing(t: &str) -> Option<usize> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    crate::letter_kinds::real_only(line, Ok(told(line.trim(), sheet, notes)))
 }
 
 fn told(row: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {

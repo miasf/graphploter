@@ -615,7 +615,7 @@ fn evaluate_plain(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     // Im z の z は、実数の座標として計算すると 0 になってしまう
-    if !source.contains('=') && crate::parser::parse_with(source, &crate::expand::names()).is_ok_and(|e| expression::complex_letter(&e, 4)) {
+    if !source.contains('=') && crate::parser::parse_with(source, &crate::expand::names()).is_ok_and(|e| expression::complex_letter(&e, 4) || crate::letter_kinds::complex_in(&e)) {
         return Report::new(Outcome::NotFound("複素数の文字の値が決まっていないので、値は 1 つに決まりません".into()));
     }
     let (r, work) = convert_source_with(source, params, work_limit);

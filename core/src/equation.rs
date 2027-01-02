@@ -1489,6 +1489,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     }
     let own = crate::missing_rows::own_row();
     let _names = crate::missing_rows::hold();
+    let _kinds = crate::letter_kinds::hold();
     // べき級数の微分方程式などの、ふつうの道では長くかかる文（late.rs）
     if let Some(p) = crate::late::early(source, params) {
         return p;

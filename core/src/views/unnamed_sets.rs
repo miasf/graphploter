@@ -962,6 +962,10 @@ pub fn row(row: &Row) -> Result<Shaped, String> {
     }
     let Some(all) = tokens(s) else { return Ok(Shaped::No) };
     let (t, mut room) = quantified(&all);
+    // 数・行列・ベクトルと宣言した文字（letter_kinds.rs）は、集合でない
+    if t.iter().any(|t| matches!(t, T::Set(n) if crate::letter_kinds::declared(n).is_some_and(|k| k != crate::letter_kinds::Kind::Set))) {
+        return Ok(Shaped::No);
+    }
     room = room.or_else(|| lines.iter().copied().filter_map(declared).filter(|d| t.iter().any(|t| matches!(t, T::Set(n) if d.0.contains(n)))).map(|d| d.1).last());
     let complement = t.iter().any(|t| matches!(t, T::Bar | T::Sign('ᶜ')));
     if complement && room.is_none() {

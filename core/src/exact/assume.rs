@@ -856,5 +856,18 @@ pub fn sample(p: Props, k: usize) -> Term {
 
 /// 文字 `names` に入れる値の組を `count` 組（文字ごとに番号をずらす）
 pub fn sample_points(names: &[String], a: &Assumptions, count: usize) -> Vec<Vec<(String, Term)>> {
-    (0..count).map(|k| names.iter().enumerate().map(|(i, n)| (n.clone(), sample(a.get(n), k + 3 * i))).collect()).collect()
+    (0..count)
+        .map(|k| {
+            names
+                .iter()
+                .enumerate()
+                .map(|(i, n)| {
+                    let v = sample(a.get(n), k + 3 * i);
+                    // シートの行が複素数と決めた文字（letter_kinds.rs）は、実部と虚部のある値で
+                    let v = if a.get(n) == Props::NONE && crate::letter_kinds::is_complex(n) { add(vec![v, mul(vec![sample(Props::REAL, k + 3 * i + 5), Term::Atom(Atom::I)])]) } else { v };
+                    (n.clone(), v)
+                })
+                .collect()
+        })
+        .collect()
 }

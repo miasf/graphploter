@@ -385,7 +385,7 @@ fn equation(row: &Row, own: bool) -> Result<Shaped, String> {
             return Ok(Shaped::Scene(Scene::new(kind)));
         }
         // $\int_0^{2\pi}\sin mx\cos nx\,dx=0$ の m・n は、整数の名前（実数では成り立たない）
-        numbers = letters.iter().filter(|n| (matches!(n.as_str(), "j" | "k" | "l" | "m" | "n") || crate::textbook::letter_conditions::whole(n)) && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
+        numbers = letters.iter().filter(|n| (crate::letter_kinds::whole_or(n, matches!(n.as_str(), "j" | "k" | "l" | "m" | "n")) || crate::textbook::letter_conditions::whole(n)) && !chain.exprs.iter().any(|e| differentiates(e, n))).cloned().collect();
         let all = |whole: &[String]| chain.exprs.windows(2).all(|p| proved(&p[0], &p[1], &free, whole, row.params) || !whole.is_empty() && proved_by_primitives(&p[0], &p[1], &free, whole, row.params));
         if letters.iter().all(both) || numbers.is_empty() || all(&[]) || !all(&numbers) {
             numbers.clear();
@@ -965,7 +965,7 @@ fn integers(sides: &[Expr], letters: &[String], pairs: &mut Vec<(Expr, Expr)>) -
             None
         });
     }
-    letters.iter().filter(|n| matches!(n.as_str(), "n" | "k" | "m" | "j" | "l" | "N" | "M") || ends.contains(n)).cloned().collect()
+    letters.iter().filter(|n| crate::letter_kinds::whole_or(n, matches!(n.as_str(), "n" | "k" | "m" | "j" | "l" | "N" | "M")) || ends.contains(n)).cloned().collect()
 }
 
 /// 両辺の式の差が、式の計算だけで 0 になるか
@@ -1057,7 +1057,7 @@ fn by_exponentials(p: &Term, q: &Term, gap: &Term, free: &[String], whole: &[Str
     use crate::exact::assume::{conjugate, Assumptions, Props};
     use crate::exact::commands::expand;
     use crate::exact::term::{has_i, mul, pow};
-    let asm = free.iter().fold(Assumptions::new(), |a, n| a.with(n, if whole.contains(n) { Props::INTEGER } else { Props::REAL }));
+    let asm = free.iter().fold(Assumptions::new(), |a, n| a.with(n, if whole.contains(n) { Props::INTEGER } else if crate::letter_kinds::is_complex(n) { Props::NONE } else { Props::REAL }));
     let opened = |t: &Term| expand(&crate::exact::fourier::opened(t, &|_| true));
     if has_i(gap) && (vanishes(&opened(gap), free) || cleared(&opened(gap))) {
         return true;

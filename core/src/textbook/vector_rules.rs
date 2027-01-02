@@ -559,7 +559,7 @@ fn projected(text: &str) -> Option<String> {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
-    Ok(told(line.trim(), sheet, notes))
+    crate::letter_kinds::real_only(line, Ok(told(line.trim(), sheet, notes)))
 }
 
 /// r と θ だけの、r について解いた式 $r=f(\theta)$（右辺に θ のあるもの）か

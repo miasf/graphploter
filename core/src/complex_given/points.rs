@@ -55,6 +55,9 @@ fn nice() -> Vec<(&'static str, C)> {
         ("e^{3πi/4}", C::new(-q, q)),
         ("0", C::new(0.0, 0.0)),
         ("4", C::new(4.0, 0.0)),
+        // 指数・三角関数の周期と、大きさが 1 を超える所
+        ("πi", C::new(0.0, std::f64::consts::PI)),
+        ("2πi", C::new(0.0, std::f64::consts::TAU)),
     ]
 }
 
@@ -68,6 +71,7 @@ fn pool(kind: Kind) -> Vec<(&'static str, C)> {
         // 実数とも読める文字の反例は、実数で
         Kind::Either | Kind::Real => plain(),
         Kind::Positive => plain().into_iter().filter(|p| p.1.re > 0.0).collect(),
+        Kind::Integer => [("2", 2.0), ("1", 1.0), ("−1", -1.0), ("3", 3.0), ("0", 0.0)].iter().map(|(n, v)| (*n, C::new(*v, 0.0))).collect(),
         Kind::Whole => [("2", 2.0), ("3", 3.0), ("1", 1.0), ("4", 4.0), ("5", 5.0)].iter().map(|(n, v)| (*n, C::new(*v, 0.0))).collect(),
     }
 }
@@ -192,8 +196,9 @@ fn shown(name: &str, v: C) -> String {
 
 /// 条件を満たす点が 1 つも見つからなければ None
 pub(super) fn search(ask: &Ask) -> Option<Seen> {
-    let wholes: Vec<&str> = ask.of(|k| k == Kind::Whole);
-    let others: Vec<(&str, Kind)> = ask.letters.iter().filter(|l| l.kind != Kind::Whole).map(|l| (l.name.as_str(), l.kind)).collect();
+    let counts = |k: Kind| matches!(k, Kind::Whole | Kind::Integer);
+    let wholes: Vec<&str> = ask.of(counts);
+    let others: Vec<(&str, Kind)> = ask.letters.iter().filter(|l| !counts(l.kind)).map(|l| (l.name.as_str(), l.kind)).collect();
     let narrow = ask.claim.iter().chain(&ask.given).any(|a| branched(&a.l) || branched(&a.r));
     let re: Vec<String> = (0..others.len()).map(|k| format!("#re{k}")).collect();
     let im: Vec<String> = (0..others.len()).map(|k| format!("#im{k}")).collect();
@@ -203,8 +208,8 @@ pub(super) fn search(ask: &Ask) -> Option<Seen> {
     // 番号の文字の値の組
     let count = 5usize.pow(wholes.len().min(2) as u32);
     for w in 0..if wholes.len() > 2 { 0 } else { count } {
-        let numbers = pool(Kind::Whole);
-        let picks: Vec<(&str, &(&str, C))> = wholes.iter().enumerate().map(|(j, n)| (*n, &numbers[w / 5usize.pow(j as u32) % 5])).collect();
+        let numbers: Vec<Vec<(&str, C)>> = wholes.iter().map(|n| pool(ask.kind(n).unwrap_or(Kind::Whole))).collect();
+        let picks: Vec<(&str, &(&str, C))> = wholes.iter().enumerate().map(|(j, n)| (*n, &numbers[j][w / 5usize.pow(j as u32) % 5])).collect();
         let put = |n: &str| -> Option<Expr> {
             if let Some((_, p)) = picks.iter().find(|p| p.0 == n) {
                 return Some(Expr::Num(p.1.re));
@@ -285,6 +290,10 @@ pub(super) fn search(ask: &Ask) -> Option<Seen> {
             for start in values.iter().step_by((values.len() / 16).max(1)).take(16) {
                 let Some(at) = solved(&given, start, &others, &columns) else { continue };
                 if let Some(v) = verdicts(std::slice::from_ref(&at))[0] {
+                    // 重なった解 x³ = y³ のそばは、条件の残りが小さくても 1e−4 ほどずれる。結論の小さなずれは反例にしない
+                    if v && !claim.iter().any(|c| { let (l, r) = c.sides(&columns(std::slice::from_ref(&at)), 1); c.sign != Sign::Eq || (l[0] - r[0]).norm() > 0.02 }) {
+                        continue;
+                    }
                     let mut text: Vec<String> = picks.iter().map(|(n, v)| format!("{} = {}", crate::expand::screen_name(n), v.0)).collect();
                     text.extend(at.iter().zip(&others).map(|(v, o)| shown(o.0, *v)));
                     let slot = if v { &mut seen.broken } else { &mut seen.kept };

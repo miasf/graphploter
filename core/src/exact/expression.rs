@@ -130,7 +130,12 @@ fn check(t: &Term, body: &Expr, params: &Params, a: &Assumptions) -> Result<(), 
             let Ok(u) = super::diff::subst_checked(&exact, name, v) else { continue 'points };
             exact = u;
             let f = v.as_rat().map_or(f64::NAN, |q| q.to_f64().value());
-            if i < coords.len() {
+            if i < coords.len() && f.is_nan() {
+                // 複素数の文字の値は、スライダーの値と同じに入れる
+                let Ok(z) = ball::value(v, 64) else { continue 'points };
+                let (re, im) = z.to_f64();
+                p.insert(name.clone(), num_complex::Complex64::new(re, im));
+            } else if i < coords.len() {
                 inputs.push(vec![f]);
             } else {
                 p.insert(name.clone(), num_complex::Complex64::new(f, 0.0));
@@ -143,7 +148,7 @@ fn check(t: &Term, body: &Expr, params: &Params, a: &Assumptions) -> Result<(), 
         let a = a.to_f64();
         // 今の道: 定義を展開して、座標を変数にして f64 で計算する
         let expanded = crate::expand::expand(body, &p).map_err(|e| format!("今の道で展開できません（{e}）"))?;
-        let names: Vec<&str> = coords.iter().map(String::as_str).collect();
+        let names: Vec<&str> = coords.iter().filter(|n| !p.contains_key(*n)).map(String::as_str).collect();
         let prog = crate::eval::Program::compile_with(&expanded, &names, &p).map_err(|e| format!("今の道で計算できません（{e}）"))?;
         let refs: Vec<&[f64]> = inputs.iter().map(Vec::as_slice).collect();
         let mut out = [num_complex::Complex64::new(0.0, 0.0)];

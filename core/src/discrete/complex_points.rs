@@ -242,6 +242,8 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     let (l, r) = if matches!(rel, Rel::Gt | Rel::Ge) { (&sides[1], &sides[0]) } else { (&sides[0], &sides[1]) };
     // $x$・$y$ と一緒に座標の $w$ のある行は、4 次元の図形。いつでも成り立つと示せなければ、真偽を言わずに図の道へ渡す（次元が足りないと案内される）
     let figure = free.iter().any(|n| n == "x" || n == "y") && outside && free.iter().filter(|n| complex_letter(n)).all(|n| crate::equation::coord_index(n).is_some());
+    // 上の行に、その文字の値・条件があるか（宣言だけの行を除く）。条件の無い値の反例は言わない
+    let conditioned = free.iter().any(|n| crate::letter_kinds::is_complex(n) && crate::letter_kinds::declared(n).is_none());
     let all = Letters { free, params: row.params };
     let (mut good, mut broken) = (0, None);
     for k in 0..24 {
@@ -265,7 +267,7 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
     }
     let title = |n: &str| crate::expand::screen_name(n).to_string();
     let kind = if let Some((at, a, b)) = broken {
-        if !outside && !answers || figure {
+        if !outside && !answers || figure || conditioned {
             return None;
         }
         let when = at.iter().map(|(n, v)| format!("{} = {}", title(n), complex_text(*v))).collect::<Vec<_>>().join("、");

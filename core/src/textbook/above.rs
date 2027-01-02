@@ -90,6 +90,10 @@ fn range(row: &str) -> bool {
 }
 
 pub(crate) fn read(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
+    crate::letter_kinds::real_only(line, read_as_real(line, sheet, notes))
+}
+
+fn read_as_real(line: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Read {
     // 合同式の a′・b′ は、どの行でも同じ、別の文字に
     let mut all: Vec<String> = std::iter::once(line.trim().to_string()).chain(sheet.lines.iter().map(|l| l.trim().to_string())).collect();
     let primes = if line.contains('\'') { super::omitted_all::unprimed(&mut all) } else { Vec::new() };
