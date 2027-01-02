@@ -17,7 +17,7 @@ export function engineFromPage(): Promise<WebAssembly.Module | Response> {
       ev.stopImmediatePropagation()
       self.removeEventListener('message', take)
       if (gift.engine === 'self') resolve(wasmSource())
-      else if (gift.engine === 'failed') reject(new Error(gift.why))
+      else if (gift.engine === 'failed') reject(new Error((gift as { why: string }).why))
       else resolve(gift.engine)
     }
     self.addEventListener('message', take)

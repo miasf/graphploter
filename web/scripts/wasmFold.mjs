@@ -3,11 +3,12 @@
 // 1. 中身が全く同じ関数を 1 つにまとめる。違う型・違う閉包から作られた関数でも、機械語が同じなら 1 つでよい。
 //    呼び先もまとめた後の番号で比べるので、「同じ関数を呼ぶ、同じ形の関数」もまとまる。
 //    表（関数へのポインタ）の並びと番号は変えない。ポインタの比べ・間接の呼び出しは、前と同じ答えになる
-// 2. 関数を並べ替える。よく呼ばれる関数を若い番号にし（番号を書くバイト数が減る）、残りは似た中身が隣り合うように並べる
-//    （gzip は 32 KB より前の同じ並びを使えない）
+// 2. 関数を並べ替える。よく呼ばれる関数を若い番号にし（番号を書くバイト数が減る）、その中は、型・局所変数の宣言・長さの順に並べる
+//    （似た中身が隣り合う。gzip は 32 KB より前の同じ並びを使えない）
 //
 // 命令・定数・データには触らない。計算の順も同じなので、結果はビットまで同じ。
 // 知らない命令があれば誤りにする（WASM の新しい機能を使い始めたとき。呼ぶ側の wasm.mjs は、元のまま使う）。
+// @ts-nocheck 中身は型を書いていない（入り口の foldWasm だけ、下に型がある）
 
 const MAGIC = 8
 const ID = { custom: 0, import: 2, func: 3, table: 4, global: 6, export: 7, start: 8, element: 9, code: 10 }
@@ -181,10 +182,11 @@ function importedFuncs(sections) {
   return funcs
 }
 
-/** 関数の中身を、関数の番号の前後で切る: cuts は番号の [始まり, 終わり, …]、refs は番号 */
+/** 関数の中身を、関数の番号の前後で切る: cuts は番号の [始まり, 終わり, …]、refs は番号、decl は局所変数の宣言 */
 function readBody(body) {
   const r = new Reader(body)
   for (let k = r.u(); k > 0; k--) r.skip(), r.at++
+  const decl = Buffer.from(body.subarray(0, r.at)).toString('hex')
   const cuts = []
   const refs = []
   while (r.at < body.length) {
@@ -194,7 +196,7 @@ function readBody(body) {
       cuts.push(r.at)
     })
   }
-  return { body, cuts, refs }
+  return { body, decl, cuts, refs }
 }
 
 /** 番号を除いた中身の文字列（初めの組分け）。長い文字列を作らないように、2 つの指紋と長さにして、後で本当に同じかを見る */
@@ -288,24 +290,10 @@ function classes(funcs, imports) {
   return cls
 }
 
-/** 中身の似た関数が隣り合う並び。中身の 8 バイトごとの指紋の小さいものをいくつか取り（MinHash）、その順に並べる */
-function sketch(f) {
-  const best = [0xffffffff, 0xffffffff, 0xffffffff]
-  const b = f.body
-  for (let i = 0; i + 8 <= b.length; i++) {
-    const x = (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) ^ Math.imul(b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24), 0x9e3779b1)
-    for (let s = 0; s < 3; s++) {
-      const h = Math.imul(x ^ (x >>> 15) ^ (s * 0x5bd1e995), 0x85ebca6b + 2 * s) >>> 0
-      if (h < best[s]) best[s] = h
-    }
-  }
-  return best
-}
-
 /**
  * @param {Uint8Array} bytes
  * @param {{ fold?: boolean, order?: boolean }} [how] 切り分けて測るとき用
- * @returns {{ bytes: Uint8Array, folded: number, funcs: number }}
+ * @returns {{ bytes: Uint8Array<ArrayBuffer>, folded: number, funcs: number }}
  */
 export function foldWasm(bytes, { fold = true, order = true } = {}) {
   const sections = readSections(bytes)
@@ -315,6 +303,11 @@ export function foldWasm(bytes, { fold = true, order = true } = {}) {
   const count = types.u()
   if (code.u() !== count) throw new Error('関数の数が合わない')
   const funcs = Array.from({ length: count }, () => ({ type: types.u(), ...readBody(code.bytes(code.u())) }))
+
+  // 局所変数の宣言が同じ関数に、同じ番号（宣言の文の順）を付ける
+  const heads = [...new Set(funcs.map((f) => f.decl))].sort()
+  const headAt = new Map(heads.map((h, i) => [h, i]))
+  for (const f of funcs) f.head = headAt.get(f.decl)
 
   const cls = fold ? classes(funcs, imports) : Int32Array.from(funcs.keys())
   /** 組 → 残す関数（初めのもの） */
@@ -326,11 +319,11 @@ export function foldWasm(bytes, { fold = true, order = true } = {}) {
   if (order) {
     const calls = new Float64Array(count)
     for (const k of list) for (const t of funcs[k].refs) if (t >= imports) calls[keep(t)]++
-    const hot = [...list].sort((a, b) => calls[b] - calls[a] || a - b).slice(0, Math.max(0, 16384 - imports))
-    const top = new Set(hot)
-    const near = list.filter((k) => !top.has(k)).map((k) => [k, sketch(funcs[k])])
-    near.sort(([a, p], [b, q]) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2] || a - b)
-    list = [...hot, ...near.map(([k]) => k)]
+    const hot = [...list].sort((a, b) => calls[b] - calls[a] || a - b)
+    // 番号が 1 バイトで済む 127 まで・2 バイトで済む 16383 まで・残り
+    const [one, two] = [128, 16384].map((n) => Math.max(0, n - imports))
+    const near = (a, b) => funcs[a].type - funcs[b].type || funcs[a].head - funcs[b].head || funcs[a].body.length - funcs[b].body.length || a - b
+    list = [...hot.slice(0, one), ...hot.slice(one, two).sort(near), ...hot.slice(two).sort(near)]
   }
   const place = new Int32Array(count)
   list.forEach((k, i) => (place[k] = i + imports))

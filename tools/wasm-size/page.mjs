@@ -97,18 +97,25 @@ async function visit(d, slow, profile) {
   await page.goto(`${base}/${d}/`, { waitUntil: 'commit' })
   await page.locator('math-field').first().waitFor({ timeout: 120_000 })
   const ready = since()
-  const open = await page.evaluate(() => document.querySelector('math-field').value)
-  if (open === '') {
-    await page.locator('math-field').first().click()
-    await page.keyboard.type('z=x^2')
-  }
+  // 2 回目は、前に打った式が残っている
+  await page.evaluate(() => {
+    const field = document.querySelector('aside math-field')
+    if (field.value !== '') return
+    field.value = 'z=x^2-y^2'
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  })
   // 途中の文（読み込み中の案内）も見ておく
   const seen = []
   for (;;) {
-    const info = await page.evaluate(() => [...document.querySelectorAll('p.info')].map((e) => e.textContent.trim()).find((s) => s !== '') ?? '')
+    const info = await page.evaluate(() => [...document.querySelectorAll('p.info')].map((e) => {
+      // 説明の高さを取る見えない写し（kindReserve.ts）は除く
+      const copy = e.cloneNode(true)
+      copy.querySelectorAll('.kind-ghost').forEach((g) => g.remove())
+      return copy.textContent.trim()
+    }).find((s) => s !== '') ?? '')
     if (info !== '' && seen.at(-1) !== info) seen.push(info)
     if (/\d ms/.test(info)) break
-    if (since() > 120) throw new Error(`描けない: ${JSON.stringify(seen.slice(-3))}`)
+    if (since() > 90) throw new Error(`描けない: ${JSON.stringify(seen.slice(-3))}`)
     await page.waitForTimeout(20)
   }
   const first = since()

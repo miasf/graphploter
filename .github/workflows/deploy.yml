@@ -166,9 +166,10 @@ jobs:
           node-version: 22
 
       - name: 予備のメモリを足す
-        # 使った量は次の段の記録（mem の行）に残す
+        # 使った量は次の段の記録（mem の行）に残す。
+        # 2027-01-02 の公開（SIMD 無し版）で、予備の 12 GB のうち 11.5 GB まで使っていたので、24 GB にした（空きは 74 GB）
         run: |
-          sudo fallocate -l 12G /swap-extra && sudo chmod 600 /swap-extra && sudo mkswap /swap-extra && sudo swapon /swap-extra
+          sudo fallocate -l 24G /swap-extra && sudo chmod 600 /swap-extra && sudo mkswap /swap-extra && sudo swapon /swap-extra
           free -m; df -h /
 
       - name: 計算エンジンの組み立て
