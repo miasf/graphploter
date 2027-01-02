@@ -75,7 +75,6 @@ fn says_so_when_it_cannot_decide() {
         // 上の行の条件を、反例が満たすとは限らない
         ("f'(x)=0 ; @toward(h,0)f(x+h)=f(x)+O(h^(2))", "決められません"),
         ("AB=0 ; A⊕B=A+B", "決められません"),
-        ("n>=2 ; ceil( @logbase(2) n)= floor( @logbase(2) n)", "決められません"),
         // 条件だけの行
         ("V-E+F=2", "条件"),
         ("f(n)=O(g(n))", "条件"),
@@ -83,4 +82,7 @@ fn says_so_when_it_cannot_decide() {
         let got = kind(rows);
         assert!(got.contains(want) && !got.contains("（真）") && !got.contains("（偽）"), "{rows}\n    {got}");
     }
+    // 条件を満たす反例が見つかれば、偽（⌈log₂3⌉ = 2、⌊log₂3⌋ = 1。counterexamples.rs）
+    let got = kind("n>=2 ; ceil( @logbase(2) n)= floor( @logbase(2) n)");
+    assert!(got.starts_with("成り立たない（偽）") && got.contains("n = 3（左辺 2・右辺 1）"), "{got}");
 }

@@ -167,7 +167,7 @@ impl Test {
         })
     }
 
-    /// 真偽。両辺のどれかに値が無い・差が小さくて決められないときは None
+    /// 真偽。両辺のどれかに値が無い・差が小さくて決められないときは None（$a=\sqrt2$ を丸めた値での $a^2>2$ は、どちらとも言えない）
     fn holds(&self, v: &Values, p: &[f64]) -> Option<bool> {
         match self {
             Test::Chain(sides, rels) => {
@@ -179,7 +179,6 @@ impl Test {
                     let ok = match r {
                         Rel::Eq if same => true,
                         Rel::Le | Rel::Ge if same => true,
-                        Rel::Lt | Rel::Gt if same => false,
                         _ if near => return None,
                         Rel::Eq => false,
                         Rel::Lt | Rel::Le => a < b,
@@ -191,7 +190,7 @@ impl Test {
             }
             Test::Ne(a, b) => {
                 let (a, b) = (v.at(a, p)?, v.at(b, p)?);
-                if close(a, b, 1e-9) { Some(false) } else if close(a, b, 1e-4) { None } else { Some(true) }
+                if close(a, b, 1e-4) { None } else { Some(true) }
             }
             Test::And(x) => x.iter().map(|t| t.holds(v, p)).try_fold(true, |a, b| Some(a & b?)),
             Test::Or(x) => x.iter().map(|t| t.holds(v, p)).try_fold(false, |a, b| Some(a | b?)),
@@ -675,7 +674,7 @@ pub(super) fn refuted(asked: &Asked, params: &Params, every: bool) -> Option<Fou
     // 分かりやすい値の反例を先に
     let plain = |p: &&Vec<f64>| p.iter().filter(|v| num_text(**v).contains('.')).count();
     let bad = seen.iter().filter(|s| !s.1).map(|s| s.0).min_by_key(plain)?;
-    let good = seen.iter().filter(|s| s.1).map(|s| s.0).min_by_key(plain);
+    let good = seen.iter().any(|s| s.1);
     let used = q.used.clone();
     if let (Some((l, r, _)), false) = (equation, q.bound) {
         // 名前を決める形・片側が数だけの等式は、次の条件かもしれない
@@ -685,10 +684,8 @@ pub(super) fn refuted(asked: &Asked, params: &Params, every: bool) -> Option<Fou
         if fresh {
             return None;
         }
-        if let (true, Some(good)) = (naming, good) {
-            return Some(Found { kind: format!("上の行だけからは決まりません（{} では成り立ち、{} では成り立ちません）", q.place(good), q.place(bad)), used });
-        }
-        if naming && !alone {
+        // 条件を満たす値によって変わるもの・極座標の 2 本目の曲線 r=2cos θ もここ
+        if naming && (good || !alone) {
             return None;
         }
     } else if let (Some((l, r, _)), false, true) = (sides(&q.shape), q.bound, conditioned) {
@@ -698,8 +695,8 @@ pub(super) fn refuted(asked: &Asked, params: &Params, every: bool) -> Option<Fou
             return None;
         }
         // 等式の条件に続く、片側が数だけの大小は、次の条件かもしれない
-        if let (true, Some(good), true) = (fixed[0] || fixed[1], good, q.rows.iter().any(|f| sides(f).is_some_and(|s| s.2 == Rel::Eq))) {
-            return Some(Found { kind: format!("上の行だけからは決まりません（{} では成り立ち、{} では成り立ちません）", q.place(good), q.place(bad)), used });
+        if good && (fixed[0] || fixed[1]) && q.rows.iter().any(|f| sides(f).is_some_and(|s| s.2 == Rel::Eq)) {
+            return None;
         }
     }
     let at = q.place(bad);

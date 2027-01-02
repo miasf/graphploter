@@ -66,7 +66,7 @@ fn pairs_third() {
 fn counterexamples_are_written_out() {
     for (text, want) in [
         ("x+y=5 ; xy=6 ; x^(2)+y^(2)=12", "左辺 13・右辺 12"),
-        ("a=b ; a^(2)+b<=2ab", "反例: b = "),
+        ("a=b ; a^(2)+b<=2ab", "反例: a = 0.5、b = 0.5（左辺 0.75・右辺 0.5）"),
         ("$k=3 ; {alpha} + {beta} =k ; {alpha} {beta} =1 ; {alpha} > {beta} ; {alpha} - {beta} = sqrt(6)", "成り立たない（偽）（k = 3 のとき）。上の行の条件を満たす値での反例: "),
         ("@lim(n,∞) ((2)/(n)) @sum(k,0,n-1) f(((k)/(n)))= @int(x,0,1)(f(x))", "満たさない例: f(x) = x+1"),
         ("y=x^(3) ; @diff(x) y =2x^(2)", "x = 1 で 左 − 右 = 1"),
