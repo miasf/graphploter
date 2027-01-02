@@ -36,7 +36,7 @@ const sliders = (rows) =>
   })
 
 /** [`sliders`] と同じ。ただし xy=6・2a=3 のような積の等式は、画面と同じく条件のまま */
-const letters = (rows) => sliders(rows).map((r, k) => (r === rows[k] || /^\$(?:\p{L}\d*|[a-z]{3,}\d*)=/u.test(r) ? r : rows[k]))
+export const letters = (rows) => sliders(rows).map((r, k) => (r === rows[k] || /^\$(?:\p{L}\d*|[a-z]{3,}\d*)=/u.test(r) ? r : rows[k]))
 
 /** $a_1=1 のスライダーの名前は、画面と同じ a1 */
 const named = (rows) => rows.map((r) => (r.startsWith('$') ? r.replace(/^[^=]*/, (n) => n.replace(/[_{} ]/g, '')) : r))
@@ -123,6 +123,9 @@ const TABLES = {
   'first_sight_pairs.tsv': numbered(`${SHEET} value`, letters),
   'unseen.tsv': numbered(`${SHEET} value`, letters),
   'unseen_second.tsv': numbered(`${SHEET} value`, letters),
+  'unseen_sets.tsv': numbered(`${SHEET} value`, letters),
+  'unseen_sets_second.tsv': numbered(`${SHEET} value`, letters),
+  'sets_own_pairs.tsv': numbered(`${SHEET} value`, letters),
   'wrapped_definitions.txt': (c) => {
     const [rows, want] = c[0].split(' ⇒ ')
     return [{ want: `=${want}`, rows: two(rows), how: `${SETS} value` }]

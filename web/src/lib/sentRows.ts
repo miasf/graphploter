@@ -31,9 +31,10 @@ import { laterRelation } from './views/laterRelation.ts'
 import { definedName, namesOf } from './views/linkedRows.ts'
 import { rowText, withLineMark } from './views/lineMark.ts'
 import { numberedOdeNames } from './views/numberedOde.ts'
-import { premiseRowsFor } from './views/premiseRows.ts'
+import { isConclusion, premiseRowsFor } from './views/premiseRows.ts'
 import { primitiveRowsFor, sliderConditions } from './views/primitiveRows.ts'
 import { isCompanionRow, isRangeRow, readsRanges } from './views/quotientRows.ts'
+import { statementRowsFor } from './views/statementRows.ts'
 import { relationDefinitionName } from './views/structureKind.ts'
 import { viewDefinitionName } from './views/viewNames.ts'
 
@@ -196,7 +197,7 @@ function sent(latexes: readonly string[]): Sent {
     const ranged = readsRanges(latex)
     plain.forEach((s, k) => {
       const companion = isCompanionRow(s) || isLagInput(s, lags) || (ranged && isRangeRow(s))
-      if (s === null || (k === at && (axioms[k] === null || tables.has(k)) && !repeated) || (nameOf(k) === null && !companion) || laterRelation(plain, k, at) || shadowed[k]) return
+      if (s === null || (k === at && (axioms[k] === null || tables.has(k)) && !repeated) || (nameOf(k) === null && !companion) || laterRelation(plain, k, at) || shadowed[k] || isConclusion(plain, k, at, sliders)) return
       add(s)
     })
     const free = plain.map((s, k) => (shadowed[k] ? null : s))
@@ -208,6 +209,7 @@ function sent(latexes: readonly string[]): Sent {
     graphsOfDefinitions(free, out).forEach((k) => add(free[k]))
     formalRowsFor(plain, at).forEach((k) => add(plain[k]))
     premiseRowsFor(plain.map((s, k) => (shadowed[k] && k !== at ? null : s)), at, sliders).forEach((k) => add(plain[k]))
+    if (shadowed[at]) statementRowsFor(plain, at, sliders).forEach((k) => add(plain[k]))
     primitiveRowsFor(plain, at, sliders).forEach((k) => add(plain[k]))
     complexRowsFor(plain, at).forEach((k) => add(plain[k]))
     for (const row of uses.get(at)?.split(NEXT_ROW) ?? []) {
