@@ -6771,6 +6771,20 @@ impl<'a> Expander<'a> {
     }
 
     fn limit_value(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        use kept_values::Value;
+        // 時間のかかった値は覚えておく（kept_values.rs）
+        let parts: Vec<&Expr> = args.iter().chain([body]).collect();
+        self.kept(
+            &format!("limit {op}"),
+            &[var.to_string()],
+            &parts,
+            |v: &Result<Expr, String>| Some(Value::Limit(v.clone())),
+            |v| if let Value::Limit(v) = v { Some(v) } else { None },
+            |x| x.limit_value_now(op, var, args, body),
+        )
+    }
+
+    fn limit_value_now(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         if let Some(v) = self.complex_limit(op, var, args, body) {
             return v;
         }

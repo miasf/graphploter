@@ -111,6 +111,26 @@ enum Answer {
     Unsure,
 }
 
+/// 形だけで、値が数 1 つと分かる式か（数・スライダー・束縛した文字の四則・関数と、その積分・和・極限だけ）
+fn single(e: &Expr, bound: &mut Vec<String>, params: &Params) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Const(_) => true,
+        Expr::Var(v) => bound.contains(v) || params.contains_key(v),
+        Expr::Neg(a) => single(a, bound, params),
+        Expr::Bin(_, a, b) => single(a, bound, params) && single(b, bound, params),
+        Expr::Call(_, v) => v.iter().all(|e| single(e, bound, params)),
+        Expr::Binder { op, var, args, body } if matches!(op.as_str(), "int" | "pvint" | "sum" | "prod" | "lim" | "seqlim") && !args.is_empty() => {
+            args.iter().all(|e| single(e, bound, params)) && {
+                bound.push(var.clone());
+                let ok = single(body, bound, params);
+                bound.pop();
+                ok
+            }
+        }
+        _ => false,
+    }
+}
+
 /// 数の行列の主張の行。行列・ベクトルの行でなければ None（今までの道）
 pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     let one = |link: &str| row(link, params).map(|r| r.map(|()| crate::expand::kind_label().unwrap_or_default()));
@@ -156,6 +176,10 @@ pub(crate) fn row(source: &str, params: &Params) -> Option<Result<(), String>> {
     };
     let cut = super::block_rows::cuts(&[&l, &r], params);
     let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0) || matches!(e, Expr::Var(n) if n == "O" && free("O", params));
+    // 両辺とも、見ただけで数と分かる文（∫_0^1 x^x dx = 0.78…）は、行列の文ではない。計算して確かめると、重い積分を 1 回よけいに計算する
+    if [&l, &r].iter().all(|e| single(e, &mut Vec::new(), params)) {
+        return None;
+    }
     // 展開した式と、その数の行列。積分・和のある辺の展開は重いので、下でも使い回す
     let vector = |e: &Expr| {
         crate::expand::isolated(|| {

@@ -19,6 +19,8 @@ pub(super) enum Value {
     Region(Result<Option<Expr>, String>),
     /// ∞ までの和
     Sum(Result<Expr, String>),
+    /// 極限
+    Limit(Result<Expr, String>),
 }
 
 #[derive(Clone)]
@@ -33,11 +35,13 @@ struct Kept {
 }
 
 /// 覚える数（極限 1 つの標本は、数十個）
-const MOST: usize = 256;
+const MOST: usize = 512;
 /// これより早く終わった計算は覚えない [ms]
 const SHORT: f64 = 10.0;
 /// ∞ までの和は 1 つが短く、番号を変えて何百回も出てくる（$D_{n+1}=\sum_k\binom nkD_k$ に n を入れて確かめると、どの $D_k$ も毎回足し直す） [ms]
-const SHORT_SUM: f64 = 0.3;
+const SHORT_SUM: f64 = 0.05;
+/// 極限の標本ごとの積分 [ms]
+const SHORT_SAMPLE: f64 = 1.0;
 
 thread_local! {
     static KEPT: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
@@ -71,11 +75,30 @@ fn plain(e: &Expr, bound: &mut Vec<String>, params: &Params, used: &mut Vec<Stri
     }
 }
 
+/// 極限の中身として覚えてよい形か: [`plain`] のものと、端が有限の和・積
+fn plain_limit(e: &Expr, bound: &mut Vec<String>, params: &Params, used: &mut Vec<String>) -> bool {
+    match e {
+        Expr::Neg(a) => plain_limit(a, bound, params, used),
+        Expr::Bin(_, a, b) => plain_limit(a, bound, params, used) && plain_limit(b, bound, params, used),
+        Expr::Call(_, v) => v.iter().all(|e| plain_limit(e, bound, params, used)),
+        Expr::Binder { op, var, args, body } if matches!(op.as_str(), "sum" | "prod" | "int") && args.len() == 2 && (op == "int" || args.iter().all(|a| a.infinity_sign().is_none())) => {
+            args.iter().all(|e| plain(e, bound, params, used)) && {
+                bound.push(var.clone());
+                let ok = plain_limit(body, bound, params, used);
+                bound.pop();
+                ok
+            }
+        }
+        e => plain(e, bound, params, used),
+    }
+}
+
 impl Expander<'_> {
     /// 積分の変数 `vars` と、端・条件・中身の式 `parts` で決まる計算 `run` の値。`what` は計算の種類
     pub(super) fn kept<T>(&mut self, what: &str, vars: &[String], parts: &[&Expr], wrap: impl Fn(&T) -> Option<Value>, open: impl Fn(Value) -> Option<T>, run: impl FnOnce(&mut Self) -> T) -> T {
         let (mut bound, mut params) = (vars.to_vec(), Vec::new());
-        if !parts.iter().all(|e| plain(e, &mut bound, self.params, &mut params)) {
+        let form = if what.starts_with("limit") { plain_limit } else { plain };
+        if !parts.iter().all(|e| form(e, &mut bound, self.params, &mut params)) {
             return run(self);
         }
         // 極限の標本は粗い目標で計算するので、ふつうの積分とは別に覚える（1 つの行が、同じ極限を、種類の文・主張・厳密値の照らし合わせで何度も調べる）
@@ -96,7 +119,7 @@ impl Expander<'_> {
         let marks = [APPROX.replace(false), NUMERIC.replace(false), ROUNDED.replace(false)];
         let start = crate::timing::now_ms();
         let (out, doubts) = crate::claim::doubt::within(|| run(self));
-        let slow = crate::timing::now_ms() - start > if what == "sum" { SHORT_SUM } else { SHORT };
+        let slow = crate::timing::now_ms() - start > if what == "sum" { SHORT_SUM } else if sample.1 > 0 { SHORT_SAMPLE } else { SHORT };
         let (own, raised) = (NOTES.replace(notes), [APPROX.replace(marks[0]), NUMERIC.replace(marks[1]), ROUNDED.replace(marks[2])]);
         own.iter().for_each(|n| add_note(n));
         raise(raised);
