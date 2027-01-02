@@ -83,7 +83,7 @@ fn unrelated_rows_do_not_repeat_the_steps() {
 #[test]
 fn a_row_typed_letter_by_letter_is_read_once_each() {
     // 1 回読むと、段を 114 回ほど聞く。読めない途中の式は、書き直しの候補を試すので何回か読む
-    const MOST: usize = 1_200;
+    const MOST: usize = 600;
     let mut bad = Vec::new();
     for (needs, row) in ROWS {
         let whole: Vec<char> = row.chars().collect();

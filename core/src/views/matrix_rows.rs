@@ -112,7 +112,7 @@ enum Answer {
 }
 
 /// 形だけで、値が数 1 つと分かる式か（数・スライダー・束縛した文字の四則・関数と、その積分・和・極限だけ）
-fn single(e: &Expr, bound: &mut Vec<String>, params: &Params) -> bool {
+pub(crate) fn single(e: &Expr, bound: &mut Vec<String>, params: &Params) -> bool {
     match e {
         Expr::Num(_) | Expr::Const(_) => true,
         Expr::Var(v) => bound.contains(v) || params.contains_key(v),

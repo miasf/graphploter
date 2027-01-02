@@ -26,6 +26,10 @@ pub(crate) fn row(row: &Row) -> Result<Shaped, String> {
     if naming(left) {
         return Ok(Shaped::No);
     }
+    // ∫_0^1 x^t dx = … は数の等式で、点の等式ではない（計算して確かめると、積分・極限を 1 回よけいに計算する）
+    if [left, right].iter().any(|e| crate::views::matrix_rows::single(e, &mut Vec::new(), row.params)) {
+        return Ok(Shaped::No);
+    }
     let sides = || -> Option<[Vec<Expr>; 2]> { Some([row.expanded(left).ok()?, row.expanded(right).ok()?]) };
     let Some([a, b]) = crate::expand::isolated(sides) else { return Ok(Shaped::No) };
     let mut free = Vec::new();
