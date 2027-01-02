@@ -1,6 +1,7 @@
 //! 三角形 $\triangle ABC$ の辺と角のいくつかを数で決めた行の下の、残りの辺・角・面積の主張。
 //!
 //! 決まった量から、余弦定理・正弦定理・角の和で決まる量を式のまま順に求め、主張の文字に入れて、数だけの等式にする。
+//! 辺（か正弦）の比 $a:b:c=5:7:8$・$\frac a5=\frac b7=\frac c8$ だけなら、相似な三角形のどれでも同じ、角だけの主張に答える。
 //! 2 辺と、その間でない角で 2 通りの三角形があるときは、何も言わない
 
 use super::{constant, filled, names, note_values, number, squeezed, values::values_above, Group, Told};
@@ -128,6 +129,28 @@ fn cosines(row: &str, t: &Triangle) -> Option<String> {
     Some(out + &s.chars(from, s.len()))
 }
 
+/// 辺の比の行の、3 つの比の数。正弦の比も同じ（正弦定理）
+fn ratio(row: &str) -> Option<[String; 3]> {
+    let t = squeezed(row);
+    let parts: Vec<String> = match t.split_once('=') {
+        Some(("a:b:c" | "sinA:sinB:sinC", r)) => r.split(':').map(String::from).collect(),
+        _ => {
+            let sides: Vec<&str> = t.split('=').collect();
+            let of = |k: usize| {
+                let inner = sides[k].strip_prefix("((")?.strip_suffix("))")?;
+                let (name, by) = inner.split_once(")/(")?;
+                (name == SIDES[k] || name.strip_prefix("sin") == Some(ANGLES[k])).then(|| by.to_string())
+            };
+            if sides.len() != 3 {
+                return None;
+            }
+            (0..3).map(of).collect::<Option<_>>()?
+        }
+    };
+    let parts: [String; 3] = parts.try_into().ok()?;
+    parts.iter().all(|p| number(p).is_some_and(|v| v > 0.0)).then_some(parts)
+}
+
 pub(super) fn read(group: &Group) -> Option<Told> {
     let is_triangle = |l: &String| squeezed(l) == "△ABC";
     if !group.above.iter().chain(&group.lines).any(is_triangle) || !group.row.contains(['=', '<', '>']) || group.row.contains(['⇒', '⇔', '⦃', '∈', ',']) {
@@ -135,7 +158,8 @@ pub(super) fn read(group: &Group) -> Option<Told> {
     }
     let values = values_above(group);
     // 辺・角の条件が、値を決めた行だけのとき
-    let other = |l: &String| !is_triangle(l) && super::valued(l).is_none() && names(l).iter().any(|n| SIDES.contains(&n.as_str()) || ANGLES.contains(&n.as_str()) || matches!(n.as_str(), "R" | "S" | "r" | "s"));
+    let scale = group.above.iter().find_map(|l| ratio(l));
+    let other = |l: &String| !is_triangle(l) && ratio(l).is_none() && super::valued(l).is_none() && names(l).iter().any(|n| SIDES.contains(&n.as_str()) || ANGLES.contains(&n.as_str()) || matches!(n.as_str(), "R" | "S" | "r" | "s"));
     if group.above.iter().chain(&group.lines).any(other) {
         return None;
     }
@@ -144,6 +168,15 @@ pub(super) fn read(group: &Group) -> Option<Told> {
         let of = |n: &str| values.iter().find(|(m, _)| m == n).and_then(|(_, v)| known(v.clone()));
         t.side[k] = of(SIDES[k]);
         t.angle[k] = of(ANGLES[k]);
+    }
+    if let Some(s) = &scale {
+        // 大きさは決まらないので、角だけの主張に
+        if values.iter().any(|v| SIDES.contains(&v.0.as_str()) || ANGLES.contains(&v.0.as_str())) || !names(group.row).iter().all(|n| ANGLES.contains(&n.as_str())) {
+            return None;
+        }
+        for k in 0..3 {
+            t.side[k] = known(s[k].clone());
+        }
     }
     if t.side.iter().all(Option::is_none) && t.angle.iter().filter(|a| a.is_some()).count() < 2 {
         return None;
@@ -186,4 +219,17 @@ pub(super) fn read(group: &Group) -> Option<Told> {
     let truth = constant(&row, group.space)?;
     note_values(group, &values);
     Some(Told::new(truth, if truth { "上の行の辺と角から、余弦定理・正弦定理で求めた値では成り立つ（真）".into() } else { "上の行の辺と角から、余弦定理・正弦定理で求めた値では成り立たない（偽）".into() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ratios_of_sides() {
+        for t in ["a:b:c=5:7:8", "sin A: sin B: sin C=5:7:8", "((a)/(5))=((b)/(7))=((c)/(8))", "((sin A)/(5))=((sin B)/(7))=((sin C)/(8))"] {
+            assert_eq!(ratio(t), Some(["5", "7", "8"].map(String::from)), "{t}");
+        }
+        assert!(ratio("((a)/(sin A))=((b)/(sin B))").is_none() && ratio("a:b=1:2").is_none() && ratio("((b)/(5))=((a)/(7))=((c)/(8))").is_none());
+    }
 }

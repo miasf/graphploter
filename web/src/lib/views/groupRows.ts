@@ -18,6 +18,12 @@ import { coordinates, definitionHead, isLinkedRow, namesOf } from './linkedRows.
 const tight = perText((s) => s.replace(/\s+/g, ''))
 const RELATION = /[=<>≤≥≠]/
 const TRIANGLE = '△ABC'
+/** 辺（か正弦）の比の行 a/5=b/7=c/8・a:b:c=5:7:8・sin A:sin B:sin C=5:7:8 */
+const RATIO = /^(?:\(\((?:sin)?[aA]\)\/\([^=:]+\)\)=\(\((?:sin)?[bB]\)\/\([^=:]+\)\)=\(\((?:sin)?[cC]\)\/\([^=:]+\)\)|(?:a:b:c|sinA:sinB:sinC)=[^=:]+:[^=:]+:[^=:]+)$/
+/** 上の行 P(x)=… で関数と決めた大文字 P・E・V も入れた、行の名前（決めていない P( は確率） */
+const named = (r: string, above: readonly (string | null)[]): string[] => [
+  ...namesOf(r), ...['P', 'E', 'V'].filter((n) => new RegExp(`(?<![A-Za-z{@_])${n}'*\\(`).test(tight(r)) && above.some((t) => t !== null && new RegExp(`^${n}\\([a-z]\\)=`).test(tight(t)))),
+]
 
 /** 座標だけの、グラフでない等式・不等式（x^2+y^2=16・((x)/(2))=((y)/(3))）か。z だけの式は複素数のことが多く、y(0)=3・cosh x=… は関数の行 */
 const onCoordinates = perText((source) => {
@@ -50,7 +56,7 @@ function numbersOf(rows: readonly (string | null)[], param: readonly boolean[], 
   const pick = (test: (source: string, k: number) => boolean) => above.forEach((r, k) => r !== null && test(r, k) && out.add(k))
 
   // 三角形
-  if (above.some((r) => r !== null && tight(r) === TRIANGLE) && /[a-cA-CRSrs]/.test(s)) pick((r, k) => param[k] || tight(r) === TRIANGLE)
+  if (above.some((r) => r !== null && tight(r) === TRIANGLE) && /[a-cA-CRSrs]/.test(s)) pick((r, k) => param[k] || tight(r) === TRIANGLE || RATIO.test(tight(r)))
   // 微分方程式の解の式
   const f = param[at] ? null : functionHead(own)
   if (f !== null && !differentiates(s, f) && above.some((r) => r !== null && differentiates(tight(r), f))) {
@@ -78,7 +84,7 @@ function numbersOf(rows: readonly (string | null)[], param: readonly boolean[], 
     else if (settled.size === 0) pick((r) => onCoordinates(r))
   }
   // 合成関数の偏微分
-  if (/@diff\(|[a-z]_\([a-z]+\)/.test(s) && above.some((r) => r !== null && /^(?![xy]=)[a-z]=[^=<>≤≥≠]*(?<![a-z])[xy](?![a-z])/.test(tight(r)))) pick((r) => /^[xy]=[^=<>≤≥≠]+$/.test(tight(r)))
+  if (/@diff\(|[a-z]_\([a-z]+\)/.test(s) && above.some((r) => r !== null && /^(?![xy]=)[a-z](?:\(x,y\))?=[^=<>≤≥≠]*(?<![a-z])[xy](?![a-z])/.test(tight(r)))) pick((r) => /^[xy]=[^=<>≤≥≠]+$/.test(tight(r)))
   // 値の結論 a=2 と、定義を通した条件の下の a+b=-3
   if (param[at] || throughDefinitions(above, own)) conclusion(above, param, own).forEach((k) => out.add(k))
   return [...out].sort((a, b) => a - b)
@@ -137,8 +143,8 @@ function conclusion(above: readonly (string | null)[], param: readonly boolean[]
         if (reach.has(head.name) || head.uses.some((n) => reach.has(n) && !valued.has(n))) [head.name, ...head.uses].forEach((n) => !valued.has(n) && reach.add(n))
         return
       }
-      const mine = [...namesOf(r)]
-      if (!conditions(r) || !mine.some((n) => reach.has(n))) return
+      const mine = named(r, above)
+      if (!(conditions(r) || (mine.length > 0 && /^[PEV]'*\([^a-zA-Z]*\)=/.test(tight(r)))) || !mine.some((n) => reach.has(n))) return
       out.push(k)
       mine.forEach((n) => !valued.has(n) && reach.add(n))
     })

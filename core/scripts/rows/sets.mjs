@@ -3,6 +3,7 @@
 //   node --experimental-strip-types --no-warnings core/scripts/rows/sets.mjs 表.tsv [--bin 実行ファイル] [--jobs 4] [--secs 20] [--every] [--good] [--only 番号,番号]
 //
 // 画面の道: web/src/lib/sentRows.ts が選んだ行だけを渡す。表の道: 上の行を全部渡す（tables.mjs と同じスライダーの決まり）。
+// --without: 図・スライダーになる行に包んで渡す @given(…) を渡さない（その段の入る前の答え）
 // --every: 終わりの行だけでなく、途中の行の答えも出す。--good: 合っている組も出す
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -43,7 +44,7 @@ for (const s of sets) {
     }
     const r = sent.rows[k]
     if (r.text === null && r.slider === undefined) return
-    const rows = [...sent.sliders.map(([n, v]) => `$${n}=${v}`), ...r.given, r.text ?? r.slider].map(clean)
+    const rows = [...sent.sliders.map(([n, v]) => `$${n}=${v}`), ...r.given.filter((g) => !args.includes('--without') || !g.startsWith('@given(')), r.text ?? r.slider].map(clean)
     s.sent ??= []
     s.sent[k] = rows
     jobs.push(`${key}\t${r.line ? 'line ' : ''}view=10 value\t${rows.join(' ; ')}`)

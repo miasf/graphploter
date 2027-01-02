@@ -49,3 +49,32 @@
 47	連鎖律	z=f(x,y) ;; x=u+v ;; y=u-v ;; \frac{\partial^2z}{\partial u^2}=\frac{\partial^2f}{\partial x^2}+\frac{\partial^2f}{\partial y^2}	偽	2f_xy が足りない
 48	点の結論	A=(1,1) ;; B=(7,4) ;; P=\frac{A+2B}3 ;; P=(5,3)	真	(1+14)/3, (1+8)/3
 49	点の結論	A=(1,1) ;; B=(7,4) ;; P=\frac{A+2B}3 ;; P=(3,2)	偽	(5,3)
+50	値の結論	P(x)=x^3+mx+4 ;; P(1)=2 ;; m=-3	真	1+m+4=2
+51	値の結論	P(x)=x^3+mx+4 ;; P(1)=2 ;; m=3	偽	-3
+52	値の結論	q(x)=x^3+ax^2+bx+2 ;; q(1)=0 ;; q(-1)=0 ;; a+b=-3	真	1+a+b+2=0
+53	値の結論	q(x)=x^3+ax^2+bx+2 ;; q(1)=0 ;; q(-1)=0 ;; ab=3	偽	a=-2, b=-1 で 2
+54	値の結論	\vec u=(2,-1) ;; \vec w=(s,4) ;; \vec u\parallel\vec w ;; s=-8	真	2・4=-s
+55	値の結論	\vec u=(2,-1) ;; \vec w=(s,4) ;; \vec u\parallel\vec w ;; s=2	偽	-8（2 は垂直のとき）
+56	値の結論	b_n=b+(n-1)d ;; b_2=5 ;; b_6=21 ;; d=4	真	16/4
+57	値の結論	b_n=b+(n-1)d ;; b_2=5 ;; b_6=21 ;; b=5	偽	1
+58	値の結論	a>0 ;; \int_0^ax\,dx=8 ;; a=4	真	a^2/2
+59	値の結論	\cos\theta=\frac12 ;; 0<\theta<\pi ;; \theta=\frac\pi3	真	範囲の中で 1 つ
+60	値の結論	\sin\theta=\frac12 ;; 0<\theta<\pi ;; \theta=\frac\pi6	中	π/6 と 5π/6
+61	座標の値	3x+y=7 ;; x-2y=0 ;; x=2	真	7y=7
+62	座標の値	3x+y=7 ;; x-2y=0 ;; y=2	偽	1
+63	座標の値	3^x=81 ;; x=4	真	3^4
+64	座標の値	3^x=81 ;; x=27	偽	4
+65	座標の値	x+y=4 ;; x=1	中	y しだい
+66	三角形	\triangle ABC ;; a:b:c=3:5:7 ;; C=120^\circ	真	(9+25-49)/30=-1/2
+67	三角形	\triangle ABC ;; \sin A:\sin B:\sin C=3:5:7 ;; C=60^\circ	偽	120°
+68	三角形	\triangle ABC ;; a:b:c=3:5:7 ;; a=3	中	大きさは決まらない
+69	連鎖律	h(x,y)=x^2-xy ;; x=3t ;; y=t^2 ;; \frac{dh}{dt}=18t-9t^2	真	h=9t^2-3t^3
+70	連鎖律	h(x,y)=x^2-xy ;; x=3t ;; y=t^2 ;; \frac{dh}{dt}=18t-3t^2	偽	18t-9t^2
+71	解の式	m\frac{d^2x}{dt^2}=-kx ;; \omega^2=\frac km ;; x(t)=A\sin\omega t	真	ω²=k/m を使う
+72	解の式	m\frac{d^2x}{dt^2}=-kx ;; \omega=\sqrt{\frac mk} ;; x(t)=A\sin\omega t	偽	比が逆
+73	極限の条件	\lim_{n\to\infty}a_n=3 ;; \lim_{n\to\infty}b_n=2 ;; \lim_{n\to\infty}a_nb_n=5	偽	6
+74	極限の条件	\sum_{n=1}^\infty b_n=7 ;; \lim_{n\to\infty}b_n=7	偽	0
+75	次元	\dim U=4 ;; \dim W=3 ;; U+W=V ;; \dim V=6 ;; \dim(U\cap W)=1	真	4+3-6
+76	次元	\dim U=4 ;; \dim W=3 ;; U\oplus W=V ;; \dim V=6	偽	7
+77	経路	\vec G=(2x,2y) ;; C:\vec r(t)=(t,2t)\ (0\leqq t\leqq1) ;; \int_C\vec G\cdot d\vec r=5	真	x^2+y^2 の差 1+4
+78	経路	\vec G=(2x,2y) ;; C:(x,y)=(t,2t)\ (0\leqq t\leqq1) ;; \int_C\vec G\cdot d\vec r=4	偽	5

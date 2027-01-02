@@ -109,7 +109,8 @@ pub(super) fn read(group: &Group) -> Option<Told> {
     let rows: Vec<String> = group.lines.iter().chain(group.above).cloned().collect();
     let (z, f, body) = rows.iter().find_map(|l| {
         let (h, r) = equation(l)?;
-        let z = single(h).filter(|z| z.len() == 1 && !matches!(z.as_str(), "x" | "y"))?;
+        // f(x,y)=x²+y² と決めた f も
+        let z = squeezed(h).strip_suffix("(x,y)").map_or_else(|| single(h), single).filter(|z| z.len() == 1 && !matches!(z.as_str(), "x" | "y"))?;
         if let Some(f) = squeezed(r).strip_suffix("(x,y)").and_then(single) {
             return (z != f).then_some((z, f, None));
         }

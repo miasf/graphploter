@@ -47,3 +47,32 @@
 	z=f(x,y) ; @given(x=u+v) ; @given(y=u-v) ; @diff(u,2) z = @diff(x,2) f + @diff(y,2) f
 	A=(1,1) ; B=(7,4) ; P=((A+2B)/(3)) ; (5,3)=P
 	A=(1,1) ; B=(7,4) ; P=((A+2B)/(3)) ; (3,2)=P
+	$m=-3 ; P(x)=x^(3)+mx+4 ; @given(P(1)=2) ; m=-3
+	$m=3 ; P(x)=x^(3)+mx+4 ; @given(P(1)=2) ; m=3
+	q(x)=x^(3)+ax^(2)+bx+2 ; @given(q(1)=0) ; @given(q(-1)=0) ; a+b=-3
+	q(x)=x^(3)+ax^(2)+bx+2 ; @given(q(1)=0) ; @given(q(-1)=0) ; ab=3
+	$s=-8 ; {vec_u} =(2,-1) ; {vec_w} =(s,4) ; @given({vec_u} ∥ {vec_w}) ; s=-8
+	$s=2 ; {vec_u} =(2,-1) ; {vec_w} =(s,4) ; @given({vec_u} ∥ {vec_w}) ; s=2
+	$b2=5 ; $b6=21 ; $d=4 ; b_(n)=b+(n-1)d ; @given(b_(n)=b+(n-1)d) ; @given(b_2=5) ; @given(b_6=21) ; d=4
+	$b2=5 ; $b6=21 ; $b=5 ; b_(n)=b+(n-1)d ; @given(b_(n)=b+(n-1)d) ; @given(b_2=5) ; @given(b_6=21) ; b=5
+	$a=4 ; @given(a>0) ; @given(@int(x,0,a)(x) =8) ; a=4
+	$theta=1.0471975511965976 ; @given(cos theta =((1)/(2))) ; @given(0< theta < pi) ; theta =((pi)/(3))
+	$theta=0.5235987755982988 ; @given(sin theta =((1)/(2))) ; @given(0< theta < pi) ; theta =((pi)/(6))
+	@given(3x+y=7) ; @given(x-2y=0) ; x=2
+	@given(3x+y=7) ; @given(x-2y=0) ; y=2
+	@given(3^(x)=81) ; x=4
+	@given(3^(x)=81) ; x=27
+	@given(x+y=4) ; x=1
+	$C=2.0943951023931953 ; @given(△ABC) ; @given(a:b:c=3:5:7) ; C=120^(°)
+	$C=1.0471975511965976 ; @given(△ABC) ; @given(sin A: sin B: sin C=3:5:7) ; C=60^(°)
+	$a=3 ; @given(△ABC) ; @given(a:b:c=3:5:7) ; a=3
+	h(x,y)=x^(2)-xy ; @given(x=3t) ; @given(y=t^(2)) ; @diff(t) h =18t-9t^(2)
+	h(x,y)=x^(2)-xy ; @given(x=3t) ; @given(y=t^(2)) ; @diff(t) h =18t-3t^(2)
+	@given(m @diff(t,2) x =-kx) ; @given({omega} ^(2)=((k)/(m))) ; x(t)=A sin {omega} t
+	@given(m @diff(t,2) x =-kx) ; @given({omega} = sqrt(((m)/(k)))) ; x(t)=A sin {omega} t
+	@lim(n,∞) a_(n)=3 ; @lim(n,∞) b_(n)=2 ; @lim(n,∞) a_(n)b_(n)=5
+	@sum(n,1,∞) b_(n)=7 ; @lim(n,∞) b_(n)=7
+	@dim U=4 ; @dim W=3 ; U+W=V ; @dim V=6 ; @dim (U∩W)=1
+	@dim U=4 ; @dim W=3 ; U⊕W=V ; @dim V=6
+	{vec_G} =(2x,2y) ; C(t)= (@cases(t,0<=t<=1),@cases(2t,0<=t<=1)) ; @intset((x,y),(x,y)∈C; {vec},{d_r})({vec_G}) =5
+	{vec_G} =(2x,2y) ; C(t)= (@cases(t,0<=t<=1),@cases(2t,0<=t<=1)) ; @intset((x,y),(x,y)∈C; {vec},{d_r})({vec_G}) =4

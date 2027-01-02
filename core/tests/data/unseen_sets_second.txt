@@ -1,0 +1,50 @@
+	@given(x+((1)/(x))= sqrt(7)) ; @given(x>0) ; x^(3)+((1)/(x^(3)))=4 sqrt(7)
+	$a=4 ; P(x)=2x^(3)-ax^(2)+3x+1 ; @given(P(2)=3) ; a=4
+	n∈ℕ ; 3∤n ; mod((n^(2))-(1),3)=0
+	△ABC ; @given(△ABC) ; @given(((a)/(5))=((b)/(7))=((c)/(8))) ; cos B=((1)/(2))
+	0<= theta <= pi ; cos theta =-((5)/(13)) ; sin theta =-((12)/(13))
+	A=(1,3) ; B=(4,-1) ; AB=5
+	l= ⦃(x,y)∣y=2x+1⦄ ; m= ⦃(x,y)∣y=-((1)/(2))x+3⦄ ; l∥m
+	@given(x^(2)+y^(2)=25) ; 3x+4y=25
+	{vec_a} =(1,2,3) ; {vec_b} =(3,2,1) ; cos theta =(({vec_a} * {vec_b})/(abs( {vec_a} ) abs( {vec_b} ))) ; cos theta =((5)/(7))
+	abs( {vec_a} )= abs( {vec_b} )=1 ; {vec_a} * {vec_b} =((1)/(2)) ; abs( {vec_a} + {vec_b} )= sqrt(2)
+	$a1=5 ; a_(n+1)-a_(n)=3 ; a_(n)=3n+2
+	a_(n)=2*3^(n-1) ; @sum(k,1,n) a_(k)=3^(n)+1
+	AとBは独立 ; P(A)=((1)/(3)) ; P(B)=((1)/(4)) ; P(A∩B)=((1)/(12)) ; P(A∩B)=((1)/(12))
+	P(A)=0.6 ; P(B)=0.5 ; P(A∪B)=0.8 ; P(B∣A)=((2)/(3)) ; P(B∣A)=((2)/(3))
+	$a=-6 ; $b=9 ; f(x)=x^(3)+ax^(2)+bx ; @given(f'(1)=0) ; @given(f(1)=4) ; @given(a=-6) ; b=9
+	y=((x^(2)+1)/(x)) ; y'=1+((1)/(x^(2)))
+	{alpha} =1+i ; z=i
+	u= log (x^(2)+y^(2)) ; u_(xx)+u_(yy)=0
+	f(x,y)=x^(2)+xy+y^(2) ; @given(x=2t) ; @given(y=1-t) ; @diff(t) f =6t+1
+	@sum(n,0,∞) x^(n)=((1)/(1-x))
+	a_(n)>0 ; @lim(n,∞) ((a_(n+1))/(a_(n)))=((1)/(2)) ; @sum(n,1,∞) a_(n)は発散
+	F(x)= @int(t,x,2x)(((1)/(t))) ; F(x)= log 2
+	D= ⦃(x,y)∣0<=x<=1,0<=y<=1⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})((x+y)) =2
+	A= ⟦2,0;0,3⟧ ; P= ⟦1,1;0,1⟧ ; B=P^(-1)AP ; @tr B=5
+	$a=2 ; A= ⟦a,1;1,a⟧ ; @given(@det A=0) ; a=2
+line	{vec_u}_1=(1,1,0) ; {vec_u}_2=(0,1,1) ; {vec_u}_3=(1,2,1) ; {vec_u}_3= {vec_u}_1+ {vec_u}_2
+	A^(2)-3A+2E=O ; A^(-1)=((1)/(2))(3E-A)
+	@det A=3 ; @det B=-2 ; @det (AB)=1
+	A {vec_x} = {lambda} {vec_x} ; {vec_x} ≠0 ; A^(2) {vec_x} =2 {lambda} {vec_x}
+	@given(y'=((x)/(y))) ; @given(y(0)=2) ; y= sqrt(x^(2)+4)
+	@given(y''-y'-2y=0) ; y=C_1e^(2x)+C_2e^(x)
+	@given(L @diff(t) I +RI=E) ; @given(I(0)=0) ; I(t)=((E)/(R))(1-e^(-((R)/(L))t))
+	@given(x^(2)y''+xy'-y=0) ; y=C_1x+((C_2)/(x))
+	@diff(t) T =-k(T-20) ; T(0)=100 ; @given(@diff(t) T =-k(T-20)) ; @given(T(0)=100) ; T(t)=20+100e^(-kt)
+	f(z)=((z)/((z-1)(z-2))) ; @res(z,2) f(z)=2
+	{gamma} = ⦃(x,y,z)∣abs(z)=3⦄ ; @intset({gamma}; {d_z})(((e^(z))/(z-1))) =2 pi i
+	w=((1)/(z)) ; z=re^(i theta) ; r>0 ; abs(w)=((1)/(r))
+	f(z)=z^(2)+1 ; f(1+i)=1+i
+	f(x)= abs(x) ; a_(n)=((2)/(pi)) @int(x,0,pi)(x cos nx) ; n∈ℕ ; a_(n)=((2((-1)^(n)-1))/(pi n^(2))) ; a_(n)=((2((-1)^(n)-1))/(pi n^(2)))
+	g(x)=f(x-a) ; {hat_g} ( {xi} )=e^(ia {xi}) {hat_f} ( {xi} )
+	A=(ℚ∩[0,1]) ; conj(A) =[0,1] ; conj(A) =[0,1]
+	A=((0,1)∪(1,2)) ; Aは連結
+	G=ℤ/6ℤ ; H=(⦃0,2,4⦄) ; [G:H]=2
+	sigma =(1 2 3 4) ; sigma ^(2)=e
+	$a=2 ; $b=3 ; R=ℤ/6ℤ ; ab=0
+	X∼U(0,6) ; E[X]=3 ; V[X]=6
+	X∼N(0,1) ; Y=2X+3 ; Y∼N(3,4)
+	$n=100 ; $sigma=10 ; conj(x) =50 ; conj(x) +1.96((sigma)/(sqrt(n)))=52.96
+	f(x,y,z)=x^(2)y+z ; @grad f=(2xy,x^(2),1) ; @lap f=2x
+	{vec_A} =(0,0,xy) ; {vec_B} = @rot {vec_A} ; @div {vec_B} =0

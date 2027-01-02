@@ -1,0 +1,51 @@
+# 直し終えた後に新しく書いた 50 組（kc47。docs/unseen-sets.md）。この表に合わせた直しはしていない。欄は unseen_sets.tsv と同じ
+1	高校・数と式	x+\frac1x=\sqrt7 ;; x>0 ;; x^3+\frac1{x^3}=4\sqrt7	真	7√7-3√7
+2	高校・数と式	P(x)=2x^3-ax^2+3x+1 ;; P(2)=3 ;; a=4	偽	16-4a+7=3 で a=5
+3	高校・数と式	n\in\mathbb N ;; n は 3 の倍数でない ;; n^2\equiv1\pmod3	真	1, 4 とも 1
+4	高校・三角比	\triangle ABC ;; \frac a5=\frac b7=\frac c8 ;; \cos B=\frac12	真	(25+64-49)/80
+5	高校・三角比	0\leqq\theta\leqq\pi ;; \cos\theta=-\frac5{13} ;; \sin\theta=-\frac{12}{13}	偽	この範囲では正
+6	高校・図形と方程式	A(1,3) ;; B(4,-1) ;; AB=5	真	3-4-5
+7	高校・図形と方程式	l:y=2x+1 ;; m:y=-\frac12x+3 ;; l\parallel m	偽	傾きの積が -1 で垂直
+8	高校・図形と方程式	x^2+y^2=25 ;; 3x+4y=25	図	円と接線
+9	高校・ベクトル	\vec a=(1,2,3) ;; \vec b=(3,2,1) ;; \cos\theta=\frac{\vec a\cdot\vec b}{|\vec a||\vec b|} ;; \cos\theta=\frac57	真	10/14
+10	高校・ベクトル	|\vec a|=|\vec b|=1 ;; \vec a\cdot\vec b=\frac12 ;; |\vec a+\vec b|=\sqrt2	偽	√3
+11	高校・数列	a_1=5 ;; a_{n+1}-a_n=3 ;; a_n=3n+2	真	5+3(n-1)
+12	高校・数列	a_n=2\cdot3^{n-1} ;; \sum_{k=1}^na_k=3^n+1	偽	3^n-1
+13	高校・確率	A と B は独立 ;; P(A)=\frac13 ;; P(B)=\frac14 ;; P(A\cap B)=\frac1{12}	真	積
+14	高校・確率	P(A)=0.6 ;; P(B)=0.5 ;; P(A\cup B)=0.8 ;; P(B\mid A)=\frac23	偽	0.3/0.6=1/2
+15	高校・微分積分	f(x)=x^3+ax^2+bx ;; f'(1)=0 ;; f(1)=4 ;; a=-6 ;; b=9	真	3+2a+b=0, 1+a+b=4
+16	高校・微分積分	y=\frac{x^2+1}x ;; y'=1+\frac1{x^2}	偽	1-1/x^2
+17	高校・複素数平面	\alpha=1+i ;; z=\frac{\alpha}{\bar\alpha} ;; z=i	真	(1+i)^2/2
+18	大学初年・微積分	u=\log(x^2+y^2) ;; u_{xx}+u_{yy}=0	真	調和関数（原点以外）
+19	大学初年・微積分	f(x,y)=x^2+xy+y^2 ;; x=2t ;; y=1-t ;; \frac{df}{dt}=6t+1	偽	f=3t^2+1 なので 6t
+20	大学初年・微積分	|x|<1 ;; \sum_{n=0}^\infty x^n=\frac1{1-x}	真	等比級数
+21	大学初年・微積分	a_n>0 ;; \lim_{n\to\infty}\frac{a_{n+1}}{a_n}=\frac12 ;; \sum_{n=1}^\infty a_n は発散	偽	比の判定法で収束
+22	大学初年・微積分	F(x)=\int_x^{2x}\frac{dt}t ;; x>0 ;; F(x)=\log2	真	log 2x - log x
+23	大学初年・微積分	D:0\leqq x\leqq1,\ 0\leqq y\leqq1 ;; \iint_D(x+y)dxdy=2	偽	1
+24	大学初年・線型代数	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; P=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; B=P^{-1}AP ;; \operatorname{tr}B=5	真	相似で不変
+25	大学初年・線型代数	A=\begin{pmatrix}a&1\\1&a\end{pmatrix} ;; \det A=0 ;; a=2	偽	a=±1
+26	大学初年・線型代数	\vec u_1=(1,1,0) ;; \vec u_2=(0,1,1) ;; \vec u_3=(1,2,1) ;; \vec u_3=\vec u_1+\vec u_2	真	成分
+27	大学初年・線型代数	A^2-3A+2E=O ;; A^{-1}=\frac12(3E-A)	真	A(3E-A)=2E
+28	大学初年・線型代数	\det A=3 ;; \det B=-2 ;; \det(AB)=1	偽	-6
+29	大学初年・線型代数	A\vec x=\lambda\vec x ;; \vec x\ne\vec0 ;; A^2\vec x=2\lambda\vec x	偽	λ^2 x
+30	大学初年・常微分方程式	y'=\frac xy ;; y(0)=2 ;; y=\sqrt{x^2+4}	真	yy'=x
+31	大学初年・常微分方程式	y''-y'-2y=0 ;; y=C_1e^{2x}+C_2e^x	偽	根は 2 と -1
+32	大学初年・常微分方程式	L\frac{dI}{dt}+RI=E ;; I(0)=0 ;; I(t)=\frac ER\left(1-e^{-\frac RLt}\right)	真	RL 回路
+33	大学初年・常微分方程式	x^2y''+xy'-y=0 ;; x>0 ;; y=C_1x+\frac{C_2}x	真	オイラー型
+34	大学初年・常微分方程式	\frac{dT}{dt}=-k(T-20) ;; T(0)=100 ;; T(t)=20+100e^{-kt}	偽	T(0)=120 になる
+35	複素解析	f(z)=\frac{z}{(z-1)(z-2)} ;; \operatorname{Res}_{z=2}f(z)=2	真	2/1
+36	複素解析	\gamma:|z|=3 ;; \oint_\gamma\frac{e^z}{z-1}dz=2\pi i	偽	2πie
+37	複素解析	w=\frac1z ;; z=re^{i\theta} ;; r>0 ;; |w|=\frac1r	真	絶対値
+38	複素解析	f(z)=z^2+1 ;; f(i)=0 ;; f(1+i)=1+i	偽	1+2i
+39	フーリエ解析	f(x)=|x| ;; a_n=\frac2\pi\int_0^\pi x\cos nxdx ;; n\in\mathbb N ;; a_n=\frac{2((-1)^n-1)}{\pi n^2}	真	部分積分
+40	フーリエ解析	g(x)=f(x-a) ;; \hat g(\xi)=e^{ia\xi}\hat f(\xi)	偽	e^{-iaξ}（e^{-ixξ} の約束）
+41	位相	A=\mathbb Q\cap[0,1] ;; \bar A=[0,1]	真	有理数は稠密
+42	位相	A=(0,1)\cup(1,2) ;; A は連結	偽	1 で切れる
+43	群環体	G=\mathbb Z/6\mathbb Z ;; H=\{0,2,4\} ;; [G:H]=2	真	6/3
+44	群環体	\sigma=(1\ 2\ 3\ 4) ;; \sigma^2=e	偽	(13)(24)
+45	群環体	R=\mathbb Z/6\mathbb Z ;; a=2 ;; b=3 ;; ab=0	真	6=0
+46	統計	X\sim U(0,6) ;; E[X]=3 ;; V[X]=6	偽	36/12=3
+47	統計	X\sim N(0,1) ;; Y=2X+3 ;; Y\sim N(3,4)	真	1 次変換
+48	統計	n=100 ;; \bar x=50 ;; \sigma=10 ;; \bar x+1.96\frac\sigma{\sqrt n}=52.96	偽	51.96
+49	ベクトル解析	f(x,y,z)=x^2y+z ;; \nabla f=(2xy,x^2,1) ;; \Delta f=2x	偽	2y
+50	ベクトル解析	\vec A=(0,0,xy) ;; \vec B=\nabla\times\vec A ;; \operatorname{div}\vec B=0	真	rot の発散
