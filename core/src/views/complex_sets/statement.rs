@@ -390,7 +390,7 @@ fn by_solving(h: &Heads, holds: &dyn Fn(&[(Expr, Expr)]) -> Option<bool>) -> Opt
     None
 }
 
-/// 「a ≠ b」（「かつ」の 1 つ）の両辺が、点の値で 10⁻¹¹ まで同じか
+/// 点の値で、文が成り立たないと見えるか: 「a ≠ b」の両辺が 10⁻¹¹ まで同じか、分母が 0 のような「a = b」の両辺がはっきり離れている
 fn alike(test: &Formula, given: &[(String, Expr)], params: &Params) -> bool {
     let value = |e: &Expr| {
         let e = e.substitute(&|n: &str| given.iter().find(|(m, _)| m == n).map(|(_, e)| e.clone()));
@@ -400,21 +400,25 @@ fn alike(test: &Formula, given: &[(String, Expr)], params: &Params) -> bool {
         Some(out[0]).filter(|v| v.re.is_finite() && v.im.is_finite())
     };
     let same = |a: &Expr, b: &Expr| matches!((value(a), value(b)), (Some(p), Some(q)) if (p - q).norm() <= 1e-11 * (1.0 + p.norm()));
+    let apart = |a: &Expr, b: &Expr| matches!((value(a), value(b)), (Some(p), Some(q)) if (p - q).norm() > 1e-6 * (1.0 + p.norm()));
     // 「違う」が、どの項でも成り立たない
-    fn never(f: &Formula, same: &dyn Fn(&Expr, &Expr) -> bool) -> bool {
+    fn never(f: &Formula, same: &dyn Fn(&Expr, &Expr) -> bool, apart: &dyn Fn(&Expr, &Expr) -> bool) -> bool {
         match f {
-            Formula::And(v) => v.iter().any(|g| never(g, same)),
-            Formula::Or(v) => v.iter().all(|g| never(g, same)),
+            Formula::Chain(c) => c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.windows(2).any(|p| apart(&p[0], &p[1])),
+            Formula::And(v) => v.iter().any(|g| never(g, same, apart)),
+            Formula::Or(v) => v.iter().all(|g| never(g, same, apart)),
             Formula::Ne(a, b) => same(a, b),
             Formula::Not(g) => match &**g {
                 Formula::Chain(c) => c.rels.iter().all(|r| *r == Rel::Eq) && c.exprs.windows(2).all(|p| same(&p[0], &p[1])),
-                Formula::And(v) => v.iter().all(|g| never(&not(g.clone()), same)),
+                Formula::Ne(a, b) => apart(a, b),
+                Formula::And(v) => v.iter().all(|g| never(&not(g.clone()), same, apart)),
+                Formula::Or(v) => v.iter().any(|g| never(&not(g.clone()), same, apart)),
                 _ => false,
             },
             _ => false,
         }
     }
-    never(test, &same)
+    never(test, &same, &apart)
 }
 
 /// 頭の量化に点を入れて、例（∃）・反例（∀）を探す
