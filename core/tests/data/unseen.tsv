@@ -196,7 +196,7 @@
 194	微積線型	\sum_{n=1}^{\infty}\frac{n}{2^n}=1	偽	2
 195	微積線型	|A^{-1}|=|A|	中	逆数。未: A を数と読んで A = ±1 と解く。A ∈ M_n(ℝ) の行を足すと偽
 196	微積線型	A=\begin{pmatrix}0&1\\1&0\end{pmatrix} ;; \det(A-\lambda E)=\lambda^2+1	偽	λ²-1
-197	微積線型	\dim\mathbb{R}^3	=3	計算
+197	微積線型	\dim\mathbb{R}^3	文dim ℝ³ = 3	計算
 198	微積線型	\lim_{n\to\infty}\sum_{k=1}^{n}\frac{1}{\sqrt{n^2+k^2}}=\log(1+\sqrt{2})	真	区分求積 arsinh 1
 199	微積線型	\lim_{n\to\infty}\frac{1}{n^3}\sum_{k=1}^{n}k^2=\frac{1}{3}	真	区分求積
 200	微積線型	\lim_{(x,y)\to(0,0)}\frac{x^3+y^3}{x^2+y^2}=0	真	|.|≦|x|+|y|

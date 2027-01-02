@@ -101,19 +101,27 @@ pub(crate) fn remember(src: &str, row: Option<String>, read: Option<&String>, pa
     GIVEN.with(|g| *g.borrow_mut() = given);
 }
 
-/// これから読む行の控え（読む間に、ほかの行の読み込みで消えるので、先に取っておく）
-pub(crate) struct Kept(Option<Given>);
+/// 読み直して使える答え: 種類・注・断り・図・元の図のまま注だけを足すか
+type Found = (String, Vec<String>, String, Plot, bool);
 
-pub(crate) fn kept(source: &str) -> Kept {
-    Kept(if INSIDE.with(Cell::get) { None } else { GIVEN.with(|g| g.borrow().clone().filter(|g| g.read == source)) })
+/// これから読む行の控え（読む間に、ほかの行の読み込みで消えるので、先に取っておく）
+pub(crate) struct Kept(Option<(Given, Option<Found>)>);
+
+/// 図だけになるかもしれない行（[`Form::drawn`]）の読み直しは、行を読む**前**に済ませる。後で聞くと、図の記録（GPU の式・角の点など）が、
+/// 聞いた文のものに替わってしまう
+pub(crate) fn kept(source: &str, params: &Params, space: &Space) -> Kept {
+    if INSIDE.with(Cell::get) {
+        return Kept(None);
+    }
+    let Some(given) = GIVEN.with(|g| g.borrow().clone().filter(|g| g.read == source)) else { return Kept(None) };
+    let drawn: Vec<Form> = alternatives(&given.src, &given.row, params).into_iter().filter(|f| f.drawn).collect();
+    let found = if drawn.is_empty() { None } else { tried(&given, drawn, false, false, params, space).0 };
+    Kept(Some((given, found)))
 }
 
 fn kind(plot: &Plot) -> String {
     crate::expand::kind_label().unwrap_or_else(|| plot.kind_label())
 }
-
-/// 読み直した答え: 種類の文・注・断り・図・図は元のままか
-type Found = (String, Vec<String>, String, Plot, bool);
 
 /// 偽と答えた行の、もう 1 つのふつうの読み（[`usual`]）で、真になるもの。どちらの読みでも偽なら、`aside` に注を足す
 fn usually(given: &Given, params: &Params, space: &Space, aside: &mut Vec<String>) -> Option<Found> {
@@ -148,32 +156,12 @@ fn undecided_picture(k: &str) -> bool {
         || k.contains("の定義（数列の点") && !k.contains("（真）") && !k.contains("とは違う数列")
 }
 
-/// 真にならなかった行を、約束のとおりに読み直す
-pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
-    let Some(given) = kept.0 else { return read };
-    let open = match &read {
-        Ok(plot) => {
-            let k = kind(plot);
-            let drawn = k.starts_with("陰関数") && ["@int(", "@diff(", "'", "@sum(", "…"].iter().any(|w| given.row.contains(w));
-            crate::expand::noted(&|n| n.contains("としては偽")) || drawn ||
-            k.starts_with("成り立たない（偽）") || k.starts_with("一般には成り立たない（偽）") || k.starts_with("いつでも成り立つ式ではありません（偽）") || k.contains("決められません")
-        }
-        Err(_) => true,
-    };
-    // 図だけで、真偽を言っていない行
-    let pictured = !open && matches!(&read, Ok(plot) if undecided_picture(&full_kind(plot)));
-    if !open && !pictured {
-        return read;
-    }
-    let refused = read.is_err();
-    let said_false = match &read {
-        Ok(plot) => kind(plot).contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")),
-        Err(_) => false,
-    };
+/// 読み直し方 `forms` のうち、始めに使える答えの出たもの。`refused` は元の読みが誤りだったか、`said_false` は偽と言ったか
+fn tried(given: &Given, forms: Vec<Form>, refused: bool, said_false: bool, params: &Params, space: &Space) -> (Option<Found>, Vec<String>) {
     INSIDE.with(|i| i.set(true));
     let mut aside: Vec<String> = Vec::new();
     let (found, ..) = crate::expand::recorded(|| {
-        let found = alternatives(&given.src, &given.row, params).into_iter().filter(|f| !pictured || f.drawn).find_map(|f| {
+        let found = forms.into_iter().find_map(|f| {
             let Form { src, row, why, values, either, keep, misread, .. } = f;
             let more: Params;
             let params = if values.is_empty() {
@@ -202,7 +190,7 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
                 (sure || open || refuted).then(|| (k, crate::expand::notes(), why, plot, keep))
             })
         });
-        let found = found.or_else(|| if said_false { usually(&given, params, space, &mut aside) } else { None });
+        let found = found.or_else(|| if said_false { usually(given, params, space, &mut aside) } else { None });
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
         crate::expand::isolated(|| drop(crate::generic::install(&given.src, &mut own, params)));
@@ -213,6 +201,37 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         // {1} は集合と読んだので、小数部分と読んだ断りは残さない
         crate::ellipsis::forget_readings("小数部分");
     }
+    (found, aside)
+}
+
+/// 真にならなかった行を、約束のとおりに読み直す
+pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
+    let Some((given, early)) = kept.0 else { return read };
+    let open = match &read {
+        Ok(plot) => {
+            let k = kind(plot);
+            let drawn = k.starts_with("陰関数") && ["@int(", "@diff(", "'", "@sum(", "…"].iter().any(|w| given.row.contains(w));
+            crate::expand::noted(&|n| n.contains("としては偽")) || drawn ||
+            k.starts_with("成り立たない（偽）") || k.starts_with("一般には成り立たない（偽）") || k.starts_with("いつでも成り立つ式ではありません（偽）") || k.contains("決められません")
+        }
+        Err(_) => true,
+    };
+    // 図だけで、真偽を言っていない行
+    let pictured = !open && matches!(&read, Ok(plot) if undecided_picture(&full_kind(plot)));
+    if !open && !pictured {
+        return read;
+    }
+    let refused = read.is_err();
+    let said_false = match &read {
+        Ok(plot) => kind(plot).contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")),
+        Err(_) => false,
+    };
+    let (found, aside) = if pictured {
+        (early, Vec::new())
+    } else {
+        let forms = alternatives(&given.src, &given.row, params);
+        tried(&given, forms, refused, said_false, params, space)
+    };
     let Some((k, notes, why, plot, keep)) = found else {
         aside.iter().for_each(|n| crate::expand::add_note(n));
         return read;
