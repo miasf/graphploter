@@ -43,6 +43,9 @@ pub struct Found {
 }
 
 const MAX_POINTS: usize = 100;
+
+mod sharp;
+
 /// 1 変数の高階導関数の式の節の上限（[`find`]）
 const HIGHER_NODES: usize = 50_000;
 
@@ -691,8 +694,18 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
     let fopts = FindOpts { limit: opts.limit.max(MAX_POINTS), proxy: opts.proxy, drop_flat: true };
     // 値が 0 の停留点（符号が変わらない零点。y = x² の原点。下の符号の変わり目では、格子の点がちょうど 0 に当たらないと見つからない。文書 15 の PI5）
     let mut touching: Vec<f64> = Vec::new();
+    // 1 変数の停留点（画面の外も）。極値は、下で両隣の値を見てから足す
+    let mut flat_points: Vec<(f64, f64, f64)> = Vec::new();
     if let Ok(found) = find_with(e, &vars, &boxes, params, fopts) {
         for c in found.points.iter().take(opts.limit) {
+            if used.len() == 1 {
+                let kind = match c.class {
+                    Class::Max => POI_MAX,
+                    Class::Min => POI_MIN,
+                    _ => POI_OTHER,
+                };
+                flat_points.push((c.point[0], c.value, kind));
+            }
             if !in_view(c.value) {
                 continue;
             }
@@ -705,6 +718,9 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
                 Class::Saddle => POI_SADDLE,
                 _ => POI_OTHER,
             };
+            if used.len() == 1 {
+                continue;
+            }
             let coords: Vec<(usize, f64)> = used.iter().copied().zip(c.point.iter().copied()).collect();
             push(&coords, c.value, kind, &mut out);
         }
@@ -730,29 +746,27 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
             }
             None => xs.iter().map(|&x| f(x)).collect(),
         };
+        // 極値: 停留点のうち跳びの端でないものと、微分の無い尖った所（[`sharp`]）
+        let curve = sharp::Curve { f: &f, xs: &xs, ys: &ys, height: (vhi - vlo).abs() };
+        for (x, v, _) in &mut flat_points {
+            // y 軸の上の点は、軸の上の値で（−7e−9 と出さない）
+            if x.abs() <= 1e-7 * (hi - lo) && lo <= 0.0 && 0.0 <= hi {
+                let w = f(0.0);
+                if (w - *v).abs() <= 1e-12 * (v.abs() + (vhi - vlo).abs()) {
+                    (*x, *v) = (0.0, w);
+                }
+            }
+        }
+        let known: Vec<f64> = flat_points.iter().map(|p| p.0).collect();
+        flat_points.retain(|&(x, v, kind)| kind == POI_OTHER || curve.peak(x, v, kind == POI_MAX));
+        flat_points.extend(curve.corners(&known).into_iter().map(|(x, v, max)| (x, v, if max { POI_MAX } else { POI_MIN })));
+        for &(x, v, kind) in flat_points.iter().filter(|p| in_view(p.1)) {
+            push(&[(k, x)], v, kind, &mut out);
+        }
         // 零点: 符号が変わる所を二分法で詰める（極をはさむ所は、詰めても値が小さくならないので捨てる）
         let mut zeros = 0;
-        for i in 0..m {
-            if zeros >= opts.limit {
-                break;
-            }
-            let (y0, y1) = (ys[i], ys[i + 1]);
-            if !(y0.is_finite() && y1.is_finite()) {
-                continue;
-            }
-            if y0 == 0.0 {
-                // 続けて 0 の所（floor(x) の [0, 1) のような、値が 0 で一定の区間）は零点にしない
-                if (i > 0 && ys[i - 1] == 0.0) || ys[i + 1] == 0.0 {
-                    continue;
-                }
-                push(&[(k, xs[i])], 0.0, POI_ZERO, &mut out);
-                zeros += 1;
-                continue;
-            }
-            if y0.signum() == y1.signum() || y1 == 0.0 {
-                continue;
-            }
-            let (mut a, mut b, mut fa) = (xs[i], xs[i + 1], y0);
+        let root = |a: f64, b: f64, y0: f64, y1: f64| -> Option<f64> {
+            let (mut a, mut b, mut fa) = (a, b, y0);
             for _ in 0..100 {
                 let c = 0.5 * (a + b);
                 let fc = f(c);
@@ -776,8 +790,29 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
             }
             let r = 0.5 * (a + b);
             let fr = f(r);
-            if fr.is_finite() && fr.abs() <= 1e-7 * (y0.abs() + y1.abs()) {
-                let r = if r.abs() < 1e-12 * (hi - lo) { 0.0 } else { r };
+            (fr.is_finite() && fr.abs() <= 1e-7 * (y0.abs() + y1.abs())).then(|| if r.abs() < 1e-12 * (hi - lo) { 0.0 } else { r })
+        };
+        for i in 0..m {
+            if zeros >= opts.limit {
+                break;
+            }
+            let (y0, y1) = (ys[i], ys[i + 1]);
+            if !(y0.is_finite() && y1.is_finite()) {
+                continue;
+            }
+            if y0 == 0.0 {
+                // 続けて 0 の所（floor(x) の [0, 1) のような、値が 0 で一定の区間）は零点にしない
+                if (i > 0 && ys[i - 1] == 0.0) || ys[i + 1] == 0.0 {
+                    continue;
+                }
+                push(&[(k, xs[i])], 0.0, POI_ZERO, &mut out);
+                zeros += 1;
+                continue;
+            }
+            if y0.signum() == y1.signum() || y1 == 0.0 {
+                continue;
+            }
+            if let Some(r) = root(xs[i], xs[i + 1], y0, y1) {
                 push(&[(k, r)], 0.0, POI_ZERO, &mut out);
                 zeros += 1;
             }
@@ -787,6 +822,15 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
         }
         // 値が 0 の停留点（符号の変わり目の段で見つけた零点と同じ所は足さない）
         let near = 1e-7 * (hi - lo);
+        // 標本の 1 区間の中で 2 回 0 を通る所（(x − 1)(x − 1.001)）
+        let peaks: Vec<(f64, f64)> = flat_points.iter().filter(|p| p.2 != POI_OTHER).map(|p| (p.0, p.1)).collect();
+        for (a, y0, b, y1) in curve.hidden_pairs(&peaks) {
+            let Some(r) = root(a, b, y0, y1) else { continue };
+            if zeros < opts.limit && !out.chunks_exact(4).any(|c| c[3] == POI_ZERO && (c[k] - r).abs() <= near) {
+                push(&[(k, r)], 0.0, POI_ZERO, &mut out);
+                zeros += 1;
+            }
+        }
         for x in touching {
             let found = out.chunks_exact(4).any(|c| c[3] == POI_ZERO && (c[k] - x).abs() <= near);
             if zeros < opts.limit && !found {
@@ -800,6 +844,14 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
             if in_view(v) {
                 push(&[(k, 0.0)], v, POI_INTERCEPT, &mut out);
             }
+        }
+        // x = f(y): y = 0 での値は x 切片、f の零点は y 切片
+        if flat && axis == 0 {
+            for c in out.chunks_exact_mut(4).filter(|c| c[3] == POI_INTERCEPT) {
+                c[3] = f64::from(crate::poi::XINT);
+            }
+            let zeros: Vec<[f64; 4]> = out.chunks_exact(4).filter(|c| c[3] == POI_ZERO).map(|c| [c[0], c[1], c[2], POI_INTERCEPT]).collect();
+            out.extend(zeros.into_iter().flatten());
         }
     }
     out

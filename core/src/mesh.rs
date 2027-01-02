@@ -9521,6 +9521,11 @@ pub fn slice_mesh(mesh: &Mesh, level: f32) -> Mesh {
 /// 頂点は (x, y, 0)、格子線用の座標は (x, y, f) なので、z 方向の格子線が等高線になる。
 /// 複素数の色分けをするなら、[`explicit_surface_with`] と同じく偏角の色を付ける
 pub fn flat_map(prog: &Program, dom: Domain, n: usize, mode: ComplexMode) -> Mesh {
+    flat_map_opt(prog, dom, n, mode, false)
+}
+
+/// [`flat_map`]。`fine` なら、複素数の色が 1 マスの間に速く変わる所のマスを細かくする（[`crate::phase_cells`]）
+pub(crate) fn flat_map_opt(prog: &Program, dom: Domain, n: usize, mode: ComplexMode, fine: bool) -> Mesh {
     let n = n.max(2);
     let m = n + 1;
     let mut xs = Vec::with_capacity(m * m);
@@ -9535,8 +9540,7 @@ pub fn flat_map(prog: &Program, dom: Domain, n: usize, mode: ComplexMode) -> Mes
     prog.eval_batch(&[&xs, &ys], &mut vals);
     let mut index_of = vec![NONE; m * m];
     let mut mesh = Mesh::default();
-    for k in 0..m * m {
-        let z = vals[k];
+    let put = |mesh: &mut Mesh, x: f64, y: f64, z: C| {
         let w = match mode {
             ComplexMode::Off | ComplexMode::Param => as_real(z),
             ComplexMode::Abs => z.norm(),
@@ -9545,18 +9549,33 @@ pub fn flat_map(prog: &Program, dom: Domain, n: usize, mode: ComplexMode) -> Mes
             ComplexMode::Arg => z.arg(),
         };
         if !w.is_finite() || !z.re.is_finite() || !z.im.is_finite() {
-            continue;
+            return NONE;
         }
-        index_of[k] = mesh.push_vertex([xs[k], ys[k], 0.0]);
-        mesh.grid_coords.extend_from_slice(&[crate::origin::pos32(xs[k], 0), crate::origin::pos32(ys[k], 1), w as f32]);
+        let at = mesh.push_vertex([x, y, 0.0]);
+        mesh.grid_coords.extend_from_slice(&[crate::origin::pos32(x, 0), crate::origin::pos32(y, 1), w as f32]);
         if mode != ComplexMode::Off {
             let r = z.norm();
             let (c, s) = if r > 0.0 { (z.re / r, z.im / r) } else { (0.0, 0.0) };
             mesh.complex.extend_from_slice(&[c as f32, s as f32, r.log2().max(-1e6) as f32]);
         }
+        at
+    };
+    for k in 0..m * m {
+        index_of[k] = put(&mut mesh, xs[k], ys[k], vals[k]);
     }
+    let fine = fine && !matches!(mode, ComplexMode::Off | ComplexMode::Param);
+    // 細かくするマス（左下の番号, 1 辺を分ける数）
+    let mut dense: Vec<(usize, usize, usize)> = Vec::new();
     for j in 0..n {
         for i in 0..n {
+            if fine {
+                let a = j * m + i;
+                let cuts = crate::phase_cells::cuts([vals[a], vals[a + 1], vals[a + m], vals[a + m + 1]]);
+                if cuts > 1 {
+                    dense.push((i, j, cuts));
+                    continue;
+                }
+            }
             let a = index_of[j * m + i];
             let b = index_of[j * m + i + 1];
             let c = index_of[(j + 1) * m + i];
@@ -9564,6 +9583,35 @@ pub fn flat_map(prog: &Program, dom: Domain, n: usize, mode: ComplexMode) -> Mes
             for tri in [[a, b, d], [a, d, c]] {
                 if !tri.contains(&NONE) {
                     mesh.indices.extend_from_slice(&tri);
+                }
+            }
+        }
+    }
+    if !dense.is_empty() {
+        let (mut xs, mut ys) = (Vec::new(), Vec::new());
+        for &(i, j, cuts) in &dense {
+            for q in 0..=cuts {
+                for p in 0..=cuts {
+                    xs.push(dom.at(0, i as f64 + p as f64 / cuts as f64, n));
+                    ys.push(dom.at(1, j as f64 + q as f64 / cuts as f64, n));
+                }
+            }
+        }
+        let mut vals = vec![C::new(0.0, 0.0); xs.len()];
+        prog.eval_batch(&[&xs, &ys], &mut vals);
+        let mut from = 0;
+        for (_, _, cuts) in dense {
+            let side = cuts + 1;
+            let own: Vec<u32> = (from..from + side * side).map(|k| put(&mut mesh, xs[k], ys[k], vals[k])).collect();
+            from += side * side;
+            for q in 0..cuts {
+                for p in 0..cuts {
+                    let k = q * side + p;
+                    for tri in [[own[k], own[k + 1], own[k + side + 1]], [own[k], own[k + side + 1], own[k + side]]] {
+                        if !tri.contains(&NONE) {
+                            mesh.indices.extend_from_slice(&tri);
+                        }
+                    }
                 }
             }
         }

@@ -185,7 +185,7 @@ pub(crate) fn pieces(f: &Expr, range: &(String, f64, f64), params: &Params) -> O
     Some(out)
 }
 
-fn stairs(e: &Expr, put: &mut dyn FnMut(Func, &Expr)) {
+pub(crate) fn stairs(e: &Expr, put: &mut dyn FnMut(Func, &Expr)) {
     match e {
         Expr::Neg(a) => stairs(a, put),
         Expr::Bin(_, a, b) => {

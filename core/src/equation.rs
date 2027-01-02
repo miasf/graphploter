@@ -8405,6 +8405,20 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
         // 範囲の中に極があると中間値の定理が使えないので、分母を払う（x/a = a + y）
         let whole = crate::sweep_poles::cleared(&f, &ranged, &shown_refs, &consts);
         let inside = crate::sweep_poles::defined(&f, &ranged, &consts);
+        // 段の中身が座標にもよる（y = ⌊a/(1 + x²)⌋）なら、段の値で分ける
+        let by_value = match inside.as_slice() {
+            [one] if !prog.has_complex_const() => crate::sweep_steps::moving(&f, one, space.samples, &shown_refs, &consts, crate::expand::view_box()),
+            _ => None,
+        };
+        let by_value = match by_value {
+            Some(crate::sweep_steps::Steps::Lines(parts)) => {
+                let mut still = space.clone();
+                still.rotation.iter_mut().for_each(|a| *a = 0.0);
+                return parts.into_iter().map(|p| system_of(p, params, &still).map(crate::shadow::settled)).collect::<Result<Vec<_>, _>>().map(Plot::Multi);
+            }
+            Some(crate::sweep_steps::Steps::Fill(e, exact)) => swept(e, Expr::Num(-1.0), exact, &inside, space.samples, &shown_refs, &consts),
+            None => None,
+        };
         let steps = if let [one] = inside.as_slice() { crate::sweep_poles::pieces(&f, one, &consts) } else { None };
         // 段を数に直すと動かす文字が残らない（y = ⌊a⌋）なら、塗りでなく、段ごとの線・面
         if let Some(steps) = steps.as_ref().filter(|s| !prog.has_complex_const() && s.iter().all(|p| !p.0.uses_var(&inside[0].0))) {
@@ -8412,7 +8426,7 @@ fn compile_pair_with(l: Expr, r: Expr, params: &Params, space: &Space, combine: 
             still.rotation.iter_mut().for_each(|a| *a = 0.0);
             return steps.iter().map(|p| compile_pair_with(p.0.clone(), Expr::Num(0.0), params, &still, combine)).collect::<Result<Vec<_>, _>>().map(Plot::Multi);
         }
-        let bounds = if prog.has_complex_const() { None } else if let Some(steps) = steps { stepped_bounds(&steps, &inside[0].0, space.samples, &shown_refs, &consts) } else { sweep_bounds(whole.as_ref().unwrap_or(&f), &inside, space.samples, &shown_refs, &consts) };
+        let bounds = if prog.has_complex_const() { None } else if by_value.is_some() { by_value } else if let Some(steps) = steps { stepped_bounds(&steps, &inside[0].0, space.samples, &shown_refs, &consts) } else { sweep_bounds(whole.as_ref().unwrap_or(&f), &inside, space.samples, &shown_refs, &consts) };
         // 複素数の等式の跡は面なので、範囲が無限でも描ける（complex_sheet）
         let sheet = prog.has_complex_const() && ranged.len() == 1;
         if bounds.is_none() && !sheet && ranged.iter().any(|(_, a, b)| a.is_infinite() || b.is_infinite()) {

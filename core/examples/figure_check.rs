@@ -29,6 +29,8 @@ type P3 = [f64; 3];
 #[path = "figure_check/kinds.rs"]
 mod kinds;
 use kinds::More;
+#[path = "figure_check/marks.rs"]
+mod marks;
 
 // ───────── 行を読む・描く ─────────
 
@@ -62,9 +64,15 @@ fn draw(src: &str, defs: &str, names: &[String], values: &[f64], vars: &[String]
     let stacks: Vec<&(String, f64, f64)> = more.stacks.iter().filter(|s| graph_core::equation::coord_index(&s.0).is_none()).collect();
     let (stack_names, stack_ranges) = (stacks.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(","), stacks.iter().flat_map(|s| [s.1, s.2]).collect::<Vec<_>>());
     more.install();
+    // 座標系の行（極座標・球座標など）は、作る範囲が座標の値の範囲
+    let domain = more.coord.as_ref().map_or(r.view, |c| c.ranges);
+    if let Some(c) = &more.coord {
+        graph_core::coord_system(&c.map, &c.names);
+    }
+    let flags = if more.marks { marks::ask(r) } else { 0 };
     plot(
-        src, &r.view, 150, 80, &vars.join(","), &ranges, &names.join(","), values, "", n as u32, &[0, 1, 2], &more.slices(n),
-        &more.coord_ranges(n), &stack_names, &stack_ranges, 24, &more.rotation(n), &vec![0.0; m], 0.0, more.mode, false, r.flat, 1, more.cut, 0,
+        src, &domain, 150, 80, &vars.join(","), &ranges, &names.join(","), values, "", n as u32, &[0, 1, 2], &more.slices(n),
+        &more.coord_ranges(n), &stack_names, &stack_ranges, 24, &more.rotation(n), &vec![0.0; m], 0.0, more.mode, false, r.flat, 1, more.cut, flags,
     )
     .ok()
 }
@@ -1012,6 +1020,10 @@ struct Change {
     slide: Option<f64>,
     swap: bool,
     near: Option<[f64; 4]>,
+    /// 描いた図の中身（種類の文・線・点・矢印・札）を書き出す
+    dump: bool,
+    /// 陽関数の行の、注目する点（零点・極値・切片）を、細かい標本と比べる
+    marks: bool,
 }
 
 fn answer(line: &str, change: Change) -> String {
@@ -1046,6 +1058,13 @@ fn answer(line: &str, change: Change) -> String {
         Err(e) => return format!("{}\t誤り\t{}", r.name, clean(&e)),
     };
     let frame = Frame { lo: [r.view[0], r.view[2], r.view[4]], size: [r.view[1] - r.view[0], r.view[3] - r.view[2], r.view[5] - r.view[4]], flat: r.flat };
+    if change.dump {
+        return marks::dump(&r, &look, frame, &names, &values, &defs);
+    }
+    if change.marks {
+        r.more.marks = true;
+        return format!("{}\t{}", r.name, marks::scan(&r, &look, frame, &names, &values, &defs));
+    }
     // 式の側は、図を作る前に読む（図を作ると、定義の置き場が空になるため、式はもう組み立ててある）
     // 曲線・面・領域のほかの種類と、真の形を書いた行（8 つ目の欄）は kinds.rs
     if let Some(told) = kinds::answer(&r, &look, frame, &names, &values, &defs) {
@@ -1157,7 +1176,7 @@ fn start(args: &[String]) -> Server {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let option = |name: &str| args.iter().position(|a| a == name).and_then(|k| args.get(k + 1)).and_then(|v| v.parse::<f64>().ok());
-    let change = Change { zoom: option("--zoom"), shift: option("--shift").unwrap_or(0.0), slide: option("--slide"), swap: args.iter().any(|a| a == "--swap"), near: args.iter().position(|a| a == "--near").map(|k| std::array::from_fn(|i| args[k + 1 + i].parse().expect("点と半径"))) };
+    let change = Change { zoom: option("--zoom"), shift: option("--shift").unwrap_or(0.0), slide: option("--slide"), swap: args.iter().any(|a| a == "--swap"), dump: args.iter().any(|a| a == "--dump"), marks: args.iter().any(|a| a == "--marks"), near: args.iter().position(|a| a == "--near").map(|k| std::array::from_fn(|i| args[k + 1 + i].parse().expect("点と半径"))) };
     // 1 行だけ: figure_check --one 行.tsv [--near x y z 半径]（その点の近くの図の部品も出す）
     if args.get(1).is_some_and(|a| a == "--one") {
         let text = std::fs::read_to_string(&args[2]).expect("行の表");

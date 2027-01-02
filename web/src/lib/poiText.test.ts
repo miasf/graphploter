@@ -45,6 +45,15 @@ check(pickNum(Math.sqrt(3), 20), '1.73205')
 // 0 にする幅は表示の幅に比例（幅 1e4 なら 1e-6 は 0）
 check(pickNum(1e-6, 1e4), '0')
 check(pickNum(1e-6, 10), '0.000001')
+// 拡大した画面では、画面の中の場所が見分けられる桁まで
+check(pickNum(1000.0005, 0.001), '1000.0005')
+check(pickNum(2.00005, 0.0001), '2.00005')
+check(pickNum(-1.23456789, 1e-5), '−1.23456789')
+check(pickNum(3e-11, 1e-10), '3e−11')
+check(pickNum(1e-20, 1e-10), '0')
+// 広い画面では、今までどおり 6 桁
+check(pickNum(31.41592653, 10), '31.4159')
+check(pickNum(1000.0005, 2000), '1000')
 
 // 古い設定の読み替え（D19）
 const table: [Record<string, string>, { pick2d: boolean; pick3d: boolean }, Record<string, string>][] = [

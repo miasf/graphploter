@@ -212,6 +212,9 @@ mod shadow;
 pub(crate) mod space;
 mod sweep;
 mod sweep_poles;
+mod sweep_steps;
+mod phase_cells;
+mod flat_shadow;
 /// 漸化式の番号を進めて、番号ごとの条件の全部・どれかを調べる命令
 mod many_definitions;
 mod one_line_rules;
@@ -10809,7 +10812,7 @@ fn cut_flat_map(prog: &eval::Program, names: &[String; 3], expr: &parser::Expr, 
         system::values_of(g)(&on)
     };
     let inner = fit_to_shape(ctx.dom, ctx.resolution, &[], |d| {
-        let mut m = mesh::flat_map(prog, d, ctx.resolution, ctx.complex_mode);
+        let mut m = mesh::flat_map_opt(prog, d, ctx.resolution, ctx.complex_mode, ctx.refine);
         for g in cuts {
             system::trim_mesh(&mut m, &mut |pts| cut(g, pts), 12);
         }
@@ -10922,7 +10925,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Explicit { axis: 2, prog, names, expr, .. } => {
             b.kind = format!("{} の値で塗り分け", names[2]);
-            b.inner = mesh::flat_map(prog, dom, ctx.resolution, ctx.complex_mode);
+            b.inner = mesh::flat_map_opt(prog, dom, ctx.resolution, ctx.complex_mode, ctx.refine);
             if ctx.complex_mode == mesh::ComplexMode::Off {
                 b.outline.1 = holes::extruded_lines(expr, prog, names, 2, &space.with_hidden(ctx.params), dom, true);
                 // 塗りは画素ごと（値の塗りと同じ GLSL）: 頂点の値だけで塗ると、格子より細かい波や段差（z = sin(x² + y²) を縮小した所）で、
@@ -11069,6 +11072,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Surface { sets, vars } => {
             let tol = ctx.refine.then_some(ctx.size * 1e-3);
             let (u, v) = ((ctx.range)(&vars[0]), (ctx.range)(&vars[1]));
+            // 真上からの投影では、縦の成分は値があるかだけが効く（極のとなりのマスを捨てない）
+            let seen = if ctx.flat_slice || space.rotation.iter().any(|a| *a != 0.0) { None } else { flat_shadow::seen(sets, [u, v], ctx.resolution) };
+            let sets = seen.as_ref().unwrap_or(sets);
             b.shape = Some(mesh::parametric_surface_nd_opt(sets, u, v, ctx.resolution, tol, &declare::source::holes()));
         }
         // 辺だけ描く: 媒介変数を 1 つだけ動かした曲線（媒介変数の直方体の辺の像）

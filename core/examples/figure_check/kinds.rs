@@ -27,7 +27,19 @@ pub struct More {
     at: Vec<(usize, f64)>,
     pub mode: u32,
     pub cut: bool,
-    truth: Vec<(String, Vec<String>)>,
+    /// 座標系（極座標・球座標など）: 座標系の式・座標の名前・作る範囲
+    pub coord: Option<Coord>,
+    /// 注目する点も求める（`poi=…` のある行）
+    pub marks: bool,
+    /// 交点の相手の行
+    pub partners: Vec<String>,
+    pub truth: Vec<(String, Vec<String>)>,
+}
+
+pub struct Coord {
+    pub map: String,
+    pub names: String,
+    pub ranges: [f64; 6],
 }
 
 impl More {
@@ -46,7 +58,15 @@ impl More {
                 "at" => m.at.push((num(0) as usize, num(1))),
                 "mode" => m.mode = num(0) as u32,
                 "cut" => m.cut = true,
-                _ => m.truth.push((key.into(), cells)),
+                "partner" => {
+                    m.marks = true;
+                    m.partners.push(value.into());
+                }
+                "coord" if cells.len() == 8 => m.coord = Some(Coord { map: cells[0].clone(), names: cells[1].clone(), ranges: std::array::from_fn(|k| num(k + 2)) }),
+                _ => {
+                    m.marks |= key == "poi" || key == "nopoi";
+                    m.truth.push((key.into(), cells));
+                }
             }
         }
         m
@@ -82,6 +102,7 @@ impl More {
         s.ranges = self.coord_ranges(r.dims).chunks(2).map(|c| c[0].is_finite().then_some((c[0], c[1]))).collect();
         s.param_ranges = self.stacks.iter().filter(|s| graph_core::equation::coord_index(&s.0).is_none()).cloned().collect();
         s.flat_slice = r.flat && self.cut;
+        s.coord_names = self.coord.as_ref().and_then(|c| <[String; 3]>::try_from(c.names.split(',').map(String::from).collect::<Vec<_>>()).ok());
         use graph_core::functions::Func;
         s.complex_height = [None, Some(Func::Abs), Some(Func::Re), Some(Func::Im), Some(Func::Arg), None][self.mode.min(5) as usize];
         s.lift_param = self.mode == 5;
@@ -89,17 +110,17 @@ impl More {
     }
 }
 
-fn params(names: &[String], values: &[f64]) -> Params {
+pub fn params(names: &[String], values: &[f64]) -> Params {
     names.iter().zip(values.chunks_exact(2)).map(|(n, v)| (n.clone(), Complex64::new(v[0], v[1]))).collect()
 }
 
-fn number(src: &str, names: &[String], values: &[f64]) -> Option<f64> {
+pub fn number(src: &str, names: &[String], values: &[f64]) -> Option<f64> {
     let p = compile_vars(src, &[], &params(names, values)).ok()?;
     Some(real(&p, &[])[0]).filter(|v| !v.is_nan())
 }
 
 /// 点の列（変数ごとの列）での値
-fn real(p: &Program, cols: &[Vec<f64>]) -> Vec<f64> {
+pub fn real(p: &Program, cols: &[Vec<f64>]) -> Vec<f64> {
     let n = cols.first().map_or(1, Vec::len);
     let refs: Vec<&[f64]> = cols.iter().take(p.vars().len()).map(Vec::as_slice).collect();
     let mut out = vec![0.0; n];
@@ -141,32 +162,43 @@ impl Turn {
 
 // ───────── 描いた図 ─────────
 
-struct Drawn {
+pub struct Drawn {
+    /// 矢印（根元・先。表示範囲の幅を 1 とした座標）・札・色の範囲・線形写像の鍵・注目する点（marks.rs）
+    pub arrows: Vec<[P3; 2]>,
+    pub labels: Vec<(P3, String)>,
+    pub layers: Vec<(String, Vec<P3>)>,
+    pub range: Vec<f64>,
+    /// 格子線用の座標（2D の値の塗りでは、3 つ目が値）
+    pub grid: Vec<f32>,
+    pub keys: Vec<f64>,
+    pub poi: Vec<f64>,
     /// 線（NaN で切った並び）
-    runs: Vec<Vec<P3>>,
-    dots: Vec<P3>,
-    tris: Vec<[P3; 3]>,
+    pub runs: Vec<Vec<P3>>,
+    pub dots: Vec<P3>,
+    pub tris: Vec<[P3; 3]>,
     /// 頂点（表示範囲の座標のまま）と、頂点ごとの色の値
-    raw: Vec<P3>,
-    complex: Vec<f32>,
+    pub raw: Vec<P3>,
+    pub complex: Vec<f32>,
     /// 塗りの境目・流線
-    outline: Vec<Vec<P3>>,
-    kind: String,
-    ms: u128,
+    pub outline: Vec<Vec<P3>>,
+    pub kind: String,
+    pub ms: u128,
     flat: bool,
 }
 
 impl Drawn {
-    fn new(mut m: MeshResult, frame: Frame, ms: u128) -> Drawn {
+    pub fn new(mut m: MeshResult, frame: Frame, ms: u128) -> Drawn {
         let o = m.origin();
         let list = |v: &[f32]| -> Vec<P3> { v.chunks_exact(3).map(|p| if p[0].is_nan() { [f64::NAN; 3] } else { [0, 1, 2].map(|k| p[k] as f64 + o[k]) }).collect() };
         let split = |v: &[P3]| -> Vec<Vec<P3>> { v.split(|p| p[0].is_nan()).filter(|r| !r.is_empty()).map(|r| r.iter().map(|p| frame.unit(*p)).collect()).collect() };
-        let (raw, idx) = (list(&m.positions()), m.indices());
-        let extra = list(&m.take_extra());
+        // 座標系の行は、移した先の点
+        let or = |target: Vec<f32>, own: Vec<f32>| if target.is_empty() { own } else { target };
+        let (raw, idx) = (list(&or(m.take_target(), m.positions())), m.indices());
+        let extra = list(&or(m.take_extra_target(), m.take_extra()));
         let mut runs = if idx.is_empty() { split(&raw) } else { Vec::new() };
         runs.extend(split(&extra));
-        let outline = [list(&m.take_outline()), list(&m.take_outline_dashed())].iter().flat_map(|l| split(l)).collect();
-        let marks = m.take_marks();
+        let outline: Vec<Vec<P3>> = [list(&or(m.take_outline_target(), m.take_outline())), list(&or(m.take_outline_dashed_target(), m.take_outline_dashed()))].iter().flat_map(|l| split(l)).collect();
+        let marks = or(m.take_marks_target(), m.take_marks());
         let mut dots: Vec<P3> = list(&marks).into_iter().filter(|p| !p[0].is_nan()).map(|p| frame.unit(p)).collect();
         // 長さの無い線は点
         runs.retain(|r| {
@@ -177,15 +209,16 @@ impl Drawn {
             }
             !point
         });
-        let tris = idx.chunks_exact(3).map(|t| [0, 1, 2].map(|k| raw[t[k] as usize])).filter(|t| t.iter().all(|p| !p[0].is_nan())).map(|t| t.map(|p| frame.unit(p))).collect();
-        Drawn { runs, dots, tris, complex: m.complex_values(), raw, outline, kind: m.kind().replace(['\t', '\n', '\r'], " "), ms, flat: frame.flat }
+        let tris: Vec<[P3; 3]> = idx.chunks_exact(3).map(|t| [0, 1, 2].map(|k| raw[t[k] as usize])).filter(|t| t.iter().all(|p| !p[0].is_nan())).map(|t| t.map(|p| frame.unit(p))).collect();
+        let arrows = if m.vector_arrows() { marks::vectors(&outline, &tris, frame.flat) } else { Vec::new() };
+        Drawn { arrows, labels: Vec::new(), layers: Vec::new(), range: m.value_range(), grid: m.grid_coords(), keys: m.linear_keys(), poi: graph_core::last_poi(), runs, dots, tris, complex: m.complex_values(), raw, outline, kind: m.kind().replace(['\t', '\n', '\r'], " "), ms, flat: frame.flat }
     }
 
-    fn segments(&self) -> Vec<[P3; 3]> {
+    pub fn segments(&self) -> Vec<[P3; 3]> {
         self.runs.iter().flat_map(|r| r.windows(2).map(|w| [w[0], w[1], w[1]])).collect()
     }
 
-    fn points(&self) -> Vec<[P3; 3]> {
+    pub fn points(&self) -> Vec<[P3; 3]> {
         self.dots.iter().map(|p| [*p; 3]).collect()
     }
 }
@@ -279,7 +312,7 @@ impl Map<'_> {
 }
 
 /// 決まった乱数（0〜1）
-fn hash(k: u64) -> f64 {
+pub fn hash(k: u64) -> f64 {
     let mut t = k.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x1234_5678_9abc_def1;
     t = (t ^ (t >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     t = (t ^ (t >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -849,7 +882,7 @@ fn ode(o: &Ode, r: &Row, d: &Drawn, frame: Frame, t_range: (f64, f64), truth: &[
     }
 }
 
-fn off_lines(qs: &[P3], near: &Near, frame: Frame, out: &mut Found) {
+pub fn off_lines(qs: &[P3], near: &Near, frame: Frame, out: &mut Found) {
     out.drawn += qs.len();
     for q in qs {
         let far = near.distance(q);
@@ -864,7 +897,7 @@ fn off_lines(qs: &[P3], near: &Near, frame: Frame, out: &mut Found) {
 }
 
 /// `line=下;上;X;Y;Z` の点の並び
-fn curve(c: &[String], ps: &Params, frame: Frame) -> Option<Vec<P3>> {
+pub fn curve(c: &[String], ps: &Params, frame: Frame) -> Option<Vec<P3>> {
     let at = |k: usize| compile_vars(&c[k], &[], ps).ok().map(|p| real(&p, &[])[0]);
     let (a, b) = (at(0)?, at(1)?);
     let n = 20_000;
@@ -1041,8 +1074,10 @@ pub fn answer(r: &Row, look: &Look, frame: Frame, names: &[String], values: &[f6
             let list = |l: &graph_core::scene::Layer| -> Vec<Vec<P3>> { l.points.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect::<Vec<_>>().split(|p| p[0].is_nan()).filter(|r| !r.is_empty()).map(|r| r.iter().map(|p| frame.unit(*p)).collect()).collect() };
             d.runs.extend(s.lines.iter().flat_map(list));
             d.dots.extend(s.points.iter().flat_map(list).flatten());
+            marks::scene(s, &mut d, frame);
         }
         known(truth, &ps, &d, frame, &mut out);
+        marks::finish(truth, &d, frame, &mut out);
         return Some(told("答えの分かる形", &d, out));
     }
     match &look.plot {
@@ -1129,6 +1164,10 @@ fn known(truth: &[(String, Vec<String>)], ps: &Params, d: &Drawn, frame: Frame, 
                 lined = true;
                 let at: P3 = std::array::from_fn(|k| c.get(k).and_then(|s| compile_vars(s, &[], ps).ok()).map_or(0.0, |p| real(&p, &[])[0]));
                 let q = frame.unit(at);
+                // 範囲を変えて流したとき（--zoom・--shift）の、外の点は見ない
+                if !frame.inside(&q, 0.0) {
+                    continue;
+                }
                 out.solutions += 1;
                 // 点は、点として描いてあること
                 let far = d.dots.iter().map(|p| dist(p, &q)).fold(f64::INFINITY, f64::min).min(if d.dots.is_empty() { near.distance(&q) } else { f64::INFINITY });
@@ -1157,7 +1196,7 @@ fn known(truth: &[(String, Vec<String>)], ps: &Params, d: &Drawn, frame: Frame, 
                     out.remark(2, || "何も描かないはず".into());
                 }
             }
-            _ => {}
+            _ => marks::told(key, c, ps, d, frame, out),
         }
     }
     if lined {

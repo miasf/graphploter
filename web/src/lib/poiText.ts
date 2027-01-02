@@ -166,10 +166,16 @@ export function nearestSameKinds(poi: ArrayLike<number>, kinds: readonly number[
   return best ? best.i : null
 }
 
-/** 札に出す数（有効 6 桁。幅 span の 1e-9 より小さい数は 0。負の符号は −）。2D の幅は画面 V の幅（2.6） */
+/**
+ * 札に出す数（有効 6 桁。幅 span の 1e-9 より小さい数は 0。負の符号は −）。2D の幅は画面 V の幅（2.6）。
+ * 拡大していて、6 桁では隣の点と見分けられないとき（幅 0.001 の画面の 1000.0005）は、幅の 1/10 万まで出す
+ */
 export function pickNum(v: number, span: number): string {
-  if (Math.abs(v) < 1e-9 * Math.max(1, span)) return '0'
-  return Number(v.toPrecision(6)).toString().replace('-', '−')
+  const size = Math.abs(v)
+  const width = span > 0 && Number.isFinite(span) ? span : 1
+  if (size < 1e-9 * width) return '0'
+  const digits = Math.min(15, Math.max(6, Math.ceil(Math.log10(size / width)) + 5))
+  return Number(v.toPrecision(digits)).toString().replace(/-/g, '−')
 }
 
 // ---- 設定（D3・D19）----

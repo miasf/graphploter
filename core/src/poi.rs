@@ -272,8 +272,19 @@ fn implicit_points_opt(f: &Expr, shown: &[String; 3], r: [f64; 4], params: &Para
                 Side::YExt => &fxv,
             };
             let mut seeds: Vec<[f64; 2]> = Vec::new();
+            // 折れ線は、格子の点をちょうど通る所で、ごくわずか（10⁻⁶ ほど）切れていることがある（x² − y² = 1 の (1, 0)）。
+            // h がほとんど 0 の端点も種にする（軸の上に重なった線は除く）
+            let least = 1e-5 * if matches!(side, Side::XInt | Side::YInt) { size } else { gscale };
             for &(a, b) in &segs {
                 let (ha, hb) = (hv[a], hv[b]);
+                let along_axis = ha.abs() <= least && hb.abs() <= least;
+                if ha.is_finite() && hb.is_finite() && !along_axis && ha.signum() == hb.signum() {
+                    for k in [a, b] {
+                        if hv[k] != 0.0 && hv[k].abs() <= least {
+                            seeds.push([vx[k], vy[k]]);
+                        }
+                    }
+                }
                 if !(ha.is_finite() && hb.is_finite()) {
                     continue;
                 }
