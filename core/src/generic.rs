@@ -689,6 +689,10 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // スタックに入らない深さの行は読まない（どの段も、式を再帰で読むので、いちばん先に）。ほかの行がそうなら、その行だけを外す（その行の誤りは、その行を描くときに出る）
+    rows.iter().try_for_each(|r| crate::depth::check(r))?;
+    let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
+    let src = shallow.as_deref().unwrap_or(src);
     // 書き終えていない行・打ち間違えた名前（unfinished.rs）。下の段が真偽や図の答えに替える前に
     if let Some(why) = rows.first().and_then(|r| crate::unfinished::refused_among(src, r, params)) {
         return Err(why);
@@ -756,10 +760,6 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
 }
 
 fn install_rows(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
-    // スタックに入らない深さの行は読まない。ほかの行がそうなら、その行だけを外す（その行の誤りは、その行を描くときに出る）
-    rows.iter().try_for_each(|r| crate::depth::check(r))?;
-    let shallow = src.lines().any(|l| crate::depth::check(l).is_err()).then(|| src.lines().filter(|l| crate::depth::check(l).is_ok()).collect::<Vec<_>>().join("\n"));
-    let src = shallow.as_deref().unwrap_or(src);
     // 使わない定義は、読み始める前に外す（下の段は、一覧を何十回も読み直す。関係の無い h(x)=… があると、x_i の x が決めた文字に見える）
     let needed = crate::needed_rows::kept(src, rows);
     let src = needed.as_deref().unwrap_or(src);
