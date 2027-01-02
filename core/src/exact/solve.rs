@@ -306,7 +306,7 @@ fn cubic_all(c: &[Rat]) -> Option<Vec<Term>> {
     Some(if lo_first { vec![real, lo, hi] } else { vec![real, hi, lo] })
 }
 
-/// 既約な 4 次式（モニック）の 4 つの根。複 2 次式で $z$ が実数のときと、分解方程式に正の有理数の根があるとき（フェラーリ）だけ
+/// 既約な 4 次式（モニック）の 4 つの根。複 2 次式と、分解方程式に正の有理数の根があるとき（フェラーリ）だけ
 fn quartic_all(c: &[Rat], budget: &Budget) -> Result<Option<Vec<Term>>, Stop> {
     let four = Rat::from(Int::from(4));
     let s = c[3].clone() / &four;
@@ -325,7 +325,14 @@ fn quartic_all(c: &[Rat], budget: &Budget) -> Result<Option<Vec<Term>>, Stop> {
         // y⁴ + p y² + r: z = y² の 2 次式。z が実数のときだけ（z < 0 なら y = ±√(−z) i）
         let dz = p.clone() * &p - four.clone() * &r;
         if num::sign(&dz) < 0 {
-            return Ok(None);
+            // z = y² が実数でない: y⁴ + p y² + r = (y² + a y + b)(y² − a y + b)、b = √r、a = √(2√r − p)（4r > p² なので、どちらも正の数の根号）
+            let b = sqrt(Term::Num(r));
+            let a = sqrt(add(vec![mul(vec![Term::int(2), b.clone()]), neg(Term::Num(p))]));
+            for a in [a.clone(), neg(a)] {
+                let Some(two) = quadratic_all(&a, &b) else { return Ok(None) };
+                ys.extend(two);
+            }
+            return Ok(Some(ys.into_iter().map(|y| add(vec![y, shift.clone()])).collect()));
         }
         let Some(zs) = quadratic_all(&Term::Num(p), &Term::Num(r)) else { return Ok(None) };
         for z in zs {
@@ -1115,7 +1122,8 @@ pub fn verify(h: &Term, x: &str, s: Solutions) -> Result<Solutions, Stop> {
     Ok(out)
 }
 
-/// x = v で、元の式 t の偶数乗根（分数のべき）の中が負でなく、対数の中が正か。はっきり外のときだけ false
+/// x = v で、元の式 t の偶数乗根（分数のべき）の中が負でなく、対数の中が正で、tan の中が $\frac\pi2+\pi n$ でなく、
+/// arcsin・arccos の中が −1〜1 か。はっきり外のときだけ false（$\tan x\cos x=0$ の $x=\frac\pi2$ は、積の 0 で消える前に見る）
 fn in_real_domain(t: &Term, x: &str, v: &Term) -> bool {
     if !contains(t, x) {
         return true;
@@ -1132,6 +1140,8 @@ fn in_real_domain(t: &Term, x: &str, v: &Term) -> bool {
             !(frac && outside(b, false)) && in_real_domain(b, x, v) && in_real_domain(e, x, v)
         }
         Term::Fn(Func::Ln | Func::Log10, a) if a.len() == 1 && outside(&a[0], true) => false,
+        Term::Fn(Func::Tan, a) if a.len() == 1 && super::diff::subst(&call(Func::Cos, vec![a[0].clone()]), x, v).is_zero() => false,
+        Term::Fn(Func::Asin | Func::Acos, a) if a.len() == 1 && outside(&add(vec![Term::one(), neg(pow(a[0].clone(), Term::int(2)))]), false) => false,
         Term::Add(a) | Term::Mul(a) | Term::Fn(_, a) | Term::Tuple(a) | Term::List(a) | Term::Matrix(_, _, a) => a.iter().all(|y| in_real_domain(y, x, v)),
         _ => true,
     }
@@ -1679,7 +1689,9 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
                 return Ok(None);
             }
             // 文字 z の方程式は、複素数の解を全部出す（1 の累乗根など。文書 8 の CF0）
-            if x == "z" {
+            // z̄・|z| のある z z̄ = 4 は、z を実数とみて解くので、複素数の解の全部とは言わない
+            let parts = chains[0].exprs.iter().any(|e| super::expression::complex_letter(e, 4)) || source.contains("abs(");
+            if x == "z" && !parts {
                 if let Some(roots) = super::complex::solve_z(l, r, x, &budget)? {
                     rep.latex = super::complex::roots_latex(x, &roots, &st);
                     rep.rules.push("z の方程式の複素数の解を求め、元の式に入れて確かめた");
@@ -1741,6 +1753,10 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
                 rep.rules.push("範囲に入る解だけを残した");
             }
             rep.latex = solutions_latex(x, &s, &st);
+            // 文字 z は複素数。複素数の解の全部を求められなかった e^z = 1・z z̄ = 4 の答えは、実数の範囲だけ
+            if x == "z" && !(s.points.is_empty() && s.families.is_empty()) {
+                rep.latex.push_str("\\quad\\left(\\text{実数の範囲で}\\right)");
+            }
             rep.rules.push("方程式を解き、解を元の式に入れて確かめた");
             rep.outcome = Outcome::Found(Term::List(s.points.clone()));
             return Ok(Some(rep));

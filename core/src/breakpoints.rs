@@ -725,6 +725,38 @@ fn zero_run_center(value: &dyn Fn(f64) -> f64, l: f64, m: f64, r: f64) -> f64 {
     0.5 * (edge(l, m) + edge(r, m))
 }
 
+/// l〜r の中で、標本の符号 `side` と反対の側へ `least` より深く入る点（黄金分割で `side`·g をいちばん小さくする）。無ければ None
+fn opposite(value: &dyn Fn(f64) -> f64, l: f64, r: f64, side: f64, least: f64) -> Option<f64> {
+    let (mut lo, mut hi) = (l, r);
+    let phi = 0.618_033_988_749_895;
+    for _ in 0..90 {
+        let (m1, m2) = (hi - phi * (hi - lo), lo + phi * (hi - lo));
+        let (v1, v2) = (side * value(m1), side * value(m2));
+        if let Some(m) = [(m1, v1), (m2, v2)].into_iter().find(|(_, v)| *v < -least) {
+            return Some(m.0);
+        }
+        if v1 <= v2 { hi = m2 } else { lo = m1 }
+        if m1 >= m2 {
+            break;
+        }
+    }
+    None
+}
+
+/// 符号の違う 2 点 from・to の間で、符号の変わる所（二分法）
+fn crossing(value: &dyn Fn(f64) -> f64, from: f64, to: f64) -> f64 {
+    let side = value(from).signum();
+    let (mut a, mut b) = (from, to);
+    for _ in 0..80 {
+        let m = 0.5 * (a + b);
+        if m == a || m == b {
+            break;
+        }
+        if value(m).signum() == side { a = m } else { b = m }
+    }
+    0.5 * (a + b)
+}
+
 /// 被積分関数の山の真ん中の候補: 式の中の、`var` の 1 次式の零点と 2 次式の頂点（$e^{-(x-200)^2}$・$\frac1{\cosh(x-200)}$ の 200）
 pub fn centers(f: &Expr, var: &str, params: &Params) -> Vec<f64> {
     fn walk(e: &Expr, var: &str, params: &Params, out: &mut Vec<f64>) {
@@ -1043,7 +1075,16 @@ fn search(
                 continue;
             }
             // 符号が変わらずに 0 に触れる所（t² の 0）: |g| の小さい所を黄金分割で詰める
-            if k > 0 && ys[k - 1].is_finite() && y0.abs() <= ys[k - 1].abs() && y0.abs() <= y1.abs() && y0.abs() < 1e-3 * scale {
+            let valley = k > 0 && ys[k - 1].is_finite() && y0.abs() <= ys[k - 1].abs() && y0.abs() <= y1.abs();
+            if valley && ys[k - 1].signum() == y0.signum() && y0.abs() < 0.05 * scale {
+                // 標本と標本の間だけで符号が変わって戻る幅（|x − c| < 10⁻⁷ の条件）: 2 つの端の両方で分ける。
+                // 片方だけだと、幅の残りの半分を積分が見落とす
+                if let Some(dip) = opposite(&|t| value(p, t), xs[k - 1], x1, y0.signum(), 1e-13 * scale) {
+                    target.extend([crossing(&|t| value(p, t), xs[k - 1], dip), crossing(&|t| value(p, t), x1, dip)]);
+                    continue;
+                }
+            }
+            if valley && y0.abs() < 1e-3 * scale {
                 let (mut lo, mut hi) = (xs[k - 1], x1);
                 let phi = 0.618_033_988_749_895;
                 for _ in 0..120 {

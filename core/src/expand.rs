@@ -37,12 +37,14 @@ use std::rc::Rc;
 pub(crate) mod boxes;
 pub(crate) mod cycles;
 pub(crate) mod divisor_sets;
+mod cancelled;
 mod double_contour;
 mod list_copies;
 mod endpoints;
 mod holomorphic;
 pub(crate) use holomorphic::{analytic, toward, EVERY_WAY, NOT_HOLOMORPHIC};
 pub(crate) mod lattice;
+mod late_terms;
 mod open_indices;
 mod many;
 mod marching;
@@ -68,6 +70,7 @@ pub(crate) mod parts;
 /// 文書 21 の RD14 で意味を付けた記号（⊗・⊕・⨁・⨂・部分集合を動く和・deg・□・上極限）
 mod symbols;
 pub(crate) mod slow_items;
+mod thin_regions;
 pub(crate) mod units;
 pub(crate) mod block_sizes;
 pub(crate) mod kron_sizes;
@@ -7406,6 +7409,7 @@ impl<'a> Expander<'a> {
         }
         let symbolic = expanded.and_then(|expanded| {
             let expanded = if sequence { limit::whole_turns(&expanded, &local) } else { expanded };
+            let expanded = limit::settled::pieces(&expanded, &local, point, self.params);
             let prog = Program::compile_with(&expanded, &[&local], self.params)?;
             Ok((expanded, prog))
         });
@@ -7424,7 +7428,14 @@ impl<'a> Expander<'a> {
                 }
             };
             if sequence {
-                let result = limit::sequence_closed_form(&mut sample, var, graph, start)?;
+                let mut result = limit::sequence_closed_form(&mut sample, var, graph, start)?;
+                let late = result.1.value().ok().and_then(|near| match crate::log_eval::blows_up(&expanded, &local, self.params) {
+                    Some(sign) if near.is_finite() => Some(sign * f64::INFINITY),
+                    _ => limit::late::value(near, &mut sample, &expanded, &local, self.params),
+                });
+                if let Some(v) = late {
+                    result.1.right = limit::Behavior::Value(v);
+                }
                 explain(&result.1);
                 return Ok(done(result));
             }
@@ -7993,8 +8004,11 @@ impl<'a> Expander<'a> {
             if approximate() || numeric_used() || ROUNDED.with(|r| r.get()) {
                 return None;
             }
-            let v = crate::exact_zero::Calc::new(&|_| false).integral(var, &lo, &hi, &body)?;
-            (exact || v == Expr::Num(0.0)).then_some(v)
+            let calc = crate::exact_zero::Calc::new(&|_| false);
+            let v = calc.integral(var, &lo, &hi, &body)?;
+            // 奇関数の大きな項（sinh t⁵）が消えて定数だけ残るものも、数値の和の打ち消しの残りでなく、ちょうどの値に
+            let constant = || calc.even_part(var, &lo, &hi, &body).is_some_and(|r| !r.uses_var(var));
+            (exact || v == Expr::Num(0.0) || constant()).then_some(v)
         });
         APPROX.with(|a| *a.borrow_mut() = saved.0);
         NUMERIC.with(|n| n.set(saved.1));
@@ -9430,6 +9444,10 @@ impl<'a> Expander<'a> {
                 Ok(v) if v.is_finite() && a != b && largest.get() < 1e-60 && crate::breakpoints::hidden_peaks(&g, var, self.params) => {
                     return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い範囲だけで大きくなる値を見落としている可能性があるので、値を出しません。値の大きい所だけに区間を狭めてください）".into()));
                 }
+                Ok(v) if complex => match cancelled::settle(v, (largest.get(), a, b), var, (lo, hi), &g, self.params) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                },
                 Ok(v) => v,
                 Err(t) => return Some(Err(trouble_message(var, t))),
             }
@@ -9447,7 +9465,11 @@ impl<'a> Expander<'a> {
             // 極限の標本の 1 重の積分は、式から分かる山の真ん中でも分ける
             let peaks: Vec<f64> = if levels.len() == 1 && a < b { crate::breakpoints::centers(&g, var, self.params).into_iter().filter(|c| *c != 0.0 && *c > a && *c < b).collect() } else { Vec::new() };
             if peaks.is_empty() {
-                nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false)
+                let v = nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false);
+                if !limit_sample && cancelled::missed_peak(v, &g, &names, &f, self.params, |k, outer| (bound_at(&bounds[k].0, outer), bound_at(&bounds[k].1, outer))) {
+                    return Some(Err("中身の値が、調べたどの点でもほとんど 0 です（狭い範囲だけで大きくなる値を見落としている可能性があるので、値を出しません。値の大きい所だけに区間を狭めてください）".into()));
+                }
+                v
             } else {
                 let edges: Vec<Bound> = std::iter::once(a).chain(peaks).chain([b]).map(Bound::Inf).collect();
                 let mut total = 0.0;
@@ -12739,12 +12761,20 @@ impl<'a> Expander<'a> {
                 let far = self.reaches_far(&order, &bounds);
                 return self.open_region(&vars, &pairs, body, nested, far);
             }
+            // 角のある領域 |x| + |y| ≤ 1 は、角の所で分けて
+            if thin_regions::has_sides(&pairs) {
+                if let Some(e) = self.thin_region(&vars, &pairs, body) {
+                    return Ok(e);
+                }
+            }
             // 累次積分の形に書けない領域（x² + y² ≤ 1）: 領域の境目を数値で探して、点を置く
             match self.general_region(&vars, &pairs, body) {
                 Ok(Some(e)) => return Ok(e),
                 Ok(None) => {}
                 // 重ならない集合の A ∩ B の上は 0。条件で書いた 1 つの集合が空のときは、書き間違いかもしれないので誤りのまま
                 Err(_) if args[1..args.len() - 1].iter().any(|a| matches!(a, Expr::Cond(f) if overlaps(f, 0))) && self.is_empty_region(&vars, &pairs) => return Ok(Expr::Num(0.0)),
+                // 格子の点に当たらない小さな領域
+                Err(e) if e == crate::region::NOT_FOUND => return self.thin_region(&vars, &pairs, body).ok_or(e),
                 Err(e) => return Err(e),
             }
             return Err(format!(
@@ -12756,6 +12786,10 @@ impl<'a> Expander<'a> {
         // 範囲の形にならない条件: 条件の外で 0 になる因子を掛ける（近似）
         let mut f = body.clone();
         if !rest.is_empty() {
+            // 境目が 2 次までの平面の領域は、交わる所で分けて（細い帯・小さな円板を格子で探すと、見落とす）
+            if let Some(e) = self.thin_region(&vars, &pairs, body) {
+                return Ok(e);
+            }
             // 境目を数値で探せる領域なら、そうする（条件の外を 0 にする近似より、ずっと正確）
             if let Ok(Some(e)) = self.general_region(&vars, &pairs, body) {
                 return Ok(e);
@@ -12776,7 +12810,15 @@ impl<'a> Expander<'a> {
         }
         let mut bounds = bounds;
         self.narrow_outer(&order, &mut bounds);
-        self.nested_integral(&order, &bounds, f)
+        let missed = (!rest.is_empty()).then(|| f.clone());
+        let found = self.nested_integral(&order, &bounds, f);
+        // 条件の内側に標本が 1 つも入らなかった 0 は、値ではない
+        if let (Ok(Expr::Num(v)), Some(Expr::Bin(_, _, inside))) = (&found, missed) {
+            if *v == 0.0 && matches!(self.nested_integral(&order, &bounds, *inside), Ok(Expr::Num(a)) if a == 0.0) && !self.is_empty_region(&vars, &pairs) {
+                return Err(crate::region::NOT_FOUND.into());
+            }
+        }
+        found
     }
 
     /// 中身の値が複素数の、領域の上の積分 $\int_D(u+iv)\,dA=\int_Du\,dA+i\int_Dv\,dA$。適応型の積分は実数の中身だけなので、分けないと
@@ -14111,6 +14153,10 @@ impl<'a> Expander<'a> {
             return v.map(Expr::Num).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
         }
         doubt_terms(&g);
+        // 始めの項だけが小さい級数 Σ 3ⁿ/n²⁵ に、小さくなった所までの和を返さない
+        if crate::log_eval::blows_up(&g, var, self.params).is_some() {
+            return Err("Σ の項が限りなく大きくなるので発散します".into());
+        }
         let numeric = match sum_to_infinity(&f, a, Some((&g, self.params))) {
             Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => (|| {
                 use num_complex::Complex64 as C;
@@ -14130,7 +14176,11 @@ impl<'a> Expander<'a> {
                 let im = part(&|xs| values(xs).into_iter().map(|v| finite(v.im)).collect())?;
                 Ok(complex_constant(C::new(re, im)))
             })(),
-            r => r.map(Expr::Num),
+            r => match late_terms::sum(&g, var, a, self.params, &r) {
+                Some(Err(e)) => return Err(e),
+                Some(v) => v.map(Expr::Num),
+                None => r.map(Expr::Num),
+            },
         };
         numeric.or_else(|e| vanishing_terms::closed(&g, var, a, self.params).ok_or(e)).map_err(|e| match e.contains("発散します") && !steady_terms(&g) {
             true => "Σ が収束するかを確かめられません（項が大きい番号で変わる式なので、調べた番号までの値からは決められません）".into(),
@@ -14169,6 +14219,13 @@ impl<'a> Expander<'a> {
         });
         mark_numeric();
         doubt_terms(&g);
+        // 大きい番号に山のある積 Π(1 + 1/(1+(n−5000)²)) は、そこまでを 1 つずつ掛ける
+        if let Some((head, m)) = late_terms::head_of_product(&g, var, a, &f, self.params) {
+            let moved = Expr::Bin(BinOp::Add, Box::new(Expr::Var(var.into())), Box::new(Expr::Num(m)));
+            let rest = body.substitute(&|n: &str| (n == var).then(|| moved.clone()));
+            let tail = self.infinite_prod(var, (&Expr::Num(1.0), 1), &rest)?;
+            return Ok(crate::diff::mul(Expr::Num(head), tail));
+        }
         let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
         let params = self.params;
         // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）

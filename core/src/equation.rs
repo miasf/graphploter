@@ -2424,7 +2424,7 @@ fn compile_plain_row(source: &str, params: &Params, space: &Space) -> Result<Plo
             INTEGRAL_VALUE_ROW.with(|f| f.set(!vars.iter().any(|v| shown.contains(v) || coord_index(v).is_some_and(|k| k < space.dims))));
         }
         // 打ち消し合って f64 の桁が足りない定数（$g(x)=\sum_k(-1)^k\binom{70}{k}x^k$ の $g(1)$）は、分数で計算した値の行にする
-        if let Some(v) = crate::value::mended(&e, source, params) {
+        if let Some(v) = crate::value::mended(&e, source, params).or_else(|| crate::value::sharper(&e, source, params).map(Expr::Num)) {
             let mut used = Vec::new();
             e.collect_vars(&mut used);
             used.iter().filter(|n| params.contains_key(*n)).for_each(|n| crate::expand::note_params(&[n.clone()]));
@@ -9586,7 +9586,10 @@ pub fn eval_constant_with(source: &str, params: &Params) -> Result<(f64, Vec<Str
     let mut out = [C::new(0.0, 0.0)];
     prog.eval_batch(&[], &mut out);
     let v = crate::eval::as_real(out[0]);
-    if v.is_finite() {
+    if let Some(w) = crate::value::sharper(&e, source, params) {
+        return Ok((w, prog.used_params().to_vec()));
+    }
+    if v.is_finite() && !crate::value::poles::inside(&e, params) {
         Ok((v, prog.used_params().to_vec()))
     } else {
         Err("実数の値になりません".into())

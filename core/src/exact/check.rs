@@ -104,11 +104,15 @@ pub fn against_fractions(t: &Term, source: &str, params: &Params) -> Option<bool
 }
 
 /// 厳密値が見つからなかった問題の高い精度の数値（推定・50 桁の元）を、今の f64 の道が否定しないか。
-/// f64 の道に値があれば相対 $10^{-5}$ で比べ（今の道の積分・外挿の誤差より広く）、値が無ければ、理由が「振動」か「左右の極限が違う」のときだけ否定とみなす
+/// f64 の道に値があれば相対 $10^{-5}$ で比べ（今の道の積分・外挿の誤差より広く。0 のそばでは、極限を含まない式は $10^{-10}$ まで見る:
+/// 高い精度の求積が狭い山を見落とした 0 を、$10^{-6}$ の値と「合う」と言わない）、値が無ければ、理由が「振動」か「左右の極限が違う」のときだけ否定とみなす
 pub fn fallback_agrees(v: (f64, f64), source: &str, params: &Params) -> bool {
     let run = |f: &dyn Fn() -> Result<(f64, f64), String>| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(String::new()));
     match run(&|| crate::equation::eval_constant_complex(source, params).map(|c| (c.re, c.im))) {
-        Ok(b) => (v.0 - b.0).hypot(v.1 - b.1) <= 1e-5 * b.0.hypot(b.1).max(1.0),
+        Ok(b) => {
+            let near_zero = if source.contains("lim") { 1e-5 } else { 1e-10 };
+            (v.0 - b.0).hypot(v.1 - b.1) <= (1e-5 * b.0.hypot(b.1)).max(near_zero)
+        }
         // eval_constant_complex は理由をまとめてしまうので、理由は実数の値の道で読む
         Err(_) => match run(&|| crate::equation::eval_constant_with(source, params).map(|(x, _)| (x, 0.0))) {
             Err(e) => !e.contains("振動") && !e.contains("左極限と右極限"),

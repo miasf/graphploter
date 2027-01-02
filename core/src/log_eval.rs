@@ -161,6 +161,15 @@ fn part(e: &Expr, var: &str, x: f64, params: &Params) -> Option<Part> {
     }
 }
 
+/// とても大きい番号 2²⁸・2²⁹・2³⁰ で、式 `e` の絶対値が 1 より大きいまま増え続けていれば、その符号（$\frac{3^n}{n^{25}}$・$\frac{n!}{50^n}$ は、
+/// 始めの数十項では 0 に近づいて見える）。大きさを対数で計算できない式・符号の変わる式は None
+pub(crate) fn blows_up(e: &Expr, var: &str, params: &Params) -> Option<f64> {
+    let at = [28, 29, 30].map(|k| part(e, var, f64::from(1u32 << k), params).and_then(Part::size));
+    let [Some(a), Some(b), Some(c)] = at else { return None };
+    let grows = a.log > 50.0 && b.log > a.log + 10.0 && c.log > b.log + 10.0;
+    (grows && a.sign == b.sign && b.sign == c.sign && c.sign != 0.0).then_some(c.sign)
+}
+
 /// `values`（`xs` での式 `e` の値）のうち、数にならなかった所・∞・0（分母だけがあふれると 0 になる）を計算し直す。
 /// 計算し直しても数にならない所は、そのまま
 pub(crate) fn mend(e: &Expr, var: &str, xs: &[f64], values: &mut [f64], params: &Params) {
