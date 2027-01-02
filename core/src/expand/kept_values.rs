@@ -30,8 +30,8 @@ struct Kept {
     params: Vec<String>,
 }
 
-/// 覚える数
-const MOST: usize = 64;
+/// 覚える数（極限 1 つの標本は、数十個）
+const MOST: usize = 256;
 /// これより早く終わった計算は覚えない [ms]
 const SHORT: f64 = 10.0;
 
@@ -71,12 +71,13 @@ impl Expander<'_> {
     /// 積分の変数 `vars` と、端・条件・中身の式 `parts` で決まる計算 `run` の値。`what` は計算の種類
     pub(super) fn kept<T>(&mut self, what: &str, vars: &[String], parts: &[&Expr], wrap: impl Fn(&T) -> Option<Value>, open: impl Fn(Value) -> Option<T>, run: impl FnOnce(&mut Self) -> T) -> T {
         let (mut bound, mut params) = (vars.to_vec(), Vec::new());
-        // 極限の標本は、粗い目標で何度も計算するので、覚えない
-        if self.probing_limit || self.limit_sample_depth > 0 || !parts.iter().all(|e| plain(e, &mut bound, self.params, &mut params)) {
+        if !parts.iter().all(|e| plain(e, &mut bound, self.params, &mut params)) {
             return run(self);
         }
+        // 極限の標本は粗い目標で計算するので、ふつうの積分とは別に覚える（1 つの行が、同じ極限を、種類の文・主張・厳密値の照らし合わせで何度も調べる）
+        let sample = (self.probing_limit, self.limit_sample_depth);
         let values: Vec<String> = params.iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
-        let key = format!("{what}\u{1}{}\u{1}{}\u{1}{vars:?}\u{1}{parts:?}\u{1}{}", self.int_depth, self.whole_tails, values.join(","));
+        let key = format!("{what}\u{1}{sample:?}\u{1}{}\u{1}{}\u{1}{vars:?}\u{1}{parts:?}\u{1}{}", self.int_depth, self.whole_tails, values.join(","));
         if let Some(k) = KEPT.with(|k| k.borrow().iter().find(|k| k.key == key).cloned()) {
             if let Some(out) = open(k.value) {
                 k.notes.iter().for_each(|n| add_note(n));

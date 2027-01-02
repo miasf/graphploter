@@ -692,7 +692,7 @@ fn content(p: &MPoly) -> Option<Rat> {
 fn square_root(r: &MPoly) -> Option<MPoly> {
     let (e, c) = r.t.iter().next().filter(|(e, c)| r.t.len() == 1 && **c == Rat::ONE && e.iter().all(|k| k % 2 == 0))?;
     let mut u = MPoly::zero(r.n);
-    u.t.insert(e.iter().map(|k| k / 2).collect(), c.clone());
+    u.t.insert(e.iter().map(|k| k / 2).collect::<crate::exact::terms::Exps>(), c.clone());
     Some(u)
 }
 

@@ -465,7 +465,7 @@ fn square(p: &MPoly) -> Option<MPoly> {
     if k != Nat::ONE {
         return None;
     }
-    let lead = MPoly { n: p.n, t: [(e.iter().map(|d| d / 2).collect(), a)].into() };
+    let lead = MPoly { n: p.n, t: [(e.iter().map(|d| d / 2).collect::<crate::exact::terms::Exps>(), a)].into() };
     let twice = lead.scale(&Rat::from(2));
     let mut out = lead;
     for _ in 0..200 {

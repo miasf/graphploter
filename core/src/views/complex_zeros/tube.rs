@@ -155,7 +155,7 @@ fn critical(f: &MPoly) -> Option<Vec<(Vec<Z>, Z)>> {
     if sys.len() < 2 {
         return None;
     }
-    let poly = Poly::new(2, f.t.iter().map(|(e, c)| (e.clone(), z(c.to_f64().value(), 0.0))));
+    let poly = Poly::new(2, f.t.iter().map(|(e, c)| (e.to_vec(), z(c.to_f64().value(), 0.0))));
     Some(numbers::finite_points(&sys, 2)?.into_iter().map(|p| {
         let p: Vec<Z> = p.iter().map(|c| { let (a, b) = c.approx(); z(a, b) }).collect();
         let v = poly.value(&p);

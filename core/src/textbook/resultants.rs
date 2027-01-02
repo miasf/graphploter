@@ -211,7 +211,7 @@ impl Polynomial {
     fn over(&self, names: &[String]) -> MPoly {
         let mut out = MPoly::zero(names.len());
         for (e, c) in &self.p.t {
-            let key = names.iter().map(|n| self.names.iter().position(|m| m == n).map_or(0, |i| e[i])).collect();
+            let key = names.iter().map(|n| self.names.iter().position(|m| m == n).map_or(0, |i| e[i])).collect::<crate::exact::terms::Exps>();
             out.t.insert(key, c.clone());
         }
         out
@@ -222,9 +222,9 @@ impl Polynomial {
     }
 
     /// 項を、次数の大きい順に
-    fn terms(&self) -> Vec<(&Vec<u32>, &Rat)> {
+    fn terms(&self) -> Vec<(&crate::exact::terms::Exps, &Rat)> {
         let mut v: Vec<_> = self.p.t.iter().collect();
-        let rank = |e: &Vec<u32>| (e.iter().sum::<u32>(), e.iter().copied().max().unwrap_or(0), e.clone());
+        let rank = |e: &crate::exact::terms::Exps| (e.iter().sum::<u32>(), e.iter().copied().max().unwrap_or(0), e.clone());
         v.sort_by_key(|x| std::cmp::Reverse(rank(x.0)));
         v
     }

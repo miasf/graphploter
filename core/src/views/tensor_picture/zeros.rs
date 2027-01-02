@@ -147,7 +147,7 @@ pub(crate) fn zeros(p: &MPoly, names: &[String]) -> Option<Zeros> {
     if p.as_constant().is_some() {
         return Some(Zeros::Never);
     }
-    let degree = |e: &Vec<u32>| e.iter().sum::<u32>();
+    let degree = |e: &crate::exact::terms::Exps| e.iter().sum::<u32>();
     let d = p.t.keys().map(degree).max()?;
     if p.n != 2 || p.t.keys().any(|e| degree(e) != d) {
         return Some(Zeros::Curve);

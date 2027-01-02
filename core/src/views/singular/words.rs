@@ -386,7 +386,7 @@ pub(super) fn shown(p: &Local, names: &[String]) -> String {
 }
 
 pub(super) fn plain(p: &MPoly, names: &[String]) -> String {
-    let local: Local = p.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect_tree();
+    let local: Local = p.t.iter().map(|(e, c)| (e.to_vec(), Cx::rational(c.clone()))).collect_tree();
     shown(&local, &names.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>())
 }
 

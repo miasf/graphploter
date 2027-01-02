@@ -133,7 +133,7 @@ impl Plane<'_> {
     pub fn poly(&self, e: &Expr) -> Option<MPoly> {
         // 符号を使うので、係数はそのまま（最高次の係数で割って整えない）
         let p = crate::varieties::pieces::fraction(e, self.names, self.params)?.poly()?;
-        let p = MPoly { n: p.n, t: p.t.iter().map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect::<Option<_>>()? };
+        let p = MPoly { n: p.n, t: p.t.iter().map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect::<Option<crate::exact::terms::Terms>>()? };
         (p.t.keys().all(|e| e.iter().sum::<u32>() <= DEGREE)).then_some(p)
     }
 

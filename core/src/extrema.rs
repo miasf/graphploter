@@ -353,7 +353,7 @@ fn moved(v: &str, a: &Rat) -> (String, bool) {
 
 /// 多項式の文（`x³ − 3xy²`・`(x − 1)² + y⁴`）
 pub(crate) fn poly_words(p: &MPoly, vars: &[String], at: &[Rat]) -> String {
-    let mut items: Vec<(&Vec<u32>, &Rat)> = p.t.iter().collect();
+    let mut items: Vec<(&crate::exact::terms::Exps, &Rat)> = p.t.iter().collect();
     items.sort_by_key(|(e, _)| (germ::total(e), std::cmp::Reverse((*e).clone())));
     joined(
         items

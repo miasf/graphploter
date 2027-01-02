@@ -4,12 +4,11 @@
 //! 三角関数の有理式の置換（$\sin x$・$\cos x$ の 2 変数の有理式。[`super::integrate`]）に使う。
 //! 分数は約分しない（0 かどうかを見るだけなので、分子が 0 になれば足りる）。大きさは仕事の量で数え、上限を超えたら [`Big`]
 
-use fieldnum::trees::CollectTree as _;
 use super::num::Rat;
 use super::poly::Poly;
-use super::terms::Terms;
+use super::terms::{Exps, Sorted, Terms};
 use dashu::base::BitTest;
-use std::collections::{btree_map::Entry, BTreeMap};
+use std::collections::BTreeMap;
 
 /// 式が大きくなりすぎた（項の数の上限を超えた）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,21 +35,40 @@ fn times(a: &Rat, b: &Rat) -> Rat {
 }
 
 /// 項 $c\,x^e$ を足す（0 になれば消す）
-fn join(t: &mut BTreeMap<Vec<u32>, Rat>, e: Vec<u32>, c: &Rat) {
-    match t.entry(e) {
-        Entry::Vacant(v) => {
-            if !c.is_zero() {
-                v.insert(c.clone());
-            }
-        }
-        Entry::Occupied(mut v) => {
-            add_to(v.get_mut(), c);
-            if v.get().is_zero() {
-                v.remove();
+fn join(t: &mut Sorted, e: Exps, c: &Rat) {
+    t.join(e, c, add_to);
+}
+
+/// 順に並んだ項どうしの和（0 になった項は消す）
+fn merged(a: &Sorted, b: &Sorted) -> Sorted {
+    let mut out: Vec<(Exps, Rat)> = Vec::with_capacity(a.len() + b.len());
+    let (mut a, mut b) = (a.iter().peekable(), b.iter().peekable());
+    loop {
+        let side = match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) => x.0.cmp(y.0),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => return Sorted::ready(out),
+        };
+        match side {
+            // a の項は、値が 0 でもそのまま残す（[`join`] は、足す側だけを見る）
+            std::cmp::Ordering::Less => out.extend(a.next().map(|(e, c)| (e.clone(), c.clone()))),
+            std::cmp::Ordering::Greater => out.extend(b.next().filter(|(_, c)| !c.is_zero()).map(|(e, c)| (e.clone(), c.clone()))),
+            std::cmp::Ordering::Equal => {
+                if let (Some((e, c)), Some((_, d))) = (a.next(), b.next()) {
+                    let mut v = c.clone();
+                    add_to(&mut v, d);
+                    if !v.is_zero() {
+                        out.push((e.clone(), v));
+                    }
+                }
             }
         }
     }
 }
+
+/// 項の組がこれより多い積は、木に足していく（1 本の並びに入れていくと、後ろをずらす手間が増える）
+const SMALL_PRODUCT: usize = 256;
 
 /// 多変数の多項式。鍵は変数ごとの指数（長さは変数の数）
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -128,11 +146,7 @@ impl MPoly {
         if self.t.is_empty() && o.t.values().all(|c| !c.is_zero()) {
             return MPoly { n: self.n, t: o.t.clone() }.check();
         }
-        let mut t: BTreeMap<Vec<u32>, Rat> = (*self.t).clone();
-        for (e, c) in &o.t {
-            join(&mut t, e.clone(), c);
-        }
-        MPoly { n: self.n, t: t.into() }.check()
+        MPoly { n: self.n, t: merged(&self.t, &o.t).into() }.check()
     }
 
     /// その場で足す（`x = x.add(o)?` と同じ。全体を写さない）
@@ -142,9 +156,13 @@ impl MPoly {
             return Ok(());
         }
         if !o.t.is_empty() {
-            let t = &mut *self.t;
-            for (e, c) in &o.t {
-                join(t, e.clone(), c);
+            if o.t.len() * 8 < self.t.len() {
+                let t = &mut *self.t;
+                for (e, c) in &o.t {
+                    join(t, e.clone(), c);
+                }
+            } else {
+                self.t = merged(&self.t, &o.t).into();
             }
         }
         super::spend(self.t.len() as u64);
@@ -155,18 +173,19 @@ impl MPoly {
     /// 残りはその場で引く（数える仕事の量は、1 歩ごとに `add`・`mul`・`sub` を呼ぶのと同じ）
     pub(crate) fn divided<E: From<Big>>(&self, q: &MPoly, each: &mut dyn FnMut(usize) -> Result<(), E>) -> Result<Option<MPoly>, E> {
         let Some((qe, qc)) = q.t.iter().next_back() else { return Ok(None) };
-        let mut rest: BTreeMap<Vec<u32>, Rat> = (*self.t).clone();
-        let mut out: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
+        let mut rest: Sorted = (*self.t).clone();
+        // 大きい項から順に出るので、後ろから
+        let mut out: Vec<(Exps, Rat)> = Vec::new();
         while let Some((e, c)) = rest.iter().next_back() {
             if e.iter().zip(qe).any(|(a, b)| a < b) {
                 return Ok(None);
             }
             each(rest.len() + out.len() + q.t.len())?;
-            let (k, by): (Vec<u32>, Rat) = (e.iter().zip(qe).map(|(a, b)| a - b).collect(), c.clone() / qc);
+            let (k, by): (Exps, Rat) = (e.iter().zip(qe).map(|(a, b)| a - b).collect(), c.clone() / qc);
             let less = -by.clone();
-            out.insert(k.clone(), by);
+            out.push((k.clone(), by));
             for (f, d) in &q.t {
-                let e: Vec<u32> = k.iter().zip(f).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
+                let e = k.plus(f).ok_or(Big)?;
                 join(&mut rest, e, &times(&less, d));
             }
             super::spend((out.len() + q.t.len() + rest.len()) as u64);
@@ -174,11 +193,12 @@ impl MPoly {
                 return Err(Big.into());
             }
         }
-        Ok(Some(MPoly { n: self.n, t: out.into() }))
+        out.reverse();
+        Ok(Some(MPoly { n: self.n, t: Sorted::ready(out).into() }))
     }
 
     pub fn neg(&self) -> MPoly {
-        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect_tree().into() }
+        MPoly { n: self.n, t: Sorted::ready(self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect()).into() }
     }
 
     pub fn sub(&self, o: &MPoly) -> Result<MPoly, Big> {
@@ -189,7 +209,7 @@ impl MPoly {
         if c.is_zero() {
             return MPoly::zero(self.n);
         }
-        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), times(v, c))).collect_tree().into() }
+        MPoly { n: self.n, t: Sorted::ready(self.t.iter().map(|(e, v)| (e.clone(), times(v, c))).collect()).into() }
     }
 
     pub fn mul(&self, o: &MPoly) -> Result<MPoly, Big> {
@@ -205,15 +225,25 @@ impl MPoly {
         // 項が 1 つだけの式を掛けても、項の並びの順は変わらない
         for (a, b) in [(self, o), (o, self)] {
             if let (1, Some((e1, c1))) = (a.t.len(), a.t.iter().next()) {
-                let terms = b.t.iter().map(|(e2, c2)| Some((e1.iter().zip(e2).map(|(a, b)| a.checked_add(*b)).collect::<Option<Vec<u32>>>()?, times(c1, c2)))).collect::<Option<Vec<_>>>().ok_or(Big)?;
-                return MPoly { n: self.n, t: terms.into_iter().filter(|(_, c)| !c.is_zero()).collect_tree().into() }.check();
+                let mut terms = b.t.iter().map(|(e2, c2)| Some((e1.plus(e2)?, times(c1, c2)))).collect::<Option<Vec<_>>>().ok_or(Big)?;
+                terms.retain(|(_, c)| !c.is_zero());
+                return MPoly { n: self.n, t: Sorted::ready(terms).into() }.check();
             }
         }
-        let mut t: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
+        if self.t.len() * o.t.len() <= SMALL_PRODUCT {
+            let mut t = Sorted::default();
+            for (e1, c1) in &self.t {
+                for (e2, c2) in &o.t {
+                    add_to(t.at(e1.plus(e2).ok_or(Big)?), &times(c1, c2));
+                }
+            }
+            t.retain(|_, c| !c.is_zero());
+            return MPoly { n: self.n, t: t.into() }.check();
+        }
+        let mut t: BTreeMap<Exps, Rat> = BTreeMap::new();
         for (e1, c1) in &self.t {
             for (e2, c2) in &o.t {
-                let e: Vec<u32> = e1.iter().zip(e2).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
-                add_to(t.entry(e).or_insert(Rat::ZERO), &times(c1, c2));
+                add_to(t.entry(e1.plus(e2).ok_or(Big)?).or_insert(Rat::ZERO), &times(c1, c2));
             }
         }
         t.retain(|_, c| !c.is_zero());
@@ -224,7 +254,7 @@ impl MPoly {
         // 1 つの項のべきは、指数と係数だけで決まる（$e^{-36000000}$ を 3600 万回の掛け算にしない）
         if self.t.len() == 1 && k > 1 {
             let (e, c) = self.t.iter().next().unwrap();
-            let e = e.iter().map(|a| a.checked_mul(k)).collect::<Option<Vec<u32>>>().ok_or(Big)?;
+            let e = e.iter().map(|a| a.checked_mul(k)).collect::<Option<Exps>>().ok_or(Big)?;
             let one = c.numerator().is_one() || (-c.numerator()).is_one();
             let bits = (c.numerator().bit_len() + c.denominator().bit_len()) as u64;
             if !(one && c.denominator().is_one()) && bits * u64::from(k) > MAX_COEFF_BITS {
@@ -253,7 +283,7 @@ impl MPoly {
 
     /// 変数 i を −(変数 i) にする
     pub fn flip(&self, i: usize) -> MPoly {
-        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect_tree().into() }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect() }
     }
 
     /// 変数 i の指数が全部偶数か
@@ -268,16 +298,17 @@ impl MPoly {
 
     /// 変数 i で 1 回割る（全部の項が i を含むときだけ）
     pub fn div_var(&self, i: usize) -> Option<MPoly> {
-        let mut t = BTreeMap::new();
+        if self.t.keys().any(|e| e[i] == 0) {
+            return None;
+        }
+        let mut t = Vec::with_capacity(self.t.len());
         for (e, c) in &self.t {
-            if e[i] == 0 {
-                return None;
-            }
             let mut e = e.clone();
             e[i] -= 1;
-            t.insert(e, c.clone());
+            t.push((e, c.clone()));
         }
-        Some(MPoly { n: self.n, t: t.into() })
+        // どの項も同じだけ減るので、並びの順は変わらない
+        Some(MPoly { n: self.n, t: Sorted::ready(t).into() })
     }
 
     /// 関係 $v_i^k = r$（r の変数 i の次数は k 未満）で、変数 i の次数を k 未満にする
@@ -288,26 +319,25 @@ impl MPoly {
                 return Ok(cur);
             }
             let mut keep = MPoly::zero(self.n);
-            let mut acc = MPoly::zero(self.n);
+            let mut acc: BTreeMap<Exps, Rat> = BTreeMap::new();
             for (e, c) in &cur.t {
                 if e[i] >= k {
                     let mut e2 = e.clone();
                     e2[i] -= k;
                     // その場で足す（項ごとに全体を写すと、項の数の 2 乗の手間になる）
                     for (er, cr) in &r.t {
-                        let e: Vec<u32> = e2.iter().zip(er).map(|(a, b)| a.checked_add(*b)).collect::<Option<_>>().ok_or(Big)?;
-                        add_to(acc.t.entry(e).or_insert(Rat::ZERO), &times(c, cr));
+                        add_to(acc.entry(e2.plus(er).ok_or(Big)?).or_insert(Rat::ZERO), &times(c, cr));
                     }
                     super::spend(r.t.len() as u64);
-                    if acc.t.len() > 2 * MAX_TERMS {
+                    if acc.len() > 2 * MAX_TERMS {
                         return Err(Big);
                     }
                 } else {
                     keep.t.insert(e.clone(), c.clone());
                 }
             }
-            acc.t.retain(|_, c| !c.is_zero());
-            cur = keep.add(&acc.check()?)?;
+            acc.retain(|_, c| !c.is_zero());
+            cur = keep.add(&MPoly { n: self.n, t: acc.into() }.check()?)?;
         }
         Err(Big)
     }

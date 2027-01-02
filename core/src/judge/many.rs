@@ -178,7 +178,7 @@ pub(crate) fn holds(c: &C, at: &[Option<Rat>]) -> Option<bool> {
 // ---------------------------------------------------------------------------
 
 /// 辞書式で先頭の項
-fn lead(p: &MPoly) -> Option<(&Vec<u32>, &Rat)> {
+fn lead(p: &MPoly) -> Option<(&crate::exact::terms::Exps, &Rat)> {
     p.t.iter().next_back()
 }
 
@@ -323,7 +323,7 @@ pub(crate) fn nonneg(p: &MPoly) -> bool {
         let twice = |i: usize| -> Option<bool> {
             let part = |k: u32| MPoly {
                 n: p.n,
-                t: p.t.iter().filter(|(e, _)| e[i] == k).map(|(e, c)| (e.iter().enumerate().map(|(j, v)| if j == i { 0 } else { *v }).collect(), c.clone())).collect_tree().into(),
+                t: p.t.iter().filter(|(e, _)| e[i] == k).map(|(e, c)| (e.iter().enumerate().map(|(j, v)| if j == i { 0 } else { *v }).collect::<crate::exact::terms::Exps>(), c.clone())).collect_tree().into(),
             };
             let (a, b, c) = (part(2), part(1), part(0));
             if !go(&a, depth - 1) {

@@ -27,7 +27,7 @@ const UNKNOWNS: usize = 900;
 const EFFORT: u64 = 20_000_000;
 
 pub(crate) fn from_exact(p: &MPoly) -> Poly<Rat> {
-    Poly { n: p.n, t: (*p.t).clone() }
+    Poly { n: p.n, t: p.t.iter().map(|(e, c)| (e.to_vec(), c.clone())).collect_tree() }
 }
 
 pub(crate) fn to_exact(p: &Poly<Rat>) -> MPoly {
@@ -69,7 +69,7 @@ pub(crate) fn factors(f: &MPoly) -> Option<Vec<Rational>> {
     }
     let mut out = Vec::new();
     for mut r in squarefree(&small)? {
-        r.poly = numbers::tidy(&MPoly { n: f.n, t: wide(&r.poly.t, &used, f.n).into() });
+        r.poly = numbers::tidy(&MPoly { n: f.n, t: wide(&from_exact(&r.poly).t, &used, f.n).into() });
         let (mut left, mut times) = (f.clone(), 0);
         while let Some(q) = numbers::divided(&left, &r.poly) {
             (left, times) = (q, times + 1);

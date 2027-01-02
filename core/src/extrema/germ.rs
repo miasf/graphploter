@@ -567,7 +567,7 @@ fn nearer(points: &[(u64, u64, Rat)], open: &[(u64, u64)], (p, q, w): (u64, u64,
         let mut binom = c.clone() * c0.clone().pow(isize::try_from(*j).ok()?);
         for k in 0..=*j {
             let key = vec![s, u32::try_from(k).ok()?];
-            let v = out.t.entry(key).or_insert(Rat::ZERO);
+            let v = out.t.at(key);
             *v += binom.clone();
             binom = binom * small((*j - k) as i64) / small(k as i64 + 1) / c0.clone();
         }

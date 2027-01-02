@@ -155,7 +155,7 @@ fn partial(p: &Local, k: usize) -> Local {
 
 /// 多項式を、点 `at` からのずれの式にする
 pub(super) fn moved(f: &MPoly, at: &[Cx]) -> Local {
-    let mut out: Local = f.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect_tree();
+    let mut out: Local = f.t.iter().map(|(e, c)| (e.to_vec(), Cx::rational(c.clone()))).collect_tree();
     for (k, a) in at.iter().enumerate().filter(|(_, a)| !a.is_zero()) {
         let mut next = Local::new();
         for (e, c) in &out {

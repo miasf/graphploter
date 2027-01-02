@@ -61,7 +61,7 @@ impl Opened {
 }
 
 pub(super) fn local(p: &MPoly) -> Local {
-    p.t.iter().map(|(e, c)| (e.clone(), Cx::rational(c.clone()))).collect_tree()
+    p.t.iter().map(|(e, c)| (e.to_vec(), Cx::rational(c.clone()))).collect_tree()
 }
 
 /// 係数が全部有理数なら、その多項式

@@ -192,7 +192,7 @@ fn expanded(l: &Expr, r: &Expr, letters: &[String]) -> bool {
     let (Some(p), Some(q)) = (crate::judge::polynomial_of(l, letters), crate::judge::polynomial_of(r, letters)) else { return false };
     let top = |p: &crate::exact::mpoly::MPoly| p.t.keys().map(|m| m.iter().map(|k| *k as usize).sum::<usize>()).max().unwrap_or(0);
     let lead = |p: &crate::exact::mpoly::MPoly, d: usize| {
-        let mut v: Vec<(Vec<u32>, crate::exact::num::Rat)> = p.t.iter().filter(|(m, _)| m.iter().map(|k| *k as usize).sum::<usize>() == d).map(|(m, c)| (m.clone(), c.clone())).collect();
+        let mut v: Vec<(Vec<u32>, crate::exact::num::Rat)> = p.t.iter().filter(|(m, _)| m.iter().map(|k| *k as usize).sum::<usize>() == d).map(|(m, c)| (m.to_vec(), c.clone())).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         v
     };

@@ -952,7 +952,7 @@ fn supremum(page: &Page, sum: &Expr, total: &Expr, term: &Expr, params: &Params)
     let (goal, k) = term.t.iter().next().filter(|_| term.len() == 1)?;
     let positive = |i: usize| matches!(&page.letters[i].1, Some(SetE::Interval { lo: Expr::Num(lo), .. }) if *lo >= 0.0);
     // どの項も 0 以上（正の係数の、偶数乗か 0 以上の文字の単項式）
-    let parts: Vec<(&Vec<u32>, &Rat)> = sum.t.iter().collect();
+    let parts: Vec<(&crate::exact::terms::Exps, &Rat)> = sum.t.iter().collect();
     if parts.len() > PARTS || !parts.iter().all(|(e, c)| **c > Rat::ZERO && e.iter().enumerate().all(|(i, k)| k % 2 == 0 || positive(i))) {
         return None;
     }

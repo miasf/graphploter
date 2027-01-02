@@ -1,7 +1,7 @@
 //! 分数を係数とする多変数の多項式と、その比（確率・期待値の公式を文字のまま比べる）
 
 use fieldnum::trees::CollectTree as _;
-use std::collections::BTreeMap;
+use std::collections::{btree_map::Entry, BTreeMap};
 
 use crate::exact::num::{rat_of_literal, Rat};
 use crate::parser::{BinOp, Expr};
@@ -37,13 +37,28 @@ impl Poly {
     }
 
     pub fn add(&self, o: &Poly) -> Poly {
-        let mut out = self.0.clone();
-        for (k, c) in &o.0 {
-            let v = out.entry(k.clone()).or_insert(Rat::ZERO);
-            *v = v.clone() + c.clone();
+        let mut out = self.clone();
+        out.plus(o.clone());
+        out
+    }
+
+    /// その場で足す（項を 1 つずつ足すときに、それまでの和を写し直さない）
+    pub fn plus(&mut self, o: Poly) {
+        for (k, c) in o.0 {
+            match self.0.entry(k) {
+                Entry::Vacant(v) => {
+                    if c != Rat::ZERO {
+                        v.insert(c);
+                    }
+                }
+                Entry::Occupied(mut v) => {
+                    *v.get_mut() += c;
+                    if *v.get() == Rat::ZERO {
+                        v.remove();
+                    }
+                }
+            }
         }
-        out.retain(|_, c| *c != Rat::ZERO);
-        Poly(out)
     }
 
     pub fn scale(&self, by: &Rat) -> Poly {
@@ -73,7 +88,7 @@ impl Poly {
                     *k.entry(n.clone()).or_insert(0) += e;
                 }
                 let v = out.entry(k).or_insert(Rat::ZERO);
-                *v = v.clone() + x.clone() * y.clone();
+                *v += x * y;
             }
             if out.len() > TERMS {
                 return None;
@@ -113,7 +128,7 @@ impl Poly {
                     t = t.mul(&v)?;
                 }
             }
-            out = out.add(&t);
+            out.plus(t);
         }
         Some(out)
     }

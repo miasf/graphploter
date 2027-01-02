@@ -74,14 +74,14 @@ impl Builder {
         let mut out = Vec::new();
         for (e, c) in &x.num.t {
             // 同じ項の分母は、文の全体でそろえる（sin(t/2) と cos t は、どちらも t/2 の角で）
-            let q = match self.units.iter_mut().find(|u| u.0 == *e) {
+            let q = match self.units.iter_mut().find(|u| u.0[..] == e[..]) {
                 Some(u) => {
                     u.1 = num::lcm(&u.1, &Int::from(c.denominator().clone()));
                     u.1.clone()
                 }
                 None => {
                     let q = Int::from(c.denominator().clone());
-                    self.units.push((e.clone(), q.clone()));
+                    self.units.push((e.to_vec(), q.clone()));
                     q
                 }
             };

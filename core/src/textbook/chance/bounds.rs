@@ -52,7 +52,7 @@ fn by_power(p: &Poly, n: &str) -> Vec<Poly> {
         while out.len() <= e {
             out.push(Poly(BTreeMap::new()));
         }
-        out[e] = out[e].add(&Poly(BTreeMap::from([(k, c.clone())])));
+        out[e].plus(Poly(BTreeMap::from([(k, c.clone())])));
     }
     out
 }

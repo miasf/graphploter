@@ -294,7 +294,7 @@ impl Known {
     }
 
     /// [`Known::value`] の、項 `but` を除いた値
-    fn value_without(&self, q: &MPoly, but: Option<&Vec<u32>>) -> Iv {
+    fn value_without(&self, q: &MPoly, but: Option<&crate::exact::terms::Exps>) -> Iv {
         let mut sum = Iv::point(Rat::ZERO);
         for (e, c) in q.t.iter().filter(|(e, _)| but != Some(*e)) {
             let mut m = Iv::point(Rat::ONE);

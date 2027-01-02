@@ -714,7 +714,7 @@ fn lined(f: &MPoly, names: &[String]) -> Option<String> {
         return None;
     }
     let low: Vec<u32> = (0..2).map(|k| f.t.keys().map(|e| e[k]).min().unwrap_or(0)).collect();
-    let rest = MPoly { n: 2, t: f.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect(), c.clone())).collect_tree().into() };
+    let rest = MPoly { n: 2, t: f.t.iter().map(|(e, c)| (e.iter().zip(&low).map(|(a, b)| a - b).collect::<crate::exact::terms::Exps>(), c.clone())).collect_tree().into() };
     if low.iter().all(|k| *k < 2) || rest.as_constant().is_some() {
         return None;
     }

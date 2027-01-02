@@ -63,6 +63,9 @@ fn located(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &Expr, params
     if lo.infinity_sign().is_none() && hi.infinity_sign().is_none() && crate::claim::sign_of_difference(&lo, &hi, params) != Some(Ordering::Less) {
         return None;
     }
+    if cut_off(f, var, params) {
+        return None;
+    }
     let inside = SetE::Interval { lo: lo.clone(), hi: hi.clone(), lo_open: true, hi_open: true };
     let f = by_logarithm(&exponentials(&opened(f, var, params)?), var, &inside, params);
     if !smooth(&f, var, Some(&inside), params) {
@@ -113,6 +116,17 @@ fn located(up: bool, var: &str, range: Option<&SetE>, f: &Expr, c: &Expr, params
     }
     let order = if up { best } else { best.reverse() };
     Some((order, taken))
+}
+
+/// 文字の残る ∞ までの和・積があるか。展開すると、表示範囲で決めた所で打ち切った式になるので、その上限・下限は元の式のものではない
+/// （$\sum\frac{\sin nx}n$ を 2,000 項で切ると、導関数の零点が 2,000 個あり、全部を求めるのに何分もかかった）
+fn cut_off(f: &Expr, var: &str, params: &Params) -> bool {
+    if !f.has_notation() && !crate::expand::mentions_defs(f) {
+        return false;
+    }
+    let mut near = params.clone();
+    near.remove(var);
+    crate::expand::isolated(|| crate::expand::expand(f, &near).is_ok() && crate::expand::take_series_stage())
 }
 
 /// 1 つの波 $a\sin\theta+b\cos\theta+d$（$\theta=kx+c$、$k\ne0$、a・b・d は数）の、$d$ と振幅 $\sqrt{a^2+b^2}$

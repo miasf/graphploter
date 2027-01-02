@@ -187,7 +187,7 @@ impl Piece {
 }
 
 fn key(p: &MPoly) -> Vec<(Vec<u32>, Rat)> {
-    p.t.iter().map(|(e, c)| (e.clone(), c.clone())).collect()
+    p.t.iter().map(|(e, c)| (e.to_vec(), c.clone())).collect()
 }
 
 fn base_of(b: &[(Vec<u32>, Rat)]) -> MPoly {

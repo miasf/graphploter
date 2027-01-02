@@ -194,7 +194,7 @@ fn grows(first: MPoly) -> Option<bool> {
                     }
                 }
                 // 文字の番号を並べ直した同じ形は、1 度だけ
-                let key = MPoly { n, t: q.t.iter().map(|(e, c)| (o.iter().map(|&i| e[i]).collect(), c.clone())).collect_tree().into() };
+                let key = MPoly { n, t: q.t.iter().map(|(e, c)| (o.iter().map(|&i| e[i]).collect::<crate::exact::terms::Exps>(), c.clone())).collect_tree().into() };
                 if seen.insert(key.t.clone().into_iter().collect::<Vec<_>>()) {
                     next.push(key);
                 }

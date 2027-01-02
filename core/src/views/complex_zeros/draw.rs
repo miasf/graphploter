@@ -138,7 +138,7 @@ fn lifted(p: &[f64]) -> Vec<Z> {
 
 /// 有理数の係数の式を、小数の係数に
 fn rounded(p: &crate::exact::mpoly::MPoly) -> Poly {
-    Poly::new(p.n, p.t.iter().map(|(e, c)| (e.clone(), z(c.to_f64().value(), 0.0))))
+    Poly::new(p.n, p.t.iter().map(|(e, c)| (e.to_vec(), z(c.to_f64().value(), 0.0))))
 }
 
 /// 虚部 0 の所での等式。実数の等式 1 本なら 1 つ、実部と虚部の 2 本なら 2 つ
