@@ -132,6 +132,11 @@ fn images_reach_the_edge_of_the_domain() {
         let near = m.positions().chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| (f64::from(p[0]) - start[0]).hypot(f64::from(p[1]) - start[1])).fold(f64::INFINITY, f64::min);
         assert!(near < 2e-3, "{src}: 端 {start:?} まで {near}");
     }
+    // 振動する端・遠くへ行く端には、点を足さない（x = 0 のごく近くの頂点が無い）
+    for src in ["⦃(x,sin(1/x))∣0<=x,x<=1⦄", "⦃(x,1/x)∣0<=x,x<=1⦄"] {
+        let least = draw(src, 5.0, "", "", None, [0.0, 1.0]).positions().chunks_exact(3).map(|p| p[0]).filter(|x| x.is_finite()).fold(f32::INFINITY, f32::min);
+        assert!(least > 1e-7, "{src}: x = {least}");
+    }
 }
 
 /// 2D の塗りの面積と、点が塗りの中か

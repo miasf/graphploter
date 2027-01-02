@@ -31,6 +31,7 @@ pub(super) fn reach(m: &mut Mesh, values: &[f64], set: &ProgramSet) -> bool {
     if pairs.is_empty() || pairs.len() > 2000 {
         return false;
     }
+    let first: Vec<[f32; 3]> = pairs.iter().map(|p| p.1).collect();
     for _ in 0..40 {
         let mid: Vec<f32> = pairs.iter().flat_map(|(_, a, b)| [0, 1, 2].map(|c| a[c] + 0.5 * (b[c] - a[c]))).collect();
         let v = evaluate_map(set, &mid);
@@ -38,6 +39,17 @@ pub(super) fn reach(m: &mut Mesh, values: &[f64], set: &ProgramSet) -> bool {
             let p = [mid[3 * k], mid[3 * k + 1], mid[3 * k + 2]];
             *(if finite(&v[arity * k..arity * (k + 1)]) { a } else { b }) = p;
         }
+    }
+    // 端で 1 点に近づくものだけ。振動する端（sin(1/x) の x = 0）・遠くへ行く端（1/x）では、決まった端の点が無い
+    let edge = evaluate_map(set, &pairs.iter().flat_map(|p| p.1).collect::<Vec<f32>>());
+    let close = evaluate_map(set, &pairs.iter().zip(&first).flat_map(|((_, a, _), f)| [0, 1, 2].map(|c| a[c] + 1e-3 * (f[c] - a[c]))).collect::<Vec<f32>>());
+    let start = evaluate_map(set, &first.concat());
+    let apart = |u: &[f64], v: &[f64], k: usize| (arity * k..arity * (k + 1)).map(|i| (u[i] - v[i]).powi(2)).sum::<f64>().sqrt();
+    let settles: Vec<bool> = (0..pairs.len()).map(|k| apart(&edge, &close, k) <= 0.1 * apart(&edge, &start, k)).collect();
+    let mut keep = settles.iter();
+    pairs.retain(|_| *keep.next().expect("同じ数"));
+    if pairs.is_empty() {
+        return false;
     }
     let mut out = Vec::with_capacity(m.positions.len() + 3 * pairs.len());
     let mut from = 0;
