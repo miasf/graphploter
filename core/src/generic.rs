@@ -742,6 +742,10 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
     }
     // 読み方が 2 つ以上ある記号 (a,b)・A'・z^*・e … を、上の行と式の形から 1 つに決めた書き方に（meanings.rs）
     let meant = crate::meanings::open(src, rows, params);
+    // 論理の区切りは書いた式で調べる。上線を ¬ に替えると、等式の右辺の ∧ まで文の区切りに見える。
+    let written = (src, given.clone());
+    // 一覧と自分の行を同じ表記で控える。元の表記で探すと、書き直した主張そのものが前提に残る。
+    let given = if meant.src.is_some() { rows.first().cloned() } else { given };
     let read = meant.src.clone();
     let src = read.as_deref().unwrap_or(src);
     // 名前の種類だけを決める行 f:X→Y・「G は群」（declaration_rows.rs）。言葉の宣言を、ほかの段が読む条件の行に
@@ -771,7 +775,7 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
     crate::rephrased::remember(src, given.clone(), rows.first());
     crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::late::remember(src, given.clone(), rows.first());
-    crate::consistent::remember(src, given.clone(), rows.first());
+    crate::consistent::remember(written.0, written.1, rows.first());
     crate::unrelated_rows::remember(src, given, rows.first(), hidden, params);
     Ok(out)
 }

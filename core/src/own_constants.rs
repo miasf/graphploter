@@ -113,11 +113,15 @@ pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Option<St
         if let Some(v) = value {
             let v = format!("({v})");
             lines = Some(now.iter().map(|l| if defined(l, c).is_some() { l.clone() } else { put(l, c, &v) }).collect());
-            let told = if v.trim_matches(['(', ')']).parse::<f64>().is_ok() { format!(" {}", v.trim_matches(['(', ')'])) } else { String::new() };
+            let told = match v.trim_matches(['(', ')']).parse::<f64>() {
+                Ok(n) => format!("ほかの行で決めた数 {n}"),
+                Err(_) => crate::meanings::constant(&v).map_or_else(|| "ほかの行で決めた数".into(), |n| format!("上の行で決めた数 {c} = {n}")),
+            };
             for r in rows.iter_mut() {
                 let new = put(r, c, &v);
                 if new != *r {
-                    crate::derivatives::told_ahead(&new, vec![format!("{c} は、ほかの行で決めた数{told} と読みました")]);
+                    let hint = if c == 'e' { "自然対数の底は exp(1)" } else { "虚数単位は √(−1)" };
+                    crate::derivatives::told_ahead(&new, vec![format!("{c} は、{told} と読みました（{hint} と書いてください）")]);
                     *r = new;
                 }
             }

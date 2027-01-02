@@ -848,6 +848,19 @@ fn over_integers(facts: &Facts, kind: &str, notes: &[String], truth: Option<bool
     Some(facts.judge(&text, space).map(|v| (v, format!("どの{} {list} でもと読みました", if heads.iter().all(|h| h.1 == "ℕ") { "自然数" } else { "整数" }))).ok_or_else(|| format!("{list} の 1 つの値でだけ確かめました")))
 }
 
+/// unnamed_sets の反例は有限個の元を並べたもの。位相の反例では ℝ 自体が位相空間。
+/// その反例が満たす宣言だけを除き、個数や開集合などの追加条件は残す。
+fn covers_declaration(plot: &Plot, line: &str) -> bool {
+    let Plot::Scene(scene) = plot else { return false };
+    let Some((names, kind)) = line.split_once('は') else { return false };
+    let letter = |s: &str| s.trim().len() == 1 && s.trim().starts_with(|c: char| c.is_ascii_uppercase());
+    match kind.trim() {
+        "有限集合" => names.split(',').all(letter) && scene.notes.iter().any(|n| n.starts_with("反例: ")),
+        "位相空間" => letter(names) && scene.notes.iter().any(|n| n.starts_with("反例（ℝ の部分集合）: ")),
+        _ => false,
+    }
+}
+
 /// 条件・種類を確かめられない「真」「偽」を、「決められません」に
 pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
     let (Some(given), Ok(plot)) = (kept.0, &read) else { return read };
@@ -876,7 +889,9 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         }
         // |V|=3 の反例 V=∅ が、上の行（木・部分群・要素の数）を満たすとは限らない
         if sets {
-            let l = facts.claims.iter().chain(&given.lines.iter().map(String::as_str).collect::<Vec<_>>()).find(|l| l.contains(['は', '≤', '⊴']) || l.contains("abs(") || l.contains("<=")).map(|l| shown(l))?;
+            let l = facts.claims.iter().copied().chain(given.lines.iter().map(String::as_str))
+                .filter(|l| !covers_declaration(plot, l))
+                .find(|l| l.contains(['は', '≤', '⊴']) || l.contains("abs(") || l.contains("<=")).map(shown)?;
             return Some(Now::Open(format!("上の行 {l} を使った判定ができません")));
         }
         match over_integers(&facts, &kind, &notes, truth, space) {

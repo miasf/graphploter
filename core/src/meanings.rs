@@ -184,7 +184,7 @@ fn tight(t: &str) -> String {
 }
 
 /// 文字の無い数の式の値
-fn constant(t: &str) -> Option<f64> {
+pub(crate) fn constant(t: &str) -> Option<f64> {
     let s = Scan::new(t)?;
     let plain = (0..s.len_tokens()).all(|k| match s.tok(k) {
         Some(Tok::Num(_) | Tok::Const(_) | Tok::Plus | Tok::Minus | Tok::Star | Tok::Slash | Tok::Caret | Tok::LParen | Tok::RParen) => true,

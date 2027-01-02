@@ -100,6 +100,7 @@ fn rows_get_the_right_answer_6() {
 /// どう読んだかと、別の意味で使うときの書き方が、答えに書いてある
 #[test]
 fn the_reading_is_told() {
+    let mut missing = Vec::new();
     for (row, want) in [
         ("(12,18)=6", "最大公約数"),
         ("[12,18]=36", "最小公倍数"),
@@ -130,8 +131,11 @@ fn the_reading_is_told() {
         ("e=2", "下の行では"),
     ] {
         let got = alone(row);
-        assert!(got.contains(want), "{row}: {got}");
+        if !got.contains(want) {
+            missing.push(format!("{row}（期待: {want}）: {got}"));
+        }
     }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
 
 /// 読み方が形だけで決まり、別の意味に取りようのない行には、注を足さない

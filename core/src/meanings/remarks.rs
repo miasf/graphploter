@@ -32,7 +32,10 @@ pub(super) fn read(source: &str, kind: &str, said: &[String], params: &Params) -
                 }
             }
             Tok::Const(Constant::Pi) if whole(k + 1) && (k == 0 || !matches!(s.tok(k - 1), Some(Tok::Num(_)))) => {
-                if !known("π は") && !known("π(") {
+                if known("素数の個数と読んでも") && !known("primepi") {
+                    return Some("素数の個数だけを調べるなら primepi(x) と書いてください".into());
+                }
+                if !kind.starts_with("成り立つ（真）") && !known("π は") && !known("π(") {
                     return Some("π は円周率と読みました（x 以下の素数の個数なら primepi(x) と書いてください）".into());
                 }
             }
