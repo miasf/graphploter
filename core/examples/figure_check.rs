@@ -26,6 +26,10 @@ use std::time::{Duration, Instant};
 
 type P3 = [f64; 3];
 
+#[path = "figure_check/kinds.rs"]
+mod kinds;
+use kinds::More;
+
 // ───────── 行を読む・描く ─────────
 
 struct Row<'a> {
@@ -36,12 +40,14 @@ struct Row<'a> {
     params: &'a str,
     defs: &'a str,
     src: &'a str,
+    more: More,
 }
 
 fn row(line: &str) -> Option<Row<'_>> {
-    let [name, dims, flat, view, params, defs, src] = line.split('\t').collect::<Vec<_>>()[..] else { return None };
+    let cells: Vec<&str> = line.split('\t').collect();
+    let [name, dims, flat, view, params, defs, src, ref more @ ..] = cells[..] else { return None };
     let view: Vec<f64> = view.split(',').filter_map(|v| v.parse().ok()).collect();
-    Some(Row { name, dims: dims.parse().ok()?, flat: flat == "1", view: view.try_into().ok()?, params, defs, src })
+    Some(Row { name, dims: dims.parse().ok()?, flat: flat == "1", view: view.try_into().ok()?, params, defs, src, more: More::read(more.first().unwrap_or(&"")) })
 }
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -49,12 +55,16 @@ const TAU: f64 = std::f64::consts::TAU;
 /// 画面と同じ入口で描く。`vars` は媒介変数の名前（範囲はどれも 0〜2π）
 fn draw(src: &str, defs: &str, names: &[String], values: &[f64], vars: &[String], r: &Row) -> Option<MeshResult> {
     definitions(defs);
-    let ranges: Vec<f64> = vars.iter().flat_map(|_| [0.0, TAU]).collect();
+    let more = &r.more;
+    let ranges: Vec<f64> = vars.iter().flat_map(|v| { let (a, b) = more.range(v, names, values).unwrap_or((0.0, TAU)); [a, b] }).collect();
     let n = r.dims;
     let m = graph_core::equation::rot_dims(n);
+    let stacks: Vec<&(String, f64, f64)> = more.stacks.iter().filter(|s| graph_core::equation::coord_index(&s.0).is_none()).collect();
+    let (stack_names, stack_ranges) = (stacks.iter().map(|s| s.0.as_str()).collect::<Vec<_>>().join(","), stacks.iter().flat_map(|s| [s.1, s.2]).collect::<Vec<_>>());
+    more.install();
     plot(
-        src, &r.view, 150, 80, &vars.join(","), &ranges, &names.join(","), values, "", n as u32, &[0, 1, 2], &vec![0.0; n],
-        &vec![f64::NAN; 2 * n], "", &[], 24, &vec![0.0; m * (m - 1) / 2], &vec![0.0; m], 0.0, 0, false, r.flat, 1, false, 0,
+        src, &r.view, 150, 80, &vars.join(","), &ranges, &names.join(","), values, "", n as u32, &[0, 1, 2], &more.slices(n),
+        &more.coord_ranges(n), &stack_names, &stack_ranges, 24, &more.rotation(n), &vec![0.0; m], 0.0, more.mode, false, r.flat, 1, more.cut, 0,
     )
     .ok()
 }
@@ -63,7 +73,10 @@ fn read(src: &str, defs: &str, r: &Row, names: &[String], values: &[f64]) -> Res
     let params: Params = names.iter().zip(values.chunks_exact(2)).map(|(n, v)| (n.clone(), Complex64::new(v[0], v[1]))).collect();
     let mut rows = [src.to_string()];
     let _defs = graph_core::generic::install(defs, &mut rows, &params)?;
-    graph_core::views::look(&rows[0], &params, &Space::basic(r.dims, [0, 1, 2], vec![0.0; r.dims]), r.view, r.flat, "")
+    graph_core::expand::set_ode_init(r.more.init.split('\n').map(String::from).collect());
+    graph_core::expand::set_ode_start_from((r.more.start.clone(), false));
+    let _loose = (r.more.mode > 0).then(|| graph_core::eval::real_strict_scope(false));
+    graph_core::views::look(&rows[0], &params, &r.more.space(r), r.view, r.flat, "")
 }
 
 // ───────── 表示範囲と、式の値 ─────────
@@ -641,24 +654,24 @@ enum Shape<'a> {
     Traced(&'a [Vec<Program>], usize),
 }
 
-fn shape<'a>(p: &'a Plot, frame: Frame) -> Result<Vec<Shape<'a>>, &'static str> {
+fn shape<'a>(p: &'a Plot, frame: Frame, cut: bool) -> Result<Vec<Shape<'a>>, &'static str> {
     let field = |prog: &Program, axis: Option<usize>| Field { prog: prog.clone(), axis, frame };
     let uses_z = |p: &Program| p.vars().len() == 3 && p.uses_var_index(2);
     Ok(match p {
         Plot::Explicit { rotated: true, .. } => return Err("回した陽関数"),
         Plot::Explicit { axis: 2, .. } if frame.flat => return Err("値の塗り"),
-        Plot::Explicit { axis, prog, .. } if frame.flat && prog.uses_var_index(1) && *axis < 2 => return Err("投影"),
+        Plot::Explicit { axis, prog, .. } if frame.flat && !cut && prog.uses_var_index(1) && *axis < 2 => return Err("投影"),
         // 座標を使わない式（数・積分の値の行）は、画面が図にしないことがある
         Plot::Explicit { prog, .. } if (0..prog.vars().len()).all(|k| !prog.uses_var_index(k)) => return Err("定数"),
         Plot::Explicit { axis, prog, .. } => vec![Shape::Zero(vec![field(prog, Some(*axis))], vec![])],
-        Plot::Implicit { prog, .. } if frame.flat && uses_z(prog) => return Err("投影"),
+        Plot::Implicit { prog, .. } if frame.flat && !cut && uses_z(prog) => return Err("投影"),
         Plot::Implicit { prog, .. } if graph_core::system::is_complex_valued(prog, mesh::Domain { lo: frame.lo, hi: std::array::from_fn(|k| frame.lo[k] + frame.size[k]) }) => {
             use graph_core::functions::Func;
             vec![Shape::Zero(vec![field(&prog.part(Func::Re), None), field(&prog.part(Func::Im), None)], vec![])]
         }
         Plot::Implicit { prog, .. } => vec![Shape::Zero(vec![field(prog, None)], vec![])],
         Plot::System { base: Some(b), eqs, .. } if eqs.is_empty() && !b.param_vars().is_empty() => return Err("切り取った媒介変数表示"),
-        Plot::System { eqs, cuts, .. } if frame.flat && eqs.iter().chain(cuts).any(uses_z) => return Err("投影"),
+        Plot::System { eqs, cuts, .. } if frame.flat && !cut && eqs.iter().chain(cuts).any(uses_z) => return Err("投影"),
         Plot::System { eqs, cuts, strict, .. } => {
             let cuts: Vec<Field> = cuts.iter().map(|g| field(g, None)).collect();
             if eqs.is_empty() { vec![Shape::Region(cuts, strict.clone())] } else { vec![Shape::Zero(eqs.iter().map(|g| field(g, None)).collect(), cuts)] }
@@ -666,10 +679,10 @@ fn shape<'a>(p: &'a Plot, frame: Frame) -> Result<Vec<Shape<'a>>, &'static str> 
         Plot::Curve { sets, .. } => vec![Shape::Traced(sets, 1)],
         Plot::Surface { sets, .. } if !frame.flat => vec![Shape::Traced(sets, 2)],
         Plot::Multi(ps) => {
-            let all: Result<Vec<_>, _> = ps.iter().map(|p| shape(p, frame)).collect();
+            let all: Result<Vec<_>, _> = ps.iter().map(|p| shape(p, frame, cut)).collect();
             all?.into_iter().flatten().collect()
         }
-        Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => shape(inner, frame)?,
+        Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => shape(inner, frame, cut)?,
         Plot::Surface { .. } | Plot::Volume { .. } | Plot::Sheets { .. } => return Err("投影"),
         Plot::Scene(_) => return Err("絵"),
         Plot::Param { .. } => return Err("数"),
@@ -1034,9 +1047,12 @@ fn answer(line: &str, change: Change) -> String {
     };
     let frame = Frame { lo: [r.view[0], r.view[2], r.view[4]], size: [r.view[1] - r.view[0], r.view[3] - r.view[2], r.view[5] - r.view[4]], flat: r.flat };
     // 式の側は、図を作る前に読む（図を作ると、定義の置き場が空になるため、式はもう組み立ててある）
-    let shapes = match shape(&look.plot, frame) {
-        Ok(s) if r.dims == 3 => s,
-        Ok(_) => return format!("{}\t見ない\t4 次元以上\t{}", r.name, clean(&look.kind)),
+    // 曲線・面・領域のほかの種類と、真の形を書いた行（8 つ目の欄）は kinds.rs
+    if let Some(told) = kinds::answer(&r, &look, frame, &names, &values, &defs) {
+        return format!("{}\t{told}", r.name);
+    }
+    let shapes = match shape(&look.plot, frame, r.more.cut) {
+        Ok(s) => s,
         Err(why) => return format!("{}\t見ない\t{why}\t{}", r.name, clean(&look.kind)),
     };
     let t = Instant::now();
@@ -1090,7 +1106,7 @@ fn answer(line: &str, change: Change) -> String {
         let own = kind.contains("span") || kind.contains("直線") || (kind.contains("平面") && !kind.contains("複素平面"));
         let reach = (0..3).map(|k| frame.lo[k].abs().max((frame.lo[k] + frame.size[k]).abs())).sum::<f64>();
         let given: Vec<(f64, f64)> = look.plot.param_vars().iter().map(|v| {
-            let (a, b) = graph_core::expand::param_range(v).unwrap_or(if own { (-reach, reach) } else { (0.0, TAU) });
+            let (a, b) = graph_core::expand::param_range(v).or_else(|| r.more.range(v, &names, &values)).unwrap_or(if own { (-reach, reach) } else { (0.0, TAU) });
             (if a.is_finite() { a } else { -2.0 * reach }, if b.is_finite() { b } else { 2.0 * reach })
         }).chain([(0.0, TAU); 2]).collect();
         check(&shapes, &lines, &dots, &tris, &edges, frame, [given[0], given[1]], kind.contains("曲線・点の和") || kind.contains("成り立つ文"), &mut out);
