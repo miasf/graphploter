@@ -447,12 +447,27 @@ pub fn real_expression(expr: &Expr, params: &Params) -> bool {
     if !REAL_STRICT.with(|s| s.get()) || crate::parser::uses_i(expr) || uses_complex_fn(expr) {
         return false;
     }
-    let mut names = Vec::new();
-    expr.collect_vars(&mut names);
     COMPLEX_PARAMS.with(|cp| {
         let cp = cp.borrow();
-        names.iter().all(|n| params.get(n).is_none_or(|c| c.im == 0.0 && !cp.contains(n)))
+        every_var(expr, &|n| params.get(n).is_none_or(|c| c.im == 0.0 && !cp.contains(n)))
     })
+}
+
+/// 式の中のどの変数も `ok` か。一覧を作らずに見る（数を 1 つずつ別の文字に置いた大きな式では、重複を除く一覧作りが文字の数の 2 乗かかる）。
+/// 文字を束縛する節だけは [`Expr::collect_vars`] に任せる
+fn every_var(e: &Expr, ok: &dyn Fn(&String) -> bool) -> bool {
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Text(_) => true,
+        Expr::Var(v) => ok(v),
+        Expr::Neg(a) => every_var(a, ok),
+        Expr::Bin(_, a, b) => every_var(a, ok) && every_var(b, ok),
+        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v, ..) => v.iter().all(|a| every_var(a, ok)),
+        _ => {
+            let mut names = Vec::new();
+            e.collect_vars(&mut names);
+            names.iter().all(ok)
+        }
+    }
 }
 
 /// 式が Re・Im・conj・arg を使うか（値を複素数として考えている式。[`real_expression`]）

@@ -42,7 +42,7 @@ fn value(e: &Expr, at: Option<C>, params: &Params) -> Option<C> {
 
 /// 0 で割っている所を、内側から探す。`e` は [`AT`] を `#u + i#v` にした式
 fn cause(e: &Expr, at: Option<C>, params: &Params) -> Option<Why> {
-    let zero = |e: &Expr| value(e, at, params).is_some_and(|v| v == C::default());
+    let zero = |e: &Expr| value(e, at, params).is_some_and(|v| v == C::default()) || at.is_none() && crate::value::poles::hidden_zero(e, params);
     let inside = |v: &[&Expr]| v.iter().find_map(|a| cause(a, at, params));
     match e {
         Expr::Neg(a) => cause(a, at, params),
@@ -58,8 +58,9 @@ fn cause(e: &Expr, at: Option<C>, params: &Params) -> Option<Why> {
             args.get(crate::functions::piece_index(args.len(), |k| values[k])?).and_then(|a| cause(a, at, params))
         }
         Expr::Call(f, args) => inside(&args.iter().collect::<Vec<_>>()).or_else(|| match f {
-            Func::Ln if args.first().is_some_and(zero) => Some(Why::Log),
+            Func::Ln | Func::Log10 if args.first().is_some_and(zero) => Some(Why::Log),
             Func::Arg if args.first().is_some_and(zero) => Some(Why::Angle),
+            Func::Tan if args.len() == 1 && zero(&Expr::Call(Func::Cos, args.clone())) => Some(Why::Zero),
             _ => None,
         }),
         _ => None,
@@ -204,7 +205,7 @@ pub(super) fn explain(source: &str, params: &Params, old: Result<Plot, String>) 
         }
         ([e], []) if wanted(e) && crate::expand::kind_label().is_none() && crate::expand::def_line().is_none() => {
             let Some(v) = crate::equation::constant_expression(source, params).ok().and_then(|e| Program::compile_with(&e, &[], params).ok().map(|_| e)).and_then(|e| value(&e, None, params).map(|v| (v, e))) else { return old };
-            let finite = v.0.re.is_finite() && v.0.im.is_finite();
+            let finite = v.0.re.is_finite() && v.0.im.is_finite() && !crate::value::poles::inside(&v.1, params);
             let call = called(e, params);
             // 実数の関数の F(∞)（分布関数など）で値の出ている行は、そのまま
             let far = call.as_ref().is_some_and(|c| c.at.is_none() && c.complex);

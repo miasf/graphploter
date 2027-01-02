@@ -1695,6 +1695,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
 | `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |
 | `core/` | `cargo run --profile fasttest --example step_times -- 出力.tsv` | 答えの表の全部の行を、行を答えに替える段ごとの時間つきで流し、100 ms を超える行と、答えない段に使った時間を大きい順に出す（遅かった所と直し方は `docs/perf/judge.md`） |
+| `core/` | `python3 scripts/recheck/made.py --small` | 値・解・式を答える行（積分・極限・級数・方程式・行列・確率・整数・定数など 32 種類）を乱数で作り、答えの段を呼ばない計算（求積・部分和・代入・掛け直し・50 桁）と突き合わせる。サンプルと答えの表の行は `corpus.py`（`core/scripts/recheck/README.md`。mpmath と sympy が要る） |
 | ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
 | `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
 | ルート | `node core/scripts/rows/ways.mjs --part 1/40` | 答えの表の行を、意味を変えない書き換え（両辺の入れ替え・移項・かっこ・名前・前提の順番・関係の無い行など）と反対になる書き換えにかけて、真偽の変わる対を並べる（40 分の 1 で 30 秒ほど）。直した対は `core/tests/ways_pairs.rs` |
@@ -2364,6 +2365,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   近づける点 $a$ が大きくても（$a = 10^{16}$）、$a \pm h$ が丸めなしで表せる幅 $h$（2 のべきと、その $181/128$ 倍）で近づくので、間隔が等比のまま。
   ゆっくり近づくべき（$x^{-0.01}$、公比 $2^{-0.01} \approx 0.993$）も外挿する（公比 0.999 まで。外挿で広がる丸め誤差より小さい値は 0）。
   強い振動、遅い収束、桁落ちがある式では判定できなかったり、近似値がずれたりすることがある。
+  番号 4,096 より先で変わる数列（$\frac{\max(n,10^9)}n\to1$・$n<10^6$ の場合分け）は、行き先での符号を式から決めるか、$10^{24}$ 番目までの項を高い精度で見て決める（`core/src/limit/settled.rs`・`late.rs`）。
 - **多変数の極限**: `\lim_{(x,y)\to(0,0)}\frac{xy}{x^2+y^2}`（3 変数は `\lim_{(x,y,z)\to(0,0,0)}`。括弧は `\left(\right)` でもよい）。
   名前を並べた `\lim_{x,y\to0}` は `\lim_{(x,y)\to(0,0)}` と同じ（近づく先が組でなければ、どの名前も同じ値へ。`\lim_{x,y\to(1,2)}` は $(1, 2)$ へ）。
   1 変数では左右の 2 方向から近づくだけだが、平面では近づき方が無数にある（直線・放物線・らせん…）。
@@ -2468,6 +2470,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     項の符号が変わる級数は、$p \le 1$ でも発散の目安にしない（$\sum (-1)^k / k^{0.01}$ は収束する）
   項の因子だけが大きすぎる項（$\frac{\binom{2n}n}{4^n}$・$\frac{n!\,e^n}{n^n}$。$n \ge 512$ で ∞/∞ になる）は、大きさの対数で計算し直す（`core/src/log_eval.rs`。
   $\sum\frac{(2n)!}{4^n(n!)^2(2n+1)} = \frac\pi2$・$\lim\frac{n!\,e^n}{n^n\sqrt n} = \sqrt{2\pi}$）。遠くの項の桁が落ちる $\sum\left(1-\cos\frac1n\right)$・$\sum\left(\frac1n-\ln\left(1+\frac1n\right)\right) = \gamma$ は部分和の外挿で値を出す。
+  始めの項だけが小さい $\sum\frac{3^n}{n^{25}}$ は「発散します」、大きい番号に山・境目のある $\sum\frac1{1+(n-5000)^2}$ は、そこまでを 1 つずつ足す（`core/src/expand/late_terms.rs`）。
   両端とも広義の積分（$\int_0^\infty \frac{dx}{x}$）は途中の点で 2 つに分け、結果の悪い方の端を出す（目安は両方の端）。
   区間の中に特異点がある積分（$\int_{-1}^1 \frac{dx}{x}$）と、式の中の一部としての $\sum^\infty$・積分は、パネルでなく文で「値: ∞ − ∞ に発散して値なし」のように出す（下の「値の状態」）。
   値の無い項のある級数（$\sum_{k\ge1}\frac1{k-5}$）は、今までどおりの誤り（`core/src/convergence.rs`）。
@@ -2495,6 +2498,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       $\sqrt{\ }$・絶対値・符号・場合分けの条件・min・max（折れる・飛ぶ所）、floor・mod（整数をまたぐ所）の「もとになる式」 $g$ を集め、
       区間の中の $g = 0$ の点で分ける（QUADPACK の QAGP と同じ考え方。分ける点を式から見つける）。
       $\int_0^1 |t - \tfrac14|^{-1/2}\,dt = 1 + \sqrt3$ も、幅 $10^{-6}$ の矩形パルスも合う。発散しうる点が 200 個を超えたら計算しない
+    - **打ち消し・細い領域**: 中身の大きな項が打ち消し合う $\int_{-4}^4(e^{x^3}-e^{-x^3}+10^{-7})dx=8\times10^{-7}$ は、区間の真ん中で折り返して式のまま消すか、高い精度で積む（`core/src/expand/cancelled.rs`。桁が残らなければ断る）。平面の細い帯・小さな円板は、境目の交わる所で分ける（`thin_regions.rs`）
     - **取り除ける穴のある中身の、端が動く積分**（`core/src/pointwise/mend.rs`）: $y=\int_0^x\frac{\sin t}t\,dt$ は $x=0$ でも値が決まる（0）ので、
       白丸を出さない。穴のそばだけ、分子と分母のテイラー展開の商に置き換えて積む。端で大きくなるが積分できる $\int_0^x\ln t\,dt$ も同じ。
       $\int_0^x\frac1t\,dt$ は「積分は発散します」のまま
