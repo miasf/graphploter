@@ -7,6 +7,9 @@
  * - 曲線: 画素を線の太さの半分だけ広げた矩形 R で区間を求める。0 を含まなければ描かない。
  *   連続（飾りが Dac 以上）で 4 隅と中心の値の符号が逆なら「必ずある」。分からなければ 2 × 2 → 4 × 4 に分けて調べ、
  *   最後まで分からなければ、連続なら描き、連続でなければ（極・段差）描かない。
+ *   ただし、連続でない所のすぐそばを曲線が通ることもある（√(1 − x² − y²) = 1/10 の円は値が決まる所の端の 0.2 画素内側、
+ *   縮小した ⌊x⌋ + y = 0 は画素ごとに段がある）。そこで、矩形の中の 9 点で、符号の違う隣どうし・値のある点と無い点の隣どうしを選び、
+ *   間を詰めて、本当に 0 になる点が見つかれば描く（極・跳びでは |F| が小さくならない）
  *   「必ずある」ときは、二重数の勾配で F / |∇F| を画素単位の距離に直し、線の太さとの差でなめらかに塗る。
  *   符号の変わらない零点（連続で分からないまま）は、線の太さの内側の矩形で区間が 0 を含むかで塗る
  * - 領域: 画素の矩形で、不等式を全部満たすと区間で言えれば塗り、満たさないと言えれば塗らない。境目は 2 × 2 の点で塗る割合を決める。
@@ -63,7 +66,7 @@ export interface Gpu2dUniforms {
   uC: { value: THREE.Vector2 }
   uDx: { value: THREE.Vector2 }
   uDy: { value: THREE.Vector2 }
-  /** ループの回数の上限（いつも 400。uniform にして、ループを展開させない） */
+  /** ループの回数の上限（いつも 700。uniform にして、ループを展開させない） */
   uIters: { value: number }
   /** 画素の座標から式の座標への 1 次式と、スライダーのパラメータ（Gpu2dInfo の affine・values） */
   uPA: { value: THREE.Vector3[] }
@@ -91,8 +94,21 @@ void main() {
 }
 `
 
+/**
+ * 計算エンジンの GLSL の前に付ける行: 値が決まる所の端（√・ln・累乗・逆三角関数など）・段（⌊ ⌋・場合分けなど）・極（割り算・tan）のある式なら、
+ * 連続でない所のすぐそばの零点を探す（gWork の t ≥ 22）。ほかの式（多項式・sin・数で割るだけの式など）の GLSL は今までと同じ
+ */
+export function rimDefine(glsl: string): string {
+  const calls = /\bgi_(?:sqrt|ln|log\w*|pow|asin|acos|acosh|atanh|floor|ceil|round|mod|sign|nanout|tan|cot|sec|csc)\(\w+[,)]/.test(glsl)
+  const divided = [...glsl.matchAll(/gi_div\(\w+, (\w+)\);/g)].some((m) => !new RegExp(`Div ${m[1]} = Div\\(-?\\d`).test(glsl))
+  return `#define G_RIM ${calls || divided ? 1 : 0}\n`
+}
+
 /** 画素ごとの判定と塗り（計算エンジンの GLSL の後ろにつなぐ。tools/gpu-g4 の検査もこれを使う） */
 export const GPU2D_FRAGMENT = /* glsl */ `
+#ifndef G_RIM
+#define G_RIM 0
+#endif
 uniform vec3 uColor;
 uniform float uWidth;
 uniform float uRatio;
@@ -107,7 +123,7 @@ uniform vec2 uDx;
 uniform vec2 uDy;
 // 領域の外（外部）の塗り: 色 (x, y, z) と濃さ w（文書 11 の PT0。w = 0 なら塗らない。不等式の領域のときだけ使う）
 uniform vec4 uOutside;
-// ループの回数の上限。いつも 400 だが、uniform にしておくと、GLSL を Direct3D に変換するときにループを展開しない
+// ループの回数の上限。いつも 700（境目の線 8 本で、1 本に 66 回まで）だが、uniform にしておくと、GLSL を Direct3D に変換するときにループを展開しない
 uniform int uIters;
 // 画素の中心の平面の座標。四角形の上の補間（32 ビットで、表示範囲全体の大きさに比例した誤差が出る）ではなく、
 // 画面の中央の画素からの差で求める（深く拡大しても、誤差は座標の値の大きさ × 2⁻²⁴ くらい）
@@ -172,7 +188,7 @@ int gNextLine(int from) {
 }
 
 // 曲線の判定で調べる矩形の番号 t: 0 は画素を線の太さの半分だけ広げた矩形 R、1〜4 は R を 2 × 2 に分けたもの、
-// 5〜20 は 4 × 4 に分けたもの、21 は線の太さの内側の矩形（符号の変わらない零点を塗るか決める）
+// 5〜20 は 4 × 4 に分けたもの、21 は線の太さの内側の矩形（符号の変わらない零点を塗るか決める）、22〜30 は 3 × 3 に分けた矩形の中心の点
 void gRect(int t, vec2 c, vec2 h, vec2 px, float hw, out vec2 lo, out vec2 hi) {
   if (t == 0) {
     lo = c - h;
@@ -183,10 +199,14 @@ void gRect(int t, vec2 c, vec2 h, vec2 px, float hw, out vec2 lo, out vec2 hi) {
     vec2 st = 2.0 * h / float(n);
     lo = c - h + st * vec2(float(i % n), float(i / n));
     hi = lo + st;
-  } else {
+  } else if (t == 21) {
     vec2 a = px * max(hw - 0.5, 0.25);
     lo = c - a;
     hi = c + a;
+  } else {
+    int i = t - 22;
+    lo = c - h + 2.0 / 3.0 * h * (vec2(float(i % 3), float(i / 3)) + 0.5);
+    hi = lo;
   }
 }
 
@@ -224,9 +244,16 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
   int sure = 0;
   int cont = 0;
   int broken = 0;
-  int s = 0;
   // 曲線が必ずある矩形の中心（画素の中心で値が無いときに、不等式を調べる点）
   vec2 found = c;
+#if G_RIM == 1
+  // 連続でない所のそばの零点を探すとき（t ≥ 22）は、変数を増やさないように、数える 3 つと found を使い回す:
+  // sure・cont は 9 点のうち正・負の点のビット（値の無い点と 0 には付けない）、broken は選んだ隣どうしの列
+  // （縦・横・値のある点と無い点。1 つ 8 ビット: 16 × 始めの点の番号 + 終わりの点の番号、無ければ 0）、
+  // found は値の分かっている側の点、rimOut は反対側の点。rim は始めの値（符号つき）と、今の両側の大きさ（無ければ −1）
+  vec2 rimOut = c;
+  vec3 rim = vec3(0.0);
+#endif
   for (int it = 0; it < uIters; it++) {
     if (phase == 2) break;
     int f;
@@ -239,6 +266,21 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
     } else {
       f = G_EQ == 1 ? 0 : k;
       gRect(t, c, h, px, hw, lo, hi);
+#if G_RIM == 1
+      if (t == 31) {
+        // 隣どうしの 2 点を決めて、片方の値を求める
+        int a = broken / 16 % 16;
+        int b = broken % 16;
+        vec4 q = 2.0 / 3.0 * h.xyxy * (vec4(float(a % 3), float(a / 3), float(b % 3), float(b / 3)) + 0.5);
+        found = c - h + q.xy;
+        rimOut = c - h + q.zw;
+        lo = found;
+        hi = lo;
+      } else if (t > 31) {
+        lo = 0.5 * (found + rimOut);
+        hi = lo;
+      }
+#endif
     }
     Div r = gFI(f, lo, hi);
     if (phase == 0) {
@@ -253,9 +295,62 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       }
       continue;
     }
+    // この曲線の結果: −1 まだ、0 描かない、1 距離で塗る、2 符号の変わらない零点として塗る、3 端へ詰めて見つけた零点（found）
+    int done = -1;
+#if G_RIM == 1
+    if (t >= 22) {
+      // 点の上の区間。空か無限に広ければ、値が無い（NaN の比べ方は機械で違うので、値の gF では見分けない）
+      bool has = !gi_none(r) && r.lo > -1e30 && r.hi < 1e30;
+      float sg = !has ? 0.0 : r.lo > 0.0 ? 1.0 : r.hi < 0.0 ? -1.0 : 0.0;
+      float size = max(abs(r.lo), abs(r.hi));
+      bool last = false;
+      if (t < 31) {
+        int i = t - 22;
+        // 下の点・左の点の符号のビット（左の端の点には、左の点が無い）
+        int near = (i >= 3 ? 1 << (i - 3) : 0) | (i % 3 > 0 ? 1 << (i + 15) : 0);
+        int pos = sure | (sure << 16);
+        int neg = cont | (cont << 16);
+        int other = near & (sg > 0.0 ? neg : sg < 0.0 ? pos : 0);
+        if ((other & 65535) != 0) broken = (broken & ~255) | (17 * i - 3);
+        if ((other >> 16) != 0) broken = (broken & ~65280) | ((17 * i - 1) << 8);
+        int some = near & (pos | neg);
+        // 値のある点から、値の無い点へ
+        int edge = 0;
+        if (sg != 0.0 && some != near) edge = (near & ~some) > 65535 ? 17 * i - 1 : 17 * i - 3;
+        if (!has && some != 0) edge = some > 65535 ? 17 * i - 16 : 17 * i - 48;
+        if (edge != 0) broken = (broken & 65535) | (edge << 16);
+        if (sg > 0.0) sure |= 1 << i;
+        if (sg < 0.0) cont |= 1 << i;
+        last = t == 30;
+      } else if (t == 31) {
+        rim = vec3(sg * size, size, -1.0);
+      } else {
+        if (has && sg * rim.x > 0.0) {
+          found = lo;
+          rim.y = size;
+        } else {
+          rimOut = lo;
+          if (has) rim.z = size;
+        }
+        last = t == 42;
+        // 両側の大きさが小さくなれば、本当の零点（極・跳びでは、どちらかが小さくならない。端まで符号が変わらなければ、反対側に値が無い）
+        if (last && rim.z >= 0.0 && max(rim.y, rim.z) < 0.1 * abs(rim.x)) done = 3;
+      }
+      t++;
+      if (last && done < 0) {
+        // 次の組へ
+        if (t > 31) broken = broken >> 8;
+        if ((broken & 255) == 0) broken = broken >> 8;
+        if ((broken & 255) == 0) broken = broken >> 8;
+        t = 31;
+        if (broken == 0) done = 0;
+      }
+      if (done < 0) continue;
+    }
+#endif
     // 矩形 t の判定: 0 無い、1 必ずある、2 分からない（連続）、3 分からない（連続でない）
     int cls;
-    if (gi_none(r) || !(r.lo <= 0.0 && 0.0 <= r.hi)) {
+    if (done >= 0 || gi_none(r) || !(r.lo <= 0.0 && 0.0 <= r.hi)) {
       cls = 0;
     } else if (r.d < 2) {
       cls = 3;
@@ -273,19 +368,23 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       cls = (pos && neg) ? 1 : 2;
       if (cls == 1) found = 0.5 * (lo + hi);
     }
-    // この曲線の結果: −1 まだ、0 描かない、1 距離で塗る、2 符号の変わらない零点として塗る
-    int done = -1;
-    if (t == 0) {
+    if (done >= 0) {
+      // 端へ詰めた結果が出た
+    } else if (t == 0) {
       if (cls == 0) done = 0;
-      else if (cls == 1) { s = 1; done = 1; }
+      else if (cls == 1) done = 1;
       else { t = 1; sure = 0; cont = 0; broken = 0; }
     } else if (t <= 20) {
       if (cls == 1) sure++;
       else if (cls == 2) cont++;
       else if (cls == 3) broken++;
       if (t == 4 || t == 20) {
-        if (sure > 0) { s = 1; done = 1; }
+        if (sure > 0) done = 1;
         else if (cont + broken == 0) done = 0;
+#if G_RIM == 1
+        // 連続でない所ばかりなら、4 × 4 に分ける代わりに零点を探す
+        else if (t == 4 && cont == 0) { t = 22; sure = 0; cont = 0; broken = 0; }
+#endif
         else if (t == 4) { t = 5; sure = 0; cont = 0; broken = 0; }
         else if (cont == 0) done = 0;
         else t = 21;
@@ -302,6 +401,13 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       vec4 g = gFD(f, c);
       float len = gLen(g.yz * px);
       float dist = g.x == 0.0 ? 0.0 : abs(g.x) / len;
+#if G_RIM == 1
+      if (done == 3) {
+        // 画素の中心に値が無いこともあるので、見つけた点までの距離も使う
+        float straight = length((found - c) / px);
+        dist = dist < straight ? dist : straight;
+      }
+#endif
       if (done == 2) {
         // 符号の変わらない零点（(x² + y² − 4)² = 0 など）。F = u^k では |F| / |∇F| が本当の距離の 1/k になるので、距離では塗らない。
         // 線の太さの内側の矩形に零点がありうるとき（t = 21）に塗る。近似の距離は本当の距離以下なので、遠いと言える所は除く
@@ -315,7 +421,9 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       // Direct3D では不等式が成り立つことになり、0 ≤ x と書いた行にも x = −1 の線が出ていた（NaN かは dist < 1e30 で見る）
       if (a > 0.0 && G_CUTS > 0) {
         vec2 q = c;
-        if (done == 1) {
+        if (done == 3) {
+          q = found;
+        } else if (done == 1) {
           float n2 = dot(g.yz, g.yz);
           q = found;
           if (dist < 1e30 && n2 > 0.0 && n2 < 1e30) q = c - g.x * g.yz / n2;
@@ -390,7 +498,7 @@ export function gpu2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
     uC: { value: new THREE.Vector2() },
     uDx: { value: new THREE.Vector2(1, 0) },
     uDy: { value: new THREE.Vector2(0, 1) },
-    uIters: { value: 400 },
+    uIters: { value: 700 },
     uPA: { value: [] },
     uPb: { value: [] },
     uParam: { value: [] },
@@ -400,7 +508,7 @@ export function gpu2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms,
     vertexShader: GPU2D_VERTEX,
-    fragmentShader: `precision highp int;\n${info.glsl}\n${GPU2D_FRAGMENT}`,
+    fragmentShader: `precision highp int;\n${rimDefine(info.glsl)}${info.glsl}\n${GPU2D_FRAGMENT}`,
     transparent: true,
     depthWrite: false,
     depthTest: false,

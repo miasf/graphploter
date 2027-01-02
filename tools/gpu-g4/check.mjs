@@ -16,15 +16,17 @@ import { execFileSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { createRequire } from 'module'
+import { readFileSync } from 'fs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
 // ブラウザの選び方（手元の Chrome と本物の GPU・SwiftShader）は G3 と同じ（tools/gpu-g3/browser.cjs）
 const require = createRequire(import.meta.url)
 const { launchBrowser } = require('../gpu-g3/browser.cjs')
-const { GPU2D_FRAGMENT } = await import(pathToFileURL(path.join(root, 'web/src/lib/gpu2dMaterial.ts')).href)
+const { GPU2D_FRAGMENT, rimDefine } = await import(pathToFileURL(path.join(root, 'web/src/lib/gpu2dMaterial.ts')).href)
 
-const json = execFileSync('cargo', ['run', '--profile', 'fasttest', '-q', '--example', 'gpu2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8' })
+// GPU2D_FIXTURE に JSON のファイルを渡すと、組み立てずにそれを使う
+const json = process.env.GPU2D_FIXTURE ? readFileSync(process.env.GPU2D_FIXTURE, 'utf8') : execFileSync('cargo', ['run', '--profile', 'fasttest', '-q', '--example', 'gpu2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8' })
 const cases = JSON.parse(json)
 
 const N = 400
@@ -68,7 +70,7 @@ ${frag.replace('#include <colorspace_fragment>', '')}`
   gl.uniform2f(u('uC'), n / 2, n / 2)
   gl.uniform2f(u('uDx'), (dom[2] - dom[0]) / n, 0)
   gl.uniform2f(u('uDy'), 0, (dom[3] - dom[1]) / n)
-  gl.uniform1i(u('uIters'), 400)
+  gl.uniform1i(u('uIters'), 700)
   // 2D の切り口の平面の位置（文書 10 の SL1。GLSL には入れず uniform で渡す）
   gl.uniform1f(u('uPos'), pos ?? 0)
   // 1 次式で受け取る形: 式の座標は画素の座標そのまま（P = (q.x, q.y, 0)）
@@ -157,6 +159,9 @@ const near = (alpha, x, y) => {
   for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) m = Math.max(m, at(alpha, x + dx * h, y + dy * h))
   return m
 }
+
+/** 半径 r の円の上の 72 点 */
+const turns = (r) => Array.from({ length: 72 }, (_, k) => [r * Math.cos((k + 0.3) / 11.46), r * Math.sin((k + 0.3) / 11.46)])
 
 /** 式ごとの確かめ。[説明, 合格か] の列 */
 const checks = {
@@ -249,6 +254,32 @@ const checks = {
     ['中を塗る・外は塗らない', at(a, 0, 0) > 0.3 && at(a, 1.5, 0) > 0.3 && at(a, 3, 3) === 0 && at(a, -2.5, 0) === 0],
     [`境目の画素を途中の濃さで塗る（${coverage(a).partial} 画素）`, coverage(a).partial > 100],
   ],
+  // 値が決まる所の端（半径 1）の 0.002 画素内側の円。切れ切れの線になっていた
+  'sqrt(1-x^2-y^2) = 0.01': (a) => [
+    [`円が 1 周つながって出る`, turns(1).every(([x, y]) => near(a, x, y) > 0.5)],
+    ['中と外は塗らない', turns(0.85).every(([x, y]) => at(a, x, y) === 0) && turns(1.12).every(([x, y]) => at(a, x, y) === 0)],
+  ],
+  'sqrt(1-x^2-y^2) >= 0.01': (a) => [
+    ['中を塗り、境目の線が 1 周つながって出る', at(a, 0, 0) > 0.3 && turns(1).every(([x, y]) => near(a, x, y) > 0.9)],
+    ['外は塗らない', turns(1.12).every(([x, y]) => at(a, x, y) === 0)],
+  ],
+  'ln(x)+ln(y) = -3': (a) => [
+    ['軸のすぐそばの枝 (x, e⁻³/x) も出る', [0.05, 0.22, 1, 2, 3, 4, 4.8].every((x) => near(a, x, Math.exp(-3) / x) > 0.5 && near(a, Math.exp(-3) / x, x) > 0.5)],
+    ['x < 0・離れた所は塗らない', painted(a, -5, -0.1, -5, 5) === 0 && painted(a, 1, 5, 1, 5) === 0],
+  ],
+  'sqrt(y-x^2) = 0.05': (a) => [
+    ['放物線 y = x² + 0.0025 がつながって出る', Array.from({ length: 81 }, (_, k) => -2 + k / 20).every((x) => near(a, x, x * x + 0.0025) > 0.5)],
+    ['中と外は塗らない', at(a, 0, 1) === 0 && at(a, 0, -0.2) === 0 && at(a, 2, 1) === 0],
+  ],
+  // 画素の 0.4 倍の段: 縦の向きには連続なので、段の線が画素ごとにある
+  'floor(100*x)/100+y = 0': (a) => [
+    ['段の並び y ≈ −x が出る', Array.from({ length: 80 }, (_, k) => -3.95 + k / 10).every((x) => near(a, x, -Math.floor(100 * x) / 100) > 0.5)],
+    ['離れた所は塗らない', at(a, 1, 1) === 0 && at(a, -2, 1) === 0],
+  ],
+  'sqrt(1-x^2-y^2) = -0.01': (a) => [['何も塗らない', painted(a, -5, 5, -5, 5) === 0]],
+  'floor(x) = 0.5': (a) => [['何も塗らない（跳びだけ）', painted(a, -5, 5, -5, 5) === 0]],
+  'floor(50*x)+floor(50*y) = 0.5': (a) => [['何も塗らない（跳びだけ）', painted(a, -5, 5, -5, 5) === 0]],
+  '1/x = 0': (a) => [['何も塗らない（極だけ）', painted(a, -5, 5, -5, 5) === 0]],
   // 計算エンジンの道で作った「または」の領域（#368: 区間がどこでも全部の実数になり、Windows の Chrome で平面全体を塗っていた）
   'x^2+y^2<1∨(x-3)^2+y^2<1': (a) => [
     ...regionChecks(a, [[0, 0], [3, 0], [0.5, -0.5]], [[1.5, 0], [-3, 3], [4.5, -4.5], [0, 1.5]], 2 * DISK),
@@ -278,7 +309,7 @@ const rgbaAt = (px, x, y) => {
  * uOutside を渡さない絵・濃さ 0 の絵と、中の画素が同じか。[説明, 合格か] の列
  */
 async function outsideChecks(page, c) {
-  const base = { glsl: c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine, pos: c.pos, color: [0, 0, 1], rgba: true }
+  const base = { glsl: rimDefine(c.glsl) + c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine, pos: c.pos, color: [0, 0, 1], rgba: true }
   const plain = await page.evaluate(render, base)
   const zero = await page.evaluate(render, { ...base, outside: [0.5, 0.5, 0.5, 0] })
   const gray = await page.evaluate(render, { ...base, outside: [0.5, 0.5, 0.5, 0.2] })
@@ -312,7 +343,7 @@ let failed = 0
 console.log('| 式 | 確かめたこと | 結果 | 時間 ms（SwiftShader、参考） |')
 console.log('|---|---|---|---|')
 for (const c of cases) {
-  const r = await page.evaluate(render, { glsl: c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine, pos: c.pos })
+  const r = await page.evaluate(render, { glsl: rimDefine(c.glsl) + c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine, pos: c.pos })
   if (r.error) {
     console.log(`| \`${c.src}\` | コンパイル | ✗ ${r.error.split('\n')[0]} | |`)
     failed++

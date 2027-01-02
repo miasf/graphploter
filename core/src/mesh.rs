@@ -11,6 +11,7 @@ mod fine_cells;
 mod pieces;
 mod scan;
 mod singular;
+mod twice;
 pub use pieces::in_inscribed_ball;
 
 /// 表示範囲（直方体）。添字 0, 1, 2 が x, y, z。
@@ -11096,6 +11097,8 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let exact = exact_crossings_2d(prog, &f, &xs, &ys, &crossings);
     // F が符号を変えずに 0 に接するだけの所（(x² + y² − 4)² = 0 の円など）。格子の線ごとに探す
     let (touch, twice) = touches_2d(prog, &f, &xs, &ys, m);
+    // 辺を 2 回横切るマスが帯に沿って何百も並ぶときは、マスの縁の符号の変わり目をなぞる（[`twice`]）
+    let strips = if twice.len() > m * m / 800 { twice::strips(prog, &f, &xs, &ys, m, scale) } else { None };
     // 角の値だけでは足りないマス（値の有る角と無い角が混ざる・辺を 2 回横切る）は、細かい格子で描く（[`fine_cells`]）
     let fine: crate::adaptive::HashSet<usize> = {
         let mut cells = fine_cells::ragged(prog, &f, dom, n);
@@ -11169,7 +11172,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
             // マスの4つの角（反時計回り）
             let ks = [j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i];
             let v = ks.map(|k| f[k]);
-            if v.iter().any(|x| !x.is_finite()) || !fine.is_empty() && fine.contains(&(j * n + i)) {
+            if v.iter().any(|x| !x.is_finite()) || !fine.is_empty() && fine.contains(&(j * n + i)) || strips.as_ref().is_some_and(|s| s.cells.contains(&(j * n + i))) {
                 continue;
             }
             // 角の符号がそろっていれば、符号の変わる線は通らない。接するだけの所があれば、それを結ぶ。
@@ -11262,6 +11265,9 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
         let mut cells: Vec<usize> = fine.iter().copied().collect();
         cells.sort_unstable();
         fine_cells::trace(prog, dom, n, &cells, &mut pts);
+    }
+    if let Some(mut s) = strips {
+        pts.append(&mut s.segments);
     }
     // 0 に接するだけの1点（x² + y² = 0 の原点など）: 描画側が丸を付ける「長さの無い曲線」にする。
     // 格子の線の上で見つかったのに線分の端にならなかった点と、格子点の周りで |F| が一番小さい所を探して見つけた点

@@ -12,6 +12,11 @@
 //! ずれは表示範囲の幅に対する割合で、線の太さ（1/1000）・その 3 倍・1/100 の 3 段に分けて数える（曲面は 5 倍ずつ粗く）。
 //! 出力の欄: 名前・終わり方・種類・頂点の数・ms・調べた点・ずれ 3 段・調べた解・落ち 3 段・いちばん悪い所・種類の文
 
+#[path = "figure_check/pixels.rs"]
+mod pixels;
+#[path = "figure_check/views.rs"]
+mod views;
+
 use graph_core::equation::{Plot, Space};
 use graph_core::eval::{Params, Program};
 use graph_core::{definitions, mesh, plot, MeshResult};
@@ -739,13 +744,17 @@ fn check(shapes: &[Shape], lines: &[[P3; 3]], dots: &[[P3; 3]], tris: &[[P3; 3]]
         let own = Near::new(dense, levels[2] * 2.0);
         let qs = if faces { over(tris, frame) } else { along(lines, frame) };
         out.drawn += qs.len();
-        let mut tried = 0;
+        let (mut tried, mut fixed) = (0, 0);
         for q in &qs {
             let mut d = own.distance(q);
             // 詰めるのは 60 点まで（残りは、標本を結んだ部品からの距離のまま。たくさんあるときは、どれも本当にずれていることが多い）
             if d > levels[0] && tried < 40 {
                 tried += 1;
                 d = seeds.iter().map(|(set, n, at)| closest(set, *n, at, ranges, frame, q)).fold(d, f64::min);
+                fixed += usize::from(d <= levels[0]);
+            } else if d > levels[0] && fixed == tried {
+                // 詰めた点が全部合っていた: 標本が粗いだけ（大きく拡大したとき）
+                continue;
             }
             for (k, l) in levels.into_iter().enumerate() {
                 if d > l {
@@ -999,7 +1008,46 @@ struct Change {
     slide: Option<f64>,
     swap: bool,
     near: Option<[f64; 4]>,
+    /// 画素ごとの描き方も調べる（1: 今の決まり、2: 定義域の縁のそばの曲線を探さない決まり）
+    pixels: u8,
 }
+
+/// 描いた図の部品（範囲の幅を 1 とした座標）
+struct Parts {
+    lines: Vec<[P3; 3]>,
+    tris: Vec<[P3; 3]>,
+    edges: Vec<[P3; 3]>,
+    dots: Vec<[P3; 3]>,
+    /// 添えの線（lines にも入っている）
+    extra: Vec<[P3; 3]>,
+    count: usize,
+    pixels: bool,
+    kind: String,
+}
+
+fn parts(m: &mut MeshResult, frame: Frame) -> Parts {
+    let o = m.origin();
+    let list = |v: Vec<f32>| -> Vec<P3> {
+        v.chunks_exact(3).map(|p| if p[0].is_nan() { [f64::NAN; 3] } else { frame.unit(std::array::from_fn(|k| p[k] as f64 + o[k])) }).collect()
+    };
+    let (pos, idx) = (list(m.positions()), m.indices());
+    let count = pos.iter().filter(|p| !p[0].is_nan()).count();
+    let tris: Vec<[P3; 3]> = idx.chunks_exact(3).map(|t| [0, 1, 2].map(|k| pos[t[k] as usize])).filter(|t| t.iter().all(|p| !p[0].is_nan())).collect();
+    let mut lines = if idx.is_empty() { segments(&pos) } else { Vec::new() };
+    let extra = segments(&list(m.take_extra()));
+    lines.extend(&extra);
+    let solid = segments(&list(m.take_outline()));
+    let edges = segments(&list(m.take_outline_dashed()));
+    if frame.flat {
+        lines.extend(&solid);
+    }
+    // 点の印（接する所・孤立した点）
+    let dots = list(m.take_marks()).into_iter().chain(list(m.take_holes())).filter(|p| !p[0].is_nan()).map(|p| [p, p, p]).collect();
+    Parts { lines, tris, edges, dots, extra, count, pixels: !m.gpu2d_glsl().is_empty(), kind: m.kind().replace(['\t', '\n', '\r'], " ") }
+}
+
+/// 1 行の結果。画素の点検・広い図との比べは、行を分けて後ろに付ける（区切りはこの文字）
+const MORE: char = '\u{1e}';
 
 fn answer(line: &str, change: Change) -> String {
     let Some(mut r) = row(line) else { return format!("{}\t読めない行", line.split('\t').next().unwrap_or("")) };
@@ -1028,11 +1076,26 @@ fn answer(line: &str, change: Change) -> String {
         }
     }
     let defs = r.defs.replace('␞', "\n");
+    let frame_of = |r: &Row| Frame { lo: [r.view[0], r.view[2], r.view[4]], size: [r.view[1] - r.view[0], r.view[3] - r.view[2], r.view[5] - r.view[4]], flat: r.flat };
+    // 名前の終わりが @寄る10 などの行: もとの範囲の図を描き、その上の点を中心に範囲を変える
+    let mut wide = None;
+    if let Some((_, view)) = r.name.rsplit_once('@').filter(|(_, v)| *v != "もと") {
+        let Ok(look) = read(r.src, &defs, &r, &names, &values) else { return format!("{}\t誤り", r.name) };
+        let frame = frame_of(&r);
+        let Some(mut m) = draw(r.src, &defs, &names, &values, &look.plot.param_vars(), &r) else { return format!("{}\t誤り\t描くとき", r.name) };
+        let p = parts(&mut m, frame);
+        let centre = views::focus(r.name, &p.lines, &p.tris, frame).map(|q| frame.world(q));
+        let Some(next) = views::change(r.view, view, centre) else { return format!("{}\t見ない\t図の上の点が無い", r.name) };
+        r.view = next;
+        if view == "寄る10" || view == "ずらす" {
+            wide = Some((p, frame));
+        }
+    }
     let look = match read(r.src, &defs, &r, &names, &values) {
         Ok(l) => l,
         Err(e) => return format!("{}\t誤り\t{}", r.name, clean(&e)),
     };
-    let frame = Frame { lo: [r.view[0], r.view[2], r.view[4]], size: [r.view[1] - r.view[0], r.view[3] - r.view[2], r.view[5] - r.view[4]], flat: r.flat };
+    let frame = frame_of(&r);
     // 式の側は、図を作る前に読む（図を作ると、定義の置き場が空になるため、式はもう組み立ててある）
     let shapes = match shape(&look.plot, frame) {
         Ok(s) if r.dims == 3 => s,
@@ -1042,26 +1105,7 @@ fn answer(line: &str, change: Change) -> String {
     let t = Instant::now();
     let Some(mut m) = draw(r.src, &defs, &names, &values, &look.plot.param_vars(), &r) else { return format!("{}\t誤り\t描くとき", r.name) };
     let ms = t.elapsed().as_millis();
-    let o = m.origin();
-    let list = |v: Vec<f32>| -> Vec<P3> {
-        v.chunks_exact(3).map(|p| if p[0].is_nan() { [f64::NAN; 3] } else { frame.unit(std::array::from_fn(|k| p[k] as f64 + o[k])) }).collect()
-    };
-    let (pos, idx) = (list(m.positions()), m.indices());
-    let count = pos.iter().filter(|p| !p[0].is_nan()).count();
-    let tris: Vec<[P3; 3]> = idx.chunks_exact(3).map(|t| [0, 1, 2].map(|k| pos[t[k] as usize])).filter(|t| t.iter().all(|p| !p[0].is_nan())).collect();
-    let mut lines = if idx.is_empty() { segments(&pos) } else { Vec::new() };
-    let extra = segments(&list(m.take_extra()));
-    let solid = segments(&list(m.take_outline()));
-    let edges = segments(&list(m.take_outline_dashed()));
-    lines.extend(&extra);
-    if r.flat {
-        lines.extend(&solid);
-    }
-    // 点の印（接する所・孤立した点）
-    let dots: Vec<[P3; 3]> = list(m.take_marks()).into_iter().chain(list(m.take_holes())).filter(|p| !p[0].is_nan()).map(|p| [p, p, p]).collect();
-    // 画面が画素ごとに描く行（メッシュの線・塗りは、画面には出ない）
-    let pixels = !m.gpu2d_glsl().is_empty();
-    let kind = clean(&m.kind());
+    let Parts { lines, tris, edges, dots, extra, count, pixels, kind } = parts(&mut m, frame);
     if let Some([x, y, z, far]) = change.near {
         let c = frame.unit([x, y, z]);
         for s in &shapes {
@@ -1096,11 +1140,41 @@ fn answer(line: &str, change: Change) -> String {
         check(&shapes, &lines, &dots, &tris, &edges, frame, [given[0], given[1]], kind.contains("曲線・点の和") || kind.contains("成り立つ文"), &mut out);
     }
     let three = |v: [usize; 3]| v.map(|x| x.to_string()).join(",");
+    let record = |name: &str, what: &str, out: Found| {
+        format!("{name}\t調べた\t{what}\t{count}\t{ms}\t{}\t{}\t{}\t{}\t{}\t{kind}", out.drawn, three(out.off), out.solutions, three(out.lost), out.worst.map_or(String::new(), |w| w.1))
+    };
+    let mut all = vec![record(r.name, &format!("{}{what}", match (r.flat, pixels) { (true, true) => "2D画素 ", (true, false) => "2D ", _ => "3D " }), out)];
+    if pixels && change.pixels > 0 && frame.flat {
+        let rim = change.pixels == 1 && pixels::broken(&m.gpu2d_glsl());
+        let mut out = Found::default();
+        match &shapes[..] {
+            [Shape::Zero(f, g)] if f.len() == 1 && f[0].axis.is_none() => pixels::check(Some(&f[0]), g, &[], frame, rim, &extra, &mut out),
+            [Shape::Region(g, strict)] => pixels::check(None, g, strict, frame, rim, &extra, &mut out),
+            _ => {}
+        }
+        if out.drawn + out.solutions > 0 {
+            all.push(record(&format!("{} #画素", r.name), &format!("画素 {what}"), out));
+        }
+    }
+    if let Some((w, wide)) = wide {
+        let faces = !tris.is_empty() && !frame.flat;
+        let mut out = Found::default();
+        // 塗りは、縁どうしを比べる（表示範囲の端の縁は除く）
+        let border = |t: &[[P3; 3]], l: &[[P3; 3]]| -> Vec<[P3; 3]> {
+            if faces {
+                return t.to_vec();
+            }
+            let on_side = |s: &[P3; 3]| (0..2).any(|k| [0.0, 1.0].iter().any(|e| s.iter().all(|p| (p[k] - e).abs() < 1e-4)));
+            views::rims(t).into_iter().filter(|s| !on_side(s)).chain(if t.is_empty() { l.to_vec() } else { Vec::new() }).collect()
+        };
+        let (old, new) = (border(&w.tris, &[&w.lines[..], &w.dots].concat()), border(&tris, &[&lines[..], &dots].concat()));
+        views::compare((&old, wide), (&new, frame), faces, if faces { FACE } else { LINE }, &mut out);
+        if out.drawn + out.solutions > 0 {
+            all.push(record(&format!("{} #広い図と", r.name), &format!("比べ {what}"), out));
+        }
+    }
     eprintln!("点検 {} ms", t.elapsed().as_millis() - ms);
-    format!(
-        "{}\t調べた\t{}{what}\t{count}\t{ms}\t{}\t{}\t{}\t{}\t{}\t{kind}",
-        r.name, match (r.flat, pixels) { (true, true) => "2D画素 ", (true, false) => "2D ", _ => "3D " }, out.drawn, three(out.off), out.solutions, three(out.lost), out.worst.map_or(String::new(), |w| w.1)
-    )
+    all.join(&MORE.to_string())
 }
 
 // ───────── 並べて流す ─────────
@@ -1141,11 +1215,11 @@ fn start(args: &[String]) -> Server {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let option = |name: &str| args.iter().position(|a| a == name).and_then(|k| args.get(k + 1)).and_then(|v| v.parse::<f64>().ok());
-    let change = Change { zoom: option("--zoom"), shift: option("--shift").unwrap_or(0.0), slide: option("--slide"), swap: args.iter().any(|a| a == "--swap"), near: args.iter().position(|a| a == "--near").map(|k| std::array::from_fn(|i| args[k + 1 + i].parse().expect("点と半径"))) };
+    let change = Change { zoom: option("--zoom"), shift: option("--shift").unwrap_or(0.0), slide: option("--slide"), swap: args.iter().any(|a| a == "--swap"), pixels: if args.iter().any(|a| a == "--pixels") { 1 } else if args.iter().any(|a| a == "--pixels-before") { 2 } else { 0 }, near: args.iter().position(|a| a == "--near").map(|k| std::array::from_fn(|i| args[k + 1 + i].parse().expect("点と半径"))) };
     // 1 行だけ: figure_check --one 行.tsv [--near x y z 半径]（その点の近くの図の部品も出す）
     if args.get(1).is_some_and(|a| a == "--one") {
         let text = std::fs::read_to_string(&args[2]).expect("行の表");
-        return text.lines().for_each(|l| println!("{}", answer(l, change)));
+        return text.lines().for_each(|l| println!("{}", answer(l, change).replace(MORE, "\n")));
     }
     if args.get(1).is_some_and(|a| a == "--serve") {
         return serve(change);
@@ -1154,7 +1228,13 @@ fn main() {
     let jobs = option("--jobs").unwrap_or(4.0) as usize;
     let secs = option("--secs").unwrap_or(20.0);
     let text = std::fs::read_to_string(table).expect("行の表");
-    let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+    // --views: 1 行を、範囲を変えた行に増やす
+    let grown: String = if args.iter().any(|a| a == "--views") {
+        text.lines().filter_map(|l| l.split_once('\t')).flat_map(|(name, rest)| views::VIEWS.map(|v| format!("{name}@{}\t{rest}\n", v.0))).collect()
+    } else {
+        text
+    };
+    let lines: Vec<&str> = grown.lines().filter(|l| !l.is_empty()).collect();
     let (next, done) = (AtomicUsize::new(0), Mutex::new(vec![String::new(); lines.len()]));
     // 途中で止めても結果が残るように、できた行から書く（全部できたら、元の順に書き直す）
     let live = Mutex::new(std::fs::File::create(out).expect("出力"));
@@ -1174,7 +1254,7 @@ fn main() {
                         let why = if e == std::sync::mpsc::RecvTimeoutError::Timeout { "時間切れ" } else { "止まった" };
                         format!("{}\t{why}", line.split('\t').next().unwrap_or(""))
                     });
-                    writeln!(live.lock().unwrap(), "{got}").expect("出力");
+                    writeln!(live.lock().unwrap(), "{}", got.replace(MORE, "\n")).expect("出力");
                     done.lock().unwrap()[k] = got;
                 }
                 drop(server.to);
@@ -1184,6 +1264,6 @@ fn main() {
     });
     let mut f = std::fs::File::create(out).expect("出力");
     for l in done.into_inner().unwrap() {
-        writeln!(f, "{l}").expect("出力");
+        writeln!(f, "{}", l.replace(MORE, "\n")).expect("出力");
     }
 }
