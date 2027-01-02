@@ -1037,6 +1037,10 @@ impl Builder {
 
     /// 変数を 1 つ置いて、中身を読む。`to` があれば、変数の代わりにその式（余りごとの 2m+1 など）を使う
     fn bind(&mut self, ex: bool, var: &str, kind: Kind, range: Option<&SetE>, to: Option<((i64, i64), &Expr)>, body: &Formula) -> R<F> {
+        // ∀・∃ の入れ子 1 段は、ここまでの関数を何段も積む（depth.rs の 1 段の 3 倍ほど）
+        if self.scope.len() > crate::depth::DEEPEST / 4 {
+            return Err(No::Big);
+        }
         let slot = self.fresh()?;
         let hidden = self.params.remove(var);
         self.scope.push((var.to_string(), slot, kind));

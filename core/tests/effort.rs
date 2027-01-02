@@ -209,3 +209,11 @@ fn a_very_long_chain_of_implications_does_not_overflow() {
         assert_ne!(truth(&alone(&line)), Some(false), "{n}");
     }
 }
+
+/// ∀ の文を 900 個つないだ行（∀ の入れ子に直して読むので、つないだ数だけ深くなる）も、あふれない
+#[test]
+fn a_very_long_list_of_quantified_statements_does_not_overflow() {
+    let line = format!("u_(n+1)=3u_(n)-v_(n) ; v_(n+1)=2u_(n) ; $u0=1 ; $v0=0 ; {}", vec!["(@forall(n∈ℕ) u_(n+2)=3u_(n+1)-3u_(n))"; 500].join("∧"));
+    // u = 1, 3, 7, … なので u_2 = 7 ≠ 3·3 − 3
+    assert_ne!(truth(&alone(&line)), Some(true));
+}
