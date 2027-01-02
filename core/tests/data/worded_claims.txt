@@ -240,7 +240,7 @@ P(A)=((1)/(2)) ; P(B)=((1)/(3)) ; P(A∩B)=0 ; @worded⟪A と B は排反だが
 @worded⟪Thereisnorationalnumber x∣x^(2)=3⟫⟪⟫L⟪␟¬( @exists(x∈ℚ) (x^(2)=3))␟¬(∃ x ∈ ℚ (x²=3))⟫
 @worded⟪Thereisnorationalnumber x∣x^(2)=9⟫⟪⟫L⟪␟¬( @exists(x∈ℚ) (x^(2)=9))␟¬(∃ x ∈ ℚ (x²=9))⟫
 @worded⟪sqrt(3) isirrationalbutalgebraic.⟫⟪⟫A⟪L⟪␟sqrt(3)∉ℚ␟√3 ∉ ℚ⟫L⟪␟sqrt(3) は代数的数␟√3 は代数的数⟫⟫
-@worded⟪sqrt(9)∉ℚ⟫⟪⟫P⟪L⟪␟sqrt(9)∉ℚ␟√9 ∉ ℚ⟫⟫
+sqrt(9)∉ℚ
 @worded⟪f(x)= abs(x) iscontinuousbutnotdifferentiableat x=0⟫⟪f(x)= abs(x)⟫A⟪L⟪␟f は x=0 で連続␟f は x=0 で連続⟫N⟪L⟪␟f は x=0 で微分可能␟f は x=0 で微分可能⟫⟫⟫
 @worded⟪f(x)=x^(2) iscontinuousbutnotdifferentiableat x=0⟫⟪f(x)=x^(2)⟫A⟪L⟪␟f は x=0 で連続␟f は x=0 で連続⟫N⟪L⟪␟f は x=0 で微分可能␟f は x=0 で微分可能⟫⟫⟫
 @worded⟪x=1 isasufficientbutnotnecessaryconditionfor x^(2)=1⟫⟪⟫A⟪L⟪x∈ℝ␟x=1⇒x^(2)=1␟x=1 ⇒ x²=1⟫N⟪L⟪x∈ℝ␟x^(2)=1⇒x=1␟x²=1 ⇒ x=1⟫⟫⟫
@@ -837,3 +837,63 @@ A=(⦃1,2⦄) ; B=(⦃3,4⦄) ; @worded⟪「 A と B は互いに素である�
 A=(⦃1,2⦄) ; B=(⦃2,3⦄) ; @worded⟪「 A と B は互いに素である」は成り立たない⟫⟪⟫N⟪L⟪␟A∩B=∅␟A∩ B= emptyset⟫⟫
 @worded⟪「直線 y=x と直線 y=x+1 は平行である」は成り立たない⟫⟪⟫N⟪L⟪␟直線 y=x と直線 y=x+1 は平行␟直線 y=x と直線 y=x+1 は平行⟫⟫
 @worded⟪「直線 y=x と直線 y=2x は平行である」は成り立たない⟫⟪⟫N⟪L⟪␟直線 y=x と直線 y=2x は平行␟直線 y=x と直線 y=2x は平行⟫⟫
+@worded⟪実数 x が x>2 を満たせば、 x^(2)>4 である⟫⟪⟫L⟪x∈ℝ␟x>2⇒x^(2)>4␟x>2 ⇒ x²>4⟫
+@worded⟪実数 x が x^(2)>4 を満たせば、 x>2 である⟫⟪⟫L⟪x∈ℝ␟x^(2)>4⇒x>2␟x²>4 ⇒ x>2⟫
+@worded⟪もし x=3 ならば、 x^(2)=9 である⟫⟪⟫L⟪x∈ℝ␟x=3⇒x^(2)=9␟x=3 ⇒ x²=9⟫
+@worded⟪もし x^(2)=9 ならば、 x=3 である⟫⟪⟫L⟪x∈ℝ␟x^(2)=9⇒x=3␟x²=9 ⇒ x=3⟫
+@worded⟪n を自然数とする。 n が 4 の倍数ならば、 mod (n,2)=0⟫⟪⟫L⟪n∈ℕ␟4∣n⇒ mod (n,2)=0␟4∣n ⇒ n は偶数⟫
+@worded⟪n を自然数とする。 mod (n,2)=0⇒n は 4 の倍数である。⟫⟪⟫L⟪n∈ℕ␟mod (n,2)=0⇒4∣n␟n は偶数 ⇒ 4∣n⟫
+@worded⟪a,b を正の実数とする。このとき、 ((a+b)/(2))>= sqrt(ab) が成り立つ。⟫⟪⟫L⟪a∈ℝ;b∈ℝ␟(a>0∧b>0)⇒((a+b)/(2))>= sqrt(ab)␟(a>0 かつ b>0) ⇒ (a+b)/2 ≧ √ab⟫
+@worded⟪a,b を正の実数とする。このとき、 ((a+b)/(2))> sqrt(ab) が成り立つ。⟫⟪⟫L⟪a∈ℝ;b∈ℝ␟(a>0∧b>0)⇒((a+b)/(2))> sqrt(ab)␟(a>0 かつ b>0) ⇒ (a+b)/2>√ab⟫
+@worded⟪実数 x について、 x^(2)=0 であることと x=0 であることは同値である⟫⟪⟫T⟪L⟪!x∈ℝ␟x^(2)=0⇔x=0␟x²=0 ⇔ x=0⟫A⟪L⟪␟@forall(x) x^(2)=0⇒x=0␟∀ x ∈ ℝ (x²=0 ⇒ x=0)⟫L⟪␟@forall(x) x=0⇒x^(2)=0␟∀ x ∈ ℝ (x=0 ⇒ x²=0)⟫⟫⟫
+@worded⟪実数 x について、 x^(2)=1 であることと x=1 であることは同値である⟫⟪⟫T⟪L⟪!x∈ℝ␟x^(2)=1⇔x=1␟x²=1 ⇔ x=1⟫A⟪L⟪␟@forall(x) x^(2)=1⇒x=1␟∀ x ∈ ℝ (x²=1 ⇒ x=1)⟫L⟪␟@forall(x) x=1⇒x^(2)=1␟∀ x ∈ ℝ (x=1 ⇒ x²=1)⟫⟫⟫
+@worded⟪x が 2 以上の実数のとき、 x^(2)>=4 である⟫⟪⟫L⟪x∈ℝ␟(x∈ℝ∧x>=2)⇒x^(2)>=4␟(x ∈ ℝ かつ x ≧ 2) ⇒ x² ≧ 4⟫
+@worded⟪x が -2 以上の実数のとき、 x^(2)>=4 である⟫⟪⟫L⟪x∈ℝ␟(x∈ℝ∧x>=-2)⇒x^(2)>=4␟(x ∈ ℝ かつ x ≧ -2) ⇒ x² ≧ 4⟫
+@worded⟪奇数と奇数の積は奇数である⟫⟪⟫L⟪␟@forall(a∈ℤ) @forall(b∈ℤ) ( mod (a,2)=1∧ mod (b,2)=1)⇒ mod (a*b,2)=1␟∀ a ∈ ℤ (∀ b ∈ ℤ ((a は奇数 かつ b は奇数) ⇒ a· b は奇数))⟫
+@worded⟪奇数と偶数の積は奇数である⟫⟪⟫L⟪␟@forall(a∈ℤ) @forall(b∈ℤ) ( mod (a,2)=1∧ mod (b,2)=0)⇒ mod (a*b,2)=1␟∀ a ∈ ℤ (∀ b ∈ ℤ ((a は奇数 かつ b は偶数) ⇒ a· b は奇数))⟫
+@worded⟪任意の奇数 n に対して、 n^(2)-1 は 8 で割り切れる⟫⟪⟫L⟪␟@forall(n∈ℤ) mod (n,2)=1⇒8∣(n^(2)-1)␟∀ n ∈ ℤ (n は奇数 ⇒ 8∣(n²-1))⟫
+@worded⟪任意の偶数 n に対して、 n^(2) は 8 で割り切れる⟫⟪⟫L⟪␟@forall(n∈ℤ) mod (n,2)=0⇒8∣n^(2)␟∀ n ∈ ℤ (n は偶数 ⇒ 8∣n²)⟫
+@worded⟪どの実数 x についても、 sin ^(2)x+ cos ^(2)x=1 が成り立つ⟫⟪⟫L⟪␟@forall(x) sin ^(2)x+ cos ^(2)x=1␟∀ x ∈ ℝ (sin ²x+cos ²x=1)⟫
+@worded⟪どの実数 x についても、 sin x+ cos x=1 が成り立つ⟫⟪⟫L⟪␟@forall(x) sin x+ cos x=1␟∀ x ∈ ℝ (sin x+cos x=1)⟫
+@worded⟪x^(2)=-1 を満たす実数は存在しない⟫⟪⟫L⟪␟¬( @exists(x) (x^(2)=-1))␟¬(∃ x ∈ ℝ (x²=-1))⟫
+@worded⟪x^(2)=2 を満たす実数は存在しない⟫⟪⟫L⟪␟¬( @exists(x) (x^(2)=2))␟¬(∃ x ∈ ℝ (x²=2))⟫
+@worded⟪x^(2)-3=0 を満たす有理数は存在しない⟫⟪⟫L⟪␟¬( @exists(x∈ℚ) (x^(2)-3=0))␟¬(∃ x ∈ ℚ (x²-3=0))⟫
+@worded⟪x^(3)=8 を満たす実数 x は 2 だけである⟫⟪⟫T⟪L⟪␟@forall(x) x^(3)=8⇔x=2␟∀ x ∈ ℝ (x³=8 ⇔ x=2)⟫A⟪L⟪␟@forall(x) x^(3)=8⇒x=2␟∀ x ∈ ℝ (x³=8 ⇒ x=2)⟫L⟪␟@forall(x) x=2⇒x^(3)=8␟∀ x ∈ ℝ (x=2 ⇒ x³=8)⟫⟫⟫
+@worded⟪x^(2)=4 を満たす実数 x は 2 だけである⟫⟪⟫T⟪L⟪␟@forall(x) x^(2)=4⇔x=2␟∀ x ∈ ℝ (x²=4 ⇔ x=2)⟫A⟪L⟪␟@forall(x) x^(2)=4⇒x=2␟∀ x ∈ ℝ (x²=4 ⇒ x=2)⟫L⟪␟@forall(x) x=2⇒x^(2)=4␟∀ x ∈ ℝ (x=2 ⇒ x²=4)⟫⟫⟫
+@worded⟪f(x)=x^(2) は x>=0 の範囲で単調に増加する⟫⟪f(x)=x^(2)⟫L⟪␟f は [0,∞) で単調増加␟f は [0,∞) で単調増加⟫
+@worded⟪f(x)=x^(2) は x<=0 の範囲で単調に増加する⟫⟪f(x)=x^(2)⟫L⟪␟f は (-∞,0] で単調増加␟f は (-∞,0] で単調増加⟫
+@worded⟪f(x)=x^(3)-3x は x=1 で極小となり、 x=-1 で極大となる⟫⟪f(x)=x^(3)-3x⟫A⟪L⟪␟f は x=1 で極小␟f は x=1 で極小⟫L⟪␟f は x=-1 で極大␟f は x=-1 で極大⟫⟫
+@worded⟪f(x)=x^(3)-3x は x=1 で極大となり、 x=-1 で極小となる⟫⟪f(x)=x^(3)-3x⟫A⟪L⟪␟f は x=1 で極大␟f は x=1 で極大⟫L⟪␟f は x=-1 で極小␟f は x=-1 で極小⟫⟫
+@worded⟪y=x^(2) は偶関数である⟫⟪f(x)=x^(2)⟫L⟪␟f は偶関数␟f は偶関数⟫
+@worded⟪y=x^(3) は偶関数である⟫⟪f(x)=x^(3)⟫L⟪␟f は偶関数␟f は偶関数⟫
+@worded⟪f(x)=x^(2)-2x は x=1 で最小値をとる⟫⟪f(x)=x^(2)-2x⟫L⟪␟f は x=1 で最小値をとる␟f は x=1 で最小値をとる⟫
+@worded⟪f(x)=x^(2)-2x は x=0 で最小値をとる⟫⟪f(x)=x^(2)-2x⟫L⟪␟f は x=0 で最小値をとる␟f は x=0 で最小値をとる⟫
+@worded⟪f(x)=((1)/(x^(2)+1)) は最大値 1 をもつ⟫⟪f(x)=((1)/(x^(2)+1))⟫L⟪␟f の最大値は 1␟f の最大値は 1⟫
+@worded⟪f(x)=((1)/(x^(2)+1)) は最大値 2 をもつ⟫⟪f(x)=((1)/(x^(2)+1))⟫L⟪␟f の最大値は 2␟f の最大値は 2⟫
+@worded⟪自然数 a,b が a∣b∧b∣a を満たすならば、 a=b である⟫⟪⟫L⟪a∈ℕ;b∈ℕ␟(a∣b∧b∣a)⇒a=b␟(a∣b かつ b∣a) ⇒ a=b⟫
+@worded⟪整数 a,b が a∣b∧b∣a を満たすならば、 a=b である⟫⟪⟫L⟪a∈ℤ;b∈ℤ␟(a∣b∧b∣a)⇒a=b␟(a∣b かつ b∣a) ⇒ a=b⟫
+@worded⟪3 個の整数 1,2,3 はすべて正である⟫⟪⟫A⟪L⟪␟1>0␟1>0⟫L⟪␟2>0␟2>0⟫L⟪␟3>0␟3>0⟫⟫
+@worded⟪2,3,5,7 はすべて素数である⟫⟪⟫A⟪L⟪␟isprime (2)=1␟2 は素数⟫L⟪␟isprime (3)=1␟3 は素数⟫L⟪␟isprime (5)=1␟5 は素数⟫L⟪␟isprime (7)=1␟7 は素数⟫⟫
+@worded⟪2,3,5,9 はすべて素数である⟫⟪⟫A⟪L⟪␟isprime (2)=1␟2 は素数⟫L⟪␟isprime (3)=1␟3 は素数⟫L⟪␟isprime (5)=1␟5 は素数⟫L⟪␟isprime (9)=1␟9 は素数⟫⟫
+@worded⟪sqrt(2), sqrt(3), pi はいずれも無理数である⟫⟪⟫A⟪L⟪␟sqrt(2)∉ℚ␟√2 ∉ ℚ⟫L⟪␟sqrt(3)∉ℚ␟√3 ∉ ℚ⟫L⟪␟pi ∉ℚ␟π ∉ ℚ⟫⟫
+@worded⟪sqrt(2), sqrt(4), pi はいずれも無理数である⟫⟪⟫A⟪L⟪␟sqrt(2)∉ℚ␟√2 ∉ ℚ⟫L⟪␟sqrt(4)∉ℚ␟√4 ∉ ℚ⟫L⟪␟pi ∉ℚ␟π ∉ ℚ⟫⟫
+@worded⟪4,9,16 はどれも素数でない⟫⟪⟫A⟪L⟪␟isprime (4)=0␟4 は素数でない⟫L⟪␟isprime (9)=0␟9 は素数でない⟫L⟪␟isprime (16)=0␟16 は素数でない⟫⟫
+@worded⟪4,9,13 はどれも素数でない⟫⟪⟫A⟪L⟪␟isprime (4)=0␟4 は素数でない⟫L⟪␟isprime (9)=0␟9 は素数でない⟫L⟪␟isprime (13)=0␟13 は素数でない⟫⟫
+2つの数 6 と 35 の最大公約数は 1 である
+@worded⟪6 と 8 の最小公倍数は 48 である⟫⟪⟫L⟪␟lcm (6,8)=48␟lcm(6,8)=48⟫
+@worded⟪36 の正の約数の個数は 9 である⟫⟪⟫L⟪␟{sigma}_0(36)=9␟sigma _0(36)=9⟫
+@worded⟪36 の正の約数の個数は 8 である⟫⟪⟫L⟪␟{sigma}_0(36)=8␟sigma _0(36)=8⟫
+A= ⟦1,2;3,4⟧ ; @worded⟪A の行列式は -2 であり、 A は正則である⟫⟪⟫A⟪L⟪␟@det (A)=-2␟det (A)=-2⟫L⟪A∈M_(n)(ℝ)␟@det A≠0␟det A ≠ 0⟫⟫
+A= ⟦1,2;3,4⟧ ; @worded⟪A の行列式は 2 であり、 A は正則である⟫⟪⟫A⟪L⟪␟@det (A)=2␟det (A)=2⟫L⟪A∈M_(n)(ℝ)␟@det A≠0␟det A ≠ 0⟫⟫
+A= ⟦1,2;3,4⟧ ; B= ⟦1,0;0,1⟧ ; @worded⟪A と B は可換である⟫⟪⟫P⟪L⟪␟A,B は可換␟A,B は可換⟫⟫
+@worded⟪Let a,b bepositiveintegers.If a divides b, then a<=b⟫⟪⟫L⟪a∈ℕ;b∈ℕ␟a∣b⇒a<=b␟a∣b ⇒ a ≦ b⟫
+@worded⟪Let a,b beintegers.If a divides b, then a<=b⟫⟪⟫L⟪a∈ℤ;b∈ℤ␟a∣b⇒a<=b␟a∣b ⇒ a ≦ b⟫
+@worded⟪n isamultipleof 9⇒n isamultipleof 3⟫⟪⟫L⟪n∈ℤ␟9∣n⇒3∣n␟9∣n ⇒ 3∣n⟫
+@worded⟪n isamultipleof 3⇒n isamultipleof 9⟫⟪⟫L⟪n∈ℤ␟3∣n⇒9∣n␟3∣n ⇒ 9∣n⟫
+@worded⟪x^(2)=x⇔x=0∨x=1⟫⟪⟫T⟪L⟪x∈ℝ␟x^(2)=x⇔(x=0∨x=1)␟x²=x ⇔ (x=0 または x=1)⟫A⟪L⟪␟@forall(x) x^(2)=x⇒(x=0∨x=1)␟∀ x ∈ ℝ (x²=x ⇒ (x=0 または x=1))⟫L⟪␟@forall(x) (x=0∨x=1)⇒x^(2)=x␟∀ x ∈ ℝ ((x=0 または x=1) ⇒ x²=x)⟫⟫⟫
+x^(2)=x⇔x=0
+@worded⟪Thereisauniquerealnumber x∣x^(3)=2⟫⟪⟫L⟪␟@unique(x) x^(3)=2␟∃! x ∈ ℝ (x³=2)⟫
+@worded⟪Thereisauniquerealnumber x∣x^(2)=2⟫⟪⟫L⟪␟@unique(x) x^(2)=2␟∃! x ∈ ℝ (x²=2)⟫
+@worded⟪mod(( Everyeveninteger n satisfies n^(2))-(0),4)=0⟫⟪⟫L⟪␟@forall(n∈ℤ) ( mod (n,2)=0⇒mod((n^(2))-(0),4)=0)␟∀ n ∈ ℤ (n は偶数 ⇒ n² ≡ 0 mod 4)⟫
+@worded⟪mod(( Everyinteger n satisfies n^(2))-(0),4)=0⟫⟪⟫L⟪␟@forall(n∈ℤ) (mod((n^(2))-(0),4)=0)␟∀ n ∈ ℤ (n² ≡ 0 mod 4)⟫
+@worded⟪@forall(x) Itisnottruethat x^(2)>x⟫⟪⟫N⟪L⟪␟@forall(x) x^(2)>x␟∀ x ∈ ℝ (x²>x)⟫⟫

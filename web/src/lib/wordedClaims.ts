@@ -409,7 +409,15 @@ function denied(t: string): string | null {
 }
 
 /** 「は区間 [0,1] で」の種類の言葉 */
-const unlabelled = (s: string): string => s.replace(new RegExp(`(?<=[はが、])(?:開|閉|半開)?区間(?=${X}(?:で|に|の範囲|において))`, 'g'), '')
+const unlabelled = (s: string): string =>
+  s
+    // 意味の同じ言い方をそろえる
+    .replace(/を(?:満たせ|みたせ)ば/g, 'を満たすならば')
+    .replace(/(^|[、。「])もし(?:も)?、?/g, '$1')
+    .replace(/。(?:このとき|すると|ここで)、?/g, '。')
+    .replace(/となり、/g, 'であり、')
+    .replace(/単調に(増加|減少)(?:する|している)?/g, '単調$1')
+    .replace(new RegExp(`(?<=[はが、])(?:開|閉|半開)?区間(?=${X}(?:で|に|の範囲|において))`, 'g'), '')
 
 /** つなぎの中の否定「〜でなく、」「〜せず、」「〜もたず、」を、「〜でないが、」の形に */
 const denials = (s: string): string => s.replace(/(で(?:は|も)?)なく(?:て)?、?/g, '$1ないが、').replace(/(もた|とら|交わら|割り切れ|存在せ|せ)ず(?:に)?、?/g, (_, w: string) => `${w === 'せ' ? 'し' : w === '存在せ' ? '存在し' : w}ないが、`)
@@ -852,7 +860,7 @@ const RULES: Rule[] = [
   },
   // すべての・任意の
   (q, s) => {
-    const r = re(`(.*?)(?:すべての|全ての|任意の|どんな|あらゆる|いかなる|各)(.*?)(${X})(?:について|に対して|に対し|において|で|をとっても)(?:は|も|常に|つねに)?、?(.+)`).exec(s)
+    const r = re(`(.*?)(?:すべての|全ての|任意の|どんな|どの|あらゆる|いかなる|各)(.*?)(${X})(?:について|に対して|に対し|において|で|をとっても)(?:は|も|常に|つねに)?、?(.+)`).exec(s)
     if (!r) return null
     let cond: F | null = null
     let noun = r[2]
@@ -920,6 +928,23 @@ const RULES: Rule[] = [
     if (!of || free(of).some((x) => x !== v[0])) return null
     q.env.made = true
     return { k: 'all', vars: v, dom: q.env.types.get(v[0]) ?? '\\mathbb R', cond: null, of: iff(m(q.at(r[1])), of) }
+  },
+  // 「x^2=2 を満たす実数は存在しない」「x^3=8 を満たす実数 x は 2 だけである」
+  (q, s) => {
+    const r = re(`(${X})(?:を満たす|をみたす|となる)([^${X.slice(1, -1)}]+?)は(存在する|存在しない)`).exec(s)
+    const n = r && relation(q.at(r[1])) ? q.noun(r[2]) : null
+    const v = n ? letters(q.at(r![1])) : []
+    if (!r || !n || v.length !== 1) return null
+    const f = q.quantified('ex', { vars: v, dom: n.dom, conds: [n.cond(v[0])].filter((c) => c !== null) }, null, m(q.at(r[1])))
+    q.env.made = true
+    return r[3] === '存在しない' ? not(f) : f
+  },
+  (q, s) => {
+    const r = re(`(${X})(?:を満たす|をみたす|となる)([^${X.slice(1, -1)}]+?)(${X})は(${X}(?:と${X})*)(?:だけ|のみ)(?:である|です)?`).exec(s)
+    const b = r && relation(q.at(r[1])) ? q.bind(r[2], r[3]) : null
+    const values = r ? [...r[4]].filter((c) => c !== 'と').flatMap((c) => items(q.at(c))) : []
+    if (!r || !b || b.vars.length !== 1 || values.some(relation)) return null
+    return q.quantified('all', b, null, iff(m(q.at(r[1])), or(...values.map((x) => m(`${b.vars[0]}=${x}`)))))
   },
   // 方程式の解
   (q, s) => {
@@ -1153,6 +1178,16 @@ function circle(t: string): { x: string; y: string; r: string } | null {
 
 /** 決まった言い回しの文を、定義の式に */
 const SPECIAL: Rule[] = [
+  (q, s) => {
+    const r = re(`関数(${X})((?:は|が|の).+)`).exec(s)
+    const y = r && /^\s*y\s*=\s*([^=]+)$/.exec(q.at(r[1]))
+    return y && !relation(y[1]) && letters(y[1]).join() === 'x' ? atom(q, `${q.put(`f(x)=${y[1]}`)}${r![2]}`) : null
+  },
+  (q, s) => {
+    const r = re(`(${X})(?:は|が)(最大値|最小値)(${X})を(?:もつ|とる)`).exec(s)
+    const f = r && functionOf(q, q.at(r[1]))
+    return f && say(`${f.name}\\text{ の${r![2]}は }${q.at(r![3])}`)
+  },
   // ほかの文とつないだ文の中でも、計算エンジンがそのまま読む言い方（1 つだけの行は、今までどおり）
   (q, s) => {
     if (!q.inner) return null
@@ -1432,7 +1467,7 @@ function joined(q: Reader, s: string, by: RegExp, join: (...f: F[]) => F): F | n
 }
 
 /** 主語の前の種類の言葉 */
-const LABEL = new RegExp(`^(?:連続する${X}つの(?:整数|自然数)の(?:積|和)|(?:実|複素|有理)?関数|写像|(?:${X}次)?(?:の)?(?:実)?(?:正方)?行列|集合|(?:実|等比|等差)?数列|(?:無限)?級数|広義積分|定積分|積分|(?:開|閉|半開)?区間|(?:列)?ベクトル|群|環|整数環|剰余環|(?:整数係数)?多項式|(?:${X}次)?対称群|極限値?|値|数|事象)(?=${X})`)
+const LABEL = new RegExp(`^(?:${X}(?:つ|個)の(?:整数|自然数|実数|有理数|数)|連続する${X}つの(?:整数|自然数)の(?:積|和)|(?:実|複素|有理)?関数|写像|(?:${X}次)?(?:の)?(?:実)?(?:正方)?行列|集合|(?:実|等比|等差)?数列|(?:無限)?級数|広義積分|定積分|積分|(?:開|閉|半開)?区間|(?:列)?ベクトル|群|環|整数環|剰余環|(?:整数係数)?多項式|(?:${X}次)?対称群|極限値?|値|数|事象)(?=${X})`)
 
 /** 「主語は述語」1 つ */
 function atom(q: Reader, s: string): F | null {
@@ -1582,6 +1617,16 @@ function written(q: Reader, t: string): string {
   return t.replace(new RegExp(`(${X})|([^${X.slice(1, -1)}]+)`, 'g'), (_, x: string | undefined, w: string) => (x ? q.at(x) : `\\text{ ${w} }`))
 }
 
+/** `x\\ge0`・`0<x<1` の、区間の書き方 */
+function interval(t: string): string | null {
+  const le = String.raw`(<|\\leq?(?![A-Za-z])|\\leqq(?![A-Za-z]))`
+  const both = new RegExp(String.raw`^\s*([^<>\\]+?)\s*${le}\s*[a-z]\s*${le}\s*([^<>\\]+?)\s*$`).exec(t)
+  if (both) return `${both[2] === '<' ? '(' : '['}${both[1]},${both[4]}${both[3] === '<' ? ')' : ']'}`
+  const one = /^\s*[a-z]\s*(<|>|\\leq?q?(?![A-Za-z])|\\geq?q?(?![A-Za-z]))\s*([^<>\\]+?)\s*$/.exec(t)
+  if (!one) return null
+  return /^(?:>|\\g)/.test(one[1]) ? `${one[1] === '>' ? '(' : '['}${one[2]},\\infty)` : `(-\\infty,${one[2]}${one[1] === '<' ? ')' : ']'}`
+}
+
 /** 値を決めていない関数 f・g・g∘f・fg の性質の、定義の式（「ならば」でつないだ文の中で使う） */
 function definition(who: string, word: string): string | undefined {
   const name = who.replace(/\s+/g, '')
@@ -1608,6 +1653,9 @@ function spoken(q: Reader, subject: string, pred: string): F | null {
     no = true
     break
   }
+  const ranged = re(`(${X})の範囲(?:で|において)(.+)`).exec(word)
+  const span = ranged && interval(q.at(ranged[1]))
+  if (span) word = `${q.put(span)}で${ranged[2]}`
   if (!SAID.test(word) || re(`${X}+`).test(word)) return null
   let who = subject
   const head = /^\s*([A-Za-z]|\\[a-z]+)\s*(?:\\left)?\(\s*([a-z](?:\s*,\s*[a-z])*)\s*(?:\\right)?\)\s*=(?!=)([\s\S]+)$/.exec(subject)
@@ -1900,8 +1948,11 @@ export function wordedText(latex: string, convert: (latex: string) => string): s
   // 「\\text{…}」で書いた「A は対称行列」は、計算エンジンがそのまま読む。種類の言葉の付いた文・「である」で終わる文・群や体の否定・言葉をそのまま打った行だけを直す
   inside = true
   const old = before(latex, convert)
+  // 英語の 1 文は、今までの変換に英語が残ったときだけ
+  const own = alone && !got.ja ? tex(f) : null
+  const left = own !== null && !JA.test(old) && before(own, convert).replace(/\s/g, '') !== old.replace(/\s/g, '')
   inside = false
-  if (alone && (free(f).length || !(q.labelled || !got.ja || (f.k === 'm' && JA.test(old)) || (f.k === 'not' && /[群体環域]/.test(latex)) || (f.k === 'say' && /(?:である|です)\s*\}?[\s.。]*$/.test(latex)) || !/\\(?:text|textrm|textnormal|mbox|mathrm)(?![A-Za-z])/.test(latex)))) return null
+  if (alone && (free(f).length || !(q.labelled || left || (f.k === 'm' && JA.test(old)) || (f.k === 'not' && /[群体環域]/.test(latex)) || (f.k === 'say' && /(?:である|です)\s*\}?[\s.。]*$/.test(latex)) || !/\\(?:text|textrm|textnormal|mbox|mathrm)(?![A-Za-z])/.test(latex)))) return null
   inside = true
   try {
     const t = tree(q, f, convert)
@@ -1977,6 +2028,11 @@ function said_in_english(q: Reader, text: string): F | null {
   const s = text.trim().replace(/^,\s*|\s*,$/g, '').replace(/^the (?:number|function|set|matrix|group|ring|integer) /, '').replace(/^(?:we have|it holds that|then) /, '')
   if (s === '' || ++q.steps > 4000) return null
   const go = (t: string) => said_in_english(q, t)
+  const denial = /^it is (?:not (?:true|the case)|false) that (.+)$/.exec(s)
+  if (denial) {
+    const f = go(denial[1])
+    return f && not(q.shut(f))
+  }
   const type = (w: string) => ENGLISH_TYPES.find(([r]) => r.test(w.trim()))?.[1]
   const open = (f: F | null): F | null => (f && !hasClosed(f) ? f : null)
   let r: RegExpExecArray | null

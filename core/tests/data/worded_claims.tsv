@@ -839,3 +839,63 @@
 837	包んだ否定	A=\{1,2\};;B=\{2,3\};;\text{「}A\text{ と }B\text{ は互いに素である」は成り立たない}	真	2
 838	包んだ否定	\text{「直線 }y=x\text{ と直線 }y=x+1\text{ は平行である」は成り立たない}	偽	傾き 1
 839	包んだ否定	\text{「直線 }y=x\text{ と直線 }y=2x\text{ は平行である」は成り立たない}	真	傾きが違う
+840	2周目	\text{実数 }x\text{ が }x>2\text{ を満たせば、}x^2>4\text{ である}	真	単調
+841	2周目	\text{実数 }x\text{ が }x^2>4\text{ を満たせば、}x>2\text{ である}	偽	-3
+842	2周目	\text{もし }x=3\text{ ならば、}x^2=9\text{ である}	真	代入
+843	2周目	\text{もし }x^2=9\text{ ならば、}x=3\text{ である}	偽	-3
+844	2周目	n\text{ を自然数とする。}n\text{ が }4\text{ の倍数ならば、}n\text{ は偶数である。}	真	4k
+845	2周目	n\text{ を自然数とする。}n\text{ が偶数ならば、}n\text{ は }4\text{ の倍数である。}	偽	2
+846	2周目	a,b\text{ を正の実数とする。このとき、}\frac{a+b}2\ge\sqrt{ab}\text{ が成り立つ。}	真	相加相乗
+847	2周目	a,b\text{ を正の実数とする。このとき、}\frac{a+b}2>\sqrt{ab}\text{ が成り立つ。}	偽	a=b
+848	2周目	\text{実数 }x\text{ について、}x^2=0\text{ であることと }x=0\text{ であることは同値である}	真	平方
+849	2周目	\text{実数 }x\text{ について、}x^2=1\text{ であることと }x=1\text{ であることは同値である}	偽	-1
+850	2周目	x\text{ が }2\text{ 以上の実数のとき、}x^2\ge4\text{ である}	真	単調
+851	2周目	x\text{ が }-2\text{ 以上の実数のとき、}x^2\ge4\text{ である}	偽	0
+852	2周目	\text{奇数と奇数の積は奇数である}	真	(2a+1)(2b+1)
+853	2周目	\text{奇数と偶数の積は奇数である}	偽	2
+854	2周目	\text{任意の奇数 }n\text{ に対して、}n^2-1\text{ は }8\text{ で割り切れる}	真	4k(k+1)
+855	2周目	\text{任意の偶数 }n\text{ に対して、}n^2\text{ は }8\text{ で割り切れる}	偽	2
+856	2周目	\text{どの実数 }x\text{ についても、}\sin^2x+\cos^2x=1\text{ が成り立つ}	真	恒等式
+857	2周目	\text{どの実数 }x\text{ についても、}\sin x+\cos x=1\text{ が成り立つ}	偽	π
+858	2周目	x^2=-1\text{ を満たす実数は存在しない}	真	平方
+859	2周目	x^2=2\text{ を満たす実数は存在しない}	偽	√2
+860	2周目	x^2-3=0\text{ を満たす有理数は存在しない}	真	√3
+861	2周目	x^3=8\text{ を満たす実数 }x\text{ は }2\text{ だけである}	真	単調
+862	2周目	x^2=4\text{ を満たす実数 }x\text{ は }2\text{ だけである}	偽	-2
+863	2周目	f(x)=x^2\text{ は }x\ge0\text{ の範囲で単調に増加する}	真	2x
+864	2周目	f(x)=x^2\text{ は }x\le0\text{ の範囲で単調に増加する}	偽	減少
+865	2周目	f(x)=x^3-3x\text{ は }x=1\text{ で極小となり、}x=-1\text{ で極大となる}	真	3x²-3
+866	2周目	f(x)=x^3-3x\text{ は }x=1\text{ で極大となり、}x=-1\text{ で極小となる}	偽	逆
+867	2周目	\text{関数 }y=x^2\text{ は偶関数である}	真	対称
+868	2周目	\text{関数 }y=x^3\text{ は偶関数である}	偽	奇関数
+869	2周目	\text{関数 }f(x)=x^2-2x\text{ は }x=1\text{ で最小値をとる}	真	(x-1)²-1
+870	2周目	\text{関数 }f(x)=x^2-2x\text{ は }x=0\text{ で最小値をとる}	偽	1
+871	2周目	\text{関数 }f(x)=\frac1{x^2+1}\text{ は最大値 }1\text{ をもつ}	真	x=0
+872	2周目	\text{関数 }f(x)=\frac1{x^2+1}\text{ は最大値 }2\text{ をもつ}	偽	1
+873	2周目	\text{自然数 }a,b\text{ が }a\mid b\text{ かつ }b\mid a\text{ を満たすならば、}a=b\text{ である}	真	反対称
+874	2周目	\text{整数 }a,b\text{ が }a\mid b\text{ かつ }b\mid a\text{ を満たすならば、}a=b\text{ である}	偽	1,-1
+875	2周目	3\text{ 個の整数 }1,2,3\text{ はすべて正である}	真	正
+876	2周目	2,3,5,7\text{ はすべて素数である}	真	素数
+877	2周目	2,3,5,9\text{ はすべて素数である}	偽	9
+878	2周目	\sqrt2,\sqrt3,\pi\text{ はいずれも無理数である}	真	無理数
+879	2周目	\sqrt2,\sqrt4,\pi\text{ はいずれも無理数である}	偽	2
+880	2周目	4,9,16\text{ はどれも素数でない}	真	平方数
+881	2周目	4,9,13\text{ はどれも素数でない}	偽	13
+882	2周目	\text{2 つの数 }6\text{ と }35\text{ の最大公約数は }1\text{ である}	真	互いに素
+883	2周目	6\text{ と }8\text{ の最小公倍数は }48\text{ である}	偽	24
+884	2周目	36\text{ の正の約数の個数は }9\text{ である}	真	3·3
+885	2周目	36\text{ の正の約数の個数は }8\text{ である}	偽	9
+886	2周目	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\text{ の行列式は }-2\text{ であり、}A\text{ は正則である}	真	4-6
+887	2周目	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;A\text{ の行列式は }2\text{ であり、}A\text{ は正則である}	偽	-2
+888	2周目	A=\begin{pmatrix}1&2\\3&4\end{pmatrix};;B=\begin{pmatrix}1&0\\0&1\end{pmatrix};;A\text{ と }B\text{ は可換である}	真	単位行列
+889	2周目	\text{Let }a,b\text{ be positive integers. If }a\text{ divides }b,\text{ then }a\le b.	真	約数
+890	2周目	\text{Let }a,b\text{ be integers. If }a\text{ divides }b,\text{ then }a\le b.	偽	1 | -1
+891	2周目	\text{If }n\text{ is a multiple of }9,\text{ then }n\text{ is a multiple of }3.	真	9=3·3
+892	2周目	\text{If }n\text{ is a multiple of }3,\text{ then }n\text{ is a multiple of }9.	偽	3
+893	2周目	x^2=x\text{ if and only if }x=0\text{ or }x=1.	真	因数分解
+894	2周目	x^2=x\text{ if and only if }x=0.	偽	1
+895	2周目	\text{There is a unique real number }x\text{ such that }x^3=2.	真	単調
+896	2周目	\text{There is a unique real number }x\text{ such that }x^2=2.	偽	±
+897	2周目	\text{Every even integer }n\text{ satisfies }n^2\equiv0\pmod4.	真	4k²
+898	2周目	\text{Every integer }n\text{ satisfies }n^2\equiv0\pmod4.	偽	1
+899	2周目	\text{It is not true that }x^2>x\text{ for all real numbers }x.	真	1/2
