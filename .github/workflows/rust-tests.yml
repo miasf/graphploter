@@ -1,0 +1,87 @@
+name: Rust の全テスト
+on: workflow_call
+
+permissions:
+  contents: read
+
+# 公開版には適用しない。依存ライブラリも含め、全ジョブで同じプロファイルを使う。
+env:
+  CARGO_PROFILE_FASTTEST_LTO: "off"
+  CARGO_PROFILE_FASTTEST_OPT_LEVEL: "1"
+  CARGO_PROFILE_FASTTEST_CODEGEN_UNITS: "64"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          shared-key: rust-test
+      - run: bash .github/test-memory.sh
+      - name: 全分割で使うライブラリを一度だけ作る
+        working-directory: core
+        run: |
+          cargo build --locked --profile fasttest --lib --jobs 2
+          # 実行権限、隠しファイル、Cargo が参照する更新日時を保つ。
+          tar -cf - target/fasttest | zstd -T2 -1 -o "$RUNNER_TEMP/engine.tar.zst"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ github.sha }}
+          path: ${{ runner.temp }}/engine.tar.zst
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+
+  # --lib は cfg(test) 付きで別途コンパイルするため、通常の本体を待つ必要がない。
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: bash .github/test-memory.sh
+      - working-directory: core
+        run: cargo nextest run --cargo-profile fasttest --no-fail-fast --lib --build-jobs 2
+      - working-directory: core/fieldnum
+        run: CARGO_PROFILE_DEV_DEBUG=0 cargo test --locked
+
+  integration:
+    needs: engine
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, examples]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        if: matrix.part != 'examples'
+        with:
+          tool: nextest
+      - run: bash .github/test-memory.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: 同じコミットのビルドを復元
+        working-directory: core
+        run: |
+          # 別の実行機で checkout した時刻だけが新しいと Cargo が再コンパイルする。
+          # 復元元はこの実行・この SHA に限定。生成ファイルや依存物には触れない。
+          git ls-files -z | xargs -0 touch -c -d "@$(git log -1 --format=%ct)"
+          tar --zstd -xf "$RUNNER_TEMP/engine.tar.zst"
+      - name: 例をすべて組み立てる
+        if: matrix.part == 'examples'
+        working-directory: core
+        run: cargo build --locked --profile fasttest --examples --jobs 3
+      - name: 結合テスト
+        if: matrix.part != 'examples'
+        working-directory: core
+        run: bash ../.github/test-part.sh ${{ matrix.part }} 6

@@ -21,65 +21,12 @@ concurrency:
 
 jobs:
   rust-test:
-    runs-on: ubuntu-latest
-    # テストの実行ファイルが 611 個になり、1 台ではディスクが足りない（2027-01-01）。5 台に分ける（.github/test-part.sh）
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5]
-    env:
-      # 本体の組み立ての途中で、実行機が通信切れになった（2027-01-01）。メモリの使いすぎと見て、並べた最適化（ThinLTO）を切る。
-      # 切ると、テストを流す時間は 1 割ほど延びる（2026-12-16 に測った）
-      CARGO_PROFILE_FASTTEST_LTO: "off"
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Rust を用意
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: nextest を用意
-        uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
-
-      - name: Rust の組み立て結果を使い回す
-        # 本線の deploy.yml の rust-test と同じ置き場を読む（ブランチは既定のブランチの置き場を読める）
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core
-          shared-key: rust-test
-
-      - name: 予備のメモリ（スワップ）を足す
-        # 計算エンジンの組み立ては 1 つで 10 GB 近く使う（2026-12-25 に測った）。実行機は 16 GB
-        # 2027-01-02 に 12 GB の予備で 1 台が組み立て中に通信切れ（本体が 7 万行増えた）。24 GB にした
-        # テストの実行ファイルが 600 個を超え、ディスクも足りなくなる（2026-12-30、最後の段で「No space left on device」）。使わない道具を消して空ける
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
-          sudo fallocate -l 24G /swap-build || sudo dd if=/dev/zero of=/swap-build bs=1M count=24576
-          sudo chmod 600 /swap-build
-          sudo mkswap /swap-build
-          sudo swapon /swap-build
-          free -h; df -h /
-
-      - name: 計算エンジンの本体を先に組み立てる
-        # 本体（10 GB）と本体のテスト版（9 GB）を同時に組み立てると 16 GB を超え、
-        # 実行機が途中で止まる（終了コード 143・通信切れ。2026-12-25）。先に本体だけを作る
-        run: cargo build --profile fasttest --lib --jobs 3
-        working-directory: core
-
-      - name: Rust のテスト（受け持ちの分）
-        # 手元と同じ fasttest（release と同じ最適化の強さで LTO を切った版。core/Cargo.toml）・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
-        run: bash ../.github/test-part.sh ${{ matrix.part }} 5
-        working-directory: core
-
-      - name: 計算の芯（core/fieldnum）のテスト
-        # 分野ごとの見方の純粋な関数（docs/plan-field-features.md の D11）。core のテストには入らない
-        # デバッグ情報は使わない（ディスクを食う）
-        if: matrix.part == 1
-        run: CARGO_PROFILE_DEV_DEBUG=0 cargo test
-        working-directory: core/fieldnum
+    uses: ./.github/workflows/rust-tests.yml
 
   web:
+    env:
+      CARGO_PROFILE_WASM_FAST_OPT_LEVEL: '1'
+      CARGO_PROFILE_WASM_FAST_LTO: 'off'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

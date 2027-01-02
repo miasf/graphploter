@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 # core のテストを N 台に分けて流す。使い方（core/ で）: bash ../.github/test-part.sh 何台目 台数
-# テストの実行ファイルが 611 個になり、1 台では組み立ての途中でディスクが足りなくなった（2027-01-01、「No space left on device」）。
-# 1 台目は、本体の中のテストと例（examples）の組み立てだけを受け持つ。
-# ほかのテストと重ねると 1 台目だけ 65 分を超えた（2027-01-01）。残りの台で core/tests を分ける
 set -euo pipefail
 part=$1; parts=$2
 # 使いすぎたときに止まるのがテストだけで、実行機は止まらないように、メモリに上限のある入れ物の中で流し直す。
@@ -26,14 +23,7 @@ fi
 watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true' EXIT
 all=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "graph-core") | .targets[] | select(.kind[0] == "test") | .name' | sort)
-if [ "$part" = 1 ]; then
-  # 本体のテスト版（9 GB）は、ほかの組み立てと重ねない（重なると実行機が通信切れになる。2026-12-29）
-  cargo nextest run --cargo-profile fasttest --no-fail-fast --lib
-  cargo build --profile fasttest --examples
-  df -h /
-  exit
-fi
-mine=$(awk -v p="$((part - 1))" -v n="$((parts - 1))" 'NR % n == p % n' <<< "$all")
+mine=$(awk -v p="$part" -v n="$parts" 'NR % n == p % n' <<< "$all")
 echo "テスト $(wc -l <<< "$all") 個のうち $(wc -l <<< "$mine") 個（$part/$parts 台目）"
 [ -n "$mine" ]
 # 1 ファイル 1 実行ファイルのままだと、組み立て（ほとんどがリンク）に 1 台 17〜20 分かかる。テストを流すのは 2〜10 分（2027-01-01 に測った）。
