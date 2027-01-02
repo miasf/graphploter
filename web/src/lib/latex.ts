@@ -3548,8 +3548,8 @@ class Converter {
     }
     // アクセントを付けた 1 文字 \hat{x}（元の文字とは別の名前）
     if (isAccentCommand(name)) {
-      // 太字・矢印のベクトルに付けた \hat{\mathbf x} は \hat x と同じ名前
-      const inner = this.rawGroup().trim().replace(/^\\(?:mathbf|boldsymbol|bm|vec)(?:\{([A-Za-z])\}|([A-Za-z]))$/, '$1$2')
+      // 太字・矢印のベクトルに付けた \hat{\mathbf x} は \hat x と同じ名前。点の無い \hat\imath は \hat i
+      const inner = this.rawGroup().trim().replace(/^\\(?:mathbf|boldsymbol|bm|vec)(?:\{([A-Za-z])\}|([A-Za-z]))$/, '$1$2').replace(/^\\([ij])math$/, '$1')
       // 除く行・列の番号 A_{\hat1\hat j}（文書 35 の DT1）
       if (name === 'hat' && /^\d$/.test(inner)) {
         this.out += ` {hat_${inner}} `
@@ -5522,11 +5522,13 @@ class Converter {
   /**
    * 小数部分 \{x\}（D6。this.i は開き括弧の次）: 中身が 1 つの項（括弧の外に + − ± カンマ 縦棒 ; : が無い）なら @fracpart(x) を出して true。
    * 中身が括弧で始まるもの（\{(x+1)(x+2)\}^2 のような、括弧の重ねの外側）と、1 文字の大文字の名前の定義 A = \{5\} は、今までどおり括弧・集合。
+   * 中に + − のある \{x+1\}=\{x\}・\{-1.2\}=0.8 は、波括弧が 1 つの項の全体で、式の括弧としては意味の無いときだけ（[wholeTerm]）。
    * `end` が '\right' なら \right\} まで、'\}' なら \} まで
    */
   private fractionalPart(end: '\\right' | '\\}'): boolean {
     let depth = 0
     let close = -1
+    let signed = false
     for (let k = this.i; k < this.toks.length; k++) {
       const t = this.toks[k]
       if (t === '{' || t === '\\{' || t === '(' || t === '[' || t === '\\lbrack') depth++
@@ -5540,7 +5542,8 @@ class Converter {
         }
         depth--
         if (t === '\\right') k++
-      } else if (depth === 0 && ['+', '-', '−', '\\pm', '\\mp', ',', '|', '\\vert', '\\mid', ';', ':', '\\colon', '\\in', '=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq'].includes(t)) return false
+      } else if (depth === 0 && (t === '+' || t === '-' || t === '−')) signed = true
+      else if (depth === 0 && ['\\pm', '\\mp', ',', '|', '\\vert', '\\mid', ';', ':', '\\colon', '\\in', '=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq'].includes(t)) return false
     }
     const inner = this.toks.slice(this.i, close).filter((t) => !isSpaceTok(t))
     // 新しい行の \{(0,0,0)\} は、点 1 つの集合（点の小数部分は無い）。関数のすぐ後は引数の括弧
@@ -5552,6 +5555,7 @@ class Converter {
       this.out = `${saved}⦃${this.out.trim()}⦄`
       return true
     }
+    if (signed && !this.wholeTerm(close + (end === '\\right' ? 2 : 1), inner)) return false
     if (close < 0 || inner.length === 0 || ['(', '\\left', '[', '\\lbrack', '\\{'].includes(inner[0])) return false
     // 中に丸括弧のある波括弧の累乗・微分 \left\{\frac12n(n+1)\right\}^2・\{f(x)\}^2・\{f(x)g(x)\}' は、括弧の重ねの外側
     const after = this.toks.slice(close + (end === '\\right' ? 2 : 1)).find((t) => !isSpaceTok(t))
@@ -5573,6 +5577,22 @@ class Converter {
     const x = this.out.trim()
     this.out = joined || gathered || worded ? `${saved}⦃${x}⦄` : `${saved} @fracpart(${x}) `
     return true
+  }
+
+  /**
+   * 符号のある中身 `inner` の波括弧（閉じの次は `after`）が、小数部分 \{x+1\}・\{-1.2\} か: 新しく打った行の等式・不等式で、前は行の頭・関係・+・∀ の範囲、
+   * 後ろは関係・+・−・行の終わり。中が負の数 1 つのほかは、行のほかの所に \{x\}・⌊x⌋ があるときだけ（y=\{x+1\} は式の括弧）
+   */
+  private wholeTerm(after: number, inner: string[]): boolean {
+    if (!bracesAreSets) return false
+    const before = this.out.trim()
+    if (before !== '' && !/(?:[=<>≤≥≠+⇒⇔∧∨]|@(?:forall|exists)\([^()]*\))$/.test(before)) return false
+    const rest = this.toks.slice(after).filter((t) => !isSpaceTok(t))
+    const ends = ['=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq', '+', '-', '−', '\\Rightarrow', '\\iff', '\\land', '\\lor', ')', '\\right']
+    if (rest.length > 0 && !ends.includes(rest[0])) return false
+    const others = `${joinToks(this.toks.slice(0, this.i - 1))} ${joinToks(rest)}`
+    if (!/[=<>]|\\(?:le|ge|lt|gt|ne)/.test(others)) return false
+    return /^[-−]\s*[\d.]+$/.test(joinToks(inner)) || /\\\{|\\lfloor/.test(others)
   }
 
   /**

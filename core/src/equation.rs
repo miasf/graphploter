@@ -1500,6 +1500,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let above = crate::case_check::kept(source);
     let declared = crate::declaration_rows::kept(source);
     let whole = crate::unrelated_rows::given(source);
+    let meant = crate::meanings::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // 上の行の条件・文字の種類を確かめていない真偽は、言い切らない（unchecked.rs）。いつもの道の答えだけを見るので、証明・読み直しの段より前に
@@ -1514,6 +1515,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::declaration_rows::settled(read, declared, source, params, space);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
+    // 読み方が 2 つ以上ある記号を、どう読んだか（meanings.rs）
+    let read = crate::meanings::settled(read, source, meant, params);
     // 決まらなければ、どの行も使わない定義の行を外して（unrelated_rows.rs）
     let read = crate::unrelated_rows::settled(read, whole, params, space);
     if let Ok(plot) = &read {
@@ -1536,7 +1539,9 @@ pub(crate) fn compile_one(source: &str, params: &Params, space: &Space) -> Resul
     let read = read.or_else(|e| crate::many_definitions::plot(source, params, space, &compile_named).unwrap_or(Err(e)));
     // 数の宣言 a,b∈ℝ の下の文: 値の決まっていない文字のままで決まらなければ、∀ の文で（matrix_letters/scalars.rs）
     let open = || crate::expand::kind_label().is_some_and(|k| k.contains("決められません") || k.contains("組の値では成り立つ"));
-    let read = match crate::matrix_letters::scalars::asked(source).filter(|_| read.is_err() || open()) {
+    // 「ab=0 ⇒ a=0∨b=0」の、座標でない文字だけの文は、領域の図でなく真偽
+    let drawn = || source.contains('⇒') && read.as_ref().is_ok_and(|p| crate::expand::kind_label().unwrap_or_else(|| p.kind_label()).starts_with("不等式の領域"));
+    let read = match crate::matrix_letters::scalars::asked(source).filter(|_| read.is_err() || open() || drawn()) {
         Some(all) if crate::expand::isolated(|| compile_named(&all, params, space).is_ok() && crate::expand::kind_label().is_some_and(|k| k.starts_with("成り立"))) => {
             crate::expand::clear_kind();
             crate::expand::clear_notes();

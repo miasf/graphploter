@@ -736,6 +736,10 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
     if let Some(t) = rows.first().and_then(|r| crate::late::operators_opened(src, r, params)) {
         rows[0] = t;
     }
+    // 読み方が 2 つ以上ある記号 (a,b)・A'・z^*・e … を、上の行と式の形から 1 つに決めた書き方に（meanings.rs）
+    let meant = crate::meanings::open(src, rows, params);
+    let read = meant.src.clone();
+    let src = read.as_deref().unwrap_or(src);
     // 名前の種類だけを決める行 f:X→Y・「G は群」（declaration_rows.rs）。言葉の宣言を、ほかの段が読む条件の行に
     let (stated, spare) = crate::declaration_rows::open(src, rows, params);
     let out = match install_rows(stated.as_deref().unwrap_or(src), rows, params) {
@@ -756,6 +760,7 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
             }
         },
     };
+    crate::meanings::remember(meant, rows.first(), params);
     crate::declaration_rows::remember(rows.first(), spare);
     crate::unchecked::remember(src, given.as_ref(), rows.first());
     crate::case_check::remember(src, given.as_ref(), rows.first());

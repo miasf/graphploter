@@ -32,7 +32,7 @@ const sliders = (rows) =>
   rows.map((r, k) => {
     const m = /^([\p{L}\d_{} ]*)=(.*)$/u.exec(r)
     const v = m && amount(m[2])
-    return k < rows.length - 1 && Number.isFinite(v) ? `$${m[1].replace(/[_{} ]/g, '')}=${v}` : r
+    return k < rows.length - 1 && Number.isFinite(v) ? `$${/^\{[a-z]+_[a-z]+\}$/.test(m[1].trim()) ? m[1].trim().slice(1, -1) : m[1].replace(/[_{} ]/g, '')}=${v}` : r
   })
 
 /** [`sliders`] と同じ。ただし xy=6・2a=3 のような積の等式は、画面と同じく条件のまま */

@@ -44,6 +44,8 @@ pub mod claim;
 mod late;
 /// 初めて見る式の書き方を読む段
 mod first_sight;
+/// 読み方が 2 つ以上ある記号を、上の行と式の形から決める段
+mod meanings;
 mod second_reading;
 /// 書き直して読み直す段
 mod rephrased;

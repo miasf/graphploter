@@ -11,6 +11,7 @@
 // | S_(ij)A_(ij)=0・dF=0 | S_(ij)=S_(ji)・F=dA（core/src/any_tensor.rs。tensorPremises.ts） |
 // | A∩B=A・b^(2)>4 | A={1,2} の下の A⊂B・スライダー a の下の b>a（halfKnown.ts） |
 // | abs({vec_a}+{vec_b})=…・(A+B)^(2)=…・a+b>=4 | {vec_a}*{vec_b}=0・AB=BA・a>0 と ab=4（core/src/textbook/above.rs） |
+// | e^(2)=1/4・a+a'=5・a∣bc⇒a∣c | e=1/2・a'=3・(a,b)=1（meaningPremises.ts と core/src/meanings.rs） |
 // | f(A) は連結・F はコンパクト | f は連続・A は連結・K はコンパクト・F⊂K（spacePremises.ts と core/src/textbook/spaces.rs） |
 
 import { perText } from '../perText.ts'
@@ -31,6 +32,7 @@ import { isSpacePremise, isSpaceWord, spacePremisesFor } from './spacePremises.t
 import { halfPremisesFor, isHalfPremise } from './halfKnown.ts'
 import { isSightRow, sightRowsFor } from './sightRows.ts'
 import { declaredRowsFor, isDeclaredRow } from './declaredRows.ts'
+import { isMeaningPremise, meaningPremisesFor } from './meaningPremises.ts'
 import { isParallelRow, isPointRow, parallelRowsFor, pointRowsFor } from './pointRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
@@ -132,6 +134,7 @@ const FIELDS: readonly Field[] = [
   { is: isHalfPremise, rowsFor: halfPremisesFor },
   { is: isPointRow, rowsFor: pointRowsFor },
   { is: isSightRow, rowsFor: sightRowsFor },
+  { is: (source) => source !== null && isMeaningPremise(source), rowsFor: (rows, at) => meaningPremisesFor(rows, at) },
   { is: (source) => source !== null && isParallelRow(source), rowsFor: (rows, at) => parallelRowsFor(rows, at) },
   { is: ownBase, rowsFor: (rows, at) => (!ownBase(rows[at]!) && usesBase(rows[at]!) ? rows.flatMap((r, k) => (k < at && ownBase(r) ? [k] : [])) : []) },
   { is: isSymbolRow, rowsFor: (rows, at) => symbolRowsFor(rows, at) },

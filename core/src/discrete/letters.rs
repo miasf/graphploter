@@ -1245,7 +1245,7 @@ pub(crate) fn number(e: &Expr, params: &Params) -> Option<(f64, bool)> {
 }
 
 /// 値（複素数のまま）と、数値の手続きを通ったか
-pub(super) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64, bool)> {
+pub(crate) fn value(e: &Expr, params: &Params) -> Option<(num_complex::Complex64, bool)> {
     let placed = after_differentiating(e, params);
     let mut open = params.clone();
     if let Some(Expr::Op { args, .. }) = &placed {
