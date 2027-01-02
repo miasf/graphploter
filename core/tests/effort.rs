@@ -51,6 +51,7 @@ fn truth(kind: &Result<String, String>) -> Option<bool> {
 fn rows_that_never_finished_stop_by_the_amount_of_work() {
     // 数に重ねた否定（1 段ごとに、中身を何度も書いた式に直していた）
     let nots = wrapped(24, "¬(", "@intset((z),abs(z)=1; {d_z})(1/z^2)", ")");
+    let roots = format!("v(s,t)=e^(as+bt) ; v_(st)={}", wrapped(60, "sqrt(", "abv", ")"));
     let long_sum = format!("1={}", wrapped(30, "@sum(k,1,3) (", "k", ")"));
     for line in [
         // とても大きい境目のそばの点探し（番号が i64 に入らず、同じ所を回り続けた）
@@ -66,6 +67,8 @@ fn rows_that_never_finished_stop_by_the_amount_of_work() {
         "Q= ⟦10^(6),10^(6);10^(6),10^(6)⟧ ; ( ⟦Q,I;O,Q⟧ )^(10^(6))= ⟦Q^(10^(6)),I;O,Q^(10^(6))⟧",
         // 添えた番号の漸化式（写像の定義として開き続けた）
         "G_1(t)=t ; G_(k)(s)=G_(k-1)(s)+k ; y=G_4(x)",
+        // 根号を重ねた微分方程式の行（中の式の名前が、1 段ごとに倍に延びた）
+        &roots,
         // 段ごとに 3 倍になる Σ
         &long_sum,
         &nots,

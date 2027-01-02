@@ -166,7 +166,12 @@ fn exponential(p: &Poly) -> Option<Poly> {
 }
 
 fn name(p: &Poly) -> String {
-    p.iter().map(|((e, m), q)| format!("{e:?}{m:?}{}|{}", q.0, q.1)).collect::<Vec<_>>().join("+")
+    let text = p.iter().map(|((e, m), q)| format!("{e:?}{m:?}{}|{}", q.0, q.1)).collect::<Vec<_>>().join("+");
+    if text.len() <= 512 {
+        return text;
+    }
+    // 名前の中の名前は、引用符の印が 1 段ごとに倍に延びる（√ を 30 段重ねると何 GB にもなる）。長いものは指紋で見分ける
+    format!("#{:016x}{:016x}", crate::timing::fingerprint(&[&text]), crate::timing::fingerprint(&[&"2", &text]))
 }
 
 impl Work {
