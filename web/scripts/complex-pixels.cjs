@@ -54,7 +54,8 @@ const CASES = [
 ]
 
 // ───────── 色 ↔ 値 ─────────
-const linear = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+// 塗りは少し透けて地と混ざる（画面の値で 0.885 倍 + 17.5。5 つの点で合わせた）ので、混ざる前に戻す
+const linear = (v) => { const s = Math.min(1, Math.max(0, (v - 17.5) / 0.885 / 255)); return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
 /** 画素 → [偏角, log₂|w| の小数の部分]。複素数の色でなければ null */
 function decode(px) {
   const [r, g, b] = [0, 1, 2].map((k) => linear(px[k]))
@@ -84,22 +85,28 @@ const turn = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
         mf.dispatchEvent(new InputEvent('input', { bubbles: true }))
       }, `f\\left(z\\right)=${latex}`)
       // ℂ のボタンで色の図に
-      await page.waitForSelector('.complex-strip, button.complex-on', { timeout: 15000 }).catch(() => {})
-      await page.evaluate(() => [...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === 'ℂ')?.click())
-      await page.waitForTimeout(3500)
-      const shot = await page.evaluate(() => {
+      const strip = (text) => page.waitForFunction((t) => [...document.querySelectorAll('.complex-strip button')].some((q) => q.textContent.trim() === t), text, { timeout: 60000 })
+      await strip('ℂ')
+      await page.evaluate(() => [...document.querySelectorAll('.complex-strip button')].find((q) => q.textContent.trim() === 'ℂ').click())
+      await strip('色')
+      await page.waitForFunction(() => /ms/.test(document.querySelector('aside li.item')?.textContent ?? ''), null, { timeout: 60000 }).catch(() => {})
+      await page.waitForTimeout(2000)
+      // 利用者の見る画面を撮って、画素を読む
+      const png = (await page.screenshot({ timeout: 90000 })).toString('base64')
+      const shot = await page.evaluate(async (png) => {
         const v = window.__viewer
-        // 軸・目盛りの線は、画素の色を変えるので、比べる側で外す
-        v.renderScene(true)
-        const el = v.renderer.domElement
+        const box = v.renderer.domElement.getBoundingClientRect()
+        const img = new Image()
+        img.src = 'data:image/png;base64,' + png
+        await img.decode()
         const k = document.createElement('canvas')
-        ;[k.width, k.height] = [el.width, el.height]
+        ;[k.width, k.height] = [Math.floor(box.width), Math.floor(box.height)]
         const g = k.getContext('2d')
-        g.drawImage(el, 0, 0)
+        g.drawImage(img, -box.left, -box.top)
         const at = (x, y) => { const p = v.toScreen(v.toWorld(v.controls.target.clone().set(x, y, 0))); return [p.x, p.y] }
         const [o, e, n] = [at(0, 0), at(1, 0), at(0, 1)]
-        return { w: el.width, h: el.height, css: el.clientWidth, o, e, n, data: [...g.getImageData(0, 0, el.width, el.height).data] }
-      })
+        return { w: k.width, h: k.height, css: k.width, o, e, n, data: [...g.getImageData(0, 0, k.width, k.height).data] }
+      }, png)
       const scale = shot.w / shot.css
       const [ux, uy] = [(shot.e[0] - shot.o[0]) * scale, (shot.n[1] - shot.o[1]) * scale]
       const pixel = (i, j) => shot.data.slice(4 * (j * shot.w + i), 4 * (j * shot.w + i) + 3)
@@ -121,12 +128,12 @@ const turn = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
           if (arg > 0.06) { wrongArg++; first ||= `(${z.map((v) => v.toFixed(3))}) 偏角 ${got[0].toFixed(3)}、正しくは ${Math.atan2(w[1], w[0]).toFixed(3)}` }
           if (size > 0.08) { wrongSize++; first ||= `(${z.map((v) => v.toFixed(3))}) 明暗 ${got[1].toFixed(3)}、正しくは ${part(sizes[0]).toFixed(3)}` }
         }
-      // 零点・極: 半径 0.25 の円に沿った偏角の増え方 ÷ 2π = 次数
+      // 零点・極: 半径 0.45 の円に沿った偏角の増え方 ÷ 2π = 次数
       const orders = points.map(([p, want]) => {
         let sum = 0, last = null
         for (let k = 0; k <= 720; k++) {
           const t = (k / 720) * 2 * Math.PI
-          const i = Math.floor(shot.o[0] * scale + (p[0] + 0.25 * Math.cos(t)) * ux), j = Math.floor(shot.o[1] * scale + (p[1] + 0.25 * Math.sin(t)) * uy)
+          const i = Math.floor(shot.o[0] * scale + (p[0] + 0.45 * Math.cos(t)) * ux), j = Math.floor(shot.o[1] * scale + (p[1] + 0.45 * Math.sin(t)) * uy)
           const got = decode(pixel(i, j))
           if (!got) continue
           if (last !== null) sum += Math.atan2(Math.sin(got[0] - last), Math.cos(got[0] - last))
