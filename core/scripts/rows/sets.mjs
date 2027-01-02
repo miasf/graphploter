@@ -42,8 +42,8 @@ for (const s of sets) {
       return
     }
     const r = sent.rows[k]
-    if (r.text === null) return
-    const rows = [...sent.sliders.map(([n, v]) => `$${n}=${v}`), ...r.given, r.text].map(clean)
+    if (r.text === null && r.slider === undefined) return
+    const rows = [...sent.sliders.map(([n, v]) => `$${n}=${v}`), ...r.given, r.text ?? r.slider].map(clean)
     s.sent ??= []
     s.sent[k] = rows
     jobs.push(`${key}\t${r.line ? 'line ' : ''}view=10 value\t${rows.join(' ; ')}`)

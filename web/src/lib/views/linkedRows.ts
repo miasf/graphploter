@@ -28,7 +28,7 @@ export const namesOf = perText((source): ReadonlySet<string> => {
 })
 
 /** 名前を決める行 a=…・f(x)=…・a_(n)=…・P(x):⇔… の、その名前と、右辺が使う名前（右辺に自分がある a=a² は、名前を決めない） */
-const head = perText((source): Readonly<{ name: string; uses: readonly string[] }> | null => {
+export const definitionHead = perText((source): Readonly<{ name: string; uses: readonly string[] }> | null => {
   const s = tight(source)
   const m = new RegExp(String.raw`^(?:@arrow)?(\{\w+\}|(?:${GREEK})(?![a-z])|[A-Za-z]\d*)(?:_(?:\d+|\([^()]*\)))?(?:\([^()=]*\))?(?::?=|:?⇔|:)(?!=)([^=]*)`).exec(s)
   if (m === null) return null
@@ -39,7 +39,7 @@ const head = perText((source): Readonly<{ name: string; uses: readonly string[] 
   const uses = [...namesOf(m[2])].filter((n) => !inside.has(n))
   return uses.includes(name) ? null : { name, uses }
 })
-export const definedName = (source: string) => head(source)?.name ?? null
+export const definedName = (source: string) => definitionHead(source)?.name ?? null
 
 /** 真偽を答える文か */
 const states = perText((source) => !source.includes('\n') && /[=<>≤≥≠∈∉⊂⊆⊃⊇∣∤⟂⇒⇔≅∼]|[はが]|@tends\(/.test(source))
@@ -75,7 +75,7 @@ export const isLinkedRow = (source: string) => plain(source) && !OPERATION.test(
 function settledIn(rows: readonly (string | null)[], values: ReadonlySet<string>): ReadonlySet<string> {
   // 写像 D:V→V, p↦p' の行が決めた名前は、どの行列でもの文字でない（行き先だけの f:X→Y は、f を決めない）
   const known = new Set([...values, ...rows.flatMap((r) => (r === null ? [] : (/^@arrow([A-Za-z])=⦃\(/.exec(tight(r))?.[1] ?? [])))])
-  const heads = rows.flatMap((r) => (r === null || r.includes('\n') ? [] : (head(r) ?? [])))
+  const heads = rows.flatMap((r) => (r === null || r.includes('\n') ? [] : (definitionHead(r) ?? [])))
   for (let grown = true; grown; ) {
     const more = heads.filter((h) => !known.has(h.name) && h.uses.every((n) => known.has(n)))
     more.forEach((h) => known.add(h.name))
@@ -86,7 +86,7 @@ function settledIn(rows: readonly (string | null)[], values: ReadonlySet<string>
 
 /** 群・環・集合の元に宣言した座標の字 x,y∈G・z∈S_3 */
 const elements = perText((source): readonly string[] => /^([xyzw](?:,[xyzw])*)∈(?:[A-Z]|[SADVQ]_\(?\d+\)?|\(?ℤ\/\d+ℤ\)?(?:\^\(×\))?)$/.exec(tight(source))?.[1].split(',') ?? [])
-const coordinates = perText((source): readonly string[] => source.replace(WORDS, ' ').match(/(?<![a-z]{2})[xyzw](?![a-z]{2})/g) ?? [])
+export const coordinates = perText((source): readonly string[] => source.replace(WORDS, ' ').match(/(?<![a-z]{2})[xyzw](?![a-z]{2})/g) ?? [])
 
 /** 行 `at` に渡す、上の行の番号。`values` は値の決まっている名前（スライダー） */
 export function linkedRowsFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
@@ -109,7 +109,7 @@ export function linkedRowsFor(rows: readonly (string | null)[], at: number, valu
   const reach = new Set([...namesOf(own), ...used].filter((n) => !values.has(n)))
   // 定義 T(z)=(z-a)/(1-az) を通して使う a も
   const through = () => rows.forEach((r, k) => {
-    const d = r === null || k === at ? null : head(r)
+    const d = r === null || k === at ? null : definitionHead(r)
     if (d !== null && reach.has(d.name)) d.uses.forEach((n) => !values.has(n) && reach.add(n))
   })
   through()

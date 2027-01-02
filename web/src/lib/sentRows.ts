@@ -26,6 +26,7 @@ import { laterEquations, vectorStates, vectorTaken } from './vectorOde.ts'
 import { complexRowsFor, unitPoints } from './views/complexRows.ts'
 import { curveRowsFor, equationOfMotion, graphsOfDefinitions, readsCurve, writtenAsFunction } from './views/curveRows.ts'
 import { formalRowsFor } from './views/formalRows.ts'
+import { groupRowsFor } from './views/groupRows.ts'
 import { isLagInput, lagRows } from './views/lagRows.ts'
 import { laterRelation } from './views/laterRelation.ts'
 import { definedName, namesOf } from './views/linkedRows.ts'
@@ -41,6 +42,8 @@ import { viewDefinitionName } from './views/viewNames.ts'
 export interface SentRow {
   /** 計算エンジンに渡す文（スライダーの行・変換できない行は null） */
   text: string | null
+  /** スライダーの行 a=2 の文（説明の文は、`given` と一緒に渡して求める） */
+  slider?: string
   /** 新しく打った行の印（⚙ の line=true） */
   line: boolean
   /** 一緒に渡すほかの行 */
@@ -124,10 +127,14 @@ function sent(latexes: readonly string[]): Sent {
   })
   const values = new Map<string, number>()
   const metric = texts.some((t) => t !== null && /^\s*ds\^\(2\)\s*=/.test(t))
+  const headed = new Map<string, boolean>()
   const param = texts.map((t) => {
     const s = slider(t, values)
     // 同じ名前の 2 行目は、スライダーでなく等式。計量の行の下の K=-1・R=0 は、曲率の主張
-    if (s === null || values.has(s[0]) || (metric && /^[KR]$/.test(s[0]))) return false
+    const name = leftName(t, headed)
+    if (name === undefined) headed.set(/^\s*([^\s=<>!()]+)\s*=/.exec(t ?? '')?.[1].replace(/^\{(\w+)\}$/, '$1').replace(/^([A-Za-z])_(\d+)$/, '$1$2') ?? '', true)
+    // 上の行 I=∫… の下の I=1/2 は、スライダーでなく等式（App.svelte の repeatedParams）
+    if (s === null || values.has(s[0]) || name !== undefined || (metric && /^[KR]$/.test(s[0]))) return false
     values.set(...s)
     return true
   })
@@ -186,7 +193,8 @@ function sent(latexes: readonly string[]): Sent {
   const rows = latexes.map((latex, at): SentRow => {
     const text = plain[at]
     const line = views[at]?.line === true
-    if (text === null) return { text, line, given: [] }
+    const group = groupRowsFor(texts, param, at)
+    if (text === null) return param[at] ? { text, slider: texts[at]!, line, given: [...plain.filter((s, k) => s !== null && nameOf(k) !== null && !shadowed[k]).map((s) => s!), ...group] } : { text, line, given: [] }
     const out: string[] = wedge !== null && axioms[at] !== null ? [wedge] : []
     const add = (t: string | null) => t !== null && !out.includes(t) && out.push(t)
     if (clifford === UNITS_RULE) add(UNITS_RULE)
@@ -219,7 +227,7 @@ function sent(latexes: readonly string[]): Sent {
         // 変換できない行は使わない
       }
     }
-    return { text: asked[at], line, given: inListOrder(out, texts) }
+    return { text: asked[at], line, given: [...inListOrder(out, texts), ...group] }
   })
   return { rows, sliders: [...values] }
 }

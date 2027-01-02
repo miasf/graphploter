@@ -689,6 +689,16 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
 
 /// 定義の行を、一般の定義を具体化してから入れる（[`open`] と [`crate::expand::install`]）
 pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 図・スライダーになる行に、画面が包んで渡した上の条件の行 @given(…)（row_groups.rs）
+    let taken = crate::row_groups::taken(src);
+    let (src, above) = taken.as_ref().map_or((src, &[][..]), |(s, a)| (s.as_str(), a.as_slice()));
+    let written = rows.first().cloned();
+    let out = install_rest(src, rows, params)?;
+    crate::row_groups::remember(src, written, rows.first(), above.to_vec());
+    Ok(out)
+}
+
+fn install_rest(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
     // 書き終えていない行・打ち間違えた名前（unfinished.rs）。下の段が真偽や図の答えに替える前に
     if let Some(why) = rows.first().and_then(|r| crate::unfinished::refused_among(src, r, params)) {
         return Err(why);

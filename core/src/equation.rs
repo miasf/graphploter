@@ -1494,6 +1494,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         return p;
     }
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
+    // 図・スライダーになる行が、上の行の条件に合うか（row_groups.rs）
+    let told = crate::row_groups::kept(source, params, space);
     let given = crate::second_reading::kept(source, params, space);
     let phrased = crate::rephrased::kept(source);
     let read = compile_one(source, params, space);
@@ -1504,6 +1506,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::second_reading::settled(read, given, params, space);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
+    let read = crate::row_groups::settled(read, told);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
         let kind = || crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());

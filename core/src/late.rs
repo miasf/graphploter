@@ -223,7 +223,7 @@ fn chain(l: Expr, rel: crate::parser::Rel, r: Expr) -> Formula {
 }
 
 /// 文字に数を入れた式の、実数の値
-fn value_at(e: &Expr, at: &[(&str, f64)], params: &Params) -> Option<f64> {
+pub(crate) fn value_at(e: &Expr, at: &[(&str, f64)], params: &Params) -> Option<f64> {
     let names: Vec<&str> = at.iter().map(|a| a.0).collect();
     // 積分・決めた関数のある式は、数を入れてから展開する
     let p = crate::eval::Program::compile_with(e, &names, params).ok().or_else(|| {

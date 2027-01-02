@@ -49,6 +49,7 @@
   import { laterRelation } from './lib/views/laterRelation'
   import { isSubgroupRow } from './lib/views/givenRows'
   import { statementRowsFor } from './lib/views/statementRows'
+  import { groupRowsFor } from './lib/views/groupRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
@@ -4708,7 +4709,7 @@
       }
     }
     // 一覧の順に並べる（漸化式と初項 a_1=p のように、前の行か後の行かで読みの決まるものがある）
-    return inListOrder(out, texts).join('\n')
+    return [...inListOrder(out, texts), ...(isAux(except) || at < 0 ? [] : groupRowsFor(texts, items.map((it) => it.param !== undefined), at))].join('\n')
   }
 
   /** 前に計算し直したときに、あった定義・スライダーの名前 */
@@ -4867,10 +4868,12 @@
       return
     }
     const premises = new Set<number>()
+    const all = items.map((it) => (isAux(it) || it.boolean ? null : engineTextOf(it.latex, it.view)))
+    const sliders = items.map((it) => it.param !== undefined)
     items.forEach((it, k) => {
       const given = rows[k] === null ? [] : premiseRowsFor(rows, k, sliderNames)
       given.forEach((j) => premises.add(items[j].id))
-      const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k), ...given].map((j) => rows[j]).join('\n')
+      const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k), ...given].map((j) => rows[j]).concat(groupRowsFor(all, sliders, k)).join('\n')
       const before = lastPrimitive.get(it.id) ?? ''
       if (now === '') lastPrimitive.delete(it.id)
       else lastPrimitive.set(it.id, now)
@@ -6489,7 +6492,7 @@
       // 主張だった行 L₂₁ = 2 が値になったとき、前の真偽を残さない
       item.kind = undefined
       // 数列の項の行 a_5 = 31 が、ほかの行の式で決まる値と合うか（計算エンジンの注）
-      item.paramNote = /（(式で決まる .*)）$/s.exec(res.kind ?? '')?.[1]
+      item.paramNote = /（((?:式で決まる|上の行の) .*)）$/s.exec(res.kind ?? '')?.[1] ?? /（(上の行の.*)）$/s.exec(res.kind ?? '')?.[1]
       if (!given && initialLatex !== inputLatex && item.latex === inputLatex) item.latex = initialLatex
       if (res.param.im !== 0) item.slider.complex = true
       // 値がスライダーの範囲の外なら、範囲を広げる（範囲の中なら、そのまま）

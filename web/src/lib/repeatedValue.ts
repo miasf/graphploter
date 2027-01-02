@@ -41,6 +41,8 @@ export function restatedDefinition(source: string, name: string, fresh: boolean)
     if (depth === 0) outside += c
     if ('([{⦃⟦'.includes(c)) depth++
   }
+  // 点・ベクトルの 2 行目 M=(3,6)（上の行に M=(A+B)/2）
+  if (/^\s*\((?:[^()⦃⟦∣:<>≤≥=]|\([^()]*\))*,(?:[^()⦃⟦∣:<>≤≥=]|\([^()]*\))*\)\s*$/.test(m[2]) && !/[a-zA-Z]/.test(m[2].replace(/sqrt|surd|pi|sin|cos|tan|log|ln|exp/g, ''))) return `${m[2].trim()}=${m[1]}`
   if (/[=<>≤≥≠∈∉⊆⊂⊇⊃⇒⇔∧∨¬∼≈,:]/.test(outside)) return null
   const names = right.replace(/@\w+/g, ' ').match(/\{\w+\}|[A-Za-z]_?\d*/g) ?? []
   if (names.some((n) => n.replace(/[{}_]/g, '') === name.replace(/[{}_]/g, ''))) return null
