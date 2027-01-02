@@ -10,6 +10,8 @@ import { perText } from '../perText.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
 const WORD = /有界|連結|コンパクト|ハウスドルフ|可算|connected|compact|ausdorff|countable/
+/** 集合の言葉の入った行か */
+export const isSpaceWord = (source: string) => WORD.test(source)
 /** 述語「は…」「is…」（つなぐ記号の前まで） */
 const PREDICATE = /(?:[はが]|(?:is|are)(?=[a-zA-Z]))[^∧∨⇒⇔()]*/g
 
@@ -73,6 +75,6 @@ export function spacePremisesFor(rows: (string | null)[], at: number, values: Re
       grown = true
     })
   }
-  // 言葉の条件が 1 つも無ければ、前からの渡し方（setPremises.ts）に任せる
+  // 言葉の条件が 1 つも無ければ、行の形によらない決まり（linkedRows.ts）に任せる
   return WORD.test(own) || own.search(INTERVAL) >= 0 || out.some((k) => WORD.test(rows[k]!)) ? out.sort((a, b) => a - b) : []
 }

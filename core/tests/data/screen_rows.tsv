@@ -1,0 +1,70 @@
+# 画面に打ったときに、上の行の条件・決め方が下の行へ届くかを見る行（担当 kc28）。番号・分野・行（LaTeX。;; で区切り、終わりが調べる文）・答え・理由。答えは手計算
+# screen_rows.txt は、画面が行ごとに渡すもの（web/src/lib/sentRows.ts が求める。「印 TAB スライダー ; 一緒に渡す行 ; 行の文」）。web の screenRows.test.ts が同じかを見て、
+# core/tests/screen_rows.rs が、その文だけで答えを確かめる。作り直し: WRITE=1 node --experimental-strip-types web/src/lib/screenRows.test.ts
+1	関数の条件	g(c)=0;;g'(c)=0;;\lim_{x\to c}\frac{g(x)}{(x-c)^2}=\frac{g''(c)}2	真	2 次のテイラー展開
+2	関数の条件	g(c)=0;;g'(c)=0;;\lim_{x\to c}\frac{g(x)}{(x-c)^2}=g''(c)	偽	g=(x-c)² では左 1・右 2
+3	関数の条件	h(a)=0;;h(b)=0;;\int_a^bh(x)h'(x)\,dx=0	真	(h(b)²-h(a)²)/2
+4	関数の条件	h(a)=0;;h(b)=0;;\int_a^bh(x)\,dx=0	偽	h=(x-a)(x-b) は積分が 0 でない
+5	平均の条件	E[Y]=0;;V[Y]=E[Y^2]	真	V=E[Y²]-E[Y]²
+6	平均の条件	E[Y]=1;;V[Y]=E[Y^2]	偽	差は E[Y]²=1
+7	平均の条件	E[X]=0;;E[Y]=0;;\operatorname{Cov}(X,Y)=E[XY]	真	Cov=E[XY]-E[X]E[Y]
+8	平均の条件	E[X]=2;;E[X^2]\ge4	真	E[X²]≥E[X]²
+9	平均の条件	E[X]=2;;E[X^2]\ge5	偽	X がいつも 2 なら 4
+10	相関	\rho(X,Y)=1;;\operatorname{Cov}(X,Y)=\sigma(X)\sigma(Y)	真	ρ の定義
+11	相関	\rho(X,Y)=1;;\operatorname{Cov}(X,Y)=2\sigma(X)\sigma(Y)	偽	標準偏差が正なら、右が 2 倍
+12	スライダーのある条件	a=1;;c>a;;c^2>a^2	真	c>1 なら c²>1
+13	スライダーのある条件	a=-1;;c>a;;c^2>a^2	偽	c=0
+14	スライダーのある条件	k=3;;p+q=k;;p^2+q^2+2pq=k^2	真	(p+q)²
+15	スライダーのある条件	k=3;;p>k;;2p>6	真	p>3
+16	スライダーのある条件	k=3;;p>k;;2p>8	偽	p=3.5
+17	複素数	|w|=3;;w\bar w=9	真	|w|²
+18	複素数	|w|=3;;w\bar w=3	偽	9
+19	複素数	|z|=|w|;;z\bar z=w\bar w	真	両辺は |z|²・|w|²
+20	複素数	|z|=|w|;;z=w	偽	z=1, w=-1
+21	複素数	z+w=0;;|z|=|w|	真	w=-z
+22	複素数	z\bar w=1;;|z||w|=1	真	|z w̄|=1
+23	複素数	z\bar w=1;;|z|=|w|	偽	z=2, w=1/2
+24	複素数	z^n=1;;z\ne1;;\sum_{k=0}^{n-1}z^k=0	真	等比数列の和 (z^n-1)/(z-1)
+25	複素数	w=\frac{1+z}{1-z};;|z|<1;;\operatorname{Re}w>0	真	単位円板を右半平面へ
+26	複素数	w=\frac{1+z}{1-z};;|z|<1;;\operatorname{Re}w<0	偽	z=0 で w=1
+27	複素数	\operatorname{Re}z>0;;\sqrt{z^2}=z	真	主値
+28	4 点の記号	(z_1,z_2;z_3,z_4)=\frac{(z_1-z_3)(z_2-z_4)}{(z_1-z_4)(z_2-z_3)};;(0,1;2,4)=\frac32	真	(-2)(-3)/((-4)(-1))
+29	4 点の記号	(z_1,z_2;z_3,z_4)=\frac{(z_1-z_3)(z_2-z_4)}{(z_1-z_4)(z_2-z_3)};;(0,1;2,4)=\frac23	偽	3/2
+30	関係	xRy\Leftrightarrow x-y\in\mathbb Z;;\forall x\forall y\forall z\ xRy\land yRz\Rightarrow xRz	真	整数の差は整数
+31	関係	xRy\Leftrightarrow x<y+1;;\forall x\forall y\forall z\ xRy\land yRz\Rightarrow xRz	偽	x=1, y=0.5, z=0
+32	関係	S\text{ は対称的};;S\text{ は推移的};;xSy\Rightarrow xSx	真	xSy, ySx から
+33	関係	S\text{ は対称的};;xSy\Rightarrow xSx	偽	S={(1,2),(2,1)}
+34	数体	\theta=\sqrt[3]{5};;K=\mathbb Q(\theta);;[K:\mathbb Q]=3	真	x³-5 は既約
+35	数体	\theta=\sqrt[3]{5};;K=\mathbb Q(\theta);;[K:\mathbb Q]=2	偽	3
+36	最大・最小	f(x)=x^2-4x;;x\in[0,3];;\min_xf(x)=-4	真	x=2
+37	最大・最小	f(x)=x^2-4x;;x\in[0,3];;\max_xf(x)=-3	偽	x=0 で 0
+38	整数の関数	\gcd(a,b)=1;;\varphi(ab)=\varphi(a)\varphi(b)	真	乗法的
+39	整数の関数	\gcd(a,b)=1;;\varphi(ab)=\varphi(a)+\varphi(b)	偽	a=b=1 で 1 と 2
+40	整数の関数	\gcd(m,n)=1;;\sigma(mn)=\sigma(m)\sigma(n)	真	乗法的
+41	有限群の元	G=S_3;;a,b\in G;;ab=ba	偽	互換 2 つ
+42	有限群の元	G=S_3;;a\in G;;a^6=e	真	位数は 1・2・3
+43	有限群の元	G=S_3;;a\in G;;a^2=e	偽	3 次の巡回置換
+44	有限群の元	G=S_3;;a\in G;;a^3=e;;a=e	偽	a=(1 2 3)
+45	有限群の元	G=A_4;;x,y\in G;;(xy)^{-1}=y^{-1}x^{-1}	真	どの群でも
+46	有限群の元	G=A_4;;x,y\in G;;(xy)^{-1}=x^{-1}y^{-1}	偽	可換でない
+47	剰余環の元	R=\mathbb Z/2\mathbb Z;;a,b\in R;;(a+b)^2=a^2+b^2	真	2ab=0
+48	剰余環の元	R=\mathbb Z/6\mathbb Z;;a,b\in R;;(a+b)^2=a^2+b^2	偽	a=b=1 で 4 と 2
+49	剰余環の元	R=\mathbb Z/6\mathbb Z;;a\in R;;a^3=a	真	6 は a³-a を割る
+50	剰余環の元	R=\mathbb Z/6\mathbb Z;;a\in R;;a^2=a	偽	a=2
+51	剰余環の元	a,b\in\mathbb Z/3\mathbb Z;;(a+b)^3=a^3+b^3	真	標数 3
+52	剰余環の元	R=\mathbb Z/8\mathbb Z;;a\in R;;a^2=0\Rightarrow a=0	偽	a=4
+53	剰余環の元	R=\mathbb Z/7\mathbb Z;;a,b\in R;;ab=0\Rightarrow a=0\lor b=0	真	体
+54	剰余環の元	R=\mathbb Z/6\mathbb Z;;a,b\in R;;ab=0\Rightarrow a=0\lor b=0	偽	2·3
+55	級数と r	\lim_{n\to\infty}r^n=0\ (|r|<1)	真	等比数列
+56	級数と r	\lim_{n\to\infty}r^n=0\ (|r|\le1)	偽	r=1
+57	格子	\Lambda=\mathbb Z+i\mathbb Z;;\wp(z+i)=\wp(z)	真	周期
+58	格子	\Lambda=\mathbb Z+i\mathbb Z;;\wp(z+\frac i2)=\wp(z)	偽	半周期は周期でない
+59	行列	A,B,P\in M_n(\mathbb R);;B=P^{-1}AP\Rightarrow\operatorname{tr}B=\operatorname{tr}A	真	相似なら跡が同じ
+60	行列	A,B,P\in M_n(\mathbb R);;B=P^{-1}AP\Rightarrow B=A	偽	A と P が可換でないとき
+61	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}\begin{pmatrix}C&O\\O&D\end{pmatrix}=\begin{pmatrix}AC&O\\O&BD\end{pmatrix}	真	ブロックごとの積
+62	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}\begin{pmatrix}C&O\\O&D\end{pmatrix}=\begin{pmatrix}CA&O\\O&BD\end{pmatrix}	偽	AC と CA は違う
+63	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A^{\mathsf T}&O\\O&B^{\mathsf T}\end{pmatrix}	真	ブロックごとの転置
+64	宣言の無いブロック	\begin{pmatrix}A&O\\O&B\end{pmatrix}^{\mathsf T}=\begin{pmatrix}A&O\\O&B\end{pmatrix}	偽	A が対称でないとき
+65	複素数の累乗	\operatorname{Re}z>0;;(z^2)^a=z^{2a}	真	主値の偏角が 2 倍しても範囲の中
+66	複素数の累乗	\operatorname{Re}z<0;;(z^2)^a=z^{2a}	偽	z=-1, a=1/2 で 1 と -1
+67	微分の累乗	y=e^x;;y'^2=y^2	真	y'=y

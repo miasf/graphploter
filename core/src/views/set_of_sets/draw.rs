@@ -74,6 +74,7 @@ pub(super) fn scene(row: &Row, set: &Set) -> Result<Scene, String> {
         return Ok(s);
     }
     match set {
+        Set::Power(base) if super::open_letters::of(base).is_some() => s.note("この文字の値の行を足すと、要素を並べて図にします"),
         Set::Power(base) if base.count().is_none() => {
             s.note(format!("もとの集合 {} は無限個の要素を持つので、点の図にできません（{{0}} ∈ 𝒫(…) や ⊆ の真偽は調べられます）", base.text()));
         }
@@ -137,7 +138,10 @@ fn kind(set: &Set, partial: bool) -> String {
             }
             None => match base.base_len() {
                 Some(n) => format!("冪集合の冪集合（もとの要素が {} 個）", power_text(n)),
-                None => format!("冪集合 {}（要素は無限個）", set.text()),
+                None => match super::open_letters::of(base) {
+                    Some(n) => format!("冪集合 {}（{n} の値が決まっていないので、要素の個数は決められません）", set.text()),
+                    None => format!("冪集合 {}（要素は無限個）", set.text()),
+                },
             },
         },
         Set::List(_) => {

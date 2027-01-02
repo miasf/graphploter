@@ -871,6 +871,11 @@ pub(crate) fn exact_eigenvalue(k: &Expr, m: &crate::exact::matrix::EMat) -> Resu
 /// 文字が行列の定義の中にあるときだけ（行に書いた $\det A=k$ の k は、今までどおり、スライダーにするよう言う）
 pub(crate) fn lettered(source: &str, params: &Params) -> Option<String> {
     let (truth, letters, at) = crate::judge::matrices::general(source, params)?;
+    // ブロック行列 N=(O A; A O) の A は、数とは限らない（数なら N^T=N でも、行列では A^T=A のときだけ）
+    let capital: Vec<String> = letters.iter().filter(|n| n.len() == 1 && !matches!(n.as_str(), "I" | "O" | "E") && n.starts_with(|c: char| c.is_ascii_uppercase())).cloned().collect();
+    if truth && !capital.is_empty() {
+        return Some(crate::discrete::as_either(&capital));
+    }
     let all = letters.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("、");
     let at = at.iter().map(|(n, v)| format!("{} {v}", crate::expand::screen_name(n))).collect::<Vec<_>>().join("、");
     Some(match (truth, at.is_empty()) {

@@ -197,6 +197,31 @@ export function sequenceDefinitionName(source: string): string | null {
   return sequenceHeadName(source.slice(0, relation.index).trim())
 }
 
+/** 一緒に渡す行を、一覧の順に並べる。一覧に無い決まりの行は、初めに置く */
+export function inListOrder(given: readonly string[], rows: readonly (string | null)[]): string[] {
+  const place = new Map<string, number>()
+  rows.forEach((r, k) => r !== null && !place.has(r) && place.set(r, k))
+  return given.map((t, k) => [t, place.get(t) ?? -1, k] as const).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0])
+}
+
+/**
+ * 引数が点の文字 1 つで、右辺にその文字の無い値の条件 `f(a)=0`・`{ord}(b)=3` の、名前と点。関数を決める行 f(x)=… が無ければ、
+ * f(a)=0 と f(b)=0 は別々の条件で、2 つ目の定義ではない（変数らしい字 x・y・z・t・u・v・w・n は除く）
+ */
+export function valueKey(name: string, source: string): string | null {
+  const m = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*([a-dh-mp-s])\s*\)\s*=([^=<>≤≥≠]+)$/.exec(source)
+  return m === null || new RegExp(`(?<![A-Za-z{@])${m[1]}(?![A-Za-z}])`).test(m[2]) ? null : `${name}(${m[1]})`
+}
+
+/**
+ * 上の行の名前 `seen` の下で、行 `source` が 2 つ目の定義かを見る名前（[`valueKey`]・[`definitionKey`]）。
+ * 値を 1 つずつ決めた f(a)=1・f(b)=2 の下の像の文 f(X)=Y は、f の 2 つ目の定義と同じに扱う（f を決め直す行ではない）
+ */
+export function repeatKey(name: string, source: string, seen: { has(key: string): boolean; keys(): Iterable<string> }): string {
+  const image = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*[A-Z]\s*\)\s*=/.test(source) ? [...seen.keys()].find((k) => k.startsWith(`${name}(`) || k.startsWith(`${name} `)) : undefined
+  return image ?? (seen.has(name) ? null : valueKey(name, source)) ?? definitionKey(name, source)
+}
+
 /**
  * 同じ名前の定義が 2 つあるかを見るときの名前。座標を使う初項 `s_0 = …`・`s_1 = …` は、計算エンジンがどちらも列の名前 `s` を返すので、
  * 番号をつけて別の名前にする（前の 2 項を使う漸化式は、初項が 2 本要る）
