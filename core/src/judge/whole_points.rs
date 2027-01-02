@@ -138,6 +138,28 @@ pub(super) fn near_zero(f: &Formula, params: &Params) -> Option<(bool, Vec<(Stri
     Some((*exists, vars.iter().zip(at).map(|(v, x)| (v.clone(), format!("= {}", x.to_string().replace('-', "−")))).collect()))
 }
 
+/// 同じつなぎ（`all` なら ∧）の入れ子の段
+fn nesting(f: &Formula, all: bool) -> usize {
+    match f {
+        Formula::And(v) if all => 1 + v.iter().map(|g| nesting(g, all)).max().unwrap_or(0),
+        Formula::Or(v) if !all => 1 + v.iter().map(|g| nesting(g, all)).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// 同じつなぎの中の文を、書いた順に（くり返しは初めの 1 つだけ）
+fn leaves<'f>(f: &'f Formula, all: bool, out: &mut Vec<&'f Formula>) {
+    match f {
+        Formula::And(v) if all => v.iter().for_each(|g| leaves(g, all, out)),
+        Formula::Or(v) if !all => v.iter().for_each(|g| leaves(g, all, out)),
+        f => {
+            if !out.contains(&f) {
+                out.push(f);
+            }
+        }
+    }
+}
+
 /// ∧・∨ でつないだ文 $14\mid140\land20\mid140\land\forall m\,(\cdots)$ の真偽を、1 つ 1 つの答えから
 pub(super) fn pieces(f: &Formula, params: &Params) -> Option<bool> {
     let (parts, all) = match f {
@@ -148,8 +170,15 @@ pub(super) fn pieces(f: &Formula, params: &Params) -> Option<bool> {
     if !parts.iter().any(super::quantified) {
         return None;
     }
+    // 何百個もつないだ文は (((a∧b)∧c)∧…) の木。1 つ外すたびに判定の全部を積み直すとスタックがあふれるので、平らに並べ、同じ文は 1 回だけ
+    let mut flat: Vec<&Formula> = Vec::new();
+    if nesting(f, all) > 16 {
+        leaves(f, all, &mut flat);
+    } else {
+        flat.extend(parts);
+    }
     let mut known = true;
-    for g in parts {
+    for g in flat {
         match super::truth(g, params) {
             Some(t) if t != all => return Some(!all),
             Some(_) => {}
