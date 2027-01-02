@@ -12619,7 +12619,7 @@ export function latexToText(source: string): string {
   try {
     const latex = oneSpelling(source)
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(plainDeclaration(uprightWords(latex)))))))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(plainDeclaration(latex)))))))))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
@@ -12867,7 +12867,7 @@ export function latexToSetText(source: string): string {
   try {
     const latex = oneSpelling(source)
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(plainDeclaration(uprightWords(latex)))))))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(plainDeclaration(latex)))))))))
     const row = riemannSphere(planar)
     const text = singleSet(sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark)))
     setTextCache.set(source, text)
