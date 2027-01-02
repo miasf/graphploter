@@ -143,8 +143,13 @@ pub(crate) fn note(src: &str, own: &str) {
     let own = own.trim();
     let found = src.lines().map(str::trim).take_while(|l| *l != own).filter_map(conditions).flatten().collect();
     GIVEN.with(|g| *g.borrow_mut() = found);
-    let tied = src.lines().map(str::trim).take_while(|l| *l != own).filter(|l| l.contains('=') && crate::generic::left_name(l).is_none() && crate::parser::definition_head(l).is_none() && !l.contains(['⇒', '⇔', '⦃', '⟦'])).filter_map(Scan::new).flat_map(|s| s.names()).collect();
+    let tied = src.lines().map(str::trim).take_while(|l| *l != own).filter(|l| equal(l) && crate::generic::left_name(l).is_none() && crate::parser::definition_head(l).is_none() && !l.contains(['⇒', '⇔', '⦃', '⟦'])).filter_map(Scan::new).flat_map(|s| s.names()).collect();
     EQUAL.with(|g| *g.borrow_mut() = tied);
+}
+
+/// 等号のある行か（`<=`・`>=` は等号に数えない）
+fn equal(l: &str) -> bool {
+    l.char_indices().any(|(k, c)| c == '=' && !l[..k].ends_with(['<', '>']))
 }
 
 /// 等式の行に出る文字があるか
@@ -296,8 +301,31 @@ fn deep(s: &Scan) -> bool {
     (0..s.len_tokens()).any(|k| matches!(s.tok(k), Some(Tok::Func(_))))
 }
 
+/// 上の行で決めた名前 $Q=a^2+1$ を、式に置き替えた文。この段は定義を入れる前に読むので、名前のままだと、$a$ によらない数になる。
+/// 置き替えられない形の行で決めた名前があれば None
+fn opened(t: &str, sheet: &Sheet) -> Option<String> {
+    let mut text = t.to_string();
+    for _ in 0..6 {
+        let used = Scan::new(&text)?.names();
+        let Some((name, line)) = sheet.others.iter().map(|l| l.trim()).filter(|l| *l != t).find_map(|l| crate::generic::left_name(l).filter(|n| used.contains(n)).map(|n| (n, l))) else { return Some(text) };
+        if sheet.params.contains_key(&name) {
+            return Some(text);
+        }
+        let body = line.split_once('=').filter(|(h, r)| Scan::new(h).is_some_and(|s| s.len_tokens() == 1) && !r.contains(['=', '<', '>', '≤', '≥', ';', ',', '⟦', '⦃', '[', '…', '\''])).map(|(_, r)| r.trim())?;
+        if Scan::new(body)?.names().contains(&name) {
+            return None;
+        }
+        text = crate::complex_given::gamma::renamed(&text, &name, &format!("({body})"))?;
+    }
+    None
+}
+
 fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     let given = GIVEN.with(|g| g.borrow().clone());
+    // c(k)=… は、c を決める行
+    if crate::parser::definition_head(t).is_some() {
+        return None;
+    }
     // Γ・ζ の公式は、上の行が無くても（ほかの道は、真と示せないと「変数 s は使えません」の誤りになる）
     let special = ["gamma", "zeta", "beta"].iter().any(|w| t.contains(w)) && !t.contains('@');
     if given.is_empty() && !special || t.contains(['⇒', '⇔', '⦃', '⟦', '∈', '∉', ';', '∧', '∨', '¬', '∣', '≠', '\'', '∪', '∩', '…']) || t.contains("@forall") || t.contains("@exists") || ["conj(", "Re ", "Re(", "Im ", "Im("].iter().any(|w| t.contains(w)) || conditions(t).is_some() {
@@ -307,8 +335,11 @@ fn told(t: &str, sheet: &Sheet, notes: &mut Vec<String>) -> Option<String> {
     if special && crate::derivatives::elsewhere::decides(&[super::special_rules::read], t, sheet) {
         return None;
     }
-    let s = Scan::new(t)?;
     let calculus = ["@int(", "@sum(", "@prod(", "@lim(", "@diff("].iter().any(|w| t.contains(w));
+    // 微分・積分の中に、上の行で決めた名前があれば、式に開いてから読む
+    let wide = if calculus { opened(t, sheet)? } else { t.to_string() };
+    let t = wide.as_str();
+    let s = Scan::new(t)?;
     if !calculus && (t.contains('@') || !deep(&s)) {
         return None;
     }

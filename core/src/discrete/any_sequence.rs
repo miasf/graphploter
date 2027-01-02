@@ -621,7 +621,9 @@ pub(super) fn row(row: &Row) -> Option<Shaped> {
                     bad.set(true);
                     return None;
                 };
-                let v = sample(names.iter().position(|n| *n == name).unwrap_or(0), k.iter().fold(0, |s, k| s * 6 + k), trial);
+                // スライダーで決めた項 F_1=1 は、その値
+                let set = if let [one] = k.as_slice() { params.get(&format!("{name}{one}")).map(|v| v.re) } else { None };
+                let v = set.unwrap_or_else(|| sample(names.iter().position(|n| *n == name).unwrap_or(0), k.iter().fold(0, |s, k| s * 6 + k), trial));
                 if !used.borrow().iter().any(|u| u.0 == name && u.1 == k) {
                     used.borrow_mut().push((name, k, v));
                 }

@@ -707,6 +707,17 @@ pub fn install(src: &str, rows: &mut [String], params: &Params) -> Result<crate:
 }
 
 fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result<crate::expand::Installed, String> {
+    // 上の行で e=…・i=… と決めた文字は、ネイピア数・虚数単位でない（own_constants.rs）
+    let named = crate::own_constants::open(src, rows, params);
+    let src = named.as_deref().unwrap_or(src);
+    // $x(u)=\cos u$ の下の $x''$ は u での微分（own_parameter.rs）
+    let timed = crate::own_parameter::open(src, rows, params);
+    let src = timed.as_deref().unwrap_or(src);
+    // 使う名前より先に書いた定義は、その後ろで読む（definition_order.rs）
+    let sorted = crate::definition_order::sorted(src, rows);
+    let src = sorted.as_deref().unwrap_or(src);
+    let freed = crate::case_check::unbound(src, rows);
+    let src = freed.as_deref().unwrap_or(src);
     let given = rows.first().cloned();
     let _reading = crate::derivatives::elsewhere::reading(rows);
     crate::views::any_letters::remember(src, rows);
@@ -726,6 +737,7 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
         }
     };
     crate::unchecked::remember(src, given.as_ref(), rows.first());
+    crate::case_check::remember(src, given.as_ref(), rows.first());
     crate::rephrased::remember(src, given.clone(), rows.first());
     crate::second_reading::remember(src, given.clone(), rows.first(), params);
     crate::late::remember(src, given.clone(), rows.first());

@@ -1497,6 +1497,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let given = crate::second_reading::kept(source, params, space);
     let phrased = crate::rephrased::kept(source);
     let seen = crate::unchecked::kept(source);
+    let above = crate::case_check::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // 上の行の条件・文字の種類を確かめていない真偽は、言い切らない（unchecked.rs）。いつもの道の答えだけを見るので、証明・読み直しの段より前に
@@ -1505,6 +1506,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::late::settled(read, source, params, space);
     // 教科書の約束（log は自然対数・F は f の原始関数）で読むと成り立つ公式（second_reading.rs）
     let read = crate::second_reading::settled(read, given, params, space);
+    // 上の行の条件を満たさない反例で、偽と言わないように（case_check.rs）
+    let read = crate::case_check::settled(read, above, params);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
     if let Ok(plot) = &read {

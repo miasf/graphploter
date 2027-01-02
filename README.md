@@ -1698,6 +1698,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
 | `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
 | ルート | `node core/scripts/rows/ways.mjs --part 1/40` | 答えの表の行を、意味を変えない書き換え（両辺の入れ替え・移項・かっこ・名前・前提の順番・関係の無い行など）と反対になる書き換えにかけて、真偽の変わる対を並べる（40 分の 1 で 30 秒ほど）。直した対は `core/tests/ways_pairs.rs` |
+| `core/` | `rustc -O --edition 2021 examples/recheck.rs -o 置き場/recheck` | 「真」「偽」と答えた行を、判定の段を呼ばずに、文字に値を入れて両辺を計算して確かめ直す（使い方は `core/tests/recheck/README.md`。小さい版は `cargo test --test rechecked`） |
 | `core/fieldnum/` | `cargo test` | 分野ごとの見方の計算の芯だけのテスト（core を組み立てないので数秒） |
 | `core/` | `python3 scripts/build_cost/copies.py names.txt` | 組み立てた計算エンジンの関数を、複製の多い順に並べる（作り方はファイルの頭。組み立ての時間とメモリの内訳は `docs/perf/build.md`） |
 | `web/` | `npm run dev` | 開発用サーバーを起動 |
@@ -1815,6 +1816,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - 閉曲線 $\gamma(t)=(\cos t,\sin t)$ が $[0,2\pi)$ で単射か（`varieties/crossings.rs`）
   - 決めていない名前の文: $|S_n|=n^2$・$\oint_C\frac1zdz$・$\sum_{k=1}^{10}k^2+k$ は、足す行の形や括弧の付け方を言う（`core/src/row_hints.rs`）
 - **集合・論理・位相・関係の、教科書の書き方のままの行**（答えを確かめた 1,040 行の表は `core/tests/data/sets_logic_topology.tsv`。`?` の 21 行はまだ決められない。テストは `core/tests/sets_logic_topology.rs`）
+  - **上の行で決めた $e$・$i$**（`core/src/own_constants.rs`）: 離心率 $e=\sqrt{1-\frac{b^2}{a^2}}$・電流 $i=\frac VR$ の行があれば、ほかの行の $e$・$i$ は決めた文字。$e^x$ や複素数の記号のある一覧では、ネイピア数・虚数単位のまま
+  - **角を決める 2 行**（`core/src/textbook/vector_rules/defining.rs`）: $\cos\beta=\frac br$ の下の $\sin\beta=\frac ar$（$r=\sqrt{a^2+b^2}$）は、主張でなく $\beta$ を決める条件。$x=r\cos\theta,\ y=r\sin\theta$ の下の $r=\sqrt{x^2+y^2}$ は「r ≧ 0 のとき成り立つ（真）」
+  - **答えの後の確かめ**（`core/src/case_check.rs`）: 反例が上の行の条件を満たさない・決めていない関数 $f(x)$ を数の積と読んだ答えは、「決められません」に替える
+  - **変数の名前と行の順**（`core/src/own_parameter.rs`・`core/src/definition_order.rs`）: $x(w)=\cosh w$ の $x'$ は $w$ での微分。使う名前より先に書いた定義 $P=A+B$ は、$A$・$B$ の行の後で読む
   - **中身を決めていない文字の文**（`core/src/views/any_letters.rs`）: 行で決めていない文字を「どの集合（写像・述語・関係）でも」と読み、真なら証明、偽なら反例を付ける。決めた名前が 1 つでもあれば、今までどおりその集合・写像の話
   - **上の行を条件にした文**（`any_letters/premises.rs`）: $A\subset B$ の下の $A\cap B=A$・$|A|\le|B|$。「$f$ は連続」の下の $f(\overline A)\subset\overline{f(A)}$ は `any_letters/continuous.rs`。「$A$ は閉集合」のような言葉の行も条件にする。条件があるのに決められないときは、偽と言わない
   - **連結・コンパクト・ハウスドルフ・可算の文**（`core/src/textbook/spaces.rs`）: 「$f$ は連続」「$A$ は連結」の行の下の「$f(A)$ は連結」・「$K$ はコンパクト $\land F\subset K\Rightarrow F$ はコンパクト」。真なら使った定理、偽なら区間・平面の図形・有限の位相空間の反例を書く。空間を書いていなければ、どの位相空間でもと読み、ハウスドルフ空間でだけ成り立つ文は「決められません」として、足す行を書く

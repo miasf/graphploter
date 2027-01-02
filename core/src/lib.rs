@@ -15,7 +15,8 @@ pub mod adaptive;
 /// 計算が途中で止まったかの印（画面の計算担当が見る）
 pub mod alive;
 /// 行の入れ子の深さ（スタックの守り）
-pub mod depth;
+pub mod definition_order;
+mod depth;
 pub mod affine;
 pub(crate) mod algebra;
 pub(crate) mod any_tensor;
@@ -183,6 +184,7 @@ pub mod directional;
 mod discrete;
 pub mod locus;
 mod log_eval;
+mod case_check;
 mod consistent;
 pub mod contour;
 pub mod clip_cap;
@@ -214,6 +216,8 @@ mod vector_ode;
 mod vector_parts;
 pub mod many_axes;
 mod operations;
+mod own_constants;
+mod own_parameter;
 mod own_letters;
 mod orbit;
 mod recurrence_rule;

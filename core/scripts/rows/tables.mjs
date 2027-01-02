@@ -13,7 +13,7 @@ const here = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const DATA = 'core/tests/data'
 
 /** 行の表でないもの（数値の参照値・GLSL の控え） */
-const NOT_ROWS = new Set(['glsl_real_snapshot.txt', 'k0_bits.txt'])
+const NOT_ROWS = new Set(['glsl_real_snapshot.txt', 'k0_bits.txt', 'recheck_readings.txt'])
 
 // 読み方（表を読む core のテストと同じ）。Sheet: 一覧に自分の行も入れ、範囲 ±10。Sets: 自分の行を入れず ±5
 const SHEET = 'line all view=10'
@@ -86,6 +86,7 @@ const TABLES = {
   'strict_pairs.tsv': numbered(`${SHEET} 値`, sliders),
   'ways_pairs.tsv': plain(SHEET),
   'later_path.tsv': plain(SHEET),
+  'rechecked.tsv': plain(SHEET),
   'sample_facts_sets.tsv': plain(SETS),
   // 答え・行（LaTeX）・今の答え・直さない理由。数を決めた行は、画面と同じくスライダーの値にする
   'strict_left.tsv': (c) => [{ want: c[0], latex: c[1], how: `${SHEET} 値`, given: sliders }],

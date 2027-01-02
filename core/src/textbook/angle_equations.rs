@@ -260,6 +260,12 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     let implied = !written.is_empty();
     let own = equations(own, sheet)?;
     let [(left, right)] = own.as_slice() else { return None };
+    // 正弦定理の行を並べた $c=2R\sin C$ の c は、この行で初めて出る文字（決める行）
+    if let (false, Expr::Var(n)) = (implied, left) {
+        if !coordinate(n) && !right.uses_var(n) && !sheet.lines[..end].iter().any(|l| crate::generic::uses(l, n)) {
+            return None;
+        }
+    }
     // 座標だけの行は、図の行
     let own_names = names(&own);
     if own_names.iter().all(|n| coordinate(n)) || [left, right].iter().any(|e| places(e).1.iter().any(|n| coordinate(n))) {
@@ -440,7 +446,8 @@ fn told(t: &str, sheet: &Sheet) -> Option<String> {
     }
     // 条件の文字を全部消せたら、先に反例を探す
     let both = !names(&[(left.clone(), Expr::Num(0.0))]).is_empty() && !names(&[(right.clone(), Expr::Num(0.0))]).is_empty();
-    let false_at = if !ranged && both && given.is_empty() { wrong(&own, &table, &letters, &gone) } else { None };
+    let unread = conditions.iter().any(|c| crate::generic::Scan::new(c).is_some_and(|s| s.names().iter().any(|n| letters.contains(n))));
+    let false_at = if !ranged && !unread && both && given.is_empty() { wrong(&own, &table, &letters, &gone) } else { None };
     if let Some(at) = false_at {
         return Some(answer(Answer { kind: format!("成り立たない（偽）。反例: {at}"), latex: String::new() }));
     }

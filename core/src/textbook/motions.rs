@@ -132,6 +132,10 @@ fn power(t: &str) -> (&str, u8) {
 /// 番号 n は、解析器が差分と読むことがある
 const POWER: &str = "powern";
 
+/// 行で決めていれば、番号でなく数の名前と読む文字と、計算の中での名前の頭
+const INDICES: [&str; 2] = ["k", "m"];
+const INDEX: &str = "index";
+
 /// ∇ の掛かる範囲を括弧に: `@grad phi -A` → `(@grad phi) -A`、`@grad r^(n)` → `(@grad (r^(n)))`、`@grad f(r)` → `(@grad (f(r)))`
 fn nablas(text: &str) -> Option<String> {
     let s = Scan::new(text)?;
@@ -967,6 +971,11 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             ring.axes = axes;
         }
         Mode::Space => {
+            // $t(x,y)=x^2+y^2$ の t は、時刻の座標でなく、行で決めた関数
+            if reached.iter().filter_map(|&k| heads[k].as_ref()).any(|d| !d.1.is_empty() && COORDINATES.contains(&d.0.as_str())) {
+                return None;
+            }
+            let indices: Vec<&str> = INDICES.into_iter().filter(|n| defined(n)).collect();
             for t in lines.iter_mut().chain(targets.iter_mut()) {
                 *t = renamed(t, "phi", FIELD_PHI);
                 if let Some(p) = crate::derivatives::carried_text(t) {
@@ -977,6 +986,12 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
                 }
                 if let Some(p) = Scan::new(t).filter(|s| s.uses("n").next().is_some()).and_then(|_| crate::basis::replaced(t, "n", &format!("{{{POWER}}}"))) {
                     *t = p;
+                }
+                // $k=\sqrt{x^2+y^2}$ の $\Delta\ln k$ も、番号 k の差分ではない
+                for n in &indices {
+                    if let Some(p) = crate::basis::replaced(t, n, &format!("{{{INDEX}{n}}}")) {
+                        *t = p;
+                    }
                 }
             }
             ring.axes = COORDINATES.iter().filter(|c| !ask.flat || **c != "z").map(|s| s.to_string()).collect();
@@ -1126,7 +1141,8 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
                     let own = names(&g.2);
                     own.contains(&time) && own.contains(n)
                 });
-                loose.retain(|n| !steady(n));
+                // ∫…dw の w は、時刻で動く量ではない
+                loose.retain(|n| !steady(n) && !texts.iter().any(|t| t.contains(&format!("@int({},", written(n)))));
                 ring.vectors.extend(loose.iter().filter(|n| n.starts_with("vec_")).cloned());
                 ring.scalars.extend(loose.iter().filter(|n| !n.starts_with("vec_")).cloned());
             }
@@ -1312,6 +1328,7 @@ pub(super) fn judged(ask: &Ask, sheet: &Sheet) -> Option<Verdict> {
             match found {
                 Zero::Always(_) => {}
                 Zero::Never(p, d) => {
+                    let (p, d) = if conditioned > 0 { crate::case_check::within(&conditions, p, d, &plain, &|n| shown(&ring, n)) } else { (p, d) };
                     broken.get_or_insert_with(|| {
                         let at = p.iter().map(|(n, v)| format!("{} = {}", shown(&ring, n), crate::exact::plain::text(v).unwrap_or_else(|| "…".into()))).collect::<Vec<_>>().join("、");
                         format!("{}左 − 右 = {}", if at.is_empty() { String::new() } else { format!("{at} のとき ") }, crate::critical::num_text(d))
@@ -1571,7 +1588,7 @@ fn shown(ring: &Ring, n: &str) -> String {
 
 /// 計算の間だけの名前を、書いた文字に戻す
 fn typed_name(t: &str) -> String {
-    t.replace(WAVE, "ψ").replace(FIELD_PHI, "φ").replace(POWER, "n")
+    t.replace(WAVE, "ψ").replace(FIELD_PHI, "φ").replace(POWER, "n").replace(INDEX, "")
 }
 
 /// 添字を 1 つの名前にした文字 T_a も、書いた形で

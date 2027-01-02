@@ -135,6 +135,14 @@ pub(super) fn read_as_written(line: &str, sheet: &Sheet, notes: &mut Vec<String>
     if used.iter().any(|c| c.by != first.by) || first.by.chars().count() != 1 {
         return Ok(None);
     }
+    // $F'(a)=f(x)$: 導関数の引数が x でないのに、ほかに x もある行は、2 つを同じ点とみなせない
+    let elsewhere = used.iter().any(|c| s.uses(&c.name).any(|k| {
+        let open = s.after_primes(k);
+        open > k + 1 && s.tok(open) == Some(&Tok::LParen) && s.close(open).is_some_and(|e| !(open + 1..e).any(|j| matches!(s.tok(j), Some(Tok::Var(n)) if *n == first.by)))
+    }));
+    if elsewhere && s.uses(&first.by).next().is_some() {
+        return Ok(None);
+    }
     // H=p²/2m+V(q) の p・q の動き方を決める行か、自分の行の v' があれば、定数とは読まない（textbook/motions.rs）
     let moved: Vec<String> = sheet.lines.iter().map(String::as_str).chain([line]).flat_map(|l| {
         let slope = |n: &String| [format!("@diff({}) {n}", first.by), format!("@diff({},2) {n}", first.by), format!("{n}'"), format!("{{{n}}} '")].iter().any(|w| l.contains(w.as_str()));
