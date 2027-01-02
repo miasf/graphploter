@@ -186,7 +186,7 @@ const UNDER = new Set(['\\lim', '\\max', '\\min', '\\sup', '\\inf', '\\limsup', 
 /** 書体（\mathrm・\text）で書いても 1 つの名前と読むもの。ほかの名前は、括弧か添字が続くときだけ */
 const TERMS = new Set('tr Tr rank rk span ord lcm adj id diag im Im Re Hom End Aut Ker Exp Bin Poisson Geom Beta Gamma LogNormal Res Arg Log sgn sign dom ran cl int conv hull Cov cov Var var Std std argmin argmax erf erfc sinc sech csch arsinh arcosh artanh Gal Stab Orb Spec Sym null nullity proj dist diam vol card supp curl div grad rot'.split(' '))
 /** 名前でなく、文をつなぐ言葉 */
-const WORDS = new Set('or and if for where with when then iff is in as on at of by let otherwise else so but not const such that def st all some any the to we have'.split(' '))
+const WORDS = new Set('or and if for where with when then iff is in as on at of by let otherwise else so but not const such that def st all some any the to we have Let Suppose Assume If When Where For Then Since suppose assume since be'.split(' '))
 
 const RELATIONS = new Set(['=', '<', '>', '\\le', '\\ge', '\\ne', '\\lt', '\\gt', '\\in', '\\notin', '\\ni', '\\to', '\\Rightarrow', '\\Leftarrow', '\\Leftrightarrow', '\\iff', '\\impliedby', '\\land', '\\lor', '\\wedge', '\\vee', '\\subset', '\\subseteq', '\\subsetneq', '\\supset', '\\supseteq', '\\equiv', '\\sim', '\\approx', '\\cong', '\\simeq', '\\mapsto', '\\mid', '\\cup', '\\cap', '\\setminus', '\\times', '\\cdot', '\\coloneqq', '\\succ', '\\succeq', '\\prec', '\\preceq', '\\perp', '\\parallel', '\\models'])
 const COMPARES = new Set(['=', '<', '>', '\\le', '\\ge', '\\ne', '\\in', '\\notin', '\\mid', '\\equiv', '\\subset', '\\subseteq'])
