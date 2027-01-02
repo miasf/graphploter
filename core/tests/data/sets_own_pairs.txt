@@ -73,6 +73,8 @@
 	@lim(n,∞) a_(n)=3 ; @lim(n,∞) b_(n)=2 ; @lim(n,∞) a_(n)b_(n)=5
 	@sum(n,1,∞) b_(n)=7 ; @lim(n,∞) b_(n)=7
 	@dim U=4 ; @dim W=3 ; U+W=V ; @dim V=6 ; @dim (U∩W)=1
-	@dim U=4 ; @dim W=3 ; U⊕W=V ; @dim V=6
+	@dim U=4 ; @dim W=3 ; U⊕W=V ; @dim (U∩W)=1
 	{vec_G} =(2x,2y) ; C(t)= (@cases(t,0<=t<=1),@cases(2t,0<=t<=1)) ; @intset((x,y),(x,y)∈C; {vec},{d_r})({vec_G}) =5
 	{vec_G} =(2x,2y) ; C(t)= (@cases(t,0<=t<=1),@cases(2t,0<=t<=1)) ; @intset((x,y),(x,y)∈C; {vec},{d_r})({vec_G}) =4
+	n(A)=12 ; n(B)=9 ; n(A∩B)=4 ; n(A∪B)=17
+	n(A)=12 ; n(B)=9 ; n(A∩B)=4 ; n(A∪B)=21

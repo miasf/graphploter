@@ -75,6 +75,8 @@
 73	極限の条件	\lim_{n\to\infty}a_n=3 ;; \lim_{n\to\infty}b_n=2 ;; \lim_{n\to\infty}a_nb_n=5	偽	6
 74	極限の条件	\sum_{n=1}^\infty b_n=7 ;; \lim_{n\to\infty}b_n=7	偽	0
 75	次元	\dim U=4 ;; \dim W=3 ;; U+W=V ;; \dim V=6 ;; \dim(U\cap W)=1	真	4+3-6
-76	次元	\dim U=4 ;; \dim W=3 ;; U\oplus W=V ;; \dim V=6	偽	7
+76	次元	\dim U=4 ;; \dim W=3 ;; U\oplus W=V ;; \dim(U\cap W)=1	偽	直和なので 0
 77	経路	\vec G=(2x,2y) ;; C:\vec r(t)=(t,2t)\ (0\leqq t\leqq1) ;; \int_C\vec G\cdot d\vec r=5	真	x^2+y^2 の差 1+4
 78	経路	\vec G=(2x,2y) ;; C:(x,y)=(t,2t)\ (0\leqq t\leqq1) ;; \int_C\vec G\cdot d\vec r=4	偽	5
+79	集合の個数	n(A)=12 ;; n(B)=9 ;; n(A\cap B)=4 ;; n(A\cup B)=17	真	12+9-4
+80	集合の個数	n(A)=12 ;; n(B)=9 ;; n(A\cap B)=4 ;; n(A\cup B)=21	偽	17

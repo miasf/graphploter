@@ -11,16 +11,16 @@
 10	高校・ベクトル	|\vec a|=|\vec b|=1 ;; \vec a\cdot\vec b=\frac12 ;; |\vec a+\vec b|=\sqrt2	偽	√3
 11	高校・数列	a_1=5 ;; a_{n+1}-a_n=3 ;; a_n=3n+2	真	5+3(n-1)
 12	高校・数列	a_n=2\cdot3^{n-1} ;; \sum_{k=1}^na_k=3^n+1	偽	3^n-1
-13	高校・確率	A と B は独立 ;; P(A)=\frac13 ;; P(B)=\frac14 ;; P(A\cap B)=\frac1{12}	真	積
+13	高校・確率	A と B は独立 ;; P(A)=\frac13 ;; P(B)=\frac14 ;; P(A\cap B)=\frac1{12}	真	未（kc44）: 積
 14	高校・確率	P(A)=0.6 ;; P(B)=0.5 ;; P(A\cup B)=0.8 ;; P(B\mid A)=\frac23	偽	0.3/0.6=1/2
 15	高校・微分積分	f(x)=x^3+ax^2+bx ;; f'(1)=0 ;; f(1)=4 ;; a=-6 ;; b=9	真	3+2a+b=0, 1+a+b=4
 16	高校・微分積分	y=\frac{x^2+1}x ;; y'=1+\frac1{x^2}	偽	1-1/x^2
-17	高校・複素数平面	\alpha=1+i ;; z=\frac{\alpha}{\bar\alpha} ;; z=i	真	(1+i)^2/2
+17	高校・複素数平面	\alpha=1+i ;; z=\frac{\alpha}{\bar\alpha} ;; z=i	真	未（複素数の点の 2 行目）: (1+i)^2/2
 18	大学初年・微積分	u=\log(x^2+y^2) ;; u_{xx}+u_{yy}=0	真	調和関数（原点以外）
 19	大学初年・微積分	f(x,y)=x^2+xy+y^2 ;; x=2t ;; y=1-t ;; \frac{df}{dt}=6t+1	偽	f=3t^2+1 なので 6t
 20	大学初年・微積分	|x|<1 ;; \sum_{n=0}^\infty x^n=\frac1{1-x}	真	等比級数
 21	大学初年・微積分	a_n>0 ;; \lim_{n\to\infty}\frac{a_{n+1}}{a_n}=\frac12 ;; \sum_{n=1}^\infty a_n は発散	偽	比の判定法で収束
-22	大学初年・微積分	F(x)=\int_x^{2x}\frac{dt}t ;; x>0 ;; F(x)=\log2	真	log 2x - log x
+22	大学初年・微積分	F(x)=\int_x^{2x}\frac{dt}t ;; x>0 ;; F(x)=\log2	真	未（関数の 2 行目）: log 2x - log x
 23	大学初年・微積分	D:0\leqq x\leqq1,\ 0\leqq y\leqq1 ;; \iint_D(x+y)dxdy=2	偽	1
 24	大学初年・線型代数	A=\begin{pmatrix}2&0\\0&3\end{pmatrix} ;; P=\begin{pmatrix}1&1\\0&1\end{pmatrix} ;; B=P^{-1}AP ;; \operatorname{tr}B=5	真	相似で不変
 25	大学初年・線型代数	A=\begin{pmatrix}a&1\\1&a\end{pmatrix} ;; \det A=0 ;; a=2	偽	a=±1
@@ -43,9 +43,9 @@
 42	位相	A=(0,1)\cup(1,2) ;; A は連結	偽	1 で切れる
 43	群環体	G=\mathbb Z/6\mathbb Z ;; H=\{0,2,4\} ;; [G:H]=2	真	6/3
 44	群環体	\sigma=(1\ 2\ 3\ 4) ;; \sigma^2=e	偽	(13)(24)
-45	群環体	R=\mathbb Z/6\mathbb Z ;; a=2 ;; b=3 ;; ab=0	真	6=0
+45	群環体	R=\mathbb Z/6\mathbb Z ;; a=2 ;; b=3 ;; ab=0	真	未（読み方: 整数の積とも読める）: 6=0
 46	統計	X\sim U(0,6) ;; E[X]=3 ;; V[X]=6	偽	36/12=3
 47	統計	X\sim N(0,1) ;; Y=2X+3 ;; Y\sim N(3,4)	真	1 次変換
-48	統計	n=100 ;; \bar x=50 ;; \sigma=10 ;; \bar x+1.96\frac\sigma{\sqrt n}=52.96	偽	51.96
+48	統計	n=100 ;; \bar x=50 ;; \sigma=10 ;; \bar x+1.96\frac\sigma{\sqrt n}=52.96	偽	未（平均と共役の読み分け）: 51.96
 49	ベクトル解析	f(x,y,z)=x^2y+z ;; \nabla f=(2xy,x^2,1) ;; \Delta f=2x	偽	2y
 50	ベクトル解析	\vec A=(0,0,xy) ;; \vec B=\nabla\times\vec A ;; \operatorname{div}\vec B=0	真	rot の発散

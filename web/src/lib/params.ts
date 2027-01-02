@@ -215,9 +215,12 @@ export function valueKey(name: string, source: string): string | null {
 
 /**
  * 上の行の名前 `seen` の下で、行 `source` が 2 つ目の定義かを見る名前（[`valueKey`]・[`definitionKey`]）。
+ * 集合の要素の個数 n(A)=3・n(B)=4 は、集合ごとに別の条件。
  * 値を 1 つずつ決めた f(a)=1・f(b)=2 の下の像の文 f(X)=Y は、f の 2 つ目の定義と同じに扱う（f を決め直す行ではない）
  */
 export function repeatKey(name: string, source: string, seen: { has(key: string): boolean; keys(): Iterable<string> }): string {
+  const counted = name === 'n' ? /^\s*n\s*\(((?:[A-Z∪∩∖△ᶜ()\s]|\^\(c\)|@cl|conj)+)\)\s*=\s*\d+\s*$/.exec(source) : null
+  if (counted !== null) return `n(${counted[1].replace(/\s/g, '')})`
   const image = /^\s*(?:[A-Za-z]|\{\w+\})\s*\(\s*[A-Z]\s*\)\s*=/.test(source) ? [...seen.keys()].find((k) => k.startsWith(`${name}(`) || k.startsWith(`${name} `)) : undefined
   return image ?? (seen.has(name) ? null : valueKey(name, source)) ?? definitionKey(name, source)
 }

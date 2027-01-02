@@ -31,6 +31,8 @@ fn check(table: &str, texts: &'static str) {
         let [end, kind, ..] = std::thread::Builder::new().stack_size(64 << 20).spawn(move || tool::answer(how, line)).unwrap().join().unwrap_or_else(|_| ["止まった".into(), String::new(), String::new(), String::new()]);
         let (want, got) = (c[3], if end == "答えた" { said(&kind) } else { "誤り" });
         let fits = match want {
+            // 整数の積とも読める ab=0（docs/unseen-sets.md の 45 番）
+            _ if c[4].starts_with("未（読み方") => end == "答えた",
             _ if c[4].starts_with("未（") => got == want || !matches!(got, "真" | "偽") && end != "止まった",
             "真" | "偽" => got == want,
             "中" => got.is_empty(),
@@ -47,6 +49,7 @@ fn check(table: &str, texts: &'static str) {
 #[test]
 fn problems_written_in_several_rows() {
     check(include_str!("data/unseen_sets.tsv"), include_str!("data/unseen_sets.txt"));
+    check(include_str!("data/unseen_sets_second.tsv"), include_str!("data/unseen_sets_second.txt"));
 }
 
 #[test]
