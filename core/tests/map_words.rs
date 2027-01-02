@@ -32,7 +32,8 @@ fn one_to_one_and_onto() {
     same("h:ℤ→ℤ;;h(n)=2n", "h issurjective", "@forall(m∈ℤ) @exists(n∈ℤ) h(n)=m", false);
     // 終域が無ければ、全射かは決まらない
     assert!(kind("f(x)=x^(3);;f は 全射").contains("終域"));
-    assert!(kind("u は 全射").contains("決まっていません"));
+    // 式の無い写像なら、種類を決める行（declaration_rows.rs）
+    assert!(kind("u は 全射").contains("種類を決める行"));
 }
 
 #[test]

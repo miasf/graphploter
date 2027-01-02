@@ -75,7 +75,7 @@ pub(crate) fn open(src: &str, rows: &[String], params: &Params) {
     let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| settles(l, n));
     let numbers: Vec<(String, String)> = lines.iter().filter(|l| **l != own).flat_map(|l| scalars(l)).filter(|(n, _)| !settled(n) && !coordinate(n)).collect();
-    let states = s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('≠' | '⇒' | '⇔' | '∧' | '∨' | '¬' | '∈' | '∉')));
+    let states = s.outside(|t| matches!(t, Tok::Rel(_) | Tok::Sym('≠' | '⇒' | '⇔' | '∧' | '∨' | '¬' | '∈' | '∉' | '∣' | '∤')));
     let defines = left_name(own).is_some_and(|n| settles(own, &n)) || !scalars(own).is_empty();
     if numbers.is_empty() || !states || defines || own.starts_with('@') && !quantified.is_empty() {
         return;

@@ -1496,6 +1496,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     // 論理でつないだ文の真偽が、部分だけの行の答えと食い違わないように（consistent.rs）
     let given = crate::second_reading::kept(source, params, space);
     let phrased = crate::rephrased::kept(source);
+    let declared = crate::declaration_rows::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // どの段も決められなかった行の証明と、図になる行の真偽の注（late.rs）
@@ -1504,6 +1505,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::second_reading::settled(read, given, params, space);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
+    // 誤りになった宣言の行 f:X→Y は、何を決めた行かを答える（declaration_rows.rs）
+    let read = crate::declaration_rows::settled(read, declared, source, params, space);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
         let kind = || crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());

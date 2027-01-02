@@ -32,6 +32,8 @@ const POSITIVE: [&str; 6] = ["sigma", "lambda", "varepsilon", "epsilon", "delta"
 #[derive(Default, Clone)]
 pub(super) struct Conditions {
     pub apart: BTreeSet<(String, String)>,
+    /// まとめて独立と決めた名前
+    pub joint: BTreeSet<String>,
     /// 符号の決まった文字
     pub signs: BTreeMap<String, Range>,
     /// 平均などで決まる文字: 名前・何乗か・式
@@ -79,6 +81,16 @@ impl Conditions {
     /// 条件 1 つ。読めなければ None
     pub fn add(&mut self, text: &str, tree: &mut Tree) -> Option<()> {
         let t = bare(text);
+        // 「X,Y,Z は独立」（declaration_rows.rs が X⟂Y⟂Z に直す）は、まとめての独立
+        if t.matches(['⟂', '⊥']).count() > 1 {
+            let list = t.split(['⟂', '⊥']).map(|n| name_of(bare(n)).filter(|n| random(n))).collect::<Option<Vec<_>>>()?;
+            self.told.push(format!("{} は独立", list.iter().map(|n| crate::expand::screen_name(n)).collect::<Vec<_>>().join("・")));
+            for (k, a) in list.iter().enumerate() {
+                self.apart.extend(list[k + 1..].iter().map(|b| (a.clone(), b.clone())));
+            }
+            self.joint.extend(list);
+            return Some(());
+        }
         if let Some((a, b)) = t.split_once(['⟂', '⊥']) {
             let pair = (name_of(bare(a))?, name_of(bare(b))?);
             (random(&pair.0) && random(&pair.1)).then_some(())?;
@@ -322,6 +334,11 @@ impl Question {
     }
 
     /// 文字のままの計算の用意
+    /// 行の確率変数が、全部まとめて独立と決めてあるか
+    fn joint(&self) -> bool {
+        !self.conditions.joint.is_empty() && self.variables.iter().all(|n| self.conditions.joint.contains(n))
+    }
+
     pub fn page(&self, assumed: bool) -> Option<Page<'_>> {
         let (random, fixed) = self.ranges(assumed);
         let mut page = Page::new(&self.tree);
@@ -349,7 +366,7 @@ impl Question {
                 }
             }
         }
-        page.together = !drawn.is_empty() && self.variables.iter().all(|n| laws.contains_key(n));
+        page.together = !drawn.is_empty() && self.variables.iter().all(|n| laws.contains_key(n)) || self.joint();
         page.laws = laws;
         page.sample = self.sample.clone();
         let more: Vec<Poly> = self.conditions.others.iter().filter_map(|(a, rel, b)| {
@@ -409,7 +426,7 @@ impl Question {
             return self.differ(assumed);
         }
         let (random, fixed) = self.ranges(assumed);
-        Setting { tree: &self.tree, random, fixed, values: self.values.clone(), apart: self.conditions.apart.clone(), bound: self.conditions.bound.clone(), conditions: self.conditions.others.clone(), spread: self.degenerate(), data: self.data.clone() }.search(&self.links)
+        Setting { tree: &self.tree, random, fixed, values: self.values.clone(), apart: self.conditions.apart.clone(), bound: self.conditions.bound.clone(), conditions: self.conditions.others.clone(), spread: self.degenerate(), data: self.data.clone(), joint: self.joint() }.search(&self.links)
     }
 
     /// 答えの種類の文。答えないときは None

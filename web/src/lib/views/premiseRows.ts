@@ -30,6 +30,7 @@ import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
 import { isSpacePremise, spacePremisesFor } from './spacePremises.ts'
 import { halfPremisesFor, isHalfPremise } from './halfKnown.ts'
 import { isSightRow, sightRowsFor } from './sightRows.ts'
+import { declaredRowsFor, isDeclaredRow } from './declaredRows.ts'
 import { isParallelRow, isPointRow, parallelRowsFor, pointRowsFor } from './pointRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
@@ -133,6 +134,7 @@ const FIELDS: readonly Field[] = [
   { is: isPointRow, rowsFor: pointRowsFor },
   { is: isSightRow, rowsFor: sightRowsFor },
   { is: (source) => source !== null && isParallelRow(source), rowsFor: (rows, at) => parallelRowsFor(rows, at) },
+  { is: isDeclaredRow, rowsFor: declaredRowsFor },
 ]
 
 /** ほかの行の前提になりうる行か */

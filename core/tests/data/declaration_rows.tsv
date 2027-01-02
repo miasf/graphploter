@@ -1,0 +1,117 @@
+# 名前の種類だけを決める行（宣言の行）を条件にした主張（core/tests/declaration_rows.rs・web/src/lib/declarationRowsTable.test.ts）
+# 番号・分野・行（LaTeX。「 ;; 」区切り、終わりの行を読む）・答え・理由。中 は、真とも偽とも言わない行
+1	独立	X,Y\text{ は独立} ;; V[X+Y]=V[X]+V[Y]	真	共分散が 0
+2	独立	X,Y\text{ は独立} ;; V[X+Y]=V[X]-V[Y]	偽	V[X]=V[Y]=1 なら左 2・右 0
+3	独立	X\text{ と }Y\text{ は独立} ;; E[XY]=E[X]E[Y]	真	独立なら積の平均は平均の積
+4	独立	S,T\text{ を独立な確率変数とする} ;; V[S-T]=V[S]+V[T]	真	符号は 2 乗で消える
+5	独立	S,T\text{ を独立な確率変数とする} ;; V[S-T]=V[S]-V[T]	偽	分散は負にならない
+6	独立	\text{Let }X,Y\text{ be independent} ;; E[X^2Y]=E[X^2]E[Y]	真	X² と Y も独立
+7	独立	X,Y,Z\text{ は独立} ;; V[X+Y+Z]=V[X]+V[Y]+V[Z]	真	どの共分散も 0
+8	独立	X,Y,Z\text{ は独立} ;; E[XYZ]=E[X]E[Y]E[Z]	真	まとめての独立
+9	独立	X,Y,Z\text{ は独立} ;; E[XYZ]=E[X]E[Y]	偽	E[Z]=2 なら違う
+10	独立	A,B\text{ は独立} ;; P(A\cap B)=P(A)P(B)	真	定義
+11	独立	A,B\text{ は独立} ;; P(A\cup B)=P(A)+P(B)	偽	P(A)=P(B)=1/2 なら左 3/4
+12	独立	A,B\text{ は互いに独立} ;; P(A\cup B)=P(A)+P(B)-P(A)P(B)	真	包除と独立
+13	独立	A,B,C\text{ は独立} ;; P(A\cap B\cap C)=P(A)P(B)P(C)	真	定義
+14	独立	A,B,C\text{ は独立} ;; P(A\cap B)=P(A)P(C)	偽	P(B)≠P(C)
+15	独立	a=2 ;; X,Y\text{ は独立} ;; V[X+Y]=V[X]+V[Y]	真	a は関係ない
+16	独立でない	V[X+Y]=V[X]+V[Y]	偽	独立の行が無ければ、X=Y で左 4V・右 2V
+17	群	G\text{ は群} ;; (ab)^{-1}=b^{-1}a^{-1}	真	ab·b⁻¹a⁻¹=e
+18	群	G\text{ は群} ;; (ab)^{-1}=a^{-1}b^{-1}	偽	S₃ の互換 2 つ
+19	群	G\text{ を群とする} ;; ab=ba	偽	S₃
+20	群	\text{Let }G\text{ be a group} ;; (gh)^2=g^2h^2	偽	S₃ の互換 2 つ: 左は 3 回巡回、右は e
+21	群	\text{Let }H\text{ be a group} ;; (gh)^{-1}=h^{-1}g^{-1}	真	逆元の順
+22	群	G\text{ はアーベル群} ;; (ab)^{-1}=a^{-1}b^{-1}	真	交換する
+23	群	G\text{ はアーベル群} ;; (ab)^3=a^3b^3	真	交換する
+24	群	G\text{ はアーベル群} ;; ab=a	偽	b≠e
+25	群	G\text{ は群} ;; ab=ba ;; (ab)^2=a^2b^2	真	abab=aabb
+26	群	G\text{ は群} ;; (aba^{-1})^2=ab^2a^{-1}	真	間の a⁻¹a が消える
+27	群でない	(ab)^{-1}=a^{-1}b^{-1}	真	群の行が無ければ数
+28	群	G\text{ は群} ;; (a+b)^2=a^2+2ab+b^2	真	和のある式は数の式
+29	線型写像	T:V\to W\text{ は線型} ;; T(0)=0	真	T(0·v)=0·T(v)
+30	線型写像	T:V\to W\text{ は線型} ;; T(u+v)=T(u)+T(v)	真	定義
+31	線型写像	T:V\to W\text{ は線型} ;; T(u+v)=T(u)-T(v)	偽	T(x)=x, u=v=1 なら 2 と 0
+32	線型写像	T:V\to W\text{ を線型写像とする} ;; T(au+bv)=aT(u)+bT(v)	真	定義
+33	線型写像	T:V\to W\text{ を線型写像とする} ;; T(au+bv)=bT(u)+aT(v)	偽	a=1, b=2, u=1, v=2
+34	線型写像	S\text{ は線形写像} ;; S(3v)=3S(v)	真	定数倍
+35	線型写像	S\text{ は線形写像} ;; S(3v)=S(v)	偽	S(x)=x, v=1
+36	線型写像	g:V\to V\text{ は線型} ;; g(g(u+v))=g(g(u))+g(g(v))	真	合成も線型
+37	線型写像	T:\mathbb{R}^2\to\mathbb{R}^2\text{ は線型} ;; T(u-2v)=T(u)-2T(v)	真	線型性
+38	線型写像	T:\mathbb{R}^2\to\mathbb{R}^2\text{ は線型} ;; T(u-2v)=T(u)+2T(v)	偽	u=v=1
+39	線型写像	T:V\to W\text{ は線型} ;; T(v)=0	中	v についての条件
+40	次元	T:V\to W\text{ は線型} ;; \dim V=\dim\ker T+\operatorname{rank}T	真	次元定理
+41	次元	T:V\to W\text{ は線型} ;; \dim W=\dim\ker T+\operatorname{rank}T	偽	零写像 V=0, W=ℝ
+42	次元	T:V\to W\text{ は線型} ;; \operatorname{rank}T\le\dim W	真	像は W の部分空間
+43	次元	T:V\to W\text{ は線型} ;; \operatorname{rank}T=\dim W	偽	零写像
+44	次元	S:U\to W\text{ は線型} ;; \dim U=\dim\ker S+\dim\operatorname{im}S	真	次元定理
+45	次元	S:U\to W\text{ は線型} ;; \dim U\ge\dim W	偽	U=0, W=ℝ
+46	距離	(X,d)\text{ は距離空間} ;; d(x,z)\le d(x,y)+d(y,z)	真	三角不等式
+47	距離	(X,d)\text{ は距離空間} ;; d(x,z)=d(x,y)+d(y,z)	偽	x=z≠y
+48	距離	(X,d)\text{ は距離空間} ;; d(x,y)=d(y,x)	真	対称
+49	距離	(X,d)\text{ は距離空間} ;; |d(x,z)-d(y,z)|\le d(x,y)	真	逆向きの三角不等式
+50	距離	(X,d)\text{ は距離空間} ;; d(x,y)>0	偽	x=y
+51	距離	(X,d)\text{ を距離空間とする} ;; d(x,w)\le d(x,y)+d(y,z)+d(z,w)	真	三角不等式 2 回
+52	距離	(X,d)\text{ を距離空間とする} ;; d(x,w)\le d(x,y)+d(z,w)	偽	y=x, z=w
+53	距離	(M,\rho)\text{ は距離空間} ;; \rho(p,q)\le\rho(p,r)+\rho(r,q)	真	名前を変えた三角不等式
+54	距離	(M,\rho)\text{ は距離空間} ;; \rho(p,q)\ge\rho(p,r)+\rho(r,q)	偽	p=q≠r
+55	距離	\text{Let }(X,d)\text{ be a metric space} ;; d(x,x)=0	真	同じ点
+56	距離	(X,d)\text{ は距離空間} ;; d(x,y)\le1	偽	2 点の距離が 2
+57	写像	f:X\to Y ;; f(A\cup B)=f(A)\cup f(B)	真	像は和を保つ
+58	写像	f:X\to Y ;; f(A\cap B)=f(A)\cap f(B)	偽	単射でない写像
+59	写像	f:X\to Y\text{ は単射} ;; f(A\cap B)=f(A)\cap f(B)	真	単射なら共通部分も保つ
+60	写像	f:X\to Y\text{ を全単射とする} ;; f(A\cap B)=f(A)\cap f(B)	真	単射でもある
+61	写像	g:X\to Y\text{ は全射} ;; g(A\cap B)=g(A)\cap g(B)	偽	全射だけでは足りない
+62	写像	g:X\to Y\text{ は全射} ;; g(g^{-1}(B))=B	真	全射
+63	写像	g:X\to Y\text{ は単射} ;; g(g^{-1}(B))=B	偽	B が像からはみ出す
+64	数の種類	a,b\text{ を正の実数とする} ;; \frac{a+b}{2}\ge\sqrt{ab}	真	相加相乗
+65	数の種類	a,b\text{ を正の実数とする} ;; \frac{a+b}{2}>\sqrt{ab}	偽	a=b
+66	数の種類	a=2 ;; a,b>0 ;; \frac{a+b}{2}>\sqrt{ab}	偽	b=2
+67	数の種類	a=2 ;; a,b>0 ;; \frac{a+b}{2}\ge\sqrt{ab}	真	相加相乗
+68	数の種類	n\text{ を自然数とする} ;; \sum_{k=1}^nk=\frac{n(n+1)}2	真	等差数列の和
+69	数の種類	n\text{ を自然数とする} ;; \sum_{k=1}^nk=n^2	偽	n=2
+70	数の種類	n\in\mathbb{N} ;; 6\mid n(n+1)(2n+1)	真	平方の和の 6 倍
+71	数の種類	n\in\mathbb{N} ;; 4\mid n(n+1)(2n+1)	偽	n=1 なら 6
+72	数の種類	n\in\mathbb{N} ;; 3\mid n(n+1)	偽	n=1 なら 2
+73	数の種類	\text{Let }p\text{ be a prime} ;; (p-1)!\equiv-1\pmod p	真	ウィルソンの定理
+74	数の種類	p\text{ を素数とする} ;; (p-1)!\equiv1\pmod p	偽	p=3
+75	数の種類	A,B\text{ を }n\text{ 次正方行列とする} ;; \det(AB)=\det A\det B	真	積の行列式
+76	数の種類	\text{Let }A\text{ be an }n\times n\text{ matrix} ;; A^TA=AA^T	偽	正規でない行列
+77	数の種類	a\in\mathbb{R},\ a\ne0 ;; a^2>0	真	0 でない
+78	数の種類	m=2 ;; m,n\in\mathbb{Z} ;; (-1)^{m+n}=(-1)^m(-1)^n	真	指数法則
+79	範囲	\theta\in(0,\pi) ;; \sin\theta>0	真	第 1・2 象限
+80	範囲	\theta\in(0,\pi) ;; \cos\theta>0	偽	θ=2
+81	範囲	\alpha\in\left[0,\frac{\pi}{2}\right] ;; \cos\alpha\ge0	真	第 1 象限
+82	範囲	\alpha\in\left[0,\frac{\pi}{2}\right] ;; \cos\alpha>0	偽	α=π/2
+83	経路	C\text{ は正の向きの単位円} ;; \oint_C\frac{dz}{z}=2\pi i	真	留数 1
+84	経路	C\text{ を正の向きの単位円とする} ;; \oint_C\frac{dz}{z}=0	偽	2πi
+85	経路	K\text{ を単位円とする} ;; \oint_Kz^2dz=0	真	正則
+86	値のある文字	n=3 ;; n\in\mathbb{N}	真	3 は自然数
+87	値のある文字	n=1.5 ;; n\in\mathbb{N}	偽	1.5 は自然数でない
+88	値のある文字	p=7 ;; p\text{ は素数}	真	7 は素数
+89	値のある文字	p=8 ;; p\text{ は素数}	偽	8=2·4
+90	値のある文字	a=-1 ;; a,b>0	偽	a=-1 は正でない
+91	独立	X\text{ と }Y\text{ は独立とする} ;; V[2X+Y]=4V[X]+V[Y]	真	係数は 2 乗で出る
+92	独立	X\text{ と }Y\text{ は独立とする} ;; V[2X+Y]=2V[X]+V[Y]	偽	係数は 2 乗で出る
+93	群	G\text{ は群},\ a,b\in G ;; (ab)^{-1}=b^{-1}a^{-1}	真	1 行に並べた宣言
+94	群	G\text{ は群},\ a,b\in G ;; (ab)^{-1}=a^{-1}b^{-1}	偽	S₃ の互換 2 つ
+95	群	H\text{ は }G\text{ の部分群} ;; |G|=|H|[G:H]	真	ラグランジュの定理
+96	準同型	f:G\to H\text{ は準同型} ;; f(ab)=f(a)f(b)	真	定義
+97	準同型	f:G\to H\text{ は準同型} ;; f(ab)=f(b)f(a)	偽	可換でない群の恒等写像
+98	準同型	\varphi:G\to K\text{ を準同型とする} ;; \varphi(a^{-1})=\varphi(a)^{-1}	真	逆元を保つ
+99	準同型	\varphi:G\to K\text{ を準同型とする} ;; \varphi(ab^{-1})=\varphi(a)\varphi(b)	偽	b が位数 3 なら違う
+100	線型写像	T:V\to W\text{ は線型} ;; T(u)=T(v)\Rightarrow T(u-v)=0	真	差を取る
+101	次元	T:V\to W\text{ は線型} ;; \dim\ker T=0	中	T が単射という条件
+102	次元	T:V\to W\text{ は線型単射} ;; \dim V\le\dim W	真	核が 0
+103	写像	f:\mathbb{R}\to\mathbb{R}\text{ は単射} ;; f(A\cap B)=f(A)\cap f(B)	真	単射
+104	写像	f(x)=x^2 ;; f:\mathbb{R}\to\mathbb{R}\text{ は単射}	偽	f(1)=f(-1)
+105	写像	f(x)=x^3 ;; f:\mathbb{R}\to\mathbb{R}\text{ は単射}	真	狭義単調増加
+106	数の種類	i,j\in\mathbb{N} ;; i+j\ge2	真	どちらも 1 以上
+107	数の種類	i,j\in\mathbb{N} ;; i+j\ge3	中	i=j=1 では 2（条件の行）
+108	数の種類	a\text{ は }0\text{ でない実数} ;; a^2>0	真	0 でない
+109	独立	X,Y\text{ は独立で同分布} ;; V[X+Y]=2V[X]	真	V[X]=V[Y]
+110	独立	X,Y\text{ は独立で同分布} ;; V[X+Y]=4V[X]	偽	V[2X] との取り違え
+111	独立	X,Y\text{ は独立} ;; V[X+Y]=2V[X]	偽	分布が違えば違う
+112	準同型	\varphi:G\to H\text{ は準同型} ;; G/\ker\varphi\cong\operatorname{im}\varphi	真	準同型定理
+113	値のある文字	\theta=1 ;; \theta\in[0,2\pi]	真	0≤1≤2π
+114	値のある文字	\theta=7 ;; \theta\in[0,2\pi)	偽	7>2π
+115	写像	f,g:\mathbb{R}\to\mathbb{R} ;; (fg)'=f'g+fg'	真	積の微分
