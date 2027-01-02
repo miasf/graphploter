@@ -725,17 +725,27 @@ fn install_as_written(src: &str, rows: &mut [String], params: &Params) -> Result
     if let Some(t) = rows.first().and_then(|r| crate::late::operators_opened(src, r, params)) {
         rows[0] = t;
     }
-    let out = match install_rows(src, rows, params) {
+    // 名前の種類だけを決める行 f:X→Y・「G は群」（declaration_rows.rs）。言葉の宣言を、ほかの段が読む条件の行に
+    let (stated, spare) = crate::declaration_rows::open(src, rows, params);
+    let out = match install_rows(stated.as_deref().unwrap_or(src), rows, params) {
         Ok(out) => out,
-        // くくっただけ・両辺を入れ替えただけで読めない行は、同じ意味の書き方で（rephrased.rs）
-        Err(e) => {
-            let Some((src, row)) = rows.first().zip(given.as_ref()).and_then(|(_, g)| crate::rephrased::instead(src, g, params)) else { return Err(e) };
-            let mut own = [row];
-            let out = install(&src, &mut own, params)?;
-            rows[0] = std::mem::take(&mut own[0]);
-            return Ok(out);
-        }
+        Err(e) => match spare.as_ref().filter(|s| crate::declaration_rows::replaces(s, &e)) {
+            // どの段も読まない宣言の行は、何を決めた行かを答える
+            Some((told, _)) => {
+                rows[0] = told.clone();
+                install_rows("", rows, params)?
+            }
+            // くくっただけ・両辺を入れ替えただけで読めない行は、同じ意味の書き方で（rephrased.rs）
+            None => {
+                let Some((src, row)) = rows.first().zip(given.as_ref()).and_then(|(_, g)| crate::rephrased::instead(src, g, params)) else { return Err(e) };
+                let mut own = [row];
+                let out = install(&src, &mut own, params)?;
+                rows[0] = std::mem::take(&mut own[0]);
+                return Ok(out);
+            }
+        },
     };
+    crate::declaration_rows::remember(rows.first(), spare);
     crate::unchecked::remember(src, given.as_ref(), rows.first());
     crate::case_check::remember(src, given.as_ref(), rows.first());
     crate::rephrased::remember(src, given.clone(), rows.first());

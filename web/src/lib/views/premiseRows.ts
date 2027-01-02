@@ -30,6 +30,7 @@ import { isLawPremise, lawPremisesFor } from './lawPremises.ts'
 import { isSpacePremise, isSpaceWord, spacePremisesFor } from './spacePremises.ts'
 import { halfPremisesFor, isHalfPremise } from './halfKnown.ts'
 import { isSightRow, sightRowsFor } from './sightRows.ts'
+import { declaredRowsFor, isDeclaredRow } from './declaredRows.ts'
 import { isParallelRow, isPointRow, parallelRowsFor, pointRowsFor } from './pointRows.ts'
 
 const tight = perText((s) => s.replace(/\s+/g, ''))
@@ -139,6 +140,7 @@ const FIELDS: readonly Field[] = [
   // 行の形によらない決まり。上の決まりは、座標・名前を決める形の行を条件に読む分野だけ
   // 集合の言葉「連結・コンパクト」の行どうしは、渡さない行（「ならば」の文・決めた集合）まで spacePremises.ts が決めている
   { is: isLinkedRow, rowsFor: (rows, at, values) => linkedRowsFor(rows, at, values).filter((k) => !(isSpaceWord(rows[at]!) && isSpaceWord(rows[k]!))) },
+  { is: isDeclaredRow, rowsFor: declaredRowsFor },
 ]
 
 /** ほかの行の前提になりうる行か */

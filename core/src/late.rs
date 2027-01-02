@@ -174,6 +174,10 @@ pub(crate) fn settled(mut read: Result<Plot, String>, source: &str, params: &Par
     }
     if let (Ok(plot), Some(kind)) = (&read, &kind) {
         let already = crate::expand::notes();
+        // x が t の関数なのに、その式を決めていない行（unchecked.rs の注）は、数を入れて比べない
+        if already.iter().any(|n| n.starts_with("いつも成り立つ式かは決められません")) {
+            return read;
+        }
         let note = crate::expand::recorded(|| crate::expand::isolated(|| inside(|| figures::note(source, plot, kind, &already, params)))).0;
         if let Some(n) = note {
             crate::expand::add_note(&n);

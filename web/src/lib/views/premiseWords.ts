@@ -20,6 +20,9 @@ const CONDITION = new RegExp(
 /** 平均・分散に名前や値を付ける行 E[X]=μ・V[X]=σ²・\operatorname{Cov}(X,Y)=0 の LaTeX */
 const MOMENT = /^\s*(?:E|V|\\operatorname\{(?:E|V|Var|Cov)\})\s*(?:\\left)?[[(]\s*[A-Z](?:_\{?\w+\}?)?\s*(?:,\s*[A-Z](?:_\{?\w+\}?)?\s*)?(?:\\right)?[\])]\s*=\s*(?:[a-z]|\\[a-z]+|-?[\d.]+)(?:\s*\^\s*\{?2\}?)?\s*$/
 
+/** 名前の種類だけを決める行のしるし（core/src/declaration_rows/words.rs の ROLE） */
+const DECLARED = '（種類を決める行）'
+
 export interface PremiseRow {
   latex: string
   /** 下の行の条件に使われているか */
@@ -35,6 +38,7 @@ export function rowWords(text: string, { latex, premise, assumed }: PremiseRow):
     if (!CONDITION.test(latex)) return text
     return text.replace(RANGE, (_, at?: string) => `文字の条件の式（下の行に主張を書くと、この条件のもとでの真偽を答えます）${at ? `。成り立たない例: ${at.replace(/^反例: /, '')}` : ''}`)
   }
+  if (text.includes(DECLARED)) return text.replace(DECLARED, `${DECLARED}。下の行の条件に使っています`)
   // 平均・分散の名前を決める行の「どの確率変数でも成り立つわけではありません」は、当たり前なので言わない
   if (MOMENT.test(latex)) return text.replace(/^成り立たない（偽）。どの確率変数でも[^·]*?(?=\s*(?:·|$))/, PREMISE)
   const waited = (/=\s*-?[\d.]+\s*$/.test(latex) ? text.replace(WAITING_VALUE, PREMISE) : text)
@@ -48,4 +52,4 @@ export function rowWords(text: string, { latex, premise, assumed }: PremiseRow):
 }
 
 /** 図の無い答え（真偽・条件・決まらない）の説明か。座標系の案内と角度の範囲の欄は、図を描いた行にだけ出す */
-export const figurelessKind = (kind: string) => /^(?:成り立|真か偽か|真偽は|調べた(?: \d+ 個の値|点)では|見えている範囲では成り立つ|いつ(?:でも|も)成り立つ|一般には成り立|上の[^。]*だけからは|実数の [^。]*同時には|条件の|文字の条件|.{1,40} の範囲の宣言|.{1,40} についての条件)/.test(kind)
+export const figurelessKind = (kind: string) => /^(?:成り立|真か偽か|真偽は|調べた(?: \d+ 個の値|点)では|見えている範囲では成り立つ|いつ(?:でも|も)成り立つ|一般には成り立|上の[^。]*だけからは|実数の [^。]*同時には|条件の|文字の条件|[^。]{1,60}（種類を決める行）|.{1,40} の範囲の宣言|.{1,40} についての条件)/.test(kind)

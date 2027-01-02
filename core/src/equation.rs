@@ -1498,6 +1498,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let phrased = crate::rephrased::kept(source);
     let seen = crate::unchecked::kept(source);
     let above = crate::case_check::kept(source);
+    let declared = crate::declaration_rows::kept(source);
     let read = compile_one(source, params, space);
     let read = crate::consistent::settled(read, source, params, space);
     // 上の行の条件・文字の種類を確かめていない真偽は、言い切らない（unchecked.rs）。いつもの道の答えだけを見るので、証明・読み直しの段より前に
@@ -1508,6 +1509,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::second_reading::settled(read, given, params, space);
     // 上の行の条件を満たさない反例で、偽と言わないように（case_check.rs）
     let read = crate::case_check::settled(read, above, params);
+    // 誤りになった宣言の行 f:X→Y は、何を決めた行かを答える（declaration_rows.rs）
+    let read = crate::declaration_rows::settled(read, declared, source, params, space);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
     if let Ok(plot) = &read {

@@ -582,7 +582,9 @@ impl Facts<'_> {
         };
         // ∈ ℝ^(2×3) のような、値を入れて調べられない宣言は、いつもの道が読んでいる
         let claims = self.claims.iter().filter(|l| !l.contains('は') && l.split_once('∈').is_none_or(|(_, set)| !set.contains(['^', '×', '⦃', '['])));
-        for l in claims {
+        // a∈G の行は、段が行の頭の「どの a∈S_3 でも」に直してあれば、反例もその集合から選んでいる
+        let chosen = self.given.read.trim_start().starts_with("@forall(") && !self.given.row.contains("@forall(");
+        for l in claims.filter(|l| !(chosen && l.contains('∈') && !l.contains(['=', '<', '>', '≤', '≥', '≠']))) {
             match self.holds(l, &at, space) {
                 Some(true) => {}
                 Some(false) => return Some(format!("見つけた反例は、上の行 {} を満たしません", shown(l))),
