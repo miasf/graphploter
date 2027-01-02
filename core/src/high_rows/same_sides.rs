@@ -44,14 +44,15 @@ pub(super) fn always(l: &str, r: &str, free: &[String], params: &Params) -> bool
 }
 
 /// 座標の等式が恒等式なら、その注。$z$ だけの式は複素数とも読めるので、どちらでも同じになる整関数（多項式・$\sin$・$\cos$・指数・双曲線）だけ
-pub(super) fn identity(source: &str, params: &Params) -> Option<String> {
+pub(super) fn identity(source: &str, params: &Params, judged: bool) -> Option<String> {
     // 分数・根号・三角関数・絶対値・対数のない等式は、見れば分かる
     if !source.contains('=') || source.contains(MARKS) {
         return None;
     }
     // f(-x)=-f(x) は、f の中身を開けば計算になる
     let plain = !(source.contains('/') || ["sin", "cos", "tan", "sqrt", "abs(", "ln", "log", "^("].iter().any(|w| source.contains(w)));
-    if plain && !source.contains('(') {
+    // 先の段が真偽を答えた行は、そのまま
+    if plain && (!source.contains('(') || judged) {
         return None;
     }
     // f(x)=x² は、f を決める行

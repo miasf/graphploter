@@ -10,9 +10,10 @@ use crate::eval::Params;
 use crate::exact::definite::sort_exact;
 use crate::exact::num::Rat;
 use crate::exact::spans::{self, Need};
-use crate::exact::term::{sub, Term};
+use crate::exact::term::{add, call, mul, neg, pow, sub, Term};
 use crate::exact::assume::{expand_log, Assumptions, Props};
 use crate::exact::{diff::subst_checked, solve, Budget, Stop, DEFAULT_WORK};
+use crate::functions::Func;
 use crate::parser::{Expr, Formula, Rel};
 use crate::views::set_of_sets::split;
 
@@ -34,6 +35,19 @@ enum Side {
     Any(Vec<Side>),
 }
 
+/// $x>0$ として、$|x|$・$|-x|$ を $x$ に
+fn plain_abs(t: &Term) -> Term {
+    let x = Term::Sym(X.into());
+    match t {
+        Term::Fn(Func::Abs, v) if matches!(v.as_slice(), [a] if *a == x || *a == neg(x.clone())) => x,
+        Term::Add(v) => add(v.iter().map(plain_abs).collect()),
+        Term::Mul(v) => mul(v.iter().map(plain_abs).collect()),
+        Term::Pow(b, e) => pow(plain_abs(b), plain_abs(e)),
+        Term::Fn(f, v) => call(*f, v.iter().map(plain_abs).collect()),
+        _ => t.clone(),
+    }
+}
+
 fn atom(l: &Expr, r: &Expr, rel: Option<Rel>, params: &Params) -> Option<Side> {
     let free = [X.to_string()];
     let term = |e: &Expr| crate::exact::term_in(e, params, &free);
@@ -44,7 +58,10 @@ fn atom(l: &Expr, r: &Expr, rel: Option<Rel>, params: &Params) -> Option<Side> {
     let gap = sub(term(l)?, term(r)?);
     // $\ln x$ のある式は $x>0$ でだけ値があるので、$x$ を正として対数を分けられる
     let positive = needs.iter().any(|n| matches!(n, Need::Positive(t) if *t == Term::Sym(X.into())));
-    let logs = || positive && crate::limits_state::shown_zero(&expand_log(&gap, &Assumptions::new().with(X, Props::POSITIVE)));
+    let zero = |t: &Term| crate::limits_state::shown_zero(&expand_log(&plain_abs(t), &Assumptions::new().with(X, Props::POSITIVE)));
+    // $\ln x^2=2\ln|x|$ は、$x>0$ と、$x$ を $-x$ に替えた式の両方で
+    let turned = || subst_checked(&gap, X, &neg(Term::Sym(X.into()))).is_ok_and(|t| zero(&t));
+    let logs = || !needs.is_empty() && zero(&gap) && (positive || turned());
     let same = gap.is_zero() || logs();
     Some(Side::Is(Atom { gap, rel, needs, same }))
 }
@@ -207,6 +224,9 @@ mod tests {
         let say = |t: &str| judged(t, &Params::new()).map(|f| f.map(|a| solve::approx(&a.at).unwrap()));
         assert!(matches!(say("@logbase(3) x^(2)=2 @logbase(3) x⇔x≠0"), Some(Some(v)) if v < 0.0));
         assert_eq!(say("@logbase(3) x^(2)=2 @logbase(3) x⇔x>0"), Some(None));
+        assert_eq!(say("@logbase(3) x^(2)=2 @logbase(3) abs(x)⇔x≠0"), Some(None));
+        assert!(matches!(say("@logbase(3) x^(2)=2 @logbase(3) abs(x)⇔x>0"), Some(Some(v)) if v < 0.0));
+        assert!(!matches!(say("ln(x^(2))=2 ln(abs(x-1))⇔x≠0"), Some(None)));
         assert_eq!(say("ln(x^(2))=2 ln(abs(x))⇔x≠0"), Some(None));
         assert_eq!(say("sqrt(x+2)=x⇔x=2"), Some(None));
         assert_eq!(say("sqrt(x+2)=x⇔(x=2∨x=-1)"), Some(Some(-1.0)));

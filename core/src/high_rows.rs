@@ -58,13 +58,15 @@ pub(crate) fn ranged(source: &str, letter: &str, params: &Params) -> bool {
 
 /// 行の答え `old`（今までの道）を受けて、誤りの行と、文字の条件で決まる行に答える。`again` は、書き直した文を今までの道で読む
 pub(crate) fn settle(source: &str, params: &Params, old: Drawn, again: &dyn Fn(&str) -> Drawn) -> Drawn {
-    if old.is_ok() {
+    if let Ok(plot) = &old {
+        // 先の段か図そのものが、真偽を答えた行か
+        let judged = crate::expand::kind_label().unwrap_or_else(|| plot.kind_label()).contains(['真', '偽']);
         inline::notes().iter().chain(&crate::textbook::quaternion_rows::notes()).for_each(|n| crate::expand::add_note(n));
         asides::note(source, params);
-        crate::first_sight::after::notes(source, params);
+        crate::first_sight::after::notes(source, params, judged);
         // `claim.rs` が図の種類に「恒等式」と書いた行には、添えない
         let told = crate::expand::kind_label().is_some_and(|k| k.contains("恒等式"));
-        let same = if told { None } else { same_sides::identity(source, params) };
+        let same = if told { None } else { same_sides::identity(source, params, judged) };
         for n in [same, same_sides::again(source, params)].into_iter().flatten() {
             crate::expand::add_note(&n);
         }

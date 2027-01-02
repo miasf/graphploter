@@ -464,8 +464,10 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
         // |A|=2 の行は、下の行の条件。群から選んだ A∈SO(n) の det A=1・式の det(AB−BA)=0 は主張
         let bare: String = own.chars().filter(|c| !matches!(c, ' ' | '(' | ')')).collect();
         let bare = bare.split(['=', '≠', '<', '>']).next().unwrap_or_default().trim_start_matches("abs").trim_start_matches("@det").trim_start_matches("@tr");
+        // 下に A の行があるときだけ条件。終わりの行 tr A=1 は、どの A でもと読む主張
+        let below = lines.iter().skip_while(|l| l.trim() != own).skip(1).any(|l| used.iter().any(|x| uses(l, &x.name)));
         let alone = matches!(used.as_slice(), [l] if l.group.is_none() && l.name == bare);
-        if alone && scalar_condition(own, &letters) && !lines.iter().take_while(|l| l.trim() != own).any(|l| scalar_condition(l, &letters) || used.iter().any(|x| assumes(l, &x.name))) {
+        if alone && below && scalar_condition(own, &letters) && !lines.iter().take_while(|l| l.trim() != own).any(|l| scalar_condition(l, &letters) || used.iter().any(|x| assumes(l, &x.name))) {
             ASSUMED.with(|a| *a.borrow_mut() = Some((own.clone(), used.iter().map(|l| crate::expand::screen_name(&l.name).to_string()).collect::<Vec<_>>().join("、"))));
             continue;
         }

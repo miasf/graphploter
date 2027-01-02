@@ -161,6 +161,8 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     if !open && !pictured {
         return read;
     }
+    // 定義の行（A = {…} を 2 度書いた行など）は、注を足す読み方だけ。512 × 512 個の成分の族を、もう一度計算しない
+    let defined = pictured && matches!(&read, Ok(plot) if { let k = full_kind(plot); k.contains(" の定義（") && !k.contains("数列の点") });
     let refused = read.is_err();
     let said_false = match &read {
         Ok(plot) => kind(plot).contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")),
@@ -172,7 +174,7 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
     let mut aside: Vec<String> = Vec::new();
     let (found, ..) = crate::expand::recorded(|| {
         const TEN: &str = "（底 10 と読むと、成り立ちません）";
-        let found = alternatives(&given.src, &given.row, params).into_iter().map(|f| Form { why: if said_false { f.why } else { f.why.replace(TEN, "") }, ..f }).filter(|f| (!pictured || f.drawn) && !(denied && f.keep)).find_map(|f| {
+        let found = alternatives(&given.src, &given.row, params).into_iter().map(|f| Form { why: if said_false { f.why } else { f.why.replace(TEN, "") }, ..f }).filter(|f| (!pictured || f.drawn) && (!defined || f.keep) && !(denied && f.keep)).find_map(|f| {
             let Form { src, row, why, values, either, keep, misread, contrary, .. } = f;
             let more: Params;
             let params = if values.is_empty() {

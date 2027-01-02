@@ -19,7 +19,7 @@ fn fits(want: &str, [end, kind, exact, value]: &[String; 4]) -> bool {
     if end == "時間切れ" || end == "止まった" {
         return false;
     }
-    let (yes, no) = (kind.find("（真）"), ["（偽）", "としては偽", "とは違う数列です", "この方程式の解ではありません"].iter().filter_map(|w| kind.find(w)).min());
+    let (yes, no) = (kind.find("（真）"), ["（偽）", "としては偽", "の下では偽", "とは違う数列です", "この方程式の解ではありません"].iter().filter_map(|w| kind.find(w)).min());
     let yes = yes.into_iter().chain(kind.find("この方程式の解です")).min();
     let said = match (yes, no) {
         (Some(a), Some(b)) => if a < b { "真" } else { "偽" },
@@ -37,7 +37,9 @@ fn fits(want: &str, [end, kind, exact, value]: &[String; 4]) -> bool {
             Some(t) => answered && (kind.contains(t) || exact.contains(t)),
             None => {
                 let want = want.strip_prefix('=').and_then(number).unwrap_or_else(|| panic!("答えの欄 {want}"));
-                value.parse::<f64>().is_ok_and(|v| (v - want).abs() <= 1e-7 * (1.0 + want.abs()))
+                // 値の欄が空の行は、厳密値の整数・分数で
+                let shown = if value.is_empty() { exact.replace("\\frac{", "").replace("}{", "/").replace('}', "") } else { value.clone() };
+                number(&shown).is_some_and(|v| (v - want).abs() <= 1e-7 * (1.0 + want.abs()))
             }
         },
     }

@@ -12,20 +12,21 @@
 use super::{equivalences, ranged_inequalities, triangle_values};
 use crate::eval::Params;
 
-pub(crate) fn notes(source: &str, params: &Params) {
+/// `judged` は、行の答えの種類の文に、もう真偽があるか
+pub(crate) fn notes(source: &str, params: &Params, judged: bool) {
     let line = source.trim();
     if line.len() > 300 || !line.contains(['=', '<', '>']) {
         return;
     }
     let found = if line.contains(['⇔', '⇒']) {
-        let told = crate::expand::kind_label().is_some_and(|k| k.contains(['真', '偽'])) || crate::expand::noted(&|n| n.contains(['真', '偽']));
+        let told = judged || crate::expand::noted(&|n| n.contains(['真', '偽']));
         if told { None } else { equivalences::note(line, params) }
     } else if line.contains(['<', '>']) {
         line.contains(',').then(|| ranged_inequalities::note(line, params)).flatten()
     } else {
-        let told = crate::expand::noted(&|n| n.contains(['真', '偽']));
+        let told = judged || crate::expand::noted(&|n| n.contains(['真', '偽']));
         let logs = || ["log", "ln", "("].iter().any(|w| line.contains(w)).then(|| equivalences::logarithms(line, params)).flatten();
-        triangle(line, params).or_else(|| same_integral(line, params)).or_else(|| if told { None } else { logs() })
+        triangle(line, params).or_else(|| if told { None } else { same_integral(line, params).or_else(logs) })
     };
     if let Some(n) = found {
         crate::expand::add_note(&n);
