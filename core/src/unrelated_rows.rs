@@ -300,7 +300,7 @@ fn read(line: &str, own: bool) -> Fact {
         }
     }
     if let Some((name, args, at)) = named {
-        if settled(&t[at + 1..]) {
+        if only_names(&t[at + 1..]) {
             let scalar = args.is_empty() || args.len() == 1 && !(t.get(at + 1) == Some(&&Tok::LParen) && closing(&t, at + 1) == Some(t.len() - 1)) && !t.contains(&&Tok::LMat);
             // 作用素 D(p)=p' は、D と書かない行（ker M）の読み方も決める
             out.closed = scalar && !t.contains(&&Tok::Prime) && out.free.iter().all(|n| n == "x" && name == "y");
@@ -314,7 +314,7 @@ fn read(line: &str, own: bool) -> Fact {
 }
 
 /// 名前を決めるだけの右辺か（深さ 0 に、関係・論理・2 つ目の式が無い）
-fn settled(t: &[&Tok]) -> bool {
+fn only_names(t: &[&Tok]) -> bool {
     until(t, 0, |x| matches!(x, Tok::Comma | Tok::Semi | Tok::Rel(_) | Tok::Ellipsis | Tok::Str(_) | Tok::Sym('∈' | '∉' | '≠' | '⇔' | '⇒' | '⇐' | '∧' | '∨' | '∣'))) == t.len()
 }
 
