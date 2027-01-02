@@ -442,3 +442,30 @@ line	A∈M_2(ℂ) ; A^( 2)=-I
 	a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a*b=b*a
 	a,b∈[-∞,∞]×[-∞,∞]×[-∞,∞] ; a×b=b×a
 	a,b∈ℝ ; a*b=b*a
+	(z,w)∈ℂ^(2) ; abs(zw)= abs(z) abs(w)
+	(z,w)∈ℂ^(2) ; abs(z)^(2)=z^(2)
+	(z,w)∈ℂ^(2) ; abs(z)^(2)
+	(z,t)∈ℂ×ℝ ; abs(e^(it)z)= abs(z)
+	z^(2)≠0
+	z∈ℂ∖⦃0⦄ ; abs(z)^(2)
+	x^(2)<=x
+	isprime (p)=1 ; p≠4
+	mod (n,2)=1 ; (-1)^(n)=-1
+	x∈ℚ ; x^(2)≠2
+	n∈ℤ ; sin n pi =0
+	a∈ℤ ; e^(2 pi ia)=1
+	z,w∈ℂ ; abs(z+w)^(2)=(z+w)^(2)
+	zw=1 ; abs(z)= abs(w)⇒z^(2)=w^(2)
+	z=((1)/(w)) ; abs(z+w)^(2)=(z+w)^(2)
+	z= conj(w) ; zw= abs(z)^(2)
+	z= conj(w) ; zw=z^(2)
+	z_1=((1)/(z_2)) ; abs(z_1+z_2)^(2)=(z_1+z_2)^(2)
+	z_1+z_2=0 ; abs(z_1)= abs(z_2)
+	a∈ℤ ; b∈ℂ ; abs(a+b)^(2)=(a+b)^(2)
+	a∈ℤ ; b∈ℂ ; abs(ab)= abs(a) abs(b)
+	a∈ℤ ; b∈ℂ ; a^(2)+b^(2)=0⇒a=0
+	a∈ℤ ; b∈ℝ ; a^(2)+b^(2)=0⇒a=0
+	R∈ℝ ; conj(R) =R ; conj(R) =R
+	R∈ℂ ; conj(R) =R ; conj(R) =R
+	a∈ℝ ; a>0 ; abs(a)=a
+	a∈ℝ ; abs(a)=a

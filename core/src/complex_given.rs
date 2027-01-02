@@ -683,6 +683,18 @@ fn find(source: &str, params: &Params, (before, kind_before): (Before, &str), ju
     let Some(found) = found else {
         return doubt();
     };
+    // 種類の一部だけを動く文字（z∈ℂ∖{0}・n は素数）・条件として読めなかった行のある文字では、反例が条件に合うか分からない
+    if !matches!(found, Found::True(_) | Found::Empty) && told_kind(source) {
+        let own = |l: &str| crate::generic::Scan::new(l).is_none_or(|s| s.names().iter().any(|n| ask.letters.iter().any(|a| a.name == *n)));
+        let unread = lines.iter().any(|l| !above.iter().any(|(a, _)| a == l.trim()) && !crate::letter_kinds::declares(l) && crate::parser::definition_head(l).is_none() && own(l));
+        if unread || ask.letters.iter().any(|l| crate::letter_kinds::partial(&l.name)) {
+            return None;
+        }
+        // スライダーの値で真偽の変わる図の行は、注の有り無しで下の行が揺れないように、注を付けない
+        if before == Before::Figure && !reached.is_empty() {
+            return None;
+        }
+    }
     // $1+\omega=\omega$ の並ぶ一覧の ω は、順序数（どの数でも満たせない）
     if matches!(found, Found::Empty) && ask.letters.len() == 1 && ask.letters[0].name == "omega" && crate::views::unbounded::ordinals::ours(source, params, &[]) {
         return None;

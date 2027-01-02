@@ -444,3 +444,30 @@
 442	ベクトル	a,b\in\mathbb R^3;;a\cdot b=b\cdot a	真	内積
 443	ベクトル	a,b\in\mathbb R^3;;a\times b=b\times a	偽	符号が逆
 444	ベクトル	a,b\in\mathbb R;;a\cdot b=b\cdot a	真	数
+445	宣言の形	(z,w)\in\mathbb C^2;;|zw|=|z||w|	真	積の絶対値
+446	宣言の形	(z,w)\in\mathbb C^2;;|z|^2=z^2	≠真	z=i で偽
+447	宣言の形	(z,w)\in\mathbb C^2;;|z|^2	非z^{2}	z=i
+448	宣言の形	(z,t)\in\mathbb C\times\mathbb R;;|e^{it}z|=|z|	真	t は実数
+449	一部だけの文字	z\in\mathbb C\setminus\{0\};;z^2\ne0	≠偽	0 は入らない
+450	一部だけの文字	z\in\mathbb C\setminus\{0\};;|z|^2	非z^{2}	z=i
+451	一部だけの文字	x\in[0,1];;x^2\le x	≠偽	区間の中では成り立つ
+452	一部だけの文字	p\text{ は素数};;p\ne4	≠偽	4 は素数でない
+453	一部だけの文字	n\text{ は奇数};;(-1)^n=-1	≠偽	奇数乗
+454	一部だけの文字	x\in\mathbb Q;;x^2\ne2	≠偽	√2 は無理数
+455	言葉の宣言	n\text{ は整数};;\sin n\pi=0	真	整数
+456	言葉の宣言	a\text{ は整数};;e^{2\pi ia}=1	真	整数
+457	言葉の宣言	z,w\text{ は複素数};;|z+w|^2=(z+w)^2	偽	z=i, w=0
+458	2 文字の条件	zw=1;;|z|=|w|\Rightarrow z^2=w^2	偽	z=e^{iπ/4}, w=e^{-iπ/4}
+459	2 文字の条件	z=\frac1w;;|z+w|^2=(z+w)^2	偽	w=2i で 9/4 と -9/4
+460	2 文字の条件	z=\overline w;;zw=|z|^2	真	z z̄
+461	2 文字の条件	z=\overline w;;zw=z^2	偽	w=i で 1 と -1
+462	2 文字の条件	z_1=\frac1{z_2};;|z_1+z_2|^2=(z_1+z_2)^2	偽	z₂=2i
+463	2 文字の条件	z_1+z_2=0;;|z_1|=|z_2|	真	符号だけ違う
+464	混ざった文字	a\in\mathbb Z;;b\in\mathbb C;;|a+b|^2=(a+b)^2	偽	a=0, b=i
+465	混ざった文字	a\in\mathbb Z;;b\in\mathbb C;;|ab|=|a||b|	真	積の絶対値
+466	混ざった文字	a\in\mathbb Z;;b\in\mathbb C;;a^2+b^2=0\Rightarrow a=0	偽	a=1, b=i
+467	混ざった文字	a\in\mathbb Z;;b\in\mathbb R;;a^2+b^2=0\Rightarrow a=0	真	2 乗の和
+468	大文字の数	R\in\mathbb R;;\overline R=R	真	実数（補集合ではない）
+469	大文字の数	R\in\mathbb C;;\overline R=R	≠真	R=i で偽
+470	条件のある文字	a\in\mathbb R;;a>0;;|a|=a	真	正の数
+471	条件のある文字	a\in\mathbb R;;|a|=a	偽	a=-1

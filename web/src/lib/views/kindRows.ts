@@ -27,6 +27,8 @@ const fixes = perText((source) => {
   const s = tight(source)
   // 座標の字の整数 x∈ℤ（宣言の図では使わないので、declarations.ts は渡さない）
   if (/^[xyzw](?:,[xyzw])*∈[ℤℕ]$/.test(s)) return true
+  // 一部だけを除いた z∈ℂ∖{0} も
+  if (/^[a-z](?:_\d+)?∈\(?[ℂℝ]∖⦃[^⦄]*⦄\)?$/.test(s)) return true
   if (source.includes('\n') || !/[=<>≤≥]/.test(s) || /[∈∣⇒⇔∧∨¬⦃⟦…;'→]|@|^[a-z]\([^()]*\)=/.test(s)) return false
   const sign = /conj\(|(?<![A-Za-z{])(?:Re|Im)[ (]|\{(?:Arg|arg)\}|(?<![A-Za-z{])[aA]rg[ (]/.test(source)
   const size = /^abs\((?:[zw](?:_\d+)?|\{?(?:omega|zeta)\}?)\)=[^xy]*$/.test(s)

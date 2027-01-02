@@ -161,38 +161,84 @@ fn name(t: &str) -> Option<String> {
     }
 }
 
-/// 所属の先の種類
-fn home(set: &str) -> Option<Kind> {
+/// 所属の先の種類と、その種類の全部を動くか（$\mathbb C\setminus\{0\}$・$\mathbb Q$ は一部だけ）
+fn home(set: &str) -> Option<(Kind, bool)> {
     let t = tight(set);
     let t = t.strip_prefix('(').and_then(|u| u.strip_suffix(')')).filter(|u| !u.contains([',', '('])).unwrap_or(&t);
-    // ℂ∖⦃0⦄・ℂ^×
     let base = t.split('∖').next().unwrap_or(t).trim_end_matches("^(×)").trim_end_matches("^(∗)");
+    let whole = base == t;
     Some(match base {
-        "ℂ" => Kind::Complex,
-        "ℝ" | "ℚ" | "[-∞,∞]" => Kind::Real,
-        "ℤ" => Kind::Integer,
-        "ℕ" => Kind::Natural,
-        b if b.starts_with("M_") || b.starts_with("{GL}_") || b.starts_with("{SL}_") => Kind::Matrix,
+        "ℂ" => (Kind::Complex, whole),
+        "ℝ" | "[-∞,∞]" => (Kind::Real, whole),
+        "ℚ" => (Kind::Real, false),
+        "ℤ" => (Kind::Integer, whole),
+        "ℕ" => (Kind::Natural, whole),
+        b if b.starts_with("M_") || b.starts_with("{GL}_") || b.starts_with("{SL}_") => (Kind::Matrix, false),
         // 行列の空間 ℝ^(2×2)
-        b if b.starts_with(['ℝ', 'ℂ']) && b.contains('×') && b.contains('^') => Kind::Matrix,
-        b if b.starts_with("ℝ^(") || b.starts_with("ℂ^(") || b.starts_with("ℝ×") || b.starts_with("ℂ×") => Kind::Vector,
-        b if b.len() == 1 && b.starts_with(|c: char| c.is_ascii_uppercase()) || b.starts_with("S_") || b.starts_with("ℤ/") => Kind::Element,
+        b if b.starts_with(['ℝ', 'ℂ']) && b.contains('×') && b.contains('^') => (Kind::Matrix, false),
+        b if b.starts_with("ℝ^(") || b.starts_with("ℂ^(") || b.starts_with("ℝ×") || b.starts_with("ℂ×") => (Kind::Vector, false),
+        b if b.len() == 1 && b.starts_with(|c: char| c.is_ascii_uppercase()) || b.starts_with("S_") || b.starts_with("ℤ/") => (Kind::Element, false),
+        // 区間 [0,1]・(0,∞)
+        b if b.starts_with(['[', '(']) && b.contains(',') && !b.contains('×') => (Kind::Real, false),
         _ => return None,
     })
 }
 
-/// 宣言の行 $a,b\in\mathbb C$・$z\in\mathbb C,\ n\in\mathbb N$・「$z,w$ は複素数」
+/// 組の宣言 $(z,w)\in\mathbb C^2$・$(z,t)\in\mathbb C\times\mathbb R$ の、文字ごとの種類
+fn tuple(head: &str, set: &str) -> Option<Vec<(String, Kind)>> {
+    let head = tight(head);
+    let names: Vec<String> = head.strip_prefix('(')?.strip_suffix(')')?.split(',').map(name).collect::<Option<_>>()?;
+    let set = tight(set);
+    let set = set.replace("[-∞,∞]", "ℝ");
+    let fields: Vec<&str> = match set.split_once("^(") {
+        Some((field, n)) => vec![field; n.strip_suffix(')')?.parse().ok().filter(|n| *n == names.len())?],
+        None => set.split('×').collect(),
+    };
+    if names.len() < 2 || fields.len() != names.len() {
+        return None;
+    }
+    names.into_iter().zip(fields).map(|(n, f)| home(f).filter(|h| h.1).map(|h| (n, h.0))).collect()
+}
+
+/// 文字が、種類の一部だけを動く（$z\in\mathbb C\setminus\{0\}$・$x\in[0,1]$・$n$ は素数）という印
+const PART: &str = "∖:";
+
+/// 文字が、種類の一部だけを動くか。全部の値から反例を探さない
+pub(crate) fn partial(name: &str) -> bool {
+    KINDS.with(|k| k.borrow().1.contains_key(&format!("{PART}{name}")))
+}
+
+fn settle(found: &mut Found, n: &str, (kind, whole): (Kind, bool)) {
+    put(found, n, kind, 1);
+    if !whole {
+        put(found, &format!("{PART}{n}"), kind, 1);
+    }
+}
+
+/// 文字の種類だけを言う行か（条件として読めなくても、漏らした条件ではない）
+pub(crate) fn declares(line: &str) -> bool {
+    let mut found = Found::new();
+    declaration(line.trim(), &mut found) && !found.keys().any(|k| k.starts_with(PART))
+}
+
+/// 宣言の行 $a,b\in\mathbb C$・$z\in\mathbb C,\ n\in\mathbb N$・$(z,w)\in\mathbb C^2$・「$z,w$ は複素数」
 fn declaration(line: &str, found: &mut Found) -> bool {
+    // 画面が、どのまとまりの宣言かを頭に付けた行（declarations.ts）
+    let line = line.strip_prefix("@declared(").and_then(|r| r.split_once(')')).map_or(line, |r| r.1.trim());
     if let Some((who, word)) = crate::declaration_rows::said(line) {
         let kind = match word.as_str() {
-            "複素数" | "虚数" | "純虚数" => Kind::Complex,
-            "実数" | "有理数" | "無理数" | "正の数" | "負の数" | "正の実数" | "負の実数" => Kind::Real,
-            "整数" | "偶数" | "奇数" => Kind::Integer,
-            "自然数" | "素数" | "正の整数" => Kind::Natural,
+            "複素数" => (Kind::Complex, true),
+            "虚数" | "純虚数" => (Kind::Complex, false),
+            "実数" => (Kind::Real, true),
+            "有理数" | "無理数" | "正の数" | "負の数" | "正の実数" | "負の実数" => (Kind::Real, false),
+            "整数" => (Kind::Integer, true),
+            "偶数" | "奇数" => (Kind::Integer, false),
+            "自然数" | "正の整数" => (Kind::Natural, true),
+            "素数" => (Kind::Natural, false),
             _ => return false,
         };
         let Some(list) = crate::declaration_rows::names(who) else { return false };
-        list.iter().for_each(|n| put(found, n, kind, 1));
+        list.iter().for_each(|n| settle(found, n, kind));
         return true;
     }
     if !line.contains('∈') || line.contains(['⇒', '⇔', '∀', '∃', '⦃', '∣', '@', '=']) && !line.contains("∖⦃0⦄") {
@@ -205,9 +251,13 @@ fn declaration(line: &str, found: &mut Found) -> bool {
             waiting.push(n);
             continue;
         };
+        if let Some(all) = tuple(head, set).filter(|_| waiting.is_empty()) {
+            all.into_iter().for_each(|(n, k)| settle(found, &n, (k, true)));
+            continue;
+        }
         let (Some(n), Some(kind)) = (name(head), home(set)) else { return false };
         waiting.push(n);
-        waiting.drain(..).for_each(|n| put(found, &n, kind, 1));
+        waiting.drain(..).for_each(|n| settle(found, &n, kind));
     }
     true
 }
@@ -449,6 +499,14 @@ mod tests {
             ("z∈ℂ\nr= abs(z)", "r", None),
             ("A∈M_(2)(ℝ)", "A", Some(Kind::Matrix)),
             ("v∈ℝ^(3)", "v", Some(Kind::Vector)),
+            ("(z,w)∈ℂ^(2)", "w", Some(Kind::Complex)),
+            ("(z,t)∈ℂ×ℝ", "t", Some(Kind::Real)),
+            ("@declared(1)z∈ℂ", "z", Some(Kind::Complex)),
+            ("z∈ℂ∖⦃0⦄", "z", Some(Kind::Complex)),
+            ("z∈ℂ∖⦃0⦄", "∖:z", Some(Kind::Complex)),
+            ("x∈[0,1]", "∖:x", Some(Kind::Real)),
+            ("p は素数", "∖:p", Some(Kind::Natural)),
+            ("z∈ℂ", "∖:z", None),
         ] {
             assert_eq!(kind(src, n), want, "{src} の {n}");
         }
