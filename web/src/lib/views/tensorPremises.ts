@@ -25,7 +25,7 @@ const MARK = new RegExp(
     String.raw`\{cal_L\}_\(|\{iota(?:_[A-Z])?\}|\{i_[A-Z]\}|⌟|⊗`,
     // α∧β（ギリシャ文字の名前どうしの ∧ は、形式の外積）
     String.raw`\{?(?:alpha|beta|gamma|omega|eta|theta|sigma|tau)\}?\s*∧\s*\{?(?:alpha|beta|gamma|omega|eta|theta|sigma|tau)\}?`,
-    String.raw`(?<![A-Za-z{@_])d\s*(?:\{\w+\}|[A-Z](?![a-z])|\()`,
+    String.raw`(?<![A-Za-z{@_])d\s*(?:\{\w+\}|(?:theta|phi|sigma|tau)(?=\s*(?:=|∧|$))|[A-Z](?![a-z])|\()`,
   ].join('|'),
 )
 const claim = perText((source) => !/[⦃⟦∈∣<>≤≥≠…\n]/.test(source) && source.includes('=') && MARK.test(source))

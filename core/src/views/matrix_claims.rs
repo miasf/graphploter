@@ -318,7 +318,8 @@ pub(crate) fn decide(chain: &Chain, differ: bool, params: &Params) -> Option<Str
         None if differ => format!("成り立たない（偽）（両辺は等しい{any}）"),
         None if by_rule => format!("成り立つ（真）{any}（Y′ = A Y の解の規則から。両辺を別々に計算した式が同じ）"),
         None if letters.is_empty() => "成り立つ（真）（両辺を別々に計算した式が同じ）".into(),
-        None => format!("成り立つ（真）{any}（両辺を別々に計算した式が同じ）"),
+        // $(A\otimes I)(I\otimes B)=B\otimes A$・$AX+XB=O$（A・B は行列）の、決めていない大文字は、数とは限らない
+        None => crate::discrete::beside_matrices(&letters).unwrap_or_else(|| format!("成り立つ（真）{any}（両辺を別々に計算した式が同じ）")),
     })
 }
 

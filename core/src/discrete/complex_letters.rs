@@ -247,6 +247,19 @@ pub(super) fn by_matrices(source: &str, sides: &[Expr], free: &[String], params:
     Some(format!("{names} が数なら成り立ちますが、行列なら成り立つとは限りません（行列での反例: {at}）。{list} ∈ ℝ か {list} ∈ M_n(ℝ) の行を足すと、真か偽かを答えます"))
 }
 
+/// 行列どうしの等式の、値を決めていない文字 `letters` に大文字があり、ℝ の元とも M_n(ℝ) の元とも書いていなければ、[`as_either`]
+pub(crate) fn beside_matrices(letters: &[String]) -> Option<String> {
+    let capital: Vec<String> = letters.iter().filter(|n| n.len() == 1 && !matches!(n.as_str(), "I" | "O" | "E") && n.starts_with(|c: char| c.is_ascii_uppercase())).cloned().collect();
+    let lines = crate::high_rows::others("");
+    (!capital.is_empty() && !capital.iter().any(|n| lines.iter().any(|l| crate::declare::mentions(l, n)))).then(|| as_either(&capital))
+}
+
+/// 数とも行列とも読める大文字 `capital` の等式の、数と読めば成り立つときの答え
+pub(crate) fn as_either(capital: &[String]) -> String {
+    let (names, list) = (capital.join("・"), capital.join(","));
+    format!("{names} を数と読めば成り立ちます。行列のときは別に調べるので、{list} ∈ ℝ か {list} ∈ M_n(ℝ) の行を足してください")
+}
+
 /// 決めていない大文字が 2 つ以上あれば、数と読んだと断る（$(A+B)^2=A^2+2AB+B^2$ は、行列では成り立つとは限らない）
 pub(super) fn as_numbers(free: &[String]) {
     let capital: Vec<String> = free.iter().filter(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_uppercase())).map(|n| crate::expand::screen_name(n).to_string()).collect();

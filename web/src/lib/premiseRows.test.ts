@@ -21,6 +21,9 @@ for (const [rows, want, values] of [
   // 片方だけ値を決めた文字（views/halfKnown.ts）。どちらも決めてあれば、値の計算
   [[R`a+b=3`, R`a^2+b^2=5`], '0', ['a']],
   [[R`a+b=3`, R`a^2+b^2=5`], '', ['a', 'b']],
+  // スライダーの値は計算エンジンが入れるので、ほかの文字でつながれば渡す
+  [[R`a+b=3`, R`a^2+b^2=5`], '0', ['a']],
+  [[R`b>a`, R`b^2>a^2`], '0', ['a']],
   [[R`x+y=3`, R`x^2+y^2=5`], ''],
   // 三角形の角と、三角関数の値
   [[R`A+B+C=\pi`, R`\sin(A+B)=\sin C`], '0'],
@@ -44,7 +47,7 @@ for (const [rows, want, values] of [
   // 点・集合の文字、値のある文字には渡さない
   [[R`A+B=C`, R`(A+B)^2=C^2`], '0'],
   [[R`\vec a\cdot\vec b=0`, R`\vec a=(1,2)`, R`|\vec a+\vec b|=|\vec a-\vec b|`], '0,1'],
-  [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], '0'],
+  [[R`a>b`, R`a,b\in\mathbb R`, R`a+1>b+1`], '0,1'],
   [[R`a>b`, R`a+1>b+1`], '0', ['a']],
   [[R`a>b`, R`a+1>b+1`], '', ['a', 'b']],
   [[R`x>y`, R`x+1>y+1`], ''],
@@ -65,7 +68,7 @@ for (const [rows, want, values] of [
   [[R`z=x^2-y^2`, R`x^2+y^2+z^2=4`], ''],
   [[R`|z|=1`, R`|w|=2`], ''],
   [[R`|z|=1`, R`x^2+y^2=1`], ''],
-  // 文字の範囲・数列の条件・関数の条件・媒介変数の式（views/rangeRows.ts）
+  // 文字の範囲・数列の条件・関数の条件・媒介変数の式（views/linkedRows.ts・parametricRows.ts）
   [[R`a>0`, R`a+\frac1a\ge2`], '0'],
   [[R`a>0`, R`a+\frac1a\ge2`], '', ['a']],
   [[R`a>0`, R`b^2+1\ge2b`], ''],
@@ -94,6 +97,7 @@ for (const [rows, want, values] of [
   [[R`\sim\text{ は同値関係}`, R`a\sim b`, R`b\sim a`], '0,1'],
   [[R`C=A\cup B`, R`A\cap B=A`], ''],
   [[R`(A\cup B)^c=A^c\cup B^c`, R`(A\cap B)^c=A^c\cap B^c`], ''],
+  // 中身を決めていない B でつながる
   [[R`A\subset B`, R`A=\{1,2\}`, R`A\cap B=A`], '0'],
   // 確率変数の符号・平均などの名前（views/chanceRows.ts）
   [[R`X\ge0`, R`P(X\ge a)\le\frac{E[X]}a`], '0'],
@@ -129,11 +133,10 @@ for (const [rows, want, values] of [
   [[R`b>0`, R`\int_0^{\infty}e^{-ax}dx=\frac1a`], ''],
   // 写像 D の行があれば、D は「どの行列でも」の文字でない
   [[R`D:V\to V,\ p\mapsto p'`, R`D^{2}=O`, R`D^{3}=O`], ''],
-  // 情報量・重み・漸近の主張・面の数・漸化式（views/statementRows.ts）
+  // 情報量・重み・漸近の主張・面の数・漸化式（views/linkedRows.ts）
   [[R`X\perp Y`, R`H(X,Y)=H(X)+H(Y)`], '0'],
   [[R`X\to Y\to Z`, R`I(X;Z)\le I(X;Y)`], '0'],
   [[R`\sum_{i=1}^np_i=1`, R`\sum_{i=1}^nq_i=1`, R`\sum_{i=1}^np_i\log\frac{p_i}{q_i}\ge0`], '0,1'],
-  [[R`\sum_{i=1}^np_i=1`, R`\sum_{i=1}^nx_i^2\ge0`], ''],
   [[R`\sum_{i=1}^n\lambda_i=1`, R`\lambda_i\ge0`, R`\left(\sum_{i=1}^n\lambda_ix_i\right)^2\le\sum_{i=1}^n\lambda_ix_i^2`], '0,1'],
   [[R`a_{ij}=a_{ji}`, R`\sum_{i=1}^n\sum_{j=1}^na_{ij}=0`], '0'],
   [[R`f(n)=O(g(n))`, R`g(n)=O(h(n))`, R`f(n)=O(h(n))`], '0,1'],
@@ -148,10 +151,30 @@ for (const [rows, want, values] of [
   [[R`f(x)=x^2`, R`x\in[0,2]`, R`\max_xf(x)=4`], '1'],
   [[R`f(x)=x^2`, R`0\le x\le2`, R`\max_xf(x)=4`], '1'],
   [[R`f(x)=x^2`, R`x\in[0,2]`, R`f(x)=4`], ''],
+  // 行の形によらない決まり（views/linkedRows.ts）
+  [[R`f(a)=0`, R`f'(a)=0`, R`\lim_{x\to a}\frac{f(x)}{(x-a)^2}=f''(a)`], '1'],
+  [[R`E[X]=0`, R`V[X]=E[X^2]`], '0'],
+  [[R`\rho(X,Y)=1`, R`\operatorname{Cov}(X,Y)=\sigma(X)\sigma(Y)`], '0'],
+  [[R`R\text{ は対称的}`, R`R\text{ は推移的}`, R`xRy\Rightarrow xRx`], '0,1'],
+  [[R`xRy\Leftrightarrow x^2=y^2`, R`\forall x\forall y\forall z\ xRy\land yRz\Rightarrow xRz`], '0'],
+  [[R`G=\mathbb Z/10\mathbb Z`, R`H=\{0,5\}`, R`H\subseteq G`, R`\forall g\in H\ \forall h\in H\ g-h\in H`], '2'],
+  // 定義を通して使う文字
+  [[R`T(z)=\frac{z-a}{1-\overline az}`, R`|a|<1`, R`|z|<1`, R`|T(z)|<1`], '1,2'],
+  // つながらない行
+  [[R`p^2=2q^2`, R`a+b\ge2\sqrt{ab}`], ''],
+  // 複素数の条件（views/complexPremises.ts）
+  [[R`|z|=|w|`, R`z\bar z=w\bar w`], '0'],
+  [[R`z+w=0`, R`|z|=|w|`], '0'],
+  [[R`|z|=|w|`, R`z=w`], '0'],
+  [[R`z^n=1`, R`z\ne1`, R`\sum_{k=0}^{n-1}z^k=0`], '0,1'],
+  // 名前の付かない決め方（views/symbolRows.ts）
+  [[R`(z_1,z_2;z_3,z_4)=\frac{(z_1-z_3)(z_2-z_4)}{(z_1-z_4)(z_2-z_3)}`, R`(0,1;2,3)=\frac43`], '0'],
+  [[R`x\in[0,1]`, R`\max_xx^2=1`], '0'],
+  [[R`x\in[0,1]`, R`\max_tt^2=1`], ''],
+  [[R`\theta=\sqrt[3]2`, R`K=\mathbb Q(\theta)`, R`[K:\mathbb Q]=3`], '0,1'],
   // 使わない行・値の決まった名前
   [[R`m=\frac{a+b}2`, R`(a-c)^2=0`], ''],
   [[R`m=\frac{a+b}2`, R`2m=a+b`], '', ['m']],
-  [[R`E[X]=np`, R`V[X]=np(1-p)`], ''],
   [[R`m=\frac{a+b}2`, R`x^2+y^2`], ''],
 ] as [string[], string, string[]?][]) {
   const at = rows.length >= 3 ? rows.length - 1 : want === '1' ? 0 : 1
