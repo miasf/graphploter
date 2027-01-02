@@ -166,11 +166,13 @@ pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, s
         Ok(plot) => kind(plot).contains("（偽）") || crate::expand::noted(&|n| n.contains("としては偽")),
         Err(_) => false,
     };
+    // 図でなく「成り立たない（偽）」と答えた行に、図の行のための注は足さない
+    let denied = matches!(&read, Ok(plot) if kind(plot).contains("成り立たない（偽）"));
     INSIDE.with(|i| i.set(true));
     let mut aside: Vec<String> = Vec::new();
     let (found, ..) = crate::expand::recorded(|| {
         const TEN: &str = "（底 10 と読むと、成り立ちません）";
-        let found = alternatives(&given.src, &given.row, params).into_iter().map(|f| Form { why: if said_false { f.why } else { f.why.replace(TEN, "") }, ..f }).filter(|f| !pictured || f.drawn).find_map(|f| {
+        let found = alternatives(&given.src, &given.row, params).into_iter().map(|f| Form { why: if said_false { f.why } else { f.why.replace(TEN, "") }, ..f }).filter(|f| (!pictured || f.drawn) && !(denied && f.keep)).find_map(|f| {
             let Form { src, row, why, values, either, keep, misread, contrary, .. } = f;
             let more: Params;
             let params = if values.is_empty() {

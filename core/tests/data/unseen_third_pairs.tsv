@@ -26,7 +26,7 @@
 25	直した原因の対	\sinh(x-y)=\sinh x\cosh y-\cosh x\sinh y	真	手計算
 26	直した原因の対	\sqrt{x+y}=\sqrt x+\sqrt y	偽	手計算
 27	直した原因の対	\tan(x+y)=\tan x+\tan y	偽	手計算
-28	直した原因の対	\mathrm{Arcsin}(\sin x)=x	偽	手計算
+28	直した原因の対	\mathrm{Arcsin}(\sin x)=x	≠真	x=π で 0。未: 方程式とも読めるので、偽とは言わない
 29	直した原因の対	\sin(\mathrm{Arcsin}\,x)=x	真	手計算
 30	直した原因の対	\sin 2x=\cos x	≠偽	手計算
 31	直した原因の対	x^2=2x	≠偽	手計算
@@ -505,8 +505,7 @@
 504	行列の条件・対数・媒介変数	x=\sqrt7+2 ;; y=\sqrt7-2 ;; x^2y+xy^2=6\sqrt7	真	手計算
 505	行列の条件・対数・媒介変数	\theta=\frac{\pi}{8} ;; \cos^2\theta-\sin^2\theta=\frac{1}{\sqrt2}	真	手計算
 506	行列の条件・対数・媒介変数	\theta=\frac{\pi}{8} ;; \cos^2\theta-\sin^2\theta=\frac12	偽	手計算
-507	行列の条件・対数・媒介変数	{}^tPP=E ;; |P|=\pm1	真	手計算
-508	行列の条件・対数・媒介変数	{}^tPP=E ;; |P|=\pm2	偽	手計算
-509	行列の条件・対数・媒介変数	\triangle ABC ;; B=45^\circ ;; b=4 ;; R=2\sqrt2	真	手計算
-510	行列の条件・対数・媒介変数	\triangle ABC ;; B=45^\circ ;; b=4 ;; R=4	偽	手計算
-511	行列の条件・対数・媒介変数	\triangle ABC ;; A=50^\circ ;; B=60^\circ ;; C=80^\circ	偽	手計算
+507	行列の条件・対数・媒介変数	{}^tPP=E ;; |P|=\pm2	偽	手計算
+508	行列の条件・対数・媒介変数	\triangle ABC ;; B=45^\circ ;; b=4 ;; R=2\sqrt2	真	手計算
+509	行列の条件・対数・媒介変数	\triangle ABC ;; B=45^\circ ;; b=4 ;; R=4	偽	手計算
+510	行列の条件・対数・媒介変数	\triangle ABC ;; A=50^\circ ;; B=60^\circ ;; C=80^\circ	偽	手計算

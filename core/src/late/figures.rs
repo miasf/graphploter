@@ -220,18 +220,6 @@ fn spread(l: &Expr, r: &Expr, letters: &[String]) -> bool {
     }
 }
 
-/// 関数とその逆を続けて使って、元の文字に戻る形か: $\sqrt{x^2}=x$・$\arcsin(\sin x)=x$
-fn undone(l: &Expr, r: &Expr) -> bool {
-    use crate::functions::Func::{Acos, Asin, Atan, Cos, Sin, Sqrt, Tan};
-    let (Expr::Call(f, v), Expr::Var(x)) = (l, r) else { return false };
-    let own = |e: &Expr| matches!(e, Expr::Var(n) if n == x);
-    match v.as_slice() {
-        [Expr::Call(g, w)] => matches!((f, g), (Asin, Sin) | (Acos, Cos) | (Atan, Tan)) && matches!(w.as_slice(), [u] if own(u)),
-        [Expr::Bin(BinOp::Pow, a, k)] => *f == Sqrt && own(a) && super::integer(k) == Some(2),
-        _ => false,
-    }
-}
-
 /// 公式として書いた式か: 積分・∞ までの和・微分・特殊関数・逆関数のある式
 fn formula_like(e: &Expr) -> bool {
     any(e, &|x| match x {
@@ -251,7 +239,7 @@ fn identity(source: &str, params: &Params) -> Option<String> {
     let (l, r) = sides(&formula)?;
     // 決める行 y=…・f(x)=…・x=2
     let single = |e: &Expr| matches!(e, Expr::Var(_));
-    if (single(l) || single(r)) && !undone(l, r) && !undone(r, l) || crate::expand::definition_line(l).is_some() {
+    if single(l) || single(r) || crate::expand::definition_line(l).is_some() {
         return None;
     }
     let letters = |e: &Expr| {
@@ -319,7 +307,7 @@ fn identity(source: &str, params: &Params) -> Option<String> {
         return None;
     }
     // 両辺に同じ文字のある、公式の形だけ
-    let claim = turned.is_some() || a == b && (gaps.len() > 1 || formula_like(l) || formula_like(r) || expanded(l, r, &all) || spread(l, r, &all) || spread(r, l, &all) || undone(l, r) || undone(r, l));
+    let claim = turned.is_some() || a == b && (gaps.len() > 1 || formula_like(l) || formula_like(r) || expanded(l, r, &all) || spread(l, r, &all) || spread(r, l, &all));
     if !claim {
         return None;
     }

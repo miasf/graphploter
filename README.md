@@ -4755,7 +4755,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     三角方程式は一般解（`\sin x=\frac12` → $x = \frac{\pi}{6}+2\pi n,\ \frac{5\pi}{6}+2\pi n\ (n \in \mathbb Z)$。中身が $x$ の 1 次式のとき）。
     多項式は 4 次まで根号（既約な 3 次で実根が 3 つなら三角関数の形）、5 次以上の既約な因数は出さない。解が無ければ「実数の解はありません」、恒等式なら $x \in \mathbb R$。
     連立方程式の点（`x^2+y^2=1, y=x`）は $\left(x, y\right) = \left(-\frac{\sqrt2}{2}, -\frac{\sqrt2}{2}\right),\ \left(\frac{\sqrt2}{2}, \frac{\sqrt2}{2}\right)$ のように、厳密な座標を出す（多項式で、文字と式の数が同じ 2 つか 3 つのとき）。
-    解はどれも元の式に入れて 0 になることを確かめ、今までの数値の計算で見つかる解（$-20 \le x \le 20$）が答えに無ければ出さない。複素数の解は出さない（文字が $z$ の方程式だけは複素数の解を出す。下の「複素数」）
+    解はどれも元の式に入れて 0 になることを確かめ、今までの数値の計算で見つかる解（$-20 \le x \le 20$）が答えに無ければ出さない。複素数の解は、実数の解が無い方程式（`x^2+4x+13=0` → 「実数の解はありません。複素数の解は $x=-2\pm3i$」）と、文字が $z$ の方程式で出す（下の「複素数」）
   - **複素数**（文書 8 の CF0。`core/src/exact/complex.rs`・`residue.rs`）: $i$ を含む数の行は $a+bi$ の形にする。
     $(1+i)^{10} = 32i$、$e^{i\pi/3} = \frac12+\frac{\sqrt3}{2}i$、$\ln(-1) = \pi i$、$\frac{1}{1+i} = \frac12-\frac12 i$、$\sqrt{3+4i} = 2+i$（主値）、$\sin i = i\sinh 1$、
     `\operatorname{Re}\left(e^{1+i}\right)` → $e\cos 1$。$e^{a+bi}$ はそのまま（$\operatorname{Re}$・$\operatorname{Im}$・$\bar z$ の中だけ $e^a(\cos b+i\sin b)$ に開く）、
@@ -7785,6 +7785,9 @@ $\{(t, kt) \mid 0 \le t \le 1,\ k \in \{0, \dots, 12\}\}$ のように、式に�
 | **立体の名前** `\mathrm{rot}\boldsymbol F`・`\mathrm{div}`・`\mathrm{grad}`・`\mathrm{ord}`・`\underset{z=0}{\mathrm{Res}}` | `\operatorname` と書いたのと同じ（`web/src/lib/uprightWords.ts`）。`17\ \mathrm{div}\ 5` は整数の割り算のまま |
 | **条件の行と主張**（`core/src/first_sight/`） | `\lvert A\rvert=3,\ \lvert B\rvert=4` の下の `\lvert A\cup B\rvert`（ベン図の区画の個数）・`\sigma,\tau\in S_3` の下の `\sigma\tau=\tau\sigma`・`\triangle ABC` の下の余弦定理・`f:\mathbb R^5\to\mathbb R^3` の下の次元定理・`f(x+iy)=u+iv` の下のコーシー・リーマン |
 | **三角関数の方程式** `\sin x+\cos x=1`・`\sin2x=\cos x`・`2\cos^2\theta-\cos\theta-1=0\ (0\le\theta<2\pi)` | 合成・倍角で解き、後ろに書いた範囲に入る解だけを並べる。`(2xy+1)dx+x^2dy=0` は $M+Ny'=0$ の微分方程式 |
+| **範囲の付いた不等式・複素平面の図** `2\sin x\ge1\ (0\le x\le2\pi)`・`\lvert z+1\rvert=2\lvert z-2\rvert` | 図の下に、範囲の中の解（近似）・円の中心と半径か直線の式を書く（`ranged_inequalities.rs`・`plane_loci.rs`） |
+| **条件から決まる値** `a=7,\ b=5,\ c=3` の下の `A=120^\circ`・`\operatorname{ord}(\sigma)=6` の下の `\sigma^{12}=e`・`\lvert G\rvert=15` の下の「$G$ は巡回群」 | 三角形の辺・角・面積、元の位数、群の位数だけで決まる性質。決まらないときは真偽を言わない（`triangle_values.rs`・`element_orders.rs`・`group_orders.rs`） |
+| **同値・高階の微分係数・積分の漸化式** `\log_3x^2=2\log_3x\Leftrightarrow x\ne0`・`f^{(n)}(0)=n!`・`I_n=\int_0^1x^ne^x\,dx` の下の `I_n=e-nI_{n-1}` | 両側を満たす $x$ の違い（反例）・$n$ の式のままの比べ・部分積分（`equivalences.rs`・`derivative_values.rs`・`core/src/discrete/by_parts.rs`） |
 
 キー: 「∑∫∈」のタブの aₙ₊₁（2 つの番号の漸化式）・d/dx（作用素）・⇒ と ⇔（命題の矢印）・min_t（min max）・∇ₓ、「曲面・級数」の fourier（dft・idft・たたみ込み）の長押し。
 
