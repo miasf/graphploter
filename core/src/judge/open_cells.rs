@@ -135,7 +135,8 @@ impl Plane<'_> {
         let p = crate::varieties::pieces::fraction(e, self.names, self.params)?.poly()?;
         let terms: Option<crate::exact::terms::Terms> = p.t.iter().map(|(e, c)| Some((e.clone(), c.as_rational()?))).collect();
         let p = MPoly { n: p.n, t: terms? };
-        (p.t.keys().all(|e| e.iter().sum::<u32>() <= DEGREE)).then_some(p)
+        let low = p.t.keys().all(|e| e.iter().sum::<u32>() <= DEGREE);
+        low.then_some(p)
     }
 
     /// 全部の多項式が負になる点があるか

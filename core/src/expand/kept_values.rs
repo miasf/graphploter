@@ -17,6 +17,8 @@ pub(super) enum Value {
     Line(Option<Result<(Complex64, bool, bool), String>>),
     /// 領域の積分
     Region(Result<Option<Expr>, String>),
+    /// ∞ までの和
+    Sum(Result<Expr, String>),
 }
 
 #[derive(Clone)]
@@ -34,6 +36,8 @@ struct Kept {
 const MOST: usize = 256;
 /// これより早く終わった計算は覚えない [ms]
 const SHORT: f64 = 10.0;
+/// ∞ までの和は 1 つが短く、番号を変えて何百回も出てくる（$D_{n+1}=\sum_k\binom nkD_k$ に n を入れて確かめると、どの $D_k$ も毎回足し直す） [ms]
+const SHORT_SUM: f64 = 0.3;
 
 thread_local! {
     static KEPT: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
@@ -92,7 +96,7 @@ impl Expander<'_> {
         let marks = [APPROX.replace(false), NUMERIC.replace(false), ROUNDED.replace(false)];
         let start = crate::timing::now_ms();
         let (out, doubts) = crate::claim::doubt::within(|| run(self));
-        let slow = crate::timing::now_ms() - start > SHORT;
+        let slow = crate::timing::now_ms() - start > if what == "sum" { SHORT_SUM } else { SHORT };
         let (own, raised) = (NOTES.replace(notes), [APPROX.replace(marks[0]), NUMERIC.replace(marks[1]), ROUNDED.replace(marks[2])]);
         own.iter().for_each(|n| add_note(n));
         raise(raised);

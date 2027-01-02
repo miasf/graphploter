@@ -14095,6 +14095,20 @@ impl<'a> Expander<'a> {
     /// `Σ_{var=a}^{∞} body`（値が定数になるもの）。項の式をコンパイルして [`sum_to_infinity`] で計算する。
     /// 項が実数にならず、項が複素数の式なら、実部と虚部をそれぞれ同じ加速で足す（文書 19 の EL15・D26）
     fn infinite_sum(&mut self, var: &str, a: i64, body: &Expr) -> Result<Expr, String> {
+        use kept_values::Value;
+        // 時間のかかった値は覚えておく（kept_values.rs）
+        let (vars, from) = ([var.to_string()], Expr::Num(a as f64));
+        self.kept(
+            "sum",
+            &vars,
+            &[&from, body],
+            |v: &Result<Expr, String>| Some(Value::Sum(v.clone())),
+            |v| if let Value::Sum(v) = v { Some(v) } else { None },
+            |x| x.infinite_sum_now(var, a, body),
+        )
+    }
+
+    fn infinite_sum_now(&mut self, var: &str, a: i64, body: &Expr) -> Result<Expr, String> {
         let g = crate::limit::whole_turns(&self.scalar(body)?, var);
         let f = crate::eval::Program::compile_with(&g, &[var], self.params)
             .map_err(|_| "∞ までの総和は、値が数になる式（座標を含まない式）だけ計算できます".to_string())?;

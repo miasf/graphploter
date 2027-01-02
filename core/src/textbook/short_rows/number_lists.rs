@@ -739,7 +739,15 @@ pub(super) fn read(page: &Page, rows: &[String]) -> Result<Edit, String> {
     let any = |w: &str| page.lines.iter().any(|l| l.contains(w));
     let named = ["dft}", "fft}", "@cyclic"].iter().any(|w| any(w));
     let joined = any("⊛") && any("(");
-    if !named && !joined && (!page.lines.iter().any(|l| l.contains("=(") || l.contains("= (")) || !any("@sum") && !any("@falling(")) {
+    // 番号ごとの式 x_(k)=…Σ… の行。無ければ、上の書き方のない一覧でこの段が読むものは無い
+    // （組 u=(1,2,3) と、関係の無い Σ の行があるだけで、どの行を描くときも一覧を全部読み直していた）
+    let series = || {
+        page.lines.iter().any(|l| {
+            let Some((a, b)) = l.split_once('=') else { return false };
+            b.contains("@sum") && Scan::new(a.trim()).is_some_and(|s| matches!((s.tok(0), s.tok(1), s.tok(2)), (Some(Tok::Var(_)), Some(Tok::Sub), Some(Tok::LParen))))
+        })
+    };
+    if !named && !joined && (!page.lines.iter().any(|l| l.contains("=(") || l.contains("= (")) || !any("@falling(") && !series()) {
         return Ok(Edit::default());
     }
     page.with("0", |_| lines(page, rows))
