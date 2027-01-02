@@ -29,6 +29,8 @@ use std::rc::Rc;
 /// 名前を書かずに使う機能のある名前の、頭の 1 文字（計量 $g$・確率 $P$・頂点と辺 $V,E$・微分 $d$・単位行列 $I$・群 $G$・体 $K$・枠 $W$・母数 $k,m$・
 /// 曲率を測る面と曲線 $X,S,c$ など）と、座標・媒介変数
 const IMPLIED: &str = "gPVEdeiIOCDJGKWSXHNFTnkmftruvwxz";
+/// 出てこなくても使うことのあるスライダー（大きさ $n$・時刻 $t$・母数 $k,m$・次元 $d$）
+const SIZES: &str = "ntkmd";
 /// 引数のある行（1 変数の数の関数）で、同じく残す名前
 const IMPLIED_FUNCTIONS: &str = "fxyzrPpEVFHT";
 /// `x(t)=…` を、括弧の無い `x` でも使う名前（位置）
@@ -41,8 +43,8 @@ struct Fact {
     head: Option<(String, bool)>,
     /// 右辺だけで決まる行か（`h(s)=s²`・`Q=(行列)`。面 `X(u,v)=…`・曲線 `c(t)=(…)` の行と、決めていない文字のある行は違う）
     closed: bool,
-    /// `x(t)=…` の行の、関数の名前と引数（[`PLACES`]）
-    place: Option<(String, Vec<String>)>,
+    /// `f(t)=…` の行の、関数の名前と引数
+    called: Option<(String, Vec<String>)>,
     /// `x'`・`r''` のように、導関数で出てくる名前と、括弧もプライムも付けずに出てくる名前
     primed: BTreeSet<String>,
     bare: BTreeSet<String>,
@@ -52,7 +54,7 @@ struct Fact {
     bound: BTreeSet<String>,
     /// 空か、括弧の閉じていない行
     broken: bool,
-    /// 何も決めない行か（値だけの式 `B(2,3)`・`d/dx …=…`）。一覧に描く行と同じ行があっても、描く行の条件ではない
+    /// 何も決めない行か（値だけの式 `B(2,3)`）。一覧に描く行と同じ行があっても、描く行の条件ではない
     plain: bool,
 }
 
@@ -100,6 +102,8 @@ pub fn set_whole(on: bool) {
 struct Given {
     src: String,
     fewer: String,
+    /// 使わないスライダー
+    sliders: Vec<String>,
     row: String,
     read: String,
 }
@@ -202,7 +206,9 @@ fn scopes(t: &[&Tok]) -> Vec<(String, usize, usize)> {
                 }
                 // ⦃式∣k∈ℤ, …⦄
                 let mut from = bar + 1;
-                while from < end {
+                // ⦃T⊆𝒫(X)∣X∈T⦄ の左は、式でなく宣言
+                let declares = t[k + 1..bar].iter().any(|x| matches!(x, Tok::Sym('∈' | '⊂' | '⊆')));
+                while from < end && !declares {
                     if let (Some(v), Some(Tok::Sym('∈'))) = (var(t.get(from)), t.get(from + 1)) {
                         // 左の式に出てくる名前だけ（⦃T∣X∈T⦄ の X は、外の文字）
                         if inside(&v, k + 1, bar) {
@@ -278,7 +284,7 @@ fn read(line: &str, own: bool) -> Fact {
     }
     let states = |x: &Tok| matches!(x, Tok::Rel(_) | Tok::Comma | Tok::Semi | Tok::Ellipsis | Tok::Sym('∈' | '∉' | '≠' | '⇔' | '⇒' | '⇐' | '∧' | '∨' | '∣')) || !matches!(x, Tok::Sym(_)) && crate::parser::is_convergence(x);
     let value = until(&t, 0, states) == t.len() && !line.contains(['∼', '∽', '≈', '→', '↦', ':', '⟂', '⊨', 'は', 'が', 'の']);
-    let mut out = Fact { plain: value || t.first() == Some(&&Tok::Op("diff".into())), ..Fact::default() };
+    let mut out = Fact { plain: value && matches!(t.first(), Some(Tok::Var(_))), ..Fact::default() };
     for (k, x) in t.iter().enumerate() {
         match x {
             Tok::Var(v) => {
@@ -306,8 +312,8 @@ fn read(line: &str, own: bool) -> Fact {
             out.closed = scalar && !t.contains(&&Tok::Prime) && out.free.iter().all(|n| n == "x" && name == "y");
             out.head = Some((name.clone(), !args.is_empty()));
         }
-        if PLACES.contains(&name.as_str()) && !args.is_empty() {
-            out.place = Some((name, args));
+        if !args.is_empty() {
+            out.called = Some((name, args));
         }
     }
     out
@@ -334,6 +340,101 @@ fn fact(line: &str, own: bool) -> Rc<Fact> {
     new
 }
 
+type Line<'a> = (&'a str, bool, Rc<Fact>);
+
+/// 名前ごとの、自由に・束縛されて出てくる行の数（行の多い一覧でも、行を外すたびに全部を見直さない）
+#[derive(Default)]
+struct Uses<'a> {
+    free: HashMap<&'a str, usize>,
+    bound: HashMap<&'a str, usize>,
+    /// 引数の文字のうち、外の文字でもあるもの（[`outer_arguments`]）
+    outer: BTreeSet<&'a str>,
+}
+
+impl<'a> Uses<'a> {
+    fn of(facts: impl Iterator<Item = &'a Fact>, outer: BTreeSet<&'a str>) -> Self {
+        let mut out = Uses { outer, ..Uses::default() };
+        for f in facts {
+            f.free.iter().for_each(|n| *out.free.entry(n).or_default() += 1);
+            f.bound.iter().for_each(|n| *out.bound.entry(n).or_default() += 1);
+        }
+        out
+    }
+
+    fn remove(&mut self, f: &Fact) {
+        for (names, count) in [(&f.free, &mut self.free), (&f.bound, &mut self.bound)] {
+            names.iter().for_each(|n| {
+                if let Some(c) = count.get_mut(n.as_str()) {
+                    *c -= 1;
+                }
+            });
+        }
+    }
+
+    /// 同じ名前を決める行 `same` を除いて、自由に出てくるか
+    fn free(&self, name: &str, same: &[&Fact]) -> bool {
+        self.outer.contains(name) || self.free.get(name).copied().unwrap_or(0) > same.iter().filter(|f| f.free.contains(name)).count()
+    }
+
+    fn bound(&self, name: &str, same: &[&Fact]) -> bool {
+        self.bound.get(name).copied().unwrap_or(0) > same.iter().filter(|f| f.bound.contains(name)).count()
+    }
+}
+
+/// 関数の行 `f(t)=…` の引数のうち、外の文字でもあるもの: 同じ関数の行がほかにもある `F(x)=…`・`F(a)=b`（値の条件）か、
+/// 括弧の無い `x`（今の位置 x(t)）のある行があるとき。`x'` と書く行があれば、`x` は関数
+fn outer_arguments<'a>(facts: &[&'a Fact]) -> BTreeSet<&'a str> {
+    let mut count: HashMap<&str, usize> = HashMap::new();
+    facts.iter().filter_map(|f| f.called.as_ref()).for_each(|c| *count.entry(&c.0).or_default() += 1);
+    let moving = facts.iter().any(|f| f.primed.iter().any(|p| PLACES.contains(&p.as_str())));
+    let place = |n: &str| !moving && PLACES.contains(&n) && facts.iter().any(|f| f.bare.contains(n));
+    facts.iter().filter_map(|f| f.called.as_ref()).filter(|(n, _)| count[n.as_str()] > 1 || place(n)).flat_map(|c| c.1.iter().map(String::as_str)).collect()
+}
+
+/// 残す行。`unused`: どの行にも名前の出てこない行も外す。`idle`: 偽の所の行は、残しても使い方に数えない
+fn left_after(lines: &[Line], own: &[Rc<Fact>], unused: bool, idle: Option<&[bool]>) -> Vec<bool> {
+    let mut keep: Vec<bool> = lines.iter().map(|(_, mine, f)| if *mine { !f.plain } else { !f.broken }).collect();
+    let counted = |k: usize| !lines[k].1 && idle.is_none_or(|i| i[k]);
+    let mut heads: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, (_, mine, f)) in lines.iter().enumerate() {
+        if let Some((n, _)) = f.head.as_ref().filter(|_| !mine) {
+            heads.entry(n).or_default().push(k);
+        }
+    }
+    if heads.is_empty() {
+        return keep;
+    }
+    let facts: Vec<&Fact> = (0..lines.len()).filter(|&k| keep[k] && counted(k)).map(|k| &*lines[k].2).chain(own.iter().map(|f| &**f)).collect();
+    let mut uses = Uses::of(facts.iter().copied(), outer_arguments(&facts));
+    loop {
+        let mut moved = false;
+        for (k, (_, mine, f)) in lines.iter().enumerate() {
+            let Some((name, called)) = f.head.as_ref().filter(|_| keep[k] && !mine) else { continue };
+            let all = &heads[name.as_str()];
+            // 同じ名前の行どうしは、互いの使い方に数えない
+            let same: Vec<&Fact> = all.iter().filter(|&&j| keep[j] && counted(j)).map(|&j| &*lines[j].2).collect();
+            // A_1 は、A_(i)・A_1,…,A_n でも使う
+            let base = name.chars().next().map(|c| c.to_string()).filter(|b| b != name);
+            if uses.free(name, &same) || base.is_some_and(|b| uses.free(&b, &[])) {
+                continue;
+            }
+            let bound = uses.bound(name, &same);
+            // A=(行列) と A=LU のように、2 行で決めている名前は残す
+            let drop = bound && !called || unused && !bound && f.closed && !implied(name, *called) && all.iter().all(|&j| lines[j].2.closed);
+            if drop {
+                keep[k] = false;
+                moved = true;
+                if counted(k) {
+                    uses.remove(f);
+                }
+            }
+        }
+        if !moved {
+            return keep;
+        }
+    }
+}
+
 /// 一覧 `src` から、いつも関係の無い行を外した一覧と、外すスライダーの名前
 pub(crate) fn kept(src: &str, rows: &[String], params: &Params) -> (Option<String>, Vec<String>) {
     chosen(src, rows, params, false)
@@ -349,35 +450,14 @@ fn chosen(src: &str, rows: &[String], params: &Params, unused: bool) -> (Option<
     let own: Vec<Rc<Fact>> = rows.iter().map(String::as_str).chain(aside.iter().flat_map(|a| a.lines()).flat_map(settings)).map(|r| fact(r.trim(), true)).collect();
     let mine = |l: &str| !l.trim().is_empty() && rows.iter().any(|r| r.trim() == l.trim());
     // 描く行と同じ行は、描く行として数えてある
-    let lines: Vec<(&str, bool, Rc<Fact>)> = src.lines().map(|l| (l, mine(l), fact(l.trim(), false))).collect();
-    let mut keep: Vec<bool> = lines.iter().map(|(_, mine, f)| if *mine { !f.plain } else { !f.broken }).collect();
-    loop {
-        let drop = lines.iter().enumerate().find(|(k, (_, mine, f))| {
-            let Some((name, called)) = f.head.as_ref().filter(|_| keep[*k] && !mine) else { return false };
-            // 同じ名前の行どうしは、互いの使い方に数えない
-            let others = lines.iter().zip(&keep).filter(|((_, mine, o), k)| **k && !mine && o.head.as_ref().is_none_or(|h| h.0 != *name)).map(|((.., o), _)| o).chain(&own);
-            // A_1 は、A_(i)・A_1,…,A_n でも使う
-            let base = name.chars().next().map(|c| c.to_string()).filter(|b| b != name);
-            let mut bound = false;
-            for o in others {
-                if o.free.contains(name) || base.as_ref().is_some_and(|b| o.free.contains(b)) || soft(o, name, &lines, &own) {
-                    return false;
-                }
-                bound |= o.bound.contains(name);
-            }
-            // A=(行列) と A=LU のように、2 行で決めている名前は残す
-            let alone = || lines.iter().filter(|(.., o)| o.head.as_ref().is_some_and(|h| h.0 == *name)).all(|(.., o)| o.closed);
-            bound && !called || unused && !bound && f.closed && !implied(name, *called) && alone()
-        });
-        let Some((k, _)) = drop else { break };
-        keep[k] = false;
-    }
-    let left: Vec<&Rc<Fact>> = lines.iter().zip(&keep).filter(|((_, mine, _), k)| **k && !mine).map(|((.., f), _)| f).chain(&own).collect();
-    let hidden = params
-        .keys()
-        .filter(|n| left.iter().any(|f| f.bound.contains(*n)) && !left.iter().any(|f| f.free.contains(*n) || f.head.as_ref().is_some_and(|h| h.0 == **n) || soft(f, n, &lines, &own)))
-        .cloned()
-        .collect();
+    let lines: Vec<Line> = src.lines().map(|l| (l, mine(l), fact(l.trim(), false))).collect();
+    // どの行も使わない行 y=sin x に出てくる x は、x の使い方に数えない
+    let idle = left_after(&lines, &own, true, None);
+    let keep = if unused { idle.clone() } else { left_after(&lines, &own, false, Some(&idle)) };
+    let facts: Vec<&Fact> = lines.iter().zip(keep.iter().zip(&idle)).filter(|((_, mine, _), (k, i))| **k && **i && !mine).map(|((.., f), _)| &**f).chain(own.iter().map(|f| &**f)).collect();
+    let uses = Uses::of(facts.iter().copied(), outer_arguments(&facts));
+    let heads: BTreeSet<&str> = facts.iter().filter_map(|f| f.head.as_ref()).map(|h| h.0.as_str()).collect();
+    let hidden = params.keys().filter(|n| (uses.bound(n, &[]) || unused && n.len() == 1 && !SIZES.contains(n.as_str())) && !uses.free(n, &[]) && !heads.contains(n.as_str())).cloned().collect();
     let src = keep.contains(&false).then(|| lines.iter().zip(&keep).filter(|(_, k)| **k).map(|((l, ..), _)| *l).collect::<Vec<_>>().join("\n"));
     (src, hidden)
 }
@@ -388,13 +468,6 @@ fn settings(line: &str) -> impl Iterator<Item = &str> {
     let word = |t: &str| t.len() > 1 && t.bytes().all(|b| b.is_ascii_alphabetic());
     let name = head.strip_prefix('@').and_then(|k| k.split_once(' ')).map(|(n, _)| n);
     name.into_iter().chain(Some(value.trim()).filter(|v| head.is_empty() || !word(v)))
-}
-
-/// 行 `f`（`x(t)=cos t`）の引数 `name` が、ほかの行の括弧の無い `x`（今の位置 x(t)）にも効くか。`x'` と書く行があれば、`x` は関数
-fn soft(f: &Fact, name: &str, lines: &[(&str, bool, Rc<Fact>)], own: &[Rc<Fact>]) -> bool {
-    let Some((place, _)) = f.place.as_ref().filter(|p| p.1.iter().any(|a| a == name)) else { return false };
-    let others = || lines.iter().filter(|l| !l.1).map(|l| &l.2).chain(own).filter(|o| !std::ptr::eq(&***o, f));
-    others().any(|o| o.bare.contains(place)) && !others().any(|o| o.primed.iter().any(|p| PLACES.contains(&p.as_str())))
 }
 
 fn implied(name: &str, called: bool) -> bool {
@@ -411,8 +484,8 @@ pub(crate) fn without(params: &Params, hidden: &[String]) -> Params {
 pub(crate) fn remember(src: &str, given: Option<String>, row: Option<&String>, hidden: Vec<String>, params: &Params) {
     if !INSIDE.with(Cell::get) {
         let again = given.zip(row).and_then(|(g, r)| {
-            let fewer = chosen(src, std::slice::from_ref(&g), params, true).0?;
-            Some(Given { src: src.into(), fewer, row: g, read: r.clone() })
+            let (fewer, sliders) = chosen(src, std::slice::from_ref(&g), params, true);
+            (fewer.is_some() || !sliders.is_empty()).then(|| Given { src: src.into(), fewer: fewer.unwrap_or_else(|| src.into()), sliders, row: g, read: r.clone() })
         });
         GIVEN.with(|g| *g.borrow_mut() = again);
     }
@@ -438,18 +511,21 @@ pub(crate) fn given(source: &str) -> Kept {
 pub(crate) fn settled(read: Result<Plot, String>, kept: Kept, params: &Params, space: &Space) -> Result<Plot, String> {
     let Some(given) = kept.0 else { return read };
     let kind = |plot: &Plot| crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
-    if read.as_ref().is_ok_and(|p| !kind(p).contains("決められません") && !kind(p).contains("だけでは決まりません")) {
+    // n∈ℕ を、選んだ 1 つの値だけで調べた答えも、決まっていない
+    const ONE: &str = "選んだ元の今の値で調べました";
+    if read.as_ref().is_ok_and(|p| !kind(p).contains("決められません") && !kind(p).contains("だけでは決まりません")) && !crate::expand::noted(&|n| n.contains(ONE)) {
         return read;
     }
+    let sliders = without(params, &given.sliders);
     INSIDE.with(|i| i.set(true));
     let (found, ..) = crate::expand::recorded(|| {
         let found = crate::expand::isolated(|| {
             let mut own = [given.row.clone()];
-            let _defs = crate::generic::install(&given.fewer, &mut own, params).ok()?;
-            let plot = crate::equation::compile_with(&own[0], params, space).ok()?;
+            let _defs = crate::generic::install(&given.fewer, &mut own, &sliders).ok()?;
+            let plot = crate::equation::compile_with(&own[0], &sliders, space).ok()?;
             let k = kind(&plot);
             let sure = ["成り立つ（真）", "成り立たない（偽）", "一般には成り立たない（偽）"].iter().any(|w| k.starts_with(w));
-            sure.then(|| (k, crate::expand::notes(), plot))
+            (sure && !crate::expand::noted(&|n| n.contains(ONE))).then(|| (k, crate::expand::notes(), plot))
         });
         // 段ごとの「今の行」の記録を、この行のものに戻す
         let mut own = [given.row.clone()];
@@ -502,7 +578,9 @@ mod tests {
         assert!(!hidden(&[], "y=x", "n"));
         // 条件の無い成分・左に出てこない名前・測度の名前
         assert!(!hidden(&[], "⦃(a,y)∣0<=y<=1⦄", "a") && hidden(&[], "⦃(a,y)∣0<=y<=a⦄", "a"));
-        assert!(!hidden(&[], "⦃s∣s>0∧a∈B⦄", "a"));
+        assert!(!hidden(&[], "⦃s∣s>0∧a∈B⦄", "a") && !hidden(&[], "⦃T⊆ {cal_P} (X)∣X∈T⦄", "X"));
+        // 値の条件 F(a)=b の a
+        assert!(!hidden(&["F(x)=x^(2)", "F(a)=b"], "F(3)=6", "a"));
         assert!(!hidden(&[], "@int(W,0,1)(2W)", "W"));
     }
 
