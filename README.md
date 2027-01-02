@@ -1694,7 +1694,9 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 | `core/` | `scripts/qa_logic/run.sh 7 400` | 集合・論理・整数・数え上げの行を決まりから作り、別の方法（総当たり・z3）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install z3-solver`） |
 | `core/` | `scripts/qa_random/run.sh 7 6` | 微分方程式・漸化式・確率・統計の行を決まりから作り、別の方法（sympy・mpmath・分数・総当たり）の答えと突き合わせる（先に `cargo build --profile fasttest --example row_answers`。`pip install sympy mpmath`） |
 | `core/` | `scripts/qa_complex/run.sh 7 200` | 複素解析・級数・特殊関数・厳密値の行を作り、ガウス有理数のべき級数・mpmath の 40 桁・分数の計算の答えと突き合わせる（検算 q11。mpmath が要る） |
-| `core/` | `cargo run --profile fasttest --example step_times -- 出力.tsv` | 答えの表の全部の行を、行を答えに替える段ごとの時間つきで流し、100 ms を超える行と、答えない段に使った時間を大きい順に出す（遅かった所と直し方は `docs/perf/judge.md`） |
+| `core/` | `cargo run --profile fasttest --example step_times -- 出力.tsv` | 答えの表の全部の行を、行を答えに替える段ごとの時間つきで流し、100 ms を超える行と、答えない段に使った時間を大きい順に出す（遅かった所と直し方は `docs/perf/judge.md`・`docs/perf/answer-times.md`） |
+| `core/` | `cargo run --profile fasttest --example sheet_times` | 関係の無い行を 0・5・20・50 行渡して、同じ行を読む時間と仕事の量（字句を求めた回数・段の呼び出しの数） |
+| `web/` | `xvfb-run -a node scripts/check-typing.cjs --base URL` | 重い式からの書き換え・1 字ずつ打つ・シートの 1 行の書き換えを画面で確かめる。古い式の答えが後から出れば失敗 |
 | ルート | `node core/scripts/rows/run.mjs` | 答えの表（`core/tests/data/`。2 万 5 千行ほど）を 1 回の組み立てで全部流し、前の版と答えの違う行・時間切れ・いちばん遅い 30 行を出す（`core/scripts/rows/README.md`） |
 | `core/` | `target/fasttest/examples/figure_check 行.tsv 出力.tsv` | 図の点を式に入れ直し、ずれ・描き落とし・余分な線や塗りを数える。答えは要らない（行の表の作り方と読み方は `core/scripts/figures/README.md`） |
 | ルート | `node core/scripts/rows/ways.mjs --part 1/40` | 答えの表の行を、意味を変えない書き換え（両辺の入れ替え・移項・かっこ・名前・前提の順番・関係の無い行など）と反対になる書き換えにかけて、真偽の変わる対を並べる（40 分の 1 で 30 秒ほど）。直した対は `core/tests/ways_pairs.rs` |
