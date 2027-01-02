@@ -46,7 +46,7 @@
   import { curveRowsFor, equationOfMotion, graphsOfDefinitions, isCurveRow, readsCurve, writtenAsFunction } from './lib/views/curveRows'
   import { formalCondition, formalRowsFor } from './lib/views/formalRows'
   import { isConclusion, isOpenClaim, isPremiseRow, premiseRowsFor } from './lib/views/premiseRows'
-  import { laterRelation } from './lib/views/setPremises'
+  import { laterRelation } from './lib/views/laterRelation'
   import { isSubgroupRow } from './lib/views/givenRows'
   import { statementRowsFor } from './lib/views/statementRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
@@ -87,7 +87,7 @@
   import { resolveJoints } from './lib/jointRows'
   import { asComplexCoordinates, asCoordinates } from './lib/asCoordinates'
   import { rowSystem } from './lib/rowSystem'
-  import { calledAsFunction, complexLatex, coordName, definitionKey, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, waitsFor } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, digitDefinitionName, dimsToRaise, fitRotation, functionDefinitionName, latexName, missingParams, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, systemNames, sequenceInitialLatex, inListOrder, sliderStep, sliderValue, snapToStep, statementName, stopValue, turned, TURN_PER_SECOND, repeatKey, waitsFor } from './lib/params'
   import { rewriteRow } from './lib/ellipsisRewrite'
   import { definedNames } from './lib/manyDefinitions'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
@@ -4555,7 +4555,7 @@
       if (it.def) answeredHeads.set(it.id, { latex: it.latex, name: it.def })
       definedHeads.set(it.id, name)
       // f(a) = 1 と f(b) = 2 は 1 つの表の続き（同じ値をもう一度書いた行だけ、上の行に隠れる）
-      const key = tables.has(it.id) || givesMoment(src) ? `${name} ${src.replace(/\s/g, '')}` : definitionKey(name, src)
+      const key = tables.has(it.id) || givesMoment(src) ? `${name} ${src.replace(/\s/g, '')}` : repeatKey(name, src, seen)
       const first = seen.get(key)
       if (first === undefined) seen.set(key, k)
       else out[it.id] = { name, row: first }
@@ -4648,7 +4648,9 @@
       if (joints.has(it.id) && (joints.get(it.id) === joints.get(except.id) || declares)) continue
       try {
         // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
-        out.push(it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : texts[k] ?? rowText(it.latex, it.view))
+        const text = it.boolean || isBooleanNotation(it.latex) ? `@boolean(${latexToText(booleanLatex(it.latex))})` : texts[k] ?? rowText(it.latex, it.view)
+        // 宣言・決まりの行として、もう入っていれば重ねない（格子の行 Λ=ℤ+iℤ が 2 つあると、どちらか分からない）
+        if (!out.includes(text)) out.push(text)
       } catch {
         // 変換できない行は使わない
       }
@@ -4705,7 +4707,8 @@
         if (text !== null && !out.includes(text)) out.push(text)
       }
     }
-    return out.join('\n')
+    // 一覧の順に並べる（漸化式と初項 a_1=p のように、前の行か後の行かで読みの決まるものがある）
+    return inListOrder(out, texts).join('\n')
   }
 
   /** 前に計算し直したときに、あった定義・スライダーの名前 */

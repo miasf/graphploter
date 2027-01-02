@@ -4485,6 +4485,10 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   境目の手前で止まる（前の値と新しい値の間を二分法で詰めるので、どんな式の不等式でもよい。止めた値は、書いても条件が成り立つ桁数で書く）。
   スライダーの下の帯に、動かせる所（色）と動かせない所（灰色）を出す。いま成り立っていない条件は、動かすのを止めない（説明にそう出す）。
   条件の行を非表示にすると、条件を使わない。座標（x, y, z）を使う不等式は、今までどおり領域。
+- **どの行が下の行の条件になるか**（`web/src/lib/views/linkedRows.ts`）: 上の文（等式・不等式・所属・言葉の文）のうち、値の決まっていない名前（文字・ベクトル・関数・集合）で
+  つながるもの。$E[X]=0$ の下の $V[X]=E[X^2]$、$a=1$ のスライダーの下の $b>a$ と $b^2>a^2$ など。名前を決める行は定義、スライダーは値として渡る。座標だけでつながる
+  $x+y=3$ と $x^2+y^2=5$ は、並べて描いた別々の図形。画面が行ごとに渡すものは `web/src/lib/sentRows.ts`、その行だけで答えを見る表は `core/tests/data/screen_rows.tsv`
+- **行で決めた有限群・剰余環の元**（`core/src/textbook/declared_elements.rs`）: $G=S_3$、$a,b\in G$ の下の $ab=ba$（偽）・$R=\mathbb Z/2\mathbb Z$、$a,b\in R$ の下の $(a+b)^2=a^2+b^2$（真）を、全部の元で確かめる
   名前を並べた略も条件の行: `a, b > 0` は $a > 0$ かつ $b > 0$、`0 < a, b < 1` は $0 < a < 1$ かつ $0 < b < 1$（前は「$0 < a$ と $b < 1$」に分けていた）、
   添字・ギリシャ文字の名前の `0 \le c_1, c_2 \le 1`・`0 \le \theta, \varphi \le 1` も同じ（並べ方の決まりは「集合と論理」の段落の略と同じ）。
   範囲の所属 `a \in [0, 2]`・`a, b \in (0, 1]`・`a \in (0, \infty)` は `0 \le a \le 2` などと同じ条件の行、`n \in \mathbb{N}`（1 から）・`n \in \mathbb{Z}` は
@@ -8209,7 +8213,7 @@ $\land$・$\lor$・$\oplus$・$\lnot$・$\Rightarrow$ の両側が**値**（$0$�
 | $n(A\cup B)=n(A)+n(B)-n(A\cap B)$・$\overline{p\land q}\iff\bar p\lor\bar q$ | 集合の演算のある等式の $n(\ )$ は要素の数 $\#(\ )$、命題 $p,q,r,s$ だけの論理式の上線は否定（`web/src/lib/statementSpellings.ts`） |
 | $\lvert A\times B\rvert=\lvert A\rvert\lvert B\rvert$・$\lvert\mathcal P(A)\rvert=2^{\lvert A\rvert}$・$\lvert B^A\rvert=\lvert B\rvert^{\lvert A\rvert}$ | 中身を決めていない集合の直積・冪集合・写像の全体の要素の数は「どの有限集合でも成り立つか」。要素の数を文字にして調べ、偽なら反例の個数を書く（`core/src/textbook/set_sizes.rs`） |
 | $\lvert\vec a+\vec b\rvert^2=\lvert\vec a\rvert^2+2\vec a\cdot\vec b+\lvert\vec b\rvert^2$・$\vec a\cdot\vec b=0\iff\vec a\perp\vec b$・$a^2+b^2\ge2ab$・$ax^2+bx+c=0\iff x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}$ | 決めていないベクトルの公式は「どのベクトルでも」、実数の不等式は、いつも正しいと示せたときだけ「どの実数でも」と読む（注に書く。$a^2+b^2<1$ は、値を決めるとき用のスライダーの案内のまま） |
-| $a_n\to\alpha,\ b_n\to\beta\Rightarrow a_n+b_n\to\alpha+\beta$・$a_n\to0\Rightarrow\sum a_n$ は収束（偽）・$\limsup(a_n+b_n)\le\limsup a_n+\limsup b_n$、関数の性質 $f$ が一様連続 $\Rightarrow f$ が連続、$\exists c\in(a,b)\ f'(c)=\frac{f(b)-f(a)}{b-a}$ | 決めていない数列・関数の定理は「どの数列・関数でも成り立つか」。上の行の $a_n\to\alpha$・$0\le a_n\le b_n$・$a>0$ は条件として使い、偽なら反例の数列・関数を書く（`core/src/textbook/` の `sequence_laws.rs`・`function_laws.rs`・`mean_values.rs`、行の渡し方は `web/src/lib/views/rangeRows.ts`） |
+| $a_n\to\alpha,\ b_n\to\beta\Rightarrow a_n+b_n\to\alpha+\beta$・$a_n\to0\Rightarrow\sum a_n$ は収束（偽）・$\limsup(a_n+b_n)\le\limsup a_n+\limsup b_n$、関数の性質 $f$ が一様連続 $\Rightarrow f$ が連続、$\exists c\in(a,b)\ f'(c)=\frac{f(b)-f(a)}{b-a}$ | 決めていない数列・関数の定理は「どの数列・関数でも成り立つか」。上の行の $a_n\to\alpha$・$0\le a_n\le b_n$・$a>0$ は条件として使い、偽なら反例の数列・関数を書く（`core/src/textbook/` の `sequence_laws.rs`・`function_laws.rs`・`mean_values.rs`、行の渡し方は `web/src/lib/views/linkedRows.ts`） |
 | $\left(\sum_{k=1}^na_kb_k\right)^2\le\sum_{k=1}^na_k^2\sum_{k=1}^nb_k^2$・$(fg)^{(n)}=\sum_{k=0}^n\binom nkf^{(k)}g^{(n-k)}$・$0<a<b$ の下の $\sqrt{ab}<\frac{b-a}{\log b-\log a}<\frac{a+b}2$・$1+\frac12+\cdots+\frac1n>\log(n+1)$ | 有限個の和の不等式・階数が文字の導関数・同次の不等式・∀ を省いた番号の不等式（`sequence_laws/finite.rs`、`core/src/derivatives/any_order.rs`、`core/src/judge/` の `same_degree.rs`・`ladder.rs`・`unsaid_index.rs`） |
 | $\frac1{1-x}=1+x+x^2+\cdots\ (\lvert x\rvert<1)$・$\sin x\le x\ (x\ge0)$・$o(x)+o(x)=o(x)\ (x\to0)$・$\int_1^\infty\frac{\sin x}x\,dx$ は条件収束 | 図の行でも、後ろに書いた範囲のどの点でも成り立つかを注に書く（`core/src/views/ranged_claims.rs`）。左辺にもある $O$・$o$ は、その大きさのどの関数でもと読む（`landau/classes.rs`） |
 | $(a^x)'=a^x\log a$・$\int_a^bf(x)\,dx=F(b)-F(a)$ | 底 10 の $\log$ で成り立たない行は自然対数で、$F$ の行が無ければ $f$ の原始関数と読み直し、真になればそう断って答える（`core/src/second_reading.rs`）。以上の式の表は `core/tests/data/analysis_formulas.tsv` |

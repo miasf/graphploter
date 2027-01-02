@@ -2197,7 +2197,10 @@ class Converter {
     // 逆の転置 A^{-\mathsf T}（文書 37 の LN1）
     if (/^\s*-\s*(?:⊤|⊺|\{sf_T\})\s*$/.test(exp)) return '^(-T)'
     const primes = exp.replace(/\s+/g, '')
-    return /^'+$/.test(primes) ? primes : `^(${exp})`
+    if (/^'+$/.test(primes)) return primes
+    // 入力欄は y'^2 を、プライムと指数を 1 つにまとめて y^{\prime2} と書き直す
+    const both = /^\s*('[\s']*)([^\s'].*)$/s.exec(exp)
+    return both === null ? `^(${exp})` : `${both[1].replace(/\s+/g, '')}^(${both[2].trim()})`
   }
 
   /**
@@ -12614,9 +12617,9 @@ export function latexToText(source: string): string {
   }
   if (textCache.size >= KEEP_TEXTS) textCache.clear()
   try {
-    const latex = oneSpelling(source)
+    const latex = oneSpelling(plainDeclaration(source))
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(plainDeclaration(latex)))))))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(latex))))))))
     const row = riemannSphere(planar)
     // 可算個の直積・位相の言葉の行の {0,1} は、保存した行でも集合
     const text = keepsBraces(latex) ? latexToSetText(latex) : ring !== null ? residueText(ring) : statementDefinition(row, convertRow) ?? initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(row)))))) + mark
@@ -12862,9 +12865,9 @@ export function latexToSetText(source: string): string {
   if (setTextCache.size > KEEP_TEXTS) setTextCache.clear()
   bracesAreSets = true
   try {
-    const latex = oneSpelling(source)
+    const latex = oneSpelling(plainDeclaration(source))
     const ring = residueSums(latex)
-    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(plainDeclaration(latex)))))))))
+    const { row: planar, mark } = extendedPlaneMap(propositionArrows(quantifierWords(trailingRange(gatherBrackets(informationBars(digitAfterIndex(uprightWords(latex))))))))
     const row = riemannSphere(planar)
     const text = singleSet(sharedConditions(numberWords(ring !== null ? residueText(ring) : pointRow(markPowers(statementDefinition(row, convertRow) ?? functionNotation(setEqualityRow(lineSetRow(initialValueList(convertRow(textbookQuantity(formSpaces(plainEquals(spacedCondition(signedPower(row)))))))))))) + mark)))
     setTextCache.set(source, text)

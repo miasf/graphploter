@@ -132,6 +132,8 @@ export function axiomNames(sources: readonly (string | null)[], taken: ReadonlyS
       return { name }
     }
     if (!s.includes('=') || !s.includes('(')) return null
+    // 像が交わらない f(A)∩f(B)=∅ は、f の性質でなく、集合 A・B の文
+    if (/^[A-Za-z]\([A-Z]\)∩[A-Za-z]\([A-Z]\)=∅$/.test(s.replace(/\s+/g, ''))) return null
     // 値を並べた行 f(1)=0,f(2)=1（写像の表。宣言があるときだけ使う）
     const table = valueList(s)
     const parts = sides(withoutForall(s))
@@ -160,7 +162,10 @@ export function axiomNames(sources: readonly (string | null)[], taken: ReadonlyS
       if (twice || all.filter((d) => d.name === c.name).length > 1) candidates.add(c.name)
     }
   }
-  const open = (n: string) => candidates.has(n) && !formulas.has(n) && !taken.has(n) && !COORDINATES.has(n)
+  // 位数 ord と、整数の条件 gcd(m,n)=1 の下の φ・σ・τ・μ は、決めていない写像でなく、決まった関数
+  const whole = sources.some((s) => s !== null && /^\s*gcd\s*\([^()]*\)\s*=\s*1\s*$|^[^=]*∈\s*(?:ℕ|ℤ|\{(?:vec|bb)_P\})\s*$|^\s*isprime/.test(s))
+  const known = (n: string) => n === 'ord' || (whole && /^(?:phi|sigma|tau|mu)$/.test(n))
+  const open = (n: string) => candidates.has(n) && !formulas.has(n) && !taken.has(n) && !COORDINATES.has(n) && !known(n)
   return rows.map((r) => {
     if (r === null) return null
     if (r.name !== undefined) return r.name

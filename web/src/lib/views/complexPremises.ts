@@ -24,8 +24,10 @@ const GREEK = 'alpha|beta|gamma|delta|lambda|theta|varphi|phi|psi|mu|nu|rho|sigm
 const letters = perText((source): readonly string[] | null => {
   const s = tight(source)
   if (source.includes('\n') || !/[=<>≤≥≠]/.test(s) || /[⦃⟦∈∣∨¬⇔…∅∪∩;'@∞]|vec_/.test(s.replace(/@(?:sum|prod|intset|int|res|lim)\(|;\{d_\w+\}|∞/g, ''))) return null
-  if (/^[A-Za-z{}\d_]+\([^()=]*\)=/.test(s) && !/^(?:conj|abs|gamma|Re|Im|\{Arg\}|\{Log\})\(/.test(s)) return null
-  const only = /^(?:[zw\d+\-*/^()=≠]|\{(?:omega|zeta)\})+$/.test(s) && /\^/.test(s)
+  // 名前を決める行 T(z)=…（z conj(z)=1 は、z と共役の積）
+  if (/^\s*(?:[A-Za-z](?:_\d+)?|\{(?!Arg|Log)\w+\})\s*\([^()=]*\)\s*=/.test(source)) return null
+  // z・ω だけの式。累乗の番号 n は文字でもよい（z^n=1）
+  const only = /^(?:[zw\d+\-*/()=≠]|\^\([\da-dkmnpqs+-]+\)|\{(?:omega|zeta)\})+$/.test(s.replace(/sqrt(?=\()/g, '')) && /\^|\/|[zw].*[zw]/.test(s)
   if (!SIGN.test(source) && !imaginary(source) && !only && !/^(?:[zw]|\{(?:omega|zeta)\})≠/.test(s)) return null
   const names = new Set<string>()
   const plain = source.replace(new RegExp(String.raw`\{?(?<![A-Za-z])(${GREEK})(?![a-z])\}?`, 'g'), (_, n: string) => (names.add(n), ' '))
@@ -40,7 +42,11 @@ export const isComplexPremise = (source: string | null) => source !== null && le
 export function complexPremisesFor(rows: readonly (string | null)[], at: number, values: ReadonlySet<string>): number[] {
   const own = rows[at] ?? null
   // 名前を決める行 z=… は、条件を使わない
-  if (own === null || /^\s*(?:[A-Za-z]|\{\w+\})\s*=[^=]*$/.test(own) && !/^\s*([A-Za-z]|\{\w+\})\s*=.*(?:conj\(\s*\1|abs\(\s*\1)/.test(own)) return []
+  if (own === null) return []
+  // z=w も、z の条件の行が上にあれば、確かめる文
+  const name = /^\s*([A-Za-z]|\{\w+\})\s*=[^=]*$/.exec(own)?.[1].replace(/[{}]/g, '')
+  const again = name !== undefined && /^\s*(?:z|w)\s*=\s*-?\s*(?:z|w)\s*$/.test(own) && rows.slice(0, at).some((r) => r !== null && letters(r)?.includes(name))
+  if (name !== undefined && !again && !/^\s*([A-Za-z]|\{\w+\})\s*=.*(?:conj\(\s*\1|abs\(\s*\1)/.test(own)) return []
   const mine = letters(own) ?? (/@(?:sum|prod|intset|int|res)\(/.test(own) && PLANE.test(own) ? [...new Set(own.replace(WORDS, ' ').match(/[a-zA-Z]/g) ?? [])] : null)
   if (mine === null || mine.every((n) => values.has(n))) return []
   const seen = new Set(mine)

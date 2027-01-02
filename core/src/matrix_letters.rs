@@ -283,7 +283,8 @@ fn replaced(text: &str, n: &str, with: &str) -> Option<String> {
 
 /// 一覧の宣言した文字（決めた名前・スライダーを除く）
 fn declared(lines: &[&str], params: &Params) -> Vec<Letter> {
-    let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n));
+    // B=P^(-1)AP⇒B=A は、B を決める行ではない
+    let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n) && !l.contains(['⇒', '⇔', '∨']));
     let mut out: Vec<Letter> = Vec::new();
     for l in lines.iter().filter_map(|l| read(l)).flatten() {
         // 同じ文字を 2 度宣言したら、後のもの
@@ -347,7 +348,8 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     }
     // 宣言の行そのもの（決めた名前の A∈M_2(ℝ) は、所属の文のまま）
     for r in rows.iter_mut() {
-        let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n));
+        // B=P^(-1)AP⇒B=A は、B を決める行ではない
+    let settled = |n: &str| params.contains_key(n) || lines.iter().any(|l| left_name(l).as_deref() == Some(n) && !l.contains(['⇒', '⇔', '∨']));
         if read(r.trim()).is_some_and(|v| v.iter().all(|l| !settled(&l.name) && l.group.is_none_or(|g| !settled(g.name())))) {
             DECLARED.with(|d| *d.borrow_mut() = r.trim().to_string());
             *r = MARK.into();
@@ -382,7 +384,7 @@ fn opened(src: &str, rows: &mut [String], params: &Params) -> Result<Option<Stri
     let all: Vec<&str> = lines.iter().copied().chain(own.iter().map(String::as_str)).collect();
     for _ in 0..all.len() {
         let before = made.len();
-        for l in &all {
+        for l in all.iter().filter(|l| !l.contains(['⇒', '⇔', '∨'])) {
             let Some(name) = left_name(l).filter(|n| !made.contains_key(n) && !letters.iter().any(|x| part(n, &x.name))) else { continue };
             let Some(right) = Scan::new(l).filter(|s| s.tok(1) == Some(&Tok::Rel(Rel::Eq))).map(|s| s.from(2)) else { continue };
             let opened = made.iter().try_fold(right, |t, (n, v)| replaced(&t, n, &format!("({v})")));

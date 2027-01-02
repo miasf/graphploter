@@ -40,7 +40,8 @@ const linear = (s: string): string[] | null => (/^[A-Z][a-z]=[a-z]$/.test(s) || 
 /** 名前を決める行 S=… の、名前と右辺（集合・行列を決める行は、定義として渡る） */
 const quantity = (s: string): { name: string; by: string } | null => {
   const m = /^([A-Za-z](?:_\d)?)=([^=<>≤≥≠∈]+)$/.exec(s)
-  return m === null || /[⦃⟦]/.test(m[2]) ? null : { name: m[1], by: m[2] }
+  // y=x^2 と y=2x+1 は、並べて描いた 2 つのグラフ
+  return m === null || /^[xyzw]$/.test(m[1]) || /[⦃⟦]/.test(m[2]) ? null : { name: m[1], by: m[2] }
 }
 const has = (s: string, name: string) => new RegExp(`(?<![A-Za-z{@_])${name}(?![A-Za-z}_])`).test(s.replace(/([a-zA-Z])(?=[a-zA-Z(])/g, '$1 '))
 const turned = (s: string): string | null => /^([A-Z])\^\(T\)=\1$/.exec(s)?.[1] ?? /^([A-Z])=\1\^\(T\)$/.exec(s)?.[1] ?? null
