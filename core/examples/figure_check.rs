@@ -1010,6 +1010,7 @@ struct Change {
     near: Option<[f64; 4]>,
     /// 画素ごとの描き方も調べる（1: 今の決まり、2: 定義域の縁のそばの曲線を探さない決まり）
     pixels: u8,
+    glsl: bool,
 }
 
 /// 描いた図の部品（範囲の幅を 1 とした座標）
@@ -1129,6 +1130,11 @@ fn answer(line: &str, change: Change) -> String {
         Some(Shape::Traced(_, d)) => if *d == 1 { "媒介曲線" } else { "媒介曲面" }.into(),
         None => return format!("{}\t見ない\t空\t{kind}", r.name),
     };
+    // GLSL と表示範囲だけを出す（画面の描き方の前後を、ブラウザで比べる。tools/gpu-g4/compare.mjs）
+    if change.glsl {
+        let text = |s: &str| format!("{s:?}").replace("\\'", "'");
+        return format!("{{\"src\":{},\"glsl\":{},\"affine\":{:?},\"values\":{:?},\"view\":{:?}}}", text(r.name), text(&m.gpu2d_glsl()), m.gpu2d_affine(), m.gpu2d_values(), r.view);
+    }
     let mut out = Found::default();
     if !(kind.contains("帯") || kind.contains("恒等式") || kind.contains("集合の境界") || kind.contains("面積のある")) {
         let own = kind.contains("span") || kind.contains("直線") || (kind.contains("平面") && !kind.contains("複素平面"));
@@ -1145,7 +1151,7 @@ fn answer(line: &str, change: Change) -> String {
     };
     let mut all = vec![record(r.name, &format!("{}{what}", match (r.flat, pixels) { (true, true) => "2D画素 ", (true, false) => "2D ", _ => "3D " }), out)];
     if pixels && change.pixels > 0 && frame.flat {
-        let rim = change.pixels == 1 && pixels::broken(&m.gpu2d_glsl());
+        let rim = if change.pixels == 1 { pixels::broken(&m.gpu2d_glsl()) } else { 0 };
         let mut out = Found::default();
         match &shapes[..] {
             [Shape::Zero(f, g)] if f.len() == 1 && f[0].axis.is_none() => pixels::check(Some(&f[0]), g, &[], frame, rim, &extra, &mut out),
@@ -1215,7 +1221,7 @@ fn start(args: &[String]) -> Server {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let option = |name: &str| args.iter().position(|a| a == name).and_then(|k| args.get(k + 1)).and_then(|v| v.parse::<f64>().ok());
-    let change = Change { zoom: option("--zoom"), shift: option("--shift").unwrap_or(0.0), slide: option("--slide"), swap: args.iter().any(|a| a == "--swap"), pixels: if args.iter().any(|a| a == "--pixels") { 1 } else if args.iter().any(|a| a == "--pixels-before") { 2 } else { 0 }, near: args.iter().position(|a| a == "--near").map(|k| std::array::from_fn(|i| args[k + 1 + i].parse().expect("点と半径"))) };
+    let change = Change { glsl: args.iter().any(|a| a == "--glsl"), zoom: option("--zoom"), shift: option("--shift").unwrap_or(0.0), slide: option("--slide"), swap: args.iter().any(|a| a == "--swap"), pixels: if args.iter().any(|a| a == "--pixels") { 1 } else if args.iter().any(|a| a == "--pixels-before") { 2 } else { 0 }, near: args.iter().position(|a| a == "--near").map(|k| std::array::from_fn(|i| args[k + 1 + i].parse().expect("点と半径"))) };
     // 1 行だけ: figure_check --one 行.tsv [--near x y z 半径]（その点の近くの図の部品も出す）
     if args.get(1).is_some_and(|a| a == "--one") {
         let text = std::fs::read_to_string(&args[2]).expect("行の表");

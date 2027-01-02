@@ -4,7 +4,7 @@
 //! ここでは表示範囲を 4 つずつに分け、区間演算で「どちらの式も 0 になりうる」箱だけを残して、点まで縮める。
 //! 触れるだけ・ほとんど重なって進む 2 本では箱が減らないので、その所はやめる（[`super::tangent_points`] などに任せる）。
 
-use super::values_of;
+use super::{newton_onto_in, values_of};
 use crate::eval::Program;
 use crate::interval::Interval;
 use crate::mesh::Domain;
@@ -51,13 +51,27 @@ pub(super) fn roots(f1: &Program, f2: &Program, dom: Domain, h: f64) -> (Vec<P>,
             break;
         }
         let mut inner = vec![start];
+        let mut tried = false;
         while inner.first().is_some_and(|c| c.1[0] - c.0[0] > 1e-9 * h) {
             inner = inner.iter().flat_map(quarters).collect();
             if inner.len() > left {
                 return (found, touches);
             }
             left -= inner.len();
+            let size = inner.first().map_or(0.0, |c| c.1[0] - c.0[0]);
+            // もう見つけた交点のそばの箱は、それ以上縮めない
+            if size < 1e-3 * h {
+                inner.retain(|c| !found.iter().any(|q| (q[0] - c.0[0]).hypot(q[1] - c.0[1]) < 1e-2 * h));
+            }
             inner.retain(both);
+            // ふつうに横切る交点は、ここからニュートン法で詰める（縮め続けると、1 つに 3 倍の時間が掛かる）
+            if let Some(c) = inner.first().filter(|_| size < 1e-4 * h && !tried) {
+                tried = true;
+                let p = [0.5 * (c.0[0] + c.1[0]), 0.5 * (c.0[1] + c.1[1]), 0.0];
+                if let Some(q) = newton_onto_in(&[f1, f2], &[p], h, 2)[0].filter(|q| (q[0] - p[0]).hypot(q[1] - p[1]) < 1e-3 * h && small(f1, *q, h) && small(f2, *q, h)) {
+                    found.push(q);
+                }
+            }
             if inner.len() > LOCAL {
                 let side = |k: usize, up: bool| inner.iter().map(|c| if up { c.1[k] } else { c.0[k] }).fold(if up { f64::MIN } else { f64::MAX }, if up { f64::max } else { f64::min });
                 let (lo, hi) = ([side(0, false), side(1, false)], [side(0, true), side(1, true)]);

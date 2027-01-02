@@ -34,7 +34,7 @@ fn sign_at(f: &Field, p: [f64; 2]) -> Option<(i32, f64)> {
 }
 
 /// 連続でない所のそばの零点を、9 点の隣どうしの間で探す（`gWork` の t ≥ 22）
-fn beside(f: &Field, centre: impl Fn(usize) -> [f64; 2]) -> Option<[f64; 2]> {
+fn beside(f: &Field, rim: u8, centre: impl Fn(usize) -> [f64; 2]) -> Option<[f64; 2]> {
     let sign: Vec<Option<i32>> = (0..9).map(|i| sign_at(f, centre(i)).map(|s| s.0)).collect();
     let set = |k: usize| sign[k].is_some_and(|s| s != 0);
     let mut pairs = [None; 3];
@@ -55,19 +55,26 @@ fn beside(f: &Field, centre: impl Fn(usize) -> [f64; 2]) -> Option<[f64; 2]> {
         let first = sign_at(f, good)?;
         // 両側の大きさ（反対側に値が無いうちは None）
         let (mut inner, mut outer) = (first.1, None);
-        for _ in 0..11 {
+        for step in 0..23 {
+            if step == 11 && !(rim == 2 && outer.is_none() && inner < 0.1 * first.1) {
+                break;
+            }
             let m = [0.5 * (good[0] + bad[0]), 0.5 * (good[1] + bad[1])];
             match sign_at(f, m) {
                 Some((s, v)) if s == first.0 => (good, inner) = (m, v),
                 v => (bad, outer) = (m, v.map(|v| v.1).or(outer)),
             }
         }
-        outer.filter(|o| o.max(inner) < 0.1 * first.1).map(|_| good)
+        let zero = match outer {
+            Some(o) => o.max(inner) < 0.1 * first.1,
+            None => rim == 2 && inner < 2e-3 * first.1,
+        };
+        zero.then_some(good)
     })
 }
 
 /// 曲線 1 本の、画素の中心 c での濃さ（`gWork` の段 1）
-fn line(f: &Field, c: [f64; 2], px: [f64; 2], rim: bool) -> f64 {
+fn line(f: &Field, c: [f64; 2], px: [f64; 2], rim: u8) -> f64 {
     let h = [px[0] * (0.5 + HALF), px[1] * (0.5 + HALF)];
     let part = |n: usize, i: usize| {
         let st = [2.0 * h[0] / n as f64, 2.0 * h[1] / n as f64];
@@ -107,9 +114,9 @@ fn line(f: &Field, c: [f64; 2], px: [f64; 2], rim: bool) -> f64 {
                 return 0.0;
             }
             done = 2;
-        } else if rim && !all.contains(&2) {
+        } else if rim > 0 && !all.contains(&2) {
             let centre = |i: usize| { let b = part(3, i); [0.5 * (b.lo[0] + b.hi[0]), 0.5 * (b.lo[1] + b.hi[1])] };
-            found = beside(f, centre);
+            found = beside(f, rim, centre);
             if found.is_none() {
                 return 0.0;
             }
@@ -131,23 +138,28 @@ fn line(f: &Field, c: [f64; 2], px: [f64; 2], rim: bool) -> f64 {
         d = if d < 1e30 { d.min(straight) } else { straight };
     }
     if done == 2 {
+        if v != 0.0 && g == [0.0, 0.0] {
+            return 0.0;
+        }
         return if d < 1e30 && d > HALF + 0.5 { 0.0 } else { 1.0 };
     }
     if d < 1e30 { 1.0 - ((d - HALF + 0.5).clamp(0.0, 1.0)) } else { 1.0 }
 }
 
 /// 連続でない所（値が決まる所の端・段・極）のありうる GLSL か。`web/src/lib/gpu2dMaterial.ts` の `rimDefine` と同じ見分け
-pub fn broken(glsl: &str) -> bool {
+pub fn broken(glsl: &str) -> u8 {
     const CALLS: [&str; 20] =
         ["sqrt", "ln", "log", "log2", "log10", "pow", "asin", "acos", "acosh", "atanh", "floor", "ceil", "round", "mod", "sign", "nanout", "tan", "cot", "sec", "csc"];
     let word = |t: &str| t.chars().take_while(|c| c.is_alphanumeric()).collect::<String>();
-    let called = CALLS.iter().any(|f| glsl.split(&format!("gi_{f}(")).skip(1).any(|t| t[word(t).len()..].starts_with([',', ')'])));
+    let uses = |list: &[&str]| list.iter().any(|f| glsl.split(&format!("gi_{f}(")).skip(1).any(|t| t[word(t).len()..].starts_with([',', ')'])));
     let constant = |name: &str| glsl.split(&format!("Div {name} = Div(")).nth(1).is_some_and(|t| t.trim_start_matches('-').starts_with(|c: char| c.is_ascii_digit()));
-    called || glsl.split("gi_div(").skip(1).filter_map(|t| t.split_once(", ").filter(|(a, _)| a.len() < 8)).any(|(_, t)| !constant(&word(t)))
+    let divided = glsl.split("gi_div(").skip(1).filter_map(|t| t.split_once(", ").filter(|(a, _)| a.len() < 8)).any(|(_, t)| !constant(&word(t)));
+    let open = divided || uses(&["ln", "log", "log2", "log10", "atanh", "tan", "cot", "sec", "csc", "nanout"]);
+    if !open && uses(&["sqrt", "pow", "asin", "acos", "acosh"]) { 2 } else { u8::from(divided || uses(&CALLS)) }
 }
 
 /// 点検。`rim` は、定義域の縁のそばの曲線を探す決まりを入れるか（切ると、2027-01-02 までの決まり）
-pub fn check(eq: Option<&Field>, cuts: &[Field], strict: &[bool], frame: Frame, rim: bool, extra: &[[P3; 3]], out: &mut Found) {
+pub fn check(eq: Option<&Field>, cuts: &[Field], strict: &[bool], frame: Frame, rim: u8, extra: &[[P3; 3]], out: &mut Found) {
     let high = ((WIDE as f64 * frame.size[1] / frame.size[0]).round() as usize).clamp(50, 2400);
     // 縦に長すぎるときは横を減らす
     let px = [frame.size[0] / WIDE as f64, frame.size[1] / high as f64];

@@ -63,21 +63,22 @@ fn changes_before_the_edge(prog: &Program, cells: &[Cell]) -> Vec<bool> {
     let f = eval(&cells.iter().flat_map(|c| (0..4).map(move |k| corner(c, k))).collect::<Vec<_>>());
     // マスごとの符号（負・正が出たか）
     let mut seen = vec![[false; 2]; cells.len()];
-    // (マス, 値の有る側, 無い側, 有る側の値)。辺と対角線
-    let mut ways: Vec<(usize, [f64; 2], [f64; 2], f64)> = Vec::new();
+    // (マス, 値の有る側, 無い側, 有る側の値, 始めの値)。辺と対角線
+    let mut ways: Vec<(usize, [f64; 2], [f64; 2], f64, f64)> = Vec::new();
     for (i, c) in cells.iter().enumerate() {
         let v = &f[4 * i..4 * i + 4];
         v.iter().filter(|v| v.is_finite()).for_each(|v| seen[i][usize::from(*v >= 0.0)] = true);
         for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)] {
             if v[a].is_finite() != v[b].is_finite() {
                 let (a, b) = if v[a].is_finite() { (a, b) } else { (b, a) };
-                ways.push((i, corner(c, a), corner(c, b), v[a]));
+                ways.push((i, corner(c, a), corner(c, b), v[a], v[a]));
             }
         }
     }
-    for _ in 0..12 {
-        ways.retain(|w| seen[w.0] != [true; 2]);
-        let mid: Vec<[f64; 2]> = ways.iter().map(|(_, a, b, _)| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]).collect();
+    for round in 0..26 {
+        // 12 回で決まらなければ、値が 0 へ近づいている所だけを続ける（縁の 1/10000 マス内側を通る曲線。縮小した √(y − x²) = 1/20 の急な所）
+        ways.retain(|w| seen[w.0] != [true; 2] && (round < 12 || w.3.abs() < 0.3 * w.4.abs()));
+        let mid: Vec<[f64; 2]> = ways.iter().map(|(_, a, b, ..)| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]).collect();
         for ((w, m), v) in ways.iter_mut().zip(&mid).zip(eval(&mid)) {
             if v.is_finite() {
                 (w.1, w.3) = (*m, v);
@@ -100,13 +101,63 @@ pub(super) fn trace(prog: &Program, dom: Domain, n: usize, cells: &[usize], pts:
     let mut keep = changes_before_the_edge(prog, &mixed).into_iter();
     mixed.retain(|_| keep.next() == Some(true));
     // 定義域の縁が長いときは、等分を粗くする
-    if mixed.len() <= 2 * MOST {
-        march::<PARTS>(prog, &mixed, scale, &mut fine);
+    let last = if mixed.len() <= 2 * MOST {
+        march::<PARTS>(prog, &mixed, scale, &mut fine)
     } else if mixed.len() <= 8 * MOST {
-        march::<{ PARTS / 2 }>(prog, &mixed, scale, &mut fine);
-    }
+        march::<{ PARTS / 2 }>(prog, &mixed, scale, &mut fine)
+    } else {
+        Vec::new()
+    };
+    beside_the_edge(prog, &last, scale, &mut fine);
     let cell = [(dom.hi[0] - dom.lo[0]) / n as f64, (dom.hi[1] - dom.lo[1]) / n as f64];
     pts.extend(straighten(&fine, cell));
+}
+
+/// 等分しても値の有る角と無い角が混ざる小さいマスで、縁のすぐ内側を通る曲線（急な所の $\sqrt{y-x^2}=\frac1{20}$ は、縁まで小さいマスの 1/100）を結ぶ。
+/// マスの 4 辺の上の零点が、値の無い角へ向かう辺（縁まで詰めて、途中で符号が変わる所）も入れてちょうど 2 つなら、その間
+fn beside_the_edge(prog: &Program, cells: &[Cell], scale: f32, pts: &mut Vec<f32>) {
+    if cells.is_empty() || cells.len() > 16 * MOST {
+        return;
+    }
+    let corner = |(p, s): &Cell, k: usize| [p[0] + s[0] * [0.0, 1.0, 1.0, 0.0][k], p[1] + s[1] * [0.0, 0.0, 1.0, 1.0][k]];
+    let eval = |pts: &[[f64; 2]]| eval_2d(prog, &pts.iter().map(|p| p[0]).collect::<Vec<_>>(), &pts.iter().map(|p| p[1]).collect::<Vec<_>>());
+    let f = eval(&cells.iter().flat_map(|c| (0..4).map(move |k| corner(c, k))).collect::<Vec<_>>());
+    // (マス, 始めの側, 反対側, 始めの値, 符号が変わったか)
+    let mut ways: Vec<(usize, [f64; 2], [f64; 2], f64, bool)> = Vec::new();
+    for (i, c) in cells.iter().enumerate() {
+        for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+            let (u, v) = (f[4 * i + a], f[4 * i + b]);
+            let (a, b, u, v) = if u.is_finite() { (a, b, u, v) } else { (b, a, v, u) };
+            if u.is_finite() && (v.is_nan() || (u < 0.0) != (v < 0.0)) {
+                ways.push((i, corner(c, a), corner(c, b), u, v.is_finite()));
+            }
+        }
+    }
+    let first: Vec<f64> = ways.iter().map(|w| w.3.abs()).collect();
+    let mut now = first.clone();
+    for _ in 0..30 {
+        let mid: Vec<[f64; 2]> = ways.iter().map(|(_, a, b, ..)| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]).collect();
+        for (((w, m), v), now) in ways.iter_mut().zip(&mid).zip(eval(&mid)).zip(&mut now) {
+            if v.is_finite() && (v < 0.0) == (w.3 < 0.0) {
+                (w.1, *now) = (*m, v.abs());
+            } else {
+                w.2 = *m;
+                w.4 |= v.is_finite();
+            }
+        }
+    }
+    let mut k = 0;
+    while k < ways.len() {
+        let n = ways[k..].iter().take_while(|w| w.0 == ways[k].0).count();
+        let roots: Vec<[f64; 2]> = (k..k + n).filter(|&j| ways[j].4 && now[j] <= 1e-2 * first[j]).map(|j| ways[j].1).collect();
+        k += n;
+        if let [a, b] = roots[..] {
+            let (a, b) = (crate::origin::xy2(a), crate::origin::xy2(b));
+            if !too_short([a[0], a[1], 0.0], [b[0], b[1], 0.0], scale) {
+                pts.extend([a[0], a[1], 0.0, b[0], b[1], 0.0, f32::NAN, f32::NAN, f32::NAN]);
+            }
+        }
+    }
 }
 
 /// 線分（2 点と NaN）を端どうしでつなぎ、まっすぐに近い所の頂点を抜く（頂点の数を、ふつうのマスと同じくらいにする）。

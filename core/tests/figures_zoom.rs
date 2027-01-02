@@ -235,3 +235,24 @@ fn unresolved_waves_with_gaps_are_bands() {
     // ふつうの大きさでは帯にしない
     assert!(!draw("y= sqrt(sin x)", [-20.0, 20.0, -2.0, 2.0]).kind.contains('帯'));
 }
+
+/// 値が決まる所の端そのものが解（端の内側では符号が変わらない）
+#[test]
+fn the_edge_itself_can_be_the_solution() {
+    // x ≥ 0 では −√y = y、つまり y = 0。x < 0 では −2x = √y + y
+    follows("abs(x)- sqrt(y)=x+y", &|s, v| [s * v[1], 0.0]);
+    follows("abs(x)- sqrt(y)=x+y", &|s, v| { let y = s * s * v[3]; [-0.5 * (y.sqrt() + y), y] });
+    follows("sqrt(x)+x^(2)=0", &|s, v| [0.0, v[2] + s * (v[3] - v[2])]);
+    follows("y^(2)+ sqrt(y-1)=1", &|s, v| [v[0] + s * (v[1] - v[0]), 1.0]);
+    // 円の縁: 1 − x² − y² = 0
+    follows("sqrt(1-x^(2)-y^(2))(x^(2)+3)=0", &|s, _| { let t = std::f64::consts::TAU * (s + 0.01); [t.cos(), t.sin()] });
+    for v in views() {
+        // 端で 0 にならない
+        for src in ["abs(x)+ sqrt(y)=-0.01", "sqrt(x)+x^(2)+0.01=0", "y^(2)+ sqrt(y-1)=0.9"] {
+            assert!(draw(src, v).lines.is_empty(), "{src} {v:?}");
+        }
+        // x < 0 の側の y = 0 には線が無い
+        let f = draw("abs(x)- sqrt(y)=x+y", v);
+        assert!(f.off([0.5 * v[0], 0.0]) > 0.05, "{v:?}");
+    }
+}

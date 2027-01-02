@@ -742,8 +742,8 @@ Gv gw_wr(float lo, float hi, float pad) {
 bool gw_has(vec2 a, float x) { return a.x <= x && x <= a.y; }
 vec2 gw_v(Gv r) { return vec2(r.lo, r.hi); }
 Gv gw_nonneg(Gv r) { r.lo = max(r.lo, 0.0); return r; }
-Gv gw_add(vec2 a, vec2 b) { return gw_w(a.x + b.x, a.y + b.y, GP_P); }
-Gv gw_sub(vec2 a, vec2 b) { return gw_w(a.x - b.y, a.y - b.x, GP_P); }
+Gv gw_add(vec2 a, vec2 b) { return gw_wr(a.x + b.x, a.y + b.y, GP_P); }
+Gv gw_sub(vec2 a, vec2 b) { return gw_wr(a.x - b.y, a.y - b.x, GP_P); }
 Gv gw_mul(vec2 a, vec2 b) {
   vec4 q = vec4(a.x * b.x, a.x * b.y, a.y * b.x, a.y * b.y);
   return gw_wr(min(min(q.x, q.y), min(q.z, q.w)), max(max(q.x, q.y), max(q.z, q.w)), GP_P);
@@ -1230,7 +1230,8 @@ mod tests {
         }
     }
 
-    /// 積と整数乗の区間は相対の余白（gw_wr。文書 22 の RC2・D2）。足し算・引き算は今までどおり絶対の余白（gw_w）
+    /// 積・整数乗（文書 22 の RC2・D2）と、足し算・引き算（2027-01-02）の区間は相対の余白（gw_wr）。入る 2 つの区間が、もう自分の丸めの分だけ広いので、
+    /// 足した結果の丸めの分だけでよい。絶対の余白（10⁻⁶）だと、幅 10⁻⁶ まで寄った y² = x³ で、どこでも 0 を含み、x < 0 にも線が出る
     #[test]
     fn products_and_integer_powers_use_relative_padding() {
         let g = prog("(x^2 + y^2 - 1)^8 + x y", &["x", "y"]).to_glsl(&GlslOptions::default()).unwrap();
@@ -1249,7 +1250,7 @@ mod tests {
         assert!(powp.contains("gw_wr(l, h, pad)") && !powp.contains("gw_w("), "{powp}");
         // e 乗の丸めは e 回の積ほどになるので、余白は e に比例して広げる
         assert!(powp.contains("max(GP_PT, float(e) * 2.384185791015625e-7)"), "{powp}");
-        assert!(body("gw_add").contains("gw_w(") && body("gw_sub").contains("gw_w("));
+        assert!(src.contains("Gv gw_add(vec2 a, vec2 b) { return gw_wr(") && src.contains("Gv gw_sub(vec2 a, vec2 b) { return gw_wr("));
     }
 
     #[test]

@@ -10,6 +10,7 @@ pub(crate) mod crease;
 mod fine_cells;
 mod islands;
 mod pieces;
+mod rim_zero;
 mod scan;
 mod singular;
 mod twice;
@@ -11276,6 +11277,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     if let Some(mut s) = strips {
         pts.append(&mut s.segments);
     }
+    rim_zero::trace(prog, &f, &xs, &ys, m, scale, &mut pts);
     // 0 に接するだけの1点（x² + y² = 0 の原点など）: 描画側が丸を付ける「長さの無い曲線」にする。
     // 格子の線の上で見つかったのに線分の端にならなかった点と、格子点の周りで |F| が一番小さい所を探して見つけた点
     // 接するだけの線分の近く（周りのマス）の点は、その線の一部なので点にしない

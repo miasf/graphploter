@@ -101,7 +101,10 @@ void main() {
 export function rimDefine(glsl: string): string {
   const calls = /\bgi_(?:sqrt|ln|log\w*|pow|asin|acos|acosh|atanh|floor|ceil|round|mod|sign|nanout|tan|cot|sec|csc)\(\w+[,)]/.test(glsl)
   const divided = [...glsl.matchAll(/gi_div\(\w+, (\w+)\);/g)].some((m) => !new RegExp(`Div ${m[1]} = Div\\(-?\\d`).test(glsl))
-  return `#define G_RIM ${calls || divided ? 1 : 0}\n`
+  // 端の値まで決まる関数だけなら 2（端でちょうど 0 になる解も探す。x ln x = 0 の x = 0 は、近づくと 0 になるが解ではない）
+  const open = divided || /\bgi_(?:ln|log\w*|atanh|tan|cot|sec|csc|nanout)\(\w+[,)]/.test(glsl)
+  const closed = !open && /\bgi_(?:sqrt|pow|asin|acos|acosh)\(\w+[,)]/.test(glsl)
+  return `#define G_RIM ${closed ? 2 : calls || divided ? 1 : 0}\n`
 }
 
 /** 画素ごとの判定と塗り（計算エンジンの GLSL の後ろにつなぐ。tools/gpu-g4 の検査もこれを使う） */
@@ -246,7 +249,7 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
   int broken = 0;
   // 曲線が必ずある矩形の中心（画素の中心で値が無いときに、不等式を調べる点）
   vec2 found = c;
-#if G_RIM == 1
+#if G_RIM >= 1
   // 連続でない所のそばの零点を探すとき（t ≥ 22）は、変数を増やさないように、数える 3 つと found を使い回す:
   // sure・cont は 9 点のうち正・負の点のビット（値の無い点と 0 には付けない）、broken は選んだ隣どうしの列
   // （縦・横・値のある点と無い点。1 つ 8 ビット: 16 × 始めの点の番号 + 終わりの点の番号、無ければ 0）、
@@ -266,7 +269,7 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
     } else {
       f = G_EQ == 1 ? 0 : k;
       gRect(t, c, h, px, hw, lo, hi);
-#if G_RIM == 1
+#if G_RIM >= 1
       if (t == 31) {
         // 隣どうしの 2 点を決めて、片方の値を求める
         int a = broken / 16 % 16;
@@ -297,7 +300,7 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
     }
     // この曲線の結果: −1 まだ、0 描かない、1 距離で塗る、2 符号の変わらない零点として塗る、3 端へ詰めて見つけた零点（found）
     int done = -1;
-#if G_RIM == 1
+#if G_RIM >= 1
     if (t >= 22) {
       // 点の上の区間。空か無限に広ければ、値が無い（NaN の比べ方は機械で違うので、値の gF では見分けない）
       bool has = !gi_none(r) && r.lo > -1e30 && r.hi < 1e30;
@@ -332,7 +335,13 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
           rimOut = lo;
           if (has) rim.z = size;
         }
+#if G_RIM == 2
+        // 反対側に値が無いまま小さくなる: 端でちょうど 0 になるか（|x| − √y = x + y の y = 0）を、もう 12 回詰めて見る
+        last = t == 54 || (t == 42 && !(rim.z < 0.0 && rim.y < 0.1 * abs(rim.x)));
+        if (t == 54 && rim.z < 0.0 && rim.y < 2e-3 * abs(rim.x)) done = 3;
+#else
         last = t == 42;
+#endif
         // 両側の大きさが小さくなれば、本当の零点（極・跳びでは、どちらかが小さくならない。端まで符号が変わらなければ、反対側に値が無い）
         if (last && rim.z >= 0.0 && max(rim.y, rim.z) < 0.1 * abs(rim.x)) done = 3;
       }
@@ -381,7 +390,7 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       if (t == 4 || t == 20) {
         if (sure > 0) done = 1;
         else if (cont + broken == 0) done = 0;
-#if G_RIM == 1
+#if G_RIM >= 1
         // 連続でない所ばかりなら、4 × 4 に分ける代わりに零点を探す
         else if (t == 4 && cont == 0) { t = 22; sure = 0; cont = 0; broken = 0; }
 #endif
@@ -401,7 +410,7 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       vec4 g = gFD(f, c);
       float len = gLen(g.yz * px);
       float dist = g.x == 0.0 ? 0.0 : abs(g.x) / len;
-#if G_RIM == 1
+#if G_RIM >= 1
       if (done == 3) {
         // 画素の中心に値が無いこともあるので、見つけた点までの距離も使う
         float straight = length((found - c) / px);
@@ -411,7 +420,8 @@ void gWork(vec2 c, vec2 px, float hw, out float line, out int reg) {
       if (done == 2) {
         // 符号の変わらない零点（(x² + y² − 4)² = 0 など）。F = u^k では |F| / |∇F| が本当の距離の 1/k になるので、距離では塗らない。
         // 線の太さの内側の矩形に零点がありうるとき（t = 21）に塗る。近似の距離は本当の距離以下なので、遠いと言える所は除く
-        a = (dist < 1e30 && dist > hw + 0.5) ? 0.0 : 1.0;
+        // 勾配がちょうど 0 なのに値が 0 でない所（⌊x⌋ + x/x など、区間が広く出すぎただけ）も、零点ではない
+        a = (g.x != 0.0 && len == 0.0) || (dist < 1e30 && dist > hw + 0.5) ? 0.0 : 1.0;
       } else {
         a = !(dist < 1e30) ? 1.0 : 1.0 - smoothstep(hw - 0.5, hw + 0.5, dist);
       }
