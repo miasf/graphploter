@@ -147,15 +147,31 @@ fn settled_rows_stay_quiet() {
 #[test]
 fn declarations_count_in_any_order() {
     for (row, declared) in [("T(2u+v)=2T(u)+T(v)", "T:V→W は線型写像"), ("phi (ab)= phi (a) phi (b)", "{phi}:G→H は準同型"), ("d(x,z)<=d(x,y)+d(y,z)", "d は距離")] {
-        for rows in [[row, declared], [declared, row]] {
-            let k = rows.iter().position(|r| *r == row).unwrap();
-            let rows = rows.map(String::from);
+        // 終わりの形は、自分の行を 2 回渡す画面の渡し方
+        for rows in [vec![row, declared], vec![declared, row], vec![declared, row, row]] {
+            let k = rows.iter().rposition(|r| *r == row).unwrap();
+            let rows: Vec<String> = rows.into_iter().map(String::from).collect();
             let got = std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
                 let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
                 Sheet::new(&rows).set("line", true).read(k).map_or_else(|e| format!("誤り: {e}"), |l| l.kind)
             }).unwrap().join().unwrap();
             assert!(got.starts_with("成り立つ（真）"), "{row}: {got}");
         }
+    }
+}
+
+/// 画面は、交点の相手の行も一緒に渡す。描く行（1 つ目）の読み方は変わらない
+#[test]
+fn partner_rows_do_not_stop_the_reading() {
+    for (own, src) in [("T(2u+v)=2T(u)+T(v)", "T:V→W は線型写像"), ("e+1=3", "e=2"), ("(a+b,b)=(a,b)", "a,b∈ℤ")] {
+        let got = std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
+            let params = graph_core::eval::Params::new();
+            let mut rows = [own.to_string(), "y=x^(2)".to_string()];
+            let _defs = graph_core::generic::install(src, &mut rows, &params).unwrap();
+            let view = [-10.0, 10.0, -10.0, 10.0, -10.0, 10.0];
+            graph_core::views::look(&rows[0], &params, &graph_core::equation::Space::standard(), view, true, "line=true").map_or_else(|e| format!("誤り: {e}"), |l| l.kind)
+        }).unwrap().join().unwrap();
+        assert!(got.starts_with("成り立つ（真）"), "{own}: {got}");
     }
 }
 

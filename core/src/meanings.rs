@@ -226,12 +226,15 @@ pub(crate) struct Meant {
 /// 一覧 `src` と、これから読む行を書き直す
 pub(crate) fn open(src: &str, rows: &mut [String], params: &Params) -> Meant {
     let mut out = Meant::default();
-    let [row] = rows else { return out };
+    // 2 つ目からは、交点の相手の行（画面が一緒に渡す）
+    let Some(row) = rows.first_mut() else { return out };
     if row.trim().is_empty() || BUSY.with(|b| b.get()) || crate::implicit_maps::fragment() || crate::derivatives::answered(row).is_some() {
         return out;
     }
-    let lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
+    let mut lines: Vec<String> = src.lines().map(|l| l.trim().to_string()).collect();
     let own = lines.iter().rposition(|l| l == row.trim());
+    // 画面は、関数の等式の行 T(u+v)=T(u)+T(v) では、自分の行を 2 回渡す。写しを、T を決める別の行と数えない
+    lines.iter_mut().enumerate().filter(|(k, l)| Some(*k) != own && l.as_str() == row.trim()).for_each(|(_, l)| l.clear());
     let mut page = Page { params, lines, own, row: row.trim().to_string(), notes: Vec::new(), used: Vec::new() };
     let before = page.lines.clone();
     BUSY.with(|b| b.set(true));
