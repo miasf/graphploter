@@ -5,7 +5,7 @@
 //
 // - 送る速さは、全部の接続を合わせて決めた Mbps まで。返事の始まりは 40 ms 遅らせる。公開ページと同じく gzip で送り、10 分まで覚えてよいと書く
 // - 「1 回目」は何も覚えていない新しい入れ物。「2 回目」は、同じ入れ物で Chrome を起こし直して開く
-// - CPU の遅さは Chrome の口（Emulation.setCPUThrottlingRate）で画面と計算担当に掛ける。翻訳の裏の糸には掛からない
+// - CPU の遅さは Chrome の口（Emulation.setCPUThrottlingRate）で掛ける。画面のスレッドだけに効き、計算担当と翻訳の裏の糸には掛からない
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'

@@ -1,19 +1,19 @@
-// 計算エンジン（WASM）の読み込みを、画面のスレッドで 1 回だけする。
+// 計算エンジン（WASM）の読み込みの窓口（画面のスレッド）。
 //
 // 描く計算担当（最大 4 つ）・厳密値・値・画面のスレッドは、同じ計算エンジンを使う。前は、それぞれが .wasm を取りに行って翻訳していた。
-// 今は、画面が流しながら 1 回だけ翻訳し（compileStreaming）、できたもの（WebAssembly.Module）を配る。配っても機械語は写さない。
-// 計算担当の側は engineInWorker.ts。画面に出す進み具合は engineProgress（行の説明「計算エンジンを読み込み中 40%」）
+// 今は、engine.worker.ts が 1 回だけ取りに行って翻訳し、全部に配る。ここは口をつなぐだけで、翻訳したものは画面のスレッドを通らない
 
-import type { EngineGift } from './engineInWorker'
-import { wasmSource } from './wasmLoad'
+import EngineWorker from './engine.worker.ts?worker'
+import type { EngineAsk, EngineNews } from './engine.worker'
+import { engineFrom } from './engineInWorker'
+import { workerName } from './wasmLoad'
 
-/** 取り直すまでの待ち（ms）。回線が途中で切れたときのため */
-const RETRY = [1000, 3000]
+/** 組み立てのときに書き込む、.wasm の大きさ（バイト。vite.config.ts）。圧縮して届くので、Content-Length とは比べられない */
+declare const __ENGINE_BYTES__: number
 
-/** 届いた割合（0〜1）。終わったら 1、始まる前・大きさが分からないときは null */
+/** 届いた割合（0〜1）。まだ何も届かない・大きさが分からないときは null */
 let portion: number | null = null
 let settled = false
-let asked: Promise<WebAssembly.Module> | null = null
 
 /** 読み込み中なら、行の説明に出す文。終わっていれば null */
 export function engineProgress(): string | null {
@@ -21,64 +21,30 @@ export function engineProgress(): string | null {
   return portion === null ? '計算エンジンを読み込み中' : `計算エンジンを読み込み中 ${Math.floor(portion * 100)}%`
 }
 
-/** 組み立てのときに書き込む、.wasm の大きさ（バイト。vite.config.ts）。圧縮して届くので、Content-Length とは比べられない */
-declare const __ENGINE_BYTES__: number
+const loader = new EngineWorker({ name: workerName('engine') })
+loader.onmessage = (ev: MessageEvent<EngineNews>) => (portion = ev.data.portion)
+/** 読み込みの担当そのものが動かない（新しい版が公開された後の古いページで、ファイルが無いなど） */
+const broken = new Promise<never>((_, reject) => {
+  loader.onerror = (e) => reject(new Error(e instanceof ErrorEvent && e.message ? e.message : '計算エンジンを読み込む担当のファイルを読み込めません'))
+})
 
-/** 届いた量を数える。返事の写しを読み捨てるだけで、翻訳の側の流れには触らない（触ると、ブラウザが翻訳の結果を覚えなくなる） */
-async function watch(copy: Response) {
-  const total = typeof __ENGINE_BYTES__ === 'number' ? __ENGINE_BYTES__ : 0
-  const reader = copy.body?.getReader()
-  if (!reader || total <= 0) return
-  let got = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) return
-    got += value.length
-    portion = Math.min(1, got / total)
-  }
+/** 計算エンジンが届く口 */
+function enginePort(): MessagePort {
+  const { port1, port2 } = new MessageChannel()
+  loader.postMessage({ to: port1, bytes: typeof __ENGINE_BYTES__ === 'number' ? __ENGINE_BYTES__ : 0 } satisfies EngineAsk, [port1])
+  return port2
 }
 
-async function load(): Promise<WebAssembly.Module> {
-  const res = await wasmSource()
-  if (!res.ok) throw new Error(`計算エンジンのファイルを読み込めません（${res.status}）`)
-  // 種類（MIME）が違う配信では、流しながらの翻訳が使えない
-  if (!(res.headers.get('content-type') ?? '').startsWith('application/wasm')) return WebAssembly.compile(await res.arrayBuffer())
-  watch(res.clone()).catch(() => {})
-  return WebAssembly.compileStreaming(res)
+let mine: Promise<WebAssembly.Module | Response> | null = null
+
+/** 画面のスレッドで使う計算エンジン。読み込みが終わった・失敗したことも、これで知る（失敗なら plotClient.ts が全部の担当を止めて理由を出す） */
+export function engineModule(): Promise<WebAssembly.Module | Response> {
+  mine ??= Promise.race([engineFrom(enginePort()), broken]).finally(() => (settled = true))
+  return mine
 }
 
-/** 翻訳した計算エンジン。初めて呼んだときに読み込みを始める。回線の誤りは 2 回まで取り直す */
-export function engineModule(): Promise<WebAssembly.Module> {
-  asked ??= (async () => {
-    for (let k = 0; ; k++) {
-      try {
-        const module = await load()
-        settled = true
-        return module
-      } catch (e) {
-        portion = null
-        if (k >= RETRY.length) {
-          settled = true
-          throw e
-        }
-        await new Promise((r) => setTimeout(r, RETRY[k]))
-      }
-    }
-  })()
-  return asked
-}
-
-/** 作った計算担当に、計算エンジンを渡す */
+/** 作った計算担当に、計算エンジンの届く口を渡す */
 export function giveEngine(w: Worker) {
-  engineModule().then(
-    (module) => {
-      try {
-        w.postMessage({ engine: module } satisfies EngineGift)
-      } catch {
-        // 翻訳したものを渡せないブラウザでは、計算担当が自分で読み込む
-        w.postMessage({ engine: 'self' } satisfies EngineGift)
-      }
-    },
-    (e: unknown) => w.postMessage({ engine: 'failed', why: e instanceof Error ? e.message : String(e) } satisfies EngineGift),
-  )
+  const port = enginePort()
+  w.postMessage({ enginePort: port }, [port])
 }
