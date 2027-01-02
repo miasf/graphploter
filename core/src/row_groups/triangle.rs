@@ -33,11 +33,11 @@ impl Triangle {
             let (m, n) = ((k + 1) % 3, (k + 2) % 3);
             if self.angle[k].is_none() {
                 let found = match (&self.angle[m], &self.angle[n], &self.side[0], &self.side[1], &self.side[2]) {
-                    (Some(p), Some(q), ..) => known(format!("pi-({})-({})", p.text, q.text)),
                     (_, _, Some(_), Some(_), Some(_)) => {
                         let [o, p, q] = [k, m, n].map(|j| self.side[j].as_ref().map_or("", |s| s.text.as_str()));
                         known(format!("arccos((({p})^(2)+({q})^(2)-({o})^(2))/(2*({p})*({q})))"))
                     }
+                    (Some(p), Some(q), ..) => known(format!("pi-({})-({})", p.text, q.text)),
                     _ => None,
                 };
                 // 向かいの辺が、角の分かっている辺より短ければ、鋭角に決まる

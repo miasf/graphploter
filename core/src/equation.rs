@@ -1506,15 +1506,15 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let read = crate::second_reading::settled(read, given, params, space);
     // (A)=(B)・A-B=0・B=A と書いた行（rephrased.rs）
     let read = crate::rephrased::settled(read, phrased, params, space);
-    let read = crate::row_groups::settled(read, told);
+    let told_row = |read| crate::row_groups::settled(read, told);
     if let Ok(plot) = &read {
         crate::row_hints::remark(source, params, plot);
         let kind = || crate::expand::kind_label().unwrap_or_else(|| plot.kind_label());
         if let Some(why) = own.and_then(|row| crate::missing_rows::graph_without_a_row(&row, params, &kind())) {
-            return Err(why);
+            return told_row(Err(why));
         }
     }
-    read.map_err(|e| crate::missing_rows::explain(source, params, crate::row_hints::explain(source, params, e)))
+    told_row(read).map_err(|e| crate::missing_rows::explain(source, params, crate::row_hints::explain(source, params, e)))
 }
 
 /// [`compile_with`] の、部分の答えとの見比べの前まで

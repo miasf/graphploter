@@ -1,0 +1,49 @@
+	$p=-5 ; g(x)=x^(2)+px+q ; @given(g(1)=0) ; @given(g(4)=0) ; p=-5
+	$q=5 ; g(x)=x^(2)+px+q ; @given(g(1)=0) ; @given(g(4)=0) ; q=5
+	$s=4 ; @given(s+t=7) ; @given(s-t=1) ; s=4
+	$t=4 ; @given(s+t=7) ; @given(s-t=1) ; t=4
+	$k=-3 ; @given(k^(2)=9) ; @given(k<0) ; k=-3
+	$k=3 ; @given(k^(2)=9) ; @given(k<0) ; k=3
+	$k=3 ; @given(k^(2)=9) ; k=3
+	$s=4 ; @given(s+t=7) ; s=4
+	$m=2 ; @given(m>0) ; @given(m-((1)/(m))=((3)/(2))) ; m=2
+	$m=3 ; @given(m>0) ; @given(m-((1)/(m))=((3)/(2))) ; m=3
+	$c=2.23606797749979 ; @given(c>0) ; @given(c^(2)=5) ; c= sqrt(5)
+	$c=2.449489742783178 ; @given(c>0) ; @given(c^(2)=5) ; c= sqrt(6)
+	$t=2 ; {vec_p} =(3,t) ; {vec_q} =(4,-6) ; @given({vec_p} ⟂ {vec_q}) ; t=2
+	$t=-2 ; {vec_p} =(3,t) ; {vec_q} =(4,-6) ; @given({vec_p} ⟂ {vec_q}) ; t=-2
+	$a=3 ; h(x)=ax^(3)+b ; @given(h(0)=2) ; @given(h(1)=5) ; a=3
+	$a=5 ; h(x)=ax^(3)+b ; @given(h(0)=2) ; @given(h(1)=5) ; a=5
+	$d=2 ; $a=5 ; @given(d=2) ; @given(a+2d=9) ; a=5
+	$d=2 ; $a=7 ; @given(d=2) ; @given(a+2d=9) ; a=7
+	$a=5 ; $b=6 ; $c=7 ; △ABC ; @given(△ABC) ; @given(a=5) ; @given(b=6) ; @given(c=7) ; cos C=((1)/(5))
+	$a=5 ; $b=6 ; $c=7 ; △ABC ; @given(△ABC) ; @given(a=5) ; @given(b=6) ; @given(c=7) ; cos C=((2)/(5))
+	$a=5 ; $c=8 ; $B=1.0471975511965976 ; $b=7 ; @given(△ABC) ; @given(a=5) ; @given(c=8) ; @given(B=60^(°)) ; b=7
+	$a=5 ; $c=8 ; $B=1.0471975511965976 ; $b=8 ; @given(△ABC) ; @given(a=5) ; @given(c=8) ; @given(B=60^(°)) ; b=8
+	$a=5 ; $b=12 ; $c=13 ; $S=30 ; @given(△ABC) ; @given(a=5) ; @given(b=12) ; @given(c=13) ; S=30
+	$a=5 ; $b=12 ; $c=13 ; $S=32 ; @given(△ABC) ; @given(a=5) ; @given(b=12) ; @given(c=13) ; S=32
+	$A=0.7853981633974483 ; $B=1.0471975511965976 ; $a=2 ; $b=2.449489742783178 ; @given(△ABC) ; @given(A=45^(°)) ; @given(B=60^(°)) ; @given(a=2) ; b= sqrt(6)
+	$A=0.7853981633974483 ; $B=1.0471975511965976 ; $a=2 ; $b=2.23606797749979 ; @given(△ABC) ; @given(A=45^(°)) ; @given(B=60^(°)) ; @given(a=2) ; b= sqrt(5)
+	@given(y'=-3y) ; @given(y(0)=4) ; y=4e^(-3x)
+	@given(y'=-3y) ; @given(y(0)=4) ; y=3e^(-4x)
+	@given(y''+9y=0) ; y=A cos 3x+B sin 3x
+	@given(y''-9y=0) ; y=A cos 3x+B sin 3x
+	@diff(t) P =rP ; P(0)=P_0 ; @given(@diff(t) P =rP) ; @given(P(0)=P_0) ; P(t)=P_0e^(rt)
+	@diff(t) P =rP ; P(0)=P_0 ; @given(@diff(t) P =rP) ; @given(P(0)=P_0) ; P(t)=P_0e^(-rt)
+	@given(@diff(x,2) y =y) ; @given(y(0)=0) ; @given(y'(0)=1) ; y= sinh x
+	@given(@diff(x,2) y =y) ; @given(y(0)=0) ; @given(y'(0)=1) ; y= sin x
+	@given(xy'=3y) ; y=5x^(3)
+	@given(xy'=3y) ; y=5x^(2)
+	@given(x=2+ sqrt(3)) ; @given(y=2- sqrt(3)) ; xy=1
+	@given(x=2+ sqrt(3)) ; @given(y=2- sqrt(3)) ; x^(3)+y^(3)=50
+	@given(x+y=3) ; x^(2)+y^(2)=5
+	@given(((x)/(3))=((y)/(4))=((z)/(5))) ; @given(xyz≠0) ; ((x+y)/(z))=((7)/(5))
+	@given(((x)/(3))=((y)/(4))=((z)/(5))) ; @given(xyz≠0) ; ((x+y)/(z))=((6)/(5))
+	w=g(x,y) ; x=2s ; y=s+t ; @given(x=2s) ; @given(y=s+t) ; @diff(s) w =2 @diff(x) g + @diff(y) g
+	w=g(x,y) ; @given(x=2s) ; @given(y=s+t) ; @diff(t) w =2 @diff(x) g
+	z=f(x,y) ; x=r cos theta ; y=r sin theta ; @given(x=r cos theta) ; @given(y=r sin theta) ; @diff(r) z = cos theta @diff(x) f + sin theta @diff(y) f
+	z=f(x,y) ; x=r cos theta ; y=r sin theta ; @given(x=r cos theta) ; @given(y=r sin theta) ; @diff(theta) z =r cos theta @diff(x) f +r sin theta @diff(y) f
+	z=f(x,y) ; @given(x=u+v) ; @given(y=u-v) ; @diff(u) @diff(v) z = @diff(x,2) f - @diff(y,2) f
+	z=f(x,y) ; @given(x=u+v) ; @given(y=u-v) ; @diff(u,2) z = @diff(x,2) f + @diff(y,2) f
+	A=(1,1) ; B=(7,4) ; P=((A+2B)/(3)) ; (5,3)=P
+	A=(1,1) ; B=(7,4) ; P=((A+2B)/(3)) ; (3,2)=P

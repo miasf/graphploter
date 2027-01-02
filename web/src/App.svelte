@@ -49,7 +49,7 @@
   import { laterRelation } from './lib/views/laterRelation'
   import { isSubgroupRow } from './lib/views/givenRows'
   import { statementRowsFor } from './lib/views/statementRows'
-  import { groupRowsFor } from './lib/views/groupRows'
+  import { groupPremisesFor, groupRowsFor } from './lib/views/groupRows'
   import { complexRowsFor, isComplexRow, mayReach, unitPoints } from './lib/views/complexRows'
   import { braidRowsFor } from './lib/views/braidRows'
   import { motionOf, motionOn, motionSent } from './lib/views/motionRow'
@@ -4862,7 +4862,7 @@
   let assumedIds = $state.raw<ReadonlySet<number>>(new Set())
   function notePrimitives(item?: PlotItem) {
     const rows = items.map((it) => (isAux(it) || it.param || it.boolean ? null : engineTextOf(it.latex, it.view)))
-    if (lastPrimitive.size === 0 && !rows.some((r) => primitiveName(r) !== null || formalCondition(r) || isPremiseRow(r))) {
+    if (lastPrimitive.size === 0 && !items.some((it) => it.param) && !rows.some((r) => primitiveName(r) !== null || formalCondition(r) || isPremiseRow(r))) {
       if (premiseIds.size > 0) premiseIds = new Set()
       if (assumedIds.size > 0) assumedIds = new Set()
       return
@@ -4873,6 +4873,7 @@
     items.forEach((it, k) => {
       const given = rows[k] === null ? [] : premiseRowsFor(rows, k, sliderNames)
       given.forEach((j) => premises.add(items[j].id))
+      groupPremisesFor(all, sliders, k).forEach((j) => premises.add(items[j].id))
       const now = rows[k] === null ? '' : [...primitiveRowsFor(rows, k, sliderNames), ...formalRowsFor(rows, k), ...given].map((j) => rows[j]).concat(groupRowsFor(all, sliders, k)).join('\n')
       const before = lastPrimitive.get(it.id) ?? ''
       if (now === '') lastPrimitive.delete(it.id)

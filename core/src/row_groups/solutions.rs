@@ -82,7 +82,11 @@ pub(super) fn read(group: &Group) -> Option<Told> {
     let mut open = false;
     for (rows, what) in [(&equations, "微分方程式"), (&conditions, "初期条件")] {
         for row in rows {
-            match ask(&lines, &primed(row, &f, &variable), group.params, group.space).and_then(|s| s.truth) {
+            let said = ask(&lines, &primed(row, &f, &variable), group.params, group.space);
+            // m・g・k への条件: 方程式にもある文字だけの式なら、どの値でも成り立つのでなければ、解ではない（C_1 のような決める前の定数なら、何も言わない）
+            let limited = said.as_ref().is_some_and(|s| s.truth.is_none() && s.text.contains("への条件です"))
+                && super::names(body).iter().all(|n| *n == variable || n == "e" || equations.iter().any(|l| super::names(l).contains(n)));
+            match if limited { Some(false) } else { said.and_then(|s| s.truth) } {
                 Some(true) => {}
                 Some(false) if tied => return None,
                 Some(false) => return Some(Told::new(false, format!("上の行の{what}を満たしません（偽）"))),

@@ -1,0 +1,150 @@
+	a+b=5 ; ab=3 ; a^(2)+b^(2)=19
+	a+b=5 ; ab=3 ; a^(3)+b^(3)=70
+	@given(x= sqrt(5)+ sqrt(3)) ; @given(y= sqrt(5)- sqrt(3)) ; x^(2)+y^(2)=16
+	t>0 ; t+((1)/(t))=4 ; t^(2)+((1)/(t^(2)))=14
+	t>0 ; t-((1)/(t))=2 ; t+((1)/(t))=2 sqrt(3)
+	$a=2 ; p(x)=x^(3)-3x^(2)+ax+b ; @given(p(1)=0) ; @given(p(2)=0) ; a=2
+	$b=1 ; p(x)=x^(3)-3x^(2)+ax+b ; @given(p(1)=0) ; @given(p(2)=0) ; b=1
+	{alpha} + {beta} =-3 ; {alpha} {beta} =-5 ; ((1)/({alpha}))+((1)/({beta}))=((3)/(5))
+	{alpha} + {beta} =4 ; {alpha} {beta} =1 ; ( {alpha} - {beta} )^(2)=14
+	a>0 ; b>0 ; a+b=6 ; ab<=9
+	a>0 ; b>0 ; ab=16 ; a+b>=10
+	@given(((x)/(2))=((y)/(3))=((z)/(4))) ; @given(xyz≠0) ; ((xy+yz+zx)/(x^(2)+y^(2)+z^(2)))=((26)/(29))
+	$a=7 ; $b=8 ; $c=9 ; △ABC ; @given(△ABC) ; @given(a=7) ; @given(b=8) ; @given(c=9) ; cos A=((2)/(3))
+	$b=3 ; $c=8 ; $A=1.0471975511965976 ; $a=6 ; @given(△ABC) ; @given(b=3) ; @given(c=8) ; @given(A=60^(°)) ; a=6
+	0< theta < pi ; sin theta + cos theta =((1)/(2)) ; sin theta cos theta =-((3)/(8))
+	0< theta < pi ; sin theta + cos theta =((1)/(2)) ; sin theta - cos theta =-((sqrt(7))/(2))
+	((pi)/(2))< {alpha} < pi ; sin {alpha} =((1)/(3)) ; tan {alpha} =-((sqrt(2))/(4))
+	tan {alpha} =2 ; tan {beta} =3 ; tan ( {alpha} + {beta} )=1
+	A=(1,2) ; B=(5,10) ; M=((A+B)/(2)) ; (3,6)=M
+	A=(0,0) ; B=(4,0) ; C=(1,3) ; △ABCの面積=8
+	@given(x^(2)+y^(2)-4x+6y-12=0) ; (x-2)^(2)+(y+3)^(2)=25
+	f(x)=x^(2)-4x+5 ; g(x)=2x-3 ; f(x)=g(x)⇔x=2∨x=4
+	$m=3 ; x^(2)+y^(2)=4
+	d=((abs(3*1+4*2-1))/(sqrt(3^(2)+4^(2)))) ; d=2
+	{vec_a} =(2,1) ; {vec_b} =(-1,3) ; {vec_a} * {vec_b} =1
+	$k=2 ; {vec_a} =(2,1) ; {vec_b} =(1,k) ; @given({vec_a} ⟂ {vec_b}) ; k=2
+	abs( {vec_a} )=3 ; abs( {vec_b} )=2 ; {vec_a} * {vec_b} =3 ; abs( {vec_a} -2 {vec_b} )= sqrt(13)
+	abs( {vec_a} )=3 ; abs( {vec_b} )=4 ; abs( {vec_a} - {vec_b} )=5 ; {vec_a} * {vec_b} =2
+line	{vec_OP} =((2 {vec_OA} + {vec_OB})/(3)) ; {vec_AP} =((1)/(3)) {vec_AB}
+	{vec_OG} =(({vec_OA} + {vec_OB} + {vec_OC})/(3)) ; {vec_GA} + {vec_GB} + {vec_GC} = {vec_OG}
+	$a1=3 ; a_(n+1)=2a_(n)+1 ; a_(n)=2^(n+1)-1 ; a_(n)=2^(n+1)-1
+	$a1=1 ; a_(n+1)=3a_(n)+2 ; a_(n)=3^(n)-1 ; a_(n)=3^(n)-1
+	a_(n)=4n-1 ; S_(n)= @sum(k,1,n) a_(k) ; S_(n)=2n^(2)+n ; S_(n)=2n^(2)+n
+	S_(n)=n^(2)+3n ; a_(n)=S_(n)-S_(n-1) ; a_(n)=2n+3 ; a_(n)=2n+3
+	$a1=2 ; $a10=92 ; a_(n+1)=a_(n)+2n ; a_10=92
+	$a1=1 ; $a2=1 ; $a10=54 ; a_(n+2)=a_(n+1)+a_(n) ; a_10=54
+	P(A)=((1)/(2)) ; P(B)=((1)/(3)) ; P(A∩B)=((1)/(4)) ; P(A∪B)=((7)/(12)) ; P(A∪B)=((7)/(12))
+	P(A)=((2)/(5)) ; P(B∣A)=((3)/(4)) ; P(A∩B)=((1)/(5)) ; P(A∩B)=((1)/(5))
+	X∼B(5,((1)/(3))) ; @prob(@cases(1,X=2;0)) =((80)/(243))
+	X∼B(100,((1)/(5))) ; E[X]=20 ; V[X]=20
+	f(x)=x^(3)-3x+1 ; f'(x)=0⇔x=1∨x=-1
+	f(x)=x^(3)-6x^(2)+9x ; f(1)=5
+	f(x)=x^(2) ; g(x)=x+2 ; @int(x,-1,2)((g(x)-f(x))) =((9)/(2))
+	f(x)=3x^(2)+ @int(t,0,1)(f(t)) ; f(x)=3x^(2)+1
+	f(x)=xe^(-x) ; f''(x)=(x-2)e^(-x)
+	I= @int(x,0,((pi)/(2)))(x cos x) ; I=((pi)/(2))
+	z=1+ sqrt(3)i ; abs(z)=2 ; z^(3)=-8
+	z= cos ((pi)/(5))+i sin ((pi)/(5)) ; z^(5)=1
+	abs(z)=1 ; z≠-1 ; w=((z-1)/(z+1)) ; Re w=0
+	{alpha} =2+i ; {beta} =1+3i ; abs((({beta})/({alpha})))=2
+	f(x,y)=x^(2)y+y^(3) ; f_(y)(1,2)=13
+	f(x,y)=e^(xy) ; f_(xy)(x,y)=xye^(xy)
+	x=r cos theta ; y=r sin theta ; @det(@jacobianof((x,y),r,theta)) =r
+	f(x,y)=x^(3)+y^(3)-3xy ; f(1,1)=1
+	a_(n)=(1+((2)/(n)))^(n) ; @lim(n,∞) a_(n)=e^(2)
+	a_(n)= sqrt(n^(2)+n)-n ; @lim(n,∞) a_(n)=1
+	f(x)= log (1+x) ; f^((3))(0)=2
+	D= ⦃(x,y)∣0<=x<=1,0<=y<=x⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})(xy) =((1)/(4))
+	D= ⦃(x,y)∣x^(2)+y^(2)<=1⦄ ; @intset((x,y),(x,y)∈D; {d_x},{d_y})((x^(2)+y^(2))) =((pi)/(2))
+	$I4=0.19634954084936207 ; I_(n)= @int(x,0,((pi)/(2)))(sin ^(n)x) ; I_4=((pi)/(16))
+	z=f(x,y) ; @given(x=u+v) ; @given(y=u-v) ; @diff(u) z = @diff(x) f + @diff(y) f
+	z=f(x,y) ; @given(x=u+v) ; @given(y=u-v) ; @diff(v) z = @diff(x) f + @diff(y) f
+	@mapdecl(f;1;1) ; abs(f(x)-f(y))<=(x-y)^(2) ; f'(x)=0
+	@sum(n,1,∞) a_(n)=3 ; @lim(n,∞) a_(n)=3
+	gamma (s)= @int(t,0,∞)(t^(s-1)e^(-t)) ; gamma (((5)/(2)))=((3 sqrt(pi))/(4))
+	A= ⟦2,1;1,2⟧ ; @det A=3 ; @tr A=4 ; A^(2)-4A+3E=O
+	A= ⟦1,2;3,4⟧ ; B= ⟦0,1;1,0⟧ ; AB=BA
+	A= ⟦1,2,3;2,4,6;1,0,1⟧ ; @rank A=2
+	A^( 2)=A ; @det A=2
+line	A^( 2)=A ; B=E-A ; B^( 2)=B
+	A^( 3)=O ; (E-A)^(-1)=E+A
+	A^(T)=A ; B=P^(T)AP ; B^(T)=B
+	A^(T)=-A ; @tr A=1
+	A= ⟦1,2;0,1⟧ ; A^(n)= ⟦1,2n;0,1⟧
+	A= ⟦4,1;2,3⟧ ; {vec_v} = ⟦1;1⟧ ; A {vec_v} =4 {vec_v}
+	{vec_a} =(1,0,1) ; {vec_b} =(0,1,1) ; {vec_c} = {vec_a} × {vec_b} ; (-1,-1,1)={vec_c}
+	@mapdecl(f;3;2) ; fは線形 ; @dim @ker f=0
+	@dim V=7 ; @dim W_1=5 ; @dim W_2=4 ; W_1+W_2=V ; @dim (W_1∩W_2)=2
+	Aは3次正方行列 ; @det A=2 ; @det (3A)=6
+	AB=E ; AとBは正方行列 ; BA=E
+	Q(x,y)=5x^(2)+4xy+2y^(2) ; A= ⟦5,2;2,2⟧ ; Aの固有値は1,5
+	@given(y'=2xy) ; @given(y(0)=3) ; y=3e^(x^(2))
+	@given(y''+4y=0) ; @given(y(0)=1) ; @given(y'(0)=2) ; y= cos 2x+2 sin 2x
+	@given(y''-5y'+6y=0) ; y=C_1e^(2x)+C_2e^(3x)
+	@given(y'+y=x) ; @given(y(0)=0) ; y=x-1+2e^(-x)
+	@diff(t) N =-kN ; N(0)=N_0 ; k>0 ; @given(@diff(t) N =-kN) ; @given(N(0)=N_0) ; @given(k>0) ; N(t)=N_0e^(-kt)
+	@diff(x) y =((y)/(x)), y(1)=2 ; y(3)=5
+	y=x^(2) ; xy'-2y=0
+	@given(y''-2y'+y=e^(x)) ; y=xe^(x)
+	@given(m @diff(t,2) x =-kx) ; @given({omega} = sqrt(((k)/(m)))) ; x(t)=A cos ( {omega} t+ phi )
+	@given(y'=y(1-y)) ; @given(y(0)=((1)/(2))) ; y=((1)/(1+2e^(-x)))
+	@diff(t) x =y ; @diff(t) y =-x ; E=x^(2)+y^(2) ; @diff(t) E =0
+	$a1=1 ; a_(n+1)= sqrt(2+a_(n)) ; @lim(n,∞) a_(n)=3
+	$a=1 ; $b=3 ; f(x)=x^(2) ; ((f(b)-f(a))/(b-a))=f'(2)
+	U^(T)U=E ; @norm(U {vec_x}) =2 @norm({vec_x})
+	A {vec_u} =2 {vec_u} ; A {vec_v} =3 {vec_v} ; {vec_u} ≠0 ; {vec_v} ≠0 ; A( {vec_u} + {vec_v} )=2 {vec_u} +3 {vec_v}
+	{vec_r} (t)=( cos t, sin t,t) ; L= @int(t,0,2 pi)(@norm({vec_r} '(t))) ; L=2 pi
+	g(x)= @int(t,0,x^(2))(e^(-t^(2))) ; g'(x)=2xe^(-x^(4))
+	{vec_u} =(1,2,2) ; {vec_v} =(2,-2,1) ; {vec_u} * {vec_v} =0 ; @norm({vec_u} + {vec_v}) = sqrt(17)
+	cosh x=((e^(x)+e^(-x))/(2)) ; sinh x=((e^(x)-e^(-x))/(2)) ; cosh ^(2)x- sinh ^(2)x=1
+	f(z)=((1)/(z^(2)+1)) ; @res(z,i) f(z)=((1)/(2i))
+	f(z)=((e^(z))/(z^(3))) ; @res(z,0) f(z)=1
+	C= ⦃(x,y,z)∣abs(z)=2⦄ ; @intset(C; {d_z})(((1)/(z^(2)+1))) =0
+	C= ⦃(x,y,z)∣abs(z)=1⦄ ; @intset(C; {d_z})(((cos z)/(z))) =0
+	u(x,y)=x^(2)-y^(2) ; v(x,y)=2xy ; u_(x)=v_(y) ; u_(y)=-v_(x) ; u_(y)=-v_(x)
+	u=x^(3)-3xy^(2) ; u_(xx)+u_(yy)=6x
+	fは整関数 ; abs(f(z))<=5 ; fは定数
+	f(z)= conj(z) ; fは正則
+	z=x+iy ; e^(z)=e^(x)( cos y+i sin y)
+	T(z)=((z-i)/(z+i)) ; T(0)=1
+	f(x)=x ; b_(n)=((1)/(pi)) @int(x,- pi,pi)(f(x) sin nx) ; n∈ℕ ; b_(n)=((2(-1)^(n+1))/(n)) ; b_(n)=((2(-1)^(n+1))/(n))
+	f(x)=x^(2) ; a_0=((1)/(pi)) @int(x,- pi,pi)(f(x)) ; a_0=((pi ^(2))/(3))
+	f(x)=e^(- abs(x)) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-ix {xi})) ; {hat_f} ( {xi} )=((2)/(1+ {xi} ^(2)))
+	m≠n ; m,n∈ℕ ; @int(x,0,2 pi)(cos mx cos nx) = pi
+	f(x)=e^(- pi x^(2)) ; {hat_f} ( {xi} )= @int(x,-∞,∞)(f(x)e^(-2 pi ix {xi})) ; {hat_f} ( {xi} )=e^(- pi {xi} ^(2))
+	{hat_h} = {hat_f} + {hat_g}
+	Xはコンパクト ; f:X→Y ; fは連続 ; f(X)はコンパクト
+	A=⦃x∣x∈((0,1])⦄ ; conj(A) =(0,1] ; conj(A) =(0,1]
+line	A= ⦃((1)/(n))∣n∈ℕ⦄ ; A'=⦃0⦄
+	A⊂ℝ ; Aは有界 ; Aはコンパクト
+	d(x,y)= abs(x-y) ; d(x,z)<=d(x,y)+d(y,z)
+	A=⦃x∣x∈([0,1))⦄ ; B=⦃x∣x∈([1,2])⦄ ; A∩B=⦃1⦄
+line	Uは開集合 ; Fは閉集合 ; U∖Fは開集合
+	@tends((x_(n)),(a)) ; @tends((x_(n)),(b)) ; a≠b
+	Gは群 ; a,b∈G ; (ab)^(-1)=b^(-1)a^(-1)
+	Gは群 ; abs(G)=15 ; HはGの部分群 ; abs(H)=4
+	Gは群 ; @forall(a∈G) a^(2)=e ; Gは可換
+	sigma =(1 2 3) ; tau =(1 2) ; sigma tau = tau sigma
+	f:G→H ; fは準同型 ; f(e)=e
+	G=ℤ/12ℤ ; {ord} (8)=4
+	Rは環 ; a∈R ; a^(2)=0 ; (1+a)(1-a)=1
+	K=ℚ( sqrt(2), sqrt(3)) ; [K:ℚ]=6
+	pは素数 ; a∈ℤ ; mod((a^(p))-(a),p)=0
+	p(x)=x^(2)+1 ; p(x)はℝ上可約
+	X∼N(50,10^(2)) ; Z=((X-50)/(10)) ; E[Z]=0
+	V[X]=4 ; Y=3X+1 ; V[Y]=13
+	E[X]=2 ; E[X^(2)]=7 ; V[X]=3 ; V[X]=3
+	X⟂Y ; V[X]=2 ; V[Y]=3 ; V[X-Y]=-1 ; V[X-Y]=-1
+	X_1,…,X_(n)∼N( mu , sigma ^(2)) ; {bar_X} =((1)/(n)) @sum(i,1,n) X_(i) ; V[ {bar_X} ]=((sigma ^(2))/(n))
+	X∼ {Po} (3) ; @prob(@cases(1,X=0;0)) =3e^(-3)
+	f(x)= @cases(2x,0<=x<=1) ; @int(x,0,1)(xf(x)) =((2)/(3))
+	{Cov} (X,Y)=6 ; V[X]=9 ; V[Y]=16 ; rho (X,Y)=((2)/(3)) ; rho (X,Y)=((2)/(3))
+	{vec_F} =(x^(2),y^(2),z^(2)) ; @div {vec_F} =2(x+y+z)
+	{vec_F} =(-y,x,0) ; @rot {vec_F} =(0,0,1)
+	{vec_r} =(x,y,z) ; r= abs( {vec_r} ) ; @grad r=(({vec_r})/(r))
+	phi =xyz ; {vec_F} = @grad phi ; @rot {vec_F} =(x,y,z)
+	{vec_F} =(y,x) ; C(t)= (@cases(t,0<=t<=1),@cases(t^(2),0<=t<=1)) ; @intset((x,y),(x,y)∈C; {vec},{d_r})({vec_F}) =1
+	{vec_F} =(-y,x) ; C= ⦃(x,y)∣x^(2)+y^(2)=1⦄ ; @intset((x,y),(x,y)∈C; {vec},{d_r})({vec_F}) = pi
+	{omega} =x dy-y dx ; d {omega} =2dx∧dy
+	S= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)=4⦄ ; {vec_F} =(x,y,z) ; @intset((x,y),(x,y)∈S; {vec},{d_S})({vec_F}) =16 pi
